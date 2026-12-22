@@ -36,6 +36,7 @@ from infrahub.events.models import EventMeta
 from infrahub.exceptions import AuthorizationError, GatewayError, NodeNotFoundError, ProcessingError
 from infrahub.external_protocols import ExternalAuthProtocol  # noqa: TC001
 from infrahub.log import get_logger
+from infrahub.masking import url_without_secrets
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -245,32 +246,22 @@ async def _account_from_existing_identity(
 
 
 async def _create_account_for_new_identity(*, db: InfrahubDatabase, external_identity: ExternalIdentity) -> CoreAccount:
-    """Resolve or create the account for a never-before-seen external identity.
+    """Create the account for a never-before-seen external identity.
 
     Serialized through the `external-identity-account` lock so concurrent first-logins for the
-    same identity cannot produce duplicate rows. Three outcomes:
+    same identity cannot produce duplicate rows. Two outcomes:
 
-    - An account with that `display_name` already exists and has **no** linked identity →
-      link this identity to it (unclaimed-account transition).
-    - An account with that `display_name` already exists and **is claimed** by another SSO
-      user → create a new account using `email` as the unique `name`. If `email` is also
-      already taken as a `name`, raise.
+    - An account with that `display_name` already exists, whether or not it is linked to an
+      identity → create a new account using `email` as the unique `name`. If there is no `email`,
+      or it is also already taken as a `name`, raise.
     - No account by that name → create a new account with `display_name` as its `name`.
     """
     lock_key = f"{external_identity.protocol}:{external_identity.provider_name}:{external_identity.sub}"
-    name_fallback_enabled = config.SETTINGS.security.sso_account_name_fallback
 
     async with lock.registry.get(name=lock_key, namespace="external-identity-account"):
         account_by_name = await NodeManager.get_one_by_default_filter(
             db=db, id=external_identity.display_name, kind=CoreAccount
         )
-
-        if (
-            name_fallback_enabled
-            and account_by_name is not None
-            and not await _account_has_identity(db=db, account=account_by_name)
-        ):
-            return await _link_unclaimed_account(db=db, account=account_by_name, external_identity=external_identity)
 
         account_name = await _pick_account_name(
             db=db, external_identity=external_identity, name_collision=account_by_name is not None
@@ -278,25 +269,6 @@ async def _create_account_for_new_identity(*, db: InfrahubDatabase, external_ide
         return await _create_account_with_identity(
             db=db, account_name=account_name, external_identity=external_identity
         )
-
-
-async def _account_has_identity(*, db: InfrahubDatabase, account: CoreAccount) -> bool:
-    identities = await NodeManager.query(
-        db=db,
-        schema=InfrahubKind.EXTERNALIDENTITY,
-        filters={"account__ids": [account.id]},
-        limit=1,
-    )
-    return bool(identities)
-
-
-async def _link_unclaimed_account(
-    *, db: InfrahubDatabase, account: CoreAccount, external_identity: ExternalIdentity
-) -> CoreAccount:
-    """Attach the new external identity to an existing local-only account."""
-    await _create_identity_node(db=db, account=account, external_identity=external_identity)
-    await _set_label_if_stale(db=db, account=account, display_name=external_identity.display_name)
-    return account
 
 
 async def _pick_account_name(*, db: InfrahubDatabase, external_identity: ExternalIdentity, name_collision: bool) -> str:
@@ -602,9 +574,11 @@ async def get_groups_from_provider(
 ) -> list[str]:
     # Poor man's workaround to fetch user groups from Google
     if isinstance(provider, (SecurityOAuth2Google, SecurityOIDCGoogle)) and provider.fetch_groups:
+        # The email address is a request parameter, not part of the URL, so no log line or error message repeats it.
         groups_response = await service.http.get(
-            f"{provider.cloudidentity_url}?query=member_key_id == '{user_info['email']}'",
+            provider.cloudidentity_url,
             headers={"Authorization": f"{payload.get('token_type')} {payload.get('access_token')}"},
+            params={"query": f"member_key_id == '{user_info['email']}'"},
         )
         group_memberships = groups_response.json()
         if "memberships" in group_memberships:
@@ -685,7 +659,7 @@ def safe_get_response_body(response: httpx.Response, raise_error_on_empty_body: 
             if not text_body.strip() and raise_error_on_empty_body:  # Check for empty or whitespace-only response
                 log.error(
                     "Empty response body from authentication provider",
-                    url=str(response.url),
+                    url=url_without_secrets(str(response.url)),
                     status_code=response.status_code,
                 )
                 raise GatewayError(message="Authentication provider returned an empty response") from json_error
@@ -693,7 +667,7 @@ def safe_get_response_body(response: httpx.Response, raise_error_on_empty_body: 
         except Exception:  # noqa: BLE001
             log.error(
                 "Unable to read response body from authentication provider",
-                url=str(response.url),
+                url=url_without_secrets(str(response.url)),
                 status_code=response.status_code,
             )
             raise GatewayError(message="Unable to read response from authentication provider") from json_error
@@ -783,6 +757,14 @@ def validate_auth_response(response: httpx.Response, provider_type: str = "authe
             base_msg = "Authentication provider is experiencing server issues. Please try again later or contact your administrator."
 
     # Print proper log and raise gateway error
-    log.error(log_message, url=str(response.url), status_code=response.status_code, body=response_body)
+    # The body is not logged: a provider can put a client ID or a user name in `error_description`.
+    # The `error` field of RFC 6749 is a short code, such as `invalid_grant`, so it is logged.
+    error_code = response_body.get("error") if isinstance(response_body, dict) else None
+    log.error(
+        log_message,
+        url=url_without_secrets(str(response.url)),
+        status_code=response.status_code,
+        error=error_code if isinstance(error_code, str) else None,
+    )
     error_msg = extract_auth_error_message(response_body, base_msg)
     raise GatewayError(message=error_msg)

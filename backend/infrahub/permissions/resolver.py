@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import GLOBAL_BRANCH_NAME, GlobalPermissions
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, GlobalPermissions, PermissionAction
 from infrahub.permissions.constants import BranchRelativePermissionDecision, PermissionDecisionFlag
 from infrahub.permissions.types import AssignedPermissions, get_global_permission_for_kind
 
@@ -27,6 +27,7 @@ class PermissionResolver:
 
     wildcard_values = ["*"]
     wildcard_actions = ["any"]
+    actions_outside_wildcard = [PermissionAction.HAND_OVER.value]
 
     def __init__(self, permissions: AssignedPermissions, default_branch_name: str) -> None:
         self.permissions = permissions
@@ -77,12 +78,13 @@ class PermissionResolver:
         """Given loaded permissions, return the permission decision for a kind + action."""
         highest_specificity: int = -1
         combined_decision = PermissionDecisionFlag.DENY
+        actions = {action} if action in self.actions_outside_wildcard else {action, *self.wildcard_actions}
 
         for permission in self.permissions["object_permissions"]:
             if (
-                permission.namespace in [namespace, *self.wildcard_values]
-                and permission.name in [name, *self.wildcard_values]
-                and permission.action in [action, *self.wildcard_actions]
+                permission.namespace in {namespace, *self.wildcard_values}
+                and permission.name in {name, *self.wildcard_values}
+                and permission.action in actions
             ):
                 permission_decision = PermissionDecisionFlag(value=permission.decision)
                 specificity = self._compute_specificity(permission=permission)
@@ -123,7 +125,7 @@ class PermissionResolver:
         """Compute the branch-relative permission decision for a kind/action."""
         global_report = self.build_global_report()
 
-        if branch.status in (BranchStatus.MERGED, BranchStatus.NEED_REBASE) and action != "view":
+        if branch.status in {BranchStatus.MERGED, BranchStatus.NEED_REBASE} and action != "view":
             return BranchRelativePermissionDecision.DENY
 
         if global_report[GlobalPermissions.SUPER_ADMIN]:
@@ -140,7 +142,7 @@ class PermissionResolver:
                 )
 
         # Object permissions with branch-relative logic
-        is_default_branch = branch.name in (GLOBAL_BRANCH_NAME, self.default_branch_name)
+        is_default_branch = branch.name in {GLOBAL_BRANCH_NAME, self.default_branch_name}
         decision = self.report_object_permission(namespace=node_schema.namespace, name=node_schema.name, action=action)
 
         if (

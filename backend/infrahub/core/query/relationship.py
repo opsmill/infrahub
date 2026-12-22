@@ -173,7 +173,7 @@ class RelationshipQuery(Query):
 
         self.rel = rel
         self.rel_id = rel_id
-        self.schema = schema or self.rel.schema  # type: ignore[misc]  # self.rel is type[Relationship] | Relationship | None
+        self.schema = schema or self.rel.schema  # self.rel is type[Relationship] | Relationship | None
 
         if not branch and inspect.isclass(rel) and not hasattr(rel, "branch"):
             raise ValueError("Either an instance of Relationship or a valid branch must be provided.")
@@ -397,7 +397,9 @@ class RelationshipUpdatePropertyQuery(RelationshipQuery):
         super().__init__(**kwargs)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        self.params["rel_node_id"] = self.rel_id or (self.rel.id if self.rel else None)  # type: ignore[misc]  # self.rel is type[Relationship] | Relationship | None
+        self.params["rel_node_id"] = self.rel_id or (
+            self.rel.id if self.rel else None
+        )  # self.rel is type[Relationship] | Relationship | None
         self.params["branch"] = self.branch.name
         self.params["branch_level"] = self.branch.hierarchy_level
         self.params["user_id"] = self.user_id
@@ -413,11 +415,9 @@ class RelationshipUpdatePropertyQuery(RelationshipQuery):
             """
         self.add_to_query(rel_query)
 
-        self.params["property_types_to_update"] = sorted(
-            [flag.upper() for flag in self.flag_properties_to_update.keys()]
-        )
+        self.params["property_types_to_update"] = sorted([flag.upper() for flag in self.flag_properties_to_update])
         self.params["property_types_to_update"] += sorted(
-            [f"HAS_{prop.upper()}" for prop in self.node_properties_to_update.keys()]
+            [f"HAS_{prop.upper()}" for prop in self.node_properties_to_update]
         )
         set_to_time_on_current_property_query = """
 OPTIONAL MATCH (rl)-[r]->()
@@ -559,7 +559,7 @@ class RelationshipDeleteQuery(RelationshipQuery):
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         rel_filter, rel_params = self.branch.get_query_filter_path(at=self.at, variable_name="edge")
-        self.params["rel_id"] = self.rel_id or self.rel.id  # type: ignore[misc]  # self.rel is type[Relationship] | Relationship | None
+        self.params["rel_id"] = self.rel_id or self.rel.id  # self.rel is type[Relationship] | Relationship | None
         self.params["branch"] = self.branch.name
         self.params["rel_prop"] = self.get_relationship_properties_dict(
             status=RelationshipStatus.DELETED, user_id=self.user_id
@@ -633,7 +633,7 @@ class RelationshipDeleteQuery(RelationshipQuery):
         }
         WITH rl
 
-        OPTIONAL MATCH (rl)-[edge:IS_PROTECTED|HAS_OWNER|HAS_SOURCE]->(peer)
+        OPTIONAL MATCH (rl)-[edge:IS_PROTECTED|HAS_SOURCE]->(peer)
         WHERE %(rel_filter)s
         ORDER BY type(edge), edge.branch_level DESC, edge.from DESC, edge.status ASC
         WITH rl, type(edge) AS edge_type, head(collect(edge)) AS edge, head(collect(peer)) AS peer
@@ -757,11 +757,6 @@ CALL (rl) {
         self.add_to_query(query)
         self.update_return_labels([f"rel_{node_prop}", node_prop])
 
-    def _add_has_owner_query(self, branch_filter: str) -> None:
-        if not (self.include_metadata & MetadataOptions.OWNER):
-            return
-        self._add_node_property_query(node_prop="owner", branch_filter=branch_filter)
-
     def _add_has_source_query(self, branch_filter: str) -> None:
         if not (self.include_metadata & MetadataOptions.SOURCE):
             return
@@ -848,6 +843,24 @@ RETURN updated_at, updated_by
 
     async def _add_peer_order_by(self, db: InfrahubDatabase, peer_schema: MainSchemaTypes, branch_filter: str) -> None:
         if self.requested_order and self.requested_order.disable:
+            return
+
+        if self.requested_order and self.requested_order.priority:
+            priority = self.requested_order.priority
+            subquery, subquery_params, subquery_result_name = await build_subquery_order(
+                db=db,
+                field=peer_schema.get_attribute(priority.attribute),
+                name=priority.attribute,
+                order_by="value",
+                branch_filter=branch_filter,
+                branch=self.branch,
+                node_alias="peer",
+                result_prefix="priority_order",
+            )
+            self.params.update(subquery_params)
+            self.params["priority_value"] = priority.value
+            self.add_subquery(subquery=subquery, node_alias="peer")
+            self.order_by.append(f"CASE WHEN {subquery_result_name} = $priority_value THEN 0 ELSE 1 END ASC")
             return
 
         if self.requested_order and self.requested_order.by:
@@ -1033,7 +1046,6 @@ RETURN updated_at, updated_by
         # add metadata
         # ----------------------------------------------------------------------------
         self._add_is_protected_query(branch_filter)
-        self._add_has_owner_query(branch_filter)
         self._add_has_source_query(branch_filter)
         self._add_created_metadata_to_query()
         self._add_updated_metadata_to_query(branch_filter_str=branch_filter)
@@ -1052,9 +1064,9 @@ RETURN updated_at, updated_by
         """Return a list of UUID of nodes associated with this relationship."""
         return [str(peer.peer_id) for peer in self.get_peers()]
 
-    def get_peers(self) -> Generator[RelationshipPeerData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeerData]:
         for result in self.get_results_group_by(("peer", "uuid"), ("source_node", "uuid")):
-            rels = result.get("rels")
+            rels = result.get_rel_collection("rels")
             source_node = result.get_node("source_node")
             peer_node = result.get_node("peer")
 
@@ -1075,42 +1087,41 @@ RETURN updated_at, updated_by
                 peer_id=peer_node.get("uuid"),
                 peer_db_id=peer_node.element_id,
                 peer_kind=peer_node.get("kind"),
-                rel_node_db_id=result.get("rl").element_id,
-                rel_node_id=result.get("rl").get("uuid"),
+                rel_node_db_id=result.get_node("rl").element_id,
+                rel_node_id=result.get_node("rl").get("uuid"),
                 rels=[RelData.from_db(rel) for rel in rels],
                 branch=self.branch.name,
                 created_at=created_at,
-                created_by=result.get("created_by") if self.include_metadata & MetadataOptions.CREATED_BY else None,
+                created_by=result.get_as_optional_type("created_by", return_type=str)
+                if self.include_metadata & MetadataOptions.CREATED_BY
+                else None,
                 updated_at=updated_at,
-                updated_by=result.get("updated_by") if self.include_metadata & MetadataOptions.UPDATED_BY else None,
+                updated_by=result.get_as_optional_type("updated_by", return_type=str)
+                if self.include_metadata & MetadataOptions.UPDATED_BY
+                else None,
                 properties={},
             )
 
             prop, metadata_option = ("is_protected", MetadataOptions.IS_PROTECTED)
             if self.include_metadata & metadata_option:
-                prop_node = result.get(prop)
+                prop_node = result.get_optional_node(prop)
                 if prop_node:
                     data.properties[prop] = FlagPropertyData(
                         name=prop,
                         prop_db_id=prop_node.element_id,
-                        rel=RelData.from_db(result.get(f"rel_{prop}")),
+                        rel=RelData.from_db(result.get_rel(f"rel_{prop}")),
                         value=prop_node.get("value"),
                     )
 
-            for prop, metadata_option in [("owner", MetadataOptions.OWNER), ("source", MetadataOptions.SOURCE)]:
-                if not self.include_metadata & metadata_option:
-                    continue
-                prop_node = result.get(prop)
-                if not prop_node:
-                    continue
+            prop = "source"
+            if self.include_metadata & MetadataOptions.SOURCE and (prop_node := result.get_optional_node(prop)):
                 data.properties[prop] = NodePropertyData(
                     name=prop,
                     prop_db_id=prop_node.element_id,
-                    rel=RelData.from_db(result.get(f"rel_{prop}")),
+                    rel=RelData.from_db(result.get_rel(f"rel_{prop}")),
                     value=prop_node.get("uuid"),
                 )
-
-                if prop == "source" and InfrahubKind.PROFILE in prop_node.labels:
+                if InfrahubKind.PROFILE in prop_node.labels:
                     data.is_from_profile = True
                     data.profile_id = prop_node._properties["uuid"]
 
@@ -1213,17 +1224,16 @@ class RelationshipGetByIdentifierQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["src", "dst", "rl"]
 
-    def get_peers(self) -> Generator[RelationshipPeersData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeersData]:
         for result in self.get_results():
-            data = RelationshipPeersData(
-                id=result.get("rl").get("uuid"),
-                identifier=result.get("rl").get("name"),
-                source_id=result.get("src").get("uuid"),
-                source_kind=result.get("src").get("kind"),
-                destination_id=result.get("dst").get("uuid"),
-                destination_kind=result.get("dst").get("kind"),
+            yield RelationshipPeersData(
+                id=result.get_node("rl").get("uuid"),
+                identifier=result.get_node("rl").get("name"),
+                source_id=result.get_node("src").get("uuid"),
+                source_kind=result.get_node("src").get("kind"),
+                destination_id=result.get_node("dst").get("uuid"),
+                destination_kind=result.get_node("dst").get("kind"),
             )
-            yield data
 
 
 @dataclass(frozen=True)
@@ -1395,7 +1405,6 @@ class RelationshipDeleteAllQuery(Query):
 
         edge_types = [
             DatabaseEdgeType.IS_PROTECTED.value,
-            DatabaseEdgeType.HAS_OWNER.value,
             DatabaseEdgeType.HAS_SOURCE.value,
         ]
 
@@ -1564,6 +1573,7 @@ class GetAllPeersIds(Query):
         """ % {"active_rel_filter": active_rel_filter}
 
         self.add_to_query(query)
+        self.return_labels = ["uuid"]
 
     def get_peers_uuids(self) -> list[str]:
-        return [row.data["uuid"] for row in self.results]  # type: ignore
+        return [row.get_as_type("uuid", return_type=str) for row in self.results]

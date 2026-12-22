@@ -11,6 +11,8 @@ from structlog.testing import capture_logs
 from infrahub.config import (
     SETTINGS,
     ApiSettings,
+    BrokerDriver,
+    BrokerSettings,
     CacheSettings,
     DatabaseSettings,
     GitSettings,
@@ -20,7 +22,6 @@ from infrahub.config import (
     SecurityOIDCProvider1,
     SecurityOIDCProvider2,
     SecurityOIDCSettings,
-    SecuritySettings,
     Settings,
     StorageSettings,
     UserInfoMethod,
@@ -91,8 +92,8 @@ def test_backstop_multipliers_keep_the_caps_ordered_by_priority() -> None:
 
     # A cap equal to the base is the boundary and stays legal for both classes.
     settings = ApiSettings(backpressure_backstop_high_multiplier=1.0, backpressure_backstop_low_multiplier=1.0)
-    assert settings.backpressure_backstop_high_multiplier == 1.0
-    assert settings.backpressure_backstop_low_multiplier == 1.0
+    assert settings.backpressure_backstop_high_multiplier == pytest.approx(1.0)
+    assert settings.backpressure_backstop_low_multiplier == pytest.approx(1.0)
 
 
 def test_shed_stress_ratios_must_be_ordered_by_priority() -> None:
@@ -112,7 +113,7 @@ def test_shed_stress_ratios_may_be_equal() -> None:
         backpressure_shed_medium_stress_ratio=20.0,
         backpressure_shed_high_stress_ratio=20.0,
     )
-    assert settings.backpressure_shed_medium_stress_ratio == 20.0
+    assert settings.backpressure_shed_medium_stress_ratio == pytest.approx(20.0)
 
 
 def test_shipped_backpressure_defaults_satisfy_the_priority_ordering() -> None:
@@ -272,42 +273,6 @@ def test_oidc_default_signature_verification_is_silent(caplog: pytest.LogCapture
 
     assert provider.id_token_verify_signature is True
     assert not [record for record in caplog.records if "OIDC id_token verification is disabled" in record.message]
-
-
-SSO_ACCOUNT_NAME_FALLBACK_WARNING = (
-    "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
-    "a first SSO login can claim an existing "
-    "unlinked account whose name matches the display name sent by the identity provider. "
-    "This setting is deprecated and will be removed in Infrahub 1.13."
-)
-
-
-def test_sso_account_name_fallback_enabled_warns(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", raising=False)
-    with capture_logs() as records:
-        SecuritySettings(sso_account_name_fallback=True)
-
-    assert records == [{"event": SSO_ACCOUNT_NAME_FALLBACK_WARNING, "log_level": "warning"}]
-
-
-def test_sso_account_name_fallback_default_is_silent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", raising=False)
-    with capture_logs() as records:
-        SecuritySettings()
-
-    assert records == []
-
-
-def test_sso_account_name_fallback_enabled_in_env_warns_when_settings_load(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", "true")
-    with capture_logs() as records:
-        settings = load(config_data={"main": {}})
-
-    assert settings.security.sso_account_name_fallback is True
-    # pydantic-settings validates the factory-built default again, which reruns the after-validator.
-    assert {(record["event"], record["log_level"]) for record in records} == {
-        (SSO_ACCOUNT_NAME_FALLBACK_WARNING, "warning")
-    }
 
 
 def _build_oauth2_provider(groups_claim: str = "groups") -> SecurityOAuth2Provider1:
@@ -603,3 +568,96 @@ def test_cache_url_supersedes_a_username_without_password() -> None:
     settings = CacheSettings(url=SecretStr("redis://user:secret@cache:6379/0"), username="user")
 
     assert settings.url is not None
+
+
+@dataclass
+class BrokerServicePortCase:
+    name: str
+    driver: BrokerDriver
+    port: int | None
+    tls_enabled: bool
+    expected: int
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        BrokerServicePortCase(
+            name="rabbitmq_default", driver=BrokerDriver.RabbitMQ, port=None, tls_enabled=False, expected=5672
+        ),
+        BrokerServicePortCase(
+            name="rabbitmq_tls_default", driver=BrokerDriver.RabbitMQ, port=None, tls_enabled=True, expected=5671
+        ),
+        BrokerServicePortCase(
+            name="redis_default", driver=BrokerDriver.Redis, port=None, tls_enabled=False, expected=6379
+        ),
+        BrokerServicePortCase(
+            name="redis_tls_default", driver=BrokerDriver.Redis, port=None, tls_enabled=True, expected=6379
+        ),
+        BrokerServicePortCase(
+            name="redis_explicit_port", driver=BrokerDriver.Redis, port=7000, tls_enabled=False, expected=7000
+        ),
+    ],
+    ids=lambda case: case.name,
+)
+def test_broker_service_port(case: BrokerServicePortCase) -> None:
+    settings = BrokerSettings(driver=case.driver, port=case.port, tls_enabled=case.tls_enabled)
+    assert settings.service_port == case.expected
+
+
+BROKER_URL_SUPERSEDED_WARNING = "INFRAHUB_BROKER_URL is set and supersedes the scalar broker connection settings"
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_url_requires_the_redis_driver() -> None:
+    with pytest.raises(
+        ValidationError,
+        match=r"Value error, INFRAHUB_BROKER_URL is set but INFRAHUB_BROKER_DRIVER is rabbitmq, and only the redis "
+        r"driver reads the URL\.",
+    ):
+        BrokerSettings(driver=BrokerDriver.RabbitMQ, url=SecretStr("redis://cache:6379/0"))
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_defaults_to_the_redis_driver_without_credentials() -> None:
+    settings = BrokerSettings()
+
+    assert settings.driver == BrokerDriver.Redis
+    assert not settings.username
+    assert not settings.password
+    assert settings.service_port == 6379
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_url_supersedes_scalar_connection_fields() -> None:
+    with capture_logs() as records:
+        settings = BrokerSettings(
+            driver=BrokerDriver.Redis,
+            url=SecretStr("redis+sentinel://sentinel-a:26379,sentinel-b:26379/mymaster"),
+            address="other",
+        )
+
+    assert settings.url is not None
+    assert records == [
+        {
+            "event": BROKER_URL_SUPERSEDED_WARNING,
+            "log_level": "warning",
+            "superseded_settings": ["INFRAHUB_BROKER_ADDRESS"],
+        }
+    ]
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+@pytest.mark.parametrize("blank", ["", "   "], ids=["empty", "spaces"])
+def test_blank_broker_url_is_unset(monkeypatch: pytest.MonkeyPatch, blank: str) -> None:
+    monkeypatch.setenv("INFRAHUB_BROKER_URL", blank)
+
+    assert BrokerSettings().url is None
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_invalid_broker_url_fails_the_load_without_echoing_it() -> None:
+    with pytest.raises(ValidationError, match=r"Value error, A Sentinel connection URL requires a service name") as exc:
+        BrokerSettings(driver=BrokerDriver.Redis, url=SecretStr("redis+sentinel://user:topsecret@sentinel-a:26379"))
+
+    assert "topsecret" not in str(exc.value)

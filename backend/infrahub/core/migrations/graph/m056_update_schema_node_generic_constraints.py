@@ -43,10 +43,10 @@ async def update_schema_on_branch(db: InfrahubDatabase, branch: Branch, at: Time
 
         fields_to_save: list[str] = []
         if current_schema.human_friendly_id != internal_schema_spec.human_friendly_id:
-            db_node.human_friendly_id.value = internal_schema_spec.human_friendly_id  # type: ignore[attr-defined]
+            db_node.human_friendly_id.value = internal_schema_spec.human_friendly_id
             fields_to_save.append("human_friendly_id")
         if current_schema.uniqueness_constraints != internal_schema_spec.uniqueness_constraints:
-            db_node.uniqueness_constraints.value = internal_schema_spec.uniqueness_constraints  # type: ignore[attr-defined]
+            db_node.uniqueness_constraints.value = internal_schema_spec.uniqueness_constraints
             fields_to_save.append("uniqueness_constraints")
 
         if fields_to_save:
@@ -58,7 +58,7 @@ async def update_schema_on_branch(db: InfrahubDatabase, branch: Branch, at: Time
             name_attr_db_nodes = await manager.get_many(ids=[name_attr.id], db=db, branch=branch)
             if name_attr.id in name_attr_db_nodes:
                 name_attr_db_node = name_attr_db_nodes[name_attr.id]
-                name_attr_db_node.unique.value = False  # type: ignore[attr-defined]
+                name_attr_db_node.unique.value = False
                 await name_attr_db_node.save(db=db, at=at, user_id=user_id, fields=["unique"])
 
 

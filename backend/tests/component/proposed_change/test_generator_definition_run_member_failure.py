@@ -123,9 +123,9 @@ class TestGeneratorDefinitionRunReportsFailingMember(TestInfrahubAppBase):
     @pytest.fixture(scope="class", autouse=True)
     async def workflow_recorder(
         self,
-        prefect: Generator[str, None, None],
+        prefect: Generator[str],
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorderFailingMember, None]:
+    ) -> AsyncGenerator[WorkflowRecorderFailingMember]:
         recorder = WorkflowRecorderFailingMember()
         with override_workflow(recorder, dependency_provider=dependency_provider):
             yield recorder
@@ -141,7 +141,7 @@ class TestGeneratorDefinitionRunReportsFailingMember(TestInfrahubAppBase):
         api_admin_token: str,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         sdk_client = InfrahubClient(
             config=Config(
                 api_token=api_admin_token,

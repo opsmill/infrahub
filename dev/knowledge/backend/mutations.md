@@ -17,6 +17,9 @@ GraphQL mutations for creating, updating, upserting, and deleting nodes. All mut
 | `Upsert` | `mutate_upsert()` | Find-or-create, then create or update path |
 | `Delete` | `mutate_delete()` | Load -> delete |
 
+Before the dispatch, `read_relationship_inputs` replaces each relationship object of the input with its peers. See
+[Owners and Sources in GraphQL](ownership-graphql.md#inputs).
+
 ## Create Flow
 
 ```
@@ -32,6 +35,8 @@ mutate_create()
                  -> _process_fields()  # validates, hydrates attrs & rels
                  -> _process_macros()  # evaluates mandatory computed attrs
             -> NodeConstraintRunner.check()
+            -> NodeProfilesApplier.apply_profiles()  # if the node has profiles
+                 -> _process_macros()  # again, if the profiles changed a field
             -> Node.save()
                  -> resolve_relationships()  # loads peers with extra_filters
                  -> _create()
@@ -39,7 +44,6 @@ mutate_create()
                       -> add_display_label()
                       -> NodeCreateAllQuery  # bulk Neo4j insert
             -> create_components()  # template instantiation, created depth first
-       -> apply profiles if applicable
   -> emit NodeCreatedEvent
 ```
 
@@ -84,6 +88,36 @@ mutate_upsert()
             -> handle file idempotency (checksum comparison)
 ```
 
+## What a mutation reports
+
+A mutation payload sets `action` and `affected_nodes` only when the request selects them
+(`graphql/mutations/report.py::selected_report_fields`). `action` says what happened to the node the
+request names:
+
+| Mutation | `action` |
+|----------|----------|
+| Create | CREATED |
+| Update | UPDATED when the node's changelog has changes, else UNCHANGED |
+| Upsert | CREATED when the upsert created the node, else as Update |
+| `RelationshipAdd`, `RelationshipRemove` | UPDATED when the source changelog has changes, else UNCHANGED |
+| `InfrahubUpdateDisplayLabel`, `InfrahubUpdateHFID`, `InfrahubUpdateComputedAttribute` | UPDATED when the new value differs from the stored one, else UNCHANGED |
+| Delete | no field |
+
+An upsert that finds an existing node and changes nothing reports UNCHANGED, although the dispatcher
+still passes the action UPDATED to the event builder. Decide `action` from the changelog, not from
+the dispatch action. `affected_nodes` is built from the events the mutation sends; see
+[Events](events.md#the-list-of-affected-nodes).
+
+IP prefix and IP address mutations build their events from the copy of the node that the IPAM
+reconciler saves, so their list is only as complete as those events:
+
+- creating an IP address that no prefix contains sends no event, so it reports CREATED and `[]`;
+- template components, pool allocations and group memberships set at creation get no events;
+- the prefixes and addresses the reconciler moves under a new parent get no events, nor do their
+  old and new parents.
+
+A fix belongs in the IPAM events; the list then follows with no change to the report.
+
 ## Nodes a mutation writes besides its main node
 
 Record each node the mutation writes outside the main node's save on the node the mutation returns,
@@ -116,7 +150,7 @@ decoration:
 
 - Wrap only a scope whose writes are fully contained in a transaction the retry can roll back. The
   create path is the trap: `create_node()` commits its own transaction and then does post-commit
-  work (profiles, response reads), so a decorator on the whole mutation replays a commit that
+  work (response reads), so a decorator on the whole mutation replays a commit that
   already succeeded and creates a duplicate node. The update path keeps its response build inside
   `db.start_transaction()`, which is what makes it replay-safe.
 - Skip the retry when `db.is_transaction` — a caller-supplied transaction is already failed after a
@@ -149,6 +183,20 @@ A relationship's peers are all-or-nothing with respect to Profile sourcing: eith
 - The `RelationshipAdd` and `RelationshipRemove` GraphQL mutations call `_detach_relationship_from_profiles()` after a successful, modifying change to clear the source from the surviving peers. `_collect_current_peers()` requests `MetadataOptions.SOURCE` so those peers can be identified without re-reading the relationship. A failed or no-op mutation leaves the sourcing untouched (the detach runs inside the mutation transaction, after validation).
 
 `NodeProfilesApplier` then treats such a relationship as user-defined and does not re-apply Profile peers to it.
+
+`NodeProfilesApplier.apply_profiles()` changes the node in memory only, relationships included, and returns the names of the fields it changed. Save the node with those fields: the save writes the Profile values and records them in the node changelog, so they reach the node event. Then store the lists of sources that it planned, with `store_sources()`, or with `pop_source_states()` and `store_owner_states()`: the save does not write them.
+
+`RelationshipRemove` on a node's `profiles` runs `RelationshipProfileRemovalConstraint` before the transaction, as a node update does: it refuses to remove a Profile that gives the node a required attribute or relationship.
+
+On the Profile side, `RelationshipAdd` and `RelationshipRemove` on `related_nodes` or `related_templates` apply no Profile value in the request. Before the transaction, `RelationshipRemove` on `related_nodes` runs `RelationshipProfileRemovalConstraint`, as a Profile update or delete does: it refuses to remove a node that inherits a required attribute or relationship from the Profile, because the refresh flow could not clear that value. After the transaction commits, they submit the chunked profile refresh for the peers they added or removed, so the values arrive with the refresh flows and their readers recompute. A failed submission is logged and the mutation still returns `ok`: the change is committed, and a retry would add or remove no peer, so it would submit nothing.
+
+The Profile update and upsert mutations also submit the refresh for the peers that a `related_nodes` or `related_templates` payload adds or removes. The refresh automation of a Profile does not trigger on these two relationships, so without it the peers that the payload adds would not get the Profile values. As for `RelationshipAdd` and `RelationshipRemove`, a failed submission is logged and the mutation still returns `ok`.
+
+Before the commit, `RelationshipProfileRemovalConstraint` refuses a Profile update or upsert, or a `RelationshipRemove` on a relationship of the Profile, that leaves that relationship with no peer, when a related node requires the relationship and inherits it from the Profile. This includes the Profile of a generic. The refresh flow runs after the commit, so it could not refuse the change, and it could not clear the relationship.
+
+The check reads the related nodes of the Profile on the branch of the request only. A node that another branch links to the Profile is not checked, so a merge or a rebase can bring together a Profile that no longer sets a required relationship and a node that inherits that relationship from it. When the refresh flow meets such a node, for example in the refresh after a rebase, it skips the node: the node keeps the old peer and the other old Profile values, and the flow logs a warning.
+
+These refusals do not look at the other Profiles of the node. If another Profile sets the same relationship or attribute, the refresh would apply its value, but the request is refused all the same. The node update and the Profile delete have the same limit.
 
 ### UUID vs HFID References
 
@@ -223,6 +271,59 @@ These mutations change one relationship of an existing node, so they refuse a ch
 | a removed peer's own side of the relationship (same identifier, mirrored direction) is mandatory with cardinality one, so the peer would be left without its peer | `RelationshipRemove` |
 
 A peer that must keep its relationship, such as a component under a mandatory parent or a number pool range under its pool, therefore changes through a mutation on the peer itself: update its relationship to another node, or delete it.
+
+Both mutations build their events in a function that returns them (`None` when the request cannot
+send events, `[]` when the source changelog has no changes), send them, and pass them to
+`MutationReporter`. On `members` or `member_of_groups` the events are group member events, which
+hold only IDs and kinds, so the mutation passes the source changelog as a known changelog to label
+the source node in `affected_nodes`. The changelog holds the display label read during the request,
+and, when `affected_nodes` is selected, the HFID the loaded source node holds
+(`get_materialized_hfid()`). The groups or members on the other side are listed without labels.
+
+## Change Check Call Sites
+
+Call the change check in the transaction of every mutation that writes a node: after the write for a create, an
+update or a relationship change, and before the write for a delete. The check can then read the owners that apply
+after a create or an update, and the owners of the nodes that a delete removes. See
+[Permissions](permissions.md#change-check).
+
+The helpers are in `graphql/mutations/main.py`:
+
+- `run_change_check()` builds the `ChangeSet` with `ChangeSetCollector` and gives it to `get_change_check().check()`.
+  A refusal raises `ChangeRefusedError`, and the transaction rolls back. A request without permissions
+  (`graphql_context.permissions` is `None`) gets no check. An empty change set gets no check, for example an update
+  that sends the stored values again.
+- `check_create()` returns the hook that `create_node()` runs as `change_check`, last in the transaction of the
+  create, after the components of the object template.
+- `check_delete()` returns the hook that `NodeManager.delete()` runs as `before_delete`, with every node of the
+  cascade, before the first node is deleted.
+
+| Mutation | Call site | What the change set holds |
+|---|---|---|
+| Create, and the create of an upsert | `create_node_with_owners()` passes `check_create()` to `create_node()` | The new node, the attributes and relationships that the user sent, its links and its owner changes |
+| Update, and the update of an upsert | `mutate_update_object()`, after `Node.save()` and `store_owner_states()` | The attributes and relationships that the user sent and the write changed, the links, the moves to another parent, the owner changes |
+| Delete | `_delete_obj()` passes `check_delete()` to `NodeManager.delete()` | One delete item for each node, with the cascade nodes in `cascade_node_ids` |
+| IP prefix delete | `InfrahubIPPrefixMutation.mutate_delete()` (`ipam.py`) calls `check_delete()` before the reconciliation | The delete of the prefix |
+| `RelationshipAdd`, `RelationshipRemove` | `_check_relationship_change()` (`relationship.py`), after the links are saved | An update of the relationship, with both ends of each link that changed |
+| `InfrahubUpdateComputedAttribute` | `UpdateComputedAttribute.mutate()` (`computed_attribute.py`), after `Node.save()` | An update of the computed attribute |
+| `ConvertObjectType` | `ConvertObjectType.mutate()` (`convert_object_type.py`) passes `check_delete()` and `check_create()` to the conversion | First call, before the delete of the old node: that delete. Second call, after the save of the new node: its create, with the attributes and relationships of `fields_mapping` |
+
+- The creates of repositories, IP addresses and IP prefixes call `create_node_with_owners()`. Their updates go
+  through `mutate_update_object()`. For IP addresses and IP prefixes, the call comes before the reconciliation, so
+  the parent that the reconciliation sets is not in the set.
+- A mutation that adds values to the input before the write passes the names that the user sent as `sent_fields`,
+  so these values are not in the set: the values that the analysis of a GraphQL query gives, the default
+  namespace of an IP address or an IP prefix create, and the bounds that a number pool create copies from its
+  ranges.
+- The deletes of number pools and of number pool ranges pass `check_delete()` to `NodeManager.delete()`.
+- The create and the update of a number pool check the ranges that the reconciliation writes, in their own calls.
+  The ranges that it deletes are in a call before the first delete. The ranges that it creates and updates are in
+  a call after the writes, with `start`, `end`, `allocation_weight` and `pool`.
+- A new mutation that writes a node must call the check in the same way, through `run_change_check()`,
+  `check_create()` or `check_delete()`.
+- `create_node()` without `change_check` runs no check, so a create outside a GraphQL mutation is not checked.
+- These mutations call no check: the updates of a display label and of a human-friendly ID, the allocation from a
+  resource pool, and the mutations of an account on its own profile and tokens.
 
 ## Locking Strategy
 
@@ -364,9 +465,11 @@ nested component, a payload that sets the `id`, and a division that holds the ob
 | File | What |
 |------|------|
 | `graphql/mutations/main.py` | Mutation dispatcher, create/update/upsert/delete |
+| `graphql/mutations/report.py` | `MutationReporter`, the `action` and `affected_nodes` of a payload |
 | `core/node/__init__.py` | `Node.new()`, `load()`, `from_graphql()`, `_create()`, `_update()`, `save()` |
 | `core/node/create.py` | `create_node()`, `_do_create_node()`, `read_template_components()`, `get_template_pool_lock_names()`, `create_components()` |
 | `core/node/lock_utils.py` | `get_lock_names_on_object_mutation()`, `get_pool_lock_names()`, `ip_pool_lock_name()` |
 | `core/relationship/model.py` | `RelationshipManager.update()`, `resolve()`, `save()` |
 | `core/constraint/node/runner.py` | `NodeConstraintRunner` for uniqueness/constraint checks |
 | `core/query/node.py` | `NodeCreateAllQuery` and other DB queries |
+| `permissions/change_check/collector.py` | `ChangeSetCollector`, which builds the change set of a mutation |

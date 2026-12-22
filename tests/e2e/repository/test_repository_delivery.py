@@ -109,7 +109,7 @@ class TestRepositoryDelivery:
         infrahub_provisioned_externally: bool,
         branch_api: BranchAPI,
         monkeypatch: pytest.MonkeyPatch,
-    ) -> AsyncGenerator[RefusedDelivery, None]:
+    ) -> AsyncGenerator[RefusedDelivery]:
         if infrahub_provisioned_externally:
             pytest.skip("The remote of the repository must be a directory that the containers mount")
         for name, value in GIT_ENV.items():

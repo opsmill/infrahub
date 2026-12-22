@@ -22,6 +22,7 @@ from infrahub.graphql.initialization import GraphqlContext, GraphqlParams
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
 from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
+from infrahub.graphql.resolvers.ownership import OwnershipGraphqlResolver
 from infrahub.graphql.resolvers.prefix_utilization import PrefixUtilizationResolver
 from infrahub.permissions import PermissionManager
 
@@ -81,7 +82,7 @@ class TestMergeBranchPermission:
             assert is_supported == user.authenticated
 
     @pytest.mark.parametrize(
-        "operation_name,checker_resolution",
+        ("operation_name", "checker_resolution"),
         [("BranchMerge", CheckerResolution.TERMINATE), ("BuiltinTagCreate", CheckerResolution.NEXT_CHECKER)],
     )
     async def test_account_with_permission(
@@ -123,7 +124,7 @@ class TestMergeBranchPermission:
         assert resolution == checker_resolution
 
     @pytest.mark.parametrize(
-        "operation_name,checker_resolution",
+        ("operation_name", "checker_resolution"),
         [("BranchMerge", None), ("BuiltinTagCreate", CheckerResolution.NEXT_CHECKER)],
     )
     async def test_account_without_permission(
@@ -162,6 +163,7 @@ class TestMergeBranchPermission:
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
             grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
+            ownership_resolver=OwnershipGraphqlResolver(),
             account_session=session,
             permissions=permission_manager,
         )

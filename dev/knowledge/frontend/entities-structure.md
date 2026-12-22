@@ -154,8 +154,7 @@ and remove them when touching the code:
   `authentication`'s `ui/queries` refresh-token query), most of `shared/components/inputs/`
   (`peer`, `enum`, `dropdown`, `pool-select`, `relationship-one`/`-many`, `node-kind-select`,
   `kind-multi-select`), plus `shared/components/display/slide-over.tsx`,
-  `shared/components/display/meta-details-tooltips.tsx`, `shared/components/table/data-table.tsx`,
-  `shared/components/ui/id.tsx`, and `shared/libs/graphiql/use-graphiql-fetcher.ts` (which even
+  `shared/components/table/data-table.tsx`, `shared/components/ui/id.tsx`, and `shared/libs/graphiql/use-graphiql-fetcher.ts` (which even
   reaches `nodes/object`'s `api/`).
 <!-- Extracted from specs/001-entities-arch-migration on 2026-07-03 -->
 - Backend-authoritative violation: `path-traversal/domain/rules/visible-namespace.ts`
@@ -421,8 +420,12 @@ repository detail view and its "extra" toggle, `REPOSITORY_COLUMN_SURFACE` keeps
 repository list's column candidates, and only the push to remote card of the repository page shows
 them, read from the default branch.
 
-The list-view rules above take an optional second argument that opts named `extra` fields back in —
-see [Column Visibility](column-visibility.md).
+The list-view rules above take an optional second argument that opts named fields back in — see
+[Column Visibility](column-visibility.md). Kind is a second tier for attributes:
+`ATTRIBUTE_KINDS_FOR_LIST_VIEW` sets the kinds shown by default, and
+`ATTRIBUTE_KINDS_REVEALABLE_IN_LIST_VIEW` adds the kinds a user can only turn on (`List`, `JSON`,
+`Any`), whatever their `display`. The IPAM tables leave these kinds
+out, along with `Password` and `HashedPassword`, because they cannot reveal columns.
 
 ## Column visibility: the `columns` entity
 

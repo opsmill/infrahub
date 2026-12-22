@@ -19,7 +19,7 @@ from prefect.settings import PREFECT_API_DATABASE_CONNECTION_URL, get_current_se
 from sqlalchemy.exc import ArgumentError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from prefect.server.database.configurations import BaseDatabaseConfiguration
     from prefect.server.database.interface import PrefectDBInterface
@@ -114,7 +114,7 @@ def get_task_manager_database_dialect(connection_url: str) -> TaskManagerDatabas
 
 
 @contextmanager
-def task_manager_database(connection_url: str) -> Iterator[PrefectDBInterface]:
+def task_manager_database(connection_url: str) -> Generator[PrefectDBInterface]:
     """Provide the task manager database interface bound to ``connection_url``.
 
     Prefect (3.x) keeps reusing the first database configuration built in a process, whatever its

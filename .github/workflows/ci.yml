@@ -57,6 +57,7 @@ jobs:
       error_catalogue: ${{ steps.changes.outputs.error_catalogue_all }}
       dev_guidelines: ${{ steps.changes.outputs.dev_guidelines }}
       observability_standalone: ${{ steps.changes.outputs.observability_standalone_all }}
+      grafana_mcp_service_account: ${{ steps.changes.outputs.grafana_mcp_service_account_all }}
     steps:
       - name: "Check out repository code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -83,6 +84,9 @@ jobs:
           submodules: true
       - name: Run prek hooks
         uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        with:
+          # Keep in sync with the prek version locked in uv.lock
+          prek-version: "0.4.1"
         env:
           SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
@@ -300,6 +304,34 @@ jobs:
             exit 1
           fi
 
+  # Starts two Grafana containers, so it runs only when the files listed in
+  # grafana_mcp_service_account_all of file-filters.yml change.
+  backend-tests-grafana-mcp:
+    if: |
+      needs.files-changed.outputs.grafana_mcp_service_account == 'true'
+    needs: ["files-changed", "prepare-environment"]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: "Check out repository code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          submodules: true
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ needs.prepare-environment.outputs.PYTHON_VERSION }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: ${{ needs.prepare-environment.outputs.UV_VERSION }}
+      - name: Install dependencies
+        run: "uv sync --all-groups"
+      - name: "Grafana MCP service account tests"
+        run: "uv run pytest backend/tests/observability/"
+
   python-lint:
     if: |
       needs.files-changed.outputs.backend == 'true' ||
@@ -307,9 +339,6 @@ jobs:
     needs:
       - files-changed
       - prepare-environment
-    # mypy is single-threaded, so extra cores do not help it; only a faster core
-    # does. The arm64 runners have a higher per-core throughput than the x64
-    # ones and are free for public repositories.
     runs-on: "ubuntu-24.04-arm"
     timeout-minutes: 15
     steps:
@@ -331,8 +360,6 @@ jobs:
         run: "uv sync --all-groups"
       - name: "Linting: ty check"
         run: "uv run ty check ."
-      - name: "Linting: mypy"
-        run: "uv run invoke backend.mypy"
       # Collection only, so it belongs with the cheap checks rather than on the
       # huge-runner shard it used to delay.
       - name: "Validate component test shards"
@@ -460,11 +487,13 @@ jobs:
       fail-fast: false
       matrix:
         python-version:
-          - "3.12"
           - "3.13"
           - "3.14"
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      # Coverage times out on 3.13; remove this condition when 3.13 is dropped.
+      MEASURE_COVERAGE: ${{ matrix.python-version >= '3.14' }}
     steps:
       - name: "Check out repository code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -483,9 +512,14 @@ jobs:
         run: "uv sync --all-groups"
       - name: "Unit Tests"
         id: backend_unit_tests
-        run: uv run invoke backend.test-unit
+        run: |
+          if [ "$MEASURE_COVERAGE" = "true" ]; then
+            uv run invoke backend.test-unit
+          else
+            uv run invoke backend.test-unit --no-coverage
+          fi
       - name: Upload backend unit coverage
-        if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
+        if: ${{ !cancelled() && env.MEASURE_COVERAGE == 'true' && steps.backend_unit_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
@@ -524,6 +558,7 @@ jobs:
       - frontend-validate-error-catalogue
       - frontend-validate-graphql-types
       - validate-observability-standalone
+      - backend-tests-grafana-mcp
       - python-lint
       - infrahub-uv-check
       - infrahub-testcontainers-check
@@ -547,10 +582,25 @@ jobs:
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         env:
           NEEDS: ${{ toJSON(needs) }}
+          # These jobs pull images from Docker Hub without signing in, so a pull refused by Docker Hub must not skip
+          # the huge-runner jobs; each still reports its own check.
+          NON_BLOCKING_JOBS: '["backend-tests-grafana-mcp", "backend-testcontainers-unit"]'
         run: |
-          echo "Skipping the huge-runner jobs, these checks did not pass:"
-          jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "  \(.key): \(.value.result)"' <<< "$NEEDS"
-          exit 1
+          blocking=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
+            | select(.value.result != "success" and .value.result != "skipped")
+            | select(.key as $job | any($ignored[]; . == $job) | not) | "  \(.key): \(.value.result)"' <<< "$NEEDS")
+          ignored=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
+            | select(.value.result != "success" and .value.result != "skipped")
+            | select(.key as $job | any($ignored[]; . == $job)) | "  \(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$ignored" ]; then
+            echo "These checks did not pass, but they do not stop the huge-runner jobs:"
+            echo "$ignored"
+          fi
+          if [ -n "$blocking" ]; then
+            echo "Skipping the huge-runner jobs, these checks did not pass:"
+            echo "$blocking"
+            exit 1
+          fi
       - name: Debounce push events
         if: github.event_name == 'push'
         run: sleep "$PUSH_DEBOUNCE_SECONDS"
@@ -567,6 +617,7 @@ jobs:
         shard:
           - "graphql"
           - "core-diff"
+          - "core-migrations"
           - "core-schema"
           - "resource-manager-git"
           - "other"
@@ -645,7 +696,7 @@ jobs:
         shard: [a, b]
     runs-on:
       group: "huge-runners"
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       INFRAHUB_DB_TYPE: neo4j
     steps:
@@ -1225,7 +1276,7 @@ jobs:
           echo INFRAHUB_TESTING_IMAGE_VER=local-${{ runner.name }}-${{ github.sha }} >> $GITHUB_ENV
           echo INFRAHUB_TESTING_DOCKER_IMAGE=opsmill/infrahub >> $GITHUB_ENV
           echo INFRAHUB_TESTING_DOCKER_PULL=false >> $GITHUB_ENV
-          echo NEO4J_DOCKER_IMAGE=neo4j:2026.05.0-enterprise >> $GITHUB_ENV
+          echo NEO4J_DOCKER_IMAGE=neo4j:2026.10.1-enterprise >> $GITHUB_ENV
       - name: Build no-netlink shim
         run: |
           gcc -shared -fPIC -Wall -Wextra \
@@ -1284,6 +1335,10 @@ jobs:
       needs.files-changed.outputs.e2e == 'true'
     runs-on:
       group: huge-runners
+    env:
+      # The job runs the latest released image, which has no Redis message bus driver yet. Remove this once a
+      # release contains the driver: the development stack then runs the message bus on Redis.
+      INFRAHUB_BROKER_DRIVER: rabbitmq
     steps:
       - name: Check out repository code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

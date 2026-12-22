@@ -19,7 +19,7 @@ from infrahub.graphql.api.endpoints import router
 from infrahub.graphql.app import subscription_tasks
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from starlette.types import Message, Scope
 
@@ -54,7 +54,7 @@ class SubscriptionCase:
 @asynccontextmanager
 async def _websocket_messages(
     db: InfrahubDatabase, headers: list[tuple[bytes, bytes]], interval: int = 10
-) -> AsyncIterator[asyncio.Queue[Message]]:
+) -> AsyncGenerator[asyncio.Queue[Message]]:
     app = Starlette(routes=router.routes)
     app.state.db = db
     app.state.service = None

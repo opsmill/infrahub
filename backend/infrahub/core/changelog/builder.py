@@ -13,8 +13,11 @@ from .relationship_getter import RelationshipChangelogGetter
 from .secondary_merger import SecondaryChangelogMerger
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import EnrichedDiffRoot
+    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
     from .diff import MigrationTracker
@@ -36,8 +39,15 @@ def build_diff_changelog_collector(
     db: InfrahubDatabase,
     branch: Branch,
     migration_tracker: MigrationTracker | None = None,
+    excluded_kinds: Sequence[str] = (),
+    merge_at: Timestamp | None = None,
 ) -> DiffChangelogCollector:
-    """Build a changelog collector that reads the schema and the HFIDs on ``branch``, where the events are emitted."""
+    """Build a changelog collector that reads the schema and the HFIDs on ``branch``, where the events are emitted.
+
+    Args:
+        excluded_kinds: Kinds whose diff nodes get no changelog.
+
+    """
     label_loader = build_node_label_loader(db=db, branch=branch)
     return DiffChangelogCollector(
         diff=diff,
@@ -45,6 +55,8 @@ def build_diff_changelog_collector(
         branch=branch,
         hfid_resolver=ChangelogHfidResolver(label_loader=label_loader),
         migration_tracker=migration_tracker,
+        excluded_kinds=excluded_kinds,
+        merge_at=merge_at,
     )
 
 

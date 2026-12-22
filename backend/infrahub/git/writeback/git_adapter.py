@@ -18,7 +18,7 @@ from infrahub.log import get_run_logger
 from infrahub.message_bus import Meta, messages
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Generator, Sequence
 
     from infrahub.git.repository import InfrahubRepository
     from infrahub.services.adapters.message_bus import InfrahubMessageBus
@@ -251,7 +251,7 @@ class RepositoryDeliveryGitAdapter:
             worktree.git.merge(commit, kill_after_timeout=self.local_timeout_seconds)
 
     @contextmanager
-    def _bounded(self, *, worktree: Repo | None = None) -> Iterator[None]:
+    def _bounded(self, *, worktree: Repo | None = None) -> Generator[None]:
         """Replace the error of a local Git command that GitPython stopped at its time bound with one that names no path.
 
         Args:

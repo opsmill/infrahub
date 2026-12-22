@@ -64,7 +64,7 @@ async def test_query_NodeCreateAllQuery(
     query = await NodeCreateAllQuery.init(db=db, node=car, user_id="abcd")
     await query.execute(db=db)
 
-    assert query.get_self_ids()
+    assert all(query.get_self_ids())
 
 
 async def test_query_NodeCreateAllQuery_of_a_node_without_a_number_pool_plans_no_pool_step(
@@ -613,7 +613,7 @@ async def test_query_NodeGetHierarchyQuery_filters(
 
     europe = hierarchical_location_data["europe"]
 
-    ids_to_names = {value.id: value for _, value in hierarchical_location_data.items()}
+    ids_to_names = {value.id: value for value in hierarchical_location_data.values()}
 
     query = await NodeGetHierarchyQuery.init(
         db=db,

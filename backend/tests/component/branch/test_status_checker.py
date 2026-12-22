@@ -103,7 +103,7 @@ class TestBranchStatusChecker:
         await checker.check(branch=default_branch_scope_class)
 
     @pytest.fixture
-    async def persisted_merging_branch(self, db: InfrahubDatabase) -> AsyncGenerator[Branch, None]:
+    async def persisted_merging_branch(self, db: InfrahubDatabase) -> AsyncGenerator[Branch]:
         """A branch persisted in MERGING; reset to OPEN on teardown so the class-shared db stays clean."""
         branch = Branch(
             name="status-checker-db-merging", status=BranchStatus.MERGING, branched_from=Timestamp().to_string()

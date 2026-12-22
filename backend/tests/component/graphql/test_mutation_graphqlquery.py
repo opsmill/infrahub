@@ -1,3 +1,5 @@
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
@@ -374,3 +376,47 @@ async def test_create_query_syntax_error(
         "Query is not valid, Syntax Error: Expected Name, found <EOF>."
     ]
     assert catalogue_error_formatter(result.errors[0])["extensions"]["http_status"] == 422
+
+
+UPSERT_QUERY = """
+mutation($data: CoreGraphQLQueryUpsertInput!) {
+    CoreGraphQLQueryUpsert(data: $data) { ok }
+}
+"""
+
+
+@pytest.mark.parametrize("lookup", ["name", "id", "hfid"])
+async def test_upsert_query_stores_the_analysis_of_the_new_query(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch, lookup: str
+) -> None:
+    """The upsert finds the stored query by its name, its ID or its HFID, and then updates it."""
+    obj = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
+    await obj.new(
+        db=db,
+        name="query1",
+        query="query { CoreRepository { count } }",
+        depth=2,
+        height=2,
+        operations=["query"],
+        variables=[],
+        models=[InfrahubKind.REPOSITORY],
+    )
+    await obj.save(db=db)
+    identifier = {"name": {"name": {"value": "query1"}}, "id": {"id": obj.id}, "hfid": {"hfid": ["query1"]}}[lookup]
+
+    default_branch.update_schema_hash()
+    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
+    result = await graphql(
+        schema=gql_params.schema,
+        source=UPSERT_QUERY,
+        context_value=gql_params.context,
+        variable_values={
+            "data": identifier
+            | {"query": {"value": "query($name: String) { BuiltinTag(name__value: $name) { count } }"}}
+        },
+    )
+
+    assert result.errors is None
+    stored = await registry.manager.get_one(id=obj.id, db=db, raise_on_error=True)
+    assert stored.variables.value == [{"default_value": None, "name": "name", "required": False, "type": "String"}]
+    assert stored.models.value == [InfrahubKind.TAG]

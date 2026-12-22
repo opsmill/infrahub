@@ -120,6 +120,9 @@ const sidebars: SidebarsConfig = {
           items: [
             { type: 'doc', id: 'schema/build-your-schema', label: 'Build your schema with AI' },
             { type: 'doc', id: 'schema/create-and-load', label: 'Create and load schema' },
+            { type: 'doc', id: 'schema/stage-a-schema-change', label: 'Stage a schema change' },
+            { type: 'doc', id: 'schema/staged-schema-changes', label: 'Staged schema changes' },
+            { type: 'doc', id: 'schema/export', label: 'Export a schema' },
             { type: 'doc', id: 'schema/migration', label: 'Schema migration' },
             { type: 'doc', id: 'schema/marketplace/index', label: 'Marketplace' },
           ],
@@ -336,6 +339,7 @@ const sidebars: SidebarsConfig = {
           link: { type: 'doc', id: 'artifact-file-storage/overview' }, // hub (renamed from "Object Storage")
           items: [
             { type: 'doc', id: 'artifact-file-storage/configure', label: 'Configure storage' },
+            { type: 'doc', id: 'artifact-file-storage/encryption', label: 'Encrypt stored files' },
           ],
         },
         {
@@ -470,6 +474,8 @@ const sidebars: SidebarsConfig = {
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/community', label: 'Community' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/enterprise', label: 'Enterprise' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/observability-stack', label: 'Observability stack' },
+                { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/message-bus-redis', label: 'Move the message bus to Redis' },
+                { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/cache-valkey', label: 'Move the cache to Valkey' },
               ],
             },
           ],
@@ -599,6 +605,7 @@ const sidebars: SidebarsConfig = {
             'reference/infrahub-cli/infrahub-dev',
             'reference/infrahub-cli/infrahub-upgrade',
             'reference/infrahub-cli/infrahub-recover',
+            'reference/infrahub-cli/infrahub-tasks',
           ],
         },
         {
@@ -719,6 +726,7 @@ const sidebars: SidebarsConfig = {
                 'release-notes/deprecation-guides/restricted-namespace-extensions',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
+                'release-notes/deprecation-guides/task-history-retention',
               ],
             },
           ],

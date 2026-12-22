@@ -41,6 +41,12 @@ from .mutations.repository import (
 )
 from .mutations.resource_manager.ip_pools import IPAddressPoolGetResource, IPPrefixPoolGetResource
 from .mutations.schema import SchemaDropdownAdd, SchemaDropdownRemove, SchemaEnumAdd, SchemaEnumRemove
+from .mutations.schema_change import (
+    SchemaChangeBeforeMergeResultCalculate,
+    SchemaChangeStagedApply,
+    SchemaChangeStagedDiscard,
+    SchemaChangeStagedImpactCalculate,
+)
 from .mutations.task import InfrahubTaskCancel, InfrahubTaskRetry
 from .queries import (
     AccountPermissions,
@@ -62,6 +68,9 @@ from .queries import (
     InfrahubRepositoryCommits,
     InfrahubResourcePoolAllocated,
     InfrahubResourcePoolUtilization,
+    InfrahubSchemaChange,
+    InfrahubSchemaChangeBeforeMergeResult,
+    InfrahubSchemaChangeMergeApplication,
     InfrahubSearchAnywhere,
     InfrahubStatus,
     InfrahubUserPreferences,
@@ -72,7 +81,7 @@ from .queries.convert_object_type_mapping import FieldsMappingTypeConversion
 from .queries.diff.tree import DiffTreeQuery, DiffTreeSummaryQuery
 from .queries.event import Event
 from .queries.repository_branch_status.field import InfrahubRepositoryBranchStatus
-from .queries.task import Task, TaskBranchStatus
+from .queries.task import Task, TaskBranchStatus, TaskScheduledWorkflows
 
 # Root query fields that require an authenticated session even when anonymous read access is
 # enabled: they resolve data bound to the caller's identity. Enforced fail-closed at the edge by the
@@ -83,6 +92,9 @@ QUERIES_REQUIRING_AUTHENTICATION = frozenset(
         "InfrahubEffectivePreferences",
         "InfrahubUserPreferences",
         "InfrahubGlobalPreferences",
+        "InfrahubSchemaChange",
+        "InfrahubSchemaChangeBeforeMergeResult",
+        "InfrahubSchemaChangeMergeApplication",
     }
 )
 
@@ -112,9 +124,14 @@ class InfrahubBaseQuery(ObjectType):
     InfrahubRepositoryCommits = InfrahubRepositoryCommits
     InfrahubRepositoryActivity = InfrahubRepositoryActivity
 
+    InfrahubSchemaChange = InfrahubSchemaChange
+    InfrahubSchemaChangeMergeApplication = InfrahubSchemaChangeMergeApplication
+    InfrahubSchemaChangeBeforeMergeResult = InfrahubSchemaChangeBeforeMergeResult
+
     InfrahubTask = Task
     InfrahubEvent = Event
     InfrahubTaskBranchStatus = TaskBranchStatus
+    InfrahubTaskScheduledWorkflows = TaskScheduledWorkflows
     InfrahubRepositoryBranchStatus = InfrahubRepositoryBranchStatus
 
     CoreProposedChangeAvailableActions = ProposedChangeAvailableActions
@@ -175,6 +192,21 @@ class InfrahubBaseMutation(ObjectType):
 
     RelationshipAdd = RelationshipAdd.Field()
     RelationshipRemove = RelationshipRemove.Field()
+    SchemaChangeBeforeMergeResultCalculate = SchemaChangeBeforeMergeResultCalculate.Field(
+        description=(
+            "Calculate and store the before-merge result for the branch of the request. Requires an authenticated "
+            "account and a non-default branch. Changes neither branch."
+        )
+    )
+    SchemaChangeStagedImpactCalculate = SchemaChangeStagedImpactCalculate.Field(
+        description="Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation."
+    )
+    SchemaChangeStagedApply = SchemaChangeStagedApply.Field(
+        description="Apply the staged schema change of the branch of the request. Returns the task of the apply."
+    )
+    SchemaChangeStagedDiscard = SchemaChangeStagedDiscard.Field(
+        description="Delete the staged schema change of the branch of the request and its impact."
+    )
     SchemaDropdownAdd = SchemaDropdownAdd.Field()
     SchemaDropdownRemove = SchemaDropdownRemove.Field()
     SchemaEnumAdd = SchemaEnumAdd.Field()

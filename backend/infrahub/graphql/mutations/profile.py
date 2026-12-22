@@ -10,24 +10,27 @@ from infrahub.core.constants import MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.relationship.constraints.profiles_removal import RelationshipProfileRemovalConstraint
 from infrahub.core.schema import ProfileSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_logger
 from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.node_applier import NodeProfilesApplier
-from infrahub.workflows.catalogue import PROFILE_REFRESH_MULTIPLE
+from infrahub.profiles.submission import submit_profile_refresh
+from infrahub.utils import log_exception_guard
 
 from .main import InfrahubMutationMixin, InfrahubMutationOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
     from infrahub.database import InfrahubDatabase
+    from infrahub.events.models import EventContext
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.services.adapters.workflow import InfrahubWorkflow
 
@@ -64,7 +67,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
             ValidationError: If any relationship data contains from_pool.
 
         """
-        schema: ProfileSchema = cls._meta.active_schema  # type: ignore[assignment]
+        schema: ProfileSchema = cls._meta.active_schema
         for rel_schema in schema.relationships:
             rel_name = rel_schema.name
             if rel_name not in data:
@@ -92,21 +95,22 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         workflow_service: InfrahubWorkflow,
         branch_name: str,
         obj: Node,
+        context: EventContext,
         node_ids: list[str] | None = None,
     ) -> None:
         if not node_ids:
             # A copy, so that the templates do not join the peers held by the manager.
-            related_nodes = list(await obj.related_nodes.get_relationships(db=db))  # type: ignore[attr-defined]
+            related_nodes = list(await obj.related_nodes.get_relationships(db=db))
             if hasattr(obj, "related_templates"):
-                related_nodes.extend(await obj.related_templates.get_relationships(db=db))  # type: ignore[attr-defined]
+                related_nodes.extend(await obj.related_templates.get_relationships(db=db))
             node_ids = [rel.peer_id for rel in related_nodes]
         if node_ids:
-            await workflow_service.submit_workflow(
-                workflow=PROFILE_REFRESH_MULTIPLE,
-                parameters={
-                    "branch_name": branch_name,
-                    "node_ids": node_ids,
-                },
+            await submit_profile_refresh(
+                workflow=workflow_service,
+                branch_name=branch_name,
+                node_ids=node_ids,
+                context=context,
+                profile_id=obj.id,
             )
 
     @classmethod
@@ -141,7 +145,11 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
             info=info, data=data, branch=branch, database=database, override_data=override_data
         )
         await cls._send_profile_refresh_workflows(
-            db=db, workflow_service=workflow_service, branch_name=branch.name, obj=obj
+            db=db,
+            workflow_service=workflow_service,
+            branch_name=branch.name,
+            obj=obj,
+            context=graphql_context.to_event_context(),
         )
 
         return obj, mutation
@@ -155,31 +163,40 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         cls._validate_no_resource_pools_in_data(data)
 
         workflow_service = info.context.active_service.workflow
-        # Only a payload with these relationships can remove peers, and a read of all peers is slow on a large profile.
+        # Only these payload fields can change the peers, and a read of all peers is slow on a large profile.
         rel_names = [rel_name for rel_name in PROFILE_PEER_RELATIONSHIP_NAMES if rel_name in data]
         original_related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj, rel_names=rel_names)
 
         obj, mutation = await super()._call_mutate_update(
-            info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+            info=info,
+            data=data,
+            branch=branch,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=sent_fields,
         )
 
         updated_related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj, rel_names=rel_names)
 
-        # Handle nodes removed from related_nodes - these need explicit refresh
-        # since the async automation won't find them in the profile's related_nodes after the change.
-        # Attribute changes and added nodes are handled by the Prefect automation
-        if removed_node_ids := original_related_node_ids - updated_related_node_ids:
-            await cls._send_profile_refresh_workflows(
-                db=db,
-                workflow_service=workflow_service,
-                branch_name=branch.name,
-                obj=obj,
-                node_ids=list(removed_node_ids),
-            )
+        # The automation of the profile does not trigger on these relationships, so the added and removed peers
+        # are refreshed here.
+        if changed_node_ids := original_related_node_ids ^ updated_related_node_ids:
+            # The change is committed, so a client error would invite a retry that adds or removes no peer.
+            with log_exception_guard(log, f"Failed to submit the profile refresh of the peers of {obj.get_id()}"):
+                await cls._send_profile_refresh_workflows(
+                    db=db,
+                    workflow_service=workflow_service,
+                    branch_name=branch.name,
+                    obj=obj,
+                    context=info.context.to_event_context(),
+                    node_ids=sorted(changed_node_ids),
+                )
 
         return obj, mutation
 
@@ -189,14 +206,19 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         workflow_service = graphql_context.active_service.workflow
         related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj)
 
-        profile_schema: ProfileSchema = obj.get_schema()  # type: ignore[assignment]
+        profile_schema: ProfileSchema = obj.get_schema()
         component_registry = get_component_registry()
         constraint = await component_registry.get_component(RelationshipProfileRemovalConstraint, db=db, branch=branch)
         await constraint.validate_profile_deletion(profile=obj, profile_schema=profile_schema)
 
         deleted = await super()._delete_obj(graphql_context=graphql_context, branch=branch, obj=obj)
         await cls._send_profile_refresh_workflows(
-            db=db, workflow_service=workflow_service, branch_name=branch.name, obj=obj, node_ids=list(related_node_ids)
+            db=db,
+            workflow_service=workflow_service,
+            branch_name=branch.name,
+            obj=obj,
+            context=graphql_context.to_event_context(),
+            node_ids=list(related_node_ids),
         )
         return deleted
 
@@ -234,8 +256,10 @@ class InfrahubProfilesRefresh(Mutation):
         node_profiles_applier = NodeProfilesApplier(
             db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
         )
-        updated_fields = await node_profiles_applier.apply_profiles(node=obj)
+        updated_fields = await node_profiles_applier.apply_profiles(node=obj, profiles_changed=True)
         if updated_fields:
-            await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id)
+            at = Timestamp()
+            await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id, at=at)
+            await node_profiles_applier.store_sources(node=obj, user_id=graphql_context.assigned_user_id, at=at)
 
         return cls(ok=True)

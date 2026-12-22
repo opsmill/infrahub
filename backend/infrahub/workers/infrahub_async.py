@@ -16,7 +16,7 @@ from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas.objects import Flow as FlowSchema
 from prefect.client.schemas.objects import FlowRun
 from prefect.client.schemas.responses import DeploymentResponse
-from prefect.context import AsyncClientContext
+from prefect.context import AsyncClientContext, tags
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
 from prefect.workers.base import BaseJobConfiguration, BaseVariables, BaseWorker, BaseWorkerResult
@@ -34,6 +34,8 @@ from infrahub.exceptions import InitializationError
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.git import initialize_repositories_directory
 from infrahub.git.global_config import apply_git_tls_config, set_git_global_setting
+from infrahub.license.service import run_license_startup
+from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
@@ -45,6 +47,7 @@ from infrahub.workers.dependencies import (
     get_component,
     get_database,
     get_http,
+    get_license_service,
     get_log_forwarding_service,
     get_message_bus,
     get_tls_registry,
@@ -58,6 +61,7 @@ from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWi
 from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
+from infrahub.workflows.utils import workflow_type_tags
 
 if TYPE_CHECKING:
     from prefect.client.schemas.responses import WorkerFlowRunResponse
@@ -120,8 +124,8 @@ def cache_definition_reads(client: PrefectClient) -> None:
     async def read_flow(flow_id: UUID) -> FlowSchema:
         return await flows.read(key=flow_id)
 
-    client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
-    client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+    client.read_deployment = read_deployment
+    client.read_flow = read_flow
 
 
 class InfrahubWorkerAsyncConfiguration(BaseJobConfiguration):
@@ -176,6 +180,8 @@ class InfrahubWorkerAsync(BaseWorker):
             config.load_and_exit(config_file_name=config_file)
 
         self._init_logger()
+        license_service = get_license_service()
+        ensure_license_allows_start(service=license_service)
 
         # Initialize trace
         if config.SETTINGS.trace.enable:
@@ -231,6 +237,7 @@ class InfrahubWorkerAsync(BaseWorker):
 
         async with self.service.database.start_session() as dbs:
             await validate_graph_version(db=dbs)
+            await run_license_startup(service=license_service, db=dbs)
 
         initialize_repositories_directory()
         build_component_registry()
@@ -281,6 +288,8 @@ class InfrahubWorkerAsync(BaseWorker):
         with (
             track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
             bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+            # A subflow run has no deployment, so it takes the workflow-type tag of the run that calls it from here.
+            tags(*workflow_type_tags(flow_run.tags)),
             skip_flow_run_suspension_observer(flow_run_id=flow_run.id),
         ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:

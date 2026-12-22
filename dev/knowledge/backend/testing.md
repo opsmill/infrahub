@@ -11,7 +11,7 @@ Overview of the backend testing infrastructure, test types, and patterns. Choose
 Infrahub uses pytest with TestContainers to provide reproducible, isolated tests. The testing approach balances:
 
 - **Speed**: Module-scoped containers minimize startup overhead
-- **Realism**: Tests run against real Neo4j/Redis/RabbitMQ when needed
+- **Realism**: Tests run against real Neo4j/Valkey/RabbitMQ when needed
 - **Debuggability**: Functional tests run in a single process for breakpoint debugging
 - **Isolation**: Each test module gets a fresh database state
 
@@ -36,7 +36,7 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **Characteristics:**
 
-- Uses TestContainers for Neo4j, Redis, etc.
+- Uses TestContainers for Neo4j, Valkey, etc.
 - Module-scoped containers for faster execution
 - Tests individual components with database interaction
 - Fast feedback loop
@@ -59,6 +59,15 @@ Multi-component tests running in a single thread/process. Async tasks execute in
 - Uses `prefect_test_harness` for Prefect integration
 
 **When to use:** Features that span multiple components, including async workflows, event-driven behavior, or end-to-end flows that cross service boundaries.
+
+### Observability Tests (`backend/tests/observability/`)
+
+Tests that run a script of the observability stack against real Grafana containers, started with
+TestContainers. They need a Docker daemon, and neither Neo4j nor Infrahub.
+
+No test job that runs on every pull request collects this directory. The CI job
+`backend-tests-grafana-mcp` runs it when a file of the `grafana_mcp_service_account_all` filter in
+`.github/file-filters.yml` changes. Run it locally with `uv run pytest backend/tests/observability/`.
 
 ### Integration Tests (`backend/tests/integration/`)
 
@@ -183,6 +192,11 @@ Two consequences worth remembering:
   releases — scopes are sorted largest-first, so which modules run concurrently can change on an
   upgrade. Tests must not depend on what else is or is not running.
 
+Within a class, pytest runs methods in definition order and `--dist loadscope` keeps the class
+on one worker. This lets methods share state, as in the sequential `test_stepNN` tests in
+`backend/tests/integration/` and the component migration suites. Different classes can run on
+different workers even when they share a module.
+
 Each component test worker builds the core schema before its first test and calls `gc.freeze()`, so
 that Python's garbage collector does not check the schema again on each run. `gc.get_objects()` and
 `gc.get_referrers()` then leave out everything loaded before that point. Call `gc.unfreeze()` before
@@ -211,12 +225,6 @@ and `prefect_test_harness` ends the session in `drain_workers()`, which blocks w
 change of server: on the way in while the old URL still resolves, so queued items reach the server
 they were meant for, and on the way out before the new container is stopped. Anything else that
 re-points `PREFECT_API_URL` must go through it rather than calling `temporary_settings` directly.
-
-Within a single module or class, however, pytest runs tests in definition order and
-`--dist loadscope` keeps the whole scope on one worker — so the sequential, stateful `test_stepNN`
-pattern used across `backend/tests/integration/` (and in component migration suites) is deliberate
-and safe. Do not rewrite step tests to be order-independent; the rule above is about dependence
-*across* modules, not within one.
 
 ### Base Test Classes
 

@@ -7,6 +7,7 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.schema import SchemaRoot
 from infrahub.database import InfrahubDatabase
@@ -42,6 +43,7 @@ async def _build_schema_analyzer(
         destination_branch=destination_branch,
         diff_repository=diff_repository,
         schema_manager=registry.schema,
+        cleared_value_resolver=ClearedValueResolver(),
     )
 
 

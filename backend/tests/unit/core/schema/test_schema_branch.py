@@ -1,9 +1,15 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+
 import pytest
 
-from infrahub.core.constants import BranchSupportType
+from infrahub.core.constants import BranchSupportType, HashableModelState
+from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.schema import (
     AttributeSchema,
+    DropdownChoice,
     GenericSchema,
+    MainSchemaTypes,
     NodeSchema,
     RelationshipSchema,
     SchemaRoot,
@@ -11,6 +17,7 @@ from infrahub.core.schema import (
     internal_schema,
 )
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from tests.helpers.merge_recompute.dataset import PROFILE_NODE_KIND, build_profile_schema
 
 
@@ -28,6 +35,57 @@ def test_single_relationship_uniqueness_constraint(car_person_schema_root: Schem
     processed_car_schema = schema_branch.get(name="TestCar", duplicate=False)
     assert processed_car_schema.uniqueness_constraints == [["owner"]]
     assert processed_car_schema.human_friendly_id is None
+
+
+def test_duplicate_with_own_cache_reads_its_kinds_after_the_original_cache_is_purged(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    original = SchemaBranch(cache={}, name="main")
+    original.load_schema(schema=car_person_schema_root)
+    original.process()
+    expected = original.get(name="TestCar", duplicate=False).model_dump()
+
+    copy = original.duplicate_with_own_cache(name="main")
+    original._cache.clear()
+    copy.load_schema(
+        schema=SchemaRoot(
+            nodes=[{"name": "Bike", "namespace": "Test", "attributes": [{"name": "name", "kind": "Text"}]}]
+        )
+    )
+
+    assert copy.get(name="TestCar", duplicate=False).model_dump() == expected
+    assert original._cache == {}
+    assert "TestBike" not in original.nodes
+
+
+def test_purge_unused_cache_entries_keeps_only_the_node_schemas_of_the_kinds_of_the_schema(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    original = SchemaBranch(cache={}, name="main")
+    original.load_schema(schema=car_person_schema_root)
+    original.process()
+    other_branch = original.duplicate(name="other")
+    other_branch.load_schema(
+        schema=SchemaRoot(
+            nodes=[{"name": "Bike", "namespace": "Test", "attributes": [{"name": "name", "kind": "Text"}]}]
+        )
+    )
+    bike_hash = other_branch.nodes["TestBike"]
+    copy = original.duplicate_with_own_cache(name="main")
+    assert bike_hash in copy._cache
+
+    copy.purge_unused_cache_entries()
+
+    assert set(copy._cache) == {
+        *copy.nodes.values(),
+        *copy.generics.values(),
+        *copy.profiles.values(),
+        *copy.templates.values(),
+    }
+    assert bike_hash in original._cache
+    assert {name: copy.get(name=name, duplicate=False).model_dump() for name in copy.all_names} == {
+        name: original.get(name=name, duplicate=False).model_dump() for name in original.all_names
+    }
 
 
 def test_validate_names_rejects_double_underscore_in_attribute_name() -> None:
@@ -181,6 +239,85 @@ class TestDiffIdenticalBranches:
         candidate_schema.update(schema=source_schema)
 
         assert dest_schema.diff(other=candidate_schema).all == []
+
+
+def _processed_car_person_branch(schema_root: SchemaRoot, with_ids: bool) -> SchemaBranch:
+    if with_ids:
+        for node in schema_root.nodes:
+            node.id = f"{node.kind}-id"
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+    return schema_branch
+
+
+def _with_another_car_description(schema_branch: SchemaBranch) -> SchemaBranch:
+    other = schema_branch.duplicate()
+    car = other.get(name="TestCar")
+    car.description = "Another description"
+    other.set(name="TestCar", schema=car)
+    return other
+
+
+MATCHED_BY_NAME_OR_ID = pytest.mark.parametrize(
+    "with_ids", [pytest.param(False, id="kinds_matched_by_name"), pytest.param(True, id="kinds_matched_by_id")]
+)
+
+
+@MATCHED_BY_NAME_OR_ID
+def test_diff_reports_only_the_kind_whose_stored_hash_differs(
+    car_person_schema_root: SchemaRoot, with_ids: bool
+) -> None:
+    schema_branch = _processed_car_person_branch(schema_root=car_person_schema_root, with_ids=with_ids)
+    other = _with_another_car_description(schema_branch=schema_branch)
+    assert other.nodes["TestPerson"] == schema_branch.nodes["TestPerson"]
+    assert other.nodes["TestCar"] != schema_branch.nodes["TestCar"]
+
+    schema_diff = schema_branch.diff(other=other)
+
+    assert schema_diff == SchemaDiff(changed={"TestCar": HashableModelDiff(changed={"description": None})})
+
+
+@MATCHED_BY_NAME_OR_ID
+def test_diff_compares_only_the_kinds_stored_under_different_hashes(
+    car_person_schema_root: SchemaRoot, with_ids: bool
+) -> None:
+    compared_kinds: list[str] = []
+
+    class ComparisonRecordingNodeSchema(NodeSchema):
+        """Records its kind each time a comparison of two nodes reads the fields it compares."""
+
+        def _get_field_names_for_diff(self) -> list[str]:
+            compared_kinds.append(self.kind)
+            return super()._get_field_names_for_diff()
+
+    schema_branch = _processed_car_person_branch(schema_root=car_person_schema_root, with_ids=with_ids)
+    # Only one side holds recording nodes, so each comparison is recorded once.
+    recording_branch = SchemaBranch(cache={}, name="test")
+    for kind in schema_branch.all_names:
+        stored = schema_branch.get(name=kind, duplicate=False)
+        if kind in {"TestCar", "TestPerson"}:
+            stored = ComparisonRecordingNodeSchema.model_validate(stored.model_dump())
+        recording_branch.set(name=kind, schema=stored)
+    other = _with_another_car_description(schema_branch=recording_branch)
+
+    schema_branch.diff(other=other)
+
+    assert compared_kinds == ["TestCar"]
+
+
+def test_diff_reports_a_kind_absent_on_both_sides_as_removed(car_person_schema_root: SchemaRoot) -> None:
+    schema_branch = _processed_car_person_branch(schema_root=car_person_schema_root, with_ids=True)
+    car = schema_branch.get(name="TestCar")
+    car.state = HashableModelState.ABSENT
+    schema_branch.set(name="TestCar", schema=car)
+    other = schema_branch.duplicate()
+
+    schema_diff = schema_branch.diff(other=other)
+
+    assert schema_diff.removed == {"TestCar": None}
+    assert schema_diff.changed == {}
+    assert schema_diff.added == {}
 
 
 class TestDeleteRemovesGeneratedKinds:
@@ -408,6 +545,294 @@ def test_hfid_constraint_matches_existing_constraint_by_field_set(
     assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == expected
 
 
+class StoreRecordingCache(dict[str, MainSchemaTypes]):  # noqa: FURB189 - a schema branch takes its cache as a dict
+    """Schema cache that records the hash of every schema stored in it, also when the hash is already cached."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stored_hashes: list[str] = []
+
+    def __contains__(self, key: object) -> bool:
+        # A schema branch looks up the hash of every schema it stores before adding it.
+        self.stored_hashes.append(str(key))
+        return super().__contains__(key)
+
+    @property
+    def stored_kinds(self) -> list[str]:
+        return [self[schema_hash].kind for schema_hash in self.stored_hashes]
+
+
+def test_hfid_constraint_step_stores_only_the_nodes_it_adds_the_constraint_to(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    cache = StoreRecordingCache()
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=car_person_schema_root)
+    schema_branch.process()
+    person = schema_branch.get(name="TestPerson")
+    person.uniqueness_constraints = None
+    schema_branch.set(name="TestPerson", schema=person)
+    cache.stored_hashes.clear()
+
+    schema_branch.process_human_friendly_id()
+
+    assert cache.stored_kinds == ["TestPerson"]
+    assert schema_branch.get(name="TestPerson", duplicate=False).uniqueness_constraints == [["name__value"]]
+    assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == [["name__value"]]
+
+
+def _labelled_device_schema(
+    node_attributes: list[AttributeSchema], node_constraints: list[list[str]] | None = None
+) -> SchemaRoot:
+    return SchemaRoot(
+        generics=[
+            GenericSchema(
+                name="Labelled",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(name="name", kind="Text", unique=True),
+                    AttributeSchema(name="serial", kind="Text", optional=True),
+                ],
+            )
+        ],
+        nodes=[
+            NodeSchema(
+                name="Device",
+                namespace="Testing",
+                inherit_from=["TestingLabelled"],
+                attributes=node_attributes,
+                uniqueness_constraints=node_constraints,
+            )
+        ],
+    )
+
+
+@dataclass
+class UniquenessSyncTestCase:
+    name: str
+    node_attributes: list[AttributeSchema]
+    node_constraints: list[list[str]] | None
+    expected_unique_attributes: list[str]
+    expected_constraints: list[list[str]]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UniquenessSyncTestCase(
+            name="inherited_unique_attribute_in_inherited_constraint",
+            node_attributes=[],
+            node_constraints=None,
+            expected_unique_attributes=["name"],
+            expected_constraints=[["name__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="inherited_attribute_made_unique_by_a_node_constraint",
+            node_attributes=[],
+            node_constraints=[["serial__value"]],
+            expected_unique_attributes=["name", "serial"],
+            expected_constraints=[["serial__value"], ["name__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="local_unique_attribute_added_to_the_constraints",
+            node_attributes=[AttributeSchema(name="asset_tag", kind="Text", unique=True)],
+            node_constraints=None,
+            expected_unique_attributes=["asset_tag", "name"],
+            expected_constraints=[["name__value"], ["asset_tag__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="local_attribute_made_unique_by_a_node_constraint",
+            node_attributes=[AttributeSchema(name="asset_tag", kind="Text")],
+            node_constraints=[["asset_tag__value"]],
+            expected_unique_attributes=["asset_tag", "name"],
+            expected_constraints=[["asset_tag__value"], ["name__value"]],
+        ),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_uniqueness_sync_of_a_node_that_inherits_a_unique_attribute(test_case: UniquenessSyncTestCase) -> None:
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(
+        schema=_labelled_device_schema(
+            node_attributes=test_case.node_attributes, node_constraints=test_case.node_constraints
+        )
+    )
+    schema_branch.process()
+
+    device = schema_branch.get(name="TestingDevice", duplicate=False)
+    assert sorted(attribute.name for attribute in device.unique_attributes) == test_case.expected_unique_attributes
+    assert device.uniqueness_constraints == test_case.expected_constraints
+
+
+def test_uniqueness_sync_stores_nothing_on_a_processed_node_that_inherits_a_unique_attribute() -> None:
+    cache = StoreRecordingCache()
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=_labelled_device_schema(node_attributes=[]))
+    schema_branch.process()
+    device = schema_branch.get(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="name").inherited is True
+    assert device.uniqueness_constraints == [["name__value"]]
+    cache.stored_hashes.clear()
+
+    schema_branch.sync_uniqueness_constraints_and_unique_attributes()
+
+    assert cache.stored_kinds == []
+
+
+def _twice_processed_device_branch(cache: dict[str, MainSchemaTypes]) -> SchemaBranch:
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=_labelled_device_schema(node_attributes=[]))
+    schema_branch.process()
+    schema_branch.process()
+    return schema_branch
+
+
+def test_inheritance_stores_nothing_on_a_processed_schema() -> None:
+    cache = StoreRecordingCache()
+    schema_branch = _twice_processed_device_branch(cache=cache)
+    cache.stored_hashes.clear()
+
+    schema_branch.process_inheritance()
+
+    # Profiles are not among the nodes, so the step empties the list of profiles that the profile step put on CoreProfile.
+    assert cache.stored_kinds == ["CoreProfile"]
+    assert schema_branch.get_generic(name="TestingLabelled", duplicate=False).used_by == ["TestingDevice"]
+
+
+def test_inheritance_stores_nothing_on_a_duplicate_of_a_processed_schema() -> None:
+    cache = StoreRecordingCache()
+    copy = _twice_processed_device_branch(cache=cache).duplicate()
+    cache.stored_hashes.clear()
+
+    copy.process_inheritance()
+
+    assert cache.stored_kinds == ["CoreProfile"]
+
+
+def test_inheritance_updates_an_inherited_attribute_after_the_generic_changes() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    generic = schema_branch.get_generic(name="TestingLabelled")
+    generic.get_attribute(name="serial").description = "Serial number"
+    schema_branch.set(name="TestingLabelled", schema=generic)
+
+    schema_branch.process()
+
+    device = schema_branch.get_node(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="serial").description == "Serial number"
+
+
+def test_inheritance_adds_an_attribute_added_to_the_generic() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    generic = schema_branch.get_generic(name="TestingLabelled")
+    generic.attributes.append(AttributeSchema(name="vendor", kind="Text", optional=True))
+    schema_branch.set(name="TestingLabelled", schema=generic)
+
+    schema_branch.process()
+
+    device = schema_branch.get_node(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="vendor").inherited is True
+
+
+def test_inheritance_rejects_a_node_attribute_of_another_kind_than_the_changed_generic() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    device = schema_branch.get_node(name="TestingDevice")
+    device.attributes.append(AttributeSchema(name="vendor", kind="Text", optional=True))
+    schema_branch.set(name="TestingDevice", schema=device)
+    schema_branch.process()
+    generic = schema_branch.get_generic(name="TestingLabelled")
+    generic.attributes.append(AttributeSchema(name="vendor", kind="Number", optional=True))
+    schema_branch.set(name="TestingLabelled", schema=generic)
+
+    with pytest.raises(
+        ValueError,
+        match=r'^TestingDevice\.vendor inherited from TestingLabelled must be the same kind \["Number", "Text"\]$',
+    ):
+        schema_branch.process_inheritance()
+
+
+def test_inheritance_lists_a_node_added_on_a_duplicate_in_the_generic_used_by() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    schema_branch.load_schema(
+        schema=SchemaRoot(nodes=[NodeSchema(name="Sensor", namespace="Testing", inherit_from=["TestingLabelled"])])
+    )
+
+    schema_branch.process()
+
+    assert schema_branch.get_generic(name="TestingLabelled", duplicate=False).used_by == [
+        "TestingDevice",
+        "TestingSensor",
+    ]
+    assert schema_branch.get_node(name="TestingSensor", duplicate=False).get_attribute(name="name").inherited is True
+
+
+def _stored_labelled_device_branch() -> SchemaBranch:
+    schema_root = _labelled_device_schema(node_attributes=[])
+    schema_root.generate_uuid()
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+    return schema_branch.duplicate()
+
+
+def _set_absent(schema_branch: SchemaBranch, kind: str) -> None:
+    schema = schema_branch.get(name=kind)
+    schema.state = HashableModelState.ABSENT
+    schema_branch.set(name=kind, schema=schema)
+
+
+def test_processing_refuses_a_removed_generic_that_a_node_still_inherits_from() -> None:
+    schema_branch = _stored_labelled_device_branch()
+    _set_absent(schema_branch=schema_branch, kind="TestingLabelled")
+
+    with pytest.raises(
+        ValueError,
+        match=r"^'TestingLabelled' has been removed but is still referenced in 'TestingDevice\.inherit_from'; keep it or "
+        r"remove the inherit_from reference$",
+    ):
+        schema_branch.process()
+
+
+def _stop_inheriting(schema_branch: SchemaBranch) -> None:
+    device = schema_branch.get_node(name="TestingDevice")
+    device.inherit_from = []
+    schema_branch.set(name="TestingDevice", schema=device)
+
+
+def _remove_device(schema_branch: SchemaBranch) -> None:
+    _set_absent(schema_branch=schema_branch, kind="TestingDevice")
+
+
+@dataclass
+class RemovedGenericTestCase:
+    name: str
+    change_device: Callable[[SchemaBranch], None]
+    device_inherit_from: list[str]
+
+
+REMOVED_GENERIC_TEST_CASES: list[RemovedGenericTestCase] = [
+    RemovedGenericTestCase(
+        name="the_node_no_longer_inherits_from_it", change_device=_stop_inheriting, device_inherit_from=[]
+    ),
+    RemovedGenericTestCase(
+        name="the_node_is_removed_too", change_device=_remove_device, device_inherit_from=["TestingLabelled"]
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REMOVED_GENERIC_TEST_CASES])
+def test_processing_accepts_a_removed_generic_that_no_present_node_inherits_from(
+    test_case: RemovedGenericTestCase,
+) -> None:
+    schema_branch = _stored_labelled_device_branch()
+    _set_absent(schema_branch=schema_branch, kind="TestingLabelled")
+    test_case.change_device(schema_branch)
+
+    schema_branch.process()
+
+    assert schema_branch.get(name="TestingLabelled", duplicate=False).state == HashableModelState.ABSENT
+    assert schema_branch.get_node(name="TestingDevice", duplicate=False).inherit_from == test_case.device_inherit_from
+
+
 def test_rejects_malformed_existing_constraint_with_corrected_hfid(car_person_schema_root: SchemaRoot) -> None:
     schema_branch = _load_processed_branch(schema_root=car_person_schema_root)
     node = schema_branch.get(name="TestCar", duplicate=False)
@@ -436,3 +861,174 @@ def test_malformed_hfid_is_not_propagated_to_constraints(car_person_schema_root:
         match=r"^TestCar\.human_friendly_id: name__value__color__value has too many segments on schema TestCar$",
     ):
         schema_branch.validate_human_friendly_id()
+
+
+def _widget_schema(choices: list[DropdownChoice], unique_name: bool = False) -> SchemaRoot:
+    return SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="Widget",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(name="name", kind="Text", unique=unique_name),
+                    AttributeSchema(name="status", kind="Dropdown", choices=choices),
+                ],
+            )
+        ]
+    )
+
+
+def _processed_status_choices() -> list[DropdownChoice]:
+    return [
+        DropdownChoice(name="planned", color="#ed6a5a", label="Planned", description=""),
+        DropdownChoice(name="decom", color="#f4f1bb", label="Decom", description=""),
+        DropdownChoice(name="active", color="#9bc1bc", label="Active", description=""),
+    ]
+
+
+@dataclass
+class DropdownChoicesTestCase:
+    name: str
+    loaded_choices: list[dict[str, str]]
+    """Built into new choice objects for each use, so the expected values never share an object with the schema."""
+
+
+DROPDOWN_CHOICES_TEST_CASES: list[DropdownChoicesTestCase] = [
+    DropdownChoicesTestCase(
+        name="unsorted_choices_without_colors",
+        loaded_choices=[{"name": "active"}, {"name": "planned"}, {"name": "decom"}],
+    ),
+    DropdownChoicesTestCase(
+        name="sorted_choices_without_colors",
+        loaded_choices=[{"name": "planned"}, {"name": "decom"}, {"name": "active"}],
+    ),
+    DropdownChoicesTestCase(
+        name="unsorted_choices_with_every_value_set",
+        loaded_choices=[
+            {"name": "active", "color": "#9bc1bc", "label": "Active", "description": ""},
+            {"name": "planned", "color": "#ed6a5a", "label": "Planned", "description": ""},
+            {"name": "decom", "color": "#f4f1bb", "label": "Decom", "description": ""},
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in DROPDOWN_CHOICES_TEST_CASES])
+def test_dropdown_processing_stores_a_processed_copy_of_the_node(test_case: DropdownChoicesTestCase) -> None:
+    """Processing sorts the choices and fills in their values on a copy, and leaves the node stored before as loaded."""
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(
+        schema=_widget_schema(choices=[DropdownChoice(**choice) for choice in test_case.loaded_choices])
+    )
+    node_stored_before = schema_branch.get(name="TestingWidget", duplicate=False)
+
+    schema_branch.process_dropdowns()
+
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == _processed_status_choices()
+    assert schema_branch.nodes["TestingWidget"] == stored_node.get_hash()
+    assert node_stored_before.get_attribute(name="status").choices == [
+        DropdownChoice(**choice) for choice in test_case.loaded_choices
+    ]
+
+
+@pytest.mark.parametrize(
+    "unique_name",
+    [pytest.param(False, id="without_human_friendly_id"), pytest.param(True, id="with_human_friendly_id")],
+)
+def test_processing_an_added_dropdown_choice_stores_the_hash_of_the_processed_node(unique_name: bool) -> None:
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=_widget_schema(choices=[DropdownChoice(name="active")], unique_name=unique_name))
+    schema_branch.process()
+
+    schema_branch.load_schema(schema=_widget_schema(choices=[DropdownChoice(name="planned")], unique_name=unique_name))
+    schema_branch.process()
+
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == [
+        DropdownChoice(name="planned", color="#f4f1bb", label="Planned", description=""),
+        DropdownChoice(name="active", color="#ed6a5a", label="Active", description=""),
+    ]
+    assert schema_branch.nodes["TestingWidget"] == stored_node.get_hash()
+
+
+def test_dropdown_processing_replaces_a_cached_node_that_holds_the_same_choices_in_another_order() -> None:
+    cache: dict[str, MainSchemaTypes] = {}
+    other_branch = SchemaBranch(cache=cache, name="other")
+    other_branch.load_schema(schema=_widget_schema(choices=list(reversed(_processed_status_choices()))))
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(
+        schema=_widget_schema(
+            choices=[DropdownChoice(name="active"), DropdownChoice(name="planned"), DropdownChoice(name="decom")]
+        )
+    )
+
+    schema_branch.process_dropdowns()
+
+    assert schema_branch.nodes["TestingWidget"] == other_branch.nodes["TestingWidget"]
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == _processed_status_choices()
+
+
+def test_dropdown_processing_keeps_a_cached_node_that_differs_in_more_than_the_choice_order() -> None:
+    cache: dict[str, MainSchemaTypes] = {}
+    other_branch = SchemaBranch(cache=cache, name="other")
+    other_schema = _widget_schema(choices=_processed_status_choices())
+    other_schema.nodes[0].human_friendly_id = ["status__value", "name__value"]
+    other_branch.load_schema(schema=other_schema)
+    other_node = other_branch.get(name="TestingWidget", duplicate=False)
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema = _widget_schema(
+        choices=[DropdownChoice(name="active"), DropdownChoice(name="planned"), DropdownChoice(name="decom")]
+    )
+    schema.nodes[0].human_friendly_id = ["name__value", "status__value"]
+    schema_branch.load_schema(schema=schema)
+
+    schema_branch.process_dropdowns()
+
+    assert schema_branch.nodes["TestingWidget"] == other_branch.nodes["TestingWidget"]
+    assert other_branch.get(name="TestingWidget", duplicate=False) is other_node
+
+
+class TestGetSchemaElementIds:
+    def test_lists_ids_of_nodes_generics_and_their_own_fields(self) -> None:
+        schema_branch = SchemaBranch(cache={}, name="test")
+        schema_branch.load_schema(
+            schema=SchemaRoot(
+                generics=[
+                    GenericSchema(
+                        id="g1",
+                        name="Thing",
+                        namespace="Testing",
+                        attributes=[AttributeSchema(id="g1a", name="label", kind="Text")],
+                    )
+                ],
+                nodes=[
+                    NodeSchema(
+                        id="n1",
+                        name="Widget",
+                        namespace="Testing",
+                        inherit_from=["TestingThing"],
+                        attributes=[AttributeSchema(id="n1a", name="serial", kind="Text")],
+                        relationships=[
+                            RelationshipSchema(id="n1r", name="parts", peer="TestingWidget", cardinality="many")
+                        ],
+                    )
+                ],
+            )
+        )
+        schema_branch.process()
+
+        assert schema_branch.get_schema_element_ids() == {
+            "g1": StoredSchemaElement(element_type=SchemaElementType.GENERIC, kind="TestingThing"),
+            "g1a": StoredSchemaElement(
+                element_type=SchemaElementType.ATTRIBUTE, kind="TestingThing", field_name="label"
+            ),
+            "n1": StoredSchemaElement(element_type=SchemaElementType.NODE, kind="TestingWidget"),
+            "n1a": StoredSchemaElement(
+                element_type=SchemaElementType.ATTRIBUTE, kind="TestingWidget", field_name="serial"
+            ),
+            "n1r": StoredSchemaElement(
+                element_type=SchemaElementType.RELATIONSHIP, kind="TestingWidget", field_name="parts"
+            ),
+        }

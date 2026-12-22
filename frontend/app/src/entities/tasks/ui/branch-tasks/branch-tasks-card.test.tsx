@@ -22,6 +22,7 @@ const generateTask = (index: number, overrides: Partial<TaskListItem> = {}): Tas
   branch: "ple-branch",
   state: "COMPLETED",
   workflow: "branch-validate",
+  workflowType: "CORE",
   relatedNodes: [],
   updatedAt: "2026-09-01T10:00:00Z",
   ...overrides,

@@ -32,7 +32,7 @@ class InfrahubBaseSubscription(ObjectType):
         name: str,
         params: dict[str, Any] | None = None,
         interval: int | None = 10,
-    ) -> AsyncGenerator[dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any]]:
         if not cls.graphql_schema:
             raise RuntimeError("Subscription initialized without graphql schema")
         if not interval:

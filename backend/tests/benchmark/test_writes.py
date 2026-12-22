@@ -136,7 +136,7 @@ async def run_mutation(
 def test_graphql_create(run_mutation: Callable[..., Any], fleet: Fleet) -> None:
     source = """
     mutation ($name: String, $owner: String) {
-        TestCarCreate(data: {name: {value: $name}, color: {value: "blue"}, nbr_seats: {value: 4}, owner: {id: $owner}}) {
+        TestCarCreate(data: {name: {value: $name}, color: {value: "blue"}, nbr_seats: {value: 4}, owner: {peer: {id: $owner}}}) {
             ok
             object { id }
         }
@@ -170,7 +170,7 @@ def test_graphql_upsert_of_an_existing_node(run_mutation: Callable[..., Any], fl
     """An upsert that finds the node by its name and updates it, which is how the SDK loads objects."""
     source = """
     mutation ($name: String, $seats: BigInt, $owner: String) {
-        TestCarUpsert(data: {name: {value: $name}, nbr_seats: {value: $seats}, owner: {id: $owner}}) {
+        TestCarUpsert(data: {name: {value: $name}, nbr_seats: {value: $seats}, owner: {peer: {id: $owner}}}) {
             ok
             object { id }
         }

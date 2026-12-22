@@ -14,7 +14,6 @@ import { useNavigate } from "react-router";
 
 import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
-import { queryClient } from "@/shared/api/rest/client";
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
@@ -26,8 +25,7 @@ import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import ModalDeleteObject from "@/entities/nodes/object/ui/modal-delete-object";
-import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import {
   getDocumentationUrl,
   getObjectDetailsUrl,
@@ -35,6 +33,8 @@ import {
   getObjectTasksUrl,
 } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
+import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import {
   GENERIC_REPOSITORY_KIND,
   REPOSITORY_KIND,
@@ -66,8 +66,9 @@ export function ObjectDetailsMenu({
 
   const nodeLabel = getNodeLabel(objectData);
 
-  const { isAllowed: isEditAllowed, message: editTooltipMessage } = permission.update;
-  const { isAllowed: isDeleteAllowed, message: deleteTooltipMessage } = permission.delete;
+  const updateDecision = getNodeDecision({ permission, action: "update" });
+  const deleteDecision = getNodeDecision({ permission, action: "delete" });
+  const groupsDecision = getFieldDecision({ permission, fieldName: "member_of_groups" });
 
   const isRepository = isOfKind(GENERIC_REPOSITORY_KIND, objectSchema);
 
@@ -136,8 +137,8 @@ export function ObjectDetailsMenu({
 
             <MenuSection title="Manage">
               <MenuItem
-                isDisabled={!isEditAllowed}
-                tooltip={editTooltipMessage}
+                isDisabled={!updateDecision.isAllowed}
+                tooltip={updateDecision.message}
                 onAction={() => setIsEditModalOpen(true)}
               >
                 <PencilLineIcon />
@@ -145,8 +146,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isEditAllowed}
-                tooltip={editTooltipMessage}
+                isDisabled={!groupsDecision.isAllowed}
+                tooltip={groupsDecision.message}
                 onAction={() => setIsManageGroupsDrawerOpen(true)}
               >
                 <GroupIcon />
@@ -154,8 +155,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isEditAllowed}
-                tooltip={editTooltipMessage}
+                isDisabled={!deleteDecision.isAllowed}
+                tooltip={deleteDecision.message}
                 href={constructPath(`/objects/${objectData.__typename}/${objectData.id}/convert`)}
               >
                 <Icon icon="mdi:swap-horizontal" className="size-3" />
@@ -163,8 +164,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isDeleteAllowed}
-                tooltip={deleteTooltipMessage}
+                isDisabled={!deleteDecision.isAllowed}
+                tooltip={deleteDecision.message}
                 className="text-danger"
                 onAction={() => setIsDeleteModalOpen(true)}
               >
@@ -186,23 +187,14 @@ export function ObjectDetailsMenu({
         <GroupsManager schema={objectSchema} objectId={objectData.id} />
       </Sheet>
 
-      <Sheet isOpen={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-        <SlideOverTitle
-          schema={objectSchema}
-          currentObjectLabel={nodeLabel}
-          title={`Edit ${nodeLabel}`}
-          subtitle={objectSchema.description}
-        />
-        <ObjectEdit
-          closeDrawer={() => setIsEditModalOpen(false)}
-          onUpdateComplete={async () => {
-            await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
-            setIsEditModalOpen(false);
-          }}
-          objectId={objectData.id!}
-          objectKind={objectSchema.kind!}
-        />
-      </Sheet>
+      <ObjectEditSheet
+        isOpen={isEditModalOpen}
+        onOpenChange={setIsEditModalOpen}
+        schema={objectSchema}
+        objectId={objectData.id}
+        objectLabel={nodeLabel}
+        subtitle={objectSchema.description}
+      />
 
       <ModalDeleteObject
         label={objectSchema.label}

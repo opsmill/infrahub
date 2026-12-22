@@ -16,6 +16,7 @@ class FinishingRunsReader:
         self.polls_until_final = polls_until_final
         self.reads: list[list[UUID]] = []
         self._times_read: dict[UUID, int] = {}
+        self.read_started = asyncio.Event()
 
     async def read_flow_runs(
         self, *, flow_run_filter: FlowRunFilter | None = None, limit: int | None = None
@@ -26,6 +27,7 @@ class FinishingRunsReader:
         assert limit is not None
         assert len(ids) <= limit
         self.reads.append(ids)
+        self.read_started.set()
         final_runs = []
         for flow_run_id in ids:
             self._times_read[flow_run_id] = self._times_read.get(flow_run_id, 0) + 1
@@ -75,12 +77,13 @@ async def test_a_cancelled_wait_stops_being_followed() -> None:
     reader = FinishingRunsReader(polls_until_final=1_000_000)
     follower = FlowRunFollower(client=reader, poll_interval=0)
     wait = asyncio.create_task(follower.wait(flow_run_id=uuid4()))
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(reader.read_started.wait(), timeout=5)
 
     wait.cancel()
     with pytest.raises(asyncio.CancelledError):
         await wait
     reads_after_cancel = len(reader.reads)
-    await asyncio.sleep(0.01)
+    assert follower._poller is not None
+    await asyncio.wait_for(follower._poller, timeout=5)
 
     assert len(reader.reads) <= reads_after_cancel + 1

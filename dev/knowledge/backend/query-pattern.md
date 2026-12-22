@@ -92,6 +92,8 @@ await query.execute(db=db)  # Execute when ready
 
 Neo4j routing is selected by the **database session**, not by `QueryType`: `db.start_session(read_only=True)` opens a session with `READ_ACCESS` (which a clustered deployment can route to any replica), while a normal session uses `WRITE_ACCESS` (the primary). `QueryType.READ` / `QueryType.WRITE` drives Query execution behavior and metrics, not server selection. A read session of some request or workflow priorities can run on the writer instead: see [Database Routing by Request Priority](database-priority-routing.md).
 
+The sessions share no bookmark, so a read-only session has no causal link to a commit made in another session or process. When a read decides to skip work after such a commit, for example a flow that runs after a merge, use a normal session so that the read goes to the primary. The profile refresh after a merge or a rebase is an example ([merge-recompute.md](merge-recompute.md#profile-refresh-after-a-merge-or-a-rebase)).
+
 Because a read-shaped operation may run inside a read-only session, it must never write. This is a separate invariant that holds at every layer: a method named `get_*` (or any read-shaped accessor) must not create or mutate as a side effect — e.g. a `get_global()` that lazily materializes a missing row. Return a "not set" sentinel or `None`, and let the dedicated write path (a mutation, a `Repository.save`) be the only thing that creates.
 
 ## Core Patterns
@@ -165,6 +167,8 @@ class MyQuery(Query):
 Pagination (`LIMIT`/`OFFSET`) is automatically appended based on constructor parameters, with the bounds bound as the `$query_limit` and `$query_offset` parameters rather than written into the text, so every page of a query shares one cached plan (`Query.render()` returns the text together with the parameters it needs, leaving `self.params` untouched); a query that keeps automatic pagination must not use those two parameter names for anything else. Pass `limit` and `offset` through to `super().__init__()`: `render()` appends the clause from the base `self.limit`/`self.offset`, so a subclass that keeps its own copies gets no clause.
 
 For automatic pagination, set `order_by` on `Query` to a unique key (add `elementId(n)` as a tiebreaker when the sort property is not unique). `Query.render()` appends `ORDER BY` after `RETURN` and before the automatic `SKIP`/`LIMIT`. Without a total order, pages can skip or repeat rows. For pagination in the query text, sort directly before the relevant `SKIP`/`LIMIT`; later clauses can change an earlier order.
+
+`CoreValidator.checks(failed_first: true)` puts failed results before other results before pagination, retaining UUID order within each group. The resolver passes an internal `OrderModel.priority` to the relationship query, which resolves the conclusion through the usual branch/time-aware attribute lookup. The argument is available on the shared validator interface and every concrete validator type. It defaults to `false` and cannot be combined with an explicit `order`; other relationship reads retain their existing ordering.
 
 To write pagination directly in your query, set `insert_limit = False`:
 
@@ -424,7 +428,15 @@ shape and let it do the typing, rather than indexing the raw record and casting:
 | A scalar that may be absent | `get_as_optional_type("description", str)` |
 | A string (shorthand, returns `str \| None`) | `get_as_str("node_uuid")` |
 | A `collect(...)` list | `get_as_list_of_type("related_uuids", str)` |
-| A whole node or relationship | `get("n")` |
+| A list whose elements the caller checks one by one | `get_list("attributes")` |
+| A whole node | `get_node("n")` |
+| A node that may be null, such as one from an `OPTIONAL MATCH` | `get_optional_node("owner")` |
+| A relationship | `get_rel("r")` |
+| A `collect(...)` of nodes or of relationships | `get_node_collection("peers")`, `get_rel_collection("rels")` |
+
+The node, relationship and list accessors raise `ValueError` when the column holds another shape.
+`get("n")` returns the column unchecked, typed as `CypherValue` (every type the driver can return), so
+the type checker rejects any use that assumes one shape: use it only to pass a value on unchanged.
 
 ```python
 @dataclass(frozen=True)

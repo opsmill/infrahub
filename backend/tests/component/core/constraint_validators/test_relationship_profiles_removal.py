@@ -635,7 +635,7 @@ async def test_profile_deletion_blocked_by_inherited_required_relationship(
 
 
 @pytest.fixture
-def restore_query_size_limit() -> Generator[None, None, None]:
+def restore_query_size_limit() -> Generator[None]:
     original = config.SETTINGS.database.query_size_limit
     yield
     config.SETTINGS.database.query_size_limit = original

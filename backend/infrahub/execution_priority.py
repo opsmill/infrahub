@@ -5,7 +5,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub.workflows.constants import WorkflowPriority
 
@@ -18,7 +18,7 @@ def get_execution_priority() -> WorkflowPriority | None:
 
 
 @contextmanager
-def bind_execution_priority(priority: WorkflowPriority | None) -> Iterator[None]:
+def bind_execution_priority(priority: WorkflowPriority | None) -> Generator[None]:
     """Make `priority` the execution priority of the current task and of the tasks it starts, until exit."""
     token = _execution_priority.set(priority)
     try:

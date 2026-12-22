@@ -1,11 +1,7 @@
-"""Schema migration helpers shared by the source/target branch migration tests.
+"""Schema migration helper of the target branch migration test.
 
-Both source- and target-branch migration scenarios perform the same TestCar ->
-Test2NewCar rename on a specific branch's schema and execute the
-``NodeKindUpdateMigration``. The only real difference is *which* branch gets
-the new schema and whether the original ``TestCar`` schema is deleted (target
-branch fully rotates it; source branch keeps it because the main branch hasn't
-migrated yet).
+The scenario performs the TestCar -> Test2NewCar rename on the schema of a
+branch and executes the ``NodeKindUpdateMigration``.
 """
 
 from __future__ import annotations
@@ -28,17 +24,11 @@ async def migrate_testcar_to_test2newcar(
     *,
     db: InfrahubDatabase,
     target_branch: Branch,
-    delete_old_schema: bool,
 ) -> Timestamp:
     """Rename ``TestCar`` to ``Test2NewCar`` on ``target_branch`` and run the node-kind migration.
 
     Also updates peer references on ``TestPerson`` (``cars``, ``cars_driven``) and
-    ``TestManufacturer`` (``cars``).
-
-    When ``delete_old_schema=True`` the ``TestCar`` schema is removed from the
-    branch (used by the target-branch scenario where main fully rotates). When
-    ``False`` the old schema remains registered (used by the source-branch
-    scenario where the branch migrates but main still sees ``TestCar``).
+    ``TestManufacturer`` (``cars``), and removes the ``TestCar`` schema from the branch.
     """
     schema = registry.schema.get_schema_branch(name=target_branch.name)
 
@@ -58,8 +48,7 @@ async def migrate_testcar_to_test2newcar(
     manufacturer_schema.get_relationship("cars").peer = "Test2NewCar"
     schema.set(name="TestManufacturer", schema=manufacturer_schema)
 
-    if delete_old_schema:
-        schema.delete(name="TestCar")
+    schema.delete(name="TestCar")
 
     schema.process()
     await registry.schema.update_schema_branch(

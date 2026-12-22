@@ -60,7 +60,8 @@ class DiffCountChanges(Query):
     """Count the edges of each branch that were opened or closed in a time window.
 
     An edge counts once for each of its two vertices that is a `Node`, `Attribute` or `Relationship`, when at
-    least one of the two is branch-aware.
+    least one of the two is branch-aware. A `LineageSet` vertex has no branch support, so an edge that starts at one
+    counts once, whatever its end, and the edge from the node to it counts from the node.
     """
 
     name = "diff_count_changes"
@@ -87,35 +88,35 @@ class DiffCountChanges(Query):
         # each read sums its own edges, which costs less than passing every edge to one sum at the end
         count_vertices = """
             AND diff_rel.branch IN $branch_names
-            AND (p.branch_support = "aware" OR q.branch_support = "aware")
+            AND (p.branch_support = "aware" OR q.branch_support = "aware" OR p:LineageSet)
             RETURN diff_rel.branch AS branch_name, sum(
-                (CASE WHEN p:Node|Attribute|Relationship THEN 1 ELSE 0 END)
-                + (CASE WHEN q:Node|Attribute|Relationship THEN 1 ELSE 0 END)
+                (CASE WHEN p:Node|Attribute|Relationship|LineageSet THEN 1 ELSE 0 END)
+                + (CASE WHEN q:Node|Attribute|Relationship AND NOT p:LineageSet THEN 1 ELSE 0 END)
             ) AS num_vertices
         """
         # each edge type is read through its `from` index, then through its `to` index, so the cost follows
         # the number of edges in the window instead of the size of the graph
-        edge_reads = []
+        edge_reads: list[str] = []
         for edge_type in DatabaseEdgeType:
-            edge_reads.append(
-                """
+            edge_reads.extend(
+                (
+                    """
             MATCH (p)-[diff_rel:%(edge_type)s]->(q)
             USING INDEX SEEK diff_rel:%(edge_type)s(from)
             WHERE diff_rel.from >= $from_time AND diff_rel.from < $to_time
             %(count_vertices)s
                 """
-                % {"edge_type": edge_type.value, "count_vertices": count_vertices}
-            )
-            # an edge opened and closed in the window is already counted by the read on `from`
-            edge_reads.append(
-                """
+                    % {"edge_type": edge_type.value, "count_vertices": count_vertices},
+                    # an edge opened and closed in the window is already counted by the read on `from`
+                    """
             MATCH (p)-[diff_rel:%(edge_type)s]->(q)
             USING INDEX SEEK diff_rel:%(edge_type)s(to)
             WHERE diff_rel.to >= $from_time AND diff_rel.to < $to_time
             AND NOT coalesce(diff_rel.from >= $from_time AND diff_rel.from < $to_time, false)
             %(count_vertices)s
                 """
-                % {"edge_type": edge_type.value, "count_vertices": count_vertices}
+                    % {"edge_type": edge_type.value, "count_vertices": count_vertices},
+                )
             )
         query = """
         CALL () {
@@ -421,7 +422,7 @@ CALL (p, q, diff_rel, row_from_time) {
     AND type(r_node) IN ["HAS_ATTRIBUTE", "IS_RELATED"]
     AND any(l in labels(node) WHERE l in ["Attribute", "Relationship"])
     AND node.branch_support IN [$branch_aware, $branch_agnostic]
-    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_OWNER", "HAS_VALUE", "IS_RELATED"]
+    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_VALUE", "IS_RELATED"]
     AND any(l in labels(prop) WHERE l in ["Boolean", "Node", "AttributeValue"])
     AND (top_diff_rel.to IS NULL OR top_diff_rel.to >= r_node.from)
     AND (r_node.to IS NULL OR r_node.to >= r_prop.from)
@@ -655,7 +656,7 @@ CALL (root, r_root, p, diff_rel, q, row_from_time) {
     )
     WHERE %(id_func)s(mid_r_root) =  %(id_func)s(r_root)
     AND %(id_func)s(mid_diff_rel) =  %(id_func)s(diff_rel)
-    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_OWNER", "HAS_VALUE", "IS_RELATED"]
+    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_VALUE", "IS_RELATED"]
     AND any(l in labels(prop) WHERE l in ["Boolean", "Node", "AttributeValue"])
     AND r_prop.from < $to_time AND r_prop.branch = mid_diff_rel.branch
     AND (r_prop.to IS NULL OR r_prop.to >= row_from_time)
@@ -741,7 +742,7 @@ WITH n
         elif new_uuids is None and current_uuids is None:
             entry_clause = """
 MATCH (n)-[:HAS_ATTRIBUTE|IS_RELATED]-(p)
-    -[:IS_PROTECTED|HAS_SOURCE|HAS_OWNER|HAS_VALUE {branch: $branch_name}]->()
+    -[:IS_PROTECTED|HAS_SOURCE|HAS_VALUE {branch: $branch_name}]->()
 WITH DISTINCT n
 """
         else:
@@ -759,7 +760,7 @@ WITH n
             + """
 MATCH diff_rel_path = (root:Root)<-[r_root:IS_PART_OF]-(n)
     -[r_node:HAS_ATTRIBUTE|IS_RELATED]-(p:Attribute|Relationship)
-    -[diff_rel:IS_PROTECTED|HAS_SOURCE|HAS_OWNER|HAS_VALUE {branch: $branch_name}]->(q:Boolean|Node|AttributeValue)
+    -[diff_rel:IS_PROTECTED|HAS_SOURCE|HAS_VALUE {branch: $branch_name}]->(q:Boolean|Node|AttributeValue)
 WHERE p.branch_support = $branch_aware
 // node ID and field name filtering first pass
 AND (
@@ -1024,25 +1025,25 @@ def _window_edge_reads(pattern: str, edge_types: tuple[DatabaseEdgeType, ...], t
         tail: The text that continues the `WHERE` clause of each read and returns its rows.
 
     """
-    edge_reads = []
+    edge_reads: list[str] = []
     for edge_type in edge_types:
         match = pattern % {"edge_type": edge_type.value}
-        edge_reads.append(
-            f"""
+        edge_reads.extend(
+            (
+                f"""
     MATCH {match}
     USING INDEX SEEK diff_rel:{edge_type.value}(from)
     WHERE diff_rel.from >= $from_time AND diff_rel.from < $to_time
     AND (diff_rel.to IS NULL OR diff_rel.to > $to_time)
     {tail}
-            """
-        )
-        edge_reads.append(
-            f"""
+            """,
+                f"""
     MATCH {match}
     USING INDEX SEEK diff_rel:{edge_type.value}(to)
     WHERE diff_rel.to >= $from_time AND diff_rel.to < $to_time
     {tail}
-            """
+            """,
+            )
         )
     return "UNION ALL".join(edge_reads)
 
@@ -1084,7 +1085,6 @@ class DiffPropertyNodesQuery(DiffChangedNodesQuery):
             edge_types=(
                 DatabaseEdgeType.IS_PROTECTED,
                 DatabaseEdgeType.HAS_SOURCE,
-                DatabaseEdgeType.HAS_OWNER,
                 DatabaseEdgeType.HAS_VALUE,
             ),
             tail="""AND p.branch_support = $branch_aware
@@ -1172,7 +1172,7 @@ WHERE intra_branch_update = FALSE
             "has_more_data",
         ]
 
-    def get_migrated_kind_nodes(self) -> Generator[MigratedKindNode, None, None]:
+    def get_migrated_kind_nodes(self) -> Generator[MigratedKindNode]:
         for result in self.get_results():
             yield MigratedKindNode(
                 uuid=result.get_as_type("uuid", return_type=str),

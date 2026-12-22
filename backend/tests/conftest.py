@@ -35,6 +35,7 @@ from infrahub.core.initialization import (
     create_default_branch,
     create_global_branch,
     create_ipam_namespace,
+    create_no_owner_vertex,
     create_root_node,
 )
 from infrahub.core.node import Node
@@ -63,9 +64,10 @@ from infrahub.menu.models import MenuItemDefinition, MenuSection
 from infrahub.message_bus import InfrahubMessage, InfrahubResponse
 from infrahub.message_bus.types import MessageTTL
 from infrahub.permissions import LocalPermissionBackend
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.message_bus import InfrahubMessageBus
-from infrahub.workers.dependencies import build_database, get_database
+from infrahub.workers.dependencies import build_change_check, build_database, get_database
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry, install_recording_lock_registry
 from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder, BusSimulator
@@ -80,6 +82,7 @@ from tests.helpers.constants import (
     PORT_MEMGRAPH,
     PORT_PREFECT,
     PORT_REDIS,
+    REDIS_IMAGE,
 )
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import install_redis_loop_diagnostics, register_known_loop
@@ -148,8 +151,29 @@ def dependency_provider() -> Provider:
     return provider
 
 
+@pytest.fixture(scope="class")
+def dependency_provider_scope_class() -> Provider:
+    return provider
+
+
+@pytest.fixture
+def community_change_check(dependency_provider: Provider) -> Generator[ChangeCheckCommunity]:
+    """Use the Community change check in a test that asserts its rules, also in a process that replaces it."""
+    change_check = ChangeCheckCommunity()
+    with override_dependency(build_change_check, lambda: change_check, dependency_provider=dependency_provider):
+        yield change_check
+
+
+@pytest.fixture
+def import_every_remote_branch() -> Generator[None]:
+    original = config.SETTINGS.git.import_sync_branch_names
+    config.SETTINGS.git.import_sync_branch_names = []
+    yield
+    config.SETTINGS.git.import_sync_branch_names = original
+
+
 @pytest.fixture(autouse=True)
-def _dependency_overrides_are_restored() -> Generator[None, None, None]:
+def _dependency_overrides_are_restored() -> Generator[None]:
     """Fail the test that leaves a dependency override behind, and put the provider back."""
     overrides_before = dict(provider.overrides)
     workflow_before = config.OVERRIDE.workflow
@@ -176,7 +200,7 @@ def _dependency_overrides_are_restored() -> Generator[None, None, None]:
 @pytest.fixture(scope="module")
 async def db(
     neo4j: dict[int, int] | None, memgraph: dict[int, int] | None, reload_settings_before_each_module: None
-) -> AsyncGenerator[InfrahubDatabase, None]:
+) -> AsyncGenerator[InfrahubDatabase]:
     if INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.database.address = "localhost"
         if neo4j is not None:
@@ -215,6 +239,7 @@ async def empty_database_scope_class(db: InfrahubDatabase) -> None:
 async def do_empty_database(db: InfrahubDatabase) -> None:
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture
@@ -256,7 +281,7 @@ async def do_default_branch(db: InfrahubDatabase) -> Branch:
 
 
 @pytest.fixture
-def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None, None, None]:
+def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None]:
     original_neo4j_runtime = db.default_neo4j_runtime
     db.default_neo4j_runtime = Neo4jRuntime.PARALLEL
     yield
@@ -294,7 +319,7 @@ def _use_default_permission_backend() -> Generator[None, Any, Any]:
 
 
 @pytest.fixture
-async def default_permission_backend() -> AsyncGenerator[None, None]:
+async def default_permission_backend() -> AsyncGenerator[None]:
     with _use_default_permission_backend():
         yield
 
@@ -397,13 +422,13 @@ def neo4j_pagecache_size() -> str:
 
 @pytest.fixture(scope="session")
 def neo4j(
-    request: pytest.FixtureRequest,
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
-) -> dict[int, int] | None:
+) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
-        return None
+        yield None
+        return
 
     # Bound neo4j memory: the image auto-sizes heap/pagecache from HOST memory, so with
     # several xdist workers the containers overcommit and get the host OOM-killed.
@@ -415,18 +440,22 @@ def neo4j(
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
         },
     )
-    request.addfinalizer(container.stop)
 
-    return {
-        PORT_BOLT_NEO4J: get_exposed_port(container, PORT_BOLT_NEO4J),
-        PORT_HTTP_NEO4J: get_exposed_port(container, PORT_HTTP_NEO4J),
-    }
+    try:
+        yield {
+            PORT_BOLT_NEO4J: get_exposed_port(container, PORT_BOLT_NEO4J),
+            PORT_HTTP_NEO4J: get_exposed_port(container, PORT_HTTP_NEO4J),
+        }
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="session")
-def rabbitmq_container(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
-    if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.broker.driver != config.BrokerDriver.RabbitMQ:
-        return None
+def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
+    # Started only for the tests that request the rabbitmq fixture: the default driver is redis.
+    if not INFRAHUB_USE_TEST_CONTAINERS:
+        yield None
+        return
 
     container = (
         DockerContainer(image="rabbitmq:4.2.1-management")
@@ -437,44 +466,54 @@ def rabbitmq_container(request: pytest.FixtureRequest, load_settings_before_sess
 
     container.start()
     wait_for_logs(container, "Server startup complete;")  # wait_container_is_ready does not seem to be enough
-    request.addfinalizer(container.stop)
 
-    return {
-        PORT_CLIENT_RABBITMQ: get_exposed_port(container, PORT_CLIENT_RABBITMQ),
-        PORT_HTTP_RABBITMQ: get_exposed_port(container, PORT_HTTP_RABBITMQ),
-    }
+    try:
+        yield {
+            PORT_CLIENT_RABBITMQ: get_exposed_port(container, PORT_CLIENT_RABBITMQ),
+            PORT_HTTP_RABBITMQ: get_exposed_port(container, PORT_HTTP_RABBITMQ),
+        }
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="module")
 def rabbitmq(
     rabbitmq_container: dict[int, int] | None, reload_settings_before_each_module: None
 ) -> dict[int, int] | None:
-    if (
-        rabbitmq_container
-        and INFRAHUB_USE_TEST_CONTAINERS
-        and config.SETTINGS.broker.driver == config.BrokerDriver.RabbitMQ
-    ):
+    # The broker settings default to the redis driver and to empty credentials, so a test that needs RabbitMQ
+    # selects the driver and the credentials itself.
+    config.SETTINGS.broker.driver = config.BrokerDriver.RabbitMQ
+    if rabbitmq_container and INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.broker.address = "localhost"
         config.SETTINGS.broker.port = rabbitmq_container[PORT_CLIENT_RABBITMQ]
         config.SETTINGS.broker.rabbitmq_http_port = rabbitmq_container[PORT_HTTP_RABBITMQ]
+        config.SETTINGS.broker.username = "infrahub"
+        config.SETTINGS.broker.password = "infrahub"
         return rabbitmq_container
 
+    # A RabbitMQ that runs outside the tests, such as the one of the development stack, keeps the credentials
+    # that the environment sets, and otherwise gets the user of the development stack.
+    config.SETTINGS.broker.username = config.SETTINGS.broker.username or "infrahub"
+    config.SETTINGS.broker.password = config.SETTINGS.broker.password or "infrahub"
     return None
 
 
 # NOTE: This fixture needs to run before initialize_lock_fixture which is guaranteed to run after as it has a module scope.
 @pytest.fixture(scope="session")
-def redis_container(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
+def redis_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS:
-        return None
+        yield None
+        return
 
-    container = DockerContainer(image="redis:8.4.0").with_exposed_ports(PORT_REDIS)
+    container = DockerContainer(image=REDIS_IMAGE).with_exposed_ports(PORT_REDIS)
 
     container.start()
     wait_for_logs(container, "Ready to accept connections tcp")  # wait_container_is_ready does not seem to be enough
-    request.addfinalizer(container.stop)
 
-    return {PORT_REDIS: get_exposed_port(container, PORT_REDIS)}
+    try:
+        yield {PORT_REDIS: get_exposed_port(container, PORT_REDIS)}
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="module")
@@ -508,9 +547,10 @@ def wait_for_memgraph_ready(host: str, port: int, timeout: int = 15) -> bool:
 
 
 @pytest.fixture(scope="session")
-def memgraph(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
+def memgraph(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type != "memgraph":
-        return None
+        yield None
+        return
 
     memgraph_image = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
 
@@ -528,9 +568,10 @@ def memgraph(request: pytest.FixtureRequest, load_settings_before_session: None)
     # Note we still need to call wait_for_memgraph_ready to be sure the container is fully started.
     wait_for_memgraph_ready(host="localhost", port=container.get_exposed_port(PORT_MEMGRAPH))
 
-    request.addfinalizer(container.stop)
-
-    return {PORT_MEMGRAPH: get_exposed_port(container, PORT_MEMGRAPH)}
+    try:
+        yield {PORT_MEMGRAPH: get_exposed_port(container, PORT_MEMGRAPH)}
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="session")
@@ -546,9 +587,7 @@ def prefect_container_class(
 
 
 @pytest.fixture(scope="module")
-def prefect(
-    prefect_container: dict[int, int] | None, reload_settings_before_each_module: None
-) -> Generator[str, None, None]:
+def prefect(prefect_container: dict[int, int] | None, reload_settings_before_each_module: None) -> Generator[str]:
     if prefect_container:
         server_port = prefect_container[PORT_PREFECT]
         server_api_url = f"http://localhost:{server_port}/api"
@@ -562,7 +601,7 @@ def prefect(
 @pytest.fixture(scope="class")
 def prefect_class(
     prefect_container_class: dict[int, int] | None, reload_settings_before_each_module: None
-) -> Generator[str, None, None]:
+) -> Generator[str]:
     if prefect_container_class:
         server_port = prefect_container_class[PORT_PREFECT]
         server_api_url = f"http://localhost:{server_port}/api"
@@ -1200,7 +1239,7 @@ async def standard_group_schema(db: InfrahubDatabase, default_branch: Branch, da
 
 
 @pytest.fixture(scope="module")
-def tmp_path_module_scope() -> Generator[Path, None, None]:
+def tmp_path_module_scope() -> Generator[Path]:
     """Fixture similar to tmp_path but with scope=module."""
     with TemporaryDirectory() as tmpdir:
         directory = tmpdir
@@ -1214,7 +1253,7 @@ def tmp_path_module_scope() -> Generator[Path, None, None]:
 
 
 @pytest.fixture(scope="module")
-def git_repos_dir_module_scope(tmp_path_module_scope: Path) -> Generator[Path, None, None]:
+def git_repos_dir_module_scope(tmp_path_module_scope: Path) -> Generator[Path]:
     repos_dir = tmp_path_module_scope / "repositories"
     repos_dir.mkdir()
 
@@ -1234,7 +1273,7 @@ def git_repos_source_dir_module_scope(tmp_path_module_scope: Path) -> Path:
 
 
 @pytest.fixture
-def git_repos_dir(tmp_path: Path) -> Generator[Path, None, None]:
+def git_repos_dir(tmp_path: Path) -> Generator[Path]:
     repos_dir = tmp_path / "repositories"
     repos_dir.mkdir()
     original = config.SETTINGS.git.repositories_directory
@@ -1374,7 +1413,7 @@ def fake_log() -> FakeLogger:
 
 
 @pytest.fixture
-def recording_lock_timeline() -> Generator[LockTimeline, None, None]:
+def recording_lock_timeline() -> Generator[LockTimeline]:
     """Swap the global lock registry for a recording one, restoring the original on teardown."""
     original = lock.registry
     timeline = install_recording_lock_registry()
@@ -1932,7 +1971,7 @@ async def schema_conversion_unidirectional_relationships(
 
 
 @pytest.fixture(scope="class")
-def git_global_config_env_setting() -> Generator[Any, None, None]:
+def git_global_config_env_setting() -> Generator[Any]:
     previous_git_config_global = os.getenv("GIT_CONFIG_GLOBAL")
     previous_git_global_config_file = config.SETTINGS.git.global_config_file
 
@@ -1959,7 +1998,7 @@ def git_global_config_env_setting() -> Generator[Any, None, None]:
 
 
 @pytest.fixture
-def git_user_config() -> Generator[None, None, None]:
+def git_user_config() -> Generator[None]:
     initial_user_name = config.SETTINGS.git.user_name
     initial_user_email = config.SETTINGS.git.user_email
     config.SETTINGS.git.user_email = "test@email.com"

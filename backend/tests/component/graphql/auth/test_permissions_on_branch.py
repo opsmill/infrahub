@@ -29,7 +29,7 @@ BRANCH_NAME = "escalation"
 
 
 @pytest.fixture
-def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Generator[TestClient, None, None]:
+def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Generator[TestClient]:
     from infrahub.server import app  # noqa: PLC0415
 
     async def _db(singleton: bool = True) -> InfrahubDatabase:
@@ -103,7 +103,7 @@ async def test_branch_merge_refused_after_joining_administrators_on_branch(
 
     join_administrators = """
     mutation ($group: String!, $account: String!) {
-        CoreAccountGroupUpdate(data: { id: $group, members: [{ id: $account }] }) {
+        CoreAccountGroupUpdate(data: { id: $group, members: { peers: [{ id: $account }] } }) {
             ok
         }
     }

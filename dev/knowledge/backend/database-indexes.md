@@ -46,6 +46,7 @@ RETURN sum(num_edges) AS num_edges
 ```
 
 - Name the label or the edge type in the pattern. A pattern that names none cannot use any index.
+- Filter vertices by kind with a label predicate in the pattern (``MATCH (n:`KindA`|`KindB`)``), never with `labels(n)` after the read, because only a label in the pattern lets the planner start from the label index instead of reading every vertex first.
 - Write one `MATCH` per edge type and per property, joined with `UNION ALL`, and put `USING INDEX SEEK` on each. One `MATCH` over several types, or two properties joined with `OR`, leaves the choice to the planner: a seek is not guaranteed, and with `OR` a seek can be bounded on one side of the range only.
 - Hint the index of the predicate that keeps the fewest rows. An index on `branch` keeps nearly every edge when the branch is the default branch.
 - Leave the hint out of a query when the step that carries it has nothing to read. On a new database, the API server loads the schema and the default data before it creates the indexes, so a hint in a query of that load names an index that does not exist yet: Neo4j logs the warning `01N31` for each run, or fails the query when `dbms.cypher.hints_error` is enabled. `NodeCreateAllQuery` (`backend/infrahub/core/query/node.py`) adds its hinted number pool step only to a node with a value that a number pool tracks.

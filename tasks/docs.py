@@ -2,11 +2,12 @@ import json
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from invoke import Context, task
-from pydantic_settings import EnvSettingsSource
+from pydantic_settings import BaseSettings, EnvSettingsSource
 
 from .utils import ESCAPED_REPO_PATH
 
@@ -169,6 +170,7 @@ def _generate_infrahub_cli_documentation(context: Context) -> None:
         ("infrahub.cli.dev", "infrahub dev", "infrahub-dev"),
         ("infrahub.cli.upgrade", "infrahub upgrade", "infrahub-upgrade"),
         ("infrahub.cli.recover", "infrahub recover", "infrahub-recover"),
+        ("infrahub.cli.tasks", "infrahub tasks", "infrahub-tasks"),
     )
 
     print(" - Generate Infrahub CLI documentation")
@@ -292,6 +294,19 @@ def _model_fields_for(definition_name: str | None) -> dict:
     return getattr(getattr(config, definition_name, None), "model_fields", {})
 
 
+def _own_prefix_env_source(definition_name: str | None) -> EnvSettingsSource | None:
+    """The environment source of a nested settings model that declares its own variable prefix, or None."""
+    from infrahub import config
+
+    model = getattr(config, definition_name, None) if definition_name else None
+    if not (isinstance(model, type) and issubclass(model, BaseSettings)):
+        return None
+    env_prefix = model.model_config.get("env_prefix")
+    if not env_prefix:
+        return None
+    return EnvSettingsSource(model, env_prefix=env_prefix)
+
+
 def _scalar_type_from_any_of(schema: dict) -> str | None:
     """Return the JSON type of an optional scalar field, or None when the schema is not one.
 
@@ -299,7 +314,7 @@ def _scalar_type_from_any_of(schema: dict) -> str | None:
     so callers reading ``schema["type"]`` see nothing. Only a single non-null option qualifies; unions
     of several scalar types and object references are left to the caller.
     """
-    types = [option["type"] for option in schema.get("anyOf", []) if option.get("type") not in (None, "null")]
+    types = [option["type"] for option in schema.get("anyOf", []) if option.get("type") not in {None, "null"}]
     if len(types) == 1:
         return types[0]
     return None
@@ -433,15 +448,17 @@ def _extract_nested_parameters(
 
 
 def _factory_default(field: "FieldInfo") -> str | None:
-    """Render a ``default_factory`` result when it is a plain collection.
+    """Render a ``default_factory`` result for collections and whole-day durations.
 
     The JSON schema carries no default for a factory-built field, so the reference showed ``None``
-    for lists whose shipped default is not empty. Only collections are rendered: a factory such as
-    ``generate_uuid`` yields a fresh value on every call and must not be documented as a default.
+    for lists whose shipped default is not empty. A factory such as ``generate_uuid`` yields a fresh value
+    on every call and must not be documented as a default.
     """
     if field.default_factory is None:
         return None
     value = field.get_default(call_default_factory=True)
+    if isinstance(value, timedelta) and not value.seconds and not value.microseconds:
+        return f"{value.days}d"
     if isinstance(value, (list, tuple, set, frozenset)):
         return ", ".join(str(item) for item in value) if value else "[]"
     return None
@@ -498,13 +515,15 @@ def _process_section_parameters(
             if definition and definition.get("type") == "object":
                 param_type = "object"
                 default = "Check nested parameters"
+                definition_name = ref.split("/")[-1] if ref else None
+                own_env_source = _own_prefix_env_source(definition_name)
                 nested_parameters = _extract_nested_parameters(
                     definition,
-                    model_fields,
-                    env_source,
+                    _model_fields_for(definition_name) if own_env_source else model_fields,
+                    own_env_source or env_source,
                     defs,
                     parent_default=definition.get("default"),
-                    object_model_fields=_model_fields_for(ref.split("/")[-1] if ref else None),
+                    object_model_fields=_model_fields_for(definition_name),
                 )
             elif definition:
                 param_type = definition.get("type")
@@ -604,7 +623,7 @@ def _generate_infrahub_config_documentation() -> None:
     print(f"Docs saved to: {output_label}")
 
 
-def _get_env_vars() -> dict[str, str]:
+def _get_env_vars() -> dict[str, list[str]]:
     from infrahub_sdk.config import ConfigBase
 
     env_vars: dict[str, list[str]] = defaultdict(list[str])
@@ -735,9 +754,9 @@ def _generate_infrahub_bus_events_documentation() -> None:
     def group_classes_by_category(
         classes: dict[str, type[InfrahubMessage | InfrahubResponse]],
         priority_map: dict[str, int] | None = None,
-    ) -> dict[str, dict[str, list[dict[str, any]]]]:
+    ) -> dict[str, dict[str, list[dict[str, Any]]]]:
         """Group classes into a nested dictionary by primary and secondary categories, including priority."""
-        grouped = defaultdict(lambda: defaultdict(list))
+        grouped: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
         for event_name, cls in classes.items():
             parts = event_name.split(".")
             primary, secondary = parts[0], ".".join(parts[:2])

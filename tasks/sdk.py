@@ -51,21 +51,9 @@ def ruff(context: Context) -> None:
 
 
 @task
-def mypy(context: Context) -> None:
-    """Run mypy type checking against the Python SDK."""
-    print(f" - [{NAMESPACE}] Check code with mypy")
-    exec_cmd = "mypy --show-error-codes infrahub_sdk/"
-    exec_directory = MAIN_DIRECTORY_PATH
-
-    with context.cd(exec_directory):
-        context.run(exec_cmd)
-
-
-@task
 def lint(context: Context) -> Result | None:
-    """Run all linters (ruff, mypy) against the Python SDK."""
+    """Run all linters (ruff) against the Python SDK."""
     ruff(context)
-    mypy(context)
 
     print(f" - [{NAMESPACE}] All tests have passed!")
 

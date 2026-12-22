@@ -137,6 +137,19 @@ class TestAPIExceptionHandler:
         error_dict = get_response_body(error_response)
         assert error_dict["errors"] == [{"message": self.error_message, "extensions": {"code": 418}}]
 
+    async def test_rest_route_ignores_extensions_whose_count_differs_from_the_messages(self) -> None:
+        exception = MockError(None)
+        exception.errors = ["first error", "second error"]
+        exception.error_extensions = [{"namespace": "Testing"}]
+
+        error_response = await generic_api_exception_handler(_make_request(path="/api/foo"), exception)
+
+        assert error_response.status_code == 418
+        assert get_response_body(error_response)["errors"] == [
+            {"message": "first error", "extensions": {"code": 418}},
+            {"message": "second error", "extensions": {"code": 418}},
+        ]
+
     async def test_infrahub_api_error_default_message(self) -> None:
         exception = MockError(None)
 
@@ -229,7 +242,7 @@ class TestLogForwardingExceptionHandler:
         assert response.status_code == 403
 
     async def test_no_log_forwarding_does_not_raise(self, request_fixture: RequestFixture) -> None:
-        request_fixture.mock_log_forwarding = None  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+        request_fixture.mock_log_forwarding = None  # ty: ignore[invalid-assignment]
         request_fixture.request.app.state.service.log_forwarding = None
 
         response = await log_forwarding_exception_handler(request_fixture.request, PermissionDeniedError("denied"))

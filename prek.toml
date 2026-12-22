@@ -3,7 +3,6 @@
 #:schema https://www.schemastore.org/prek.json
 
 exclude = { glob = [
-  "CHANGELOG.md",
   "backend/infrahub/core/schema/generated/**",
   "backend/infrahub/core/protocols.py",
   "backend/infrahub/generators/graphql_queries/*.py",
@@ -72,7 +71,7 @@ exclude = { glob = [
 
 [[repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.15.0"
+rev = "v0.15.12"
 hooks = [
   { id = "ruff", args = ["--fix"], exclude = { glob = [".specify/**", "python_sdk/**"] } },
   { id = "ruff-format", exclude = { glob = [".specify/**", "python_sdk/**"] } }
@@ -125,6 +124,6 @@ rev = "v3.12.0"
 
 [[repos.hooks]]
 id = "vale"
-files = { glob = ["docs/**/*.md", "docs/**/*.mdx", "changelog/**/*.md", "changelog/**/*.mdx"] }
+files = { glob = ["docs/**/*.md", "docs/**/*.mdx", "changelog/**/*.md", "changelog/**/*.mdx", "CHANGELOG.md"] }
 exclude = { glob = ["docs/node_modules/**"] }
 args = ["--config=.vale.ini"]

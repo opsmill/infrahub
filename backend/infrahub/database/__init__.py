@@ -52,7 +52,7 @@ from .metrics import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Coroutine
+    from collections.abc import AsyncGenerator, Callable, Coroutine
     from types import TracebackType
 
     # neo4j only exports the concrete trust stores, not the base class the driver accepts.
@@ -440,13 +440,13 @@ class InfrahubDatabase:
             if self.db_type == DatabaseType.NEO4J:
                 query_config = self.queries_names_to_config.get(name, None)
 
-                if query_config and query_config.neo4j_runtime not in [Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED]:
+                if query_config and query_config.neo4j_runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}:
                     runtime = query_config.neo4j_runtime
 
                 if (
                     type
                     and type == QueryType.READ
-                    and runtime not in [Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED]
+                    and runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}
                     and not (self.is_transaction and runtime == Neo4jRuntime.PARALLEL)
                 ):
                     query = f"CYPHER runtime = {runtime.value}\n" + query
@@ -717,7 +717,7 @@ def is_retriable_db_error(exc: BaseException) -> bool:
 
 
 @asynccontextmanager
-async def within_transaction(db: InfrahubDatabase) -> AsyncIterator[InfrahubDatabase]:
+async def within_transaction(db: InfrahubDatabase) -> AsyncGenerator[InfrahubDatabase]:
     """Yield a database running a transaction, joining the one already open rather than nesting a second one."""
     if db.is_transaction:
         yield db

@@ -25,6 +25,7 @@ class PropertyChangelog(BaseModel):
     )
 
     @computed_field
+    @property
     def value_type(self) -> str:
         """The value_type of the property, used to help external systems."""
         if isinstance(self.value, str):
@@ -33,6 +34,7 @@ class PropertyChangelog(BaseModel):
         return "Boolean"
 
     @computed_field
+    @property
     def value_update_status(self) -> DiffAction:
         """Indicate how the value was changed during this update."""
         if self.value == self.value_previous:
@@ -56,13 +58,14 @@ class AttributeChangelog(BaseModel):
     _sensitive_value_changed: bool = PrivateAttr(default=False)
 
     @computed_field
+    @property
     def value_update_status(self) -> DiffAction:
         """Indicate how the peer was changed during this update."""
         if self.value_previous is not None and self.value is None:
             return DiffAction.REMOVED
         if self.value_previous is None and self.value is not None:
             return DiffAction.ADDED
-        if self.kind in ["HashedPassword", "Password"] and self._sensitive_value_changed:
+        if self.kind in {"HashedPassword", "Password"} and self._sensitive_value_changed:
             return DiffAction.UPDATED
         if self.value == self.value_previous:
             return DiffAction.UNCHANGED
@@ -99,7 +102,7 @@ class AttributeChangelog(BaseModel):
 
     @model_validator(mode="after")
     def filter_sensitive(self) -> Self:
-        if self.kind in ["HashedPassword", "Password"]:
+        if self.kind in {"HashedPassword", "Password"}:
             self._sensitive_value_changed = self.value != self.value_previous
             if self.value is not None:
                 self.value = "***"
@@ -131,10 +134,12 @@ class RelationshipCardinalityOneChangelog(BaseModel):
         return [self]
 
     @computed_field
+    @property
     def cardinality(self) -> str:
         return "one"
 
     @computed_field
+    @property
     def peer_status(self) -> DiffAction:
         """Indicate how the peer was changed during this update."""
         if self.peer_id_previous == self.peer_id:
@@ -154,7 +159,7 @@ class RelationshipCardinalityOneChangelog(BaseModel):
     def set_parent_from_relationship(self, rel_kind: RelationshipKind) -> None:
         if rel_kind == RelationshipKind.PARENT:
             if (
-                self.peer_status in [DiffAction.ADDED, DiffAction.UNCHANGED, DiffAction.UPDATED]
+                self.peer_status in {DiffAction.ADDED, DiffAction.UNCHANGED, DiffAction.UPDATED}
                 and self.peer_id
                 and self.peer_kind
             ):
@@ -188,6 +193,7 @@ class RelationshipCardinalityManyChangelog(BaseModel):
     peers: list[RelationshipPeerChangelog] = Field(default_factory=list)
 
     @computed_field
+    @property
     def cardinality(self) -> str:
         return "many"
 
@@ -200,8 +206,6 @@ class RelationshipCardinalityManyChangelog(BaseModel):
         properties["is_protected"] = PropertyChangelog(
             name="is_protected", value=relationship.is_protected, value_previous=None
         )
-        if owner := getattr(relationship, "owner_id", None):
-            properties["owner"] = PropertyChangelog(name="owner", value=owner, value_previous=None)
         if source := getattr(relationship, "source_id", None):
             properties["source"] = PropertyChangelog(name="source_id", value=source, value_previous=None)
 
@@ -229,11 +233,9 @@ class RelationshipCardinalityManyChangelog(BaseModel):
 
 
 def record_new_edge_metadata(changelog: RelationshipCardinalityOneChangelog, relationship: Relationship) -> None:
-    """Record a new one-cardinality edge's source, owner and is_protected metadata on its changelog."""
+    """Record a new one-cardinality edge's source and is_protected metadata on its changelog."""
     if source_id := getattr(relationship, "source_id", None):
         changelog.add_property(name="source", value_current=source_id, value_previous=None)
-    if owner_id := getattr(relationship, "owner_id", None):
-        changelog.add_property(name="owner", value_current=owner_id, value_previous=None)
     changelog.add_property(name="is_protected", value_current=relationship.is_protected, value_previous=None)
 
 
@@ -329,8 +331,16 @@ class NodeChangelog(BaseModel):
                 peer_id=relationship.get_peer_id(), peer_kind=relationship.get_peer_kind()
             )
 
-    def add_attribute(self, attribute: AttributeChangelog) -> None:
-        if attribute.has_updates:
+    def add_attribute(self, attribute: AttributeChangelog, keep_unchanged: bool = False) -> None:
+        """Add the change of an attribute, and drop it when its value and its properties stay the same.
+
+        Args:
+            attribute: The change of the attribute.
+            keep_unchanged: True to add the change also when it has no update, for a write that changed what the
+                database stores without changing the value, such as the template mark of an owner list.
+
+        """
+        if attribute.has_updates or keep_unchanged:
             self.attributes[attribute.name] = attribute
 
     def add_relationship(

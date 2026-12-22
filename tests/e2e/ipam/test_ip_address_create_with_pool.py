@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 class TestAllocateIpAddressWithPool:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI, data_sites: SitesHandle) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI, data_sites: SitesHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("ip-address-pool-")
         await branch_api.create(name)
         yield name

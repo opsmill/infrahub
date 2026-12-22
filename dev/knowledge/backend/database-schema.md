@@ -106,6 +106,20 @@ Stores boolean values for Boolean attributes and `IS_PROTECTED` metadata edges. 
 |----------|------|-------------|
 | `value` | boolean | `true` or `false` |
 
+### LineageSet / NoOwner
+
+A `LineageSet` holds the owners that have no `Node` or `Attribute` vertex to start from, the sources of a
+relationship of a node, and the sources that a profile or an object template gives. `NoOwner` holds no owner: it
+is the end vertex of every `HAS_OWNER` edge that means "no owner". They have no `IS_PART_OF` edge and no branch data: the edges to and
+from them carry the branch and the time. See [Owners and Sources](ownership.md).
+
+| Vertex | Property | Description |
+|--------|----------|-------------|
+| `LineageSet` | `identifier`, `direction` | The relationship whose owners and sources the set holds, or the relationship that a profile or an object template gives owners and sources to |
+| `LineageSet` | `attribute` | The attribute that a profile or an object template gives owners and sources to |
+| `LineageSet` | none | The owners and the sources that a profile or an object template gives to its nodes |
+| `NoOwner` | `uuid` | Always `"no-owner"`. One vertex for the whole database |
+
 ## Edges
 
 ### Common Edge Properties
@@ -133,8 +147,11 @@ Some edge types carry payload properties beyond these (`IS_RESERVED` holds the r
 | `HAS_ATTRIBUTE` | `(:Node)-[:HAS_ATTRIBUTE]->(:Attribute)` | Links Node to Attribute (one per schema-defined attribute) |
 | `HAS_VALUE` | `(:Attribute)-[:HAS_VALUE]->(:AttributeValue)` | Links Attribute to value (exactly one active per branch/time) |
 | `IS_PROTECTED` | `(:Attribute)-[:IS_PROTECTED]->(:Boolean)` | Protection flag for Attribute or Relationship (default: `false`) |
-| `HAS_SOURCE` | `(:Attribute)-[:HAS_SOURCE]->(:Node)` | Links Attribute or Relationship to its source Node (optional, for provenance) |
-| `HAS_OWNER` | `(:Attribute)-[:HAS_OWNER]->(:Node)` | Links Attribute or Relationship to its owner Node (optional) |
+| `HAS_SOURCE` | `(:Node\|Attribute\|LineageSet\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links a Relationship to its source Node (optional, for provenance). From a `Node`, an `Attribute` or a `LineageSet`: one edge for each source |
+| `HAS_OWNER` | `(:Node\|Attribute\|LineageSet)-[:HAS_OWNER]->(:Node\|NoOwner)` | Links an Attribute, a Node or a `LineageSet` to an owner Node (optional): one edge for each own owner, or one edge to `NoOwner` when it has no owner and does not inherit owners. A Relationship has no owner |
+| `HAS_LINEAGE_SET` | `(:Node)-[:HAS_LINEAGE_SET]->(:LineageSet)` | Links a Node to the owners and the sources of one of its relationships |
+| `HAS_TARGET_LINEAGE_SET` | `(:Node)-[:HAS_TARGET_LINEAGE_SET]->(:LineageSet)` | Links a profile or an object template to the owners and the sources that it gives |
+| `HAS_OWNER_SOURCE` | `(:Node\|Attribute\|LineageSet)-[:HAS_OWNER_SOURCE]->(:Node)` | The owners of the `Node`, `Attribute` or `LineageSet` are a copy from this object template |
 | `IS_RESERVED` | `(:Node)-[:IS_RESERVED]->(:Attribute)` | Links a resource pool to what it accounts for (see [Resource Pool Reservations](#resource-pool-reservations)) |
 
 ### Attribute/Relationship Metadata Edges
@@ -155,14 +172,21 @@ Same patterns apply to `Relationship` vertices:
 ```cypher
 (rel:Relationship)-[:IS_PROTECTED]->(protected:Boolean)
 (rel:Relationship)-[:HAS_SOURCE]->(source:Node)
-(rel:Relationship)-[:HAS_OWNER]->(owner:Node)
 ```
 
 | Edge | Target | Default | Purpose |
 |------|--------|---------|---------|
 | `IS_PROTECTED` | `Boolean` | `false` | Marks the value as protected; no permission or constraint check reads it |
 | `HAS_SOURCE` | `Node` | none | Tracks data provenance (where data came from) |
-| `HAS_OWNER` | `Node` | none | Tracks ownership (who is responsible for data) |
+| `HAS_OWNER` | `Node` or `NoOwner` | none | Tracks ownership (who is responsible for data) of an `Attribute` only. An edge to `NoOwner` means "no owner" |
+
+A `Relationship` vertex has no `HAS_OWNER` edge: a write drops the owner given to a link, and graph migration 087
+closes the owner edges that links had before. An `Attribute` vertex can have several, or one
+edge to `NoOwner` for "no owner": a query that reads "the owner" of an attribute ends the edge at `(:Node)`, and
+returns the owner only when exactly one such edge is active. An `Attribute` vertex can also have several active
+`HAS_SOURCE` edges, and a query that reads "the source" of an attribute returns it only when exactly one is active.
+The owner edges of nodes, attributes and `LineageSet` vertices, and the `HAS_SOURCE` edges of nodes, attributes and
+`LineageSet` vertices, are described in [Owners and Sources](ownership.md).
 
 ### Resource Pool Reservations
 
@@ -370,10 +394,42 @@ Same-kind relationships between two distinct nodes are the supported case (the u
 
 ### Soft Deletes
 
-- **Same branch**: Set `to` property to deletion time
-- **User branch deleting default branch data**: Add `status="deleted"` edge with `from` = deletion time
+A writer ends an edge in one or both of two ways:
 
-These two mechanisms are exclusive. A `status="deleted"` edge is terminal: it always keeps `to: NULL`, never receives a `to` timestamp, and is never re-opened. `to` is only ever set to close a `status="active"` edge.
+- **Close**: set `to` on a `status="active"` edge that belongs to the writer's own branch
+- **Shadow**: add a `status="deleted"` edge with `from` = deletion time, so the branch no longer sees an edge that another branch owns
+
+The two are not exclusive. Which a writer does depends on the writer:
+
+- **Close and add a `deleted` edge, on every branch**: the data delete queries and the migrations that remove data. The `deleted` edge exists even when the closed edge is on the same branch, except for node and attribute removal over an edge that starts at the migration's timestamp (see below).
+  - `NodeDeleteQuery` for the node's `IS_PART_OF` edge
+  - `AttributeDeleteQuery` for the `HAS_ATTRIBUTE`, `HAS_VALUE`, `IS_PROTECTED` and `HAS_SOURCE` edges of an attribute
+  - `RelationshipDeleteAllQuery` for the `IS_RELATED`, `IS_PROTECTED` and `HAS_SOURCE` edges of a relationship
+  - the node removal migration (`node_remove.py`)
+  - the attribute removal migrations: the node attribute removal and the profile and template attribute removal, which share `AttributeRemoveQuery`
+  - the node kind update, for the edges of the old node vertex (`NodeDuplicateQuery`)
+- **Close the edge of the writer's own branch, and add a `deleted` edge only over an edge of another branch**:
+  - the attribute rename migration, except for `IS_RESERVED` edges, which stay global
+  - the attribute kind update migration, for the `HAS_VALUE` edge
+  - the relationship removal migration
+- **Close the edge of the write branch, and add a `deleted` edge over an inherited edge or on the global branch**:
+  `OwnerStateWriteQuery`, which replaces the owners or the sources of a node, an attribute or a `LineageSet`, and
+  `NodeOwnerEdgesCloseQuery`, which the delete of a node runs for the owner edges of the node, of its attributes and
+  of its `LineageSet` vertices. The `deleted` edge goes over an edge that the branch inherits, also when the branch
+  has its own edge to the same peer. On the global branch, the closed edge also gets a `deleted` edge. See
+  [Owners and Sources](ownership.md).
+
+Some queries read the `deleted` `IS_PART_OF` edge to skip or find a deleted node:
+
+- `NodeDeleteQuery` and `NodeUpdateMetadataQuery` skip a node that has one on their branch
+- the relationship queries that match a source node or a node property peer skip a node that has one
+- `BulkMergeNodeExistenceQuery` skips a node that has both an active and a `deleted` `IS_PART_OF` edge on the source branch
+- the node count in `path_details.py` skips a node that has one
+- `NodesToCheckForGlobalEdgesQuery` selects the nodes that have one on the branch within a time window, to check their branch-agnostic edges
+
+Node removal and attribute removal only close an edge on the migrating branch that starts at the migration's timestamp, and add no `deleted` edge over it, because a `deleted` edge from the same time as the closed edge would give two paths with the same start time between the same vertices. Two writers create such an edge before these migrations run: an earlier migration of the same schema load, since all the migrations of a load run at one timestamp, and the graph merge of a branch merge, which writes the destination branch's edges at the merge timestamp and then runs the schema migrations at that same timestamp. A rebase moves the start of the branch's edges to the rebase timestamp and runs its schema migrations one microsecond later, so those edges do not match. Attribute removal, including its profile and template variants, applies this rule only to the five attribute edge types and leaves every other edge of the attribute vertex untouched. Node removal gives every other edge a `deleted` edge. The node kind update has no such exception.
+
+A `status="deleted"` edge is never re-opened, and it keeps `to: NULL`, with one exception. When an owner or a source write adds back a peer that a `deleted` edge of its branch hides over an inherited edge, the write sets `to` on that `deleted` edge and creates no edge, so the branch reads the inherited edge again (see [Owners and Sources](ownership.md)). Every other writer sets `to` only to close a `status="active"` edge.
 
 ### Branch Deletion
 

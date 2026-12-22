@@ -24,6 +24,7 @@ from .builder.diff.enricher.hierarchy import DiffHierarchyEnricherDependency
 from .builder.diff.ipam_diff_parser import IpamDiffParserDependency
 from .builder.diff.repository import DiffRepositoryDependency
 from .builder.ip.kinds_getter import IpamKindsGetterDependency
+from .builder.merge.stored_schema_reader import StoredSchemaReaderDependency
 from .builder.node.delete_validator import NodeDeleteValidatorDependency
 from .component.registry import ComponentDependencyRegistry
 
@@ -57,6 +58,7 @@ def build_component_registry() -> ComponentDependencyRegistry:
     component_registry.track_dependency(DiffCoordinatorDependency)
     component_registry.track_dependency(DiffDataCheckSynchronizerDependency)
     component_registry.track_dependency(DiffMergerDependency)
+    component_registry.track_dependency(StoredSchemaReaderDependency)
     return component_registry
 
 

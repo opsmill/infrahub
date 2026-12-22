@@ -44,7 +44,7 @@ CONTRACT_UPDATE = "CONTRACT-UPDATE"
 
 
 @pytest.fixture
-def install_500_guard() -> Generator[Callable[[Page], None], None, None]:
+def install_500_guard() -> Generator[Callable[[Page], None]]:
     """Mirror the source `beforeEach`: fail if any response comes back with a 500.
 
     Collect-then-assert: Playwright's sync API swallows exceptions raised inside
@@ -70,7 +70,7 @@ class TestFileUploadCircuitContract:
         self,
         infrahub_client: InfrahubClient,
         data_rbac: RbacHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("file-upload")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

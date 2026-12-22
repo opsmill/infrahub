@@ -26,7 +26,7 @@ A finding about behavior cites `file:line` in the source, not an inference from 
 
 ## Do not report
 
-- What CI already checks: ruff, ty, mypy, Biome, rumdl, vale and stale generated files
+- What CI already checks: ruff, ty, Biome, rumdl, vale and stale generated files
 - The generated files listed under "Generated Files" in `AGENTS.md`. CI fails when one of them
   differs from what the generator produces, so it catches a manual edit.
 - Changes inside the `python_sdk/` and `frontend/packages/schema-visualizer/` submodules

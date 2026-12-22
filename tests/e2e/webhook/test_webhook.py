@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 class TestCoreWebhook:
     # when logged in as admin account (serial)
     @pytest.fixture(scope="class")
-    async def webhook(self, infrahub_client: InfrahubClient) -> AsyncGenerator[str, None]:
+    async def webhook(self, infrahub_client: InfrahubClient) -> AsyncGenerator[str]:
         name = "Ansible EDA"
         yield name
         # Safety-net teardown: the Delete test removes the webhook, but clean up

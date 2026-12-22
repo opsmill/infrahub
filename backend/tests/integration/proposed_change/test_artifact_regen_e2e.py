@@ -95,9 +95,9 @@ class TestArtifactRegenE2E(ArtifactRegenGateHarness):
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
 
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transform_jinja = await client.get(kind=CoreTransformJinja2, name__value="render-jinja")
         transform_python = await client.get(kind=CoreTransformPython, name__value="render-python")

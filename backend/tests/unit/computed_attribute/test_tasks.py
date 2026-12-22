@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, AsyncIterator, Generator
+from typing import TYPE_CHECKING, Any, Generator
 
 import pytest
 from infrahub_sdk.batch import InfrahubBatch
@@ -25,6 +25,9 @@ from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.events.models import EventBranchContext, EventContext
 from tests.adapters.workflow import WorkflowRecorder
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
 
 LOGGER_NAME = "infrahub.computed_attribute.tasks"
 BRANCH = "main"
@@ -159,7 +162,7 @@ def _python_attribute(name: str, transform: str | None) -> AttributeSchema:
 
 
 @pytest.fixture
-def restored_registry_schema() -> Generator[None, None, None]:
+def restored_registry_schema() -> Generator[None]:
     """Let a test swap the registry schema freely and put the original back."""
     original = registry._schema
     yield
@@ -222,7 +225,7 @@ class _NullDatabase:
     """Stands in for the session the converge wait is handed; no test here reads it."""
 
     @asynccontextmanager
-    async def start_session(self) -> AsyncIterator[None]:
+    async def start_session(self) -> AsyncGenerator[None]:
         yield None
 
 

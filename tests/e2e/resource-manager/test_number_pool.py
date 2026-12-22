@@ -42,7 +42,7 @@ mutation CreateScopedNumberPool($name: String!) {
       node: { value: "InfraInterfaceL3" }
       node_attribute: { value: "speed" }
       allocation_scope: { value: ["device"] }
-      ranges: [{ start: 100, end: 199 }]
+      ranges: { peers: [{ start: 100, end: 199 }] }
     }
   ) {
     object {
@@ -87,9 +87,7 @@ async def expect_range_rows(page: Page, rows: list[tuple[str, str, str]]) -> Non
 
 class TestNumberPool:
     @pytest.fixture(scope="class")
-    async def number_pool_branch(
-        self, infrahub_client: InfrahubClient, data_sites: SitesHandle
-    ) -> AsyncGenerator[str, None]:
+    async def number_pool_branch(self, infrahub_client: InfrahubClient, data_sites: SitesHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("number-pool")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name
@@ -287,7 +285,7 @@ class TestNumberPool:
         # Verify pool assignment
         await admin_page.get_by_role("searchbox", name="Search").fill("interface with pool")
         await admin_page.get_by_role("link", name="test interface with pool").click()
-        await admin_page.get_by_text("Speed1").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Speed1").get_by_role("button", name="View metadata").click()
         await expect(
             admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="number pool test for generic")
         ).to_be_visible()
@@ -359,7 +357,7 @@ class TestNumberPool:
         await admin_page.get_by_role("searchbox", name="Search").fill("typed pool number")
         await admin_page.get_by_role("link", name="test interface with typed pool number").click()
         await expect(admin_page.get_by_text("Speed5")).to_be_visible()
-        await admin_page.get_by_text("Speed5").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Speed5").get_by_role("button", name="View metadata").click()
         await expect(
             admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="number pool test for generic")
         ).to_be_visible()

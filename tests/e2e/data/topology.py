@@ -329,7 +329,7 @@ async def _create_backbone_connectivity(  # noqa: PLR0913, PLR0914, PLR0917  (tr
         pools.append(
             await client.allocate_next_ip_prefix(
                 resource_pool=interconnection_pool,
-                kind="IpamIPPrefix",  # type: ignore[call-overload]
+                kind="IpamIPPrefix",
                 branch=BRANCH,
                 identifier=identifier,
             )

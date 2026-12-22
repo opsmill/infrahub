@@ -64,6 +64,6 @@ def test_upgrade_command_exits_with_an_error_when_a_migration_fails(
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)
     assert printed_words(result.stdout) == (
-        "Step 1/6: Database migrations Upgrade cancelled due to migration failure. FAILED"
+        "Step 1/7: Database migrations Upgrade cancelled due to migration failure. FAILED"
     )
     assert [database.closed for database in upgrade_command_with_a_failing_migration] == [True]

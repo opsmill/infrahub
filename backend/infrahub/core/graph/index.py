@@ -28,6 +28,29 @@ node_indexes: list[IndexItem] = [
     ),
     IndexItem(name="diff_branch", label="DiffRoot", properties=["diff_branch"], type=IndexType.RANGE),
     IndexItem(name="diff_tracking_id", label="DiffRoot", properties=["tracking_id"], type=IndexType.RANGE),
+    # schema change indices
+    IndexItem(name="schema_change_uuid", label="SchemaChange", properties=["uuid"], type=IndexType.RANGE),
+    IndexItem(name="schema_change_branch", label="SchemaChange", properties=["branch"], type=IndexType.RANGE),
+    IndexItem(
+        name="schema_change_application_uuid",
+        label="SchemaChangeApplication",
+        properties=["uuid"],
+        type=IndexType.RANGE,
+    ),
+    IndexItem(
+        name="schema_change_application_source_branch",
+        label="SchemaChangeApplication",
+        properties=["source_branch"],
+        type=IndexType.RANGE,
+    ),
+    IndexItem(name="schema_change_step_uuid", label="SchemaChangeStep", properties=["uuid"], type=IndexType.RANGE),
+    IndexItem(
+        name="schema_change_validation_uuid", label="SchemaChangeValidation", properties=["uuid"], type=IndexType.RANGE
+    ),
+    IndexItem(
+        name="schema_change_impact_branch", label="SchemaChangeImpact", properties=["branch"], type=IndexType.RANGE
+    ),
+    IndexItem(name="schema_change_impact_uuid", label="SchemaChangeImpact", properties=["uuid"], type=IndexType.RANGE),
 ]
 
 rel_indexes: list[IndexItem] = [
@@ -51,6 +74,19 @@ rel_indexes: list[IndexItem] = [
     IndexItem(name="owner_branch", label="HAS_OWNER", properties=["branch"], type=IndexType.RANGE),
     IndexItem(name="is_part_of_from", label="IS_PART_OF", properties=["from"], type=IndexType.RANGE),
     IndexItem(name="is_part_of_to", label="IS_PART_OF", properties=["to"], type=IndexType.RANGE),
+    IndexItem(name="owner_source_from", label="HAS_OWNER_SOURCE", properties=["from"], type=IndexType.RANGE),
+    IndexItem(name="owner_source_to", label="HAS_OWNER_SOURCE", properties=["to"], type=IndexType.RANGE),
+    IndexItem(name="owner_source_branch", label="HAS_OWNER_SOURCE", properties=["branch"], type=IndexType.RANGE),
+    IndexItem(name="lineage_set_from", label="HAS_LINEAGE_SET", properties=["from"], type=IndexType.RANGE),
+    IndexItem(name="lineage_set_to", label="HAS_LINEAGE_SET", properties=["to"], type=IndexType.RANGE),
+    IndexItem(name="lineage_set_branch", label="HAS_LINEAGE_SET", properties=["branch"], type=IndexType.RANGE),
+    IndexItem(
+        name="target_lineage_set_from", label="HAS_TARGET_LINEAGE_SET", properties=["from"], type=IndexType.RANGE
+    ),
+    IndexItem(name="target_lineage_set_to", label="HAS_TARGET_LINEAGE_SET", properties=["to"], type=IndexType.RANGE),
+    IndexItem(
+        name="target_lineage_set_branch", label="HAS_TARGET_LINEAGE_SET", properties=["branch"], type=IndexType.RANGE
+    ),
     IndexItem(name="is_part_of_branch", label="IS_PART_OF", properties=["branch"], type=IndexType.RANGE),
     IndexItem(name="reserved_from", label="IS_RESERVED", properties=["from"], type=IndexType.RANGE),
     IndexItem(name="reserved_to", label="IS_RESERVED", properties=["to"], type=IndexType.RANGE),

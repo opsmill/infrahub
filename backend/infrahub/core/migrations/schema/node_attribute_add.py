@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core import registry
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
+from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.schema.generic_schema import GenericSchema
@@ -66,9 +68,19 @@ class NodeAttributeAddMigrationQuery01(AttributeMigrationQuery, AttributeAddQuer
 
 
 class NodeAttributeAddMigration(AttributeSchemaMigration):
-    name: str = "node.attribute.add"
+    phase: ClassVar[MigrationPhase] = MigrationPhase.ATTRIBUTE_ADD
+    name: str = SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
     queries: Sequence[type[MigrationBaseQuery]] = [NodeAttributeAddMigrationQuery01]
     force_inherited: bool = False
+
+    def get_queries_to_run(
+        self,
+        migration_input: MigrationInput,  # noqa: ARG002
+    ) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries of the migration, or none for an inherited attribute that is not forced."""
+        if self.new_attribute_schema.inherited is True and not self.force_inherited:
+            return []
+        return self.queries
 
     async def execute(
         self,
@@ -76,7 +88,7 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
         branch: Branch,
         queries: Sequence[type[MigrationBaseQuery]] | None = None,
     ) -> MigrationResult:
-        if self.new_attribute_schema.inherited is True and not self.force_inherited:
+        if not self.get_queries_to_run(migration_input=migration_input):
             return MigrationResult()
         return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
 
@@ -105,6 +117,7 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
             branch_name=branch.name,
             at=at,
             user_id=migration_input.user_id,
+            schema_branch=migration_input.get_new_schema_branch(),
         )
 
         await update_branch_registry(db=db, branch=branch)
@@ -113,7 +126,8 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
 
         async def allocate_numbers(db: InfrahubDatabase) -> None:
             allocator = build_existing_node_number_allocator(db=db, branch=branch)
-            node_query = await NodeGetListQuery.init(db=db, schema=self.new_schema, branch=branch)
+            filters = {"ids": list(migration_input.node_ids)} if migration_input.node_ids is not None else None
+            node_query = await NodeGetListQuery.init(db=db, schema=self.new_schema, branch=branch, filters=filters)
             await node_query.execute(db=db)
             node_ids = node_query.get_node_ids()
 

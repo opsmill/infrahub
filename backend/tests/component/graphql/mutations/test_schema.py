@@ -13,15 +13,31 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
+from infrahub.events.schema_action import ChangedElementsPayload, SchemaUpdatedEvent
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.mutations.schema import validate_kind, validate_kind_dropdown, validate_kind_enum
 from infrahub.services import InfrahubServices
 from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
+from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.graphql import graphql
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
+
+
+@pytest.fixture
+async def service(db: InfrahubDatabase) -> InfrahubServices:
+    cache = MemoryCache()
+    bus = BusRecorder()
+    return await InfrahubServices.new(
+        database=db,
+        message_bus=bus,
+        cache=cache,
+        event=MemoryInfrahubEvent(),
+        component_type=ComponentType.API_SERVER,
+        component=InfrahubComponent(cache=cache, db=db, message_bus=bus, component_type=ComponentType.API_SERVER),
+    )
 
 
 async def test_delete_last_dropdown_option(
@@ -30,6 +46,7 @@ async def test_delete_last_dropdown_option(
     default_branch: Branch,
     choices_schema: None,
     session_admin: AccountSession,
+    service: InfrahubServices,
 ) -> None:
     query = """
     mutation {
@@ -39,7 +56,9 @@ async def test_delete_last_dropdown_option(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -58,6 +77,7 @@ async def test_delete_last_enum_option(
     default_branch: Branch,
     choices_schema: None,
     session_admin: AccountSession,
+    service: InfrahubServices,
 ) -> None:
     query = """
     mutation {
@@ -67,7 +87,9 @@ async def test_delete_last_enum_option(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -86,6 +108,7 @@ async def test_delete_enum_option_that_does_not_exist(
     default_branch: Branch,
     choices_schema: None,
     session_admin: AccountSession,
+    service: InfrahubServices,
 ) -> None:
     query = """
     mutation {
@@ -95,7 +118,9 @@ async def test_delete_enum_option_that_does_not_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -114,6 +139,7 @@ async def test_delete_drop_option_that_does_not_exist(
     default_branch: Branch,
     choices_schema: None,
     session_admin: AccountSession,
+    service: InfrahubServices,
 ) -> None:
     query = """
     mutation {
@@ -123,7 +149,9 @@ async def test_delete_drop_option_that_does_not_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -142,6 +170,7 @@ async def test_add_enum_option_that_exist(
     default_branch: Branch,
     choices_schema: None,
     session_admin: AccountSession,
+    service: InfrahubServices,
 ) -> None:
     query = """
     mutation {
@@ -151,7 +180,9 @@ async def test_add_enum_option_that_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -205,10 +236,12 @@ async def test_add_enum_option_success(
 ) -> None:
     cache = MemoryCache()
     bus = BusRecorder()
+    event_service = MemoryInfrahubEvent()
     service = await InfrahubServices.new(
         database=db,
         message_bus=bus,
         cache=cache,
+        event=event_service,
         component_type=ComponentType.API_SERVER,
         component=InfrahubComponent(cache=cache, db=db, message_bus=bus, component_type=ComponentType.API_SERVER),
     )
@@ -241,6 +274,11 @@ async def test_add_enum_option_success(
     assert color_attr.enum
     assert "yellow" in color_attr.enum
     assert color_attr.enum == ["red", "green", "blue", "yellow"]
+    assert [event.changed_elements for event in event_service.events if isinstance(event, SchemaUpdatedEvent)] == [
+        ChangedElementsPayload(
+            added_kinds=[], removed_kinds=[], changed_fields={"BaseChoice": ["color"], "TestChoice": ["color"]}
+        )
+    ]
 
 
 async def test_remove_enum_option_success(
@@ -252,10 +290,12 @@ async def test_remove_enum_option_success(
 ) -> None:
     cache = MemoryCache()
     bus = BusRecorder()
+    event_service = MemoryInfrahubEvent()
     service = await InfrahubServices.new(
         database=db,
         message_bus=bus,
         cache=cache,
+        event=event_service,
         component_type=ComponentType.API_SERVER,
         component=InfrahubComponent(cache=cache, db=db, message_bus=bus, component_type=ComponentType.API_SERVER),
     )
@@ -288,6 +328,11 @@ async def test_remove_enum_option_success(
     assert color_attr.enum
     assert "green" not in color_attr.enum
     assert color_attr.enum == ["red", "blue"]
+    assert [event.changed_elements for event in event_service.events if isinstance(event, SchemaUpdatedEvent)] == [
+        ChangedElementsPayload(
+            added_kinds=[], removed_kinds=[], changed_fields={"BaseChoice": ["color"], "TestChoice": ["color"]}
+        )
+    ]
 
 
 async def test_add_enum_option_does_not_corrupt_schema_cache(
@@ -447,10 +492,12 @@ async def test_add_dropdown_option_does_not_corrupt_schema_cache(
     """
     cache = MemoryCache()
     bus = BusRecorder()
+    event_service = MemoryInfrahubEvent()
     service = await InfrahubServices.new(
         database=db,
         message_bus=bus,
         cache=cache,
+        event=event_service,
         component_type=ComponentType.API_SERVER,
         component=InfrahubComponent(cache=cache, db=db, message_bus=bus, component_type=ComponentType.API_SERVER),
     )
@@ -504,6 +551,9 @@ async def test_add_dropdown_option_does_not_corrupt_schema_cache(
     choices_after = [c.name for c in temp_attr_after.choices]
     assert "fahrenheit" in choices_after, f"Dropdown 'fahrenheit' not found in choices: {choices_after}"
     assert "celsius" in choices_after
+    assert [event.changed_elements for event in event_service.events if isinstance(event, SchemaUpdatedEvent)] == [
+        ChangedElementsPayload(added_kinds=[], removed_kinds=[], changed_fields={"TestChoice": ["temperature_scale"]})
+    ]
 
     # The bug: The mutation modified the cached schema object in-place (with duplicate=False),
     # so test_choice_schema (which we got before the mutation) now has the new dropdown too.

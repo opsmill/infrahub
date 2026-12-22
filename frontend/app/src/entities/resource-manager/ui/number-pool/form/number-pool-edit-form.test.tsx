@@ -98,10 +98,12 @@ describe("NumberPoolEditForm", () => {
         id: "pool-id",
         name: { value: "subinterface-units" },
         description: { value: null },
-        ranges: [
-          { start: 100, end: 299, allocation_weight: 10 },
-          { start: 300, end: 399, allocation_weight: null },
-        ],
+        ranges: {
+          peers: [
+            { start: 100, end: 299, allocation_weight: 10 },
+            { start: 300, end: 399, allocation_weight: null },
+          ],
+        },
       },
       processErrorMessage: expect.any(Function),
     });
@@ -142,7 +144,7 @@ describe("NumberPoolEditForm", () => {
     // THEN
     await expect.poll(() => onSuccess).toHaveBeenCalledWith(createdPool);
     expect(mutateAsync.mock.calls[0]![0]).toMatchObject({
-      data: { ranges: [{ start: null, end: null, allocation_weight: null }] },
+      data: { ranges: { peers: [{ start: null, end: null, allocation_weight: null }] } },
     });
   });
 

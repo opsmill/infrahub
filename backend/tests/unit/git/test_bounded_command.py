@@ -14,7 +14,7 @@ from git.exc import GitCommandError
 from infrahub.git.bounded_command import run_git_with_deadline
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
 TIMEOUT_SECONDS = 1.0
@@ -24,7 +24,7 @@ WAIT_SECONDS = 30
 
 
 @contextmanager
-def silent_remote() -> Iterator[int]:
+def silent_remote() -> Generator[int]:
     """Accept connections on a loopback port and never answer, the way a hung remote host behaves."""
     server = socket.socket()
     server.bind(("127.0.0.1", 0))

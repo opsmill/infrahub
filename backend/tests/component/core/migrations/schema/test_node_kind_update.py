@@ -34,6 +34,7 @@ from infrahub.core.utils import count_nodes, count_relationships
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from tests.component.core.migrations.schema.metadata_helpers import (
+    EdgeFingerprint,
     VertexMetadata,
     branch_edge_fingerprint,
     branch_metadata_fingerprint,
@@ -308,7 +309,7 @@ class _NodeKindUpdate:
     user_id: str
     car_created_at: Timestamp
     node_before: VertexMetadata
-    pre_migration_fingerprint: list[tuple]
+    pre_migration_fingerprint: list[EdgeFingerprint]
     pre_migration_metadata: list[tuple]
 
 
@@ -485,7 +486,7 @@ class TestNodeKindUpdateMetadata:
         async def _run_rollback() -> None:
             await GraphRollbacker(db=db).rollback(
                 target_branch=update.branch,
-                at=update.migration_time,
+                ats=[update.migration_time],
                 scope=RollbackScope.SINCE_TIMESTAMP,
             )
 
@@ -692,7 +693,12 @@ async def test_migration_newly_inherited_numberpool(
         new_node_schema=new_schema,
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestServer", field_name="inherit_from"),
     )
-    execution_result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
+    execution_result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name)
+        ),
+        branch=default_branch,
+    )
     assert not execution_result.errors
 
     # Exactly one pool exists and it is registered against the generic's kind

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 class TestBranchMergeAction:
     @pytest.fixture
-    async def branch_name(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def branch_name(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         name = generate_random_branch_name("merge-branch")
         await branch_api.create(name)
         yield name

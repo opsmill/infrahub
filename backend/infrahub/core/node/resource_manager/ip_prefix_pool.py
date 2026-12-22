@@ -91,10 +91,10 @@ class CoreIPPrefixPool(Node):
 
             ip_namespace = await get_namespace_on_branch(db=db, pool=self, branch=branch)
 
-            prefixlen = prefixlen or data.get("prefixlen", None) or self.default_prefix_length.value  # type: ignore[attr-defined]
+            prefixlen = prefixlen or data.get("prefixlen", None) or self.default_prefix_length.value
             if not prefixlen:
                 raise ValueError(
-                    f"IPPrefixPool: {self.name.value} | "  # type: ignore[attr-defined]
+                    f"IPPrefixPool: {self.name.value} | "
                     "A prefixlen or a default_value must be provided to allocate a new prefix"
                 )
 
@@ -102,14 +102,14 @@ class CoreIPPrefixPool(Node):
                 db=db, prefixlen=prefixlen, branch=branch, ip_namespace=ip_namespace
             )
 
-            prefix_type = requested_prefix_type or self.default_prefix_type.value  # type: ignore[attr-defined]
+            prefix_type = requested_prefix_type or self.default_prefix_type.value
             if not prefix_type:
                 raise ValueError(
-                    f"IPPrefixPool: {self.name.value} | "  # type: ignore[attr-defined]
+                    f"IPPrefixPool: {self.name.value} | "
                     "A prefix_type or a default_value type must be provided to allocate a new prefix"
                 )
 
-            member_type = member_type or data.get("member_type", None) or self.default_member_type.value.value  # type: ignore[attr-defined]
+            member_type = member_type or data.get("member_type", None) or self.default_member_type.value.value
             data["member_type"] = member_type
 
             target_schema = registry.get_node_schema(name=prefix_type, branch=branch)
@@ -117,7 +117,7 @@ class CoreIPPrefixPool(Node):
             try:
                 await node.new(db=db, prefix=str(next_prefix), ip_namespace=ip_namespace, **data)
             except ValidationError as exc:
-                raise ValueError(f"IPPrefixPool: {self.name.value} | {exc!s}") from exc  # type: ignore[attr-defined]
+                raise ValueError(f"IPPrefixPool: {self.name.value} | {exc!s}") from exc
             await node.save(db=db, at=at, user_id=user_id)
             reconciler = IpamReconciler(db=db, branch=branch)
             await reconciler.reconcile(ip_value=next_prefix, namespace=ip_namespace.id, node_uuid=node.get_id())
@@ -150,7 +150,7 @@ class CoreIPPrefixPool(Node):
         allocator = IPAMResourceAllocator(db=db)
 
         for resource in resources:
-            resource_prefix = ipaddress.ip_network(resource.prefix.value)  # type: ignore[attr-defined]
+            resource_prefix = ipaddress.ip_network(resource.prefix.value)
             next_available = await allocator.get_next_prefix(
                 ip_prefix=resource_prefix,
                 target_prefix_length=prefixlen,

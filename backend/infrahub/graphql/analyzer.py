@@ -281,17 +281,17 @@ class GraphQLQueryNode:
                     mutate_actions=self.mutate_actions,
                 )
             )
-            for used_by in self.infrahub_node_models:
-                models.append(
-                    GraphQLQueryModel(
-                        model=used_by,
-                        root=self.at_root,
-                        arguments=self.arguments,
-                        attributes=self.infrahub_attributes,
-                        relationships=self.infrahub_relationships,
-                        mutate_actions=self.mutate_actions,
-                    )
+            models.extend(
+                GraphQLQueryModel(
+                    model=used_by,
+                    root=self.at_root,
+                    arguments=self.arguments,
+                    attributes=self.infrahub_attributes,
+                    relationships=self.infrahub_relationships,
+                    mutate_actions=self.mutate_actions,
                 )
+                for used_by in self.infrahub_node_models
+            )
 
         for child in self.children:
             models.extend(child.get_models())
@@ -853,9 +853,9 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         for graphql_type_name in graphql_types:
             try:
                 graphql_type = types.get(graphql_type_name)
-                if not hasattr(graphql_type, "_meta") or not hasattr(graphql_type._meta, "schema"):  # type: ignore[union-attr]
+                if not hasattr(graphql_type, "_meta") or not hasattr(graphql_type._meta, "schema"):
                     continue
-                models.add(graphql_type._meta.schema.kind)  # type: ignore[union-attr]
+                models.add(graphql_type._meta.schema.kind)
             except ValueError:
                 continue
 

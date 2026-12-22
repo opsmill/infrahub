@@ -1,6 +1,10 @@
+import asyncio
+import threading
 import typing
 from collections.abc import Callable, Generator
 
+import anyio
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -19,12 +23,14 @@ from infrahub.core.constants import RESERVED_ATTR_REL_HIERARCHICAL_NAMES, Infrah
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
-from infrahub.core.schema import SchemaRoot, core_models
+from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from tests.adapters.event import MemoryInfrahubEvent
 from tests.conftest import BusRPCMock, TestHelper
+from tests.helpers.schema_change import read_staged_id, refusal_blocks_with_sorted_messages, stage_seeded_change
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -562,6 +568,8 @@ async def test_schema_load_endpoint_constraints_not_valid(
         )
 
     error_message = (
+        "attribute.parameters.regex.update on TestPerson.name failed."
+        " Cause: the change of 'parameters.regex' on the attribute 'name' of TestPerson.\n"
         "Attribute-level 'regex' constraint violation on schema 'TestPerson'."
         f" Node (John) is not compliant."
         f" The error relates to field name='{person_john_main.name.value}'."
@@ -571,6 +579,131 @@ async def test_schema_load_endpoint_constraints_not_valid(
         "errors": [{"extensions": {"code": 422}, "message": error_message}],
     }
     assert response.status_code == 422
+
+
+async def test_schema_load_absent_choice_rejected_while_in_use(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    rpc_bus: BusRPCMock,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+    criticality_schema: NodeSchema,
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+    criticality = await Node.init(db=db, schema=criticality_schema)
+    await criticality.new(db=db, name="med", level=4, status="passive")
+    await criticality.save(db=db)
+
+    status_attribute = {
+        "name": "status",
+        "kind": "Dropdown",
+        "optional": True,
+        "choices": [{"name": "passive", "state": "absent"}],
+    }
+    with client:
+        response = client.post(
+            "/api/schema/load",
+            headers=admin_headers,
+            json={
+                "schemas": [
+                    {
+                        "version": "1.0",
+                        "nodes": [
+                            {
+                                "name": "Criticality",
+                                "namespace": "Test",
+                                "inherit_from": ["TestGenericCriticality"],
+                                "attributes": [status_attribute],
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+
+    error_message = (
+        "attribute.choices.update on TestCriticality.status failed."
+        " Cause: the change of 'choices' on the attribute 'status' of TestCriticality.\n"
+        "Attribute-level 'choices' constraint violation on schema 'TestCriticality'."
+        " Node (Med) is not compliant. The error relates to field status='passive'."
+    )
+    assert response.json() == {"data": None, "errors": [{"extensions": {"code": 422}, "message": error_message}]}
+    assert response.status_code == 422
+    status_choices = registry.schema.get(name="TestCriticality", branch=default_branch).get_attribute("status").choices
+    assert status_choices is not None
+    assert sorted(choice.name for choice in status_choices) == ["active", "passive"]
+
+
+async def test_schema_check_refusal_names_the_change_that_caused_each_failed_validation(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    rpc_bus: BusRPCMock,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+    car_person_schema: SchemaBranch,
+    person_john_main: Node,
+    person_jane_main: Node,
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+    default_branch.update_schema_hash()
+    await default_branch.save(db=db)
+    stored_hash_before = (await Branch.get_by_name(db=db, name=default_branch.name)).active_schema_hash
+    assert stored_hash_before.main == schema.get_hash()
+    person_schema = {
+        "name": "Person",
+        "namespace": "Test",
+        "default_filter": "name__value",
+        "display_label": "name__value",
+        "branch": "aware",
+        "attributes": [
+            {"name": "name", "kind": "Text", "unique": True},
+            {"name": "height", "kind": "Number", "optional": True, "unique": True},
+        ],
+        "relationships": [{"name": "cars", "peer": "TestCar", "cardinality": "many", "direction": "inbound"}],
+    }
+
+    with client:
+        response = client.post(
+            "/api/schema/check",
+            headers=admin_headers,
+            json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
+        )
+
+    expected_blocks = [
+        (
+            "attribute.unique.update on TestPerson.height failed."
+            " Cause: the change of 'unique' on the attribute 'height' of TestPerson.",
+            sorted(
+                "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
+                f" Node ({person}) is not compliant. The error relates to field height='180'."
+                for person in ("John", "Jane")
+            ),
+        ),
+        (
+            "node.uniqueness_constraints.update on TestPerson failed."
+            " Cause: the change of 'unique' on the attribute 'height' of TestPerson (derived by schema processing).",
+            sorted(
+                "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
+                f" Node ({person}) is not compliant. The error relates to field height.value='180'."
+                for person in ("John", "Jane")
+            ),
+        ),
+    ]
+    assert response.status_code == 422
+    [error] = response.json()["errors"]
+    assert response.json() == {"data": None, "errors": [{"extensions": {"code": 422}, "message": error["message"]}]}
+    assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == expected_blocks
+    assert registry.schema.get(name="TestPerson", branch=default_branch).get_attribute("height").unique is False
+    stored_branch = await Branch.get_by_name(db=db, name=default_branch.name)
+    assert stored_branch.active_schema_hash == stored_hash_before
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
@@ -790,7 +923,7 @@ async def test_schema_check_reserved_suffix_relationship(
 @pytest.fixture
 def client_acting_on_the_schema_lock(
     client: TestClient,
-) -> Generator[Callable[[SchemaLockAction], TestClient], None, None]:
+) -> Generator[Callable[[SchemaLockAction], TestClient]]:
     """Start the client, and return a function that makes its requests run an action when they wait for the schema lock.
 
     The application replaces the lock registry when it starts, so the acting registry is installed afterwards.
@@ -922,3 +1055,158 @@ async def test_schema_load_keeps_a_branch_change_made_while_it_waits_for_the_sch
     assert stored_feature.description == "changed while the load waited"
     assert stored_feature.active_schema_hash.main == response.json()["hash"]
     assert (await registry.schema.load_schema_from_db(db=db, branch=stored_feature)).has(name="TestingWidget")
+
+
+class HeldInfrahubEvent(MemoryInfrahubEvent):
+    """Records each event, then holds the send until the test lets it end, so a request can be cancelled meanwhile."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sending = threading.Event()
+        self.end_send = threading.Event()
+
+    async def send(self, event: typing.Any) -> None:
+        await super().send(event=event)
+        self.sending.set()
+        # The test sets the event from its own thread, which an asyncio event cannot be set from.
+        await asyncio.to_thread(self.end_send.wait, 60)
+
+
+_GADGET_SCHEMA = {
+    "version": "1.0",
+    "nodes": [
+        {"name": "Gadget", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]}
+    ],
+}
+
+
+async def test_schema_load_cancelled_while_it_holds_the_schema_lock_releases_the_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A load whose request is cancelled while it holds the global schema lock releases it, so the next load runs."""
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        portal = client.portal
+        assert portal is not None
+        assert lock.registry.connection is not None
+        held_event = HeldInfrahubEvent()
+        monkeypatch.setattr(app.state.service, "event", held_event)
+
+        async def load(schema: dict[str, typing.Any]) -> httpx.Response:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:
+                return await http.post("/api/schema/load", headers=admin_headers, json={"schemas": [schema]})
+
+        async def load_within_deadline(schema: dict[str, typing.Any]) -> httpx.Response:
+            with anyio.fail_after(60):
+                return await load(schema)
+
+        cancelled_load = portal.start_task_soon(load, _WIDGET_SCHEMA)
+        assert held_event.sending.wait(timeout=60)
+        cancelled_load.cancel()
+        held_event.end_send.set()
+
+        response = portal.call(load_within_deadline, _GADGET_SCHEMA)
+
+    assert response.status_code == 200
+    assert [event.branch_name for event in held_event.events] == ["main", "main"]
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+    assert stored_schema.has(name="TestingWidget")
+    assert stored_schema.has(name="TestingGadget")
+
+
+_STAGED_BRANCH = "staged-feature"
+
+
+class _StagingWhileTheLoadWaits:
+    """Stages a schema change on the branch while the load waits for the schema lock, and keeps its ID."""
+
+    def __init__(self) -> None:
+        self.staged_ids: list[str] = []
+
+    async def __call__(self, service: InfrahubServices) -> None:
+        async with service.database.start_session() as db:
+            self.staged_ids.append((await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id)
+
+
+async def test_schema_load_refused_when_a_schema_change_is_staged_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load without force refuses a branch whose schema change was staged after the load passed its first checks."""
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staging = _StagingWhileTheLoadWaits()
+
+    response = client_acting_on_the_schema_lock(staging).post(
+        f"/api/schema/load?branch={_STAGED_BRANCH}",
+        headers=admin_headers,
+        json={"schemas": [_WIDGET_SCHEMA]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        f"A schema change is staged on branch '{_STAGED_BRANCH}'. Apply it with SchemaChangeStagedApply or discard "
+        "it with SchemaChangeStagedDiscard, or retry with force set to true."
+    ]
+    assert not (await registry.schema.load_schema_from_db(db=db, branch=branch)).has(name="TestingWidget")
+    assert len(staging.staged_ids) == 1
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staging.staged_ids[0]
+
+
+async def test_schema_load_that_changes_nothing_is_accepted_while_a_schema_change_is_staged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    client: TestClient,
+) -> None:
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staged_id = (await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id
+    schema_hash = registry.schema.get_schema_branch(name=_STAGED_BRANCH).get_hash()
+
+    with client:
+        response = client.post(
+            f"/api/schema/load?branch={_STAGED_BRANCH}", headers=admin_headers, json={"schemas": [{"version": "1.0"}]}
+        )
+
+    assert response.status_code == 200
+    assert (response.json()["hash"], response.json()["previous_hash"]) == (schema_hash, schema_hash)
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staged_id
+
+
+async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_staged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client: TestClient,
+) -> None:
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staged_id = (await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id
+
+    with client:
+        response = client.post(
+            f"/api/schema/load?branch={_STAGED_BRANCH}&force=true",
+            headers=admin_headers,
+            json={"schemas": [_WIDGET_SCHEMA]},
+        )
+
+    assert response.status_code == 200
+    stored_branch = await Branch.get_by_name(db=db, name=_STAGED_BRANCH)
+    assert (await registry.schema.load_schema_from_db(db=db, branch=stored_branch)).has(name="TestingWidget")
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staged_id

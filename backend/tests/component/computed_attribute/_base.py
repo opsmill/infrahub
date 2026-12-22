@@ -152,7 +152,7 @@ class ScopedRecomputeTestBase(TestInfrahubAppWithoutLocalWorkflow):
         self,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 

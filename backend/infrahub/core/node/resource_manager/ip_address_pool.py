@@ -85,16 +85,16 @@ class CoreIPAddressPool(Node):
                         )
                         return node
 
-            address_type = requested_address_type or self.default_address_type.value  # type: ignore[attr-defined]
+            address_type = requested_address_type or self.default_address_type.value
             if not address_type:
                 raise ValueError(
-                    f"IPAddressPool: {self.name.value} | "  # type: ignore[attr-defined]
+                    f"IPAddressPool: {self.name.value} | "
                     "An address_type or a default_value type must be provided to allocate a new IP address"
                 )
 
             ip_namespace = await get_namespace_on_branch(db=db, pool=self, branch=branch)
 
-            prefixlen = prefixlen or data.get("prefixlen") or self.default_prefix_length.value  # type: ignore[attr-defined]
+            prefixlen = prefixlen or data.get("prefixlen") or self.default_prefix_length.value
 
             next_address = await self._get_next_on_branch(
                 db=db, prefixlen=prefixlen, branch=branch, ip_namespace=ip_namespace
@@ -105,7 +105,7 @@ class CoreIPAddressPool(Node):
             try:
                 await node.new(db=db, address=str(next_address), ip_namespace=ip_namespace, **data)
             except ValidationError as exc:
-                raise ValueError(f"IPAddressPool: {self.name.value} | {exc!s}") from exc  # type: ignore[attr-defined]
+                raise ValueError(f"IPAddressPool: {self.name.value} | {exc!s}") from exc
             await node.save(db=db, at=at, user_id=user_id)
             reconciler = IpamReconciler(db=db, branch=branch)
             await reconciler.reconcile(ip_value=next_address, namespace=ip_namespace.id, node_uuid=node.get_id())
@@ -140,7 +140,7 @@ class CoreIPAddressPool(Node):
         allocator = IPAMResourceAllocator(db=db)
 
         for resource in resources:
-            ip_prefix = ipaddress.ip_network(resource.prefix.value)  # type: ignore[attr-defined]
+            ip_prefix = ipaddress.ip_network(resource.prefix.value)
             prefix_length = prefixlen or ip_prefix.prefixlen
 
             if not ip_prefix.prefixlen <= prefix_length <= ip_prefix.max_prefixlen:
@@ -150,7 +150,7 @@ class CoreIPAddressPool(Node):
                 ip_prefix=ip_prefix,
                 namespace=ip_namespace.get_id(),
                 on_branch=ANY_BRANCH,
-                is_pool=resource.is_pool.value,  # type: ignore[attr-defined]
+                is_pool=resource.is_pool.value,
             )
 
             if next_address:

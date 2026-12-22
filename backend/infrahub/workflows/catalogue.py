@@ -68,6 +68,28 @@ SCHEMA_APPLY_MIGRATION = WorkflowDefinition(
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE = WorkflowDefinition(
+    name="schema-change-before-merge-result-calculate",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.before_merge.tasks",
+    function="calculate_before_merge_result",
+)
+
+SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE = WorkflowDefinition(
+    name="schema-change-staged-impact-calculate",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.staging.tasks",
+    function="calculate_staged_impact",
+)
+
+SCHEMA_CHANGE_STAGED_APPLY = WorkflowDefinition(
+    name="schema-change-staged-apply",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.staging.tasks",
+    function="apply_staged_schema_change",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
+
 SCHEMA_VALIDATE_MIGRATION = WorkflowDefinition(
     name="schema_validate_migrations",
     type=WorkflowType.CORE,
@@ -474,13 +496,6 @@ REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY = WorkflowDefinition(
     function="run_proposed_change_data_integrity_check",
 )
 
-REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY = WorkflowDefinition(
-    name="proposed-changed-schema-integrity",
-    type=WorkflowType.CORE,
-    module="infrahub.proposed_change.tasks",
-    function="run_proposed_change_schema_integrity_check",
-)
-
 REQUEST_PROPOSED_CHANGE_USER_TESTS = WorkflowDefinition(
     name="proposed-changed-user-tests",
     type=WorkflowType.USER,
@@ -812,10 +827,12 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-    REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
+    SCHEMA_CHANGE_STAGED_APPLY,
+    SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
     SCHEMA_UPDATED,
     SCHEMA_VALIDATE_MIGRATION,
     TRANSFORM_JINJA2_RENDER,

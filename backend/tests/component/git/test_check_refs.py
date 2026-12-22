@@ -1067,7 +1067,7 @@ async def test_a_check_that_outlived_its_claim_leaves_the_later_run_s_claim_alon
         await cache.set(key=refs_check_running_key(REPOSITORY_ID), value="run-2")
         return tuple(RefHeads(ref=ref, local_head=IMPORTED_COMMIT, remote_head=IMPORTED_COMMIT) for ref in refs)
 
-    gateway.read_heads = take_over  # type: ignore[method-assign]
+    gateway.read_heads = take_over
 
     await checker.check(model, run_id="run-1")
 
@@ -1427,7 +1427,7 @@ class InvalidResultCase:
 )
 async def test_a_result_cannot_describe_two_outcomes_at_once(case: InvalidResultCase) -> None:
     with pytest.raises(ValueError, match=case.expected_message):
-        RefsCheckResult(repository_id="a", repository_name="repo", **case.kwargs)  # type: ignore[arg-type]
+        RefsCheckResult(repository_id="a", repository_name="repo", **case.kwargs)
 
 
 async def test_an_invalid_ref_is_refused_before_the_remote_is_contacted() -> None:

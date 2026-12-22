@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, overload
 import httpx
 from prefect.client.schemas.objects import StateType
 from prefect.context import AsyncClientContext
-from prefect.deployments import run_deployment
+from prefect.deployments import arun_deployment
 from prefect.exceptions import ObjectNotFound
 
 from infrahub import config, lock
@@ -107,23 +107,23 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
         client_context = AsyncClientContext.get()
         try:
             if client_context is None:
-                response: FlowRun = await run_deployment(
+                response: FlowRun = await arun_deployment(
                     name=workflow.full_name,
                     poll_interval=RUN_STATE_POLL_INTERVAL,
                     parameters=parameters or {},
                     tags=tags,
                     work_queue_name=work_queue_name,
-                )  # type: ignore[misc]
+                )
             else:
                 client = client_context.client
                 async with self._creation_slots.slot(client=client):
-                    flow_run: FlowRun = await run_deployment(
+                    flow_run: FlowRun = await arun_deployment(
                         name=workflow.full_name,
                         timeout=0,
                         parameters=parameters or {},
                         tags=tags,
                         work_queue_name=work_queue_name,
-                    )  # type: ignore[misc]
+                    )
                 response = await self._follower(client=client).wait(flow_run_id=flow_run.id)
         except (httpx.HTTPError, ObjectNotFound, OSError) as exc:
             raise WorkflowOrchestrationError(
@@ -156,11 +156,11 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
         tls_ca_bundle = config.SETTINGS.http.tls_ca_bundle
         tls_context = self._tls_registry.get(insecure=tls_insecure, ca_bundle=tls_ca_bundle)
         async with AsyncClientContext(httpx_settings={"verify": tls_context}):
-            flow_run = await run_deployment(
+            flow_run = await arun_deployment(
                 name=workflow.full_name,
                 timeout=0,
                 parameters=parameters or {},
                 tags=tags,
                 work_queue_name=work_queue_name,
-            )  # type: ignore[misc]
+            )
         return WorkflowInfo.from_flow(flow_run=flow_run)

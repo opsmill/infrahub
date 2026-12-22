@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
+
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
+from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
+from infrahub.core.timestamp import Timestamp
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.protocols import ConflictSelectionReader
+    from infrahub.core.schema_change.protocols import StoredSchemaReader
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
+    from infrahub.core.schema_change.repository import AppliedSchemaChanges
+
+
+class StoredSchemaChangeReader(Protocol):
+    """Reads the applied schema changes of several branches in one query."""
+
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]: ...
+
+
+class MergeSchemaSource(Protocol):
+    """Gives the schema that the registry holds for a branch."""
+
+    def get_schema_branch(self, *, name: str) -> SchemaBranch: ...
+
+
+class CurrentSchemaReader(Protocol):
+    async def read_schema(self, *, branch_name: str) -> SchemaBranch: ...
+
+
+class MergeRegistrySchemaReader:
+    """Return the schema that the registry holds for a branch, without reloading it."""
+
+    def __init__(self, schema_source: MergeSchemaSource) -> None:
+        self.schema_source = schema_source
+
+    async def read_schema(self, *, branch_name: str) -> SchemaBranch:
+        return self.schema_source.get_schema_branch(name=branch_name)
+
+
+@dataclass(frozen=True)
+class MergeSchemaPlan:
+    """The steps that a merge of a branch applies, with what they were planned from."""
+
+    plan: SchemaReplayPlan
+    schema_hash: str
+    default_branch_schema_hash: str
+    resolutions_hash: str
+    resolutions: SchemaConflictResolutions
+    """The conflicts of the branch's diff on schema vertices; none when neither side has a schema change."""
+
+    ancestor_schema: SchemaBranch | None
+    """The schema of the default branch at `branched_from`; `None` when neither side has a schema change."""
+
+    branch_version: int | None
+    """The highest applied version of the branch; `None` when it applied no schema change."""
+
+    default_branch_version: int | None
+    """The highest applied version of the default branch; `None` when it applied no schema change."""
+
+    branched_from: str
+    """The `branched_from` of the branch when the plan was built."""
+
+
+class MergeSchemaPlanBuilder:
+    """Reads the schema changes and the schemas of both sides of a merge, and plans the steps of the merge."""
+
+    def __init__(
+        self,
+        current_schemas: CurrentSchemaReader,
+        schema_reader: StoredSchemaReader,
+        records: StoredSchemaChangeReader,
+        selection_reader: ConflictSelectionReader,
+        planner: SchemaReplayPlanner,
+    ) -> None:
+        self.current_schemas = current_schemas
+        self.schema_reader = schema_reader
+        self.records = records
+        self.selection_reader = selection_reader
+        self.planner = planner
+
+    async def _read_applied_schema_changes(
+        self, *, source_branch: Branch, destination_branch: Branch
+    ) -> tuple[AppliedSchemaChanges, AppliedSchemaChanges]:
+        """Return the applied schema changes of the branch, then those that the default branch applied after the branch was created."""
+        applied = await self.records.list_applied_schema_changes(
+            ranges=[
+                AppliedSchemaChangeRange(branch=source_branch.name),
+                AppliedSchemaChangeRange(
+                    branch=destination_branch.name, applied_after=Timestamp(source_branch.get_branched_from())
+                ),
+            ]
+        )
+        return applied[source_branch.name], applied[destination_branch.name]
+
+    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan:
+        """Plan the merge of `source_branch` into the default branch without writing anything.
+
+        A merge without schema changes needs no ancestor schema.
+        """
+        branched_from = source_branch.get_branched_from()
+        branch_changes, default_branch_changes = await self._read_applied_schema_changes(
+            source_branch=source_branch, destination_branch=destination_branch
+        )
+        # A branch reload can copy the default schema when the stored hashes match.
+        default_branch_schema = await self.current_schemas.read_schema(branch_name=destination_branch.name)
+        branch_schema = await self.current_schemas.read_schema(branch_name=source_branch.name)
+        selections = await self.selection_reader.read(branch=source_branch)
+
+        if branch_changes.schema_changes or default_branch_changes.schema_changes:
+            ancestor_schema = await self.schema_reader.load_schema(
+                branch=destination_branch, at=Timestamp(branched_from)
+            )
+            resolutions = selections.resolve(ancestor_schema=ancestor_schema)
+            plan = self.planner.plan(
+                ancestor_schema=ancestor_schema,
+                default_branch_schema=default_branch_schema,
+                branch_schema=branch_schema,
+                default_branch_changes=default_branch_changes.schema_changes,
+                branch_changes=branch_changes.schema_changes,
+                resolutions=resolutions,
+            )
+        else:
+            ancestor_schema = None
+            resolutions = SchemaConflictResolutions()
+            plan = SchemaReplayPlan(default_on_branch=(), branch_on_default=(), final_schema=default_branch_schema)
+
+        return MergeSchemaPlan(
+            plan=plan,
+            schema_hash=branch_schema.get_hash(),
+            default_branch_schema_hash=default_branch_schema.get_hash(),
+            resolutions_hash=selections.hash(branch_schema=branch_schema, default_branch_schema=default_branch_schema),
+            resolutions=resolutions,
+            ancestor_schema=ancestor_schema,
+            branch_version=branch_changes.highest_version,
+            default_branch_version=default_branch_changes.highest_version,
+            branched_from=branched_from,
+        )

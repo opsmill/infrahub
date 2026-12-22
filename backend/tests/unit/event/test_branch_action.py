@@ -9,12 +9,17 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.events.branch_action import BranchDeletedEvent, BranchMergedEvent
 from infrahub.events.models import EventMeta
+from infrahub.message_bus import Meta
+from infrahub.message_bus.messages import RefreshRegistryBranches, RefreshRegistryStagedSchema
+
+INITIATOR_ID = "worker-7f3c"
 
 
 def _make_meta() -> EventMeta:
     branch = Branch(name="test-branch-action-events", uuid=uuid.uuid4())
     return EventMeta(
         branch=branch,
+        initiator_id=INITIATOR_ID,
         context=InfrahubContext.init(
             branch=branch,
             account=AccountSession(auth_type=AuthType.NONE, authenticated=False, account_id=""),
@@ -38,6 +43,15 @@ def test_branch_deleted_resource_without_proposed_change() -> None:
     assert "infrahub.node.id" not in resource
     assert "infrahub.node.kind" not in resource
     assert "infrahub.branch.proposed_change_id" not in resource
+
+
+def test_branch_deleted_refreshes_the_branches_and_clears_the_staged_schema_of_the_branch_in_every_process() -> None:
+    event = BranchDeletedEvent(meta=_make_meta(), branch_name="feature", branch_id="branch-123", sync_with_git=True)
+
+    assert event.get_messages() == [
+        RefreshRegistryBranches(),
+        RefreshRegistryStagedSchema(branch="feature", meta=Meta(initiator_id=INITIATOR_ID)),
+    ]
 
 
 def test_branch_deleted_resource_with_proposed_change_sets_primary_node() -> None:

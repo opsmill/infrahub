@@ -3,10 +3,8 @@ import { ChevronDownIcon, ChevronUpIcon, PenLineIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
-import { queryClient } from "@/shared/api/rest/client";
 import { Col, Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
-import MetaDetailsTooltip from "@/shared/components/display/meta-details-tooltips";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import { Badge } from "@/shared/components/ui/badge";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
@@ -22,11 +20,13 @@ import type {
   NodeRelationshipOneWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
+import { RelationshipPropertiesList } from "@/entities/nodes/object/ui/metadata/relationship-properties-list";
+import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useGetProfiles } from "@/entities/nodes/profiles/ui/queries/get-profiles.query";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import type { ModelSchema, NodeSchema } from "@/entities/schema/domain/model/schema";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
@@ -106,7 +106,7 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
 
   const profileEdges = getRelationshipManyEdges(objectData, "profiles");
   const nodeLabel = getNodeLabel(objectData);
-  const isEditAllowed = permission.update.isAllowed;
+  const isEditAllowed = getFieldDecision({ permission, fieldName: "profiles" }).isAllowed;
 
   const hasMoreItems = profileEdges.length > VISIBLE_ITEMS_LIMIT;
   const displayedEdges = showAll ? profileEdges : profileEdges.slice(0, VISIBLE_ITEMS_LIMIT);
@@ -132,12 +132,9 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
                   {getNodeLabel(edge.node)}
                 </Badge>
               </Link>
-              <MetaDetailsTooltip
-                updatedAt={edge.properties.updated_at}
-                source={edge.properties.source}
-                owner={edge.properties.owner}
-                isProtected={edge.properties.is_protected}
-              />
+              <FieldMetadataPopover>
+                <RelationshipPropertiesList properties={edge.properties} />
+              </FieldMetadataPopover>
             </div>
           ))}
         </div>
@@ -159,23 +156,14 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
         content
       )}
 
-      <Sheet isOpen={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-        <SlideOverTitle
-          schema={objectSchema}
-          currentObjectLabel={nodeLabel}
-          title={`Edit ${nodeLabel}`}
-          subtitle={objectSchema.description}
-        />
-        <ObjectEdit
-          closeDrawer={() => setIsEditModalOpen(false)}
-          onUpdateComplete={async () => {
-            await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
-            setIsEditModalOpen(false);
-          }}
-          objectId={objectData.id}
-          objectKind={objectSchema.kind!}
-        />
-      </Sheet>
+      <ObjectEditSheet
+        isOpen={isEditModalOpen}
+        onOpenChange={setIsEditModalOpen}
+        schema={objectSchema}
+        objectId={objectData.id}
+        objectLabel={nodeLabel}
+        subtitle={objectSchema.description}
+      />
     </>
   );
 }
@@ -193,7 +181,7 @@ function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
   const allGroups = getRelationshipManyEdges<GroupNode>(objectData, "member_of_groups");
   const groups = allGroups.filter(({ node }) => node.group_type?.value !== "internal");
   const nodeLabel = getNodeLabel(objectData);
-  const isEditAllowed = permission.update.isAllowed;
+  const isEditAllowed = getFieldDecision({ permission, fieldName: "member_of_groups" }).isAllowed;
 
   const hasMoreItems = groups.length > VISIBLE_ITEMS_LIMIT;
   const displayedEdges = showAll ? groups : groups.slice(0, VISIBLE_ITEMS_LIMIT);
@@ -223,12 +211,9 @@ function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
                     {getNodeLabel(edge.node)}
                   </Badge>
                 </Link>
-                <MetaDetailsTooltip
-                  updatedAt={edge.properties.updated_at}
-                  source={edge.properties.source}
-                  owner={edge.properties.owner}
-                  isProtected={edge.properties.is_protected}
-                />
+                <FieldMetadataPopover>
+                  <RelationshipPropertiesList properties={edge.properties} />
+                </FieldMetadataPopover>
               </div>
             );
           })}

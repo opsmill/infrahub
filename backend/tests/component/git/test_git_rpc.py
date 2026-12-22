@@ -89,7 +89,7 @@ class AsyncContextManagerMock:
 
 class TestAddRepository:
     @pytest.fixture
-    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None, None]:
+    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
         self.default_branch_name = "default-branch"
         self.client = AsyncMock(spec=InfrahubClient)
         self.recorder = BusSimulator()
@@ -275,7 +275,7 @@ async def test_git_rpc_diff(
 
 class TestAddReadOnly:
     @pytest.fixture
-    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None, None]:
+    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
         self.client = AsyncMock(spec=InfrahubClient)
         self.recorder = BusSimulator()
         self.service = await InfrahubServices.new(client=self.client, message_bus=self.recorder)
@@ -336,7 +336,7 @@ class TestAddReadOnly:
 
 class TestPullReadOnly:
     @pytest.fixture
-    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None, None]:
+    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
         self.client = AsyncMock(spec=InfrahubClient)
         self.recorder = BusSimulator()
         self.workflow = WorkflowLocalExecution()

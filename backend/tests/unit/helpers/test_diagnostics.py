@@ -22,7 +22,7 @@ from tests.helpers.diagnostics import (
 
 
 @pytest.fixture(autouse=True)
-def _reset_known_loops() -> Generator[None, None, None]:
+def _reset_known_loops() -> Generator[None]:
     """Snapshot and clear the loop-label registry around each test so the session-scope.
 
     `_register_pytest_session_loop` fixture (and any registrations from other tests) do
@@ -68,7 +68,7 @@ _WriterWithLoop = tuple[asyncio.StreamWriter, asyncio.AbstractEventLoop]
 
 
 @pytest.fixture
-def closed_loop_writer() -> Generator[_WriterWithLoop, None, None]:
+def closed_loop_writer() -> Generator[_WriterWithLoop]:
     """Real StreamWriter whose event loop has been closed — mirrors the production.
 
     failure mode. GC of the orphaned writer emits ResourceWarning; callers should
@@ -86,7 +86,7 @@ def closed_loop_writer() -> Generator[_WriterWithLoop, None, None]:
 
 
 @pytest.fixture
-def open_loop_writer() -> Generator[_WriterWithLoop, None, None]:
+def open_loop_writer() -> Generator[_WriterWithLoop]:
     """Real StreamWriter on a running event loop; cleanly closed in teardown."""
     loop = asyncio.new_event_loop()
     sock_a, sock_b = socket.socketpair()
@@ -224,7 +224,7 @@ def test_dump_surfaces_attribute_error_when_pool_internals_change(
 
 
 @pytest.fixture
-def reset_diagnostics_install() -> Generator[None, None, None]:
+def reset_diagnostics_install() -> Generator[None]:
     """Snapshot and restore the patched redis methods so a test can reinstall.
 
     from a clean slate without leaking state into other tests.

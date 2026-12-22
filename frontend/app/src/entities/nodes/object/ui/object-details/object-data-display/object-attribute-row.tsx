@@ -1,72 +1,48 @@
-import { Button, Tooltip } from "@infrahub/ui";
-import { LockIcon } from "lucide-react";
+import type React from "react";
 
-import { Icon } from "@/shared/components/display/icon";
-import MetaDetailsTooltip from "@/shared/components/display/meta-details-tooltips";
+import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 
 import { ObjectAttributeValue } from "@/entities/nodes/getObjectItemDisplayValue";
-import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import type {
+  NodeAttributeWithMetadata,
+  NodeObjectWithMetadata,
+} from "@/entities/nodes/object/domain/model/node";
+import { FieldEditLock } from "@/entities/nodes/object/ui/metadata/field-edit-lock";
+import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
-import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 
 interface ObjectAttributeRowProps {
+  objectData: NodeObjectWithMetadata;
   attributeSchema: AttributeSchema;
   attributeData: NodeAttributeWithMetadata;
-  permission: Permission;
-  objectKind: string;
-  onClickMetadata?: (attribute: AttributeSchema) => void;
+  details?: React.ReactNode;
 }
 
 export function ObjectAttributeRow({
+  objectData,
   attributeSchema,
   attributeData,
-  objectKind,
-  onClickMetadata,
-  permission,
+  details,
 }: ObjectAttributeRowProps) {
-  const attributeLabel = attributeSchema.label ?? attributeSchema.name;
-
   return (
     <ObjectDataRow
+      className={HOVER_REVEAL_AREA}
       fieldSchema={attributeSchema}
-      objectKind={objectKind}
+      objectKind={objectData.__typename}
+      details={details}
       value={
         <>
           <ObjectAttributeValue attributeSchema={attributeSchema} attributeData={attributeData} />
 
-          <MetaDetailsTooltip
-            updatedAt={attributeData.updated_at}
-            source={attributeData.source}
-            owner={attributeData.owner}
-            isProtected={attributeData.is_protected}
-            header={
-              !attributeSchema.read_only && (
-                <div className="flex items-center justify-between border-border-strong border-b p-1 pl-2">
-                  <div className="font-semibold text-sm">{attributeLabel}</div>
-                  {onClickMetadata && (
-                    <Tooltip message={permission.update.message}>
-                      <Button
-                        isDisabledAndFocusable={!permission.update.isAllowed}
-                        onPress={() => {
-                          onClickMetadata(attributeSchema);
-                        }}
-                        variant="ghost"
-                        size="xs"
-                        shape="circle"
-                        data-testid="edit-metadata-button"
-                      >
-                        <Icon icon="mdi:pencil" className="text-custom-blue-500" />
-                      </Button>
-                    </Tooltip>
-                  )}
-                </div>
-              )
-            }
-          />
+          <FieldEditLock fieldSchema={attributeSchema} fieldData={attributeData} />
 
-          {attributeData.is_protected && <LockIcon className="size-3.5 text-foreground-muted" />}
+          <FieldMetadata
+            objectData={objectData}
+            fieldSchema={attributeSchema}
+            fieldData={attributeData}
+          />
 
           {attributeSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
         </>

@@ -98,7 +98,7 @@ If you want to evaluate Infrahub against your own schema and dataset size, reach
 
 ### What does a high-availability Infrahub deployment look like?
 
-Infrahub Enterprise runs every component redundantly, so an individual component failure does not take the platform down. A highly available deployment uses a Neo4j cluster with automatic failover, Redis Sentinel for cache failover, a RabbitMQ cluster for the message bus, PostgreSQL replication for the task manager database, several API server and worker replicas, and redundant load balancers in front of the API layer. Kubernetes is the recommended topology for it, and the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) page describes the HA tiers.
+Infrahub Enterprise runs every component redundantly, so an individual component failure does not take the platform down. A highly available deployment uses a Neo4j cluster with automatic failover, Valkey or Redis with Sentinel for the failover of the cache and the message bus, PostgreSQL replication for the task manager database, several API server and worker replicas, and redundant load balancers in front of the API layer. Kubernetes is the recommended topology for it, and the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) page describes the HA tiers.
 
 A highly available deployment is still one logical instance: one schema, one resource allocation authority for IPs, prefixes, and identifiers, and one target for monitoring and upgrades. See [High availability](../deploy-manage/install-configure/production-deployment/high-availability.mdx) for the architecture and for Terraform and Helm deployment examples.
 
@@ -187,6 +187,10 @@ If you need assistance with Infrahub, you can reach out to the community and the
 - Discord: Join the Infrahub [Discord](https://discord.gg/opsmill) server to ask questions, get support, and engage with other users.
 - GitHub Issues: Submit issues or questions on [GitHub](https://github.com/opsmill/infrahub/issues).
 
+### How do I find why my Infrahub instance is slow?
+
+Deploy the [observability stack](../deploy-manage/install-configure/install/observability-stack.mdx) and open its Grafana dashboards. To let an AI assistant search the metrics, traces and logs for you, turn on the [Grafana MCP server](../deploy-manage/install-configure/install/observability-stack.mdx#connect-an-ai-assistant) and install the `infrahub-diagnosing-performance` skill.
+
 ### Is Infrahub free? Is there a paid support option or an Enterprise version of Infrahub?
 
 Infrahub is built on an open source foundation to allow for broad community access and code transparency. However, many customers want and need higher performance and software QA validation, as well as enterprise support. That's why we offer Infrahub in two distinct versions.
@@ -241,6 +245,7 @@ The following information is included in telemetry:
   - Logins, branch operations, and webhook deliveries
   - Validation checks, and the number of validators that started per validator kind
   - Runs of Generators, artifact generations, checks, Transformations rendered through the API, and proposed change pipelines: the number of runs and the time they ran, for each end state (completed, failed, crashed, or cancelled)
+- For an edition of Infrahub that requires accepting the license agreement: the license status, the type of license, such as an evaluation, and its start and end times. Infrahub Community sends no license information.
 
 This information is used as aggregated analysis to better understand what and how to improve the project. All information collected is anonymous and the implementation is open source on GitHub.
 

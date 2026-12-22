@@ -44,7 +44,7 @@ class UpdateAttributeValuesQuery(Query):
         branch_filter, branch_filter_params = self.branch.get_query_filter_path(at=self.at)
         self.params.update(branch_filter_params)
 
-        if self.branch.name in [registry.default_branch, GLOBAL_BRANCH_NAME]:
+        if self.branch.name in {registry.default_branch, GLOBAL_BRANCH_NAME}:
             update_value_query = """
 // ------------
 // Find the Nodes and Attributes we need to update
@@ -115,14 +115,12 @@ CALL (n, attr) {
     WITH r, existing_av, n
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     LIMIT 1
-    WITH CASE
-        WHEN existing_av.value <> $values_by_id[n.uuid]
-        AND r.status = "active"
-        AND r.branch = $branch
-        THEN [r, existing_av]
-        ELSE [NULL, NULL]
-    END AS existing_details
-    RETURN existing_details[0] AS existing_has_value, existing_details[1] AS existing_av
+    RETURN
+        CASE
+            WHEN existing_av.value <> $values_by_id[n.uuid] AND r.status = "active" AND r.branch = $branch THEN r
+            ELSE NULL
+        END AS existing_has_value,
+        CASE WHEN r.status = "active" THEN existing_av ELSE NULL END AS existing_av
 }
 CALL (existing_has_value) {
     WITH existing_has_value

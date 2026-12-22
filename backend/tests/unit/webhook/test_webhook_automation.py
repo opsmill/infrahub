@@ -52,16 +52,16 @@ def _make_response(data: list) -> httpx.Response:
 
 
 def _stub_no_automations(client: PrefectClient) -> None:
-    client.request.return_value = _make_response([])  # type: ignore[attr-defined]
+    client.request.return_value = _make_response([])
 
 
 def _stub_existing_automation(client: PrefectClient, automation: Automation) -> None:
-    client.request.return_value = _make_response([automation.model_dump(mode="json")])  # type: ignore[attr-defined]
+    client.request.return_value = _make_response([automation.model_dump(mode="json")])
 
 
 def _stub_deployment(client: PrefectClient) -> None:
     deployment = DeploymentResponse.model_construct(id=uuid4(), name="stub", flow_id=uuid4(), labels={})
-    client.read_deployment_by_name.return_value = deployment  # type: ignore[attr-defined]
+    client.read_deployment_by_name.return_value = deployment
 
 
 @pytest.fixture
@@ -96,9 +96,9 @@ class TestWebhookAutomationSyncer:
         with caplog.at_level(logging.INFO, logger="infrahub.webhook.models"):
             await syncer.apply(automation)
 
-        prefect_client.create_automation.assert_called_once()  # type: ignore[attr-defined]
-        prefect_client.update_automation.assert_not_called()  # type: ignore[attr-defined]
-        prefect_client.delete_automation.assert_not_called()  # type: ignore[attr-defined]
+        prefect_client.create_automation.assert_called_once()
+        prefect_client.update_automation.assert_not_called()
+        prefect_client.delete_automation.assert_not_called()
         assert f"Automation {automation.name} created" in caplog.text
 
     async def test_active_with_existing_updates(
@@ -114,9 +114,9 @@ class TestWebhookAutomationSyncer:
         with caplog.at_level(logging.INFO, logger="infrahub.webhook.models"):
             await syncer.apply(automation)
 
-        prefect_client.create_automation.assert_not_called()  # type: ignore[attr-defined]
-        prefect_client.update_automation.assert_called_once()  # type: ignore[attr-defined]
-        prefect_client.delete_automation.assert_not_called()  # type: ignore[attr-defined]
+        prefect_client.create_automation.assert_not_called()
+        prefect_client.update_automation.assert_called_once()
+        prefect_client.delete_automation.assert_not_called()
         assert f"Automation {automation.name} updated" in caplog.text
 
     async def test_inactive_with_existing_deletes(
@@ -131,9 +131,9 @@ class TestWebhookAutomationSyncer:
         with caplog.at_level(logging.INFO, logger="infrahub.webhook.models"):
             await syncer.apply(automation)
 
-        prefect_client.create_automation.assert_not_called()  # type: ignore[attr-defined]
-        prefect_client.update_automation.assert_not_called()  # type: ignore[attr-defined]
-        prefect_client.delete_automation.assert_called_once_with(automation_id=existing.id)  # type: ignore[attr-defined]
+        prefect_client.create_automation.assert_not_called()
+        prefect_client.update_automation.assert_not_called()
+        prefect_client.delete_automation.assert_called_once_with(automation_id=existing.id)
         assert f"Automation {automation.name} deleted (webhook disabled)" in caplog.text
 
     async def test_inactive_no_existing_is_noop(
@@ -147,7 +147,7 @@ class TestWebhookAutomationSyncer:
         with caplog.at_level(logging.INFO, logger="infrahub.webhook.models"):
             await syncer.apply(automation)
 
-        prefect_client.create_automation.assert_not_called()  # type: ignore[attr-defined]
-        prefect_client.update_automation.assert_not_called()  # type: ignore[attr-defined]
-        prefect_client.delete_automation.assert_not_called()  # type: ignore[attr-defined]
+        prefect_client.create_automation.assert_not_called()
+        prefect_client.update_automation.assert_not_called()
+        prefect_client.delete_automation.assert_not_called()
         assert "is disabled, no automation to delete" in caplog.text

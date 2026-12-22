@@ -354,15 +354,11 @@ Make these improvements:
 5. Add labels for better user experience
 6. Define uniqueness constraints
 
-### Get the attribute ID for migration
+### Rename an attribute with `migrate`
 
-:::warning Attribute ID required
+To rename the `model` attribute and keep its values, give the attribute its new name and list the previous name in a `migrate` block. Infrahub finds the `model` attribute on `NetworkDevice` and renames it to `device_type`.
 
-To rename an attribute, you need its current ID. Find the `model` attribute ID on the [NetworkDevice schema page](http://localhost:8000/schema?branch=network-device-generics&kind=NetworkDevice) in the Web UI.
-
-:::
-
-Replace your schema content (update the `id` value with the actual model attribute ID):
+Replace your schema content:
 
 ```yaml
 ---
@@ -408,7 +404,8 @@ nodes:
       - name: device_type
         label: Device Type
         kind: Text
-        id: 17bcf8a7-9c03-4a6a-3295-c51345cb1c33
+        migrate:
+          - name: model
     relationships:
       - name: interfaces
         label: Interfaces
@@ -442,7 +439,11 @@ Use the check command to see what changes will be applied:
 infrahubctl schema check --branch network-device-generics /tmp/schema_guide.yml
 ```
 
-This shows a diff of changes before applying them.
+This shows a diff of changes before applying them. The output includes this message for the rename:
+
+```text
+renamed: Renamed from 'model' through 'migrate' [NetworkDevice.device_type]
+```
 
 ### Apply the migration
 

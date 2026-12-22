@@ -1,38 +1,53 @@
 from __future__ import annotations
 
-from enum import Enum
-from typing import TYPE_CHECKING, Literal, NoReturn, overload
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar, NoReturn, Protocol
 
 from infrahub.core.constants import SYSTEM_USER_ID
-from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
-from infrahub.core.migrations.schema.tasks import schema_apply_migrations
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.exceptions import MigrationError
 from infrahub.log import get_logger
-from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 
 if TYPE_CHECKING:
     import logging
+    from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaBranchHash, SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.rollback import GraphRollbacker
     from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
-    from infrahub.services.adapters.workflow import InfrahubWorkflow
 
 
 _default_log = get_logger()
 
 
-class MigrationExecutor(Enum):
-    """Determines how migrations are executed."""
+@dataclass(frozen=True)
+class WorkflowMigrations:
+    """Run the migrations of a schema update as a workflow, under the context of the request that started it."""
 
-    DIRECT = "direct"  # Call schema_apply_migrations directly
-    WORKFLOW = "workflow"  # Execute via workflow service
+    context: InfrahubContext
+
+
+@dataclass(frozen=True)
+class DirectMigrations:
+    """Run the migrations of a schema update in the process that applies it, with no request context."""
+
+    context: ClassVar[None] = None
+
+
+MigrationsRun = WorkflowMigrations | DirectMigrations
+
+
+class SchemaUpdateFinalStep(Protocol):
+    """The last step of a schema update, which runs after the schema is saved and the migrations succeed."""
+
+    async def __call__(self) -> None: ...
 
 
 class SchemaUpdateCoordinator:
@@ -40,7 +55,7 @@ class SchemaUpdateCoordinator:
 
     This class encapsulates the logic for:
     1. Updating schema in the database with a unified timestamp
-    2. Running migrations (either directly or via workflow service)
+    2. Running migrations through its migration runner
     3. Rolling back all changes on failure
     4. Restoring registry state and branch hash
     """
@@ -50,7 +65,7 @@ class SchemaUpdateCoordinator:
         db: InfrahubDatabase,
         schema_manager: SchemaManager,
         rollbacker: GraphRollbacker,
-        workflow: InfrahubWorkflow | None = None,
+        migration_runner: SchemaUpdateMigrationRunner,
         logger: logging.Logger | logging.LoggerAdapter[logging.Logger] | None = None,
     ) -> None:
         """Initialize the coordinator.
@@ -59,86 +74,15 @@ class SchemaUpdateCoordinator:
             db: Database connection
             schema_manager: Schema manager for updating schema in DB and registry
             rollbacker: Reverses database writes when a schema update fails
-            workflow: Workflow service for executing migrations (required for the WORKFLOW executor)
+            migration_runner: Runs the migrations of the update, directly or through the workflow service
             logger: Logger to use (defaults to module logger)
 
         """
         self.db = db
         self.schema_manager = schema_manager
         self.rollbacker = rollbacker
-        self.workflow = workflow
+        self.migration_runner = migration_runner
         self.log = logger or _default_log
-
-    def _get_workflow(self) -> InfrahubWorkflow:
-        """Get workflow service, raising if not available.
-
-        Raises:
-            RuntimeError: When the workflow service has not been provided to the coordinator.
-
-        """
-        if self.workflow is None:
-            raise RuntimeError("Workflow service is required but not provided")
-        return self.workflow
-
-    @overload
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None = ...,
-        migration_executor: MigrationExecutor = ...,
-        diff: SchemaDiff | None = ...,
-        migrations: list[SchemaUpdateMigrationInfo] | None = ...,
-        limit: list[str] | None = ...,
-        update_db: Literal[True] = True,
-        update_registry: bool = ...,
-        user_id: str = ...,
-        manage_rollback: bool = ...,
-    ) -> str: ...
-
-    @overload
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None = ...,
-        migration_executor: MigrationExecutor = ...,
-        diff: SchemaDiff | None = ...,
-        migrations: list[SchemaUpdateMigrationInfo] | None = ...,
-        limit: list[str] | None = ...,
-        update_db: Literal[False] = ...,
-        update_registry: Literal[True] = ...,
-        user_id: str = ...,
-        manage_rollback: bool = ...,
-    ) -> str: ...
-
-    @overload
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None = ...,
-        migration_executor: MigrationExecutor = ...,
-        diff: SchemaDiff | None = ...,
-        migrations: list[SchemaUpdateMigrationInfo] | None = ...,
-        limit: list[str] | None = ...,
-        update_db: Literal[False] = ...,
-        update_registry: Literal[False] = ...,
-        user_id: str = ...,
-        manage_rollback: bool = ...,
-    ) -> str | None: ...
 
     async def execute(
         self,
@@ -149,15 +93,17 @@ class SchemaUpdateCoordinator:
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None = None,
-        migration_executor: MigrationExecutor = MigrationExecutor.WORKFLOW,
         diff: SchemaDiff | None = None,
         migrations: list[SchemaUpdateMigrationInfo] | None = None,
         limit: list[str] | None = None,
         update_db: bool = True,
-        update_registry: bool = True,
         user_id: str = SYSTEM_USER_ID,
         manage_rollback: bool = True,
-    ) -> str | None:
+        step_id: str | None,
+        final_step: SchemaUpdateFinalStep | None = None,
+        node_scope: MigrationNodeScope | None = None,
+        operation_ats: Sequence[Timestamp] = (),
+    ) -> str:
         """Execute the schema update with migrations and rollback on failure.
 
         Args:
@@ -169,53 +115,100 @@ class SchemaUpdateCoordinator:
                 ancestor but must restore the schema the branch itself had.
             candidate_schema: New schema to apply
             at: Timestamp for all operations (enables atomic rollback)
-            context: Infrahub context (required for the WORKFLOW executor)
-            migration_executor: How to execute migrations (DIRECT or WORKFLOW)
+            context: Infrahub context (required when the migrations run through the workflow service)
             diff: Schema diff for update_schema_branch (optional, for incremental updates)
             migrations: List of migrations to run
             limit: Limit schema update to specific items
-            update_db: Whether to update the database
-            update_registry: Whether to update the registry (used when DB already updated externally)
+            update_db: Whether to update the database; the registry is always updated
             user_id: User ID for all operations
             manage_rollback: When True (default), this coordinator handles its own rollback on
                 failure (DB rollback + registry restore). When False, exceptions propagate without
                 triggering internal rollback.
+            step_id: The step of a schema application that the migrations report to, or None when they report to none
+            final_step: Runs after the schema is saved and the migrations succeed; when it raises, the update
+                is rolled back like a failed migration
+            node_scope: The nodes that the migrations run on, or None to run them on every node; the schema
+                is saved whatever the scope
+            operation_ats: Timestamps of the earlier writes of the same operation, whose vertices keep their
+                previous metadata when the migrations change them; the schema save does not read them
 
         Returns:
-            The updated schema hash, or None if the schema was not updated
+            The updated schema hash
 
         Raises:
-            RuntimeError: When migrations must run via the WORKFLOW executor but workflow or context is not provided.
+            RuntimeError: When migrations must run through the workflow service but the context is not provided.
             MigrationError: If migrations fail and rollback completes
-            Exception: Original exception if migrations fail via exception
+            Exception: Original exception if migrations fail via exception, or the exception of `final_step`
 
         """
-        if (
-            migrations
-            and migration_executor is MigrationExecutor.WORKFLOW
-            and (self.workflow is None or context is None)
-        ):
-            raise RuntimeError("Workflow and context are required for WORKFLOW executor")
+        if migrations and context is None and self.migration_runner.requires_context:
+            raise RuntimeError("A context is required to run the migrations through the workflow service")
 
         # Captured before the update mutates the branch, so a rollback can restore them literally
         # instead of recomputing (which would stamp schema_changed_at with the rollback time).
         origin_schema_changed_at = branch.schema_changed_at
         origin_schema_hash = branch.schema_hash
 
-        # Step 1: Update schema in DB and/or registry
-        updated_hash: str | None = None
-        if update_db or update_registry:
-            try:
-                updated_hash = await self._update_schema(
+        # Step 1: Update schema in DB and registry
+        try:
+            updated_hash = await self._update_schema(
+                branch=branch,
+                candidate_schema=candidate_schema,
+                at=at,
+                diff=diff,
+                limit=limit,
+                update_db=update_db,
+                user_id=user_id,
+            )
+        except Exception as exc:
+            if manage_rollback:
+                await self._handle_failure_and_rollback(
                     branch=branch,
-                    candidate_schema=candidate_schema,
+                    rollback_schema=rollback_schema,
+                    origin_schema_changed_at=origin_schema_changed_at,
+                    origin_schema_hash=origin_schema_hash,
                     at=at,
-                    diff=diff,
-                    limit=limit,
-                    update_db=update_db,
-                    update_registry=update_registry,
-                    user_id=user_id,
+                    phase="update",
+                    exception=exc,
+                    error_msgs=[],
                 )
+            raise
+
+        # Step 2: Run migrations
+        if migrations:
+            error_msgs, exception = await self.migration_runner.run(
+                branch=branch,
+                origin_schema=origin_schema,
+                candidate_schema=candidate_schema,
+                at=at,
+                migrations=migrations,
+                context=context,
+                user_id=user_id,
+                step_id=step_id,
+                node_scope=node_scope,
+                operation_ats=operation_ats,
+            )
+
+            if error_msgs or exception is not None:
+                if manage_rollback:
+                    await self._handle_failure_and_rollback(
+                        branch=branch,
+                        rollback_schema=rollback_schema,
+                        origin_schema_changed_at=origin_schema_changed_at,
+                        origin_schema_hash=origin_schema_hash,
+                        at=at,
+                        phase="migration",
+                        exception=exception,
+                        error_msgs=error_msgs,
+                    )
+                if exception:
+                    raise exception
+                raise MigrationError(message=",\n".join(error_msgs))
+
+        # Step 3: Run the final step of the caller
+        if final_step is not None:
+            try:
+                await final_step()
             except Exception as exc:
                 if manage_rollback:
                     await self._handle_failure_and_rollback(
@@ -224,42 +217,11 @@ class SchemaUpdateCoordinator:
                         origin_schema_changed_at=origin_schema_changed_at,
                         origin_schema_hash=origin_schema_hash,
                         at=at,
-                        phase="update",
+                        phase="final step",
                         exception=exc,
                         error_msgs=[],
                     )
                 raise
-
-        if not migrations:
-            return updated_hash
-
-        # Step 2: Run migrations
-        error_msgs, exception = await self._run_migrations(
-            branch=branch,
-            origin_schema=origin_schema,
-            candidate_schema=candidate_schema,
-            at=at,
-            migrations=migrations,
-            migration_executor=migration_executor,
-            context=context,
-            user_id=user_id,
-        )
-
-        if error_msgs or exception is not None:
-            if manage_rollback:
-                await self._handle_failure_and_rollback(
-                    branch=branch,
-                    rollback_schema=rollback_schema,
-                    origin_schema_changed_at=origin_schema_changed_at,
-                    origin_schema_hash=origin_schema_hash,
-                    at=at,
-                    phase="migration",
-                    exception=exception,
-                    error_msgs=error_msgs,
-                )
-            if exception:
-                raise exception
-            raise MigrationError(message=",\n".join(error_msgs))
 
         return updated_hash
 
@@ -271,10 +233,9 @@ class SchemaUpdateCoordinator:
         diff: SchemaDiff | None,
         limit: list[str] | None,
         update_db: bool,
-        update_registry: bool,
         user_id: str,
     ) -> str:
-        """Update schema in database and/or registry.
+        """Update schema in the registry, and in the database when `update_db` is set.
 
         Args:
             branch: The branch being updated
@@ -283,7 +244,6 @@ class SchemaUpdateCoordinator:
             diff: Schema diff for incremental updates
             limit: Limit to specific schema items
             update_db: If True, update DB via update_schema_branch.
-            update_registry: If True, update registry via set_schema_branch.
 
         Returns:
             The updated schema hash
@@ -300,86 +260,13 @@ class SchemaUpdateCoordinator:
                 at=at,
                 user_id=user_id,
             )
-        if update_registry:
-            self.schema_manager.set_schema_branch(name=branch.name, schema=candidate_schema)
+        self.schema_manager.set_schema_branch(name=branch.name, schema=candidate_schema)
 
         branch.update_schema_hash()
         self.log.info("Schema has been updated", extra={"branch": branch.name, "hash": branch.active_schema_hash.main})
         await branch.save(db=self.db, user_id=user_id)
 
         return candidate_schema.get_hash()
-
-    async def _run_migrations(
-        self,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        migrations: list[SchemaUpdateMigrationInfo],
-        migration_executor: MigrationExecutor,
-        context: InfrahubContext | None,
-        user_id: str,
-    ) -> tuple[list[str], Exception | None]:
-        """Run migrations using the configured executor."""
-        apply_migration_data = SchemaApplyMigrationData(
-            branch=branch,
-            new_schema=candidate_schema,
-            previous_schema=origin_schema,
-            migrations=migrations,
-            at=at,
-            user_id=user_id,
-        )
-
-        if migration_executor == MigrationExecutor.WORKFLOW:
-            return await self._run_migrations_via_workflow(apply_migration_data=apply_migration_data, context=context)
-        return await self._run_migrations_directly(apply_migration_data=apply_migration_data)
-
-    async def _run_migrations_via_workflow(
-        self,
-        apply_migration_data: SchemaApplyMigrationData,
-        context: InfrahubContext | None,
-    ) -> tuple[list[str], Exception | None]:
-        """Execute migrations via workflow service.
-
-        Raises:
-            RuntimeError: When the workflow service or context is not available.
-
-        """
-        workflow = self._get_workflow()
-        if context is None:
-            raise RuntimeError("Context is required but not provided")
-
-        error_msgs: list[str] = []
-        exception: Exception | None = None
-
-        try:
-            error_msgs = await workflow.execute_workflow(
-                workflow=SCHEMA_APPLY_MIGRATION,
-                context=context,
-                expected_return=list[str],
-                parameters={"message": apply_migration_data},
-            )
-        # Any migration failure must be captured so the caller can roll back before re-raising it
-        except Exception as exc:  # noqa: BLE001
-            exception = exc
-
-        return error_msgs, exception
-
-    async def _run_migrations_directly(
-        self,
-        apply_migration_data: SchemaApplyMigrationData,
-    ) -> tuple[list[str], Exception | None]:
-        """Execute migrations directly (for branch tasks)."""
-        error_msgs: list[str] = []
-        exception: Exception | None = None
-
-        try:
-            error_msgs = await schema_apply_migrations(message=apply_migration_data)
-        # Any migration failure must be captured so the caller can roll back before re-raising it
-        except Exception as exc:  # noqa: BLE001
-            exception = exc
-
-        return error_msgs, exception
 
     async def _rollback(self, branch: Branch, at: Timestamp) -> None:
         """Rollback all changes made at the unified timestamp.
@@ -389,7 +276,7 @@ class SchemaUpdateCoordinator:
         """
         await self.rollbacker.rollback(
             target_branch=branch,
-            at=at,
+            ats=[at],
             scope=RollbackScope.AT_TIMESTAMP,
         )
 

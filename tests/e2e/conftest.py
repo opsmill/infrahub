@@ -206,7 +206,7 @@ def infrahub_app(
     request: pytest.FixtureRequest,
     infrahub_compose_dir: Path,
     infrahub_version: str,
-) -> Generator[InfrahubDockerCompose, None, None]:
+) -> Generator[InfrahubDockerCompose]:
     """Boot one Infrahub stack for the whole session and expose the compose handle.
 
     Mirrors infrahub_testcontainers.helpers.TestInfrahubDocker.infrahub_app but

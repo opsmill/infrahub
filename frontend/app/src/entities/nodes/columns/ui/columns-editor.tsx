@@ -6,7 +6,10 @@ import { Col, Row } from "@/shared/components/container";
 
 import type { ColumnSurface } from "@/entities/nodes/columns/domain/model/column-surface";
 import type { ColumnCandidate } from "@/entities/nodes/columns/domain/rules/get-column-candidates";
-import { useColumnVisibility } from "@/entities/nodes/columns/ui/hooks/use-column-visibility";
+import {
+  type ColumnVisibility,
+  useColumnVisibility,
+} from "@/entities/nodes/columns/ui/hooks/use-column-visibility";
 import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { findSortForField } from "@/entities/nodes/sort/domain/rules/find-sort-for-field";
@@ -36,10 +39,8 @@ interface ColumnsEditorProps {
  * possible — the sort and the filter still apply to the rows, they are just no longer on display.
  */
 export function ColumnsEditor({ schema, surface }: ColumnsEditorProps) {
-  const { columnCandidates, columnVisibility, hasColumnParamsInUrl, toggleColumn, reset } =
-    useColumnVisibility(schema, surface);
+  const columns = useColumnVisibility(schema, surface);
   const { customSort } = useSort(schema);
-  const [filters] = useFilters();
 
   const nodeSchemas = useAtomValue(nodeSchemasAtom);
   const genericSchemas = useAtomValue(genericSchemasAtom);
@@ -67,6 +68,31 @@ export function ColumnsEditor({ schema, surface }: ColumnsEditorProps) {
     return getRelationshipLabel(fieldSchema, peerSchema);
   };
 
+  return (
+    <ColumnsChecklist
+      columns={columns}
+      getLabel={getHeaderLabel}
+      isSorted={({ fieldSchema }) => !!findSortForField(customSort, fieldSchema)}
+    />
+  );
+}
+
+interface ColumnsChecklistProps {
+  columns: ColumnVisibility;
+  /** The string the table header shows for the column. */
+  getLabel?: (columnCandidate: ColumnCandidate) => string;
+  isSorted?: (columnCandidate: ColumnCandidate) => boolean;
+}
+
+/** The checklist on its own, for a table whose columns do not come from a node schema. */
+export function ColumnsChecklist({
+  columns,
+  getLabel = ({ label }) => label,
+  isSorted = () => false,
+}: ColumnsChecklistProps) {
+  const { columnCandidates, columnVisibility, hasColumnParamsInUrl, toggleColumn, reset } = columns;
+  const [filters] = useFilters();
+
   // The visibility state holds only the departures from the surface's defaults, so a column neither
   // param names is showing exactly when its surface shows it by default — read as an own key, since a
   // field named after an `Object.prototype` member must not inherit a departure it never had.
@@ -90,7 +116,7 @@ export function ColumnsEditor({ schema, surface }: ColumnsEditorProps) {
         >
           {columnCandidates.map((columnCandidate) => {
             const { name, fieldSchema } = columnCandidate;
-            const label = getHeaderLabel(columnCandidate);
+            const label = getLabel(columnCandidate);
             const isVisible = isColumnVisible(columnCandidate);
             const isLastVisible = isVisible && visibleColumnCount === 1;
 
@@ -107,7 +133,7 @@ export function ColumnsEditor({ schema, surface }: ColumnsEditorProps) {
                 <span>{label}</span>
 
                 <Row className="ml-auto gap-1 text-stone-400">
-                  {findSortForField(customSort, fieldSchema) && (
+                  {isSorted(columnCandidate) && (
                     <>
                       <ArrowUpDownIcon />
                       <span className="sr-only">active sort</span>

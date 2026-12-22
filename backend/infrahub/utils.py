@@ -5,10 +5,11 @@ from contextlib import contextmanager
 from enum import Enum, EnumMeta
 from pathlib import Path
 from re import finditer
-from typing import TYPE_CHECKING, Any, TypeVar
+from types import NoneType, UnionType
+from typing import TYPE_CHECKING, Any, TypeVar, Union, get_args, get_origin
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub.log import InfrahubLogger
 
@@ -16,8 +17,17 @@ KWARGS_TO_DROP = ["session"]
 AnyClass = TypeVar("AnyClass", bound=type)
 
 
+def unwrap_optional(annotation: object) -> object:
+    """Return X for a union of X and None in either order, leaving other annotations unchanged."""
+    if get_origin(annotation) in {Union, UnionType}:
+        args = get_args(annotation)
+        if len(args) == 2 and NoneType in args:
+            return args[1] if args[0] is NoneType else args[0]
+    return annotation
+
+
 @contextmanager
-def log_exception_guard(log: InfrahubLogger, message: str) -> Iterator[None]:
+def log_exception_guard(log: InfrahubLogger, message: str) -> Generator[None]:
     """Run the block, logging any exception it raises and absorbing it instead of propagating.
 
     Use where a failure in the block must not abort the caller and logging the error is the only
@@ -56,9 +66,9 @@ def format_label(slug: str) -> str:
 
 
 class MetaEnum(EnumMeta):
-    def __contains__(cls, item: Any) -> bool:
+    def __contains__(cls, value: Any) -> bool:
         try:
-            cls(item)
+            cls(value)
         except ValueError:
             return False
         return True

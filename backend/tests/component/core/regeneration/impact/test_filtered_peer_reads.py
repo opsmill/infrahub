@@ -209,7 +209,7 @@ class TestFilteredPeerReadImpact(TestInfrahubApp):
     @pytest.fixture
     async def add_car(
         self, db: InfrahubDatabase, dataset: dict[str, Any]
-    ) -> AsyncGenerator[Callable[[str, str], Awaitable[str]], None]:
+    ) -> AsyncGenerator[Callable[[str, str], Awaitable[str]]]:
         """Add a car of the manufacturer for one test and delete it afterwards, so other tests see the same data."""
         added: list[Node] = []
 

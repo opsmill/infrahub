@@ -8,7 +8,8 @@ import graphene
 
 from infrahub import config
 from infrahub.core.attribute import String
-from infrahub.core.constants import InfrahubKind, RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import NODE_METADATA_PREFIX, InfrahubKind, RelationshipCardinality, RelationshipKind
+from infrahub.core.ownership.constants import OWNERS_IDS_FILTER, OWNERS_ISNULL_FILTER, SOURCES_IDS_FILTER
 from infrahub.core.schema import (
     AttributeSchema,
     GenericSchema,
@@ -24,7 +25,14 @@ from infrahub.graphql.mutations.profile import InfrahubProfileMutation
 from infrahub.graphql.types.metadata import OrderInput
 from infrahub.types import ATTRIBUTE_TYPES, InfrahubDataType, get_attribute_type
 
-from .constants import NODE_METADATA_TYPE, RELATIONSHIP_METADATA_TYPE
+from .constants import (
+    LINK_IS_PROTECTED_DEPRECATION_REASON,
+    LINK_OWNER_DEPRECATION_REASON,
+    NODE_METADATA_TYPE,
+    OWNER_DEPRECATION_REASON,
+    RELATIONSHIP_METADATA_TYPE,
+    SOURCE_DEPRECATION_REASON,
+)
 from .directives import DIRECTIVES
 from .enums import generate_graphql_enum, get_enum_attribute_type_name
 from .metrics import SCHEMA_GENERATE_GRAPHQL_METRICS
@@ -47,6 +55,14 @@ from .registry import registry
 from .resolvers.account_metadata import account_metadata_resolver
 from .resolvers.ipam import ipam_paginated_list_resolver
 from .resolvers.object_by_id import object_by_id_resolver
+from .resolvers.ownership import (
+    node_permissions_resolver,
+    ownership_resolver,
+    sources_resolver,
+    target_field_ownership_resolver,
+    target_field_sources_resolver,
+    target_ownership_resolver,
+)
 from .resolvers.prefix_utilization import prefix_utilization_resolver
 from .resolvers.resolver import (
     account_resolver,
@@ -64,11 +80,7 @@ from .subscription import InfrahubBaseSubscription
 from .types import (
     InfrahubInterface,
     InfrahubObject,
-    NumberPoolRangeInput,
     PaginatedObjectPermission,
-    RelatedIPAddressNodeInput,
-    RelatedIPPrefixNodeInput,
-    RelatedNodeInput,
     Upload,
 )
 from .types.attribute import BaseAttribute as BaseAttributeType
@@ -76,7 +88,25 @@ from .types.attribute import TextAttributeType
 from .types.branch import InfrahubBranchEdge
 from .types.context import ContextInput
 from .types.event import EVENT_TYPES
+from .types.mutation_report import InfrahubAffectedNode, InfrahubNodeMutationAction
 from .types.node import InfrahubObjectWithoutMeta
+from .types.ownership import (
+    InfrahubFieldOwnership,
+    InfrahubFieldSources,
+    InfrahubMetadataNode,
+    InfrahubNodePermissions,
+    InfrahubOwnership,
+    NodeMetadataInput,
+)
+from .types.relationship_input import (
+    IPAddressRelationshipManyInput,
+    IPAddressRelationshipOneInput,
+    IPPrefixRelationshipManyInput,
+    IPPrefixRelationshipOneInput,
+    NumberPoolRangesInput,
+    RelationshipManyInput,
+    RelationshipOneInput,
+)
 from .types.repository_branch_status import InfrahubRepositoryBranchStatusEdge
 from .types.task import TASK_TYPES
 
@@ -90,6 +120,18 @@ if TYPE_CHECKING:
 
 STATIC_EDGES_WITH_NODE_METADATA = (InfrahubBranchEdge, InfrahubRepositoryBranchStatusEdge)
 """Statically defined edges whose `node_metadata` field must be repointed at the dynamic type."""
+ATTRIBUTE_OWNERSHIP_DESCRIPTION = "Owners of this field of the node, own or inherited"
+RELATIONSHIP_OWNERSHIP_DESCRIPTION = (
+    "Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners"
+)
+ATTRIBUTE_SOURCES_DESCRIPTION = (
+    "Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored"
+    " source, so a write of `sources` does not remove it. A deleted source has is_deleted: true"
+)
+RELATIONSHIP_SOURCES_DESCRIPTION = (
+    "Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources."
+    " A deleted source has is_deleted: true"
+)
 
 
 class DeleteInput(graphene.InputObjectType):
@@ -132,6 +174,19 @@ def get_attr_kind(node_schema: MainSchemaTypes, attr_schema: AttributeSchema) ->
     return get_enum_attribute_type_name(node_schema=node_schema, attr_schema=attr_schema)
 
 
+def field_ownership_field(description: str = RELATIONSHIP_OWNERSHIP_DESCRIPTION) -> graphene.Field:
+    return graphene.Field(InfrahubOwnership, required=False, resolver=ownership_resolver, description=description)
+
+
+def sources_field(description: str = RELATIONSHIP_SOURCES_DESCRIPTION) -> graphene.Field:
+    return graphene.Field(
+        graphene.List(graphene.NonNull(InfrahubMetadataNode)),
+        required=True,
+        resolver=sources_resolver,
+        description=description,
+    )
+
+
 def build_edge_fields(
     node: type[graphene.Interface | InfrahubObject],
     node_metadata: type[InfrahubObject],
@@ -145,6 +200,8 @@ def build_edge_fields(
     }
     if relation_property:
         fields["properties"] = graphene.Field(relation_property, required=False)
+        fields["ownership"] = field_ownership_field()
+        fields["sources"] = sources_field()
     if relationship_metadata:
         fields["relationship_metadata"] = graphene.Field(relationship_metadata, required=False)
     return fields
@@ -157,6 +214,7 @@ class GraphQLSchemaManager:
 
         self._full_graphql_schema: GraphQLSchema | None = None
         self._graphql_types: dict[str, GraphQLTypes] = {}
+        self._schema_hashes: dict[int, tuple[MainSchemaTypes, str]] = {}
 
         self._load_attribute_types()
         self._load_event_types()
@@ -164,6 +222,15 @@ class GraphQLSchemaManager:
         if config.SETTINGS.experimental_features.graphql_enums:
             self._load_all_enum_types(node_schemas=self.schema.get_all().values())
         self._load_node_interface()
+
+    def _get_schema_hash(self, schema: MainSchemaTypes) -> str:
+        """Return the hash of the schema of a kind, calculated once because a manager does not change its schemas."""
+        # Keyed by object, because the placeholder of the CoreNode interface has the same kind as the CoreNode generic.
+        known = self._schema_hashes.get(id(schema))
+        if known is None:
+            # Holding the schema keeps its id from being given to another object.
+            known = self._schema_hashes[id(schema)] = (schema, schema.get_hash())
+        return known[1]
 
     def get_graphql_types(self) -> dict[str, GraphQLTypes]:
         return self._graphql_types
@@ -205,16 +272,7 @@ class GraphQLSchemaManager:
                 types = []
 
             mutation = self.get_gql_mutation() if include_mutation else None
-            subscription = None
-            if include_subscription:
-                partial_graphene_schema = graphene.Schema(
-                    query=query,
-                    mutation=mutation,
-                    types=types,
-                    auto_camelcase=False,
-                    directives=DIRECTIVES,
-                )
-                subscription = self.get_gql_subscription(partial_graphql_schema=partial_graphene_schema.graphql_schema)
+            subscription = self.get_gql_subscription() if include_subscription else None
 
             graphene_schema = graphene.Schema(
                 query=query,
@@ -224,13 +282,15 @@ class GraphQLSchemaManager:
                 auto_camelcase=False,
                 directives=DIRECTIVES,
             )
+            if subscription:
+                subscription.graphql_schema = graphene_schema.graphql_schema
 
             return graphene_schema.graphql_schema
 
     def get_gql_query(self) -> type[InfrahubBaseQuery]:
         QueryMixin = self.generate_query_mixin()
 
-        class Query(InfrahubBaseQuery, QueryMixin):  # type: ignore
+        class Query(InfrahubBaseQuery, QueryMixin):  # ty: ignore[unsupported-base]
             pass
 
         return Query
@@ -238,14 +298,14 @@ class GraphQLSchemaManager:
     def get_gql_mutation(self) -> type[InfrahubBaseMutation]:
         MutationMixin = self.generate_mutation_mixin()
 
-        class Mutation(InfrahubBaseMutation, MutationMixin):  # type: ignore
+        class Mutation(InfrahubBaseMutation, MutationMixin):  # ty: ignore[unsupported-base]
             pass
 
         return Mutation
 
-    def get_gql_subscription(self, partial_graphql_schema: GraphQLSchema) -> type[InfrahubBaseSubscription]:
+    def get_gql_subscription(self) -> type[InfrahubBaseSubscription]:
         class Subscription(InfrahubBaseSubscription):
-            graphql_schema = partial_graphql_schema
+            pass
 
         return Subscription
 
@@ -355,32 +415,22 @@ class GraphQLSchemaManager:
             )
             ATTRIBUTE_TYPES[base_enum_name] = data_type_class
 
-    def _get_related_input_type(
+    def _get_relationship_input_type(
         self, schema: MainSchemaTypes, relationship: RelationshipSchema
-    ) -> type[RelatedNodeInput | RelatedIPPrefixNodeInput | RelatedIPAddressNodeInput | NumberPoolRangeInput]:
+    ) -> type[graphene.InputObjectType]:
         # A range can't exist without its pool, so the pool mutations write its ranges by value rather than reference.
         if schema.kind == InfrahubKind.NUMBERPOOL and relationship.name == "ranges":
-            return NumberPoolRangeInput
+            return NumberPoolRangesInput
 
+        many = relationship.cardinality == RelationshipCardinality.MANY
         peer_schema = self.schema.get(name=relationship.peer, duplicate=False)
         if peer_schema.is_ip_prefix:
-            return RelatedIPPrefixNodeInput
+            return IPPrefixRelationshipManyInput if many else IPPrefixRelationshipOneInput
 
         if peer_schema.is_ip_address:
-            return RelatedIPAddressNodeInput
+            return IPAddressRelationshipManyInput if many else IPAddressRelationshipOneInput
 
-        return RelatedNodeInput
-
-    @staticmethod
-    def _get_related_many_input_type(
-        input_type: type[
-            RelatedNodeInput | RelatedIPPrefixNodeInput | RelatedIPAddressNodeInput | NumberPoolRangeInput
-        ],
-    ) -> graphene.List:
-        # A null range declares nothing, so the list refuses it rather than reading it as a smaller range set.
-        if input_type is NumberPoolRangeInput:
-            return graphene.List(graphene.NonNull(input_type))
-        return graphene.List(input_type)
+        return RelationshipManyInput if many else RelationshipOneInput
 
     def generate_object_types(self) -> None:
         """Generate all GraphQL objects for the schema and store them in the internal registry."""
@@ -413,8 +463,14 @@ class GraphQLSchemaManager:
         relationship_property = self.get_type(name="RelationshipProperty")
         for data_type in ATTRIBUTE_TYPES.values():
             gql_type = self.get_type(name=data_type.get_graphql_type_name())
-            gql_type._meta.fields["source"] = graphene.Field(data_source, resolver=object_by_id_resolver)
-            gql_type._meta.fields["owner"] = graphene.Field(data_owner, resolver=object_by_id_resolver)
+            gql_type._meta.fields["source"] = graphene.Field(
+                data_source, resolver=object_by_id_resolver, deprecation_reason=SOURCE_DEPRECATION_REASON
+            )
+            gql_type._meta.fields["sources"] = sources_field(description=ATTRIBUTE_SOURCES_DESCRIPTION)
+            gql_type._meta.fields["owner"] = graphene.Field(
+                data_owner, resolver=object_by_id_resolver, deprecation_reason=OWNER_DEPRECATION_REASON
+            )
+            gql_type._meta.fields["ownership"] = field_ownership_field(description=ATTRIBUTE_OWNERSHIP_DESCRIPTION)
             gql_type._meta.fields["updated_by"] = graphene.Field(
                 account_type, required=False, resolver=account_metadata_resolver
             )
@@ -482,7 +538,7 @@ class GraphQLSchemaManager:
                 if (
                     (isinstance(node_schema, NodeSchema) and node_schema.hierarchy)
                     or (isinstance(node_schema, GenericSchema) and node_schema.hierarchical)
-                ) and rel.name in ("parent", "children", "ancestors", "descendants"):
+                ) and rel.name in {"parent", "children", "ancestors", "descendants"}:
                     continue
 
                 peer_schema = self.schema.get(name=rel.peer, duplicate=False)
@@ -502,6 +558,15 @@ class GraphQLSchemaManager:
                 elif rel.cardinality == RelationshipCardinality.MANY:
                     peer_type = self.get_type(name=f"NestedPaginated{peer_schema.kind}")
 
+                    if InfrahubKind.VALIDATOR in node_schema.get_labels() and rel.name == "checks":
+                        peer_filters["failed_first"] = graphene.Boolean(
+                            default_value=False,
+                            description=(
+                                "Place failed checks first, preserving ID order within failed and other checks. "
+                                "Cannot be combined with an explicit order."
+                            ),
+                        )
+
                     if (isinstance(node_schema, NodeSchema) and node_schema.hierarchy) or (
                         isinstance(node_schema, GenericSchema) and node_schema.hierarchical
                     ):
@@ -519,7 +584,7 @@ class GraphQLSchemaManager:
                 isinstance(node_schema, GenericSchema) and node_schema.hierarchical
             ):
                 if isinstance(node_schema, NodeSchema):
-                    schema = self.schema.get(name=node_schema.hierarchy, duplicate=False)  # type: ignore[arg-type]
+                    schema = self.schema.get(name=node_schema.hierarchy, duplicate=False)
                     hierarchy_name = node_schema.hierarchy
                 else:
                     schema = node_schema
@@ -570,7 +635,7 @@ class GraphQLSchemaManager:
             class_attrs[node_schema.kind] = graphene.Field(
                 node_type,
                 resolver=default_paginated_list_resolver
-                if node_name not in [InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX]
+                if node_name not in {InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX}
                 else ipam_paginated_list_resolver,
                 required=True,
                 **node_filters,
@@ -658,7 +723,7 @@ class GraphQLSchemaManager:
         """Generate a GraphQL object Type from a Infrahub NodeSchema."""
         interfaces: set[type[InfrahubObject]] = set()
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{schema.kind}{schema.get_hash()}".encode())
+        md5hash.update(f"{schema.kind}{self._get_schema_hash(schema=schema)}".encode())
 
         if isinstance(schema, NodeSchema | ProfileSchema | TemplateSchema) and schema.inherit_from:
             for generic_name in sorted(schema.inherit_from):
@@ -714,7 +779,7 @@ class GraphQLSchemaManager:
         }
 
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"interface-{schema.kind}{schema.get_hash()}".encode())
+        md5hash.update(f"interface-{schema.kind}{self._get_schema_hash(schema=schema)}".encode())
         interface_hash = md5hash.hexdigest()
 
         main_attrs = {
@@ -761,10 +826,10 @@ class GraphQLSchemaManager:
         }
 
         main_attrs = {
-            "is_protected": graphene.Boolean(required=False),
+            "is_protected": graphene.Boolean(required=False, deprecation_reason=LINK_IS_PROTECTED_DEPRECATION_REASON),
             "updated_at": graphene.DateTime(required=False),
             "source": graphene.Field(data_source),
-            "owner": graphene.Field(data_owner),
+            "owner": graphene.Field(data_owner, deprecation_reason=LINK_OWNER_DEPRECATION_REASON),
             "Meta": type("Meta", (object,), meta_attrs),
         }
 
@@ -783,6 +848,50 @@ class GraphQLSchemaManager:
             "created_by": graphene.Field(account_type, required=False, resolver=account_metadata_resolver),
             "updated_at": graphene.DateTime(required=False),
             "updated_by": graphene.Field(account_type, required=False, resolver=account_metadata_resolver),
+            "ownership": graphene.Field(
+                InfrahubOwnership,
+                required=False,
+                resolver=ownership_resolver,
+                description="Owners of the node, own or inherited",
+            ),
+            "target_ownership": graphene.Field(
+                InfrahubOwnership,
+                required=False,
+                resolver=target_ownership_resolver,
+                description="Profiles and object templates only: the owners given to their nodes",
+            ),
+            "target_field_ownership": graphene.Field(
+                graphene.List(graphene.NonNull(InfrahubFieldOwnership)),
+                required=False,
+                fields=graphene.List(graphene.NonNull(graphene.String)),
+                resolver=target_field_ownership_resolver,
+                description=(
+                    "Profiles and object templates only: the owners given to fields of their nodes. "
+                    "Without `fields`, all attributes and relationships of the nodes. "
+                    "A name in `fields` that is not an attribute or a relationship of the nodes is refused"
+                ),
+            ),
+            "target_sources": sources_field(
+                description="Profiles and object templates only: the sources given to their nodes"
+            ),
+            "target_field_sources": graphene.Field(
+                graphene.List(graphene.NonNull(InfrahubFieldSources)),
+                required=False,
+                fields=graphene.List(graphene.NonNull(graphene.String)),
+                resolver=target_field_sources_resolver,
+                description=(
+                    "Profiles and object templates only: the sources given to attributes and relationships of their "
+                    "nodes. Without `fields`, all attributes and relationships of the nodes. "
+                    "A name in `fields` that is not an attribute or a relationship of the nodes is refused"
+                ),
+            ),
+            "sources": sources_field(description="Sources of the node. A deleted source has is_deleted: true"),
+            "permissions": graphene.Field(
+                InfrahubNodePermissions,
+                required=False,
+                resolver=node_permissions_resolver,
+                description="What the user of the request can do to the node and to its attributes and relationships",
+            ),
             "Meta": type("Meta", (object,), meta_attrs),
         }
 
@@ -850,7 +959,10 @@ class GraphQLSchemaManager:
                 slug = InputField(StringAttributeCreate, required=True)
                 description = InputField(StringAttributeCreate, required=False)
         """
-        attrs: dict[str, graphene.String | graphene.InputField] = {"id": graphene.String(required=False)}
+        attrs: dict[str, graphene.String | graphene.InputField] = {
+            "id": graphene.String(required=False),
+            NODE_METADATA_PREFIX: graphene.InputField(NodeMetadataInput, required=False),
+        }
 
         for attr in schema.attributes:
             if attr.read_only:
@@ -867,23 +979,15 @@ class GraphQLSchemaManager:
             if rel.internal_peer or rel.read_only:
                 continue
 
-            input_type = self._get_related_input_type(schema=schema, relationship=rel)
-
-            if rel.cardinality == RelationshipCardinality.ONE:
-                attrs[rel.name] = graphene.InputField(
-                    input_type, description=rel.description, deprecation_reason=rel.deprecation
-                )
-
-            elif rel.cardinality == RelationshipCardinality.MANY:
-                attrs[rel.name] = graphene.InputField(
-                    self._get_related_many_input_type(input_type=input_type),
-                    description=rel.description,
-                    deprecation_reason=rel.deprecation,
-                )
+            attrs[rel.name] = graphene.InputField(
+                self._get_relationship_input_type(schema=schema, relationship=rel),
+                description=rel.description,
+                deprecation_reason=rel.deprecation,
+            )
 
         input_name = f"{schema.kind}CreateInput"
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{input_name}{schema.get_hash()}".encode())
+        md5hash.update(f"{input_name}{self._get_schema_hash(schema=schema)}".encode())
         input_hash = md5hash.hexdigest()
         mutation_input_type = registry.get_input_type(reference_hash=input_hash, schema_hash=self.schema_hash)
         if not mutation_input_type:
@@ -908,6 +1012,7 @@ class GraphQLSchemaManager:
         attrs: dict[str, graphene.String | graphene.InputField | graphene.List] = {
             "id": graphene.String(required=False),
             "hfid": graphene.List(of_type=graphene.String, required=False),
+            NODE_METADATA_PREFIX: graphene.InputField(NodeMetadataInput, required=False),
         }
 
         for attr in schema.attributes:
@@ -923,24 +1028,15 @@ class GraphQLSchemaManager:
             if rel.internal_peer or rel.read_only:
                 continue
 
-            input_type = self._get_related_input_type(schema=schema, relationship=rel)
-
-            if rel.cardinality == RelationshipCardinality.ONE:
-                attrs[rel.name] = graphene.InputField(
-                    input_type, required=False, description=rel.description, deprecation_reason=rel.deprecation
-                )
-
-            elif rel.cardinality == RelationshipCardinality.MANY:
-                attrs[rel.name] = graphene.InputField(
-                    self._get_related_many_input_type(input_type=input_type),
-                    required=False,
-                    description=rel.description,
-                    deprecation_reason=rel.deprecation,
-                )
+            attrs[rel.name] = graphene.InputField(
+                self._get_relationship_input_type(schema=schema, relationship=rel),
+                description=rel.description,
+                deprecation_reason=rel.deprecation,
+            )
 
         input_name = f"{schema.kind}UpdateInput"
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{input_name}{schema.get_hash()}".encode())
+        md5hash.update(f"{input_name}{self._get_schema_hash(schema=schema)}".encode())
         input_hash = md5hash.hexdigest()
         mutation_input_type = registry.get_input_type(reference_hash=input_hash, schema_hash=self.schema_hash)
         if not mutation_input_type:
@@ -967,6 +1063,7 @@ class GraphQLSchemaManager:
         attrs: dict[str, graphene.String | graphene.InputField | graphene.List] = {
             "id": graphene.String(required=False),
             "hfid": graphene.List(of_type=graphene.String, required=False),
+            NODE_METADATA_PREFIX: graphene.InputField(NodeMetadataInput, required=False),
         }
 
         for attr in schema.attributes:
@@ -984,23 +1081,15 @@ class GraphQLSchemaManager:
             if rel.internal_peer or rel.read_only:
                 continue
 
-            input_type = self._get_related_input_type(schema=schema, relationship=rel)
-
-            if rel.cardinality == RelationshipCardinality.ONE:
-                attrs[rel.name] = graphene.InputField(
-                    input_type, description=rel.description, deprecation_reason=rel.deprecation
-                )
-
-            elif rel.cardinality == RelationshipCardinality.MANY:
-                attrs[rel.name] = graphene.InputField(
-                    self._get_related_many_input_type(input_type=input_type),
-                    description=rel.description,
-                    deprecation_reason=rel.deprecation,
-                )
+            attrs[rel.name] = graphene.InputField(
+                self._get_relationship_input_type(schema=schema, relationship=rel),
+                description=rel.description,
+                deprecation_reason=rel.deprecation,
+            )
 
         input_name = f"{schema.kind}UpsertInput"
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{input_name}{schema.get_hash()}".encode())
+        md5hash.update(f"{input_name}{self._get_schema_hash(schema=schema)}".encode())
         input_hash = md5hash.hexdigest()
         mutation_input_type = registry.get_input_type(reference_hash=input_hash, schema_hash=self.schema_hash)
         if not mutation_input_type:
@@ -1022,14 +1111,19 @@ class GraphQLSchemaManager:
         name = f"{schema.kind}{mutation_type}"
 
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{name}{schema.get_hash()}".encode())
+        md5hash.update(f"{name}{self._get_schema_hash(schema=schema)}".encode())
         mutation_hash = md5hash.hexdigest()
 
         mutation_object = registry.get_mutation_type(reference_hash=mutation_hash, schema_hash=self.schema_hash)
         if not mutation_object:
             object_type = self.generate_graphql_object(schema=schema)
 
-            main_attrs: dict[str, Any] = {"ok": graphene.Boolean(), "object": graphene.Field(object_type.reference)}
+            main_attrs: dict[str, Any] = {
+                "ok": graphene.Boolean(),
+                "object": graphene.Field(object_type.reference),
+                "action": graphene.Field(InfrahubNodeMutationAction),
+                "affected_nodes": graphene.NonNull(graphene.List(graphene.NonNull(InfrahubAffectedNode))),
+            }
 
             meta_attrs: dict[str, Any] = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)
@@ -1056,14 +1150,19 @@ class GraphQLSchemaManager:
         name = f"{schema.kind}Update"
 
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{name}{schema.get_hash()}".encode())
+        md5hash.update(f"{name}{self._get_schema_hash(schema=schema)}".encode())
         mutation_hash = md5hash.hexdigest()
 
         mutation_object = registry.get_mutation_type(reference_hash=mutation_hash, schema_hash=self.schema_hash)
         if not mutation_object:
             object_type = self.generate_graphql_object(schema=schema)
 
-            main_attrs: dict[str, Any] = {"ok": graphene.Boolean(), "object": graphene.Field(object_type.reference)}
+            main_attrs: dict[str, Any] = {
+                "ok": graphene.Boolean(),
+                "object": graphene.Field(object_type.reference),
+                "action": graphene.Field(InfrahubNodeMutationAction),
+                "affected_nodes": graphene.NonNull(graphene.List(graphene.NonNull(InfrahubAffectedNode))),
+            }
 
             meta_attrs: dict[str, Any] = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)
@@ -1087,11 +1186,14 @@ class GraphQLSchemaManager:
         """Generate a GraphQL Mutation to DELETE an object based on the specified NodeSchema."""
         name = f"{schema.kind}Delete"
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{name}{schema.get_hash()}".encode())
+        md5hash.update(f"{name}{self._get_schema_hash(schema=schema)}".encode())
         mutation_hash = md5hash.hexdigest()
         mutation_object = registry.get_mutation_type(reference_hash=mutation_hash, schema_hash=self.schema_hash)
         if not mutation_object:
-            main_attrs: dict[str, Any] = {"ok": graphene.Boolean()}
+            main_attrs: dict[str, Any] = {
+                "ok": graphene.Boolean(),
+                "affected_nodes": graphene.NonNull(graphene.List(graphene.NonNull(InfrahubAffectedNode))),
+            }
             meta_attrs = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)
             args_attrs: dict[str, Any] = {"data": DeleteInput(required=True), "context": ContextInput(required=False)}
@@ -1156,7 +1258,7 @@ class GraphQLSchemaManager:
             # Add metadata filters for filtering by created_by, updated_by, created_at, updated_at
             filters.update(self._generate_metadata_filters())
 
-            if schema.kind in [InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX]:
+            if schema.kind in {InfrahubKind.IPADDRESS, InfrahubKind.IPPREFIX}:
                 # This is only available for IPAM generics
                 filters["include_available"] = graphene.Boolean()
                 filters["kinds"] = graphene.List(graphene.NonNull(graphene.String))
@@ -1190,6 +1292,8 @@ class GraphQLSchemaManager:
         - updated_by: Filter by the account that last updated the node
         - created_at: Filter by creation timestamp
         - updated_at: Filter by last update timestamp
+        - owners: Filter by the owners that apply to the node, own or inherited
+        - sources: Filter by the sources of the node
 
         Returns:
             dict: Filter definitions with names as keys and graphene types as values
@@ -1222,6 +1326,15 @@ class GraphQLSchemaManager:
             "node_metadata__updated_at__after": graphene.DateTime(
                 description="Filter for objects updated after this timestamp"
             ),
+            OWNERS_IDS_FILTER: graphene.List(
+                graphene.ID, description="Filter for objects that any of these owners owns, directly or by inheritance"
+            ),
+            OWNERS_ISNULL_FILTER: graphene.Boolean(
+                description="Filter for objects without a live owner (true) or with one (false), own or inherited"
+            ),
+            SOURCES_IDS_FILTER: graphene.List(
+                graphene.ID, description="Filter for objects that have any of these sources"
+            ),
         }
 
     def generate_graphql_edged_object(
@@ -1239,7 +1352,7 @@ class GraphQLSchemaManager:
             object_name = f"NestedEdged{schema.kind}"
 
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{object_name}{schema.get_hash()}{node.reference_hash}".encode())
+        md5hash.update(f"{object_name}{self._get_schema_hash(schema=schema)}{node.reference_hash}".encode())
         edge_hash = md5hash.hexdigest()
 
         meta_attrs: dict[str, Any] = {
@@ -1280,7 +1393,7 @@ class GraphQLSchemaManager:
             object_name = f"NestedPaginated{schema.kind}"
 
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{object_name}{schema.get_hash()}{edge.reference_hash}".encode())
+        md5hash.update(f"{object_name}{self._get_schema_hash(schema=schema)}{edge.reference_hash}".encode())
         paginated_hash = md5hash.hexdigest()
 
         meta_attrs: dict[str, Any] = {
@@ -1298,6 +1411,9 @@ class GraphQLSchemaManager:
                 PaginatedObjectPermission, required=True, resolver=parent_field_name_resolver
             ),
         }
+        if nested:
+            main_attrs["ownership"] = field_ownership_field()
+            main_attrs["sources"] = sources_field()
 
         graphql_paginated_object = registry.get_paginated_type(
             reference_hash=paginated_hash, schema_hash=self.schema_hash
@@ -1341,7 +1457,7 @@ class GraphQLSchemaManager:
 
         object_name = f"NestedEdged{schema.kind}"
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{object_name}{schema.get_hash()}".encode())
+        md5hash.update(f"{object_name}{self._get_schema_hash(schema=schema)}".encode())
         paginated_hash = md5hash.hexdigest()
         nested_interface_object = registry.get_paginated_type(
             reference_hash=paginated_hash, schema_hash=self.schema_hash
@@ -1362,7 +1478,7 @@ class GraphQLSchemaManager:
     ) -> type[InfrahubObject]:
         object_name = f"NestedPaginated{schema.kind}"
         md5hash = hashlib.md5(usedforsecurity=False)
-        md5hash.update(f"{object_name}{schema.get_hash()}".encode())
+        md5hash.update(f"{object_name}{self._get_schema_hash(schema=schema)}".encode())
         paginated_hash = md5hash.hexdigest()
 
         nested_interface_object = registry.get_paginated_type(
@@ -1378,6 +1494,8 @@ class GraphQLSchemaManager:
             main_attrs: dict[str, Any] = {
                 "count": graphene.Int(required=True),
                 "edges": graphene.List(of_type=graphene.NonNull(base_interface)),
+                "ownership": field_ownership_field(),
+                "sources": sources_field(),
                 "Meta": type("Meta", (object,), meta_attrs),
             }
 

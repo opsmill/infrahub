@@ -3,14 +3,13 @@ name = "infrahub-server"
 dynamic = ["version"]
 description = "Infrahub is taking a new approach to Infrastructure Management by providing a new generation of datastore to organize and control all the data that defines how an infrastructure should run."
 authors = [{ name = "OpsMill", email = "info@opsmill.com" }]
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.13,<3.15"
 readme = "README.md"
 license = "Apache-2.0"
 
 classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
@@ -41,6 +40,7 @@ dependencies = [
     # Dependencies specific to the API Server
     "fastapi==0.165.2", # Prefect 3.9.8 requires FastAPI 0.165
     "fastapi-storages>=0.3,<0.4",
+    "cryptography>=50,<51",
     "graphene>=3.4,<3.5",
     "gunicorn>=23.0.0,<24",
     "lunr>=0.7.0.post1,<0.8",
@@ -89,7 +89,6 @@ infrahub-testcontainers = { path = "python_testcontainers", editable = true }
 [dependency-groups]
 dev = [
     "yamllint",
-    "mypy>=2.3,<2.4",
     "ipython>=8,<9",
     "pytest-asyncio>=1.3,<1.4",
     "pytest-clarity>=1.0,<1.1",
@@ -99,7 +98,7 @@ dev = [
     "types-ujson",
     "types-pyyaml",
     "types-cachetools==6.2.0.20250827",
-    "ruff==0.15.0",
+    "ruff==0.15.12",
     "invoke==2.2.1",
     "pytest-codspeed>=5,<6",
     "polyfactory==2.16.2",
@@ -118,7 +117,7 @@ dev = [
     "jsonschema>=4.26",
     "docker==7.1.0",
     "jwcrypto==1.5.7",
-    "ty==0.0.69",
+    "ty==1.3.0",
     "prek>=0.4.1",
     "coverage==7.14.1",
     "pytest-playwright-asyncio>=0.8.0",
@@ -155,7 +154,7 @@ exclude_lines = ["if TYPE_CHECKING:", "raise NotImplementedError()"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 timeout = 300 # 5 minutes
-session_timeout = 1800 # 30 minutes
+session_timeout = 2400 # 40 minutes
 testpaths = ["tests"]
 filterwarnings = [
     "ignore:Module already imported so cannot be rewritten",
@@ -170,255 +169,9 @@ PREFECT_LOGGING_LEVEL = "CRITICAL"
 INFRAHUB_LOG_LEVEL = "CRITICAL"
 INFRAHUB_PRODUCTION = false
 
-[tool.mypy]
-plugins = ["pydantic.mypy"]
-pretty = true
-ignore_missing_imports = true
-disallow_untyped_defs = true
-exclude = [
-    "^backend/tests/fixtures/repos/*", # To avoid 'Duplicate module named "transforms"'
-    "^backend/tests/scale",
-    "^backend/tests/component",
-    "^backend/tests/test_data/dataset03.py",
-    "^backend/tests/query_benchmark"
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.*"
-disallow_untyped_defs = true
-
-[[tool.mypy.overrides]]
-module = "infrahub_sdk.*"
-follow_imports = "skip" # Added to ignore typing issues from the SDK when introducing a py.typed file
-
-[[tool.mypy.overrides]]
-module = "tests.conftest"
-disallow_untyped_defs = false
-
-[[tool.mypy.overrides]]
-module = "tests.fixtures.*"
-disallow_untyped_defs = false
-
-[[tool.mypy.overrides]]
-module = "tests.integration.*"
-disallow_untyped_defs = false
-
-[[tool.mypy.overrides]]
-module = "tests.functional.*"
-disallow_untyped_defs = false
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "attr-defined",
-]
-
-[[tool.mypy.overrides]]
-module = "tests.integration.*"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.attribute"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "attr-defined",
-    "misc",
-    "operator",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.manager"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "return-value",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.node"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "attr-defined",
-    "override",
-    "union-attr",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.query"
-disable_error_code = [
-    "arg-type",
-    "return-value",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.query.node"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.query.relationship"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "union-attr",
-    "valid-type",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.schema.basenode_schema"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "attr-defined",
-    "no-redef",
-    "return-value",
-    "union-attr",
-    "valid-type",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.schema.schema_branch"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "index",
-    "operator",
-    "union-attr",
-    "valid-type",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.schema.manager"
-disable_error_code = [
-    "arg-type",
-    "attr-defined",
-    "assignment",
-    "func-returns-value",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.database"
-disable_error_code = [
-    # Only remaining violation: AsyncGraphDatabase.driver() rejects `resolver=None` in the neo4j
-    # stubs even though None is the driver's own runtime default. To remove this we would have to
-    # always pass a resolver, including for a single member and for an empty address_members list.
-    "arg-type",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.git.base"
-disable_error_code = [
-    "arg-type",
-    "return-value",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.git.repository"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "call-overload",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.git_credential.askpass"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "call-overload",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.ipam"
-disable_error_code = [
-    "attr-defined",
-    "list-item",
-    "union-attr",
-    "return-value",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.main"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "call-arg",
-    "return-value",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.proposed_change"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.repository"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.schema"
-disable_error_code = [
-    "arg-type",
-    "operator",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.resolvers.ipam"
-disable_error_code = [
-    "attr-defined",
-    "operator",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.resolvers.resolver"
-disable_error_code = [
-    "arg-type",
-    "attr-defined",
-    "union-attr",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.types.standard_node"
-disable_error_code = [
-    "attr-defined",
-    "call-arg",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.lock"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "operator",
-    "return-value",
-]
-
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py313"
 
 exclude = [
     ".git",
@@ -430,6 +183,7 @@ exclude = [
     "dist",
     "examples",
     ".specify",
+    "dev/specs/**",
 ]
 
 
@@ -447,6 +201,7 @@ ignore = [
     "COM812",   # missing-trailing-comma
     "D203",     # incorrect-blank-line-before-class (incompatible with D211)
     "D213",     # multi-line-summary-second-line (incompatible with D212)
+    "SIM108",   # if-else-block-instead-of-if-exp (a ternary can be harder to read than an if-else block)
 
     ##################################################################################################
     # Rules below needs to be Investigated                                                           #
@@ -542,13 +297,9 @@ allow-dunder-method-names = [
     "ERA001",   # Found commented-out code
     "FAST002",  # FastAPI dependency without `Annotated`
     "FIX",      # flake8-fixme
-    "FURB113",  # Use `extend(...)` instead of repeatedly calling `append()`
     "INP001",   # File is part of an implicit namespace package
     "N801",     # Class name should use CapWords convention
     "N806",     # Variable in function should be lowercase
-    "PERF401",  # Use a list comprehension to create a transformed list
-    "PGH003",   # Use specific rule codes when ignoring type issues
-    "PGH004",   # Use specific rule codes when using `noqa`
     "PLR0904",  # Too many public methods
     "PLR0912",  # Too many branches
     "PLR0913",  # Too many arguments in function definition
@@ -556,12 +307,10 @@ allow-dunder-method-names = [
     "PLR0916",  # Too many Boolean expressions
     "PLR0917",  # Too many positional arguments
     "PLR2004",  # Magic value used in comparison
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PLR6301",  # Method could be a function, class method, or static method
     "PLW0603",  # Using the global statement is discouraged
     "PLW1514",  # `pathlib.Path(...).open` without explicit `encoding` argument
     "RUF005",   # Consider spread operator instead of concatenation
-    "RUF010",   # Use explicit conversion flag
     "RUF012",   # Mutable class attributes should be annotated with `typing.ClassVar`
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "RUF052",   # Local dummy variable is accessed
@@ -570,12 +319,7 @@ allow-dunder-method-names = [
     "S105",     # Possible hardcoded password
     "S311",     # Standard pseudo-random generators are not suitable for crypto
     "SIM103",   # Return the condition directly
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
-    "SIM110",   # Use `return any(...)` instead of `for` loop
-    "SIM113",   # Use `enumerate()` for index variable in `for` loop
     "SIM114",   # Combine `if` branches using logical `or` operator
-    "SIM117",   # Use a single `with` statement with multiple contexts
-    "SIM118",   # Use `key in dict` instead of `key in dict.keys()`
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
     "TID252",   # Replace relative imports from parent modules with absolute imports
@@ -592,14 +336,6 @@ allow-dunder-method-names = [
     ##################################################################################################
     "PLR1702", # Too many nested blocks
     "PLR0915", # Too many statements
-]
-
-"backend/infrahub/core/branch/models.py" = [
-    ##################################################################################################
-    # Refactor code and remove the ignore rule
-    ##################################################################################################
-    "UP007",  # Use X | Y for type annotations
-    "UP045",  # Use X | Y for type annotations
 ]
 
 "backend/infrahub/core/preferences/models.py" = [
@@ -631,6 +367,12 @@ allow-dunder-method-names = [
     "PLR0915", # Too many statements
 ]
 
+"backend/infrahub/core/utils.py" = [
+    ##################################################################################################
+    # Refactor code and remove the ignore rule
+    ##################################################################################################
+    "B043",    # Do not call `delattr` with a constant attribute value
+]
 
 "backend/infrahub/graphql/app.py" = [
     ##################################################################################################
@@ -651,6 +393,21 @@ allow-dunder-method-names = [
     # Refactor code and remove the ignore rule
     ##################################################################################################
     "PLR0915", # Too many statements
+    "SIM118",  # `data` is annotated `InputObjectType`, which declares no `__contains__` or `__iter__`
+]
+
+"backend/infrahub/graphql/mutations/node_getter/by_hfid.py" = [
+    ##################################################################################################
+    # Type the mutation `data` parameter as a mapping and remove the ignore rule
+    ##################################################################################################
+    "SIM118",  # `data` is annotated `InputObjectType`, which declares no `__contains__` or `__iter__`
+]
+
+"backend/infrahub/graphql/mutations/resource_manager/number_pools/pool.py" = [
+    ##################################################################################################
+    # Type the mutation `data` parameter as a mapping and remove the ignore rule
+    ##################################################################################################
+    "SIM118",  # `data` is annotated `InputObjectType`, which declares no `__contains__` or `__iter__`
 ]
 
 "backend/infrahub/graphql/mutations/relationship.py" = [
@@ -682,13 +439,6 @@ allow-dunder-method-names = [
     "RUF067",  # `__init__` module should only contain docstrings and re-exports
 ]
 
-
-"tasks/container_ops.py" = [
-    ##################################################################################################
-    # Review and change the below later                                                              #
-    ##################################################################################################
-    "PGH004",  # Use specific rule codes when using `ruff: noqa`
-]
 
 "tests/e2e/**.py" = [
     # pytest-playwright e2e suite: relax the same test-idiom rules the other
@@ -722,7 +472,6 @@ allow-dunder-method-names = [
     ##################################################################################################
     # Refactor code and remove the ignore rule
     ##################################################################################################
-    "PGH003",   # Use specific rule codes when ignoring type issues
     "RUF067",   # `__init__` module should only contain docstrings and re-exports
 ]
 
@@ -733,9 +482,7 @@ allow-dunder-method-names = [
     "ANN401",   # Dynamically typed expressions (typing.Any) are disallowed
     "N806",     # Variable in function should be lowercase
     "PLR6301",  # Method could be a function, class method, or static method
-    "PT021",    # Use `yield` instead of `request.addfinalizer`
     "RUF029",   # Function is declared `async`, but doesn't `await`
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SLF001",   # Private member accessed
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
@@ -755,7 +502,6 @@ allow-dunder-method-names = [
     "PLR0913",  # Too many arguments in function definition
     "PLR0917",  # Too many positional arguments
     "PLR6301",  # Method could be a function, class method, or static method
-    "SIM118",   # Use `key in dict` instead of `key in dict.keys()`
 ]
 
 "backend/tests/benchmark/**.py" = [
@@ -801,7 +547,6 @@ allow-dunder-method-names = [
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "RUF067",  # `__init__` module should only contain docstrings and re-exports
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM118",   # Use `key in dict` instead of `key in dict.keys()`
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
     "UP035",    # `typing.List` is deprecated, use `list` instead
@@ -815,7 +560,6 @@ allow-dunder-method-names = [
     "PLR0914",  # Too many local variables
     "PLR2004",  # Magic value used in comparison
     "PLR6301",  # Method could be a function, class method, or static method
-    "RUF010",   # Use explicit conversion flag
 ]
 
 "backend/tests/functional/**.py" = [
@@ -828,7 +572,6 @@ allow-dunder-method-names = [
     "ERA001",   # Found commented-out code
     "INP001",   # File is part of an implicit namespace package
     "N806",     # Variable in function should be lowercase
-    "PGH003",   # Use specific rule codes when ignoring type issues
     "PLC2701",  # Private name import from external module
     "PLR0904",  # Too many public methods
     "PLR0913",  # Too many arguments in function definition
@@ -839,9 +582,7 @@ allow-dunder-method-names = [
     "PLR6301",  # Method could be a function, class method, or static method
     "PT012",    # `pytest.raises()` block should contain a single simple statement
     "RUF005",   # Consider spread operator instead of concatenation
-    "RUF015",   # Prefer `next(...)` over single element slice
     "RUF029",   # Function is declared `async`, but doesn't `await`
-    "SIM118",   # Use `key in dict` instead of `key in dict.keys()`
     "SLF001",   # Private member accessed
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
@@ -857,25 +598,18 @@ allow-dunder-method-names = [
     "ERA001",   # Found commented-out code
     "FIX",      # flake8-fixme
     "INP001",   # File is part of an implicit namespace package
-    "PERF401",  # Use a list comprehension to create a transformed list
-    "PGH003",   # Use specific rule codes when ignoring type issues
     "PLR0904",  # Too many public methods
     "PLR0913",  # Too many arguments in function definition
     "PLR0914",  # Too many local variables
     "PLR0915",  # Too many statements
     "PLR0917",  # Too many positional arguments
     "PLR2004",  # Magic value used in comparison
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PLR6301",  # Method could be a function, class method, or static method
-    "PT007",    # Wrong values type in `pytest.mark.parametrize`
     "PT012",    # `pytest.raises()` block should contain a single simple statement
     "PT013",    # Incorrect import of `pytest`; use `import pytest` instead
     "RUF012",   # Mutable class attributes should be annotated with `typing.ClassVar`
-    "RUF015",   # Prefer `next(...)` over single element slice
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM117",   # Use a single `with` statement with multiple contexts
-    "SIM118",   # Use `key in dict` instead of `key in dict.keys()`
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
     "TID252",   # Replace relative imports from parent modules with absolute imports
@@ -907,9 +641,7 @@ allow-dunder-method-names = [
     ##################################################################################################
     "ERA001",   # Found commented-out code
     "N806",     # Variable in function should be lowercase
-    "PGH004",   # Use specific rule codes when using `ruff: noqa`
     "PLR0914",  # Too many local variables
-    "PLR6201",  # Use a `set` literal when testing for membership
     "S311",     # Standard pseudo-random generators are not suitable for crypto
     "UP031",    # Use format specifiers instead of percent format
 ]
@@ -926,13 +658,9 @@ allow-dunder-method-names = [
     "ASYNC240", # Async functions should not use pathlib.Path methods
     "ERA001",   # Found commented-out code
     "FIX",      # flake8-fixme
-    "FURB192",  # Prefer `min` over `sorted()` to compute the minimum value
     "INP001",   # File is part of an implicit namespace package
     "N802",     # Function name should be lowercase
     "N806",     # Variable in function should be lowercase
-    "PERF401",  # Use a list comprehension to create a transformed list
-    "PGH003",   # Use specific rule codes when ignoring type issues
-    "PGH004",   # Use specific rule codes when using `noqa`
     "PLC2701",  # Private name import from external module
     "PLR0904",  # Too many public methods
     "PLR0912",  # Too many branches
@@ -941,24 +669,14 @@ allow-dunder-method-names = [
     "PLR0915",  # Too many statements
     "PLR0917",  # Too many positional arguments
     "PLR2004",  # Magic value used in comparison
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PLR6301",  # Method could be a function, class method, or static method
-    "PT003",    # `scope='function'` is implied in `@pytest.fixture()`
-    "PT006",    # Wrong type passed to first argument of `pytest.mark.parametrize`
-    "PT007",    # Wrong values type in `pytest.mark.parametrize`
     "PT011",    # `pytest.raises(ValueError)` is too broad
     "PT012",    # `pytest.raises()` block should contain a single simple statement
-    "PT021",    # Use `yield` instead of `request.addfinalizer`
     "RUF005",   # Consider spread operator instead of concatenation
     "RUF012",   # Mutable class attributes should be annotated with `typing.ClassVar`
-    "RUF015",   # Prefer `next(...)` over single element slice
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "S108",     # Probable insecure usage of temporary file or directory
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
-    "SIM113",   # Use `enumerate()` for index variable in `for` loop
-    "SIM117",   # Use a single `with` statement with multiple contexts
-    "SIM118",   # Use `key in dict` instead of `key in dict.keys()`
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
     "TID252",   # Replace relative imports from parent modules with absolute imports
@@ -987,7 +705,6 @@ allow-dunder-method-names = [
     "PLR0914",  # Too many local variables
     "PLR0917",  # Too many positional arguments
     "PLR2004",  # Magic value used in comparison
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PLR6301",  # Method could be a function, class method, or static method
     "SLF001",   # Private member accessed
 ]
@@ -1011,18 +728,14 @@ allow-dunder-method-names = [
     ##################################################################################################
     # Rules that have violations in models/ directory                                                #
     ##################################################################################################
-    "FURB113",  # Use `extend(...)` instead of repeatedly calling `append()`
     "INP001",   # File is part of an implicit namespace package
     "N806",     # Variable in function should be lowercase
-    "PERF401",  # Use a list comprehension to create a transformed list
     "PLR0912",  # Too many branches
     "PLR0913",  # Too many arguments in function definition
     "PLR0914",  # Too many local variables
     "PLR0917",  # Too many positional arguments
     "PLR2004",  # Magic value used in comparison
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PLR6301",  # Method could be a function, class method, or static method
-    "RUF010",   # Use explicit conversion flag
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "S101",     # Use of `assert` detected
 ]
@@ -1043,15 +756,6 @@ allow-dunder-method-names = [
     "TD",      # flake8-todos
 ]
 
-"models/examples/**.py" = [
-    ##################################################################################################
-    # The ignored rules below should be removed once the code has been updated, they are included    #
-    # like this so that we can reactivate them one by one. Alternatively ignored after further       #
-    # investigation if they are deemed to not make sense.                                            #
-    ##################################################################################################
-    "PGH004", #Use specific rule codes when using `ruff: noqa`
-]
-
 "tasks/**.py" = [
     "ERA001",   # Found commented-out code
     "FURB118",  # Use `operator.itemgetter(1)` instead of defining a lambda
@@ -1062,11 +766,8 @@ allow-dunder-method-names = [
     "PLR0914",  # Too many local variables
     "PLR0916",  # Too many Boolean expressions
     "PLR0917",  # Too many positional arguments
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PT028",    # Test function parameter has default argument (these are not tests)
-    "RUF010",   # Use explicit conversion flag
     "S701",     # Jinja2 sets `autoescape` to `False`
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SIM401",   # Use `dict.get(key, default)` instead of an `if` block
     "SLF001",   # Private member accessed
 ]
@@ -1088,12 +789,8 @@ allow-dunder-method-names = [
     "LOG015",   # `info()` call on root logger
     "PLR0913",  # Too many arguments in function definition
     "PLR0917",  # Too many positional arguments
-    "PLR6201",  # Use a `set` literal when testing for membership
     "PLR6301",  # Method could be a function, class method, or static method
-    "RUF010",   # Use explicit conversion flag
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
-    "SIM117",   # Use a single `with` statement with multiple contexts
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
 
@@ -1289,12 +986,13 @@ showcontent = true
 [tool.ty]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.13"
 
 [tool.ty.src]
 exclude = [
     "python_sdk/**",
     ".specify/**",
+    "dev/specs/**",
 ]
 
 [[tool.ty.overrides]]
@@ -1308,12 +1006,9 @@ include = ["tasks/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
-invalid-return-type = "ignore"
-invalid-type-form = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
-unresolved-reference = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1328,8 +1023,7 @@ include = ["tests/e2e/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["utilities/**"]
@@ -1339,8 +1033,7 @@ include = ["utilities/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-possibly-missing-submodule = "ignore"
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 [[tool.ty.overrides]]
 include = ["models/**"]
@@ -1352,10 +1045,8 @@ include = ["models/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
-unresolved-import = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-union-attribute = "ignore"
+import-not-found = "ignore"
 
 [[tool.ty.overrides]]
 include = ["python_testcontainers/**"]
@@ -1366,15 +1057,7 @@ include = ["python_testcontainers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-possibly-missing-submodule = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/core/**"]
-
-[tool.ty.overrides.rules]
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-attribute = "ignore"
 
 ##################################################################################################
 # backend/infrahub/core/** type-check debt, scoped per file/module instead of core-wide.         #
@@ -1383,8 +1066,9 @@ unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 # it from the glob, and that file starts being enforced. When a list is empty, delete the rule.  #
 # The rest of core/ (every path not listed below) is fully enforced for these rules.             #
 #                                                                                                #
-# The two high-volume rules (unresolved-attribute, invalid-argument-type) are scoped by          #
-# submodule so each module can be cleared independently; the rest are scoped to exact files.     #
+# The high-volume rules (missing-attribute, missing-union-attribute, invalid-argument-type) are  #
+# scoped by submodule so each module can be cleared independently; the rest are scoped to       #
+# exact files.                                                                                   #
 ##################################################################################################
 
 
@@ -1404,7 +1088,8 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1412,7 +1097,6 @@ include = [
     "backend/infrahub/core/convert_object_type/**",
     "backend/infrahub/core/merge/**",
     "backend/infrahub/core/node/**",
-    "backend/infrahub/core/query/__init__.py",
     "backend/infrahub/core/query/node.py",
     "backend/infrahub/core/query/relationship.py",
     "backend/infrahub/core/relationship/**",
@@ -1453,14 +1137,13 @@ invalid-type-form = "ignore"
 include = [
     "backend/infrahub/core/merge/selective_regen/definition_selector/artifact_selector.py",
     "backend/infrahub/core/merge/selective_regen/definition_selector/generator_selector.py",
-    "backend/infrahub/core/query/__init__.py",
     "backend/infrahub/core/query/ipam.py",
     "backend/infrahub/core/query/relationship.py",
     "backend/infrahub/core/schema/basenode_schema.py",
 ]
 
 [tool.ty.overrides.rules]
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1470,7 +1153,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1479,7 +1162,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-call-non-callable = "ignore"
+not-callable = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1490,13 +1173,6 @@ include = [
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
 
-[[tool.ty.overrides]]
-include = ["backend/infrahub/core/schema/schema_branch.py"]
-
-[tool.ty.overrides.rules]
-not-subscriptable = "ignore"
-unsupported-operator = "ignore"
-
 ##################################################################################################
 # backend/infrahub/graphql/** type-check debt, scoped per file/module instead of graphql-wide.   #
 #                                                                                                #
@@ -1504,15 +1180,10 @@ unsupported-operator = "ignore"
 # it from the glob, and that file starts being enforced. When a list is empty, delete the rule.  #
 # The rest of graphql/ (every path not listed below) is fully enforced for these rules.          #
 #                                                                                                #
-# The two high-volume rules (unknown-argument, unresolved-attribute) are scoped by submodule so  #
-# each module can be cleared independently; the rest are scoped to exact files.                  #
+# The high-volume rules (unknown-argument, missing-attribute, missing-union-attribute) are       #
+# scoped by submodule so each module can be cleared independently; the rest are scoped to exact  #
+# files.                                                                                         #
 ##################################################################################################
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/graphql/**"]
-
-[tool.ty.overrides.rules]
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 # --- High-volume rules, scoped by submodule (delete a glob once that module is clean) ---
 [[tool.ty.overrides]]
@@ -1534,7 +1205,8 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 # --- Low-volume rules, scoped to the exact files that still trip them ---
 [[tool.ty.overrides]]
@@ -1594,7 +1266,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1630,7 +1302,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1664,15 +1336,6 @@ no-matching-overload = "ignore"
 
 [[tool.ty.overrides]]
 include = [
-    "backend/infrahub/graphql/mutations/action.py",
-    "backend/infrahub/graphql/queries/resource_manager.py",
-]
-
-[tool.ty.overrides.rules]
-redundant-cast = "ignore"
-
-[[tool.ty.overrides]]
-include = [
     "backend/infrahub/graphql/manager.py",
     "backend/infrahub/graphql/mutations/schema.py",
     "backend/infrahub/graphql/utils.py",
@@ -1680,18 +1343,6 @@ include = [
 
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/graphql/types/standard_node.py"]
-
-[tool.ty.overrides.rules]
-invalid-context-manager = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/git/**"]
-
-[tool.ty.overrides.rules]
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 ##################################################################################################
 # backend/infrahub/git/** type-check debt, scoped per file instead of module-wide.               #
@@ -1731,7 +1382,8 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1747,7 +1399,7 @@ no-matching-overload = "ignore"
 include = ["backend/infrahub/git/base.py"]
 
 [tool.ty.overrides.rules]
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/database/**"]
@@ -1758,23 +1410,10 @@ include = ["backend/infrahub/database/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 # Queries are assembled at runtime, so they are `str` where the neo4j stubs require `LiteralString`.
-# Also covers the `resolver=None` violation described in the mypy override for infrahub.database.
 invalid-argument-type = "ignore"
 # IndexManagerBase and its subclasses define a `list` method, which shadows the builtin for every
 # `list[...]` annotation in those class bodies. To remove this the method has to be renamed.
 invalid-type-form = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/services/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-await = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/proposed_change/**"]
@@ -1786,8 +1425,8 @@ include = ["backend/infrahub/proposed_change/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/generators/**"]
@@ -1798,8 +1437,7 @@ include = ["backend/infrahub/generators/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-argument-type = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/git_credential/**"]
@@ -1812,8 +1450,7 @@ include = ["backend/infrahub/git_credential/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/webhook/**"]
@@ -1825,28 +1462,7 @@ include = ["backend/infrahub/webhook/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/cli/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/telemetry/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/computed_attribute/**"]
@@ -1857,58 +1473,6 @@ include = ["backend/infrahub/computed_attribute/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 no-matching-overload = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/workers/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-argument-type = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/trigger/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/workflows/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/message_bus/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/artifacts/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/tasks/**"]
@@ -1919,7 +1483,6 @@ include = ["backend/infrahub/tasks/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 missing-argument = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/transformations/**"]
@@ -1930,72 +1493,6 @@ include = ["backend/infrahub/transformations/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 no-matching-overload = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/profiles/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-assignment = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/api/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/actions/tasks.py"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-assignment = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/actions/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-argument-type = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/branch/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/schema/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/*.py"]
@@ -2005,31 +1502,9 @@ include = ["backend/infrahub/*.py"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-method-override = "ignore"
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/display_labels/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/events/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/menu/**"]
@@ -2042,57 +1517,6 @@ include = ["backend/infrahub/menu/**"]
 invalid-argument-type = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/pools/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/templates/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unresolved-attribute = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/hfid/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/prefect_server/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/task_manager/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
-
-[[tool.ty.overrides]]
 include = ["backend/tests/component/**"]
 
 [tool.ty.overrides.rules]
@@ -2102,16 +1526,13 @@ include = ["backend/tests/component/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
-invalid-type-arguments = "ignore"
+invalid-explicit-return = "ignore"
 missing-argument = "ignore"
 no-matching-overload = "ignore"
 not-subscriptable = "ignore"
-not-iterable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
-unused-awaitable = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/tests/helpers/**"]
@@ -2121,8 +1542,7 @@ include = ["backend/tests/helpers/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/integration/**"]
@@ -2134,13 +1554,10 @@ include = ["backend/tests/integration/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-await = "ignore"
-invalid-return-type = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/tests/functional/**"]
@@ -2152,12 +1569,11 @@ include = ["backend/tests/functional/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
 no-matching-overload = "ignore"
 not-iterable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
 [[tool.ty.overrides]]
 include = ["backend/tests/integration_docker/**"]
@@ -2167,10 +1583,8 @@ include = ["backend/tests/integration_docker/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
-unresolved-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/scale/**"]
@@ -2182,8 +1596,8 @@ include = ["backend/tests/scale/**"]
 ##################################################################################################
 invalid-assignment = "ignore"
 not-iterable = "ignore"
-unresolved-attribute = "ignore"
-unresolved-import = "ignore"
+missing-union-attribute = "ignore"
+import-not-found = "ignore"
 unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
@@ -2194,8 +1608,8 @@ include = ["backend/tests/fixtures/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
-unresolved-import = "ignore"
+missing-union-attribute = "ignore"
+import-not-found = "ignore"
 invalid-argument-type = "ignore"
 
 [[tool.ty.overrides]]
@@ -2206,8 +1620,16 @@ include = ["backend/tests/unit/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
-unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+
+# Every entry of `RULES` has `None` at positions 3, 7 and 9 and a non-empty value at positions 4, 5 and 6,
+# so ty reports the optional-field checks on those positions as always falsy or always truthy.
+[[tool.ty.overrides]]
+include = ["models/examples/security/infrastructure_security.py"]
+
+[tool.ty.overrides.rules]
+redundant-condition = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/test_data/**"]
@@ -2217,18 +1639,80 @@ include = ["backend/tests/test_data/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
 
+##################################################################################################
+# Type-check debt that ty 1.x reports and mypy did not. Each override's `include` list IS the    #
+# to-do list for its rule: fix a file, remove it from the list, and that file starts being       #
+# enforced.                                                                                      #
+##################################################################################################
+
+# A subclass declares a `value` or `Meta` attribute with a type that its base class does not accept.
+# Fixing it means making the base attribute generic or read-only.
 [[tool.ty.overrides]]
-include = ["backend/tests/query_benchmark/**"]
+include = [
+    "backend/infrahub/core/attribute.py",
+    "backend/infrahub/graphql/types/branch.py",
+]
 
 [tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
-unresolved-attribute = "ignore"
+incompatible-attribute-override = "ignore"
+
+# A subclass narrows a mutable attribute (`data`, `queries` or `parameters` field) that the base class
+# declares with a wider type. Fixing it means making the base attribute generic or read-only.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/core/diff/model/path.py",
+    "backend/infrahub/core/migrations/schema/attribute_kind_update.py",
+    "backend/infrahub/core/migrations/schema/attribute_name_update.py",
+    "backend/infrahub/core/migrations/schema/node_attribute_remove.py",
+    "backend/infrahub/core/migrations/schema/node_kind_update.py",
+    "backend/infrahub/core/migrations/schema/node_relationship_remove.py",
+    "backend/infrahub/core/migrations/schema/node_remove.py",
+    "backend/infrahub/core/schema/attribute_schema.py",
+    "backend/infrahub/message_bus/messages/git_commit_log_get.py",
+    "backend/infrahub/message_bus/messages/git_file_get.py",
+    "backend/infrahub/message_bus/messages/git_repository_connectivity.py",
+    "backend/infrahub/message_bus/messages/send_echo_request.py",
+    "backend/infrahub/schema/export/models.py",
+    "backend/tests/component/cli/test_migrate.py",
+    "backend/tests/integration/schema_lifecycle/test_schema_load_rollback.py",
+]
+
+[tool.ty.overrides.rules]
+incompatible-mutable-override = "ignore"
+
+# `core/attribute.py` assigns a class to the `value` field, which the base class types as `None | tuple[None]`.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/core/attribute.py",
+]
+
+[tool.ty.overrides.rules]
+invalid-assignment = "ignore"
+
+# Prefect's `DateTime` (a pendulum `DateTime` before Python 3.13) and the standard-library `datetime` are
+# not assignable to each other. `utils.py` also has a recursive type variable in `get_all_subclasses`.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/tasks/zombie_flow_runs.py",
+    "backend/infrahub/utils.py",
+    "backend/tests/unit/task_manager/flow_run/test_reader.py",
+    "backend/tests/unit/task_manager/flow_run/test_zombie.py",
+]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+
+# A `DateTime` default value is not assignable to the `DateTime` parameter type (see `invalid-argument-type` above).
+[[tool.ty.overrides]]
+include = [
+    "backend/tests/unit/graphql/queries/test_task.py",
+    "backend/tests/unit/task_manager/flow_run/test_zombie.py",
+]
+
+[tool.ty.overrides.rules]
+invalid-parameter-default = "ignore"
 
 [tool.hatch.build.targets.sdist]
 include = [

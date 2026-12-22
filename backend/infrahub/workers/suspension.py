@@ -1,19 +1,19 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from uuid import UUID
 
 # Prefect 3.9 offers no public way to keep the flow engine from observing a flow run for suspension.
-from prefect._flow_run_suspension import (
-    FlowRunSuspensionRequest,  # noqa: PLC2701
-    ObserverReadyEvent,  # noqa: PLC2701
-    PrestartedFlowRunSuspensionObserver,  # noqa: PLC2701
-    _prestarted_flow_run_suspension_observers,  # noqa: PLC2701
-    _prestarted_flow_run_suspension_observers_lock,  # noqa: PLC2701
+from prefect._flow_run_suspension import (  # noqa: PLC2701
+    FlowRunSuspensionRequest,
+    ObserverReadyEvent,
+    PrestartedFlowRunSuspensionObserver,
+    _prestarted_flow_run_suspension_observers,
+    _prestarted_flow_run_suspension_observers_lock,
 )
 
 
 @contextmanager
-def skip_flow_run_suspension_observer(flow_run_id: UUID) -> Iterator[None]:
+def skip_flow_run_suspension_observer(flow_run_id: UUID) -> Generator[None]:
     """Keep the Prefect flow engine from starting a suspension observer for `flow_run_id` while the context is open.
 
     The Prefect flow engine (checked up to 3.9.8) starts one thread, event loop, client and event subscription per

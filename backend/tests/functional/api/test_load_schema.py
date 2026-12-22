@@ -861,6 +861,30 @@ class TestLoadSchemaAPI(TestInfrahubApp):
         assert inherited_attributes == {"name"}
         assert {attr["name"] for attr in dog["attributes"]} == {"name", "breed"}
 
+    async def test_schema_read_from_the_api_loads_back(
+        self,
+        initial_dataset: str,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+    ) -> None:
+        """A generic and a node read from the API, with an id and a null `migrate` on every element, load back."""
+        headers = {"X-INFRAHUB-KEY": api_admin_token}
+        response = await test_client.get("/api/schema", headers=headers)
+        assert response.status_code == 200
+        schema = response.json()
+        generic = next(item for item in schema["generics"] if item["kind"] == "TestAnimal")
+        node = next(item for item in schema["nodes"] if item["kind"] == "TestDog")
+        inherited = next(attribute for attribute in node["attributes"] if attribute["inherited"])
+        assert (node["id"] is not None, node["migrate"], inherited["migrate"]) == (True, None, None)
+
+        response = await test_client.post(
+            "/api/schema/load",
+            json={"schemas": [{"version": "1.0", "generics": [generic], "nodes": [node]}]},
+            headers=headers,
+        )
+
+        assert response.status_code == 200, response.text
+
     async def test_schema_load_id_cannot_bypass_authorization(
         self,
         initial_dataset: str,
@@ -1027,3 +1051,78 @@ class TestLoadSchemaAPI(TestInfrahubApp):
         assert error_paths(response_invalid.json()["detail"]) == [
             (f"body.schemas[0].{offline_error.field}", offline_error.input, offline_error.reason)
         ]
+
+
+def _versioned_device_schema(infrahub_version: str | None) -> dict:
+    schema: dict = {
+        "version": "1.0",
+        "nodes": [
+            {
+                "name": "VersionedDevice",
+                "namespace": "Test",
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+            }
+        ],
+    }
+    if infrahub_version is not None:
+        schema["infrahub_version"] = infrahub_version
+    return schema
+
+
+class TestLoadSchemaWithInfrahubVersion(TestInfrahubApp):
+    @pytest.fixture(scope="class")
+    async def initial_dataset(
+        self,
+        db: InfrahubDatabase,
+        initialize_registry: None,
+        client: InfrahubClient,
+        bus_simulator: BusSimulator,
+        prefect_test_fixture: None,
+    ) -> None:
+        pass
+
+    async def test_schema_check_ignores_infrahub_version(
+        self,
+        initial_dataset: str,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+    ) -> None:
+        with_version = await test_client.post(
+            "/api/schema/check",
+            json={"schemas": [_versioned_device_schema(infrahub_version="1.0.0")]},
+            headers={"X-INFRAHUB-KEY": api_admin_token},
+        )
+        without_version = await test_client.post(
+            "/api/schema/check",
+            json={"schemas": [_versioned_device_schema(infrahub_version=None)]},
+            headers={"X-INFRAHUB-KEY": api_admin_token},
+        )
+
+        assert with_version.status_code == 202, with_version.text
+        assert without_version.status_code == 202, without_version.text
+        assert with_version.json()["warnings"] == []
+        assert with_version.json()["diff"] == without_version.json()["diff"]
+
+    async def test_schema_load_ignores_infrahub_version(
+        self,
+        initial_dataset: str,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+    ) -> None:
+        with_version = await test_client.post(
+            "/api/schema/load",
+            json={"schemas": [_versioned_device_schema(infrahub_version="1.0.0")]},
+            headers={"X-INFRAHUB-KEY": api_admin_token},
+        )
+        without_version = await test_client.post(
+            "/api/schema/load",
+            json={"schemas": [_versioned_device_schema(infrahub_version=None)]},
+            headers={"X-INFRAHUB-KEY": api_admin_token},
+        )
+
+        assert with_version.status_code == 200, with_version.text
+        assert with_version.json()["warnings"] == []
+        assert with_version.json()["schema_updated"] is True
+        assert without_version.status_code == 200, without_version.text
+        assert without_version.json()["schema_updated"] is False
+        assert without_version.json()["hash"] == with_version.json()["hash"]

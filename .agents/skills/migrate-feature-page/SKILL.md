@@ -334,7 +334,7 @@ This runs rumdl and Vale through prek. Both checks run in the CI `lint` job. Fix
 
 > Check the hook output for both rumdl and Vale. Prek reports when no tracked files match a hook.
 
-If Vale isn't installed locally, install it first — `brew install vale` on macOS, or download from https://github.com/errata-ai/vale/releases. Don't skip Vale checks; CI will catch what you missed and you'll have to push fix-up commits.
+Prek installs the pinned Vale version itself, so there is nothing to install by hand. When a Vale hook fails to run rather than reporting findings, fix the prek setup instead of skipping Vale. Don't skip Vale checks; CI will catch what you missed and you'll have to push fix-up commits.
 
 Common Vale rules to watch for:
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
-
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 
 import {
@@ -13,7 +12,7 @@ import { getFormFieldFromAttribute } from "./getFormFieldFromAttribute";
 
 describe("getFormFieldFromAttribute", () => {
   describe("number attribute with _from_resource_pool relationship", () => {
-    it("attaches pool metadata with fromPoolRelationshipName when companion relationship exists", () => {
+    it("attaches pool metadata with fromPoolRelationshipName when _from_resource_pool relationship exists", () => {
       const attributeSchema = generateAttributeSchema({
         name: "weight",
         kind: ATTRIBUTE_KIND.NUMBER,
@@ -33,8 +32,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -73,8 +71,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -116,8 +113,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -158,8 +154,7 @@ describe("getFormFieldFromAttribute", () => {
       };
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -173,7 +168,7 @@ describe("getFormFieldFromAttribute", () => {
       expect(field.pool?.options).toEqual([numberPool]);
     });
 
-    it("attaches pool metadata from the pre-fetched pools alone, with no companion relationship", () => {
+    it("attaches pool metadata from the pre-fetched pools alone, with no _from_resource_pool relationship", () => {
       // A plain node has no `<name>_from_resource_pool`, so an existing number pool is the only evidence.
       const attributeSchema = generateAttributeSchema({
         name: "weight",
@@ -195,8 +190,7 @@ describe("getFormFieldFromAttribute", () => {
       };
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -228,8 +222,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,
@@ -251,7 +244,7 @@ describe("getFormFieldFromAttribute", () => {
       expect(field.pool).toBeUndefined();
     });
 
-    it("does not attach pool metadata when no companion relationship exists", () => {
+    it("does not attach pool metadata when no _from_resource_pool relationship exists", () => {
       const attributeSchema = generateAttributeSchema({
         name: "weight",
         kind: ATTRIBUTE_KIND.NUMBER,
@@ -264,8 +257,7 @@ describe("getFormFieldFromAttribute", () => {
       });
 
       const field = getFormFieldFromAttribute({
-        auth: undefined,
-        isDefaultBranch: undefined,
+        isDefaultBranch: true,
         attributeSchema,
         currentObject: undefined,
         objectTemplate: undefined,

@@ -38,7 +38,7 @@ instead of being tracked by an expectation derived from the implementation's own
 
 
 @pytest.fixture(autouse=True)
-def branch_registry_restored() -> Generator[None, None, None]:
+def branch_registry_restored() -> Generator[None]:
     """Undo the branch-cache entries a test adds, so the tests stay independent of each other."""
     original = dict(registry.branch)
     yield

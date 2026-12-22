@@ -88,7 +88,7 @@ class PrefixUtilizationGetter:
         total_used_space = 0
         for ip_prefix in ip_prefixes:
             total_prefix_space += get_prefix_space(ip_prefix=ip_prefix)
-            max_prefixlen = ip_prefix.prefix.obj.max_prefixlen  # type: ignore[attr-defined]
+            max_prefixlen = ip_prefix.prefix.obj.max_prefixlen
             children = await self.get_children(ip_prefixes=[ip_prefix], prefix_member_type=PrefixMemberType.PREFIX)
             for child in children:
                 total_used_space += 2 ** (max_prefixlen - child.prefixlen)
@@ -107,7 +107,7 @@ class PrefixUtilizationGetter:
         if ip_prefixes is None:
             ip_prefixes = self.ip_prefixes
         for ip_prefix in ip_prefixes:
-            if ip_prefix.member_type.value == PrefixMemberType.ADDRESS.value:  # type: ignore[union-attr,attr-defined]
+            if ip_prefix.member_type.value == PrefixMemberType.ADDRESS.value:
                 address_prefixes.append(ip_prefix)
             else:
                 prefix_prefixes.append(ip_prefix)

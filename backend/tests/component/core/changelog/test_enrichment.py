@@ -100,7 +100,7 @@ async def _create_person_and_dog(db: InfrahubDatabase, branch: Branch, schema: S
     await person.save(db=db)
 
     dog = await Node.init(db=db, schema=schema.get(name="TestDog"), branch=branch)
-    await dog.new(db=db, name={"value": "Rocky", "owner": person.id}, breed="Labrador", owner=person)
+    await dog.new(db=db, name="Rocky", breed="Labrador", owner=person)
     await dog.save(db=db)
     return person, dog
 
@@ -133,7 +133,7 @@ async def _merge_car_owned_by_person(
 
 
 @pytest.fixture
-async def cascade_delete_cars(default_branch: Branch, car_person_schema: SchemaBranch) -> AsyncGenerator[None, None]:
+async def cascade_delete_cars(default_branch: Branch, car_person_schema: SchemaBranch) -> AsyncGenerator[None]:
     """Make the person-to-cars relationship cascade on delete for the test, then restore it."""
     cars = (
         registry.schema.get_schema_branch(name=default_branch.name)
@@ -149,7 +149,7 @@ async def cascade_delete_cars(default_branch: Branch, car_person_schema: SchemaB
 @pytest.fixture
 async def one_directional_schema(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch, data_schema: None
-) -> AsyncGenerator[None, None]:
+) -> AsyncGenerator[None]:
     """Register the one-directional schema on the default branch and restore the prior schema afterward."""
     snapshot = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
     registry.schema.register_schema(schema=SchemaRoot(**_ONE_DIRECTIONAL_SCHEMA), branch=default_branch.name)
@@ -162,7 +162,7 @@ async def one_directional_schema(
 
 
 @pytest.fixture
-async def restore_default_schema(default_branch: Branch, car_person_schema: None) -> AsyncGenerator[None, None]:
+async def restore_default_schema(default_branch: Branch, car_person_schema: None) -> AsyncGenerator[None]:
     """Restore the default branch schema after a test drops a kind from it in place."""
     snapshot = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
     yield

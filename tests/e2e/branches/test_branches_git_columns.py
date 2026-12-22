@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 class TestBranchesGitColumns:
     @pytest.fixture
-    async def branch_without_git_sync(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def branch_without_git_sync(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         name = generate_random_branch_name("branches-no-git-")
         await branch_api.create(name, sync_with_git=False)
         yield name

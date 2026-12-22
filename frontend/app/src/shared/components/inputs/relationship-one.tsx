@@ -25,7 +25,7 @@ import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-
 
 export interface RelationshipInputProps extends Omit<PopoverTriggerProps, "value" | "onChange"> {
   className?: string;
-  onChange: (value: Node | PoolValue | null) => void;
+  onChange: (value: Node | null) => void;
   peer: string;
   value: Node | PoolValue | null;
   options?: Array<Node>;
@@ -151,7 +151,7 @@ export const RelationshipInput = ({
         {!options && (
           <AddRelationshipAction
             peer={peer}
-            initialObject={addNewInitialObject}
+            currentObject={addNewInitialObject}
             onSuccess={(value) => {
               onChange(value);
               setOpen(false);

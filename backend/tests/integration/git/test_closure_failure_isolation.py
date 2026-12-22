@@ -36,7 +36,7 @@ class TestClosureFailureIsolation(TestInfrahubApp):
     """
 
     @pytest.fixture(autouse=True)
-    def propagate_task_logs(self) -> Generator[None, None, None]:
+    def propagate_task_logs(self) -> Generator[None]:
         logger = logging.getLogger(TASK_RUN_LOGGER)
         original = logger.propagate
         logger.propagate = True
@@ -85,10 +85,10 @@ class TestClosureFailureIsolation(TestInfrahubApp):
         assert config_file
 
         # Queries must exist before the Jinja2 transforms that reference them are imported.
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
 
         with caplog.at_level(logging.INFO, logger=TASK_RUN_LOGGER):
-            await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+            await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transforms = {transform.name.value: transform for transform in await client.all(kind=CoreTransformJinja2)}
 

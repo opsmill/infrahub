@@ -14,7 +14,7 @@ Prefect walks and persists every flow return value, and only the result of a flo
 
 When a flow must hand a large object tree to an in-process caller, return it inside `quote()` and
 set `persist_result=False` on the decorator. `quote()` stops the walk and `persist_result=False`
-stops the persistence, so both are needed. `quote` derives from `tuple[T]`, which mypy types as a
+stops the persistence, so both are needed. `quote` derives from `tuple[T]`, which type checkers type as a
 plain tuple, so annotate the flow with a bare `quote` and restore the payload type in one typed
 wrapper with a positive `isinstance` check that returns the value, never with `cast()`.
 

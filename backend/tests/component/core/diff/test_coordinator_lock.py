@@ -7,7 +7,6 @@ from uuid import uuid4
 import pytest
 
 from infrahub import config, lock
-from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
@@ -16,16 +15,20 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
-from infrahub.core.merge.constraints import MergeConstraintValidator
+from infrahub.core.merge.builder import (
+    build_merge_schema_gate,
+    build_merge_schema_plan_builder,
+    build_unstored_before_merge_check,
+)
+from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
 from infrahub.core.merge.graph_merger import GraphMerger
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
+from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
+from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.constraint_merge import build_constraint_info_merger
-from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 
@@ -70,7 +73,7 @@ class TestDiffCoordinatorLocks:
     @asynccontextmanager
     async def requesting_coordinator(
         self, db: InfrahubDatabase, diff_branch: Branch
-    ) -> AsyncGenerator[DiffCoordinator, None]:
+    ) -> AsyncGenerator[DiffCoordinator]:
         """Build a coordinator on a database session of its own.
 
         A session carries a single connection that cannot serve two coroutines at once, so each
@@ -82,7 +85,7 @@ class TestDiffCoordinatorLocks:
     @asynccontextmanager
     async def requesting_merger(
         self, db: InfrahubDatabase, diff_branch: Branch, default_branch: Branch
-    ) -> AsyncGenerator[GraphMerger, None]:
+    ) -> AsyncGenerator[GraphMerger]:
         """Build a merger on a database session of its own."""
         async with db.start_session() as session_db:
             component_registry = get_component_registry()
@@ -90,7 +93,6 @@ class TestDiffCoordinatorLocks:
                 DiffRepository, db=session_db, branch=default_branch
             )
             yield GraphMerger(
-                db=session_db,
                 diff_coordinator=await self.get_diff_coordinator(db=session_db, diff_branch=diff_branch),
                 diff_merger=DiffMerger(
                     db=session_db,
@@ -100,23 +102,23 @@ class TestDiffCoordinatorLocks:
                     exclusion_plan_builder=MergeExclusionPlanBuilder(),
                     rollbacker=GraphRollbacker(db=session_db),
                 ),
-                diff_repository=diff_repository,
                 source_branch=diff_branch,
                 destination_branch=default_branch,
                 diff_locker=DiffLocker(),
-                schema_analyzer=MergeSchemaAnalyzer(
+                schema_gate=build_merge_schema_gate(
                     db=session_db,
+                    plan_builder=build_merge_schema_plan_builder(
+                        current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
+                        db=session_db,
+                        schema_reader=await get_component_registry().get_component(
+                            DatabaseStoredSchemaReader, db=session_db, branch=diff_branch
+                        ),
+                    ),
+                    diff_repository=diff_repository,
+                    conflict_gate=RefuseUnresolvedConflictGate(diff_reader=diff_repository),
+                    before_merge_check=build_unstored_before_merge_check(),
                     source_branch=diff_branch,
                     destination_branch=default_branch,
-                    diff_repository=diff_repository,
-                    schema_manager=registry.schema,
-                ),
-                constraint_validator=MergeConstraintValidator(
-                    branch=diff_branch,
-                    diff_repository=diff_repository,
-                    determiner=build_constraint_validator_determiner(db=session_db, branch=diff_branch),
-                    constraint_info_merger=build_constraint_info_merger(),
-                    migration_validator=schema_validate_migrations,
                 ),
             )
 

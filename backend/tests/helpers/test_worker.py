@@ -11,7 +11,7 @@ from prefect.client.schemas.objects import FlowRun, StateType, WorkPool
 from prefect.results import _default_storages
 from prefect.workers.base import BaseWorkerResult
 
-from infrahub.tasks.dummy import DUMMY_FLOW, DUMMY_FLOW_BROKEN
+from infrahub.tasks.dummy import DUMMY_FLOW, DUMMY_FLOW_BROKEN, DUMMY_FLOW_WITH_SUBFLOW
 from infrahub.workers.infrahub_async import (
     InfrahubWorkerAsync,
 )
@@ -78,7 +78,7 @@ class TestWorkerInfrahubAsync(TestInfrahubAppWithoutLocalWorkflow):
 
     @pytest.fixture(scope="class")
     async def dummy_flows_deployment(self, work_pool: WorkerPoolDefinition, prefect_client: PrefectClient) -> None:
-        for flow in [DUMMY_FLOW, DUMMY_FLOW_BROKEN]:
+        for flow in [DUMMY_FLOW, DUMMY_FLOW_BROKEN, DUMMY_FLOW_WITH_SUBFLOW]:
             await flow.save(client=prefect_client, work_pool=INFRAHUB_WORKER_POOL)
 
     @pytest.fixture(scope="class")
@@ -89,7 +89,7 @@ class TestWorkerInfrahubAsync(TestInfrahubAppWithoutLocalWorkflow):
         prefect_client: PrefectClient,
         work_pool: WorkPool,
         git_global_config_env_setting: Any,
-    ) -> AsyncGenerator[InfrahubWorkerAsync, None]:
+    ) -> AsyncGenerator[InfrahubWorkerAsync]:
         worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
         ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         stop = asyncio.Event()

@@ -35,7 +35,7 @@ class TestTemplateWithProfiles:
         data_sites: SitesHandle,
         data_profiles_groups: ProfilesGroupsHandle,
         data_patch_template: PatchTemplateHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("template-with-profiles-")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name
@@ -86,7 +86,7 @@ class TestTemplateWithProfiles:
         await (
             admin_page.get_by_role("definition")
             .filter(has_text="Active")
-            .get_by_test_id("view-metadata-button")
+            .get_by_role("button", name="View metadata")
             .click()
         )
         await expect(
@@ -126,7 +126,7 @@ class TestTemplateWithProfiles:
         await (
             admin_page.get_by_role("definition")
             .filter(has_text="Active")
-            .get_by_test_id("view-metadata-button")
+            .get_by_role("button", name="View metadata")
             .click()
         )
         await expect(

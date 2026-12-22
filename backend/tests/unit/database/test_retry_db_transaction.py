@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def _set_retry_limit() -> Generator[None, None, None]:
+def _set_retry_limit() -> Generator[None]:
     original_retry_limit = config.SETTINGS.database.retry_limit
     original_base_delay = config.SETTINGS.database.retry_base_delay
     original_max_delay = config.SETTINGS.database.retry_max_delay
@@ -34,7 +34,7 @@ def _set_retry_limit() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def _set_high_retry_limit() -> Generator[None, None, None]:
+def _set_high_retry_limit() -> Generator[None]:
     original = config.SETTINGS.database.retry_limit
     config.SETTINGS.database.retry_limit = 20
     yield
@@ -166,5 +166,5 @@ class TestRetryDbTransactionExponentialBackoff:
             return "ok"
 
         decorated = retry_db_transaction(name="test_wraps")(my_original_function)
-        assert decorated.__name__ == "my_original_function"  # type: ignore[attr-defined]
-        assert decorated.__doc__ == "My docstring."  # type: ignore[attr-defined]
+        assert decorated.__name__ == "my_original_function"
+        assert decorated.__doc__ == "My docstring."

@@ -12,6 +12,7 @@ DEAD_WORKER = "dead-worker"
 GRAPH_LOCK_KEY = f"{LOCK_PREFIX}.global.graph"
 SCHEMA_LOCK_KEY = f"{LOCK_PREFIX}.global.schema"
 TOKENLESS_KEY = f"{LOCK_PREFIX}.diff-update.main__feature"
+GARBLED_KEY = f"{LOCK_PREFIX}.schema-change-staged-apply.feature"
 MISSING_KEY = f"{LOCK_PREFIX}.diff-update.main__feature__incremental"
 
 
@@ -51,3 +52,19 @@ async def test_no_keys_deleted_when_all_holders_live() -> None:
     await cleaner.clear_if_holder_dead(keys=[GRAPH_LOCK_KEY, SCHEMA_LOCK_KEY])
 
     assert cache.storage == {GRAPH_LOCK_KEY: graph_token, SCHEMA_LOCK_KEY: schema_token}
+
+
+async def test_clears_only_locks_whose_token_names_no_worker() -> None:
+    cache = MemoryCache()
+    dead_token = _lock_token(DEAD_WORKER)
+    live_token = _lock_token(LIVE_WORKER)
+    await cache.set(GRAPH_LOCK_KEY, dead_token)
+    await cache.set(SCHEMA_LOCK_KEY, live_token)
+    await cache.set(TOKENLESS_KEY, "")
+    await cache.set(GARBLED_KEY, "garbled")
+
+    await _build_cleaner(cache).clear_if_token_unreadable(
+        keys=[GRAPH_LOCK_KEY, SCHEMA_LOCK_KEY, TOKENLESS_KEY, GARBLED_KEY, MISSING_KEY]
+    )
+
+    assert cache.storage == {GRAPH_LOCK_KEY: dead_token, SCHEMA_LOCK_KEY: live_token}

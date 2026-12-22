@@ -1,16 +1,14 @@
 import { Button, Card, CardContent, type CardProps } from "@infrahub/ui";
 
-import { Row } from "@/shared/components/container";
 import { DynamicField } from "@/shared/components/form/dynamic-form";
 import RelationshipField from "@/shared/components/form/fields/relationships/relationship.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
-import { Form, FormSubmit } from "@/shared/components/ui/form";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
+import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 
@@ -22,15 +20,13 @@ const RepositoryForm = ({
   onCancel,
   ...props
 }: NodeFormProps) => {
-  const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
   const { parentSchema, parentData } = useCurrentFormContext();
   const createObject = useCreateObjectMutation();
 
   const fields = getFormFieldsFromSchema({
-    auth,
     isDefaultBranch: !!currentBranch.is_default,
-    initialObject: currentObject,
+    currentObject,
     schema,
     parentSchema,
     parentData,
@@ -48,16 +44,25 @@ const RepositoryForm = ({
 
   const tagsFieldProps = fields.find(({ name }) => name === "tags");
 
+  const initialValues = Object.fromEntries(
+    fields.map(({ name, defaultValue }) => [name, defaultValue])
+  );
+
   return (
     <Form
-      className="h-full overflow-auto bg-background p-2"
-      onSubmit={async (formData) => {
-        if (onSubmit) return onSubmit({ formData, fields });
+      className="bg-background p-2"
+      onSubmit={async (submittedValues) => {
+        if (onSubmit) return onSubmit({ submittedValues, initialValues });
 
         await createObject.mutateAsync(
           {
             objectKind: schema.kind as string,
-            data: getCreateMutationFromFormData(fields, formData, props.objectTemplate?.id),
+            data: getCreateObjectPayload({
+              objectSchema: schema,
+              initialValues,
+              submittedValues,
+              objectTemplateId: props.objectTemplate?.id,
+            }),
           },
           {
             onSuccess,
@@ -103,7 +108,7 @@ const RepositoryForm = ({
         </FormGroup>
       )}
 
-      <Row className="justify-end">
+      <FormActions>
         {onCancel && (
           <Button variant="outline" onPress={onCancel}>
             Cancel
@@ -111,7 +116,7 @@ const RepositoryForm = ({
         )}
 
         <FormSubmit>Save</FormSubmit>
-      </Row>
+      </FormActions>
     </Form>
   );
 };

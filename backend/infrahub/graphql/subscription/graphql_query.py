@@ -32,7 +32,7 @@ async def resolver_graphql_query(
     graphql_schema: GraphQLSchema,
     params: dict[str, Any] | None = None,
     interval: int = 10,
-) -> AsyncGenerator[dict[str, Any], None]:
+) -> AsyncGenerator[dict[str, Any]]:
     graphql_context: GraphqlContext = info.context
     connection = graphql_context.request
     permission_checker = build_graphql_query_permission_checker()

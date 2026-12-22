@@ -1,6 +1,6 @@
 # Telemetry
 
-> Part of: `dev/knowledge/backend/` | Related: [Events System](events.md), [Asynchronous Tasks](async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [Events System](events.md), [Asynchronous Tasks](async-tasks.md), [Licensing](licensing.md)
 
 Infrahub gathers an anonymous usage snapshot once a day. The snapshot is always stored locally
 (so air-gapped and opted-out deployments still retain their own history) and, unless the
@@ -45,6 +45,7 @@ distinction that matters operationally is each category's **temporal model** (be
 | Database | database type, node/relationship counts, objects that have an artifact or a generator instance, server versions, the CPU and memory Neo4j can use |
 | Prefect | event tally, automation counts, work-pool state, task manager database type and version |
 | Activity (24h) | logins, checks, started validators per kind, artifacts, branch actions, webhook deliveries, runs of the workflows that execute generators, artifact generations, checks, Transformations and the proposed change pipeline |
+| License | license status, the kind of situation the edition names, and the start and end of the current evaluation or license; the key is absent when no license is required |
 
 ### Activity (24h) field semantics
 
@@ -55,7 +56,7 @@ distinction that matters operationally is each category's **temporal model** (be
 | `artifacts_created` / `_updated` | Artifact lifecycle events. |
 | `branches_created` / `_merged` / `_deleted` | Branch lifecycle events. |
 | `webhooks_fired_success` / `_failure` | Terminal `webhook-process` flow-run states. |
-| `validators_started` | The validators that `checks_started` counts, split by kind: one key per kind that inherits from `CoreValidator`, `0` for a kind with no started validator. `CoreDataValidator` and `CoreSchemaValidator` are always `0` (see the checks caveat under Graceful degradation). |
+| `validators_started` | The validators that `checks_started` counts, split by kind. Each kind that inherits from `CoreValidator` has a key, with `0` when none started. See the caveats for `CoreDataValidator` and `CoreSchemaValidator` under Graceful degradation. |
 | `workflow_runs` | One row per workflow and end state (`COMPLETED`, `FAILED`, `CRASHED`, `CANCELLED`) with the number of runs and their summed run time in whole seconds. Only the workflows in `REPORTED_WORKFLOW_NAMES` are read. A workflow with no ended run has no row. The end state is the state of the run, not the result of the work: the three workflows that run inside a proposed change (`run-generator-as-check`, `git-repository-check-artifact-create`, `git-repository-run-user-check`) record a failed generator, artifact generation or check as a failed check and end in `COMPLETED`. Inside a proposed change, `run-generator-as-check` and `git-repository-check-artifact-create` run for the targets that the change affects and for every target that has no generator instance or no artifact of the definition yet. They run for every target when the change touches the query, the definition or its file in the repository, or when the affected targets cannot be determined. A proposed change with no such target adds no run of either. |
 
 Rows are keyed by workflow name, never by run name: a run name can contain a name the customer chose.
@@ -88,6 +89,34 @@ cost about 131 database hits for each artifact and about 69 for each instance. T
 costs about a third fewer on a test graph with 6,400 artifacts and was not measured on the large
 graph. The count of artifact targets can read one edge of every node in the graph
 ([measurement](../../specs/infp-749-telemetry-usage-counts/research.md), R10).
+
+## License block
+
+`license` holds the license status of the deployment. It appears whenever the license service reports
+a status other than `not_required`. The daily flow runs on a task worker.
+`build_anonymous_telemetry_gatherer` passes a `LicenseStatusReader` for the worker's license service
+to `AnonymousTelemetryGatherer`. The gatherer reads the status and calls
+`license/reporting.py::license_block` to build the block.
+
+| Field | Value |
+|-------|-------|
+| `status` | `valid`, `invalid` or `unknown` (see [Licensing](licensing.md)) |
+| `kind` | The machine-readable name of the situation the edition sets, such as `evaluation`, or `null` |
+| `starts_at` | First instant of the current evaluation or license as ISO 8601 text, or `null` |
+| `ends_at` | First instant after it as ISO 8601 text, or `null` |
+
+- Infrahub Community reports `not_required`. The snapshot omits the `license` key when the field is
+  empty (`exclude_if` on `TelemetryData.license`).
+- Every value is text or `null`, never a number, so the block cannot break the checksum (see
+  [CPU and memory figures](#cpu-and-memory-figures)).
+- A license service that raises gives `status: unknown` with every other field `null`;
+  the reader logs the error. A block that cannot be built is reported through
+  `safe_metric` and left out of the snapshot.
+- It is part of the stored snapshot, so it is kept when sending is turned off, and the air-gapped
+  export carries it.
+
+Adding a key does not change the snapshot's `payload_format` (`TELEMETRY_VERSION` in
+`telemetry/constants.py`).
 
 ## CPU and memory figures
 
@@ -183,13 +212,13 @@ container, which overstates its total. Why it is built this way:
 Not every number means the same thing over time. There are three kinds:
 
 1. **Point-in-time snapshot** — most metrics (node/relationship counts, accounts, branches,
-   schema, features, workers, database info) are the *current* value at gather time. Re-running
+   schema, features, workers, database info, license) are the *current* value at gather time. Re-running
    the flow reflects the graph as it is now.
 
-2. **Cumulative over Prefect retention (~7 days)** — the `prefect.events` tally is a raw count
-   of each event type that Prefect *still retains*. Prefect expires events after ~7 days, so
-   this is a rolling window bounded by retention — **not** a per-day figure and not comparable
-   day to day. This is the older, coarse signal.
+2. **Cumulative over stored events** — `prefect.events` counts the events of each type still
+   stored by the task manager. With the default settings, hourly cleanup deletes Infrahub events
+   older than 7 days. Different retention settings make these totals hard to compare across
+   installations.
 
 3. **Windowed — previous full UTC day** — every `activity_24h.*` metric counts only events (or
    flow runs) within `[yesterday 00:00 UTC, today 00:00 UTC)`. This is the
@@ -212,10 +241,13 @@ midnight lands in one window only, never two.
 
 ### Retention interaction
 
-Prefect keeps events and flow-runs for ~7 days. The windowed metrics only ever look one day back,
-so they are safe as long as the daily flow runs within retention (it runs every day, well inside
-7 days). If the flow were down for several days, days beyond retention could not be recovered —
-the metrics are a live daily sample, not a backfillable ledger.
+The daily flow runs between 02:00 and 03:00 UTC, 26 to 27 hours after the window starts.
+The [default retentions](task-manager-retention.md) cover that interval. With a one-day
+retention, hourly cleanup can remove records from the start of the window before the flow runs.
+Event counts depend on when events occurred. Webhook counts use the run's start time, but
+cleanup expires finished runs by end time. A webhook that started early and finished later can
+still count. Missing records can lower the counts without a warning or a `null` value. The
+flow reads only the previous day and does not backfill missed days.
 
 `workflow_runs` has a shorter limit: deleting a branch deletes the ended flow runs tagged with it.
 The runs of a branch that is deleted before the daily flow runs are in no row. Every reported
@@ -270,11 +302,11 @@ runner. A validator that concludes without executing checks (a trivial no-op) is
 `checks_started` only, so `started` can exceed `passed + failed` without any run being
 incomplete.
 
-A second caveat: the data integrity validator (`CoreDataValidator`) and the schema integrity
-validator (`CoreSchemaValidator`) send no started, passed or failed event. The pipeline of a
-proposed change runs them, and the report does not count them: `checks_started`, `checks_passed` and
-`checks_failed` leave them out, and their two keys in `validators_started` are `0` in every
-report. `0` for one of the other four kinds means that no validator of the kind started.
+Data Integrity (`CoreDataValidator`) sends no started, passed, or failed event, so the check
+counts exclude it and its `validators_started` count stays at `0` even when it runs. The
+[pre-merge schema checks](schema-change-merge.md#the-before-merge-result) start no validator.
+`validators_started` still includes `CoreSchemaValidator` because `list_validator_kinds` reads all
+kinds that inherit from `CoreValidator`, including this deprecated kind.
 
 ## Storage & access
 
@@ -320,9 +352,11 @@ and answers without waiting for it, so status 200 does not show that the file wa
 | `backend/infrahub/services/heartbeat.py` | The heartbeat thread whose "alive" keys decide which workers' readings the report uses |
 | `backend/infrahub/services/component.py` | Stores each process's CPU and memory reading for 2 hours, and reads back the live workers' readings |
 | `backend/infrahub/telemetry/models.py` | Payload schema |
+| `backend/infrahub/license/reporting.py` | License block (`license_block`) |
 | `backend/infrahub/workflows/catalogue.py` | Registers the `anonymous_telemetry_send` deployment |
 
 ## See Also
 
 - [Events System](events.md) — the Prefect events the activity metrics count
 - [Asynchronous Tasks](async-tasks.md) — how the daily flow is scheduled and run
+- [Licensing](licensing.md) — the license service the license block reads

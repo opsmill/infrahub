@@ -45,22 +45,13 @@ async def create_checks(
     for check_kind in check_kinds:
         for conclusion in CONCLUSIONS:
             check_data = {}
-            if check_kind in ("CoreStandardCheck", "CoreFileCheck"):
+            if check_kind in {"CoreStandardCheck", "CoreFileCheck"}:
                 check_data = {
                     "name": f"{validator.display_label} - {RSF.get_one()}",
                     "validator": validator,
                     "kind": RSF.get_one(),
                     "origin": RSF.get_one(),
                     "created_at": created_at,
-                }
-            elif check_kind == "CoreSchemaCheck":
-                check_data = {
-                    "name": f"{validator.display_label} - {RSF.get_one()}",
-                    "validator": validator,
-                    "kind": RSF.get_one(),
-                    "origin": RSF.get_one(),
-                    "created_at": created_at,
-                    "conflicts": [],
                 }
             if check_data:
                 check_data.update(
@@ -92,7 +83,6 @@ async def create_validators(
             "checks": ["CoreFileCheck", "CoreStandardCheck"],
             "data": {"repository": repository},
         },
-        "CoreSchemaValidator": {"checks": ["CoreSchemaCheck"], "data": {}},
         # "CoreUserValidator": {"checks": [], "data": {"repository": repository}},
     }
 

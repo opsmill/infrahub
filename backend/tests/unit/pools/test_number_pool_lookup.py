@@ -61,7 +61,7 @@ UNKNOWN_ID = "5c1f6e0a-0000-0000-0000-00000000ffff"
 
 
 @pytest.fixture
-async def db() -> AsyncGenerator[InfrahubDatabase, None]:
+async def db() -> AsyncGenerator[InfrahubDatabase]:
     # Building a driver opens no connection, and the lookup only hands the database to the reader.
     driver = AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused"))
     yield InfrahubDatabase(driver=driver)

@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import type { NumberPoolData } from "@/entities/resource-manager/domain/model/number-pool";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 import { render } from "../../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../../tests/components/utils";
 import { generateNumberPoolData } from "../../../../../../tests/fake/number-pool";
-import { generatePermission } from "../../../../../../tests/fake/permission";
+import {
+  generateNodePermissionData,
+  generatePermission,
+} from "../../../../../../tests/fake/permission";
 import { generateNodeSchema } from "../../../../../../tests/fake/schema";
 import { NumberPoolActionsMenu } from "./number-pool-actions-menu";
 
@@ -114,6 +118,65 @@ describe("NumberPoolActionsMenu", () => {
     const component = await openMenu({
       pool: userPool,
       permission: generatePermission({ update: false, delete: false }),
+    });
+
+    // THEN
+    for (const name of ["Edit", "Groups", "Delete"]) {
+      await expect
+        .element(component.getByRole("menuitem", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("disables Edit and Delete but keeps Groups when the user cannot change this pool", async () => {
+    // WHEN
+    const component = await openMenu({
+      pool: userPool,
+      permission: getPermission(undefined, {
+        node: generateNodePermissionData({
+          update: "DENY",
+          delete: "DENY",
+          fields: [{ field: "member_of_groups", update: "ALLOW" }],
+        }),
+      }),
+    });
+
+    // THEN
+    for (const name of ["Edit", "Delete"]) {
+      await expect
+        .element(component.getByRole("menuitem", { name }))
+        .toHaveAttribute("aria-disabled", "true");
+    }
+    await expect
+      .element(component.getByRole("menuitem", { name: "Groups" }))
+      .not.toHaveAttribute("aria-disabled");
+  });
+
+  it("disables Groups when the user cannot change the groups of this pool", async () => {
+    // WHEN
+    const component = await openMenu({
+      pool: userPool,
+      permission: getPermission(undefined, {
+        node: generateNodePermissionData({
+          fields: [{ field: "member_of_groups", update: "DENY" }],
+        }),
+      }),
+    });
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Groups" }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(component.getByRole("menuitem", { name: "Edit" }))
+      .not.toHaveAttribute("aria-disabled");
+  });
+
+  it("keeps the schema lock on a pool whose node decisions allow every change", async () => {
+    // WHEN
+    const component = await openMenu({
+      pool: schemaPool,
+      permission: getPermission(undefined, { node: generateNodePermissionData() }),
     });
 
     // THEN

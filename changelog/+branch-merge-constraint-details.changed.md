@@ -1,0 +1,1 @@
+Changed direct branch merges and proposed change merges to report data constraint violations with a generic message and direct reviewers to the pre-merge results on the source branch when the details were saved.

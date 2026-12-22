@@ -5,10 +5,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.api.internal import InstanceIdentityAPI, InstanceIdentityResolver, get_config
+from infrahub import config
+from infrahub.api.internal import InstanceIdentityAPI, InstanceIdentityResolver, SearchDocs, get_config
 from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.exceptions import DatabaseError
 from infrahub.instance_identity import InstanceColor
+from tests.helpers.fixtures import get_fixtures_dir
 
 if TYPE_CHECKING:
     from infrahub.core.preferences.models import Preference
@@ -47,3 +49,14 @@ async def test_a_failed_read_serves_no_identity_and_still_serves_the_deployment_
         InstanceIdentityAPI(label=None, color=None),
         InstanceIdentityAPI(label="staging", color=InstanceColor.AMBER),
     )
+
+
+def test_the_docs_heading_index_is_read_from_disk_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config.SETTINGS.main, "docs_index_path", get_fixtures_dir() / "docs" / "search-index.json")
+    search_docs = SearchDocs()
+
+    first_index = search_docs.heading_index
+    monkeypatch.setattr(config.SETTINGS.main, "docs_index_path", get_fixtures_dir() / "docs" / "no-index.json")
+    second_index = search_docs.heading_index
+
+    assert second_index is first_index

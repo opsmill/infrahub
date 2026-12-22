@@ -31,6 +31,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.merge.repository_merge_dispatcher import RepositoryMergeDispatcher
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.exceptions import DeliveryStateUnavailableError
 from infrahub.git import tasks as git_tasks
 from infrahub.git.models import GitRepositoryDeliveryRetry, GitRepositoryMerge
@@ -51,7 +52,7 @@ from tests.helpers.workflow_override import override_workflow
 from .conftest import HELD_REGENERATION, QUEUE, SOURCE_COMMIT, pending_merge, read_attribute_writes
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
     from pathlib import Path
 
     from fast_depends import Provider
@@ -269,7 +270,7 @@ async def run_retry_flow(dependency_provider: Provider, client: InfrahubClient, 
 
 
 @asynccontextmanager
-async def held_lock(held: InfrahubLock) -> AsyncIterator[asyncio.Event]:
+async def held_lock(held: InfrahubLock) -> AsyncGenerator[asyncio.Event]:
     """Keep the lock taken by another worker until the block ends or the yielded event is set."""
     taken = asyncio.Event()
     released = asyncio.Event()
@@ -301,7 +302,7 @@ class SetEventOnMessage(logging.Handler):
 
 
 @contextmanager
-def set_on_log(event: asyncio.Event, logger_name: str, message: str) -> Iterator[None]:
+def set_on_log(event: asyncio.Event, logger_name: str, message: str) -> Generator[None]:
     """Set the event when the logger logs the message."""
     handler = SetEventOnMessage(event=event, message=message)
     logger = logging.getLogger(logger_name)
@@ -702,7 +703,9 @@ async def test_an_enqueue_that_fails_at_every_try_leaves_the_entry_and_a_full_re
     assert (await store.read(repository_id=repository.id)).queue == DeliveryQueue()
 
     # A merge can delete its branch before the merge flow runs, so the flow must not need it.
-    await BranchDataDeleter(db=db, batch_size=5).delete(branch=source_branch)
+    await BranchDataDeleter(db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)).delete(
+        branch=source_branch
+    )
     # The attempt then stops at the fetch, so no delivery removes what the flow queued.
     repository.remove_origin()
     await run_merge_flow(dependency_provider=dependency_provider, client=repository.client, model=model)
@@ -746,6 +749,7 @@ async def test_a_clone_with_no_origin_fails_the_attempt_and_keeps_the_queue(
     assert repository.clone.get_commit_value(branch_name="main", remote=False) == repository.trunk_commit
 
 
+@pytest.mark.usefixtures("memory_cache")
 async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merge(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -780,6 +784,7 @@ async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merg
     assert intent.held == HeldRegeneration()
 
 
+@pytest.mark.usefixtures("memory_cache")
 async def test_a_merge_flow_whose_enqueue_fails_once_delivers_the_entry_on_the_retry(
     db: InfrahubDatabase,
     default_branch: Branch,

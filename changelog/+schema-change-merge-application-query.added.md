@@ -1,0 +1,1 @@
+Added the `InfrahubSchemaChangeMergeApplication` GraphQL query to read the latest stored merge attempt, including its status, error, schema steps and final validations. A merge refused for a data conflict or constraint violation can have zero steps. After branch deletion, the query returns only applied merges.

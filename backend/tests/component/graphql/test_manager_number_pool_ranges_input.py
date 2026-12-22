@@ -51,12 +51,12 @@ async def test_only_the_number_pool_writes_its_ranges_by_value(
     gqlm = GraphQLSchemaManager(schema=schema_branch)
 
     assert _ranges_input_types(gqlm=gqlm, kind=InfrahubKind.NUMBERPOOL) == {
-        "create": "[NumberPoolRangeInput!]",
-        "update": "[NumberPoolRangeInput!]",
-        "upsert": "[NumberPoolRangeInput!]",
+        "create": "NumberPoolRangesInput",
+        "update": "NumberPoolRangesInput",
+        "upsert": "NumberPoolRangesInput",
     }
     assert _ranges_input_types(gqlm=gqlm, kind="TestingRangeHolder") == {
-        "create": "[RelatedNodeInput]",
-        "update": "[RelatedNodeInput]",
-        "upsert": "[RelatedNodeInput]",
+        "create": "RelationshipManyInput",
+        "update": "RelationshipManyInput",
+        "upsert": "RelationshipManyInput",
     }

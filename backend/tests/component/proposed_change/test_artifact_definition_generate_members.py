@@ -75,7 +75,7 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
         self,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 
@@ -92,7 +92,7 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
         api_admin_token: str,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         sdk_client = InfrahubClient(
             config=Config(
                 api_token=api_admin_token,

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from itertools import batched
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.constants import NUMBER_POOL_ATTRIBUTE_KIND
 from infrahub.core.migrations.query.attribute_add import AttributeAddQuery
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.pools.existing_node_numbers import build_existing_node_number_allocator
@@ -17,8 +18,6 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
-
-NUMBER_POOL_ATTRIBUTE_KIND = "NumberPool"
 
 
 @dataclass(frozen=True)
@@ -63,7 +62,7 @@ class DefaultValueRowRepairer:
         # sorted for deterministic chunk composition and reproducible logs
         multiple_batches = len(rows.node_uuids) > self.batch_size
         created = 0
-        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size):
+        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size, strict=False):
             query = await AttributeAddQuery.init(
                 db=self.db,
                 branch=rows.branch,
@@ -74,7 +73,7 @@ class DefaultValueRowRepairer:
                 attribute_kind=rows.attribute.kind,
                 branch_support=rows.attribute.get_branch().value,
                 default_value=rows.attribute.default_value,
-                uuids=list(uuid_batch),
+                node_ids=list(uuid_batch),
             )
             await query.execute(db=self.db)
             created += query.num_of_results
@@ -133,7 +132,7 @@ class PoolBackedRowRepairer:
         # sorted for deterministic chunk composition, allocation order, and reproducible logs
         multiple_batches = len(rows.node_uuids) > self.batch_size
         repaired = 0
-        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size):
+        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size, strict=False):
             async with self.db.start_transaction() as dbt:
                 query = await AttributeAddQuery.init(
                     db=dbt,
@@ -145,7 +144,7 @@ class PoolBackedRowRepairer:
                     attribute_kind=rows.attribute.kind,
                     branch_support=rows.attribute.get_branch().value,
                     default_value=None,
-                    uuids=list(uuid_batch),
+                    node_ids=list(uuid_batch),
                 )
                 await query.execute(db=dbt)
 

@@ -84,11 +84,11 @@ class PoolAllocatedEdge(ObjectType):
 
 
 def _validate_pool_type(pool_id: str, pool: Node | None = None) -> Node:
-    if not pool or pool.get_kind() not in [
+    if not pool or pool.get_kind() not in {
         InfrahubKind.IPADDRESSPOOL,
         InfrahubKind.IPPREFIXPOOL,
         InfrahubKind.NUMBERPOOL,
-    ]:
+    }:
         raise NodeNotFoundError(node_type="ResourcePool", identifier=pool_id)
     return pool
 
@@ -131,7 +131,7 @@ class PoolAllocated(ObjectType):
                 case InfrahubKind.IPADDRESSPOOL:
                     allocated_kinds.append(InfrahubKind.IPADDRESS)
 
-            resources = await pool.resources.get_peers(db=db)  # type: ignore[attr-defined,union-attr]
+            resources = await pool.resources.get_peers(db=db)
             if resource_id not in resources:
                 raise ValidationError(
                     input_value=f"The selected pool_id={pool_id} doesn't contain the requested resource_id={resource_id}"
@@ -157,33 +157,29 @@ class PoolAllocated(ObjectType):
 
                 node_fields = edges.get("node", {})
 
-                nodes: list[dict[str, dict[str, str | None]]] = []
-                for item in query.get_data():
-                    nodes.append(
-                        {
-                            "node": {
-                                "id": item.child_uuid,
-                                "kind": item.child_kind,
-                                "branch": graphql_context.branch.name,
-                                "display_label": item.ip_value,
-                            }
+                nodes: list[dict[str, dict[str, str | None]]] = [
+                    {
+                        "node": {
+                            "id": item.child_uuid,
+                            "kind": item.child_kind,
+                            "branch": graphql_context.branch.name,
+                            "display_label": item.ip_value,
                         }
-                    )
+                    }
+                    for item in query.get_data()
+                ]
 
                 if "identifier" in node_fields:
                     allocated_ids = [node["node"]["id"] for node in nodes]
-                    identifier_query_map = {
+                    identifier_query_map: dict[str, type[IPAddressPoolGetIdentifiers | PrefixPoolGetIdentifiers]] = {
                         InfrahubKind.IPADDRESSPOOL: IPAddressPoolGetIdentifiers,
                         InfrahubKind.IPPREFIXPOOL: PrefixPoolGetIdentifiers,
                     }
                     identifier_query_class = identifier_query_map.get(pool.get_kind())
                     if not identifier_query_class:
                         raise ValidationError(input_value=f"This query doesn't get support {pool.get_kind()}")
-                    identifier_query = cast(
-                        "IPAddressPoolGetIdentifiers | PrefixPoolGetIdentifiers",
-                        await identifier_query_class.init(
-                            db=db, at=graphql_context.at, pool_id=pool_id, allocated=allocated_ids
-                        ),
+                    identifier_query = await identifier_query_class.init(
+                        db=db, at=graphql_context.at, pool_id=pool_id, allocated=allocated_ids
                     )
                     await identifier_query.execute(db=db)
 
@@ -231,7 +227,7 @@ class PoolUtilization(ObjectType):
             resources_map: dict[str, Node] = {}
 
             with contextlib.suppress(SchemaNotFoundError):
-                resources_map = await pool.resources.get_peers(db=db, branch_agnostic=True)  # type: ignore[attr-defined,union-attr]
+                resources_map = await pool.resources.get_peers(db=db, branch_agnostic=True)
 
             default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
             resources = list(resources_map.values())
@@ -284,7 +280,7 @@ class PoolUtilization(ObjectType):
                         if "display_label" in node_fields:
                             node_response["display_label"] = await resource_node.get_display_label(db=db)
                         if "weight" in node_fields:
-                            node_response["weight"] = await resource_node.get_resource_weight(db=db)  # type: ignore[attr-defined]
+                            node_response["weight"] = await resource_node.get_resource_weight(db=db)
                         if "utilization" in node_fields:
                             node_response["utilization"] = resource_total = await branch_getter.get_use_percentage(
                                 ip_prefixes=[resource_node]
@@ -368,7 +364,7 @@ async def resolve_number_pool_allocation(
             node = {
                 "node": {
                     "id": item.id,
-                    "kind": pool.node.value,  # type: ignore[attr-defined]
+                    "kind": pool.node.value,
                     "branch": item.branch,
                     "display_label": item.value,
                     "identifier": item.identifier,

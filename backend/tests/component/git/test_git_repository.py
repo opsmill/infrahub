@@ -12,7 +12,7 @@ import anyio
 import httpx
 import pytest
 from fast_depends import Provider
-from git import Repo  # type: ignore[attr-defined]
+from git import Repo
 from git.exc import GitCommandError
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.branch import BranchData
@@ -1300,7 +1300,7 @@ def main_branch(monkeypatch: pytest.MonkeyPatch) -> Branch:
 
 
 @pytest.fixture
-def event_recorder(dependency_provider: Provider) -> Generator[MemoryInfrahubEvent, None, None]:
+def event_recorder(dependency_provider: Provider) -> Generator[MemoryInfrahubEvent]:
     recorder = MemoryInfrahubEvent()
     with override_dependency(build_event_service, lambda: recorder, dependency_provider=dependency_provider):
         yield recorder
@@ -1389,6 +1389,7 @@ async def test_render_artifact_unchanged_stores_a_bad_stored_file_again_when_che
     mock_gql_query_03: HTTPXMock,
     mock_upload_content: HTTPXMock,
     mock_update_artifact: HTTPXMock,
+    mock_artifact_encryption_check: HTTPXMock,
     main_branch: Branch,
     event_recorder: MemoryInfrahubEvent,
     httpx_mock: HTTPXMock,
@@ -1417,6 +1418,8 @@ async def test_render_artifact_unchanged_stores_a_bad_stored_file_again_when_che
         method="POST", match_headers={"X-Infrahub-Tracker": "mutation-coreartifact-update"}
     )
     assert len(updates) == 1
+    checks = httpx_mock.get_requests(method="POST", match_headers={"X-Infrahub-Tracker": "artifact-encryption-check"})
+    assert [str(check.url.path) for check in checks] == [f"/api/artifact/{artifact_node_02.id}/encryption"]
     assert re.search(
         r'storage_id: \{\s+value: "ee04f134-a68c-4158-a3c8-3ba5e9cc0c9a"\s+\}', json.loads(updates[0].content)["query"]
     )
@@ -1761,7 +1764,7 @@ async def test_get_filtered_remote_branches__skips_unsynced_branches_the_filters
 
 
 async def test_get_filtered_remote_branches__skips_unsynced_branches_without_filters(
-    git_repo_01: InfrahubRepository, mock_create_branch_git_repo_01: None, no_import_sync_branch_names: None
+    git_repo_01: InfrahubRepository, mock_create_branch_git_repo_01: None, import_every_remote_branch: None
 ) -> None:
     repo = git_repo_01
     filtered_remote_branches = await repo.get_filtered_remote_branches()
@@ -1777,7 +1780,7 @@ async def test_get_filtered_remote_branches__filters_select_the_branches_new_to_
 
 
 async def test_get_filtered_remote_branches__no_import_sync_branch_names(
-    git_repo_01: InfrahubRepository, no_import_sync_branch_names: None
+    git_repo_01: InfrahubRepository, import_every_remote_branch: None
 ) -> None:
     repo = git_repo_01
     filtered_remote_branches = await repo.get_filtered_remote_branches()

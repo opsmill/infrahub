@@ -75,7 +75,7 @@ def worker_client(
     dependency_provider: Provider,
     register_core_models_schema: None,
     git_repo_filter_tests: InfrahubRepository,
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     """Serve the repository read the transform flow's own construction performs."""
     client = build_repository_client(
         repository_id=str(git_repo_filter_tests.id),

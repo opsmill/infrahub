@@ -1,0 +1,40 @@
+# Selection added to the request of the details page (getObjectQuery) and of the Edit form
+# (getObjectForEditingFromApi), on the edge, next to `node`:
+# node_metadata belongs to the edge type (for example EdgedInfraDevice { node, node_metadata }).
+# Types from #11922: InfrahubNodeMetadata.permissions: InfrahubNodePermissions,
+# InfrahubNodePermissions.fields(fields: [String!]): [InfrahubFieldPermission!]!,
+# InfrahubFieldPermission { field: String!, update: BranchRelativePermissionDecision! }.
+# Without the `fields` argument, Infrahub returns one entry for each attribute and relationship of the node.
+
+query GetObjectInfraDevice($ids: [ID]) {
+  InfraDevice(ids: $ids) {
+    edges {
+      node {
+        id
+        display_label
+        hfid
+        __typename
+        # ...attributes and relationships with metadata, unchanged except that is_protected is gone
+      }
+      node_metadata {
+        permissions {
+          fields {
+            field
+            update
+          }
+        }
+      }
+    }
+  }
+}
+
+# Example response part, for one edge (permissions is nullable)
+# "node_metadata": {
+#   "permissions": {
+#     "fields": [
+#       { "field": "name", "update": "ALLOW" },
+#       { "field": "description", "update": "ALLOW_OTHER" },
+#       { "field": "interfaces", "update": "DENY" }
+#     ]
+#   }
+# }

@@ -28,7 +28,7 @@ from tests.helpers.test_app import TestInfrahubApp
 
 
 async def test_delete_succeeds(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -44,7 +44,7 @@ async def test_delete_succeeds(
 
 
 async def test_delete_prevented(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -62,7 +62,7 @@ async def test_delete_prevented(
 
 
 async def test_one_sided_relationship(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -97,7 +97,7 @@ async def test_one_sided_relationship(
 
 
 async def test_source_node_already_deleted(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -117,7 +117,7 @@ async def test_source_node_already_deleted(
 
 
 async def test_cascade_delete_not_prevented(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -138,7 +138,7 @@ async def test_cascade_delete_not_prevented(
 
 
 async def test_delete_with_cascade_on_many_relationship(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -160,7 +160,7 @@ async def test_delete_with_cascade_on_many_relationship(
 
 
 async def test_delete_with_cascade_on_one_relationship(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -180,7 +180,7 @@ async def test_delete_with_cascade_on_one_relationship(
 
 
 async def test_delete_with_cascade_multiple_input_nodes(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -202,7 +202,7 @@ async def test_delete_with_cascade_multiple_input_nodes(
 
 
 async def test_delete_with_cascade_both_directions_succeeds(
-    db: AsyncGenerator[InfrahubDatabase, None],
+    db: AsyncGenerator[InfrahubDatabase],
     default_branch: Branch,
     car_camry_main: Node,
     car_accord_main: Node,
@@ -226,7 +226,7 @@ async def test_delete_with_cascade_both_directions_succeeds(
 
 
 async def test_delete_with_required_on_generic_prevented(
-    db: AsyncGenerator[InfrahubDatabase, None], default_branch: Branch, dependent_generics_schema: SchemaBranch
+    db: AsyncGenerator[InfrahubDatabase], default_branch: Branch, dependent_generics_schema: SchemaBranch
 ) -> None:
     human = await Node.init(db=db, schema="TestHuman", branch=default_branch)
     await human.new(db=db, name="Jane", height=180)
@@ -246,7 +246,7 @@ async def test_delete_with_required_on_generic_prevented(
 
 
 async def test_delete_with_cascade_on_generic_allowed(
-    db: AsyncGenerator[InfrahubDatabase, None], default_branch: Branch, dependent_generics_schema: SchemaBranch
+    db: AsyncGenerator[InfrahubDatabase], default_branch: Branch, dependent_generics_schema: SchemaBranch
 ) -> None:
     # set TestPerson.animals to be cascade delete
     schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
@@ -272,7 +272,7 @@ async def test_delete_with_cascade_on_generic_allowed(
 
 class TestDeleteUnidirectionalRelationship(TestInfrahubApp):
     async def test_delete_unidirectional_optional_relationship(
-        self, db: AsyncGenerator[InfrahubDatabase, None], client: InfrahubClient, default_branch: Branch
+        self, db: AsyncGenerator[InfrahubDatabase], client: InfrahubClient, default_branch: Branch
     ) -> None:
         await load_schema(db, schema=CAR_SCHEMA)
 
@@ -804,16 +804,13 @@ async def test_delete_repository_cascades_managed_objects(
     )
     await user_validator.save(db=db)
 
-    # Validators attached only to the proposed change, with no link to any
-    # repository-owned definition, sit outside the repository's ownership tree
-    # and must survive the cascade.
     data_validator = await Node.init(db=db, schema=InfrahubKind.DATAVALIDATOR)
     await data_validator.new(db=db, proposed_change=proposed_change)
     await data_validator.save(db=db)
 
-    schema_validator = await Node.init(db=db, schema=InfrahubKind.SCHEMAVALIDATOR)
-    await schema_validator.new(db=db, proposed_change=proposed_change)
-    await schema_validator.save(db=db)
+    data_check = await Node.init(db=db, schema=InfrahubKind.DATACHECK)
+    await data_check.new(db=db, origin="internal", kind="DataIntegrity", conflicts=[], validator=data_validator)
+    await data_check.save(db=db)
 
     deleted = await NodeManager.delete(db=db, branch=default_branch, nodes=[r1])
 
@@ -847,16 +844,11 @@ async def test_delete_repository_cascades_managed_objects(
     )
     assert node_map == {}
 
-    # The proposed change owns the validators as a parent but is not part of the
-    # repository's ownership tree, so it must survive the cascade.
-    surviving_pc = await NodeManager.get_one(db=db, id=proposed_change.id, branch=default_branch)
-    assert surviving_pc is not None
-
-    # Validators tied only to the proposed change (not to a repository-owned
-    # definition) fall outside the cascade and must survive it too.
-    for survivor_id in (data_validator.id, schema_validator.id):
-        survivor = await NodeManager.get_one(db=db, id=survivor_id, branch=default_branch)
-        assert survivor is not None
+    # The repository owns neither the proposed change nor its data checks.
+    survivors = await NodeManager.get_many(
+        db=db, ids=[proposed_change.id, data_validator.id, data_check.id], branch=default_branch
+    )
+    assert set(survivors) == {proposed_change.id, data_validator.id, data_check.id}
 
     await verify_graph(db=db)
 

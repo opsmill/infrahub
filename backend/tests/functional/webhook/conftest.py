@@ -99,13 +99,13 @@ async def initial_dataset(
 
 
 @pytest.fixture(scope="class")
-async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 
 
 @pytest.fixture(scope="class", autouse=True)
-async def delete_webhook_automations(prefect_client: PrefectClient) -> AsyncGenerator[None, None]:
+async def delete_webhook_automations(prefect_client: PrefectClient) -> AsyncGenerator[None]:
     """Delete the webhook automations a test class registered, once the class is done with them.
 
     The Prefect test server is session-scoped, so an automation outlives the class that created it

@@ -1,9 +1,11 @@
 # Schema Checks at Merge and Rebase
 
-> Part of: `dev/knowledge/backend/` | Related: [query-pattern.md](query-pattern.md), [diff-conflicts.md](diff-conflicts.md)
+> Part of: `dev/knowledge/backend/` | Related: [query-pattern.md](query-pattern.md), [diff-conflicts.md](diff-conflicts.md), [schema-change-merge.md](schema-change-merge.md)
 
-How merge, the merge of a proposed change, and rebase check schema changes against stored data, and which
-data each check reads.
+The [pre-merge schema checks](schema-change-merge.md#the-before-merge-result) and a merge share
+the step and data validators. The merge skips validation when the plan, a rename, or a diff
+conflict [refuses the merge](schema-change-merge.md#the-checks-before-the-first-write).
+A rebase calculates its own candidate schema.
 
 ## Two views of the default branch
 
@@ -43,20 +45,43 @@ it, because a changed value can match a node that is not in the list. A constrai
 relationship, has no list and checks every node, and when the same constraint comes from both, the merged constraint
 has no list.
 
-## Which constraints run in which view
+## Which constraints a merge runs
 
-Merge (`core/merge/constraints.py::MergeConstraintValidator`) and rebase (`core/branch/tasks.py`) split the
-constraints into two batches, keyed by constraint name and schema path:
+A merge applies the schema changes of both branches as ordered steps
+([Schema Changes at Merge](schema-change-merge.md)) and validates them at two points. A step runs no
+validation.
 
-- **Merge view**: the constraints of the source branch's own schema changes since it was created or last rebased,
-  with the validators their migrations need (`MergeSchemaAnalyzer.calculate_source_validations`). A node created
-  on the default branch after branching that breaks one of these changes refuses the merge or the rebase.
+- **Before the first write**, in this order:
+  - `UnstoredBeforeMergeCheck` validates each step that applies a schema change of the branch to the
+    default branch: the constraints of the step's candidate, which applies the step's operations to the
+    schema of the default branch after the steps before it, without the constraints that a later step
+    of the same direction replaces. It reads the merge view (`is_isolated=False`) with no node list, so
+    every node of the kind, and runs at most `SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY` steps at a
+    time. A failed validation refuses the merge with `MergeSchemaChangesRefusedError`.
+    The schema changes of the default branch are not validated here.
+  - When the plan has a final schema, `MergeConstraintValidator` checks the constraints that the
+    data diff raises, with their node lists, against that schema in the branch view
+    (`is_isolated=True`). The data diff uses the branch's kind names. For a kind the default branch
+    renamed, the check uses its name in the final schema (`PlannedKindRenames`). It leaves out the
+    diff nodes of `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and
+    `SchemaRelationship`, and skips a violation on a field that has a diff conflict. A violation
+    raises `MergeConstraintsViolatedError` only if no step validation already refused the merge.
+- **After the last step**, the final check validates the difference between the default branch
+  schema at `branched_from` and its schema after the steps. It checks every node on the default
+  branch without a node list. Failure rolls back the merge. A plan with no steps skips this check.
+
+## Which constraints a rebase runs in which view
+
+Rebase (`core/branch/tasks.py`) splits the constraints into two batches, keyed by constraint name and
+schema path. It computes the schema constraints only when `Branch.schema_differs_from_default_branch` is
+true:
+
+- **Merge view**: the constraints of the branch's own schema changes since it was created or last
+  rebased, with the validators their migrations need (`MergeSchemaAnalyzer.calculate_source_validations`).
+  A node created on the default branch after branching that breaks one of these changes refuses the
+  rebase.
 - **Branch view**: every other constraint, from the data diff and from the three-way schema diff
   (`MergeSchemaAnalyzer.calculate_validations`).
-
-Merge computes both schema batches only when `MergeSchemaAnalyzer.has_schema_changes()` is true. It reads the diff
-of `SchemaNode`, `SchemaAttribute` and `SchemaRelationship` vertices, and leaves out `SchemaGeneric`. Rebase
-decides with `Branch.schema_differs_from_default_branch` instead.
 
 Schema changes made on the default branch stay in the branch view, because the candidate schema cannot be trusted
 for them. `SchemaBranch.update` builds the candidate by copying the source branch's value of every scalar that
@@ -65,29 +90,31 @@ that only the default branch changed is replaced by the source branch's older va
 that field. Checking that change against the default branch's current data would refuse nodes that the default
 branch's schema allows.
 
+For an allow-listed field (see [schema-load.md](schema-load.md)), `MergeSchemaAnalyzer.get_candidate_schema` gives
+the candidate the source branch's value, `None` included, when the default branch did not change the field since the
+branch was created, so a value cleared on the branch is not replaced by the default branch's value. It loads the
+default branch's schema at the creation of the branch for this only when the schemas differ.
+
 ## Limits
 
-- A schema change made on the default branch is checked against the branch's data only through the candidate schema,
-  which can hold the branch's older value, so the check can miss nodes that break it.
-- When both branches changed the same attribute, the branch's change is checked against a candidate attribute
-  that holds the branch's older value of each property only the default branch changed, so the check can refuse a
-  merge that combining both changes would allow.
-- A dropdown choice removed on the branch is not checked against the default branch's current data:
+- Rebase: a schema change made on the default branch is checked against the branch's data only through the
+  candidate schema, which can hold the branch's older value, so the check can miss nodes that break it.
+- Rebase: when both branches changed the same attribute, the branch's change is checked against a candidate
+  attribute that holds the branch's older value of each property only the default branch changed, so the check
+  can refuse a rebase that combining both changes would allow.
+- Rebase: a dropdown choice removed on the branch is not checked against the default branch's current data:
   `SchemaBranch.update` merges lists of choices and keeps a choice that only the default branch still holds.
-- An attribute renamed on the branch is matched by its new name, but a node created on the default branch after
-  branching still stores the value under the old name, so the merge view misses that node. The rename migration at
-  merge then moves the value to the new name, where it can break a regular expression or a mandatory flag added on
-  the branch.
-- A merge whose only schema changes are to generics runs none of the schema-change checks, because
-  `has_schema_changes()` is false: a generic's `uniqueness_constraints` does not reach a node that has uniqueness
-  constraints of its own, so no `SchemaNode` changes. The same condition skips the schema update of the default
-  branch after the merge. Rebase checks these changes.
-- The Schema Integrity check of a proposed change reads the branch view, so it can pass while the merge of the
-  proposed change is refused.
-
-## Schema Integrity result after a refused merge
-
-A refused merge of a proposed change records its violations as a failure of the Schema Integrity validator. When a
-later pipeline or Schema Integrity check finds nothing to check, `ObjectConflictValidatorRecorder.clear_failure`
-replaces that failure with a passing result. It replaces only a failure the validator completed before that run
-started, so a merge refused while the run was in progress keeps its failure.
+- During a rebase, a field cleared on the branch keeps the default branch's value in the candidate
+  when the default branch changed that field since the branch was created. For `parameters`, a
+  change to any parameter counts. The diff reports the conflict.
+- A merge in which one side renamed an attribute or a relationship and the other side changed its value is refused
+  before any write (`RenamedFieldChangeDetector`): when the default branch renamed it and the branch changed its
+  value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
+  value on a node where the diff holds a conflict on that field. The refusal names the field and the nodes, and
+  says what to do.
+- Merge: the check of the data diff before the first write names the attributes and relationships as the branch
+  does, so it finds no constraint for a field that the default branch renamed; a node of the branch also holds such
+  a field under its old name until the steps migrate it. A node of the branch whose value of such a unique
+  attribute duplicates the value of a node of the default branch fails the final check, which validates the uniqueness
+  constraint of the kind that the rename changes on every node, and the merge is rolled back instead of refused. Which other constraints of a renamed field the
+  final check validates is not known.

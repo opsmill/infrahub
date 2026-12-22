@@ -53,7 +53,7 @@ class TestDiffNodeFieldSummaries(DiffRepositoryTestBase):
     diff_to_time = Timestamp("2024-06-15T18:49:40Z")
 
     @pytest.fixture
-    def database_settings(self) -> Generator[None, None, None]:
+    def database_settings(self) -> Generator[None]:
         original_depth = config.SETTINGS.database.max_depth_search_hierarchy
         original_size = config.SETTINGS.database.query_size_limit
         config.SETTINGS.database.max_depth_search_hierarchy = 10

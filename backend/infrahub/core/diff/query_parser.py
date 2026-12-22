@@ -88,6 +88,11 @@ class TrackedStatusUpdates:
         return (action, latest_timestamp)
 
 
+def _is_null(value: Any) -> bool:
+    # Attribute values of kind Any can be lists or dicts, which a set membership test cannot hash.
+    return value is None or value == NULL_VALUE
+
+
 @dataclass
 class DiffValueIntermediate:
     changed_at: Timestamp
@@ -155,16 +160,16 @@ class DiffPropertyIntermediate:
         if earliest_value.changed_at > from_time:
             action = DiffAction.ADDED
             previous_value = None
-        elif earliest_value.value in (None, NULL_VALUE) and new_value not in (None, NULL_VALUE):
+        elif _is_null(earliest_value.value) and not _is_null(new_value):
             action = DiffAction.ADDED
-        elif (earliest_value.value not in (None, NULL_VALUE) and new_value in (None, NULL_VALUE)) or (
+        elif (not _is_null(earliest_value.value) and _is_null(new_value)) or (
             earliest_value.status,
             new_status,
         ) == (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED):
             action = DiffAction.REMOVED
             if new_value != NULL_VALUE:
                 new_value = None
-        elif earliest_value.value == new_value or {earliest_value.value, new_value} <= {None, NULL_VALUE}:
+        elif earliest_value.value == new_value or (_is_null(earliest_value.value) and _is_null(new_value)):
             action = DiffAction.UNCHANGED
         return (action, new_diff_value.changed_at, previous_value, new_value)
 
@@ -287,9 +292,9 @@ class DiffSingleRelationshipIntermediate:
         action = DiffAction.UPDATED
         if last_diff_prop.changed_at < from_time:
             action = DiffAction.UNCHANGED
-        elif previous_value in (None, NULL_VALUE) and new_value not in (None, NULL_VALUE):
+        elif previous_value in {None, NULL_VALUE} and new_value not in {None, NULL_VALUE}:
             action = DiffAction.ADDED
-        elif previous_value not in (None, NULL_VALUE) and new_value in (None, NULL_VALUE):
+        elif previous_value not in {None, NULL_VALUE} and new_value in {None, NULL_VALUE}:
             action = DiffAction.REMOVED
         elif previous_value == new_value or {previous_value, new_value} <= {None, NULL_VALUE}:
             action = DiffAction.UNCHANGED
@@ -330,7 +335,7 @@ class DiffSingleRelationshipIntermediate:
             peer_final_property.new_value = peer_id
         if last_changed_at < from_time or all(fp.action is DiffAction.UNCHANGED for fp in final_properties):
             action = DiffAction.UNCHANGED
-        elif peer_final_property.action in (DiffAction.ADDED, DiffAction.REMOVED):
+        elif peer_final_property.action in {DiffAction.ADDED, DiffAction.REMOVED}:
             action = peer_final_property.action
         else:
             action = DiffAction.UPDATED
@@ -349,11 +354,7 @@ class DiffRelationshipIntermediate:
     _single_relationship_list: list[DiffSingleRelationshipIntermediate] = field(default_factory=list)
 
     def add_path(self, database_path: DatabasePath, diff_to_time: Timestamp) -> None:
-        if database_path.property_type in [
-            DatabaseEdgeType.IS_RELATED,
-            DatabaseEdgeType.HAS_OWNER,
-            DatabaseEdgeType.HAS_SOURCE,
-        ]:
+        if database_path.property_type in {DatabaseEdgeType.IS_RELATED, DatabaseEdgeType.HAS_SOURCE}:
             value = database_path.peer_id
         else:
             value = database_path.property_value
@@ -518,11 +519,14 @@ class DiffQueryParser:
         return set(self._final_diff_root_by_branch.keys())
 
     def get_diff_root_for_branch(self, branch: str) -> DiffRoot:
-        if branch not in (self.base_branch_name, self.diff_branch_name):
+        if branch not in {self.base_branch_name, self.diff_branch_name}:
             raise DiffNotFoundError(f"No diff found for branch {branch}")
         if branch in self._final_diff_root_by_branch:
             return self._final_diff_root_by_branch[branch]
         return DiffRoot(from_time=self.from_time, to_time=self.to_time, uuid=str(uuid4()), branch=branch, nodes=[])
+
+    def add_node_field_specifier(self, node_uuid: str, kind: str, field_name: str) -> None:
+        self._diff_node_field_specifiers.add_entry(node_uuid=node_uuid, kind=kind, field_name=field_name)
 
     def get_new_node_field_specifiers(self) -> NodeFieldSpecifierMap:
         return self._diff_node_field_specifiers - self._previous_node_field_specifiers
@@ -628,6 +632,9 @@ class DiffQueryParser:
 
     def _update_attribute_level(self, database_path: DatabasePath, diff_node: DiffNodeIntermediate) -> None:
         if "Attribute" in database_path.attribute_node.labels:
+            # The sources of an attribute are a set of edges, which the diff of owners reads as a list.
+            if database_path.property_type is DatabaseEdgeType.HAS_SOURCE:
+                return
             diff_attribute = self._get_diff_attribute(database_path=database_path, diff_node=diff_node)
             self._update_attribute_property(database_path=database_path, diff_attribute=diff_attribute)
             return

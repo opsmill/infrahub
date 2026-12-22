@@ -93,7 +93,7 @@ class TestArtifactRegenLogging(ArtifactRegenTestBase):
     """
 
     @pytest.fixture(autouse=True)
-    def propagate_flow_logs(self) -> Generator[None, None, None]:
+    def propagate_flow_logs(self) -> Generator[None]:
         logger = logging.getLogger(FLOW_RUN_LOGGER)
         original = logger.propagate
         logger.propagate = True

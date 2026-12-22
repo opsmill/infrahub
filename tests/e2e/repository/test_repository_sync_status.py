@@ -33,7 +33,7 @@ class TestRepositorySyncStatus:
     @pytest.fixture(scope="class")
     async def branch_with_failed_import(
         self, infrahub_client: InfrahubClient, demo_edge_repo: None
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """A branch where the demo-edge repository is marked as failed to import."""
         name = generate_random_branch_name("repo-sync-status")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)

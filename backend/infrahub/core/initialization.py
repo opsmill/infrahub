@@ -16,6 +16,7 @@ from infrahub.core.constants import (
     GlobalPermissions,
     InfrahubKind,
     PermissionAction,
+    PermissionAppliesTo,
     PermissionDecision,
 )
 from infrahub.core.graph import GRAPH_VERSION
@@ -28,6 +29,7 @@ from infrahub.core.node.proposed_change import CoreProposedChange
 from infrahub.core.node.resource_manager.ip_address_pool import CoreIPAddressPool
 from infrahub.core.node.resource_manager.ip_prefix_pool import CoreIPPrefixPool
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
+from infrahub.core.ownership.queries import NoOwnerVertexCreateQuery
 from infrahub.core.protocols import CoreAccount, CoreAccountGroup, CoreAccountRole
 from infrahub.core.root import Root
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
@@ -43,6 +45,7 @@ from infrahub.log import get_logger
 from infrahub.menu.utils import create_default_menu
 from infrahub.permissions import PermissionBackend, get_or_create_global_permission
 from infrahub.storage import InfrahubObjectStorage
+from infrahub.storage_encryption.codec import select_codec
 
 if TYPE_CHECKING:
     from infrahub.database.index import IndexManagerBase
@@ -104,7 +107,10 @@ async def initialize_registry(db: InfrahubDatabase, initialize: bool = False) ->
     # ---------------------------------------------------
     # Initialize the Storage Driver
     # ---------------------------------------------------
-    registry.storage = await InfrahubObjectStorage.init(settings=config.SETTINGS.storage)
+    registry.storage = await InfrahubObjectStorage.init(
+        settings=config.SETTINGS.storage,
+        codec=select_codec(encryption_enabled=config.SETTINGS.storage.encryption_enabled, key=None),
+    )
 
     # ---------------------------------------------------
     # Load existing branches into the registry
@@ -185,7 +191,7 @@ async def initialization(db: InfrahubDatabase, add_database_indexes: bool = Fals
             await default_branch.save(db=db)
 
         for branch in list(registry.branch.values()):
-            if branch.name in [default_branch.name, GLOBAL_BRANCH_NAME]:
+            if branch.name in {default_branch.name, GLOBAL_BRANCH_NAME}:
                 continue
 
             hash_in_db = branch.active_schema_hash.main
@@ -228,6 +234,12 @@ async def create_root_node(db: InfrahubDatabase) -> Root:
     registry.default_branch = root.default_branch
 
     return root
+
+
+async def create_no_owner_vertex(db: InfrahubDatabase) -> None:
+    # Every "no owner" write ends at this vertex, so it must exist before two writes can each create one.
+    query = NoOwnerVertexCreateQuery()
+    await query.execute(db=db)
 
 
 async def reset_deployment_id(db: InfrahubDatabase, new_uuid: str | None = None) -> tuple[str, str]:
@@ -507,7 +519,13 @@ async def create_anonymous_role(db: InfrahubDatabase) -> CoreAccountRole:
     view_permission = await NodeManager.get_one_by_hfid(
         db=db,
         kind=InfrahubKind.OBJECTPERMISSION,
-        hfid=["*", "*", PermissionAction.VIEW.value, str(PermissionDecision.ALLOW_ALL.value)],
+        hfid=[
+            "*",
+            "*",
+            PermissionAction.VIEW.value,
+            str(PermissionDecision.ALLOW_ALL.value),
+            PermissionAppliesTo.ALL_OBJECTS.value,
+        ],
     )
 
     role = await Node.init(db=db, schema=CoreAccountRole)
@@ -529,7 +547,7 @@ async def create_accounts_group(
     log.info(f"Created account group: {name}")
 
     for account in accounts:
-        await group.members.add(db=db, data=account)  # type: ignore[arg-type]
+        await group.members.add(db=db, data=account)
         await group.members.save(db=db)
         log.info(f"Assigned account group: {name} to {account.name.value}")
 
@@ -558,6 +576,7 @@ async def first_time_initialization(db: InfrahubDatabase) -> None:
     # Create the default Branch
     # --------------------------------------------------
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
     default_branch = await create_default_branch(db=db)
     await create_global_branch(db=db)
 

@@ -62,7 +62,7 @@ async def read_only_repo_id(
     infrahub_compose_dir: Path,
     infrahub_provisioned_externally: bool,
     tmp_path_factory: pytest.TempPathFactory,
-) -> AsyncGenerator[str, None]:
+) -> AsyncGenerator[str]:
     if infrahub_provisioned_externally:
         pytest.skip("Needs a fixture remote in the compose repos directory")
 
@@ -142,4 +142,4 @@ class TestRepositoryCheckRemote:
         after = await read_freshness(infrahub_client, read_only_repo_id)
         assert before["checked_at"] is not None
         assert after["checked_at"] is not None
-        assert datetime.fromisoformat(after["checked_at"]) > datetime.fromisoformat(before["checked_at"])
+        assert datetime.fromisoformat(after["checked_at"]) > datetime.fromisoformat(before["checked_at"])  # ty: ignore[unsupported-operator]
