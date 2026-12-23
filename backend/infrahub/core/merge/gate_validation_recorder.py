@@ -51,12 +51,12 @@ class MergeValidationRecorder(GateValidationRecorder):
             counts = await self.migration_counter.count(reading=reading, validation=validation, node_ids=node_ids)
             result = BeforeMergeResult(reading=reading, validation=validation, counts=counts)
             records = self.record_builder.build(result=result, user_id=user_id)
-            await self.result_store.store_done(branch=reading.source_branch.name, records=records)
+            await self.result_store.store_done(branch=reading.branch.name, records=records)
         except* (*MERGE_RECORD_ERRORS, BeforeMergeSourceMissingError):
             log.exception(
                 "merge.schema_gate.result_not_stored",
-                source_branch=reading.source_branch.name,
-                destination_branch=reading.destination_branch.name,
+                source_branch=reading.branch.name,
+                destination_branch=reading.default_branch.name,
             )
         else:
             return True

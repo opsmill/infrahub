@@ -38,6 +38,11 @@ if TYPE_CHECKING:
 log = get_logger()
 
 MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
+LATER_SCHEMA_CHANGE_REFUSAL = (
+    "One of the two branches has a schema change whose applied time is later than the time of this operation, so the "
+    "operation would leave it out. Try again. If this error continues, check that the clocks of the Infrahub servers "
+    "and task workers agree."
+)
 
 
 def build_refusal_text(
@@ -134,12 +139,13 @@ class MergeSchemaGate:
     async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
         """Stop at the first refusal and record it in the application of the merge.
 
-        A refused step or a change to a renamed field or kind comes first, then a data conflict, then a failed step
-        validation, then a violation of a data constraint. An accepted merge gets an application only when its plan
-        has steps.
+        A refused step, a schema change applied after `merge_at` or a change to a renamed field or kind comes first,
+        then a data conflict, then a failed step validation, then a violation of a data constraint. An accepted merge
+        gets an application only when its plan has steps.
 
         Raises:
-            MergeSchemaChangesRefusedError: When a step, a rename or a step validation refuses the merge.
+            MergeSchemaChangesRefusedError: When a step, a later schema change, a rename or a step validation refuses
+                the merge.
             MergeRefusedError: When the diff holds a conflict that the entry point of the merge does not accept.
             MergeConflictsUnresolvedError: When a conflict of the diff is not resolved.
             MergeConstraintsViolatedError: When the data changes violate a constraint and no step validation failed.
@@ -151,14 +157,17 @@ class MergeSchemaGate:
             branch=self.branches.user_branch.name, batch_size=SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
         )
         reading = await self.reader.read(
-            source_branch=self.branches.user_branch, destination_branch=self.branches.default_branch
+            branch=self.branches.user_branch, default_branch=self.branches.default_branch, at=merge_at
         )
         plan = reading.plan.plan
         steps = (*plan.default_on_branch, *plan.branch_on_default)
-        if plan.refusals or reading.merge_refusals:
+        refusals = reading.merge_refusals
+        if reading.plan.has_later_schema_changes:
+            refusals = (LATER_SCHEMA_CHANGE_REFUSAL, *refusals)
+        if plan.refusals or refusals:
             text = build_refusal_text(
                 steps=steps,
-                refusals=reading.merge_refusals,
+                refusals=refusals,
                 validations={},
                 validations_advice=self.validations_advice,
             )

@@ -170,6 +170,12 @@ class AppliedSchemaChanges:
     highest_version: int | None
     """The highest applied version of the branch, outside the range too; none when the branch has applied none."""
 
+    highest_version_at_or_before: int | None
+    """The highest version that the branch applied at or before the upper bound of the range, before its lower bound too.
+
+    It equals `highest_version` when the range has no upper bound, and is none when the branch had applied none.
+    """
+
 
 OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 """The stored fields of an operation that hold the name of a kind, an attribute or a relationship."""
@@ -729,7 +735,7 @@ class SchemaChangeRepository:
     async def list_applied_schema_changes(
         self, *, ranges: Sequence[AppliedSchemaChangeRange]
     ) -> dict[str, AppliedSchemaChanges]:
-        """Return, by branch, the applied schema changes of each range with their operations, and the highest applied version of the branch.
+        """Return, by branch, the applied schema changes of each range with their operations, and the highest applied versions of the branch.
 
         Every range is read in one query, and each branch of a range has an entry.
 
@@ -771,6 +777,7 @@ class SchemaChangeRepository:
                     )
                 ),
                 highest_version=row.highest_version,
+                highest_version_at_or_before=row.highest_version_at_or_before,
             )
             for row in query.get_data()
         }

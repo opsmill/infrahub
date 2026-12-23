@@ -321,7 +321,6 @@ def build_before_merge_reader(
         schema_changes=build_schema_change_repository(db=db),
         constraint_reader=constraint_reader,
         scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
-        clock=Timestamp,
     )
 
 

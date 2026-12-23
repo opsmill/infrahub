@@ -149,6 +149,11 @@ RENAMED_ON_BOTH_BRANCHES_REFUSAL = (
     "'TestingDevice': the branch to 'maker', the default branch to 'vendor'. Make the branch's changes again on a new "
     "branch without the rename."
 )
+LATER_SCHEMA_CHANGE_REFUSAL = (
+    "One of the two branches has a schema change whose applied time is later than the time of this operation, so the "
+    "operation would leave it out. Try again. If this error continues, check that the clocks of the Infrahub servers "
+    "and task workers agree."
+)
 RENAMED_FIELD_REFUSAL = (
     "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch changed its "
     "value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the "
@@ -236,7 +241,7 @@ def build_harness(
             ),
             conflict_gate=conflict_gate,
             records=store,
-            branches=OperationBranches(source=reading.source_branch, target=reading.destination_branch),
+            branches=OperationBranches(source=reading.branch, target=reading.default_branch),
             validations_advice=VALIDATIONS_ADVICE,
         ),
         order=order,
@@ -247,8 +252,8 @@ def build_harness(
         result_store=result_store,
         conflict_gate=conflict_gate,
         before_merge_check=before_merge_check,
-        source_branch=reading.source_branch,
-        destination_branch=reading.destination_branch,
+        source_branch=reading.branch,
+        destination_branch=reading.default_branch,
     )
 
 
@@ -264,6 +269,12 @@ def refused_by_the_plan(base_schema: SchemaBranch) -> GateHarness:
         branch_changes=[[RENAME_MANUFACTURER_TO_MAKER]],
     )
     return build_harness(plan)
+
+
+def refused_by_a_later_schema_change(base_schema: SchemaBranch) -> GateHarness:
+    """Build the gate of a merge that would leave out a schema change applied after the time of the merge."""
+    plan = build_merge_plan(base_schema=base_schema, branch_changes=[[LABEL_HEIGHT]])
+    return build_harness(replace(plan, has_later_schema_changes=True), conflict_error=data_conflict())
 
 
 def refused_by_a_renamed_field(base_schema: SchemaBranch) -> GateHarness:
@@ -336,7 +347,7 @@ async def test_check_deletes_the_application_of_the_previous_merge_that_is_not_a
 
     assert harness.order[:2] == [DELETE_UNAPPLIED_MERGE_APPLICATIONS, READ_BEFORE_MERGE]
     assert harness.store.calls_of(DELETE_UNAPPLIED_MERGE_APPLICATIONS) == [{"branch": BRANCH_NAME, "batch_size": 500}]
-    assert harness.reader.requests == [(harness.source_branch, harness.destination_branch)]
+    assert harness.reader.requests == [(harness.source_branch, harness.destination_branch, Timestamp(MERGE_AT))]
 
 
 async def test_accepted_merge_without_steps_creates_no_application_or_result(
@@ -364,6 +375,18 @@ async def test_check_stores_a_refused_application_and_raises_for_a_step_that_the
     assert writes_after_the_deletion(harness) == refused_application_calls(
         harness, error=RENAMED_ON_BOTH_BRANCHES_REFUSAL
     )
+    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
+
+
+async def test_check_refuses_a_merge_that_would_leave_out_a_schema_change_applied_after_its_time(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    harness = refused_by_a_later_schema_change(equivalence_base_schema)
+
+    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(LATER_SCHEMA_CHANGE_REFUSAL)}$"):
+        await harness.check()
+
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=LATER_SCHEMA_CHANGE_REFUSAL)
     assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
 
 

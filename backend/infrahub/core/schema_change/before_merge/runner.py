@@ -135,7 +135,7 @@ class BeforeMergeCalculationRunner:
             ):
                 # A change written after the diff ends is not in the result, so the reading must not be later.
                 reading = await self.reader.read(
-                    source_branch=self.source_branch, destination_branch=self.destination_branch, at=diff.to_time
+                    branch=self.source_branch, default_branch=self.destination_branch, at=diff.to_time
                 )
                 node_ids = await self.node_id_reader.read(reading=reading)
 

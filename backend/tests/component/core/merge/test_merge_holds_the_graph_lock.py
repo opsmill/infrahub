@@ -57,11 +57,9 @@ class RecordingPlanReader(BeforeMergeReadingSource):
         self.timeline = timeline
 
     @override
-    async def read(
-        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
-    ) -> BeforeMergeReading:
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
         self.timeline.checkpoint(READING_PLAN)
-        return await self.reader.read(source_branch=source_branch, destination_branch=destination_branch, at=at)
+        return await self.reader.read(branch=branch, default_branch=default_branch, at=at)
 
 
 class ExecutorStartingARebase:

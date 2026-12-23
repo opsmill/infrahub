@@ -208,7 +208,7 @@ class TestBeforeMergeResult:
             result,
             reading=replace(
                 result.reading,
-                destination_branch=main,
+                default_branch=main,
                 facts=replace(
                     result.reading.facts,
                     calculated_at=Timestamp(),

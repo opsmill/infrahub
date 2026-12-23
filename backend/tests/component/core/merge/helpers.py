@@ -149,6 +149,7 @@ def gate_result_without_a_step(
             branch_version=None,
             default_branch_version=None,
             branched_from=source_branch.get_branched_from(),
+            has_later_schema_changes=False,
         ),
         application_id=application_id,
         step_ids=(),
@@ -525,7 +526,7 @@ async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str)
 
 
 async def _compare_migration_counts(*, db: InfrahubDatabase, before: BeforeMergeResult) -> None:
-    applied = await read_merge_migration_counts(db=db, branch_name=before.reading.source_branch.name)
+    applied = await read_merge_migration_counts(db=db, branch_name=before.reading.branch.name)
     actual = {(m.step_position, m.direction, m.migration_name, m.path): m.nbr_nodes for m in applied}
     assert len(actual) == len(applied)
     for position, (checked, migrations) in enumerate(zip(before.validation.steps, before.counts.by_step, strict=True)):

@@ -151,6 +151,7 @@ def build_merge_plan(
         branch_version=on_branch[-1].version if on_branch else None,
         default_branch_version=on_default_branch[-1].version if on_default_branch else None,
         branched_from=BRANCHED_FROM,
+        has_later_schema_changes=False,
     )
 
 
@@ -175,18 +176,18 @@ def step_ids_of(plan: MergeSchemaPlan) -> tuple[str, ...]:
 
 
 class FixedMergeSchemaPlanSource(MergeSchemaPlanSource):
-    """Returns the plan it was built with, and keeps the branches of each request."""
+    """Returns the plan it was built with, and keeps the branches and the time of each request."""
 
     def __init__(self, plan: MergeSchemaPlan, order: list[str]) -> None:
         self.plan = plan
         self.order = order
-        self.requests: list[tuple[Branch, Branch]] = []
-        """The source branch and the destination branch of each request."""
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
+        """The branch, the default branch and the time of each request."""
 
     @override
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan:
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
         self.order.append(BUILD_PLAN)
-        self.requests.append((source_branch, destination_branch))
+        self.requests.append((branch, default_branch, at))
         return self.plan
 
 
@@ -239,19 +240,17 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
 
 
 class FixedBeforeMergeReader(BeforeMergeReadingSource):
-    """Return one reading and keep the branches the merge asked for."""
+    """Return one reading and keep the branches and the time the merge asked for."""
 
     def __init__(self, *, order: list[str], reading: BeforeMergeReading) -> None:
         self.order = order
         self.reading = reading
-        self.requests: list[tuple[Branch, Branch]] = []
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
 
     @override
-    async def read(
-        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
-    ) -> BeforeMergeReading:
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
         self.order.append(READ_BEFORE_MERGE)
-        self.requests.append((source_branch, destination_branch))
+        self.requests.append((branch, default_branch, at))
         return self.reading
 
 

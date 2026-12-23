@@ -109,7 +109,9 @@ class StoredSchemaReader(Protocol):
 class MergeSchemaPlanSource(Protocol):
     """Plans the steps that the merge of a branch into the default branch applies; it writes nothing."""
 
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan: ...
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
+        """Plan the steps from the schema changes applied at or before `at` and the schemas of both branches at that time."""
+        ...
 
 
 class MergeApplicationStore(Protocol):
