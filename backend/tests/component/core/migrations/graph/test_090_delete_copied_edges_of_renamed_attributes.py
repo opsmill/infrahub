@@ -1,0 +1,301 @@
+"""The upgrade of attributes to which an earlier release copied the inherited value or protected flag at a rename."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
+from infrahub.core.migrations.graph.m090_delete_copied_edges_of_renamed_attributes import (
+    Migration090,
+    RenamedAttributes,
+    RenamedSchemaAttributesQuery,
+    TiedAttributeEdges,
+    TiedAttributeEdgesQuery,
+)
+from infrahub.core.migrations.shared import MigrationInput
+from tests.component.core.agnostic_retirement.support import rebase_branch
+from tests.component.core.merge.helpers import merge_branch
+from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.agnostic_edges import TEST_ACTOR_ID
+from tests.helpers.ownership import add_node
+from tests.helpers.schema_load import renamed_attribute, store_default_branch_schema, widget_file
+
+if TYPE_CHECKING:
+    from fast_depends import Provider
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database import InfrahubDatabase
+
+WIDGET_KIND = "TestingWidget"
+BRANCH_NAME = "renamed-attributes"
+NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
+COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
+SHAPE: dict[str, Any] = {"name": "shape", "kind": "Text", "optional": True}
+VALUE = DatabaseEdgeType.HAS_VALUE.value
+FLAG = DatabaseEdgeType.IS_PROTECTED.value
+BOTH_VALUES_AND_FLAGS = {VALUE: ["green", "red"], FLAG: [False, True]}
+VALUE_AND_FLAG_OF_THE_BRANCH = {VALUE: ["green"], FLAG: [True]}
+
+# The rename of an earlier release also copied the edge that the branch inherits, with the properties of its own edge.
+COPY_INHERITED_EDGES = """
+MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(attr:Attribute {name: $attribute})
+MATCH (attr)-[value_edge:HAS_VALUE {branch: $branch, status: "active"}]->()
+MATCH (attr)-[flag_edge:IS_PROTECTED {branch: $branch, status: "active"}]->()
+MATCH (inherited_value:AttributeValue {value: $value})
+MATCH (inherited_flag:Boolean {value: $is_protected})
+WITH attr, value_edge, flag_edge, inherited_value, inherited_flag
+LIMIT 1
+CREATE (attr)-[copied_value:HAS_VALUE]->(inherited_value)
+SET copied_value = properties(value_edge)
+CREATE (attr)-[copied_flag:IS_PROTECTED]->(inherited_flag)
+SET copied_flag = properties(flag_edge)
+"""
+# A value that the default branch held on the attribute before the branch started.
+ADD_ENDED_DEFAULT_BRANCH_VALUE = """
+MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(attr:Attribute {name: $attribute})
+MATCH (attr)-[edge:HAS_VALUE {branch: $branch, status: "active"}]->()
+MATCH (earlier:AttributeValue {value: $value})
+WITH attr, edge, earlier
+LIMIT 1
+CREATE (attr)-[:HAS_VALUE {
+    branch: $branch, branch_level: edge.branch_level, status: "active", from: edge.from, to: edge.from
+}]->(earlier)
+"""
+ACTIVE_EDGES = """
+MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})
+    -[edge:HAS_VALUE|IS_PROTECTED {branch: $branch}]->(peer)
+WHERE edge.status = "active" AND edge.to IS NULL
+WITH DISTINCT edge, peer
+RETURN type(edge) AS edge_type, collect(peer.value) AS values
+"""
+
+
+@dataclass(frozen=True)
+class RenamedOnBranchCase:
+    name: str
+    names_on_branch: tuple[str, ...]
+    """The names that the branch gave to `color`, in the order of its renames."""
+
+    is_rebased: bool = False
+
+
+RENAMED_ON_BRANCH_CASES: list[RenamedOnBranchCase] = [
+    RenamedOnBranchCase(name="renamed-once", names_on_branch=("paint",)),
+    RenamedOnBranchCase(name="renamed-twice", names_on_branch=("paint", "tint")),
+    RenamedOnBranchCase(name="renamed-once-then-rebased", names_on_branch=("paint",), is_rebased=True),
+]
+
+
+async def _active_edges(db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str) -> dict[str, list[Any]]:
+    """Return the values and the protected flags that the open active edges of the branch give to the attribute."""
+    rows = await db.execute_query(
+        query=ACTIVE_EDGES, params={"node_id": node_id, "attribute": attribute, "branch": branch.name}
+    )
+    return {row["edge_type"]: sorted(row["values"]) for row in rows}
+
+
+async def _read(db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str) -> tuple[str, bool]:
+    node = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
+    read = node.get_attribute(attribute)
+    return read.value, read.is_protected
+
+
+async def _load_widgets(db: InfrahubDatabase, default_branch: Branch, names: tuple[str, ...]) -> dict[str, str]:
+    """Create widgets with a red color and a green shape on the default branch, and return their IDs by name."""
+    await store_default_branch_schema(db=db, default_branch=default_branch)
+    await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR, SHAPE]))
+    return {name: (await add_node(db=db, kind=WIDGET_KIND, name=name, color="red", shape="green")).id for name in names}
+
+
+async def _recolor_on_a_new_branch(db: InfrahubDatabase, node_ids: dict[str, str]) -> Branch:
+    """Create a branch that gives every widget a green protected color."""
+    branch = await create_branch(branch_name=BRANCH_NAME, db=db)
+    for node_id in node_ids.values():
+        on_branch = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
+        on_branch.get_attribute("color").value = "green"
+        on_branch.get_attribute("color").is_protected = True
+        await on_branch.save(db=db)
+    return branch
+
+
+async def _rename_color(db: InfrahubDatabase, branch: Branch, names: tuple[str, ...], shape: dict[str, Any]) -> None:
+    """Rename `color` on the branch to each name in turn, with one schema load for each rename."""
+    current = COLOR
+    for new_name in names:
+        renamed = renamed_attribute(branch=branch, kind=WIDGET_KIND, attribute=current, new_name=new_name)
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([NAME, renamed, shape]))
+        current = {**COLOR, "name": new_name}
+
+
+async def _copy_inherited_edges(db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str) -> None:
+    await db.execute_query(
+        query=COPY_INHERITED_EDGES,
+        params={
+            "node_id": node_id,
+            "attribute": attribute,
+            "branch": branch.name,
+            "value": "red",
+            "is_protected": False,
+        },
+    )
+
+
+async def _renamed_attributes(db: InfrahubDatabase) -> RenamedAttributes:
+    query = RenamedSchemaAttributesQuery()
+    await query.execute(db=db)
+    return query.get_renamed_attributes()
+
+
+async def _tied_edges(db: InfrahubDatabase) -> list[TiedAttributeEdges]:
+    query = TiedAttributeEdgesQuery(renamed_attributes=await _renamed_attributes(db=db))
+    await query.execute(db=db)
+    return query.get_tied_edges()
+
+
+async def test_the_search_covers_the_kinds_and_the_names_of_the_renamed_attributes(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    """A profile or a template of any kind can hold the attribute, so the search covers all of them."""
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("widget",))
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    assert await _renamed_attributes(db=db) == RenamedAttributes(node_labels=(), attribute_names=())
+    result_without_a_rename = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    await _rename_color(db=db, branch=branch, names=("paint", "tint"), shape=SHAPE)
+
+    assert (result_without_a_rename.errors, result_without_a_rename.nbr_migrations_executed) == ([], 0)
+    assert await _renamed_attributes(db=db) == RenamedAttributes(
+        node_labels=(InfrahubKind.OBJECTTEMPLATE, InfrahubKind.PROFILE, WIDGET_KIND),
+        attribute_names=("color", "paint", "tint"),
+    )
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in RENAMED_ON_BRANCH_CASES])
+async def test_a_branch_reads_its_own_value_and_flag_after_the_upgrade(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+    case: RenamedOnBranchCase,
+) -> None:
+    """The attribute of `copied` also holds the inherited value and flag; `control` holds what the rename writes now."""
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied", "control"))
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    await _rename_color(db=db, branch=branch, names=case.names_on_branch, shape=SHAPE)
+    attribute = case.names_on_branch[-1]
+    await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute=attribute)
+    if case.is_rebased:
+        branch = await rebase_branch(
+            db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
+        )
+    assert await _active_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute=attribute) == (
+        BOTH_VALUES_AND_FLAGS
+    )
+
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+    second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    assert (result.errors, result.nbr_migrations_executed) == ([], 2)
+    assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
+    assert {
+        name: await _active_edges(db=db, branch=branch, node_id=node_id, attribute=attribute)
+        for name, node_id in node_ids.items()
+    } == {"copied": VALUE_AND_FLAG_OF_THE_BRANCH, "control": VALUE_AND_FLAG_OF_THE_BRANCH}
+    assert {
+        name: await _read(db=db, branch=branch, node_id=node_id, attribute=attribute)
+        for name, node_id in node_ids.items()
+    } == {"copied": ("green", True), "control": ("green", True)}
+    assert await _tied_edges(db=db) == []
+
+
+async def test_a_value_that_another_renamed_attribute_also_hides_is_kept_and_reported(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    """The branch also renamed `shape`, whose inherited value is the value that the branch gave to `color`."""
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    outline = renamed_attribute(branch=branch, kind=WIDGET_KIND, attribute=SHAPE, new_name="outline")
+    await _rename_color(db=db, branch=branch, names=("paint",), shape=outline)
+    await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint")
+
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    # The flag of `shape` is the one that `color` had on the default branch, so only one flag of `paint` is hidden.
+    assert (result.errors, result.nbr_migrations_executed) == ([], 1)
+    assert await _active_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint") == {
+        VALUE: ["green", "red"],
+        FLAG: [True],
+    }
+    assert await _tied_edges(db=db) == [
+        TiedAttributeEdges(
+            branch=branch.name, node_kind=WIDGET_KIND, attribute_name="paint", edge_type=VALUE, nb_attributes=1
+        )
+    ]
+
+
+async def test_the_default_branch_reads_the_value_and_flag_of_a_merged_branch_after_the_upgrade(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    """The default branch held the value of the branch on `converged` at an earlier time, so its two values stay."""
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied", "control", "converged"))
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
+    for name in ("copied", "converged"):
+        await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids[name], attribute="paint")
+    await db.execute_query(
+        query=ADD_ENDED_DEFAULT_BRANCH_VALUE,
+        params={
+            "node_id": node_ids["converged"],
+            "attribute": "color",
+            "branch": default_branch.name,
+            "value": "green",
+        },
+    )
+    await merge_branch(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=TEST_ACTOR_ID,
+    )
+    assert await _active_edges(db=db, branch=default_branch, node_id=node_ids["copied"], attribute="paint") == (
+        BOTH_VALUES_AND_FLAGS
+    )
+
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+    second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    # Every copied edge of the merged branch, and on the default branch every one but the value of `converged`.
+    assert (result.errors, result.nbr_migrations_executed) == ([], 7)
+    assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
+    assert {
+        name: await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="paint")
+        for name, node_id in node_ids.items()
+    } == {
+        "copied": VALUE_AND_FLAG_OF_THE_BRANCH,
+        "control": VALUE_AND_FLAG_OF_THE_BRANCH,
+        "converged": {VALUE: ["green", "red"], FLAG: [True]},
+    }
+    assert {
+        name: await _read(db=db, branch=default_branch, node_id=node_ids[name], attribute="paint")
+        for name in ("copied", "control")
+    } == {"copied": ("green", True), "control": ("green", True)}
+    assert await _tied_edges(db=db) == [
+        TiedAttributeEdges(
+            branch=default_branch.name,
+            node_kind=WIDGET_KIND,
+            attribute_name="paint",
+            edge_type=VALUE,
+            nb_attributes=1,
+        )
+    ]

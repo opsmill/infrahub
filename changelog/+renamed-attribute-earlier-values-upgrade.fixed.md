@@ -1,0 +1,1 @@
+Fixed objects that could return the value or the protected flag that an attribute had before a branch changed it, when the branch also renamed the attribute in an earlier release: the upgrade removes the earlier value or flag on that branch, and on the default branch when the branch was merged, and logs the attributes that it leaves unchanged.
