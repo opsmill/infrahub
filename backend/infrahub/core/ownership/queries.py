@@ -566,9 +566,9 @@ CALL (h, current) {
             WHERE type(inherited) = edge_type AND inherited.branch_level < w.level
             AND inherited.status = "active" AND %(inherited_filter)s
         }
-        CREATE (h)-[:$(edge_type) {
-            branch: w.name, branch_level: w.level, status: "deleted", from: $at, from_user_id: $user_id
-        }]->(peer)
+        CREATE (h)-[deleted_edge:$(edge_type)]->(peer)
+        SET deleted_edge.branch = w.name, deleted_edge.branch_level = w.level, deleted_edge.status = "deleted"
+        SET deleted_edge.from = $at, deleted_edge.from_user_id = $user_id
     }
 }
 %(close_later_edges)s
