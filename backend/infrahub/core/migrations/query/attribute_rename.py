@@ -5,12 +5,16 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType, RelationshipStatus
+from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
+
+SINGLE_PEER_EDGE_TYPES = (DatabaseEdgeType.HAS_VALUE, DatabaseEdgeType.IS_PROTECTED)
+"""The types of the edges that an attribute holds to one peer at a time on a branch."""
 
 
 class AttributeInfo(BaseModel):
@@ -61,7 +65,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             MATCH (root:Root)<-[r:IS_PART_OF]-(node)
             WHERE %(branch_filter)s
             RETURN r
-            ORDER BY r.branch_level DESC, r.from DESC
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
         }
         WITH node as active_node
@@ -73,7 +77,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             MATCH (active_node)-[r:HAS_ATTRIBUTE]-(active_attr:Attribute { name: $prev_attr.name })
             WHERE %(branch_filter)s
             RETURN r, active_attr
-            ORDER BY r.branch_level DESC, r.from DESC
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
         }
         WITH active_node, active_attr
@@ -88,6 +92,8 @@ class AttributeRenameQuery(MigrationSelectionQuery):
 
         self.params["new_attr"] = self.new_attr.model_dump()
         self.params["prev_attr"] = self.previous_attr.model_dump()
+
+        self.params["single_peer_edge_types"] = [edge_type.value for edge_type in SINGLE_PEER_EDGE_TYPES]
 
         self.params["current_time"] = self.at.to_string()
         self.params["branch_name"] = self.branch.name
@@ -129,23 +135,30 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         CREATE (new_attr:Attribute { name: $new_attr.name, branch_support: $new_attr.branch_support })
         %(add_uuid)s
         WITH active_node, active_attr, new_attr
-        MATCH (active_attr)-[edge]-(peer_node)
-        WITH DISTINCT active_node, active_attr, new_attr, peer_node, type(edge) AS edge_type
-        CALL (active_attr, peer_node, edge_type) {
+        MATCH (active_attr)-[edge]-()
+        WITH DISTINCT active_node, active_attr, new_attr, type(edge) AS edge_type
+        // A branch that changes the value or the protected flag writes no deleted edge for the inherited one,
+        // so only the latest edge across all the peers tells which one the attribute holds
+        CALL (active_attr, edge_type) {
             MATCH (active_attr)-[r]-(peer_node)
             WHERE type(r) = edge_type AND %(branch_filter)s
-            RETURN r
-            ORDER BY r.branch_level DESC, r.from DESC
-            LIMIT 1
+            WITH peer_node, r
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            WITH peer_node, head(collect(r)) AS r
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            WITH collect(peer_node) AS peer_nodes, collect(r) AS latest_edges
+            UNWIND range(0, size(latest_edges) - 1) AS position
+            RETURN peer_nodes[position] AS peer_node, latest_edges[position] AS r,
+                position = 0 OR NOT edge_type IN $single_peer_edge_types AS is_copied
         }
-        WITH active_node, active_attr, r as r, peer_node, new_attr
+        WITH active_node, active_attr, r, peer_node, new_attr, is_copied
         WHERE r.status = "active"
         // --------------
-        // Copy every edge of the old attribute onto the new one, preserving its direction
+        // Copy the edges of the old attribute onto the new one, preserving their direction
         // --------------
-        CALL (peer_node, r, new_attr) {
-            WITH peer_node, r, new_attr
-            WHERE startNode(r) = peer_node
+        CALL (peer_node, r, new_attr, is_copied) {
+            WITH peer_node, r, new_attr, is_copied
+            WHERE is_copied AND startNode(r) = peer_node
             CREATE (new_attr)<-[new_edge:$(type(r)) $rel_props_create ]-(peer_node)
             // IS_RESERVED edges keep every property of the record, including its -global- branch
             WITH new_edge, r
@@ -159,9 +172,9 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             // make sure that the new edge is open
             REMOVE new_edge.to, new_edge.to_user_id
         }
-        CALL (peer_node, r, new_attr) {
-            WITH peer_node, r, new_attr
-            WHERE endNode(r) = peer_node
+        CALL (peer_node, r, new_attr, is_copied) {
+            WITH peer_node, r, new_attr, is_copied
+            WHERE is_copied AND endNode(r) = peer_node
             CREATE (new_attr)-[new_edge:$(type(r)) $rel_props_create ]->(peer_node)
             // IS_RESERVED edges keep every property of the record, including its -global- branch
             WITH new_edge, r
