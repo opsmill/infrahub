@@ -50,6 +50,10 @@ class RecordingChangeCheck(ChangeCheckCommunity):
         return True
 
     @property
+    def needs_nodes_of_deleted_profiles(self) -> bool:
+        return True
+
+    @property
     def change_sets(self) -> list[ChangeSet]:
         return [call.change_set for call in self.calls]
 

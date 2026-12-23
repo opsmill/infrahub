@@ -12,6 +12,7 @@ from infrahub import lock
 from infrahub.core import registry
 from infrahub.core.constants import (
     NODE_METADATA_PREFIX,
+    PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
     PROFILES_RELATIONSHIP_NAME,
     SYSTEM_USER_ID,
     InfrahubKind,
@@ -28,6 +29,7 @@ from infrahub.core.ownership.models import HolderList
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import OwnershipResolver
 from infrahub.core.ownership.writer import OwnerStatesWrite, store_owner_states
+from infrahub.core.query.relationship import RelationshipGetByIdentifierQuery
 from infrahub.core.schema import MainSchemaTypes, NodeSchema
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.profile_schema import ProfileSchema
@@ -68,6 +70,7 @@ if TYPE_CHECKING:
     from infrahub.core.node import Node
     from infrahub.core.node.create import AfterSave
     from infrahub.core.ownership.models import HolderKey, ResolvedOwnership, StoredOwnerState
+    from infrahub.core.query.relationship import RelationshipPeersData
     from infrahub.database import InfrahubDatabase
     from infrahub.events import InfrahubEvent
     from infrahub.graphql.types.context import ContextInput
@@ -231,16 +234,40 @@ def check_create(
     return check
 
 
+async def read_deleted_profile_relationships(
+    db: InfrahubDatabase, branch: Branch, permissions: PermissionManager | None, nodes: Iterable[Node]
+) -> list[RelationshipPeersData]:
+    """Return the relationships between the profiles among the nodes of a delete and the nodes that use these profiles.
+
+    One query reads them for all the profiles, and it must run before the delete is written. A request without
+    permissions gets no change check, and a change check that does not read the nodes of a deleted profile gets
+    none, so nothing is read for them. A delete without a profile reads nothing either.
+    """
+    profile_ids = sorted(node.get_id() for node in nodes if node.get_schema().is_profile_schema)
+    if permissions is None or not profile_ids or not get_change_check().needs_nodes_of_deleted_profiles:
+        return []
+    query = await RelationshipGetByIdentifierQuery.init(
+        db=db, branch=branch, identifiers=[PROFILE_NODE_RELATIONSHIP_IDENTIFIER], node_ids=profile_ids
+    )
+    await query.execute(db=db)
+    return list(query.get_peers())
+
+
 def check_delete(branch: Branch, permissions: PermissionManager | None, requested: Node) -> BeforeDelete:
     """Return the change check of the delete of `requested`, which runs with every node that the delete removes."""
 
     async def check(db: InfrahubDatabase, nodes: list[Node]) -> None:
+        profile_relationships = await read_deleted_profile_relationships(
+            db=db, branch=branch, permissions=permissions, nodes=nodes
+        )
         await run_change_check(
             db=db,
             branch=branch,
             permissions=permissions,
             collect=lambda collector: collector.delete(
-                kinds_by_id={node.get_id(): node.get_kind() for node in nodes}, requested_ids={requested.get_id()}
+                kinds_by_id={node.get_id(): node.get_kind() for node in nodes},
+                requested_ids={requested.get_id()},
+                profile_relationships=profile_relationships,
             ),
         )
 

@@ -48,6 +48,7 @@ Rules for the content (FR-044, FR-046):
 - The set holds only what the user sent and what changed. A field that the user sent with the same value is not in the set.
 - A create gives the new node. The check can read the owners that apply after the creation, because the call comes after the write.
 - A delete gives every node that the cascade removes, before anything is deleted.
+- A delete that removes a profile gives one `LinkChange` for each node that uses the profile and that the delete keeps. `source` is the profile with the field `related_nodes`, and `peer` is the node with the field `profiles`, as for an update that removes the node from the profile. The link is still stored at the call, because the call of a delete comes before the write. The nodes are read only for a change check whose `needs_nodes_of_deleted_profiles` is true.
 - A change made from the peer side of a relationship gives both ends of the link and the field on each end.
 - Profile values applied to nodes, the computed attributes that a save computes, template components, pool allocations and merges are never in a set. An update sent through `InfrahubUpdateComputedAttribute` is in the set, as an update of the computed attribute.
 - An owner change is in the set only when the user sent owners and the stored owners changed. The copy of the owners of an object template at a create is not in the set.

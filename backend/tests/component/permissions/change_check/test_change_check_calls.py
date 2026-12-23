@@ -156,6 +156,12 @@ mutation($id: String!) {
 }
 """
 
+DELETE_DEVICE_PROFILE = """
+mutation($id: String!) {
+    ProfileTestingDeviceDelete(data: {id: $id}) { ok }
+}
+"""
+
 CREATE_DEVICE_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!, $profile: String!) {
     TestingDeviceCreate(
@@ -266,6 +272,37 @@ PREVIOUS_OWNERS_READ_CASES = [
         name="check_that_needs_them", change_check_fixture="recording_change_check", nb_owner_reads=3
     ),
     PreviousOwnersReadCase(name="community_check", change_check_fixture="community_change_check", nb_owner_reads=2),
+]
+
+
+@dataclass
+class DeletedProfileReadCase:
+    name: str
+    change_check_fixture: str
+    deletes_profile: bool
+    nb_relationship_reads: int
+    """The reads of relationships by identifier of the delete, which also finds its cascade with one such read."""
+
+
+DELETED_PROFILE_READ_CASES = [
+    DeletedProfileReadCase(
+        name="profile_and_check_that_asks",
+        change_check_fixture="recording_change_check",
+        deletes_profile=True,
+        nb_relationship_reads=2,
+    ),
+    DeletedProfileReadCase(
+        name="profile_and_community_check",
+        change_check_fixture="community_change_check",
+        deletes_profile=True,
+        nb_relationship_reads=1,
+    ),
+    DeletedProfileReadCase(
+        name="node_and_check_that_asks",
+        change_check_fixture="recording_change_check",
+        deletes_profile=False,
+        nb_relationship_reads=1,
+    ),
 ]
 
 
@@ -726,6 +763,89 @@ class TestChangeCheckCalls:
             device.id,
             *(interface.id for interface in interfaces),
         }
+
+    async def test_delete_of_a_profile_gives_each_node_that_loses_it(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """Two profiles have devices. The delete of one names its devices only."""
+        deleted, kept = [
+            await add_node(db=db, kind=f"Profile{DEVICE}", profile_name=f"deleted-profile-{name}", profile_priority=10)
+            for name in ("deleted", "kept")
+        ]
+        devices = [
+            await add_node(
+                db=db,
+                kind=DEVICE,
+                name=f"deleted-profile-{index}",
+                manufacturer="Acme",
+                weight=1,
+                airflow="Passive",
+                profiles=[deleted, kept] if index else [deleted],
+            )
+            for index in range(2)
+        ]
+        other, _ = await _device(db=db, name="deleted-profile-other")
+        await other.get_relationship("profiles").update(db=db, data=[kept])
+        await other.save(db=db)
+
+        result = await _run(
+            db,
+            dataset,
+            DELETE_DEVICE_PROFILE,
+            {"id": deleted.id},
+            service=await InfrahubServices.new(workflow=WorkflowRecorder()),
+        )
+
+        assert result.errors is None
+        assert len(recording_change_check.change_sets) == 1
+        change_set = recording_change_check.change_sets[0]
+        assert set(change_set.links) == {
+            LinkChange(
+                identifier="node__profile",
+                source=LinkEnd(node_id=deleted.id, kind=f"Profile{DEVICE}", field="related_nodes"),
+                peer=LinkEnd(node_id=device.id, kind=DEVICE, field="profiles"),
+            )
+            for device in devices
+        }
+        assert len(change_set.links) == 2
+        assert change_set.items == (
+            ItemChange(node_id=deleted.id, kind=f"Profile{DEVICE}", action=PermissionAction.DELETE),
+        )
+        assert [await _peer_ids(db, dataset.branch, device, "profiles") for device in devices] == [set(), {kept.id}]
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DELETED_PROFILE_READ_CASES])
+    async def test_delete_reads_the_nodes_of_a_profile_only_for_a_check_that_needs_them(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        request: pytest.FixtureRequest,
+        monkeypatch: pytest.MonkeyPatch,
+        case: DeletedProfileReadCase,
+    ) -> None:
+        request.getfixturevalue(case.change_check_fixture)
+        profile = await add_node(db=db, kind=f"Profile{DEVICE}", profile_name=f"read-{case.name}", profile_priority=10)
+        device, _ = await _device(db=db, name=f"read-{case.name}")
+        await device.get_relationship("profiles").update(db=db, data=[profile])
+        await device.save(db=db)
+        names: list[str] = []
+        original = InfrahubDatabase.execute_query_with_metadata
+
+        async def record(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
+            names.append(kwargs.get("name") or (args[2] if len(args) > 2 else "undefined"))
+            return await original(self, *args, **kwargs)
+
+        monkeypatch.setattr(InfrahubDatabase, "execute_query_with_metadata", record)
+
+        result = await _run(
+            db,
+            dataset,
+            DELETE_DEVICE_PROFILE if case.deletes_profile else DELETE_DEVICE,
+            {"id": profile.id if case.deletes_profile else device.id},
+            service=await InfrahubServices.new(workflow=WorkflowRecorder()),
+        )
+
+        assert result.errors is None
+        assert names.count("relationship_get_identifier") == case.nb_relationship_reads
 
     async def test_create_gives_the_node_with_the_owners_that_apply_before_the_commit(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck

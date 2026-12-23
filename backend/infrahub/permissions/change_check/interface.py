@@ -30,6 +30,15 @@ class ChangeCheck(ABC):
         read, so two concurrent updates of the owners of one node can both give the owners from before the first one.
         """
 
+    @property
+    @abstractmethod
+    def needs_nodes_of_deleted_profiles(self) -> bool:
+        """Tell if `check` reads, in the `links` of a delete, the nodes that lose a profile that the delete removes.
+
+        A delete that removes a profile reads the nodes that use it before it writes, with one query for all the
+        profiles that it removes, only for a change check that needs them.
+        """
+
     @abstractmethod
     async def check(
         self, db: InfrahubDatabase, branch: Branch, permissions: PermissionManager, change_set: ChangeSet

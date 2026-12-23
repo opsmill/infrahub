@@ -34,11 +34,16 @@ class LinkEnd:
 
 @dataclass(frozen=True)
 class LinkChange:
-    """One link that the user adds or removes."""
+    """One link that the user adds or removes.
+
+    A delete removes the links of the nodes that it deletes. Its change set holds only the links of a deleted profile
+    to the nodes that use it and that the delete keeps, and only for a change check that needs them. Such a link is
+    still stored when the check runs, because a delete is checked before it is written.
+    """
 
     identifier: str
     source: LinkEnd
-    """The end that the mutation names."""
+    """The end that the mutation names. For a link that a delete removes, the node that the delete removes."""
 
     peer: LinkEnd
 

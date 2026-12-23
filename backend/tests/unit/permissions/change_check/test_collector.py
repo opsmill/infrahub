@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from uuid import NAMESPACE_OID, UUID, uuid5
+
 import pytest
 
 from infrahub.core.changelog.models import (
@@ -9,7 +12,13 @@ from infrahub.core.changelog.models import (
     RelationshipCardinalityOneChangelog,
     RelationshipPeerChangelog,
 )
-from infrahub.core.constants import DiffAction, PermissionAction, RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import (
+    PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
+    DiffAction,
+    PermissionAction,
+    RelationshipCardinality,
+    RelationshipKind,
+)
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
@@ -22,6 +31,7 @@ from infrahub.core.ownership.models import (
     OwnerState,
     ResolvedOwnership,
 )
+from infrahub.core.query.relationship import RelationshipPeersData
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.permissions.change_check.collector import ChangeSetCollector, sent_owner_holders
@@ -563,4 +573,106 @@ def test_delete_gives_every_node_and_names_the_nodes_of_the_cascade(collector: C
             ItemChange(node_id="device-2", kind=DEVICE, action=PermissionAction.DELETE),
         ),
         cascade_node_ids=("device-1", "device-2"),
+    )
+
+
+def _uuid(name: str) -> UUID:
+    return uuid5(NAMESPACE_OID, name)
+
+
+def _profile_relationship(profile: str, node: str, profile_first: bool = True) -> RelationshipPeersData:
+    """Return the relationship of a device profile to a device, as the read before a delete gives it."""
+    ends = [(_uuid(profile), DEVICE_PROFILE), (_uuid(node), DEVICE)]
+    (source_id, source_kind), (destination_id, destination_kind) = ends if profile_first else reversed(ends)
+    return RelationshipPeersData(
+        id=_uuid(f"{profile}--{node}"),
+        identifier=PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
+        source_id=source_id,
+        source_kind=source_kind,
+        destination_id=destination_id,
+        destination_kind=destination_kind,
+    )
+
+
+def _lost_profile(profile: str, node: str) -> LinkChange:
+    return LinkChange(
+        identifier=PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
+        source=LinkEnd(node_id=str(_uuid(profile)), kind=DEVICE_PROFILE, field="related_nodes"),
+        peer=LinkEnd(node_id=str(_uuid(node)), kind=DEVICE, field="profiles"),
+    )
+
+
+@dataclass
+class DeletedProfileCase:
+    name: str
+    deleted_kinds: dict[str, str]
+    """The kind of each node that the delete removes, by the name that gives its ID."""
+
+    profile_relationships: list[RelationshipPeersData]
+    links: tuple[LinkChange, ...] = field(default=())
+    """The links that the change set of the delete must hold."""
+
+
+DELETED_PROFILE_CASES = [
+    DeletedProfileCase(
+        name="each_node_that_uses_the_profile_loses_it",
+        deleted_kinds={"profile-1": DEVICE_PROFILE},
+        profile_relationships=[
+            _profile_relationship("profile-1", "device-1"),
+            _profile_relationship("profile-1", "device-2", profile_first=False),
+        ],
+        links=(_lost_profile("profile-1", "device-1"), _lost_profile("profile-1", "device-2")),
+    ),
+    DeletedProfileCase(
+        name="node_of_the_same_delete_is_not_named",
+        deleted_kinds={"profile-1": DEVICE_PROFILE, "device-1": DEVICE},
+        profile_relationships=[
+            _profile_relationship("profile-1", "device-1"),
+            _profile_relationship("profile-1", "device-2"),
+        ],
+        links=(_lost_profile("profile-1", "device-2"),),
+    ),
+    DeletedProfileCase(
+        name="several_profiles_each_name_their_nodes",
+        deleted_kinds={"profile-1": DEVICE_PROFILE, "profile-2": DEVICE_PROFILE},
+        profile_relationships=[
+            _profile_relationship("profile-1", "device-1"),
+            _profile_relationship("profile-2", "device-1"),
+            _profile_relationship("profile-2", "device-2"),
+        ],
+        links=(
+            _lost_profile("profile-1", "device-1"),
+            _lost_profile("profile-2", "device-1"),
+            _lost_profile("profile-2", "device-2"),
+        ),
+    ),
+    DeletedProfileCase(
+        name="profile_without_a_node_gives_no_link",
+        deleted_kinds={"profile-1": DEVICE_PROFILE},
+        profile_relationships=[],
+    ),
+    DeletedProfileCase(
+        name="deleted_node_that_uses_a_kept_profile_gives_no_link",
+        deleted_kinds={"device-1": DEVICE},
+        profile_relationships=[_profile_relationship("profile-1", "device-1")],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DELETED_PROFILE_CASES])
+def test_delete_of_a_profile_gives_a_link_for_each_node_that_loses_it(
+    collector: ChangeSetCollector, case: DeletedProfileCase
+) -> None:
+    kinds_by_id = {str(_uuid(name)): kind for name, kind in case.deleted_kinds.items()}
+
+    change_set = collector.delete(
+        kinds_by_id=kinds_by_id, requested_ids=set(kinds_by_id), profile_relationships=case.profile_relationships
+    )
+
+    assert change_set == ChangeSet(
+        items=tuple(
+            ItemChange(node_id=node_id, kind=kind, action=PermissionAction.DELETE)
+            for node_id, kind in kinds_by_id.items()
+        ),
+        links=case.links,
     )

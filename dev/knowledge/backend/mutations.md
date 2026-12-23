@@ -296,13 +296,14 @@ The helpers are in `graphql/mutations/main.py`:
 - `check_create()` returns the hook that `create_node()` runs as `change_check`, last in the transaction of the
   create, after the components of the object template.
 - `check_delete()` returns the hook that `NodeManager.delete()` runs as `before_delete`, with every node of the
-  cascade, before the first node is deleted.
+  cascade, before the first node is deleted. For a change check that sets `needs_nodes_of_deleted_profiles`, the hook
+  first reads the nodes that use the profiles among these nodes (`read_deleted_profile_relationships()`).
 
 | Mutation | Call site | What the change set holds |
 |---|---|---|
 | Create, and the create of an upsert | `create_node_with_owners()` passes `check_create()` to `create_node()` | The new node, the attributes and relationships that the user sent, its links and its owner changes |
 | Update, and the update of an upsert | `mutate_update_object()`, after `Node.save()` and `store_owner_states()` | The attributes and relationships that the user sent and the write changed, the links, the moves to another parent, the owner changes |
-| Delete | `_delete_obj()` passes `check_delete()` to `NodeManager.delete()` | One delete item for each node, with the cascade nodes in `cascade_node_ids` |
+| Delete | `_delete_obj()` passes `check_delete()` to `NodeManager.delete()` | One delete item for each node, with the cascade nodes in `cascade_node_ids`. For a deleted profile, and only for a change check that asks, one link for each node that loses the profile |
 | IP prefix delete | `InfrahubIPPrefixMutation.mutate_delete()` (`ipam.py`) calls `check_delete()` before the reconciliation | The delete of the prefix |
 | `RelationshipAdd`, `RelationshipRemove` | `_check_relationship_change()` (`relationship.py`), after the links are saved | An update of the relationship, with both ends of each link that changed |
 | `InfrahubUpdateComputedAttribute` | `UpdateComputedAttribute.mutate()` (`computed_attribute.py`), after `Node.save()` | An update of the computed attribute |

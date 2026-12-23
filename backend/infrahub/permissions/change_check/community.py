@@ -31,6 +31,10 @@ class ChangeCheckCommunity(ChangeCheck):
     def needs_previous_ownership(self) -> bool:
         return False
 
+    @property
+    def needs_nodes_of_deleted_profiles(self) -> bool:
+        return False
+
     async def check(
         self,
         db: InfrahubDatabase,  # noqa: ARG002

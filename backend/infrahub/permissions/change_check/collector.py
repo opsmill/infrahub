@@ -27,7 +27,8 @@ if TYPE_CHECKING:
 
     from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog, RelationshipCardinalityOneChangelog
     from infrahub.core.ownership.models import ResolvedOwnership
-    from infrahub.core.schema import MainSchemaTypes
+    from infrahub.core.query.relationship import RelationshipPeersData
+    from infrahub.core.schema import MainSchemaTypes, RelationshipSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 OWNER_PROPERTIES = frozenset({NodeProperty.OWNER.value, ATTRIBUTE_OWNERS_PROPERTY})
@@ -125,12 +126,22 @@ class ChangeSetCollector:
             created_node_ids=tuple(node_id for change_set in change_sets for node_id in change_set.created_node_ids),
         )
 
-    def delete(self, kinds_by_id: Mapping[str, str], requested_ids: Collection[str]) -> ChangeSet:
+    def delete(
+        self,
+        kinds_by_id: Mapping[str, str],
+        requested_ids: Collection[str],
+        profile_relationships: Iterable[RelationshipPeersData] = (),
+    ) -> ChangeSet:
         """Return the change of a delete.
+
+        A node that loses a deleted profile gives the same link as an update that removes the node from the profile:
+        the profile is the source, and the node is the peer.
 
         Args:
             kinds_by_id: The kind of every node that the delete removes, by node ID.
             requested_ids: The nodes that the user named. The other nodes are the cascade of the delete.
+            profile_relationships: The relationships between the deleted profiles and the nodes that use them, read
+                before the delete, with the two ends in any order. A node that the delete also removes gives no link.
 
         """
         return ChangeSet(
@@ -138,8 +149,37 @@ class ChangeSetCollector:
                 ItemChange(node_id=node_id, kind=kind, action=PermissionAction.DELETE)
                 for node_id, kind in kinds_by_id.items()
             ),
+            links=tuple(self._deleted_profile_links(kinds_by_id=kinds_by_id, relationships=profile_relationships)),
             cascade_node_ids=tuple(node_id for node_id in kinds_by_id if node_id not in requested_ids),
         )
+
+    def _deleted_profile_links(
+        self, kinds_by_id: Mapping[str, str], relationships: Iterable[RelationshipPeersData]
+    ) -> list[LinkChange]:
+        links: list[LinkChange] = []
+        for relationship in relationships:
+            for ends in (relationship, relationship.reversed()):
+                profile_id, node_id = str(ends.source_id), str(ends.destination_id)
+                if profile_id not in kinds_by_id or node_id in kinds_by_id:
+                    continue
+                profile_schema = self.schema_branch.get(name=ends.source_kind, duplicate=False)
+                if not profile_schema.is_profile_schema:
+                    continue
+                profile_rel = next(iter(profile_schema.get_relationships_by_identifier(id=ends.identifier)), None)
+                node_schema = self.schema_branch.get(name=ends.destination_kind, duplicate=False)
+                node_rel = _mirror_relationship(schema=node_schema, relationship=profile_rel) if profile_rel else None
+                links.append(
+                    LinkChange(
+                        identifier=ends.identifier,
+                        source=LinkEnd(
+                            node_id=profile_id, kind=ends.source_kind, field=profile_rel.name if profile_rel else None
+                        ),
+                        peer=LinkEnd(
+                            node_id=node_id, kind=ends.destination_kind, field=node_rel.name if node_rel else None
+                        ),
+                    )
+                )
+        return links
 
     def _relationship_source_fields(
         self, changelog: NodeChangelog, schema: MainSchemaTypes, owner_holders: Iterable[HolderKey]
@@ -192,14 +232,7 @@ class ChangeSetCollector:
             for peer_id, changelog_kind, added in _changed_peers(relationship=relationship):
                 peer_kind = peer_kinds.get(peer_id, changelog_kind)
                 peer_schema = self.schema_branch.get(name=peer_kind, duplicate=False)
-                peer_rel = next(
-                    (
-                        rel
-                        for rel in peer_schema.get_relationships_by_identifier(id=identifier)
-                        if rel.mirrors(rel_schema)
-                    ),
-                    None,
-                )
+                peer_rel = _mirror_relationship(schema=peer_schema, relationship=rel_schema)
                 links.append(
                     LinkChange(
                         identifier=identifier,
@@ -237,6 +270,18 @@ def sent_owner_holders(data: Mapping[str, Any], owner_holders: Iterable[HolderKe
         if isinstance(value, Mapping) and NodeProperty.OWNER.value in value
     )
     return list(dict.fromkeys([*owner_holders, *deprecated]))
+
+
+def _mirror_relationship(schema: MainSchemaTypes, relationship: RelationshipSchema) -> RelationshipSchema | None:
+    """Return the relationship that a kind declares for the other end of a relationship. None when it declares none."""
+    return next(
+        (
+            rel
+            for rel in schema.get_relationships_by_identifier(id=relationship.get_identifier())
+            if rel.mirrors(relationship)
+        ),
+        None,
+    )
 
 
 def _changes_owners_only(attribute: AttributeChangelog | None) -> bool:

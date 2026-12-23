@@ -229,6 +229,19 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
     owners from before the first one.
   - A mutation that also moves the node or changes its profiles is not covered: the value still comes from the
     parent and the profiles that the node had before the mutation.
+- A delete that removes a profile gives one `LinkChange` for each node that uses the profile and that the delete
+  keeps, so that `check` can tell which nodes lose what the profile gives them, for example its owners.
+  - The link has the shape of an update that removes the node from the profile: `source` is the profile with the
+    field `related_nodes`, and `peer` is the node with the field `profiles`.
+  - The link is still stored when `check` runs, because a delete is checked before it is written. The delete item
+    of the profile tells that the link goes away.
+  - `check_delete()` reads these nodes before the delete, with one `RelationshipGetByIdentifierQuery` for all the
+    profiles of the delete. The read runs only when the change check sets `needs_nodes_of_deleted_profiles`, which
+    the Community check does not. A request without permissions, or a delete without a profile, reads nothing more
+    either.
+  - The query returns one row for each node that uses a profile. No limit applies to the number of rows.
+  - Other deletes that remove inherited owners from the nodes that they keep give no link and no move: for example
+    the delete of a parent in a hierarchy, whose children stay.
 - When `check` returns refusals, the mutation raises `ChangeRefusedError` (`exceptions.py`), and its transaction
   rolls back. `format_graphql_errors` (`graphql/error_formatter.py`) gives one `PERMISSION_DENIED` error for each
   refusal, with the refused item under `extensions.refusal`.
@@ -256,7 +269,8 @@ refusals = await ChangeCheckCommunity().check(db=db, branch=branch, permissions=
 - A test replaces the check with `override_dependency(build_change_check, ...)`
   (`backend/tests/helpers/dependency_override.py`). `RecordingChangeCheck`
   (`backend/tests/component/permissions/change_check/conftest.py`) records the calls and refuses chosen items. It
-  sets `needs_previous_ownership`, so its calls get `previous_ownership`.
+  sets `needs_previous_ownership`, so its calls get `previous_ownership`, and `needs_nodes_of_deleted_profiles`, so
+  the delete of a profile gives it the nodes that lose the profile.
 - A test that asserts the rules of the Community check uses the `community_change_check` fixture
   (`backend/tests/conftest.py`), so that it also passes in a process that replaces the check.
 
