@@ -1,0 +1,27 @@
+backend/infrahub/core/ownership/repository.py
+  s_78e6e3f6f75820::t_034034bfe7b6e0 68
+dev/specs/infp-753-rbac-owners-option-e/contracts/change-check.md
+  s_78e6e3f6f75820::t_034034bfe7b6e0 29
+dev/specs/infp-753-rbac-owners-option-e/data-model.md
+  s_78e6e3f6f75820::t_034034bfe7b6e0 148-150
+dev/knowledge/backend/ownership.md
+  s_78e6e3f6f75820::t_034034bfe7b6e0 279
+backend/infrahub/core/ownership/queries.py
+  s_78e6e3f6f75820::t_034034bfe7b6e0 184,194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd51c6a58119bcc320a4cc56ef3b28bdf764ed37",
+  "prompts": {},
+  "sessions": {
+    "s_78e6e3f6f75820": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0134e93e-f624-46c2-a0ad-cafd11317360",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
