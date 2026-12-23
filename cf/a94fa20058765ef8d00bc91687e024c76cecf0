@@ -1,0 +1,21 @@
+changelog/+attribute-kind-change-value-on-branch.fixed.md
+  s_0f3723c4de5b21::t_f41ed21879f3c5 1
+changelog/+attribute-rename-after-value-change.fixed.md
+  s_0f3723c4de5b21::t_3442ebb59a6202 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfa94fa20058765ef8d00bc91687e024c76cecf0",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
