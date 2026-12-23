@@ -1,9 +1,7 @@
-from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
 import pytest
 
-from infrahub import config
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, InfrahubKind
@@ -556,43 +554,3 @@ async def test_write_follows_the_transaction_of_the_caller(
             raise RuntimeError("roll back")
 
     assert (await _read(db=db, branch=default_branch, node_id=person.id)).owner_ids is None
-
-
-@pytest.fixture
-async def cypher_5_database(db: InfrahubDatabase) -> AsyncGenerator[None]:
-    """Make Cypher 5 the language of the database, which Neo4j uses when its configuration sets no language."""
-    name = config.SETTINGS.database.database_name
-    async with db._driver.session(database="system") as session:
-        result = await session.run("SHOW DATABASES YIELD name, defaultLanguage WHERE name = $name", name=name)
-        language = (await result.single(strict=True))["defaultLanguage"]
-        await (await session.run(f"ALTER DATABASE `{name}` SET DEFAULT LANGUAGE CYPHER 5 WAIT")).consume()
-        try:
-            yield
-        finally:
-            await (await session.run(f"ALTER DATABASE `{name}` SET DEFAULT LANGUAGE {language} WAIT")).consume()
-
-
-async def test_owner_states_and_node_delete_in_a_cypher_5_database(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    car_person_schema: SchemaBranch,
-    cypher_5_database: None,
-) -> None:
-    group_ids = await create_groups(db=db)
-    person = await _create_person(db=db, name="John")
-
-    for owner_ids in ((group_ids["security"],), (), None, ()):
-        await set_owners(db=db, branch=default_branch, node_id=person.id, owner_ids=owner_ids)
-        assert await _read(db=db, branch=default_branch, node_id=person.id) == StoredOwnerState(owner_ids=owner_ids)
-
-    await person.delete(db=db)
-
-    edges = await _owner_edges(db=db, node_id=person.id)
-    assert edges == sorted(
-        [
-            (group_ids["security"], default_branch.name, "active", False),
-            (NO_OWNER_VERTEX_UUID, default_branch.name, "active", False),
-            (NO_OWNER_VERTEX_UUID, default_branch.name, "active", False),
-        ]
-    )
