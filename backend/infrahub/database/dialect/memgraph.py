@@ -235,7 +235,7 @@ class MemgraphDialect(DatabaseDialect):
 WITH endpoints
 UNWIND endpoints AS endpoint
 WITH DISTINCT endpoint
-WHERE NOT exists((endpoint)--())
+WHERE NOT exists((endpoint)--()) AND NOT endpoint:NoOwner
 DELETE endpoint"""
             if delete
             else "UNWIND edges AS edge\nSET edge.to = NULL, edge.to_user_id = NULL"
