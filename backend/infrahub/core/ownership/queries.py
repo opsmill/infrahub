@@ -545,6 +545,7 @@ CALL (h, current) {
     WHERE $no_owner AND NOT any(item IN current WHERE "NoOwner" IN labels(item.peer))
     // the vertex exists before the first write, so this MERGE creates it only in a database that was built without it
     MERGE (no_owner:NoOwner {uuid: $no_owner_uuid})
+    WITH h, no_owner
     %(no_owner_edge)s
 }
 CALL (h) {
