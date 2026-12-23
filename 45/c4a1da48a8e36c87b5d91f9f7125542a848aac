@@ -1,0 +1,19 @@
+backend/tests/component/permissions/change_check/test_decision_before_check.py
+  s_a5da51e82dfd52::t_5a417a534ecb80 65,78-79,152,161,195,286,308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45c4a1da48a8e36c87b5d91f9f7125542a848aac",
+  "prompts": {},
+  "sessions": {
+    "s_a5da51e82dfd52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33a9e35a-c7b1-430a-bb75-0ed2321cb84e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
