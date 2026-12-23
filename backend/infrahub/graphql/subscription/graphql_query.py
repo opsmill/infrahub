@@ -3,11 +3,14 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+from graphql import OperationType
+
 from infrahub.auth.auth import authenticate_connection
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreGraphQLQuery
 from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import ValidationError
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
 from infrahub.graphql.execution import cached_parse, execute_graphql_query
@@ -75,6 +78,10 @@ async def resolver_graphql_query(
                 query_parameters=graphql_params,
                 branch=graphql_context.branch,
             )
+            if any(operation.operation_type == OperationType.SUBSCRIPTION for operation in analyzed_query.operations):
+                raise ValidationError(
+                    f"Unable to subscribe to the saved query {name!r} because it is itself a subscription"
+                )
             result = await execute_graphql_query(
                 schema=info.schema,
                 source=graphql_query.query.value,
