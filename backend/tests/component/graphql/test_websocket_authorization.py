@@ -232,6 +232,25 @@ async def test_saved_query_subscription_permissions(
             assert payload["errors"][0]["message"] == "Authentication is required to perform this operation"
 
 
+async def test_subscribe_to_a_saved_query_that_is_a_subscription(
+    db: InfrahubDatabase, create_test_admin: Node, default_permission_backend: None
+) -> None:
+    saved_query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
+    await saved_query.new(db=db, name="saved_query", query='subscription { query(name: "another_query") }')
+    await saved_query.save(db=db)
+
+    async with _websocket_messages(db=db, headers=[(b"x-infrahub-key", b"admin-security")]) as outgoing:
+        assert (await outgoing.get())["type"] == "websocket.accept"
+        error = json.loads((await outgoing.get())["text"])
+        end = json.loads((await outgoing.get())["text"])
+
+    assert "data" not in error["payload"]
+    assert error["payload"]["errors"][0]["message"] == (
+        "Unable to subscribe to the saved query 'saved_query' because it is itself a subscription"
+    )
+    assert end == {"type": "complete", "id": "1"}
+
+
 @pytest.mark.parametrize("revocation", ["secret_key_rotated", "account_deactivated"])
 async def test_saved_query_subscription_ends_when_credentials_are_revoked(
     db: InfrahubDatabase,
