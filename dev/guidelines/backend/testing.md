@@ -293,7 +293,7 @@ Two doubles are worth writing for any injected collaborator. A **recording** dou
 If you find yourself wanting to mock:
 
 1. **Refactor for testability** - Extract the dependency behind an interface
-2. **Move up the test pyramid** - To test what a database read returns (for example, that it returns every row past its page size), write a component test that creates the rows; a component test that mocks an end-to-end flow is an integration or functional test
+2. **Move up the test pyramid** - To test what a database read returns (for example, that it returns every row past its page size), write a component test that creates the rows; if a scenario requires mocking an end-to-end flow, rewrite it as an integration or functional test
 3. **Question the test scope** - If testing requires mocking half the system, the unit under test may be too large
 
 ### Don't shape production code to serve its own test
