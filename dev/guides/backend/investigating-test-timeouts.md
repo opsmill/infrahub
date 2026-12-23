@@ -16,7 +16,8 @@ Read phase durations from the `slowest 20 durations` list at the end of the CI j
 `--durations=0` in a local run. The JUnit report in `pytest-junit.xml` holds the call phase only
 (`junit_duration_report = "call"`), so it leaves out fixture setup and teardown. The time between two
 result lines of the same worker (`[gw0]`, `[gw1]`) in the CI log covers the previous test's teardown
-and the next test's setup and call, so it gives the time of a whole test, not of one phase.
+and the next test's setup and call. It includes all three phases but mixes two tests, so it is neither
+the total time of one test nor the time of one phase.
 
 Compare a failing attempt with a passing attempt on the same commit. Reproduce the preceding tests,
 worker count, and resource load where practical. Record differences from CI, including dependency
@@ -59,6 +60,9 @@ Keep isolation intact: sharing a mutable database across tests or workers can cr
 Retain every distinct assertion and failure mode. Do not skip, quarantine, mark as expected failure,
 or deselect the test to make the suite pass. Do not add blind retries or sleeps. Increase a deadline
 only when measurements establish that the necessary work legitimately exceeds it after optimization.
+When you change `timeout` or `session_timeout` in `pyproject.toml`, or the `timeout-minutes` of a
+backend test job in `.github/workflows/ci.yml`, announce the change to the Infrahub Enterprise
+maintainers so they make the same change.
 
 ## Verify the result
 

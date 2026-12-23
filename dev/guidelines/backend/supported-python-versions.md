@@ -67,6 +67,9 @@ version to the SDK before the backend, and drop one from the backend before the 
   `python_version<='3.<minor>'`, and local copies of standard library functions.
 - A changelog fragment: `removed` when a version is dropped, `added` when one is added.
 
+When you change the backend's range, announce the change to the Infrahub Enterprise maintainers so they
+make the same change.
+
 To change the version that the image runs, first add it to the backend's range. Then change:
 
 - `PYTHON_VER` in `development/Dockerfile` and `tasks/shared.py`.
@@ -76,6 +79,7 @@ To change the version that the image runs, first add it to the backend's range. 
   `.github/workflows/update-sdk-compatibility-docs.yml`.
 - The base image and the `python-3.<minor>` package names in
   `docs/docs/deploy-manage/install-configure/production-deployment/container-image-variants.mdx`.
+- Announce the change to the Infrahub Enterprise maintainers so they make the same change.
 
 Then search for a copy that these lists miss:
 

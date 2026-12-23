@@ -74,6 +74,11 @@ def _install(branch_name: str, key: str) -> SchemaBranch:
     return schema_branch
 
 
+def build_processed_core_schema_branch() -> None:
+    """Build the pre-processed copy of the internal + core schemas before the first test needs it."""
+    _get_processed("internal-core")
+
+
 def install_processed_internal_schema_branch(branch_name: str) -> SchemaBranch:
     """Install a pre-processed copy of the internal schema into the active schema registry."""
     return _install(branch_name=branch_name, key="internal")
