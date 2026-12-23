@@ -1,0 +1,59 @@
+backend/tests/component/core/diff/merge/test_conflict_resolved_source.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 137
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 14,22,37-38,42,46,75,99,103-104,110-115,128,133,154-155,160,168,173,196-197,203-205,212
+backend/tests/component/core/diff/merge/test_target_branch_migration.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 125
+backend/infrahub/core/merge/state_restorer.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 1-51
+backend/infrahub/core/merge/rollback_handler.py
+  s_0f3723c4de5b21::t_ceea448ab4f648 50,200
+  s_0f3723c4de5b21::t_96018c8c6cd86b 4,28-30,34,38-49,51-67,72-74,84-85,89,92-93,97,111,129,142,182,189,205,208,216-217,219-220,226-227
+backend/tests/component/core/diff/merge/test_delete_edge_cases.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 360
+backend/infrahub/core/merge/orchestrator.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 495,509
+backend/tests/component/core/diff/test_merge_failure_rollback.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 20,31,73,134-135,139-144,149
+backend/tests/component/core/merge/test_orchestrator.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 596,1068-1069,1075-1080,1217-1218,1224-1226
+  s_0f3723c4de5b21::t_ceea448ab4f648 40,73
+backend/infrahub/core/diff/merger/merger.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 67,70,72,125,311,325,329
+backend/infrahub/core/merge/builder.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 50,78,275-276,280-285
+backend/tests/component/core/diff/merge/test_relationship_set_to_null.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 125
+backend/tests/component/core/diff/merge/test_manual_conflict_resolution.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 165,312
+backend/tests/component/core/diff/merge/test_clean_merge.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 75
+backend/tests/component/core/migrations/schema/test_all_migrations_rollback.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 249
+backend/tests/component/core/diff/merge/test_ownership_merge.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 876,1308
+backend/tests/component/core/diff/merge/test_conflict_resolved_base.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 103
+backend/tests/component/core/diff/merge/test_sequential_rel_property_updates.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 106
+backend/tests/integration/diff/test_merge_rollback.py
+  s_0f3723c4de5b21::t_96018c8c6cd86b 109-110
+backend/tests/component/core/diff/merge/_ownership.py
+  s_0f3723c4de5b21::t_15bbcf65bef5fb 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44071725c1a33087dd4e20b64e15e1636bd9787e",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
