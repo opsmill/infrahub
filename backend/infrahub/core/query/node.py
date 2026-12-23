@@ -2197,7 +2197,11 @@ WITH %(tracked_vars)s,
                 schema_branch=db.schema.get_schema_branch(name=self.branch.name),
                 kind=self.schema.kind,
             )
-            owner_query, owner_params = owner_filter.render(filters=self.filters or {})
+            if db.db_type is DatabaseType.MEMGRAPH:
+                # Memgraph has no quantified path pattern, so the walk runs before this query
+                owner_query, owner_params = await owner_filter.render_walked(db=db, filters=self.filters or {})
+            else:
+                owner_query, owner_params = owner_filter.render(filters=self.filters or {})
             self.add_to_query(owner_query)
             self.params.update(owner_params)
 
