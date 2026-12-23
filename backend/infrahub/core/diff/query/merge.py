@@ -214,7 +214,8 @@ WITH field, collect(DISTINCT n) AS owners,
     head(collect({user_id: change_user_id, time: change_time})) AS latest_change
 WITH field, owners, latest_change.user_id AS change_user_id, latest_change.time AS change_time""",
             )
-            query = query.replace("__UNWIND_OWNERS__", "UNWIND owners AS n")
+            # Memgraph does not accept an UNWIND right after an update
+            query = query.replace("__UNWIND_OWNERS__", "WITH owners, change_user_id, change_time\nUNWIND owners AS n")
         else:
             query = query.replace("__EDGE_TYPE__", ":!HAS_ATTRIBUTE&!IS_RELATED")
             query = query.replace("__EDGE_TYPE_FILTER__", "")
