@@ -12,6 +12,8 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.constants import InfrahubKind
+from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
@@ -68,16 +70,20 @@ async def _change_node_on_a_new_branch(db: InfrahubDatabase, kind: str, branch_n
     return ChangedNode(branch=branch, node_id=node.id)
 
 
-async def _assert_refused_for_the_node_only(db: InfrahubDatabase, changed: ChangedNode) -> None:
-    """Check that the stored diff holds one conflict, on the node, and that the branch is as it was."""
-    diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=changed.branch)
-    conflict_paths = [
+async def _conflict_paths(db: InfrahubDatabase, branch: Branch) -> list[str]:
+    """Return the path of each conflict that the stored diff of the branch holds."""
+    diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
+    return [
         path
         async for path, _ in diff_repository.get_all_conflicts_for_diff(
-            diff_branch_name=changed.branch.name, tracking_id=BranchTrackingId(name=changed.branch.name)
+            diff_branch_name=branch.name, tracking_id=BranchTrackingId(name=branch.name)
         )
     ]
-    assert conflict_paths == [f"data/{changed.node_id}"]
+
+
+async def _assert_refused_for_the_node_only(db: InfrahubDatabase, changed: ChangedNode) -> None:
+    """Check that the stored diff holds one conflict, on the node, and that the branch is as it was."""
+    assert await _conflict_paths(db=db, branch=changed.branch) == [f"data/{changed.node_id}"]
 
     stored = await Branch.get_by_name(db=db, name=changed.branch.name)
     assert stored.status == BranchStatus.OPEN
@@ -86,7 +92,6 @@ async def _assert_refused_for_the_node_only(db: InfrahubDatabase, changed: Chang
     assert node.get_attribute("color").value == "green"
 
 
-@pytest.mark.parametrize("kind", REMOVED_KINDS)
 class TestChangedNodeOfARemovedKind:
     @pytest.fixture(scope="class")
     async def changed_nodes(
@@ -117,6 +122,7 @@ class TestChangedNodeOfARemovedKind:
         assert [kind for kind in REMOVED_KINDS if default_schema.has(name=kind)] == []
         return changed_nodes
 
+    @pytest.mark.parametrize("kind", REMOVED_KINDS)
     async def test_a_rebase_is_refused_for_the_conflict_on_the_node(
         self,
         db: InfrahubDatabase,
@@ -141,6 +147,7 @@ class TestChangedNodeOfARemovedKind:
         )
         await _assert_refused_for_the_node_only(db=db, changed=changed)
 
+    @pytest.mark.parametrize("kind", REMOVED_KINDS)
     async def test_a_merge_is_refused_for_the_conflict_on_the_node(
         self,
         db: InfrahubDatabase,
@@ -163,3 +170,29 @@ class TestChangedNodeOfARemovedKind:
             )
 
         await _assert_refused_for_the_node_only(db=db, changed=changed)
+
+    async def test_the_diff_of_an_open_proposed_change_has_no_conflict_once_both_branches_removed_the_kind(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        changed_nodes: dict[tuple[str, str], ChangedNode],
+    ) -> None:
+        changed = changed_nodes["rebase", KIND_WITH_A_PEER]
+        on_branch = await NodeManager.get_one(db=db, id=changed.node_id, branch=changed.branch, raise_on_error=True)
+        await on_branch.get_relationship("holder").update(db=db, data=None)
+        await on_branch.save(db=db)
+        await add_node(
+            db=db,
+            kind=InfrahubKind.PROPOSEDCHANGE,
+            name="removed-kind",
+            source_branch=changed.branch.name,
+            destination_branch=default_branch_scope_class.name,
+        )
+        coordinator = await get_component_registry().get_component(DiffCoordinator, db=db, branch=changed.branch)
+        await coordinator.update_branch_diff(base_branch=default_branch_scope_class, diff_branch=changed.branch)
+        assert f"data/{changed.node_id}" in await _conflict_paths(db=db, branch=changed.branch)
+
+        await load_schema_file(db=db, branch=changed.branch, schema_file=_removable_kinds_file(state="absent"))
+        await coordinator.update_branch_diff(base_branch=default_branch_scope_class, diff_branch=changed.branch)
+
+        assert await _conflict_paths(db=db, branch=changed.branch) == []
