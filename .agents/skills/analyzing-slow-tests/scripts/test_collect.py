@@ -1,4 +1,4 @@
-# ruff: noqa: INP001, PLR2004, S101, W291
+# ruff: noqa: INP001, PLR2004, S101
 """Tests for collect.py. CI does not run them.
 
 Run them after a change to the script:
@@ -19,12 +19,12 @@ import collect
 XDIST_LOG = """\
 2026-12-22T17:20:00.0000000Z \x1b[1m===== test session starts =====\x1b[0m
 2026-12-22T17:20:01.0000000Z created: 2/2 workers\x1b[0m\x1b[1m
-2026-12-22T17:20:30.0000000Z [gw0]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestA::test_1 
-2026-12-22T17:20:40.0000000Z [gw1]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/b.py::test_1[main - x] 
-2026-12-22T17:20:32.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestA::test_2 
-2026-12-22T17:20:52.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[33mSKIPPED\x1b[0m backend/tests/component/a.py::TestB::test_1 
-2026-12-22T17:20:56.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestB::test_2 
-2026-12-22T17:20:46.0000000Z [gw1]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/b.py::test_2 
+2026-12-22T17:20:30.0000000Z [gw0]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestA::test_1\x20
+2026-12-22T17:20:40.0000000Z [gw1]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/b.py::test_1[main - x]\x20
+2026-12-22T17:20:32.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestA::test_2\x20
+2026-12-22T17:20:52.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[33mSKIPPED\x1b[0m backend/tests/component/a.py::TestB::test_1\x20
+2026-12-22T17:20:56.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestB::test_2\x20
+2026-12-22T17:20:46.0000000Z [gw1]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/b.py::test_2\x20
 """
 
 SINGLE_PROCESS_LOG = """\
