@@ -18,7 +18,7 @@ KIND_PATTERN = re.compile(NODE_KIND_REGEX)
 
 TIED_EDGES = """
 // The attribute vertices that a rename can have created: a name of a renamed attribute, on a node of its kind
-MATCH (node:%%(node_labels)s)-[:HAS_ATTRIBUTE]->(a:Attribute)
+MATCH (node)-[:HAS_ATTRIBUTE]->(a:Attribute)
 WHERE a.name IN $attribute_names
 WITH DISTINCT node, a
 // Two open active edges of one type that start at the same time on one branch: no other write leaves this pair
@@ -30,8 +30,9 @@ AND EXISTS {
         AND tied.branch = e.branch AND tied.from = e.from
 }
 """ % {"edge_types": EDGE_TYPES}
-"""Cypher that keeps one row for each open active edge of a renamed attribute to its value or its protected flag, when
-the attribute has another such edge of the same type on the same branch that starts at the same time."""
+"""Cypher that reads the attributes of `node` and keeps one row for each open active edge of a renamed attribute to
+its value or its protected flag, when the attribute has another such edge of the same type on the same branch that
+starts at the same time."""
 
 
 @dataclass(frozen=True)
@@ -41,8 +42,9 @@ class RenamedAttributes:
     node_labels: tuple[str, ...]
     attribute_names: tuple[str, ...]
 
-    def render_tied_edges(self) -> str:
-        return TIED_EDGES % {"node_labels": "|".join(self.node_labels)}
+    def render_node_match(self) -> str:
+        """Return the Cypher that binds `node` to each node that can hold a renamed attribute."""
+        return f"MATCH (node:{'|'.join(self.node_labels)})"
 
 
 @dataclass(frozen=True)
@@ -117,8 +119,9 @@ class DeleteCopiedAttributeEdgesQuery(Query):
     the value of the branch, and its edges do not tell which peer the merge kept.
 
     The copies are deleted only when the attribute keeps another edge. The inherited edge itself stays on the
-    attribute vertex that the rename ended. The writes are batched, so this query cannot run inside an explicit
-    transaction. A second run finds no copy, because an attribute with a deleted copy holds one edge.
+    attribute vertex that the rename ended. Each transaction handles the nodes of one batch, so this query cannot run
+    inside an explicit transaction. A second run finds no copy, because an attribute with a deleted copy holds one
+    edge.
     """
 
     name = "migration_090_delete_copied_attribute_edges"
@@ -131,45 +134,65 @@ class DeleteCopiedAttributeEdgesQuery(Query):
         self.params["attribute_names"] = list(renamed_attributes.attribute_names)
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
         query = """
-%(tied_edges)s
-// Decide for each tied edge whether the rename copied it from the edge that the branch inherits
-WITH a, e, CASE
-    // On a branch, the rename hid the inherited edge of the previous attribute vertex with a `deleted` edge
-    WHEN e.branch_level > 1 THEN EXISTS {
-        MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)-[hidden:%(edge_types)s]->(peer)
-        WHERE previous <> a AND type(hidden) = type(e)
-            AND hidden.branch = e.branch AND hidden.status = "deleted" AND hidden.to IS NULL
+%(node_match)s
+// One transaction for each batch of nodes, so that the memory of the query does not grow with the number of nodes
+CALL (node) {
+    %(tied_edges)s
+    // Read the edges of the other attribute vertices from the node: a value or a flag vertex is shared by many
+    // attributes, and an expansion from it would read the edges of all of them
+    CALL (node, a, e) {
+        MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)
+        WHERE previous <> a
+        WITH DISTINCT previous
+        MATCH (previous)-[other:%(edge_types)s]->(other_peer)
+        WHERE type(other) = type(e) AND other.branch = e.branch
+        RETURN collect({previous: previous, peer: other_peer, status: other.status, to: other.to}) AS previous_edges
     }
-    // On the default branch, the merge closed the edge of the previous attribute vertex when it wrote the copy
-    ELSE EXISTS {
-        MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)-[ended:%(edge_types)s]->(peer)
-        WHERE previous <> a AND type(ended) = type(e)
-            AND ended.branch = e.branch AND ended.status = "active" AND ended.to = e.from
-            // A tied peer that the previous vertex never held is the one that the branch wrote; without one, the
-            // edges of the previous vertex do not tell which peer the merge kept
-            AND EXISTS {
-                MATCH (a)-[written:%(edge_types)s]->(written_peer)
-                WHERE type(written) = type(e) AND written.status = "active" AND written.to IS NULL
-                    AND written.branch = e.branch AND written.from = e.from
-                    AND NOT EXISTS {
-                        MATCH (previous)-[earlier:%(edge_types)s]->(written_peer)
-                        WHERE type(earlier) = type(e) AND earlier.branch = e.branch
-                    }
-            }
-    }
-END AS is_copy
-// One row for each group of tied edges; a group whose edges all look like copies keeps them, so that no attribute
-// loses its value
-WITH a, type(e) AS edge_type, e.branch AS branch, e.from AS from,
-    collect(e) AS tied_edges, collect(CASE WHEN is_copy THEN e END) AS copies
-WHERE size(copies) > 0 AND size(copies) < size(tied_edges)
-UNWIND copies AS copy
-CALL (copy) {
+    WITH a, e, peer, previous_edges, [
+        (a)-[tied:%(edge_types)s]->(tied_peer)
+        WHERE type(tied) = type(e) AND tied.status = "active" AND tied.to IS NULL
+            AND tied.branch = e.branch AND tied.from = e.from
+        | tied_peer
+    ] AS tied_peers
+    // Decide for each tied edge whether the rename copied it from the edge that the branch inherits
+    WITH a, e, CASE
+        // On a branch, the rename hid the inherited edge of the previous attribute vertex with a `deleted` edge
+        WHEN e.branch_level > 1 THEN any(
+            hidden IN previous_edges
+            WHERE hidden.peer = peer AND hidden.status = "deleted" AND hidden.to IS NULL
+        )
+        // On the default branch, the merge closed the edge of the previous attribute vertex when it wrote the copy
+        ELSE any(
+            ended IN previous_edges
+            WHERE ended.peer = peer AND ended.status = "active" AND ended.to = e.from
+                // A tied peer that the previous vertex never held is the one that the branch wrote; without one,
+                // the edges of the previous vertex do not tell which peer the merge kept
+                AND any(
+                    written_peer IN tied_peers
+                    WHERE none(
+                        earlier IN previous_edges
+                        WHERE earlier.previous = ended.previous AND earlier.peer = written_peer
+                    )
+                )
+        )
+    END AS is_copy
+    // One row for each group of tied edges; a group whose edges all look like copies keeps them, so that no
+    // attribute loses its value
+    WITH a, type(e) AS edge_type, e.branch AS branch, e.from AS from,
+        collect(e) AS tied_edges, collect(CASE WHEN is_copy THEN e END) AS copies
+    WHERE size(copies) > 0 AND size(copies) < size(tied_edges)
+    UNWIND copies AS copy
+    WITH branch, copy
     DELETE copy
+    RETURN branch, count(*) AS nb_edges
 } IN TRANSACTIONS OF $batch_size ROWS
-RETURN branch, count(copy) AS nb_edges
+RETURN branch, sum(nb_edges) AS nb_edges
 ORDER BY branch
-        """ % {"tied_edges": renamed_attributes.render_tied_edges(), "edge_types": EDGE_TYPES}
+        """ % {
+            "node_match": renamed_attributes.render_node_match(),
+            "tied_edges": TIED_EDGES,
+            "edge_types": EDGE_TYPES,
+        }
         self.add_to_query(query)
         self.return_labels = ["branch", "nb_edges"]
 
@@ -192,11 +215,12 @@ class TiedAttributeEdgesQuery(Query):
         super().__init__(**kwargs)
         self.params["attribute_names"] = list(renamed_attributes.attribute_names)
         query = """
+%(node_match)s
 %(tied_edges)s
 WITH DISTINCT e.branch AS branch, node.kind AS node_kind, a.name AS attribute_name, type(e) AS edge_type, a
 RETURN branch, node_kind, attribute_name, edge_type, count(a) AS nb_attributes
 ORDER BY branch, node_kind, attribute_name, edge_type
-        """ % {"tied_edges": renamed_attributes.render_tied_edges()}
+        """ % {"node_match": renamed_attributes.render_node_match(), "tied_edges": TIED_EDGES}
         self.add_to_query(query)
         self.return_labels = ["branch", "node_kind", "attribute_name", "edge_type", "nb_attributes"]
 
