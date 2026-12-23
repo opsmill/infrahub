@@ -107,6 +107,13 @@ query {
     name_only: BuiltinTag { edges { node_metadata { permissions { fields(fields: ["name"]) { field update } } } } }
 }
 """
+PERMISSIONS_OF_SEVERAL_KINDS = """
+query ($ids: [ID]) {
+    CoreNode(ids: $ids) {
+        edges { node { id } node_metadata { permissions { fields(fields: ["account_type", "name"]) { field update } } } }
+    }
+}
+"""
 NAMED_FIELDS_FRAGMENT = """
 fragment NamedFields on InfrahubNodePermissions { fields(fields: $names) { field update } }
 """
@@ -719,6 +726,37 @@ async def test_report_gets_the_fields_that_the_query_asks_for(
     assert result.data["BuiltinTag"]["edges"] == [{"node_metadata": {"permissions": test_case.permissions}}]
     assert counting_change_check.asked_fields == test_case.asked_fields
     assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG}]
+
+
+async def test_page_with_several_kinds_reports_the_asked_fields_that_each_kind_has(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+    counting_change_check: CountingChangeCheck,
+) -> None:
+    """Both kinds have `name`, and only the account has `account_type`."""
+    account = await _create_tag_updater(db=db)
+    tag = await _create_tag(db=db, name="blue")
+
+    result = await _run_as(
+        db=db,
+        branch=default_branch,
+        source=PERMISSIONS_OF_SEVERAL_KINDS,
+        account=account,
+        variables={"ids": [tag.id, account.id]},
+    )
+
+    assert result.errors is None
+    assert result.data
+    fields_by_node = {
+        edge["node"]["id"]: edge["node_metadata"]["permissions"]["fields"] for edge in result.data["CoreNode"]["edges"]
+    }
+    assert fields_by_node == {
+        tag.id: _allowed("name"),
+        account.id: [{"field": "name", "update": "DENY"}, {"field": "account_type", "update": "DENY"}],
+    }
+    assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG, account.id: InfrahubKind.ACCOUNT}]
 
 
 async def test_selections_with_other_fields_in_one_request_get_their_own_report(
