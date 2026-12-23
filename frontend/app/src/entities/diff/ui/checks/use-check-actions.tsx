@@ -12,7 +12,6 @@ import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
 import {
   canRetry,
   checkTypeOf,
-  checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
   hasFailedToRun,
@@ -30,11 +29,13 @@ import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/rout
 import type { ScopeAction } from "./checks-actions";
 import {
   artifactNameOf,
+  hasRowRunText,
   NOT_REFRESHED,
   nameOf,
   plural,
-  RUN_KIND_DESCRIPTIONS,
-  runDescriptionOf,
+  RUN_TEXTS,
+  rowRunTextOf,
+  runLabelOf,
   type StateTone,
   targetOf,
 } from "./checks-text";
@@ -50,11 +51,6 @@ const UNSUPPORTED = "This page cannot run this check type on its own";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
 const RETRIES_ARTIFACTS_ONLY = `${RENDERS_FAILED}. To run other checks again, use Run all.`;
-const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
-  artifacts: RUN_KIND_DESCRIPTIONS.CoreArtifactValidator,
-  user: RUN_KIND_DESCRIPTIONS.CoreUserValidator,
-  system: "Runs all system checks and user-defined checks again",
-};
 
 const NO_VALIDATORS: ValidatorItem[] = [];
 
@@ -63,19 +59,28 @@ type RunEntry = { request: Omit<RunCheckParams, "proposedChangeId">; scope: RunS
 
 const runOfType = (checkType: CheckType): RunEntry => ({
   request: { checkType },
-  scope: { checkTypes: checkTypesRunBy(checkType), checkCount: 0, failedOnly: false },
+  scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
-function toastStarted(message: string, proposedChangeId: string) {
+function toastRunResult(message: string, proposedChangeId: string, failures: string[]) {
+  const hasFailures = failures.length > 0;
   toast(
     <Alert
-      type={ALERT_TYPES.INFO}
+      type={hasFailures ? ALERT_TYPES.WARNING : ALERT_TYPES.INFO}
       message={
         <>
-          {message}{" "}
-          <Link to={getProposedChangeDetailsUrl(proposedChangeId, "tasks")} className="underline">
-            View the tasks
-          </Link>
+          {message && (
+            <>
+              {message}{" "}
+              <Link
+                to={getProposedChangeDetailsUrl(proposedChangeId, "tasks")}
+                className="underline"
+              >
+                View the tasks
+              </Link>
+            </>
+          )}
+          {hasFailures && <div>Could not start checks. {failures.join(" ")}</div>}
         </>
       }
     />
@@ -140,10 +145,16 @@ export function useCheckActions({
       )
     );
     const accepted = entries.filter((_, i) => results[i]?.status === "fulfilled");
-    if (accepted.length > 0) {
-      toastStarted(message(accepted), proposedChangeId);
-      onRunRequested(fromCard);
-    }
+    const failures = results.flatMap((result, index) => {
+      if (result.status === "fulfilled") return [];
+      const request = entries[index]!.request;
+      const validator = validators.find((v) => v.id === request.validatorId);
+      const label = validator ? nameOf(validator) : request.checkType;
+      const reason = result.reason instanceof Error ? result.reason.message : "Request failed.";
+      return [`${label}: ${reason}`];
+    });
+    toastRunResult(accepted.length ? message(accepted) : "", proposedChangeId, failures);
+    if (accepted.length > 0) onRunRequested(fromCard);
     return accepted;
   };
 
@@ -182,11 +193,8 @@ export function useCheckActions({
     return definitions.some(hasFailedToRun) ? NO_FAILED_CHECK : NOTHING_FAILED;
   };
 
-  /** A request of user-defined or repository checks runs both types, so either running makes the other busy. */
-  const isRunBy = (checkTypes: CheckType[]) => {
-    const types = checkTypes.flatMap(checkTypesRunBy);
-    return (v: ValidatorItem) => types.includes(checkTypeOf(v)) && isBusy(v);
-  };
+  const isRunBy = (checkTypes: CheckType[]) => (v: ValidatorItem) =>
+    checkTypes.includes(checkTypeOf(v)) && isBusy(v);
 
   const retryLabel = (failed: number) =>
     failed > 0 ? `Retry ${formatNumberDisplay(failed)} failed` : "Retry failed";
@@ -230,17 +238,19 @@ export function useCheckActions({
     const retryKey = `validator:${v.id}:retry`;
     // The backend has no request that retries only the failed checks of another check type.
     if (!isArtifactValidator(v)) {
+      const text = rowRunTextOf(v);
       return [
         {
           key: "run",
-          label: "Run all",
-          description: runDescriptionOf(v),
+          label: runLabelOf(v),
+          description: text?.description,
           reason: reasonFor(runKey, unavailable),
           onPress: () =>
+            text &&
             send({
               key: runKey,
               entries: [runOfType(checkTypeOf(v))],
-              message: () => `Running all ${nameOf(v)} checks again.`,
+              message: () => text.notification,
             }),
         },
       ];
@@ -248,7 +258,7 @@ export function useCheckActions({
     return [
       {
         key: "run",
-        label: "Run all",
+        label: runLabelOf(v),
         description:
           "Renders again the artifacts of this definition that this branch changes, including those that passed",
         reason: reasonFor(runKey, unavailable),
@@ -275,7 +285,7 @@ export function useCheckActions({
   ): ScopeAction[] => {
     const runKey = `category:${category.id}:run`;
     const retryKey = `category:${category.id}:retry`;
-    const label = category.label.toLowerCase();
+    const text = RUN_TEXTS[`group:${category.id}`];
     // The repository tests share their validator type with the repository checks but run with their own check type.
     const checkTypes = checkTypesToRun([
       ...category.kinds.map((kind) => CHECK_TYPES[kind]),
@@ -285,8 +295,8 @@ export function useCheckActions({
     if (includeSchema) checkTypes.push("SCHEMA");
     const run: ScopeAction = {
       key: "run",
-      label: "Run all",
-      description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
+      label: text.label,
+      description: text.description,
       reason: reasonFor(
         runKey,
         (includeSchema && schemaTone === "running") || validators.some(isRunBy(checkTypes))
@@ -297,7 +307,18 @@ export function useCheckActions({
         send({
           key: runKey,
           entries: checkTypes.map((checkType) => runOfType(checkType)),
-          message: () => `Running all ${label} again.`,
+          message: (accepted) =>
+            accepted.length === checkTypes.length
+              ? text.notification
+              : accepted
+                  .map(({ request: { checkType } }) =>
+                    checkType === "SCHEMA"
+                      ? "Running the schema integrity check again."
+                      : hasRowRunText(checkType)
+                        ? RUN_TEXTS[checkType].notification
+                        : text.notification
+                  )
+                  .join(" "),
         }),
     };
     const definitions = scope.filter(isArtifactValidator);
@@ -309,7 +330,7 @@ export function useCheckActions({
         label: retryLabelOf(definitions),
         description: RENDERS_FAILED,
         reason: reasonFor(retryKey, retryReasonOf(definitions)),
-        onPress: () => retry(definitions, retryKey, `in ${label}`),
+        onPress: () => retry(definitions, retryKey, `in ${category.label.toLowerCase()}`),
       },
     ];
   };

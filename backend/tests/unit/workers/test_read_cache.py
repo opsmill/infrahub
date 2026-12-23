@@ -147,3 +147,21 @@ async def test_concurrent_reads_of_a_refused_model_share_one_source_read() -> No
 
     assert [definition.name for definition in definitions] == ["first", "first", "first", "first"]
     assert source.calls == [key, key]
+
+
+async def test_concurrent_readers_of_a_refused_model_share_the_next_source_read() -> None:
+    key = uuid4()
+    source = RecordingSource(definitions={key: Definition(name="first", version="1.0")})
+    cache = ModelReadCache(read=source.read, keep=keep_version_two)
+
+    async def read_twice() -> list[str]:
+        first = await cache.read(key=key)
+        source.definitions[key] = Definition(name="second", version="2.0")
+        second = await cache.read(key=key)
+        return [first.name, second.name]
+
+    async with asyncio.timeout(5):
+        names = await asyncio.gather(*[read_twice() for _ in range(3)])
+
+    assert names == [["first", "second"]] * 3
+    assert source.calls == [key, key]

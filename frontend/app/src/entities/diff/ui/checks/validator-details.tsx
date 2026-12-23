@@ -33,7 +33,7 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 
 import { CheckCard } from "./check";
 import { ActionsMenu, type ScopeAction } from "./checks-actions";
-import { artifactNameOf, NOT_REFRESHED, nameOf, plural } from "./checks-text";
+import { artifactNameOf, NOT_REFRESHED, nameOf, plural, runLabelOf } from "./checks-text";
 import type { RunState } from "./use-run-tracker";
 import { ValidatorStateIcon } from "./validator";
 
@@ -148,7 +148,7 @@ function EmptyChecks({ validator, isStarting }: EmptyChecksProps) {
     return (
       <NoDataFound
         title="No result recorded"
-        message="This check failed without recording a result. Run all in its menu runs it again."
+        message={`This check failed without recording a result. ${runLabelOf(validator)} in its menu runs it again.`}
       />
     );
   }

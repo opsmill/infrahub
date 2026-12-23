@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from enum import IntFlag, StrEnum
 from typing import TYPE_CHECKING, Any, Protocol, assert_never
@@ -146,6 +147,11 @@ class RegenerationReason(StrEnum):
     MISSING_FINGERPRINT = "missing_fingerprint"
     DEPENDENCIES_NULL = "dependencies_null"
     DEPENDENCIES_INCOMPLETE = "dependencies_incomplete"
+    DEFINITION_MISSING_FINGERPRINT = "definition_missing_fingerprint"
+    MEMBERS_WITHOUT_CHECK_INSTANCE = "members_without_check_instance"
+    MEMBERS_WITHOUT_SUBSCRIPTION = "members_without_subscription"
+    MEMBERS_ADDED_TO_TARGET_GROUP = "members_added_to_target_group"
+    NO_QUERY = "no_query"
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -183,8 +189,8 @@ class PredicateOutcome:
 class RegenerationDefinition(Protocol):
     """The fields and diagnostic nouns the regeneration predicates read off a definition.
 
-    Both the artifact-definition and generator-definition pipeline models satisfy this
-    structurally, so the same predicates evaluate either kind without branching on type.
+    The artifact definition, generator definition and check definition pipeline models satisfy this
+    structurally, so the same predicates evaluate every kind without branching on type.
     ``source_noun`` / ``instance_noun`` supply the kind-correct wording for the reason strings.
     """
 
@@ -192,6 +198,7 @@ class RegenerationDefinition(Protocol):
     definition_name: str
     query_id: str
     query_name: str
+    repository_id: str
     dependencies: list[str] | None
     dependencies_complete: bool | None
 
@@ -234,3 +241,71 @@ class DefinitionSelect(IntFlag):
             return f"Requesting generation due to {' and '.join(change_types)}"
 
         return "Doesn't require changes due to no relevant modified kinds or file changes in Git"
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class DefinitionSelection:
+    """Which changes select a definition, with the triggers explaining the ones that carry a reason."""
+
+    flags: DefinitionSelect
+    reasons: list[RegenerationTrigger]
+
+    @property
+    def selected(self) -> bool:
+        return bool(self.flags)
+
+    @property
+    def every_member(self) -> bool:
+        """Whether every member runs, because the query, the definition or a file it depends on changed."""
+        return bool(
+            self.flags
+            & (DefinitionSelect.QUERY_CHANGED | DefinitionSelect.DEFINITION_CHANGED | DefinitionSelect.FILE_CHANGES)
+        )
+
+
+class MemberRunReason(StrEnum):
+    """Why one member of a definition runs, or why it does not."""
+
+    NO_CHECK_INSTANCE = "no_check_instance"
+    NO_SUBSCRIPTION = "no_subscription"
+    IMPACTED = "impacted"
+    EVERY_MEMBER = "every_member"
+    NOT_IMPACTED = "not_impacted"
+    REQUESTED = "requested"
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class MemberSubscriber:
+    """The subscriber of one member for a definition, and whether it belongs to any group."""
+
+    subscriber_id: str
+    subscribed: bool
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class MemberDecision:
+    """Whether one member runs, the reason, and the line explaining it to the task log."""
+
+    member_id: str
+    runs: bool
+    reason: MemberRunReason
+    detail: str
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class MemberSelection:
+    """The decision for every member of a definition, and why narrowing was abandoned, if it was.
+
+    ``impacted_subscriber_ids`` holds every subscriber the change reached, including subscribers of other
+    definitions, so it can be non-empty when no decision is ``IMPACTED``.
+    """
+
+    decisions: list[MemberDecision]
+    widening: Widening | None = None
+    impacted_subscriber_ids: frozenset[str] = frozenset()
+
+    def selected_ids(self) -> list[str]:
+        return [decision.member_id for decision in self.decisions if decision.runs]
+
+    def counts_by_reason(self) -> dict[MemberRunReason, int]:
+        return dict(Counter(decision.reason for decision in self.decisions))

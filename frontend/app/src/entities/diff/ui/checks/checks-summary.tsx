@@ -17,7 +17,7 @@ import {
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
-import { bannerText, plural } from "./checks-text";
+import { bannerText, plural, runLabelOf } from "./checks-text";
 import type { SchemaCheck } from "./pre-merge-summary";
 import type { useCheckActions } from "./use-check-actions";
 
@@ -155,7 +155,7 @@ export function ChecksSummary({ validators, actions, schema }: ChecksSummaryProp
     checkCount: sumBy(validators, (v) => v.checks.count) + Number(schema?.tone === "passed"),
     schemaStatus: schema?.tone === "none" ? schema.label : undefined,
     failedByCategory,
-    failedToRunCount: validators.filter(hasFailedToRun).length,
+    failedToRunLabels: validators.filter(hasFailedToRun).map(runLabelOf),
     retryingCount,
     waitingCount: summary.failedArtifactCount - summary.retryableCount,
     isStarting: tracker.hasUnstarted,

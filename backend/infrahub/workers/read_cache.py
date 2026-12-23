@@ -21,14 +21,19 @@ class ModelReadCache[KeyT: Hashable, ModelT: BaseModel]:
 
     def __init__(self, read: Callable[[KeyT], Awaitable[ModelT]], keep: Callable[[ModelT], bool]) -> None:
         self._entries: dict[tuple[Hashable, ...], Future[ModelT]] = {}
-        self._read = cached(cache=self._entries, key=hashkey)(read)
+        self._read_source = read
         self._keep = keep
+        self._read_shared = cached(cache=self._entries, key=hashkey)(self._read_and_drop_refused)
 
     async def read(self, key: KeyT) -> ModelT:
         """Return a copy of the model stored under `key`, reading it from the source until `keep` accepts it."""
-        model = await self._read(key)
-        if not self._keep(model):
-            # Dropped once the read is done rather than never stored, so that concurrent reads of the key share it.
-            self._entries.pop(hashkey(key), None)
+        model = await self._read_shared(key)
         # A caller may modify the model it receives, which must not leak into later reads.
         return model.model_copy(deep=True)
+
+    async def _read_and_drop_refused(self, key: KeyT) -> ModelT:
+        model = await self._read_source(key)
+        if not self._keep(model):
+            # Dropped by the shared read, not by each waiting caller, which could drop the entry of a newer read.
+            self._entries.pop(hashkey(key), None)
+        return model
