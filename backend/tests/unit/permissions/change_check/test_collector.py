@@ -26,6 +26,7 @@ from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.permissions.change_check.collector import ChangeSetCollector, sent_owner_holders
 from infrahub.permissions.change_check.models import ChangeSet, ItemChange, LinkChange, LinkEnd, MoveChange, OwnerChange
+from tests.helpers.ownership import live_owners
 
 SITE, DEVICE, TAG = "TestSite", "TestDevice", "TestTag"
 DEVICE_PROFILE = "ProfileTestDevice"
@@ -474,10 +475,16 @@ def test_owner_change_gives_the_owners_that_applied_before_the_write(collector: 
     """The node took its owners from a profile, and its tags took the owners of the node."""
     tags_holder = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional")
     from_profile = ResolvedOwnership(
-        state=OwnerState.INHERIT, owner_ids=("group-2",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-1"
+        state=OwnerState.INHERIT,
+        owners=live_owners("group-2"),
+        origin=OwnerOrigin.PROFILE,
+        origin_node_id="profile-1",
     )
     from_node = ResolvedOwnership(
-        state=OwnerState.INHERIT, owner_ids=("group-2",), origin=OwnerOrigin.OBJECT, origin_node_id="device-1"
+        state=OwnerState.INHERIT,
+        owners=live_owners("group-2"),
+        origin=OwnerOrigin.OBJECT,
+        origin_node_id="device-1",
     )
     changelog = _device_changelog(
         attributes=[

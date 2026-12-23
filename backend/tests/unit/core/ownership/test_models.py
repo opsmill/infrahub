@@ -8,6 +8,10 @@ from infrahub.core.ownership.models import (
     HolderKey,
     HolderList,
     HolderVertex,
+    Owner,
+    OwnerOrigin,
+    OwnerState,
+    ResolvedOwnership,
 )
 
 ATTRIBUTE_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
@@ -55,3 +59,25 @@ def test_target_set_holds_owners_and_sources() -> None:
     assert HolderKey(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES, attribute="name").receiving() == (
         ATTRIBUTE_HOLDER.sources()
     )
+
+
+def _ownership(*owners: Owner) -> ResolvedOwnership:
+    return ResolvedOwnership(state=OwnerState.OWNERS, owners=owners, origin=OwnerOrigin.SELF, origin_node_id="device")
+
+
+def test_live_owner_ids_leave_out_the_deleted_owners_and_keep_the_order() -> None:
+    ownership = _ownership(
+        Owner(id="group-c", liveness=True), Owner(id="group-a", liveness=False), Owner(id="group-b", liveness=True)
+    )
+
+    assert ownership.owner_ids == ("group-c", "group-a", "group-b")
+    assert ownership.live_owner_ids == ("group-c", "group-b")
+
+
+def test_live_owner_ids_need_the_liveness_only_when_there_is_an_owner() -> None:
+    assert _ownership().live_owner_ids == ()
+
+    not_read = _ownership(Owner(id="group-a"))
+    assert not_read.owner_ids == ("group-a",)
+    with pytest.raises(ValueError, match=r"^The liveness of the owner group-a was not read$"):
+        _ = not_read.live_owner_ids

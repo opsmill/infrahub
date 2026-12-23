@@ -180,6 +180,9 @@ class NodeOwnerStateReadQueryResult:
     field_holders: tuple[tuple[HolderKey, tuple[tuple[str, str], ...]], ...]
     """The active owner edges and source edges of each `LineageSet` and of each attribute of the node."""
 
+    live_owner_ids: frozenset[str]
+    """The owners in `held` and `field_holders` that are active nodes, and empty when the query does not look them up."""
+
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
 
@@ -188,7 +191,7 @@ class NodeOwnerStateReadQuery(Query):
     """Read the owner states and the sources that each active node stores, with its parent and its profiles.
 
     The states are the one of the node vertex and the one of each `LineageSet` of the node, each with the object
-    template that it is a copy from.
+    template that it is a copy from. On request, the query also tells which of the owners are active nodes.
     """
 
     name = "ownership_node_owner_state_read"
@@ -200,6 +203,7 @@ class NodeOwnerStateReadQuery(Query):
         parent_by_kind: dict[str, dict[str, str]],
         attributes: bool = False,
         lineage: bool = False,
+        liveness: bool = False,
         **kwargs: Any,
     ) -> None:
         """Give in `parent_by_kind` the `identifier` and the `direction` of the relationship to the parent of a kind.
@@ -209,12 +213,14 @@ class NodeOwnerStateReadQuery(Query):
             lineage: True to read also the parents above each node, up to the depth limit or to the first node
                 with its own owners or with a copy from an object template, and the profiles of each node that
                 takes owners from its profiles.
+            liveness: True to look up which owners are active nodes. Without it, `live_owner_ids` is empty.
 
         """
         self.node_ids = node_ids
         self.parent_by_kind = parent_by_kind
         self.attributes = attributes
         self.lineage = lineage
+        self.liveness = liveness
         super().__init__(**kwargs)
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         attached_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="attached")
@@ -309,8 +315,11 @@ CALL (n) {
     }
     RETURN collect(DISTINCT {profile_id: profile.uuid, priority: priority}) AS profiles
 }
+WITH node_id, n.kind AS kind, held, sets + attributes AS field_holders, parent_id, profiles
+%(live_owners)s
         """ % {
             "nodes_to_read": nodes_to_read,
+            "live_owners": self._live_owners(branch_filter=branch_filter),
             "branch_filter": branch_filter,
             "attached_filter": attached_filter,
             "profile_label": InfrahubKind.PROFILE,
@@ -320,13 +329,49 @@ CALL (n) {
         self.add_to_query(query)
         self.return_labels = [
             "node_id",
-            "n.kind AS kind",
+            "kind",
             "held",
-            "sets + attributes AS field_holders",
+            "field_holders",
+            "live_owner_ids",
             "parent_id",
             "profiles",
         ]
         self.order_by = ["node_id"]
+
+    def _live_owners(self, branch_filter: str) -> str:
+        """Return the Cypher that adds `live_owner_ids` to the row of each node."""
+        if not self.liveness:
+            return "WITH *, [] AS live_owner_ids"
+        # The rows are collected so that an owner that several nodes share is looked up once
+        return """
+WITH collect({
+    node_id: node_id, kind: kind, held: held, field_holders: field_holders, parent_id: parent_id, profiles: profiles,
+    owner_ids: [
+        edge IN held + reduce(edges = [], holder IN field_holders | edges + holder.held)
+        WHERE edge[0] = "HAS_OWNER" | edge[1]
+    ]
+}) AS rows
+CALL (rows) {
+    UNWIND rows AS row
+    UNWIND row.owner_ids AS owner_id
+    WITH DISTINCT owner_id
+    // A kind migration leaves several vertices with one UUID, so the owner is looked up by its UUID
+    CALL (owner_id) {
+        MATCH (:Node {uuid: owner_id})-[r:IS_PART_OF]->(:Root)
+        WHERE %(branch_filter)s
+        RETURN r.status AS status
+        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+        LIMIT 1
+    }
+    WITH owner_id, status
+    WHERE status = "active"
+    RETURN collect(owner_id) AS all_live_owner_ids
+}
+UNWIND rows AS row
+WITH row.node_id AS node_id, row.kind AS kind, row.held AS held, row.field_holders AS field_holders,
+    row.parent_id AS parent_id, row.profiles AS profiles,
+    [owner_id IN row.owner_ids WHERE owner_id IN all_live_owner_ids] AS live_owner_ids
+        """ % {"branch_filter": branch_filter}
 
     def get_data(self) -> Generator[NodeOwnerStateReadQueryResult]:
         for result in self.get_results():
@@ -338,6 +383,7 @@ CALL (n) {
                     (_holder_key(item), _edges(item["held"]))
                     for item in result.get_as_list_of_type("field_holders", HeldEdges)
                 ),
+                live_owner_ids=frozenset(result.get_as_list_of_type("live_owner_ids", str)),
                 parent_id=result.get_as_optional_type("parent_id", str),
                 profiles=tuple(
                     (profile["profile_id"], profile["priority"])
