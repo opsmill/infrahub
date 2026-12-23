@@ -265,3 +265,26 @@ async def test_every_step_runs_under_the_family_lock() -> None:
     assert harness.triggers.configured_under_lock == [True]
     assert harness.store.writes_under_lock == [True, True, True, True]
     assert harness.lock.held is False
+
+
+async def test_failed_submission_for_a_kind_without_record_is_submitted_again_after_an_upgrade() -> None:
+    harness = ReconcilerHarness(by_branch={MAIN: MAIN_SCHEMA}, recorded_branches=[])
+    harness.record(branch=MAIN, kind=DEVICE, fingerprint="device-v1")
+    failing = FailingWorkflow(failing=WORKFLOW)
+
+    with pytest.raises(RuntimeError, match=r"^submission refused$"):
+        await harness.reconcile(workflow=failing, branch_name=MAIN)
+
+    own_peer = placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v1")
+    upgrade_recorder = PlaceholderFingerprintRecorder(repository=harness.store, parser=PlaceholderAutomationParser())
+    assert (
+        await upgrade_recorder.record_missing(automations=[own_peer], schemas=[harness.schema.collect(family=FAMILY)])
+        == 0
+    )
+    assert harness.recorded()[MAIN, OWNER] == PENDING_FINGERPRINT
+
+    workflow = WorkflowRecorder()
+    await harness.reconcile(workflow=workflow, branch_name=MAIN)
+
+    assert harness.submitted(workflow) == [(MAIN, OWNER)]
+    assert harness.recorded()[MAIN, OWNER] == "owner-v1"
