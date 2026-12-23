@@ -34,7 +34,6 @@ import {
 import { useBranchReference } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 
-import { useStartMergeCheck } from "./hooks/use-start-merge-check";
 import { getMergeBlockers } from "./merge-blockers";
 import { type MergeNotice, MergeOverview, MergeVerdict } from "./merge-overview";
 import { MergeStopsLine } from "./merge-stops-line";
@@ -77,7 +76,7 @@ interface MergeOnMainBandProps {
  * operations of the merge by their outcome; and the two steps of the merge.
  */
 export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandProps) {
-  const { merge, query } = useMergeCheck();
+  const { merge, query, check } = useMergeCheck();
   const isOpen = merge.state === "OPEN";
   const {
     data: result,
@@ -88,7 +87,6 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
     isLoadingSteps,
     isLoadingValidations,
   } = query;
-  const check = useStartMergeCheck(branchName, result);
   const mergeQuery = useGetMergeApplication({ branchName }, { enabled: isOpen });
   const stagedQuery = useGetStagedSchemaChange({ branchName }, { enabled: isOpen });
   const here = useBranchReference();
@@ -126,16 +124,16 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
     } else if (error) {
       verdict = (
         <SchemaChangeLoadFailed
-          message={`Could not load the check of the merge into ${main}: ${error.message}`}
+          message={`Could not load pre-merge schema checks for ${main}: ${error.message}`}
           onRetry={refetch}
         />
       );
-      label = "Could not load check";
+      label = "Checks unavailable";
     } else {
       verdict = (
         <div className="flex items-center gap-2">
           <Spinner aria-hidden="true" />
-          Loading the check of the merge into {main}…
+          Loading pre-merge schema checks for {main}…
         </div>
       );
       label = "Loading check…";
@@ -188,8 +186,9 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
       {result.error && <span className="break-words">{result.error}</span>}
       <CalculationTaskLink calculation={result} />
     </span>
-  ) : state === "NOT_CHECKED" ? (
-    merge.canStartCheck && `Check the merge to see how these changes would affect ${main}.`
+  ) : displayState === "NOT_CHECKED" ? (
+    merge.canStartCheck &&
+    `Run pre-merge schema checks to see how these changes would affect ${main}.`
   ) : (
     displayState === "PASSES" &&
     lastMerge &&
@@ -239,7 +238,7 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
             tone: "danger" as const,
             icon: "mdi:close-circle-outline",
             role: "alert" as const,
-            text: `Could not start the check: ${check.error.message}`,
+            text: `Could not start the pre-merge schema checks: ${check.error.message}`,
           },
         ]
       : []),
@@ -259,10 +258,10 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
           isBusy={isChecking || isReadingVerdict}
           title={
             isReadingVerdict
-              ? "Reading the remaining merge check results…"
+              ? "Reading the remaining pre-merge schema check results…"
               : unconfirmed
                 ? `The last check passed, but the staged schema on ${branchName} could not be verified`
-                : getMergeCheckTitle(displayState, result, main)
+                : getMergeCheckTitle(displayState, displayState === state ? result : null, main)
           }
           reason={reason}
           aside={
@@ -284,17 +283,11 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
       }
       notices={notices}
     >
-      {error && (
-        <SchemaChangeLoadFailed
-          message={`Could not refresh the check of the merge into ${main}: ${error.message}`}
-          onRetry={refetch}
-        />
-      )}
       {result && isDone && (
         <>
           {nextStepsError && (
             <RetryNotice
-              message={`Could not load every schema change of the check: ${nextStepsError.error.message}`}
+              message={`Could not load every schema revision in the results: ${nextStepsError.error.message}`}
               isRetrying={nextStepsError.isRetrying}
               onRetry={nextStepsError.retry}
               label="Try again"

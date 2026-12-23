@@ -59,7 +59,7 @@ export function useGetBeforeMergeResult(
 ) {
   const queryClient = useQueryClient();
   const query = useQuery({ ...getBeforeMergeResultQueryOptions({ branchName }), enabled });
-  const result = query.data;
+  const result = query.isError ? undefined : query.data;
   const resultKey = {
     branchName,
     resultId: result?.id,

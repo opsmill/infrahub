@@ -89,16 +89,15 @@ export function getSourceLabel(source: SchemaChangeSource): string {
   return SOURCE_LABEL[source];
 }
 
-const DIRECTION_LABEL: Record<SchemaChangeStepDirection, string> = {
-  [SchemaChangeStepDirection.DIRECT]: "Applied to the branch that stores it",
-  [SchemaChangeStepDirection.BRANCH_ON_DEFAULT]:
-    "A schema change of the branch, run on the objects of the default branch",
-  [SchemaChangeStepDirection.DEFAULT_ON_BRANCH]:
-    "A schema change of the default branch, run on the objects that came from the branch",
-};
-
-export function getDirectionLabel(direction: SchemaChangeStepDirection): string {
-  return DIRECTION_LABEL[direction];
+export function getDirectionLabel(direction: SchemaChangeStepDirection, main: string): string {
+  switch (direction) {
+    case SchemaChangeStepDirection.DIRECT:
+      return "Applied to the branch that stores it";
+    case SchemaChangeStepDirection.BRANCH_ON_DEFAULT:
+      return `A schema revision from the branch ran on objects from ${main}.`;
+    case SchemaChangeStepDirection.DEFAULT_ON_BRANCH:
+      return `A schema revision from ${main} ran on objects from the branch.`;
+  }
 }
 
 export function getApplicationTitle(
@@ -134,7 +133,7 @@ const MIGRATION_LABEL: Record<string, string> = {
   "node.uniqueness_constraints.update": "Change uniqueness constraints",
   "attribute.name.update": "Rename attribute",
   "attribute.kind.update": "Change attribute kind",
-  [ATTRIBUTE_OPTIONAL_UPDATE]: "Change attribute requirement",
+  [ATTRIBUTE_OPTIONAL_UPDATE]: "Make attribute mandatory or optional",
   "attribute.unique.update": "Change uniqueness requirement",
   "attribute.read_only.update": "Change read-only",
 };
@@ -161,16 +160,16 @@ export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> 
     DELETED_DATA: "Removal operations with migrations",
     CHANGED_DATA: "Other operations with migrations",
     NO_DATA_CHANGE: "No data change",
-    DATA_NOT_COUNTED: "Data impact unknown",
+    DATA_NOT_COUNTED: "Not counted",
     NO_MIGRATION: "No migration",
   },
   PLANNED: {
-    FAILED: "Operations with issues",
+    FAILED: "Would fail",
     DELETED_DATA: "Would delete data",
     CHANGED_DATA: "Would change data",
     NO_DATA_CHANGE: "No data change",
-    DATA_NOT_COUNTED: "Data impact unknown",
-    NO_MIGRATION: "No planned migration",
+    DATA_NOT_COUNTED: "Not counted",
+    NO_MIGRATION: "No migration",
   },
 };
 

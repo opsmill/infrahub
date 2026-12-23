@@ -313,7 +313,7 @@ export function useCheckActions({
               : accepted
                   .map(({ request: { checkType } }) =>
                     checkType === "SCHEMA"
-                      ? "Running the schema integrity check again."
+                      ? "Running the pre-merge schema checks again."
                       : hasRowRunText(checkType)
                         ? RUN_TEXTS[checkType].notification
                         : text.notification

@@ -264,7 +264,7 @@ describe("the attempts that did not change the schema", () => {
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
     vi.mocked(getBeforeMergeResultFromApi).mockRejectedValue(new Error("Check unavailable"));
     const screen = await renderBranchTab("asset-tag-unique");
-    await expect.element(screen.getByText(/Could not load the check of the merge/)).toBeVisible();
+    await expect.element(screen.getByText(/Could not load pre-merge schema checks/)).toBeVisible();
     await expect.element(screen.getByRole("link", { name: "staged schema" })).toBeVisible();
     await screen.getByRole("button", { name: "Details", exact: true }).click();
     await expect
@@ -317,13 +317,13 @@ describe("the attempts that did not change the schema", () => {
       .element(band.getByText("Checked again after the last merge was rolled back."))
       .toBeVisible();
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
-    await expect.element(summary.getByText("Revision passes on main")).toBeVisible();
+    await expect.element(summary.getByText("Schema revision passes on main")).toBeVisible();
     const rowTexts = summary
       .getByRole("listitem")
       .elements()
       .map((row) => row.textContent ?? "");
     const lastMergeRow = rowTexts.findIndex((text) => text.includes("Rolled back in the last"));
-    const onMainRow = rowTexts.findIndex((text) => text.includes("Revision passes on main"));
+    const onMainRow = rowTexts.findIndex((text) => text.includes("Schema revision passes on main"));
     expect(lastMergeRow).toBeGreaterThanOrEqual(0);
     expect(lastMergeRow).toBeLessThan(onMainRow);
   });

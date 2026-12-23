@@ -98,7 +98,8 @@ describe("countMergeOutcomes", () => {
       WOULD_CHANGE_DATA: 1,
       DATA_NOT_COUNTED: 1,
       NO_DATA_CHANGE: 0,
-      NOT_CHECKED: 3,
+      NOT_CHECKED: 0,
+      LEFT_OUT: 3,
     });
     expect(outcomes.total).toBe(7);
     expect(outcomes.uncountedStepCount).toBe(0);
@@ -142,7 +143,7 @@ describe("countMergeOutcomes", () => {
     expect(byOutcome.WOULD_FAIL?.failedValidationCount).toBe(1);
     expect(byOutcome.WOULD_DELETE_DATA?.migrationCount).toBe(1);
     expect(byOutcome.DATA_NOT_COUNTED?.migrationCount).toBe(1);
-    expect(byOutcome.NOT_CHECKED?.stepCount).toBe(2);
+    expect(byOutcome.LEFT_OUT?.stepCount).toBe(2);
   });
 
   test("targets the first operation of an outcome in merge order", () => {
@@ -153,9 +154,9 @@ describe("countMergeOutcomes", () => {
     const outcomes = countMergeOutcomes(MAIN_RESULT.steps.items, operationCount);
 
     // THEN
-    const notChecked = outcomes.counts.find(({ outcome }) => outcome === "NOT_CHECKED");
-    expect(notChecked?.operationCount).toBe(3);
-    expect(notChecked?.firstOperation).toMatchObject({ step: { id: "step-2" }, position: 2 });
+    const leftOut = outcomes.counts.find(({ outcome }) => outcome === "LEFT_OUT");
+    expect(leftOut?.operationCount).toBe(3);
+    expect(leftOut?.firstOperation).toMatchObject({ step: { id: "step-2" }, position: 2 });
   });
 
   test("counts every operation of a refused step and of the steps after it as not checked", () => {
@@ -169,7 +170,7 @@ describe("countMergeOutcomes", () => {
     const outcomes = countMergeOutcomes(refused.steps.items, () => 2);
 
     // THEN
-    expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 0, NOT_CHECKED: 4 });
+    expect(countsOf(outcomes)).toMatchObject({ WOULD_FAIL: 0, NOT_CHECKED: 4, LEFT_OUT: 0 });
   });
 
   test("counts the operations of a passing migration whose objects were not counted apart from those that change no data", () => {

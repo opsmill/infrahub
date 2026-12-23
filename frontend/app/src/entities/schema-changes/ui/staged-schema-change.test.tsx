@@ -12,6 +12,7 @@ import { calculateStagedSchemaChangeImpactFromApi } from "@/entities/schema-chan
 import { discardStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/discard-staged-schema-change-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
+import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getStagedApplyProgressFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
@@ -26,6 +27,8 @@ import {
   generateDetailWire,
   generateImpactStepWire,
   generateImpactWire,
+  generateOperationMigrationEdge,
+  generateOperationMigrationsApiResult,
   generateOperationsApiResult,
   generateOperationWire,
   generateSchemaChangeApiResult,
@@ -49,6 +52,7 @@ vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
+vi.mock("@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-step-migrations-from-api");
 vi.mock("@/entities/schema-changes/api/apply-staged-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/discard-staged-schema-change-from-api");
@@ -181,6 +185,12 @@ function mockStaged(detail: DetailWire) {
       ),
     ])
   );
+  vi.mocked(getSchemaChangeOperationMigrationsFromApi).mockImplementation(
+    async ({ schemaChangeId, operationOffset }) =>
+      generateOperationMigrationsApiResult(schemaChangeId, operationOffset, [
+        generateOperationMigrationEdge({ status: "PLANNED" }),
+      ])
+  );
   vi.mocked(getStagedApplyProgressFromApi).mockResolvedValue(
     generateStepMigrationsApiResult(STAGED_ID, "apply-step", [
       generateSchemaChangeMigration({ id: "m-1", status: "APPLIED" }),
@@ -234,7 +244,7 @@ describe("the staged schema change", () => {
       .element(component.getByRole("article").getByText("Staged", { exact: true }))
       .toBeVisible();
     await expect.element(component.getByText("Becomes 00004 if applied now")).toBeVisible();
-    expect(component.getByText(/^0 steps?$/).elements()).toHaveLength(0);
+    expect(component.getByText(/^0 runs?$/).elements()).toHaveLength(0);
     const parent = component.getByRole("link", { name: "00003" });
     await expect.element(parent).toBeVisible();
     const href = new URL(parent.element().getAttribute("href") ?? "", window.location.origin);
@@ -251,7 +261,7 @@ describe("the staged schema change", () => {
   });
 
   test.each<[string, Partial<DetailWire>, RegExp]>([
-    ["ready", {}, /Ready to applyAll checks passed when the impact was calculated\./],
+    ["ready", {}, /Ready to applyAll validations passed when the impact was calculated\./],
     [
       "would fail",
       { impact: WOULD_FAIL_IMPACT },
@@ -277,12 +287,12 @@ describe("the staged schema change", () => {
     [
       "calculating",
       { impact: impactWith({ status: "RUNNING" }) },
-      /Calculating the impact…This check leaves the schema and data unchanged\./,
+      /Calculating the impact…This calculation leaves the schema and data unchanged\./,
     ],
     [
       "calculating, with what the calculation is doing",
       { impact: impactWith({ status: "RUNNING", stage: "Counting the migrations" }) },
-      /Calculating the impact… · Counting the migrationsThis check leaves the schema and data unchanged/,
+      /Calculating the impact… · Counting the migrationsThis calculation leaves the schema and data unchanged/,
     ],
     [
       "impact failed",
@@ -301,7 +311,7 @@ describe("the staged schema change", () => {
           invalid_operations: [{ position: 1, reason: "ELEMENT_REMOVED", current_value: null }],
         }),
       },
-      /The staged schema is invalid1 operation no longer matches the schema on test-branch\. Stage a corrected schema or discard this one\.View affected operations/,
+      /The staged schema is invalid1 operation no longer fits the schema on test-branch\. Stage a corrected schema or discard this one\.View affected operations/,
     ],
     [
       "applying",
@@ -316,7 +326,7 @@ describe("the staged schema change", () => {
           edges: [{ node: applyStep("ROLLED_BACK", "The pool LocationRack has no number left") }],
         },
       },
-      /Apply failedRolled back\. The schema stays staged\.View the failed step/,
+      /Apply failedRolled back\. The schema stays staged\.View the failed run/,
     ],
   ])("says where it stands when it is %s", async (_, overrides, expected) => {
     // GIVEN
@@ -335,7 +345,7 @@ describe("the staged schema change", () => {
     const component = await render(<StagedSchemaPage />);
     await expect.element(component.getByText("No staged schema")).toBeVisible();
     await expect
-      .element(component.getByRole("link", { name: "How to stage a schema change" }))
+      .element(component.getByRole("link", { name: "How to stage a schema" }))
       .toHaveAttribute("href", "https://docs.infrahub.app/schema/stage-a-schema-change");
     expect(detailApiMock).not.toHaveBeenCalled();
   });
@@ -400,7 +410,7 @@ describe("the staged schema change", () => {
     // THEN
     const rows = summaryRows(component);
     await expect.element(rows).toMatchTextContent(/Impact calculated on test-branch · .*/);
-    await expect.element(rows).toMatchTextContent("Objects changed since this calculation");
+    await expect.element(rows).toMatchTextContent("Data changed since the calculation");
     await expect
       .element(rows)
       .toMatchTextContent("Applying would delete 38 values and change 52 objects");
@@ -512,10 +522,10 @@ describe("the staged schema change", () => {
     // THEN
     await expect
       .element(component.getByRole("list", { name: "Operations by effect" }))
-      .toMatchTextContent("1 with issues1 with no data change");
+      .toMatchTextContent("1 would fail1 with no data change");
     const operations = component.getByRole("region", { name: "2 operations" });
     const sections = operations.getByRole("heading", { level: 3 });
-    await expect.element(sections.nth(0)).toMatchTextContent("Operations with issues1");
+    await expect.element(sections.nth(0)).toMatchTextContent("Would fail1");
     await expect.element(sections.nth(1)).toMatchTextContent("No data change1");
     await expect
       .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
@@ -523,6 +533,11 @@ describe("the staged schema change", () => {
     await expect
       .element(component.getByRole("region", { name: "Validation results" }))
       .toMatchTextContent(/par1/);
+    const help = "About staged schema validations";
+    await component.getByRole("button", { name: help }).click();
+    await expect
+      .element(component.getByRole("dialog", { name: help }))
+      .toMatchTextContent(`objects on ${BRANCH} meet a constraint in the staged schema`);
   });
 
   test("offers Apply, Recalculate impact and Discard staged schema when it is ready", async () => {

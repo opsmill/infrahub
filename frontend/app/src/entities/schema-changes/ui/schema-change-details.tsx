@@ -65,7 +65,7 @@ export function SchemaChangeDetails({
         header={<span className="text-sm">This branch has no schema change with this ID.</span>}
         meta={
           <Button variant="outline" size="xs" className="self-start" onPress={onShowNewest}>
-            View the newest schema change
+            View the newest schema revision
           </Button>
         }
       />
@@ -101,13 +101,13 @@ export function SchemaChangeDetails({
                 <Link to={getStagedSchemaUrl(branchParam)}>Review the staged schema</Link>
               </>
             ) : (
-              `This schema load ${change.status === SchemaChangeStatus.RUNNING ? "is still running" : "failed"}. Only applied revisions are eligible to merge.`
+              `${change.status === SchemaChangeStatus.RUNNING ? "The schema files are still loading." : "The schema files failed to load."} Only applied schema revisions are eligible to merge.`
             )}
           </span>
         }
         meta={
           <Button variant="outline" size="xs" className="self-start" onPress={onShowNewest}>
-            View the newest schema change
+            View the newest schema revision
           </Button>
         }
       />

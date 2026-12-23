@@ -74,16 +74,16 @@ const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
     DELETED_DATA: "with migrations for removal",
     CHANGED_DATA: "with migrations for other changes",
     NO_DATA_CHANGE: "with no data change",
-    DATA_NOT_COUNTED: "with unknown data impact",
+    DATA_NOT_COUNTED: "not counted",
     NO_MIGRATION: "with no migration",
   },
   PLANNED: {
-    FAILED: "with issues",
+    FAILED: "would fail",
     DELETED_DATA: "would delete data",
     CHANGED_DATA: "would change data",
     NO_DATA_CHANGE: "with no data change",
-    DATA_NOT_COUNTED: "with unknown data impact",
-    NO_MIGRATION: "with no planned migration",
+    DATA_NOT_COUNTED: "not counted",
+    NO_MIGRATION: "with no migration",
   },
 };
 
@@ -118,7 +118,7 @@ function StatusRow({ change }: { change: SchemaChangeDetail }) {
             targetId={getStepCardId(failed.step.id)}
             className={buttonVariants({ variant: "outline", size: "xs" })}
           >
-            {hasFailingNodes(failed.step) ? "View the failing objects" : "View the failed step"}
+            {hasFailingNodes(failed.step) ? "View the failing objects" : "View the failed run"}
           </JumpLink>
         )}
       </SummaryRow>
@@ -176,9 +176,7 @@ function DataRow({ change }: { change: SchemaChangeDetail }) {
   return (
     <SummaryRow icon="mdi:database-outline">
       {branches.length === 0 ? (
-        <span className="text-foreground-muted">
-          No load or merge has run this schema change yet.
-        </span>
+        <span className="text-foreground-muted">This schema change has not run yet.</span>
       ) : (
         <span>
           Ran on the data of <BranchList branches={branches} />{" "}
@@ -192,7 +190,7 @@ function DataRow({ change }: { change: SchemaChangeDetail }) {
                 </span>
               ))
             ) : (
-              <Count count={change.steps.count} word="step" />
+              <Count count={change.steps.count} word="run" />
             )}
           </span>
         </span>
@@ -272,7 +270,7 @@ function ParentRevision({
 
   return (
     <span>
-      Follows revision{" "}
+      Follows schema revision{" "}
       <Link to={link} className="font-mono">
         {formatSchemaChangeVersion(parent.version)}
       </Link>

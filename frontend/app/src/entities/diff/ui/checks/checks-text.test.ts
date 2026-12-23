@@ -202,7 +202,7 @@ const EXPECTED_RUN_TEXTS: [RunTextScope, string, string, string][] = [
   [
     "group:system",
     "Run all system checks",
-    "Runs the data integrity and repository checks again, plus Schema Integrity and repository tests when listed",
+    "Runs the data integrity and repository checks again, plus pre-merge schema checks and repository tests when listed",
     "Running all system checks again.",
   ],
 ];

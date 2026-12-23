@@ -64,7 +64,9 @@ export function DataValidationsOnMain({
                 ? `The ${read} data validations read of ${count} pass on ${mainBranchName}`
                 : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}{" "}
             <Explanation label="About data validations">
-              Constraints that the data changes of {here} raise.
+              These validations check whether data changes on {here} would meet the constraints on{" "}
+              {mainBranchName}. For example, two objects could have the same value for a unique
+              field after the merge.
             </Explanation>
           </span>
         </span>

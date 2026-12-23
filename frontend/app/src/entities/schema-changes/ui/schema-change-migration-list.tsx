@@ -107,7 +107,7 @@ function MigrationGroup({
           <thead className="sr-only">
             <tr>
               <th scope="col">Kind and field</th>
-              <th scope="col">How the operation reaches it</th>
+              <th scope="col">Cause</th>
               <th scope="col">Status</th>
             </tr>
           </thead>

@@ -19,7 +19,7 @@ export function SchemaMigrationsTabContent({
         rebaseAction={<SchemaRebaseButton branchName={branchName} />}
         branchName={branchName}
         scope={scope}
-        intro={scope === "BRANCH" ? "Schema changes of this branch, newest first." : undefined}
+        intro={scope === "BRANCH" ? "Schema revisions on this branch, newest first." : undefined}
       />
     </div>
   );

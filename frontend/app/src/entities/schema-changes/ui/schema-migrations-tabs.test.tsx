@@ -463,10 +463,10 @@ describe("Schema Migrations tab", () => {
         "/proposed-changes/pc-1/schema-migrations?schema_change=outside"
       );
       await expect
-        .element(component.getByText(/Only applied revisions are eligible to merge/))
+        .element(component.getByText(/Only applied schema revisions are eligible to merge/))
         .toBeVisible();
       await expect
-        .element(component.getByRole("button", { name: "View the newest schema change" }))
+        .element(component.getByRole("button", { name: "View the newest schema revision" }))
         .toBeVisible();
     }
   );
@@ -494,7 +494,7 @@ describe("Schema Migrations tab", () => {
     );
 
     // WHEN
-    await component.getByRole("button", { name: "View the newest schema change" }).click();
+    await component.getByRole("button", { name: "View the newest schema revision" }).click();
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();

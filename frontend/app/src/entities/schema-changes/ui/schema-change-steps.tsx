@@ -6,6 +6,7 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import type { Page, SchemaChangeStep } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getMigrationErrors,
@@ -82,6 +83,7 @@ function StepMigrations({
 }
 
 function StepCard({
+  mainBranchName,
   step,
   stepOffset,
   location,
@@ -89,6 +91,7 @@ function StepCard({
   step: SchemaChangeStep;
   stepOffset: number;
   location: StepLocation;
+  mainBranchName: string;
 }) {
   const { application } = step;
   const isMerge = application.type === SchemaChangeApplicationType.MERGE;
@@ -104,8 +107,8 @@ function StepCard({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="font-medium text-sm">
             {getApplicationTitle(application)}{" "}
-            <Explanation label="Where this step ran">
-              {getDirectionLabel(step.direction)}
+            <Explanation label="Where this ran">
+              {getDirectionLabel(step.direction, mainBranchName)}
             </Explanation>
           </h3>
           <SchemaChangeStatusText status={step.status} />
@@ -151,7 +154,7 @@ function StepCard({
       )}
       {isMerge && application.final_validations.count > 0 && (
         <SchemaChangeValidations
-          title="Validations of the merge"
+          title="Final check of the merge"
           validations={application.final_validations}
         />
       )}
@@ -164,32 +167,35 @@ interface SchemaChangeStepsProps extends StepLocation {
 }
 
 export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps) {
+  const defaultBranch = useDefaultBranch();
   const notShown = steps.count - steps.items.length;
 
   return (
     <section aria-labelledby="schema-change-steps-title" className="flex flex-col gap-4">
       <h2 id="schema-change-steps-title" className="font-semibold text-base">
-        {pluralize(steps.count, "step")}{" "}
-        <Explanation label="About steps">
-          Each load, merge or rebase that applied this schema change, with the migrations it ran and
-          the validations it checked.
+        {pluralize(steps.count, "run")}{" "}
+        <Explanation label="About runs">
+          Each run shows what happened when Infrahub tried to apply this schema change during a
+          load, merge or rebase, including its migrations and validations.
         </Explanation>
       </h2>
       {steps.count === 0 ? (
-        <p className="text-foreground-muted text-sm">
-          No load, merge or rebase applied this schema change.
-        </p>
+        <p className="text-foreground-muted text-sm">This schema change has not run yet.</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {steps.items.map((step, index) => (
-            <StepCard key={step.id} step={step} stepOffset={index} location={location} />
+            <StepCard
+              mainBranchName={defaultBranch?.name ?? "the default branch"}
+              key={step.id}
+              step={step}
+              stepOffset={index}
+              location={location}
+            />
           ))}
         </ol>
       )}
       {notShown > 0 && (
-        <p className="text-foreground-muted text-xs">
-          {pluralize(notShown, "more step")} not shown
-        </p>
+        <p className="text-foreground-muted text-xs">{pluralize(notShown, "more run")} not shown</p>
       )}
     </section>
   );

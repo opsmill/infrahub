@@ -7,6 +7,7 @@ import {
   type RevisionOnMain,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
+import { useStartMergeCheck } from "@/entities/schema-changes/ui/hooks/use-start-merge-check";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 
 export interface ResultOnMain {
@@ -19,6 +20,7 @@ export interface ResultOnMain {
 interface MergeCheckContextValue {
   merge: ReturnType<typeof useMergeIntoMain>;
   query: ReturnType<typeof useGetBeforeMergeResult>;
+  check: ReturnType<typeof useStartMergeCheck>;
   isShownWhenNotChecked: boolean;
 }
 
@@ -49,8 +51,9 @@ export function ResultOnMainProvider({
   const isOpen = merge.state === "OPEN";
   const query = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
 
+  const check = useStartMergeCheck(branchName, query.data);
   return (
-    <ResultOnMainContext value={{ merge, query, isShownWhenNotChecked }}>
+    <ResultOnMainContext value={{ merge, query, check, isShownWhenNotChecked }}>
       {children}
     </ResultOnMainContext>
   );

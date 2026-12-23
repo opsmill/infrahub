@@ -27,7 +27,7 @@ export function CheckMergeButton({ result, isPending, onPress }: CheckMergeButto
       onPress={onPress}
     >
       <Icon icon="mdi:reload" aria-hidden="true" />
-      {result ? "Check again" : "Check the merge"}
+      {result ? "Check again" : "Run pre-merge schema checks"}
     </Button>
   );
 }

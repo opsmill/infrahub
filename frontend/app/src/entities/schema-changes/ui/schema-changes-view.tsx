@@ -52,9 +52,10 @@ function getMainHistoryMessage(
 ) {
   if (!canStartCheck && (!result || result.out_of_date))
     return `No current check confirms which changes from ${mainBranchName} apply.`;
-  if (!result) return `Check the merge to see which changes from ${mainBranchName} apply.`;
+  if (!result)
+    return `Run pre-merge schema checks to see which changes from ${mainBranchName} apply.`;
   if (result.status === SchemaChangeImpactStatus.WAITING)
-    return "Waiting for a worker to start the merge check…";
+    return "Waiting for a worker to start the pre-merge schema checks…";
   if (result.status === SchemaChangeImpactStatus.RUNNING)
     return `Checking for changes from ${mainBranchName}…`;
   if (result.status === SchemaChangeImpactStatus.FAILED)
@@ -65,7 +66,7 @@ function getMainHistoryMessage(
     return `The merge was blocked. No changes from ${mainBranchName} were confirmed.`;
   if (loadingSteps) return `Loading changes from ${mainBranchName}…`;
   if (result.steps.items.length < result.steps.count)
-    return "Could not load all steps from the merge check.";
+    return "Could not load all pre-merge schema check results.";
   return `No changes from ${mainBranchName} to apply.`;
 }
 
@@ -201,7 +202,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           />
         ) : !schemaChangeId ? (
           <NoDataFound
-            title="No schema changes on this branch"
+            title="No schema revisions on this branch"
             message={
               <span className="flex max-w-prose flex-col items-center gap-1 text-pretty text-center">
                 <span>Changes to the schema of {branchName} appear here.</span>

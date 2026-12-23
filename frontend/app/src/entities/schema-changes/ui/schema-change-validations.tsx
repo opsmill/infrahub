@@ -75,7 +75,7 @@ export function FailingNodeList({
 }
 
 interface SchemaChangeValidationsProps {
-  title: string;
+  title?: string;
   validations: Page<SchemaChangeValidation>;
   /** The branch whose data the validations read, which holds their failing objects. */
   branchName?: string;
@@ -91,10 +91,12 @@ export function SchemaChangeValidations({
 
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="flex items-center gap-2 font-medium text-sm">
-        {title}
-        <CountBadge count={validations.count} variant="pill" />
-      </h4>
+      {title && (
+        <h4 className="flex items-center gap-2 font-medium text-sm">
+          {title}
+          <CountBadge count={validations.count} variant="pill" />
+        </h4>
+      )}
       <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-content">
         {validations.items.map((validation) => (
           <li key={validation.id}>
