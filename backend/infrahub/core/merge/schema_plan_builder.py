@@ -70,9 +70,6 @@ class MergeSchemaPlan:
     branched_from: str
     """The `branched_from` of the branch when the plan was built."""
 
-    has_later_schema_changes: bool
-    """Whether either branch holds an applied schema change with a time after the plan, which the plan leaves out."""
-
 
 class MergeSchemaPlanBuilder:
     """Reads the schema changes and the schemas of both sides of a merge, and plans the steps of the merge."""
@@ -158,8 +155,4 @@ class MergeSchemaPlanBuilder:
             branch_version=branch_changes.highest_version_at_or_before,
             default_branch_version=default_branch_changes.highest_version_at_or_before,
             branched_from=branched_from,
-            has_later_schema_changes=any(
-                changes.highest_version != changes.highest_version_at_or_before
-                for changes in (branch_changes, default_branch_changes)
-            ),
         )

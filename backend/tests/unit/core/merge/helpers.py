@@ -151,7 +151,6 @@ def build_merge_plan(
         branch_version=on_branch[-1].version if on_branch else None,
         default_branch_version=on_default_branch[-1].version if on_default_branch else None,
         branched_from=BRANCHED_FROM,
-        has_later_schema_changes=False,
     )
 
 

@@ -404,7 +404,6 @@ class TestPlanAtATimeBeforeTheLastSchemaChangeOfEachSide:
         plan = built_at_the_time.plan
 
         assert (plan.branch_version, plan.default_branch_version) == (2, 2)
-        assert plan.has_later_schema_changes
 
     async def test_plan_holds_the_hash_of_the_schema_of_each_side_at_the_time(
         self, around_a_time: SchemaChangesAroundATime, built_at_the_time: BuiltPlan
@@ -439,7 +438,6 @@ class TestPlanAtATimeBeforeTheLastSchemaChangeOfEachSide:
 
         assert (plan.plan.default_on_branch, plan.plan.branch_on_default) == ((), ())
         assert (plan.branch_version, plan.default_branch_version) == (None, 2)
-        assert plan.has_later_schema_changes
         assert plan.default_branch_schema_hash == around_a_time.default_branch_hash_at_time
         assert plan.plan.final_schema is not None
         assert plan.plan.final_schema.get_hash() == around_a_time.default_branch_hash_at_time
@@ -455,7 +453,6 @@ class TestPlanAtATimeBeforeTheLastSchemaChangeOfEachSide:
         assert [step.schema_change.version for step in plan.plan.default_on_branch] == [2, 3]
         assert [step.schema_change.version for step in plan.plan.branch_on_default] == [2, 3]
         assert (plan.branch_version, plan.default_branch_version) == (3, 3)
-        assert not plan.has_later_schema_changes
         assert plan.schema_hash == _schema_hash(branch=branch) != around_a_time.branch_hash_at_time
         assert (
             plan.default_branch_schema_hash

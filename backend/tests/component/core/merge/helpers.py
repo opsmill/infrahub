@@ -149,7 +149,6 @@ def gate_result_without_a_step(
             branch_version=None,
             default_branch_version=None,
             branched_from=source_branch.get_branched_from(),
-            has_later_schema_changes=False,
         ),
         application_id=application_id,
         step_ids=(),

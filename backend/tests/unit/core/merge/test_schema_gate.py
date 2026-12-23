@@ -149,11 +149,6 @@ RENAMED_ON_BOTH_BRANCHES_REFUSAL = (
     "'TestingDevice': the branch to 'maker', the default branch to 'vendor'. Make the branch's changes again on a new "
     "branch without the rename."
 )
-LATER_SCHEMA_CHANGE_REFUSAL = (
-    "One of the two branches has a schema change whose applied time is later than the time of this operation, so the "
-    "operation would leave it out. Try again. If this error continues, check that the clocks of the Infrahub servers "
-    "and task workers agree."
-)
 RENAMED_FIELD_REFUSAL = (
     "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch changed its "
     "value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the "
@@ -271,12 +266,6 @@ def refused_by_the_plan(base_schema: SchemaBranch) -> GateHarness:
     return build_harness(plan)
 
 
-def refused_by_a_later_schema_change(base_schema: SchemaBranch) -> GateHarness:
-    """Build the gate of a merge that would leave out a schema change applied after the time of the merge."""
-    plan = build_merge_plan(base_schema=base_schema, branch_changes=[[LABEL_HEIGHT]])
-    return build_harness(replace(plan, has_later_schema_changes=True), conflict_error=data_conflict())
-
-
 def refused_by_a_renamed_field(base_schema: SchemaBranch) -> GateHarness:
     """Build the gate of a merge whose branch changed a value of an attribute that the default branch renamed."""
     plan = build_merge_plan(
@@ -375,18 +364,6 @@ async def test_check_stores_a_refused_application_and_raises_for_a_step_that_the
     assert writes_after_the_deletion(harness) == refused_application_calls(
         harness, error=RENAMED_ON_BOTH_BRANCHES_REFUSAL
     )
-    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
-
-
-async def test_check_refuses_a_merge_that_would_leave_out_a_schema_change_applied_after_its_time(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    harness = refused_by_a_later_schema_change(equivalence_base_schema)
-
-    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(LATER_SCHEMA_CHANGE_REFUSAL)}$"):
-        await harness.check()
-
-    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=LATER_SCHEMA_CHANGE_REFUSAL)
     assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
 
 

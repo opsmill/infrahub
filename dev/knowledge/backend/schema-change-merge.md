@@ -78,22 +78,15 @@ Otherwise the branch applied a schema change after the time, and the builder loa
 branch at that time from the database. The versions and the schema hashes of the plan are those of
 that time.
 
-When either branch holds an applied schema change whose `applied_at` is later than the time, the plan
-leaves it out and sets `has_later_schema_changes`. The gate then refuses the merge, because the merge
-would not apply that schema change. The merge takes its timestamp under the global graph lock, which
-includes the global schema lock, and a schema load takes `applied_at` under the global schema lock. So a
-load that ended before the merge has a later `applied_at` only when the clock of the worker that ran it is
-ahead of the clock of the worker that merges. The background calculation does not refuse: a schema change
-applied after its diff sets `out_of_date` on the result.
-
 The builder gives each schema that it loads from the database a node cache of its own. A refresh of the
 registry deletes from the shared cache the node schemas that no current branch uses, and the schema of a
 branch at a past time can hold such node schemas.
 
 The builder reads conflict selections once, as they are when it runs. It resolves selections on elements
-of the ancestor schema for replay and hashes selections on elements of either current schema for
-freshness. The background worker uses `BranchSchemaReader` to refresh stale registry entries and copy
-each schema under the local schema lock. The merge uses the registry it refreshed before the diff lock.
+of the ancestor schema for replay. For freshness, it hashes the selections on elements of the schema of
+either branch at the time of the plan. The background worker uses `BranchSchemaReader` to refresh stale
+registry entries and copy each schema under the local schema lock. The merge uses the registry it
+refreshed before the diff lock.
 
 The planner plans two directions, each in version order:
 
