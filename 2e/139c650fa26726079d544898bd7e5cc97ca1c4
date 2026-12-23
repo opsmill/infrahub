@@ -1,0 +1,37 @@
+backend/infrahub/graphql/mutations/computed_attribute.py
+  s_a5da51e82dfd52::t_528ab10d6632eb 79,89
+  s_a5da51e82dfd52::t_ca9af6eb15c557 80-81
+backend/infrahub/permissions/change_check/interface.py
+  s_a5da51e82dfd52::t_d0e1e3afe69797 98,101-102
+backend/infrahub/permissions/manager.py
+  s_a5da51e82dfd52::t_7dd1560d0b1203 134
+  s_a5da51e82dfd52::t_b711b5d6e0c123 197-200
+  s_a5da51e82dfd52::t_efdf362f0f237b 43
+  s_a5da51e82dfd52::t_ab4e9c0c117e62 155,157-159,172-181
+  s_a5da51e82dfd52::t_3dacc1d8baec05 182
+backend/tests/component/permissions/change_check/test_decision_before_check.py
+  s_a5da51e82dfd52::t_1025c8d1b85139 212-230,235-266,272-331
+  s_a5da51e82dfd52::t_9719e2f1aaaa81 12-13,15,23,25-26,29,32
+  s_a5da51e82dfd52::t_45fca4c02fd5ab 231-234,267-271
+  s_a5da51e82dfd52::t_f75bb1499f09b4 122-127,133
+backend/infrahub/graphql/mutations/resource_manager/number_pools/pool.py
+  s_a5da51e82dfd52::t_45fca4c02fd5ab 213
+  s_a5da51e82dfd52::t_69cc29cb8b8f91 208
+  s_a5da51e82dfd52::t_ca9af6eb15c557 209-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e139c650fa26726079d544898bd7e5cc97ca1c4",
+  "prompts": {},
+  "sessions": {
+    "s_a5da51e82dfd52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33a9e35a-c7b1-430a-bb75-0ed2321cb84e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
