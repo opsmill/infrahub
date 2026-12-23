@@ -341,12 +341,12 @@ describe("the staged schema change", () => {
       .toMatchTextContent(expected);
   });
 
-  test("explains how to stage a schema when the branch has none", async () => {
+  test("explains staging when the branch has no staged schema", async () => {
     const component = await render(<StagedSchemaPage />);
     await expect.element(component.getByText("No staged schema")).toBeVisible();
     await expect
-      .element(component.getByRole("link", { name: "How to stage a schema" }))
-      .toHaveAttribute("href", "https://docs.infrahub.app/schema/stage-a-schema-change");
+      .element(component.getByText(/Staging lets you review schema changes/))
+      .toBeVisible();
     expect(detailApiMock).not.toHaveBeenCalled();
   });
 
