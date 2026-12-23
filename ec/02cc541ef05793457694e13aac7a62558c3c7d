@@ -1,0 +1,21 @@
+backend/tests/component/core/test_branch_value_reads.py
+  s_17cae2393db88d::t_0d7e9dcf30d13a 1,10,29,32-34,36,38-39,44-50,54-57,60-61,63,73,76-82,84-94,98-111,116-118,120-130,132-133,135-137,139,141-144,146-149,151-153,155-158,161-165,167-168,170-174,177-178,181-186
+backend/tests/benchmark/test_attribute_rename.py
+  s_17cae2393db88d::t_0d7e9dcf30d13a 8,19,21,27,42,48-61,70-76,78-80,82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec02cc541ef05793457694e13aac7a62558c3c7d",
+  "prompts": {},
+  "sessions": {
+    "s_17cae2393db88d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ae5add3-5c4b-4aa7-96b3-5703ef37c0f5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": null
+    }
+  }
+}
