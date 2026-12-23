@@ -170,6 +170,9 @@ def exclude_core_schema_from_garbage_collection(load_settings_before_session: No
 @pytest.fixture(scope="session", autouse=True)
 def keep_core_schema_between_tests(refresh_statistics_after_core_schema_writes: None) -> Generator[None]:
     """Let the tests of a worker share the core schema that the first of them stores."""
+    if os.environ.get("KEEP_CORE_SCHEMA") == "0":
+        yield
+        return
     with core_schema_kept_between_tests():
         yield
 
