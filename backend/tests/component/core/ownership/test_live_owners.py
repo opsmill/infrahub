@@ -22,25 +22,29 @@ if TYPE_CHECKING:
 
 LIVE = "live-group"
 DELETED = "deleted-group"
-DELETED_ON_BRANCH = "deleted-on-branch-tenant"
-"""A branch-aware node: accounts and account groups are branch-agnostic, so their delete reaches every branch."""
+DELETED_AFTER_BRANCH = "group-deleted-on-default-branch-after-the-branch"
+DELETED_FROM_BRANCH = "group-deleted-from-the-branch"
+"""An account group, which is branch-agnostic, so its delete on the branch reaches every branch."""
 
-OWNERS = (LIVE, DELETED, DELETED_ON_BRANCH)
+DELETED_ON_BRANCH = "deleted-on-branch-tenant"
+"""A branch-aware node, so its delete on the branch reaches only that branch."""
+
+OWNERS = (LIVE, DELETED, DELETED_AFTER_BRANCH, DELETED_FROM_BRANCH, DELETED_ON_BRANCH)
 
 
 @dataclass
 class LiveOwnersDataset:
-    """Every holder has the three nodes of `OWNERS` as owners."""
+    """Every holder has the nodes of `OWNERS` as owners."""
 
     default_branch: Branch
     other_branch: Branch
-    """The branch that deletes `deleted-on-branch-tenant`. It starts after the delete of `deleted-group`."""
+    """The branch that starts after the delete of `deleted-group` and before every other delete."""
 
     ids: dict[str, str]
     """The ID of each owner and each node, by name."""
 
     before_delete: Timestamp
-    """A time after the owners were set, and before the delete of `deleted-group`."""
+    """A time after the owners were set, and before the first delete."""
 
 
 @dataclass
@@ -73,7 +77,7 @@ class TestLiveOwners:
         branch = default_branch_scope_class
         registry.schema.register_schema(schema=OWNERSHIP_SCHEMA, branch=branch.name)
         branch.update_schema_hash()
-        ids = await create_groups(db=db, names=(LIVE, DELETED))
+        ids = await create_groups(db=db, names=(LIVE, DELETED, DELETED_AFTER_BRANCH, DELETED_FROM_BRANCH))
         ids[DELETED_ON_BRANCH] = (await add_node(db=db, kind="TestTenant", name=DELETED_ON_BRANCH)).id
         owner_ids = tuple(ids[name] for name in OWNERS)
 
@@ -96,6 +100,8 @@ class TestLiveOwners:
         before_delete = Timestamp()
         await _delete(db=db, branch=branch, node_id=ids[DELETED])
         other_branch = await create_branch(branch_name="branch2", db=db)
+        await _delete(db=db, branch=branch, node_id=ids[DELETED_AFTER_BRANCH])
+        await _delete(db=db, branch=other_branch, node_id=ids[DELETED_FROM_BRANCH])
         await _delete(db=db, branch=other_branch, node_id=ids[DELETED_ON_BRANCH])
         return LiveOwnersDataset(default_branch=branch, other_branch=other_branch, ids=ids, before_delete=before_delete)
 
