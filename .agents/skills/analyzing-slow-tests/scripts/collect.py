@@ -53,7 +53,7 @@ MIN_SLOWER_SECONDS = 5.0
 MIN_RUNS_TO_COMPARE = 2
 
 # Most runs to search on each side of the comparison for jobs that passed.
-MAX_RUNS_SEARCHED = 20
+MAX_RUNS_SEARCHED = 30
 
 SLOWEST_TESTS_PER_FILE = 3
 
@@ -70,7 +70,7 @@ class PickedJob:
 @dataclass(frozen=True)
 class PickedJobs:
     jobs: list[PickedJob]
-    never_passed: list[str]
+    newest_run: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -102,6 +102,21 @@ class JobTimes:
     @property
     def files(self) -> set[str]:
         return {_file(test) for test in self.tests}
+
+
+@dataclass(frozen=True)
+class Period:
+    """The passed jobs of a period, and the newest run that has each job, passed or failed."""
+
+    jobs: list[JobTimes]
+    newest_run: dict[str, int]
+
+    @property
+    def never_passed(self) -> list[str]:
+        return sorted(self.newest_run.keys() - {job.job for job in self.jobs})
+
+    def without_suites(self, suites: set[str]) -> list[JobTimes]:
+        return [job for job in self.jobs if _suite(job.job) not in suites]
 
 
 class SlowTest(TypedDict):
@@ -144,10 +159,11 @@ class SuiteTime(TypedDict):
     machine_minutes: float
     previous_machine_minutes: float | None
     new_test_minutes: float | None
+    removed_test_minutes: float | None
 
 
 class Report(TypedDict):
-    never_passed: list[str]
+    warnings: list[str]
     suites: dict[str, SuiteTime]
     new_tests: list[NewTests] | None
     slower_files: list[SlowerFile] | None
@@ -168,13 +184,13 @@ def gh(args: list[str]) -> str:
 
 
 def list_runs(repo: str, branch: str, since: dt.date, until: dt.date) -> list[int]:
-    """List the newest finished CI runs of the pushes to a branch, newest first."""
+    """List the newest finished CI runs of the pushes to a branch, without the cancelled runs."""
     query = (
         f"repos/{repo}/actions/workflows/ci.yml/runs?branch={branch}&event=push&status=completed"
         f"&created={since.isoformat()}..{until.isoformat()}&per_page={MAX_RUNS_SEARCHED}"
     )
-    out = gh(["api", query, "--jq", ".workflow_runs[].id"])
-    return sorted((int(line) for line in out.split()), reverse=True)
+    out = gh(["api", query, "--jq", '.workflow_runs[] | select(.conclusion != "cancelled") | .id'])
+    return [int(line) for line in out.split()]
 
 
 def list_jobs(repo: str, run: int) -> list[dict]:
@@ -186,21 +202,19 @@ def list_jobs(repo: str, run: int) -> list[dict]:
 def pick_jobs(jobs_by_run: dict[int, list[dict]], runs_per_job: int) -> PickedJobs:
     """Take the newest passed runs of each test job, because a failed job can stop before its last test.
 
-    The jobs of the newest run that passed in no run are named, because their tests are missing.
+    The newest run of a suite says which jobs the suite has. A push can start the jobs of one suite only.
     """
+    newest_run: dict[str, int] = {}
     picked: dict[str, list[PickedJob]] = defaultdict(list)
-    names_of_newest_run: set[str] = set()
     for run in sorted(jobs_by_run, reverse=True):
         test_jobs = [job for job in jobs_by_run[run] if TEST_JOB.match(job["name"]) and job["conclusion"] != "skipped"]
-        names_of_newest_run = names_of_newest_run or {job["name"] for job in test_jobs}
+        known_suites = {_suite(name) for name in newest_run}
+        newest_run |= {job["name"]: run for job in test_jobs if _suite(job["name"]) not in known_suites}
         for job in test_jobs:
             name = job["name"]
-            if job["conclusion"] == "success" and len(picked[name]) < runs_per_job:
+            if name in newest_run and job["conclusion"] == "success" and len(picked[name]) < runs_per_job:
                 picked[name].append(PickedJob(run=run, job_id=job["id"], name=name))
-    return PickedJobs(
-        jobs=[job for jobs in picked.values() for job in jobs],
-        never_passed=sorted(name for name in names_of_newest_run if not picked[name]),
-    )
+    return PickedJobs(jobs=[job for jobs in picked.values() for job in jobs], newest_run=newest_run)
 
 
 def download_log(repo: str, job_id: int) -> str:
@@ -214,10 +228,21 @@ def download_log(repo: str, job_id: int) -> str:
         return gh(command)
 
 
-def read_log(repo: str, job: PickedJob, cache: Path) -> str:
+def read_log(repo: str, job: PickedJob, cache: Path) -> str | None:
+    """Return the log of a job, or nothing when GitHub has deleted it.
+
+    Raises:
+        RuntimeError: If the download fails for another reason, or the log is empty.
+
+    """
     path = cache / "joblogs" / f"{job.job_id}.log"
     if not path.exists():
-        text = download_log(repo, job.job_id)
+        try:
+            text = download_log(repo, job.job_id)
+        except RuntimeError as exc:
+            if "HTTP 404" in str(exc) or "HTTP 410" in str(exc):
+                return None
+            raise
         if not text:
             raise RuntimeError(f"GitHub returned an empty log for {job.name} in run {job.run}; run the script again")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -355,7 +380,7 @@ def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> 
     times = median_test_times(current)
     earlier = _sum_per_file(median_test_times(previous))
     first_tests = _sum_per_job(current, lambda r: r.file if r.first_in_scope else None)
-    job_of_file = {file: job for job in sorted(current, key=lambda job: job.run) for file in job.files}
+    job_of_file = _job_of_file(current)
     tests_of_file: dict[str, list[SlowTest]] = defaultdict(list)
     for test, seconds in times.items():
         file, name = test.split("::", maxsplit=1)
@@ -400,30 +425,46 @@ def _slower_tests(times: dict[str, float], earlier: dict[str, float]) -> dict[st
     return slower
 
 
-def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[SlowerFile]:
-    """Find the files whose fastest run is slower than their slowest earlier run, over the tests that both ran."""
+def _times_per_run(
+    current: Sequence[JobTimes], previous: Sequence[JobTimes]
+) -> dict[str, tuple[list[float], list[float]]]:
+    """Return the time of each file in every run, now and before, over the tests that both periods ran."""
     common = _timed_in_every_run(current) & _timed_in_every_run(previous)
-    job_of_file = {file: job.job for job in sorted(current, key=lambda job: job.run) for file in job.files}
-    earlier = _sum_per_job(previous, lambda r: r.file if r.test in common else None)
+    now = _sum_per_job(current, lambda r: r.file if r.test in common else None)
+    before = _sum_per_job(previous, lambda r: r.file if r.test in common else None)
+    return {file: (seconds, before[file]) for file, seconds in now.items()}
+
+
+def _job_of_file(jobs: Iterable[JobTimes]) -> dict[str, JobTimes]:
+    return {file: job for job in sorted(jobs, key=lambda job: job.run) for file in job.files}
+
+
+def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[SlowerFile]:
+    """Find the files whose fastest run is slower than their slowest earlier run."""
+    job_of_file = _job_of_file(current)
     slower_tests = _slower_tests(median_test_times(current), median_test_times(previous))
     rows: list[SlowerFile] = [
         {
             "file": file,
-            "job": job_of_file[file],
-            "machine_seconds": round(statistics.median(seconds), 1),
-            "previous_machine_seconds": round(statistics.median(earlier[file]), 1),
+            "job": job_of_file[file].job,
+            "machine_seconds": round(statistics.median(now), 1),
+            "previous_machine_seconds": round(statistics.median(before), 1),
             "slower_tests": slower_tests[file][:SLOWEST_TESTS_PER_FILE],
         }
-        for file, seconds in _sum_per_job(current, lambda r: r.file if r.test in common else None).items()
-        if min(len(seconds), len(earlier[file])) >= MIN_RUNS_TO_COMPARE
-        and min(seconds) - max(earlier[file]) >= MIN_SLOWER_SECONDS
+        for file, (now, before) in _times_per_run(current, previous).items()
+        if min(len(now), len(before)) >= MIN_RUNS_TO_COMPARE and min(now) - max(before) >= MIN_SLOWER_SECONDS
     ]
     return sorted(rows, key=lambda row: row["previous_machine_seconds"] - row["machine_seconds"])
 
 
+def _only_in_first(first: Sequence[JobTimes], second: Sequence[JobTimes]) -> dict[str, float]:
+    """Return the times of the tests of the first period that no run of the second period has."""
+    others = {test for job in second for test in job.tests}
+    return {test: seconds for test, seconds in median_test_times(first).items() if test not in others}
+
+
 def new_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[NewTests]:
-    earlier = {test for job in previous for test in job.tests}
-    new = {test: seconds for test, seconds in median_test_times(current).items() if test not in earlier}
+    new = _only_in_first(current, previous)
     tests_of_file = Counter(_file(test) for test in new)
     rows: list[NewTests] = [
         {"file": file, "tests": tests_of_file[file], "machine_seconds": round(seconds, 1)}
@@ -432,39 +473,74 @@ def new_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list
     return sorted(rows, key=lambda row: -row["machine_seconds"])
 
 
+def _minutes_per_suite(times: dict[str, float], jobs: Sequence[JobTimes]) -> dict[str, float]:
+    suite_of_file = _suite_of_file(jobs)
+    minutes: dict[str, float] = defaultdict(float)
+    for test, seconds in times.items():
+        minutes[suite_of_file[_file(test)]] += seconds / 60
+    return minutes
+
+
 def _suite_times(
-    current: Sequence[JobTimes], previous: Sequence[JobTimes], new: list[NewTests]
+    all_current: Sequence[JobTimes], current: Sequence[JobTimes], previous: Sequence[JobTimes]
 ) -> dict[str, SuiteTime]:
     earlier = _suite_minutes(previous)
-    suite_of_file = _suite_of_file(current)
-    new_minutes: dict[str, float] = defaultdict(float)
-    for row in new:
-        new_minutes[suite_of_file[row["file"]]] += row["machine_seconds"] / 60
+    new = _minutes_per_suite(_only_in_first(current, previous), current)
+    removed = _minutes_per_suite(_only_in_first(previous, current), previous)
     return {
         suite: {
             "machine_minutes": round(minutes, 1),
             "previous_machine_minutes": round(earlier[suite], 1) if suite in earlier else None,
-            "new_test_minutes": round(new_minutes[suite], 1) if suite in earlier else None,
+            "new_test_minutes": round(new[suite], 1) if suite in earlier else None,
+            "removed_test_minutes": round(removed[suite], 1) if suite in earlier else None,
         }
-        for suite, minutes in sorted(_suite_minutes(current).items())
+        for suite, minutes in sorted(_suite_minutes(all_current).items())
     }
 
 
-def build_report(
-    current: Sequence[JobTimes], previous: Sequence[JobTimes], top: int, never_passed: Iterable[str] = ()
-) -> Report:
+def _missing_data(period: Period, when: str) -> list[str]:
+    newest_passed: dict[str, int] = {}
+    for job in period.jobs:
+        newest_passed[job.job] = max(job.run, newest_passed.get(job.job, 0))
+    return [
+        *(f"{job} passed in no run {when}, so its suite is not compared" for job in period.never_passed),
+        *(
+            f"{job} did not pass in run {period.newest_run[job]} {when}, "
+            f"so tests added or moved since run {run} are missing"
+            for job, run in sorted(newest_passed.items())
+            if run < period.newest_run.get(job, 0)
+        ),
+    ]
+
+
+def _too_few_runs(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[str]:
+    job_of_file = _job_of_file(current)
+    jobs = {
+        job_of_file[file].job
+        for file, (now, before) in _times_per_run(current, previous).items()
+        if min(len(now), len(before)) < MIN_RUNS_TO_COMPARE
+    }
+    return [
+        f"{job} has files with fewer than {MIN_RUNS_TO_COMPARE} runs, so slower_files leaves them out"
+        for job in sorted(jobs)
+    ]
+
+
+def build_report(current: Period, previous: Period, top: int) -> Report:
     """Build the report. A suite with a job that never passed is not compared, because its tests are missing."""
-    never_passed = sorted(set(never_passed))
-    incomplete = {_suite(job) for job in never_passed}
-    comparable_now = [job for job in current if _suite(job.job) not in incomplete]
-    comparable_before = [job for job in previous if _suite(job.job) not in incomplete]
-    new = new_tests(comparable_now, comparable_before)
+    incomplete = {_suite(job) for job in [*current.never_passed, *previous.never_passed]}
+    now = current.without_suites(incomplete)
+    before = previous.without_suites(incomplete)
     return {
-        "never_passed": never_passed,
-        "suites": _suite_times(current, comparable_before, new),
-        "new_tests": new[:top] if previous else None,
-        "slower_files": slower_files(comparable_now, comparable_before)[:top] if previous else None,
-        "slowest_files": slowest_files(current, previous)[:top],
+        "warnings": [
+            *_missing_data(current, "in the window"),
+            *_missing_data(previous, "before the window"),
+            *_too_few_runs(now, before),
+        ],
+        "suites": _suite_times(current.jobs, now, before),
+        "new_tests": new_tests(now, before)[:top] if previous.jobs else None,
+        "slower_files": slower_files(now, before)[:top] if previous.jobs else None,
+        "slowest_files": slowest_files(current.jobs, previous.jobs)[:top],
     }
 
 
@@ -493,37 +569,38 @@ def main() -> int:
     window_start = today - dt.timedelta(days=args.days)
     cache = args.cache / args.repo.replace("/", "-") / "test-times"
 
-    def times(since: dt.date, until: dt.date) -> tuple[list[JobTimes], list[str]]:
+    def read(job: PickedJob) -> JobTimes | None:
+        log = read_log(args.repo, job, cache)
+        return None if log is None else parse_log(job.name, job.run, log)
+
+    def read_period(since: dt.date, until: dt.date) -> Period:
         runs = list_runs(args.repo, args.branch, since, until)
         with ThreadPoolExecutor(DOWNLOAD_THREADS) as pool:
             jobs_by_run = dict(zip(runs, pool.map(lambda run: list_jobs(args.repo, run), runs), strict=True))
             picked = pick_jobs(jobs_by_run, runs_per_job=args.runs)
             print(f"[collect] {len(picked.jobs)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
-            parsed = pool.map(lambda job: parse_log(job.name, job.run, read_log(args.repo, job, cache)), picked.jobs)
-            return list(parsed), picked.never_passed
+            jobs = [job for job in pool.map(read, picked.jobs) if job is not None]
+        return Period(jobs=jobs, newest_run=picked.newest_run)
 
     earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * args.days)
     with ThreadPoolExecutor(2) as pool:
-        current_times = pool.submit(times, window_start, today)
-        previous_times = pool.submit(times, earlier_start, window_start - dt.timedelta(days=1))
-        current, never_passed = current_times.result()
-        previous, never_passed_before = previous_times.result()
-    if not current:
+        now = pool.submit(read_period, window_start, today)
+        before = pool.submit(read_period, earlier_start, window_start - dt.timedelta(days=1))
+        current, previous = now.result(), before.result()
+    if not current.jobs:
         print(f"[collect] no passed test job on {args.branch} since {window_start}", file=sys.stderr)
         return 1
 
     report = {
         "branch": args.branch,
         "window": {"since": window_start.isoformat(), "until": today.isoformat()},
-        "runs": sorted({job.run for job in current}, reverse=True),
-        "previous_runs": sorted({job.run for job in previous}, reverse=True),
-        **build_report(
-            current=current, previous=previous, top=args.top, never_passed=[*never_passed, *never_passed_before]
-        ),
+        "runs": sorted({job.run for job in current.jobs}, reverse=True),
+        "previous_runs": sorted({job.run for job in previous.jobs}, reverse=True),
+        **build_report(current=current, previous=previous, top=args.top),
     }
     text = json.dumps(report, indent=1)
     (cache / f"{today.isoformat()}.json").write_text(text + "\n", encoding="utf-8")
-    all_tests = times_of_all_tests(current, previous)
+    all_tests = times_of_all_tests(current.jobs, previous.jobs)
     (cache / f"{today.isoformat()}-tests.json").write_text(json.dumps(all_tests, indent=1) + "\n", encoding="utf-8")
     print(text)
     return 0

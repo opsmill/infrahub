@@ -47,14 +47,14 @@ python3 .agents/skills/analyzing-slow-tests/scripts/collect.py --days 7
 The script reads the newest passed runs of each backend test job on `develop`, and of the same jobs before
 the window. It prints a JSON report:
 
-- `suites`: machine minutes per CI run, now and before, and the minutes that new tests take
+- `warnings`: data that is missing from the report, such as a job that did not pass. Repeat them in your
+  report, and do not read a missing test or an empty list as an improvement.
+- `suites`: machine minutes per CI run, now and before, and the minutes of the new and the removed tests
 - `new_tests`: tests that did not run before the window, added up per file. A renamed or moved test
-  also counts as new.
+  counts as new and as removed.
 - `slower_files`: files whose fastest run is now slower than their slowest run before, with the tests that
   became slower. Only tests that ran in both periods count.
 - `slowest_files`: files that take the most time, with their three slowest tests
-- `never_passed`: jobs without a passed run, now or before. Their tests are missing, so the report does not
-  compare that suite. Name these jobs in your report.
 
 It also saves the time of every test, now and before, in
 `~/ci-cache/opsmill-infrahub/test-times/<date>-tests.json`.
@@ -85,9 +85,17 @@ file with the next one of its list when someone already handles it:
   that had no update for 30 days, does not count. List the test files of the open pull requests:
 
   ```bash
-  gh pr list --state open --limit 500 --json number,updatedAt,files \
-    --jq '.[] | "#\(.number) \(.updatedAt[:10])" as $pr | .files[].path
-      | select(startswith("backend/tests/")) | "\(.) \($pr)"'
+  gh pr list --state open --limit 500 --json number,updatedAt,changedFiles,files \
+    --jq '.[] | "#\(.number) \(.updatedAt[:10])" as $pr
+      | (select(.changedFiles > 100) | "INCOMPLETE \($pr)"),
+        (.files[].path | select(startswith("backend/tests/")) | "\(.) \($pr)")'
+  ```
+
+  This list has at most 100 files of each pull request. For each line that starts with `INCOMPLETE`, get
+  the full list:
+
+  ```bash
+  gh api --paginate "repos/opsmill/infrahub/pulls/<number>/files?per_page=100" --jq '.[].filename'
   ```
 
 - **An open card lists it, or someone declined the fix.** Search Jira, in every status, for
@@ -117,6 +125,14 @@ A cause that you only read in the code is a guess. For the five component test f
 expected saving, run the file locally with the
 [fixture timing plugin](../../../dev/guides/backend/investigating-test-timeouts.md#time-each-fixture), one file at a
 time, and not while the computer is busy. Mark every other cause as *not measured*, also in the other suites.
+
+Measure the code of `origin/develop`. When the checkout is on another commit, measure in a separate worktree
+and remove it afterwards:
+
+```bash
+git worktree add --detach <directory> origin/develop
+cd <directory> && git submodule update --init python_sdk && uv sync --all-groups
+```
 
 Leave a file out when its time is the work that its assertions need. Many slow files are like that.
 
@@ -174,12 +190,13 @@ Then decide whether to file it:
 Write the report to `~/ci-cache/opsmill-infrahub/test-times/<date>-report.md` and give it to the user. Use one
 page at most, in this order:
 
-1. Machine minutes per CI run of each suite: now, before, and the part that new tests take. New tests are real
-   growth. CI machines differ by 10% to 30%, so call the rest *no clear change* when it is smaller than that.
+1. Machine minutes per CI run of each suite: now, before, and the minutes of the new and the removed tests.
+   - New minutes minus removed minutes are real growth. The subtraction takes out renamed tests.
+   - CI machines differ by 10% to 30%, so call the rest *no clear change* when it is smaller than that.
 2. The files that added the most time, with the pull request that added them
    (`git log origin/develop --oneline -- <file>`).
 3. The card, or the reason why there is none, and every fix found with its estimated saving.
 4. *Needs a decision*: scenarios or assertions that a person could remove, and what the suite would no longer
    check.
 5. Product findings: slow product code that a test showed, with the measurement.
-6. What you did not measure.
+6. The `warnings` of the script, and what you did not measure.
