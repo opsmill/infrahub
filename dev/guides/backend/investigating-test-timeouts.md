@@ -48,8 +48,9 @@ The test Neo4j container keeps the plan of a query for the whole test session
 their query time on planning the same queries again. A plan made for a nearly empty graph is kept too,
 and it can make a later read of a large graph slow enough to reach the test timeout.
 
-- Call `refresh_planner_statistics` after a test or a fixture fills a large graph, before the first
-  read. The shared helpers that write the full schema already do.
+- Each write of the core schema outside a transaction refreshes the statistics by itself. Call
+  `refresh_planner_statistics` when a test or a fixture fills a large graph in another way, before the
+  first read.
 - Do not call it after a small write: it drops every cached plan, so the next tests on the worker plan
   their queries again.
 - Do not set the interpreted operator engine of Neo4j: a query can then return a different result.

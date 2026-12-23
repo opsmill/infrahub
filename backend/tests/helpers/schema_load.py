@@ -18,7 +18,6 @@ from infrahub.core.schema_change.factory import (
 )
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.core.timestamp import Timestamp
-from tests.helpers.planner_statistics import refresh_planner_statistics
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -173,7 +172,6 @@ async def store_default_branch_schema(*, db: InfrahubDatabase, default_branch: B
     await registry.schema.load_schema_to_db(
         schema=registry.schema.get_schema_branch(name=default_branch.name), branch=default_branch, db=db, at=Timestamp()
     )
-    await refresh_planner_statistics(db=db)
     registry.schema.set_schema_branch(
         name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     )
