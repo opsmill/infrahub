@@ -1,0 +1,31 @@
+backend/infrahub/core/diff/enricher/labels.py
+  s_0f3723c4de5b21::t_6031ef24b26cdf 174-175,180-184,186-189
+backend/tests/component/core/test_removed_kind_conflict.py
+  s_0f3723c4de5b21::t_5b20275d9312cd 1-165
+backend/tests/component/core/diff/test_diff_labels_enricher.py
+  s_25c2965c3c856d::t_d9f23e95084bbf 3-4,190-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd600ac21ff59ba079184bb4dd109d12a34d27b5",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_25c2965c3c856d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a067ddd6b1d627490",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
