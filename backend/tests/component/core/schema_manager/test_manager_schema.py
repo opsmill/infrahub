@@ -52,6 +52,8 @@ from tests.helpers.schema.device import LAG_INTERFACE
 
 from .conftest import _get_schema_by_kind
 
+pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")
+
 
 async def test_schema_branch_set() -> None:
     SCHEMA = {

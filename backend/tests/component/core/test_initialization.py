@@ -10,6 +10,8 @@ from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.database import InfrahubDatabase
 
+pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")
+
 
 async def test_first_time_initialization(db: InfrahubDatabase, default_branch: Branch) -> None:
     await first_time_initialization(db=db)

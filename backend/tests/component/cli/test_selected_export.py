@@ -2,6 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import pytest
 from neo4j.graph import Node, Relationship
 
 from infrahub.cli.db import load_export, selected_export
@@ -9,6 +10,8 @@ from infrahub.core.branch import Branch
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from tests.helpers.ownership import load_owner_dataset, site_template
+
+pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")
 
 LINEAGE_SET_KEYS = """
 MATCH (s:LineageSet)

@@ -14,8 +14,8 @@ from infrahub.core.diff.query.created_node_uuids import DiffCreatedNodeUuidsQuer
 from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.utils import delete_all_nodes
 from tests.helpers.diff_factories import EnrichedNodeFactory, EnrichedRootFactory
+from tests.helpers.kept_core_schema import KEPT_CORE_SCHEMA
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
 
@@ -24,6 +24,8 @@ from .base import DiffRepositoryTestBase
 if TYPE_CHECKING:
     from infrahub.core.diff.model.path import EnrichedDiffNode, EnrichedDiffRoot, TrackingId
     from infrahub.database import InfrahubDatabase
+
+pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")
 
 BASE_BRANCH_NAME = "main"
 BRANCH_NAME = "created-nodes"
@@ -127,7 +129,7 @@ class TestDiffCreatedNodeUuids(DiffRepositoryTestBase):
 
     @pytest.fixture(scope="class")
     async def stored_diffs(self, db: InfrahubDatabase, diff_repository: DiffRepository) -> None:
-        await delete_all_nodes(db=db)
+        await KEPT_CORE_SCHEMA.empty_database(db=db)
         branch_tracking_id = BranchTrackingId(name=BRANCH_NAME)
         await _save_diff(
             diff_repository=diff_repository,

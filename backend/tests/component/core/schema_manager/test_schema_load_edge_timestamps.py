@@ -1,3 +1,5 @@
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import HashableModelState, InfrahubKind, RelationshipCardinality
@@ -9,6 +11,8 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.db_snapshot import DbSnapshotter
 from tests.helpers.edge_timestamps import assert_edge_timestamps
+
+pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")
 
 
 def create_updated_schema(branch: Branch) -> SchemaBranch:

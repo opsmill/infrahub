@@ -11,7 +11,6 @@ from infrahub.core.diff.model.path import (
 )
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import initialize_registry
-from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from tests.helpers.diff_factories import (
     EnrichedAttributeFactory,
@@ -21,6 +20,7 @@ from tests.helpers.diff_factories import (
     EnrichedRelationshipGroupFactory,
     EnrichedRootFactory,
 )
+from tests.helpers.kept_core_schema import KEPT_CORE_SCHEMA
 
 
 class DiffRepositoryTestBase:
@@ -33,7 +33,7 @@ class DiffRepositoryTestBase:
 
     @pytest.fixture
     async def reset_database(self, db: InfrahubDatabase, default_branch: Branch) -> None:
-        await delete_all_nodes(db=db)
+        await KEPT_CORE_SCHEMA.empty_database(db=db)
 
     def build_diff_node(self, num_sub_fields: int = 2, no_recurse: bool = False) -> EnrichedDiffNode:
         enriched_node = EnrichedNodeFactory.build(

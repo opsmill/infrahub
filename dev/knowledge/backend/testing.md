@@ -197,6 +197,14 @@ on one worker. This lets methods share state, as in the sequential `test_stepNN`
 `backend/tests/integration/` and the component migration suites. Different classes can run on
 different workers even when they share a module.
 
+A component test worker keeps the core schema that its first test stores, because storing it takes 15
+seconds or more. `KEPT_CORE_SCHEMA.empty_database()`, which the shared fixtures call, deletes
+everything else and undoes the changes of the last test. While no test uses the kept schema, its
+vertices belong to a root vertex of their own, so queries that start from `Root` do not find them. A
+query that reads every vertex, or every vertex with a label, does find them: add
+`pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")` to a module that tests such
+a query. The graph migrations already run without it.
+
 Each component test worker builds the core schema before its first test and calls `gc.freeze()`, so
 that Python's garbage collector does not check the schema again on each run. `gc.get_objects()` and
 `gc.get_referrers()` then leave out everything loaded before that point. Call `gc.unfreeze()` before

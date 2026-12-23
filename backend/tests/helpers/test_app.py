@@ -27,7 +27,6 @@ from infrahub.core.initialization import (
 from infrahub.core.protocols import CoreAccount
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from infrahub.server import app, lifespan
 from infrahub.services import InfrahubServices
@@ -46,6 +45,7 @@ from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import dump_event_loop_closed_diagnostic
 from tests.helpers.events import query_events_by_name
+from tests.helpers.kept_core_schema import KEPT_CORE_SCHEMA
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.task_manager import setup_task_manager_once
 from tests.helpers.workflow_override import override_workflow
@@ -69,7 +69,7 @@ class TestInfrahub:
     @pytest.fixture(scope="class")
     async def default_branch(self, local_storage_dir: Path, db: InfrahubDatabase) -> Branch:
         registry.delete_all()
-        await delete_all_nodes(db=db)
+        await KEPT_CORE_SCHEMA.empty_database(db=db)
         await create_root_node(db=db)
         await create_no_owner_vertex(db=db)
         branch = await create_default_branch(db=db)

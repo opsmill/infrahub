@@ -53,7 +53,6 @@ from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase, load_signal_registry
 from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.git import InfrahubRepository
@@ -88,6 +87,7 @@ from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import install_redis_loop_diagnostics, register_known_loop
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
+from tests.helpers.kept_core_schema import KEPT_CORE_SCHEMA
 from tests.helpers.planner_statistics import statistics_refreshed_after_core_schema_writes
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
@@ -238,7 +238,7 @@ async def empty_database_scope_class(db: InfrahubDatabase) -> None:
 
 
 async def do_empty_database(db: InfrahubDatabase) -> None:
-    await delete_all_nodes(db=db)
+    await KEPT_CORE_SCHEMA.empty_database(db=db)
     await create_root_node(db=db)
     await create_no_owner_vertex(db=db)
 

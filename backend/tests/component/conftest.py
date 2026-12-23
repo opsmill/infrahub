@@ -72,14 +72,13 @@ from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.node_inheritance_handler import NodeInheritanceHandler
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.license.service import LicenseService
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_cache, build_license_service
+from infrahub.workers.dependencies import build_cache, build_database, build_license_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.conftest import TestHelper
@@ -91,6 +90,7 @@ from tests.helpers.constants import (
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
+from tests.helpers.kept_core_schema import KEPT_CORE_SCHEMA, core_schema_kept_between_tests
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
@@ -165,6 +165,26 @@ def exclude_core_schema_from_garbage_collection(load_settings_before_session: No
     gc.freeze()
     yield
     gc.unfreeze()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def keep_core_schema_between_tests(refresh_statistics_after_core_schema_writes: None) -> Generator[None]:
+    """Let the tests of a worker share the core schema that the first of them stores."""
+    with core_schema_kept_between_tests():
+        yield
+
+
+@pytest.fixture(scope="module")
+async def graph_without_kept_core_schema(db: InfrahubDatabase) -> AsyncGenerator[None]:
+    """Run a module without the kept core schema, because its tests read or change every vertex of the graph."""
+    KEPT_CORE_SCHEMA.enabled = False
+    if KEPT_CORE_SCHEMA.is_stored:
+        # Some of these tests check the sessions of `db`, so this query needs a connection of its own.
+        own_db = await build_database(singleton=False)
+        await KEPT_CORE_SCHEMA.discard(db=own_db)
+        await own_db.close()
+    yield
+    KEPT_CORE_SCHEMA.enabled = True
 
 
 @pytest.fixture(scope="session")
@@ -2441,7 +2461,7 @@ async def reset_registry(db: InfrahubDatabase) -> None:
 
 @pytest.fixture
 async def delete_all_nodes_in_db(db: InfrahubDatabase) -> None:
-    await delete_all_nodes(db=db)
+    await KEPT_CORE_SCHEMA.empty_database(db=db)
 
 
 @pytest.fixture
@@ -3502,7 +3522,7 @@ async def repository_branch_status_branches(
     registry_state = dict(vars(registry))
 
     registry.delete_all()
-    await delete_all_nodes(db=db)
+    await KEPT_CORE_SCHEMA.empty_database(db=db)
     await create_root_node(db=db)
     await create_no_owner_vertex(db=db)
     default_branch = await create_default_branch(db=db)
@@ -3563,7 +3583,7 @@ async def repository_branch_status_branches(
     # Clearing first is what empties the fields holding objects read from the database: skipping
     # them in the restore below would otherwise leave this module's branches and schemas in place,
     # describing rows the wipe above just deleted.
-    await delete_all_nodes(db=db)
+    await KEPT_CORE_SCHEMA.empty_database(db=db)
     registry.delete_all()
     for name, value in registry_state.items():
         if name not in _REGISTRY_FIELDS_BACKED_BY_DATABASE_ROWS:

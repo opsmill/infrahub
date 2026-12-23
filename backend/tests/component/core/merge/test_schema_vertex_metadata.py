@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
+pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")
+
 CAR_KIND = "TestingCar"
 PERSON_KIND = "TestingPerson"
 TAG_KIND = "TestingTag"
