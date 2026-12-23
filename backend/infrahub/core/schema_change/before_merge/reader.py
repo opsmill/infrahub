@@ -7,8 +7,6 @@ from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_BRANCH_ME
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.before_merge.protocols import (
         MergeConstraintReader,
@@ -31,7 +29,6 @@ class BeforeMergeReader:
         schema_changes: StagedSchemaChangeReader,
         constraint_reader: MergeConstraintReader,
         scope_resolver: MergeScopeResolver,
-        clock: Callable[[], Timestamp],
     ) -> None:
         self.plan_builder = plan_builder
         self.renamed_field_detector = renamed_field_detector
@@ -39,23 +36,18 @@ class BeforeMergeReader:
         self.schema_changes = schema_changes
         self.constraint_reader = constraint_reader
         self.scope_resolver = scope_resolver
-        self.clock = clock
 
-    async def read(
-        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
-    ) -> BeforeMergeReading:
-        """Read what a merge of the source branch would check.
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
+        """Read what a merge of the branch would check.
 
         Args:
-            at: The time of the reading, which a caller gives when its diff ends before the current time. The current
-                time when not given.
+            at: The time of the reading: the schema changes and the schemas of both branches are read at that time.
 
         """
-        calculated_at = at or self.clock()
-        plan = await self.plan_builder.build(source_branch=source_branch, destination_branch=destination_branch)
-        staged = await self.schema_changes.get_staged_schema_change(branch=source_branch.name)
+        plan = await self.plan_builder.build(branch=branch, default_branch=default_branch, at=at)
+        staged = await self.schema_changes.get_staged_schema_change(branch=branch.name)
         facts = BeforeMergeFacts(
-            calculated_at=calculated_at,
+            calculated_at=at,
             branched_from=Timestamp(plan.branched_from),
             branch_version=plan.branch_version,
             default_branch_version=plan.default_branch_version,
@@ -65,14 +57,14 @@ class BeforeMergeReader:
             resolutions_hash=plan.resolutions_hash,
         )
 
-        fields = await self.renamed_field_detector.detect(plan=plan.plan, branch=source_branch)
+        fields = await self.renamed_field_detector.detect(plan=plan.plan, branch=branch)
         kinds = await self.renamed_kind_detector.detect(
-            plan=plan.plan, ancestor_schema=plan.ancestor_schema, branch=source_branch
+            plan=plan.plan, ancestor_schema=plan.ancestor_schema, branch=branch
         )
         refusals = [item.count_message for item in (*fields, *kinds)]
         merge_refusals = [item.message for item in (*fields, *kinds)]
         if staged is not None:
-            message = SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR.format(branch=source_branch.name)
+            message = SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR.format(branch=branch.name)
             refusals.append(message)
             merge_refusals.append(message)
 
@@ -82,11 +74,11 @@ class BeforeMergeReader:
             constraints, conflicted_fields = (), frozenset()
 
         branch_scope, default_scope = self.scope_resolver.merge_scopes(
-            branch=source_branch, default_branch=destination_branch, at=calculated_at
+            branch=branch, default_branch=default_branch, at=at
         )
         return BeforeMergeReading(
-            source_branch=source_branch,
-            destination_branch=destination_branch,
+            branch=branch,
+            default_branch=default_branch,
             plan=plan,
             facts=facts,
             refusals=tuple(refusals),

@@ -277,6 +277,7 @@ def build_gate(schema_changes: SequencedStagedSchemaChangeReader) -> StagedApply
             cache=MemoryCache(),
             worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
             grace_period_seconds=GRACE_PERIOD_SECONDS,
+            lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
         ),
         clock=SteppingClock(start=NOW, step_seconds=0),
     )

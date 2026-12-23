@@ -287,7 +287,7 @@ class SchemaChangeApplicationNodeValue:
     id: str
     type: str
     status: str
-    branch: str
+    target_branch: str
     source_branch: str | None
     branched_from: datetime | None
     at: datetime | None
@@ -301,14 +301,14 @@ class SchemaChangeApplicationNodeValue:
     def failing_node_scope(self) -> FailingNodeScope:
         """Where the failing nodes of the validations of the application are read and checked.
 
-        The validations read the branch of the application, which holds the data of the default branch too, so the
-        viewer needs the permission on both; they are one branch for a merge. The rollback of a merge deletes from
-        the default branch the nodes that the merged branch created, so for a merge a node that the default branch
+        The validations read the target branch of the application, which holds the data of the default branch too, so
+        the viewer needs the permission on both; they are one branch for a merge. The rollback of a merge deletes
+        from the default branch the nodes that the merged branch created, so for a merge a node that the default branch
         does not hold is read on the merged branch, where the viewer then needs the permission too.
         """
         return FailingNodeScope(
-            branch=self.branch,
-            permission_branches=tuple(dict.fromkeys([self.default_branch, self.branch])),
+            branch=self.target_branch,
+            permission_branches=tuple(dict.fromkeys([self.default_branch, self.target_branch])),
             fallback_branches=(self.source_branch,) if self.source_branch is not None else (),
         )
 
@@ -320,7 +320,7 @@ def build_schema_change_application_node(
         id=application.uuid,
         type=application.application_type.value,
         status=application.status.value,
-        branch=application.branch,
+        target_branch=application.target_branch,
         source_branch=application.source_branch,
         branched_from=_to_datetime(application.branched_from),
         at=_to_datetime(application.at),
@@ -336,7 +336,7 @@ async def get_latest_merge_application_node(
     *, db: InfrahubDatabase, source_branch: str, loaders: SchemaChangeLoaders, default_branch: str
 ) -> SchemaChangeApplicationNodeValue | None:
     """Return the latest merge application of the source branch, if it has one."""
-    application = await build_merge_application_repository(db=db).get_latest_merge_summary(source_branch=source_branch)
+    application = await build_merge_application_repository(db=db).get_latest_merge_summary(branch=source_branch)
     if application is None:
         return None
     return build_schema_change_application_node(application=application, loaders=loaders, default_branch=default_branch)
@@ -937,7 +937,7 @@ async def schema_change_step_target_version_resolver(
         return None
     # An applied step remains linked to its source until the merge writes the copies.
     change = await parent.loaders.step_schema_changes().load(parent.id)
-    if change is None or change.branch != parent.application.branch:
+    if change is None or change.branch != parent.application.target_branch:
         return None
     return change.version
 

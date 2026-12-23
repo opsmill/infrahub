@@ -12,7 +12,7 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRootMetadata
 from infrahub.core.merge.before_merge_check import BeforeMergeCheck
 from infrahub.core.merge.conflict_gate import DataConflictGate
-from infrahub.core.merge.schema_gate import MergeSchemaGate
+from infrahub.core.merge.schema_gate import GateValidationRecorder, MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource, StoredSchemaChangeReader
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
 from infrahub.core.path import SchemaPath
@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     )
     from infrahub.core.schema_change.before_merge.protocols import DataConstraintValidator
     from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
+    from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import (
         AppliedSchemaChangeRange,
@@ -174,18 +175,18 @@ def step_ids_of(plan: MergeSchemaPlan) -> tuple[str, ...]:
 
 
 class FixedMergeSchemaPlanSource(MergeSchemaPlanSource):
-    """Returns the plan it was built with, and keeps the branches of each request."""
+    """Returns the plan it was built with, and keeps the branches and the time of each request."""
 
     def __init__(self, plan: MergeSchemaPlan, order: list[str]) -> None:
         self.plan = plan
         self.order = order
-        self.requests: list[tuple[Branch, Branch]] = []
-        """The source branch and the destination branch of each request."""
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
+        """The branch, the default branch and the time of each request."""
 
     @override
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan:
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
         self.order.append(BUILD_PLAN)
-        self.requests.append((source_branch, destination_branch))
+        self.requests.append((branch, default_branch, at))
         return self.plan
 
 
@@ -198,9 +199,9 @@ class RecordingDataConflictGate(DataConflictGate):
         self.checked: list[Branch] = []
 
     @override
-    async def check(self, *, source_branch: Branch) -> None:
+    async def check(self, *, branch: Branch) -> None:
         self.order.append(CHECK_DATA_CONFLICTS)
-        self.checked.append(source_branch)
+        self.checked.append(branch)
         if self.error is not None:
             raise self.error
 
@@ -238,19 +239,17 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
 
 
 class FixedBeforeMergeReader(BeforeMergeReadingSource):
-    """Return one reading and keep the branches the merge asked for."""
+    """Return one reading and keep the branches and the time the merge asked for."""
 
     def __init__(self, *, order: list[str], reading: BeforeMergeReading) -> None:
         self.order = order
         self.reading = reading
-        self.requests: list[tuple[Branch, Branch]] = []
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
 
     @override
-    async def read(
-        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
-    ) -> BeforeMergeReading:
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
         self.order.append(READ_BEFORE_MERGE)
-        self.requests.append((source_branch, destination_branch))
+        self.requests.append((branch, default_branch, at))
         return self.reading
 
 
@@ -322,6 +321,35 @@ class RecordingBeforeMergeResultStore(BeforeMergeResultStore):
         if self.error is not None:
             raise self.error
         self.writes.append((branch, records))
+
+
+@dataclass(frozen=True)
+class RecordedGateValidation:
+    reading: BeforeMergeReading
+    validation: BeforeMergeValidation
+    application: CreatedMergeApplication | None
+    user_id: str
+
+
+class RecordingGateValidationRecorder(GateValidationRecorder):
+    """Keeps what each call gave it, and reports the details as stored."""
+
+    def __init__(self) -> None:
+        self.records: list[RecordedGateValidation] = []
+
+    @override
+    async def record(
+        self,
+        *,
+        reading: BeforeMergeReading,
+        validation: BeforeMergeValidation,
+        application: CreatedMergeApplication | None,
+        user_id: str,
+    ) -> bool:
+        self.records.append(
+            RecordedGateValidation(reading=reading, validation=validation, application=application, user_id=user_id)
+        )
+        return True
 
 
 class RecordingSchemaVertexMetadataStore(SchemaVertexMetadataStore):

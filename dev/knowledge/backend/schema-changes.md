@@ -54,11 +54,12 @@ change, its application, its step or its impact.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
   JSON text, so a `null` value stays apart from a field that is not set. No field holds a vertex ID.
 - `SchemaChangeApplication` records a load, a merge, or an apply of a staged schema change.
-  `application_type` is `load`, `merge`, or `apply` (`rebase` exists but no code writes it). A load's
-  `at` is the timestamp of its writes. A merge holds the merge timestamp, `source_branch`, and any
-  refusal in `error`. A refused merge can have no steps. Its `branch` is the default
-  branch. An `apply` holds the branch of the staged schema change, the timestamp of its writes as
-  `at`, and `branch_schema_changed_at` ([the records of an apply](schema-change-apply.md#the-records-of-an-apply)).
+  `application_type` is `load`, `merge`, or `apply` (`rebase` exists but no code writes it).
+  `target_branch` is the branch that the application writes: the branch of the schema change for a load
+  or an `apply`, and the default branch for a merge. A load's `at` is the timestamp of its writes. A
+  merge holds the merge timestamp, the merged branch in `source_branch`, and any refusal in `error`. A
+  refused merge can have no steps. An `apply` holds the time it started as `at`, and
+  `branch_schema_changed_at` ([the records of an apply](schema-change-apply.md#the-records-of-an-apply)).
 - `SchemaChangeStep`: one schema change inside an application or an impact, at a `position` from 0,
   with a `direction` (`direct` for the one step of a load), a status, `at` (the timestamp of every
   graph write of the step, set when it starts), the summary and the ID of the schema change it read
@@ -144,9 +145,9 @@ branch select edges by their `branch` property. An edge without one is invisible
 
 The branch of a record is the `branch` property of the `SchemaChange` vertex, and the history query
 and the branch deletion select by it. An operation and the migration records it caused belong to one
-schema change, so the edge between them needs no branch of its own either. A merge application holds
-the default branch in `branch` and the merged branch in `source_branch`, which the deletion of that
-branch selects by.
+schema change, so the edge between them needs no branch of its own either. An application names the
+branch that it writes in `target_branch`. A merge application holds the default branch there and the
+merged branch in `source_branch`, which the deletion of the merged branch selects by.
 
 ## The repository and the reader
 
@@ -175,7 +176,9 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
 
 `merge_application_repository.py::MergeApplicationRepository` writes and reads the records of a merge
 ([Schema Changes at Merge](schema-change-merge.md)), with the `Query` classes of its own module, as
-`history_reader.py` and `kind_node_change_repository.py` do.
+`history_reader.py` and `kind_node_change_repository.py` do. Its `ApplicationScope` gives the
+`application_type` that it creates, finds by branch and deletes, and the property that names the branch
+of the user, which is `source_branch` for a merge.
 
 - `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load`
   with one `direct` step, in one statement.
@@ -190,8 +193,10 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
   change, the step of its load and its application, described under [When each status is
   set](schema-change-recording.md#when-each-status-is-set).
 - `SchemaChangeAppliedListQuery` (`list_applied_schema_changes`): for each range of a branch and
-  applied times, its applied schema changes with their operations and the highest applied version of
-  the branch, in one query. A merge and a rebase read the schema changes of both branches with it.
+  applied times, its applied schema changes with their operations, the highest applied version of
+  the branch, and the highest version that the branch applied at or before the end of the range, in one
+  query. Without an end, the two versions are equal. A merge and a rebase read the schema changes of
+  both branches with it.
 - `SchemaChangeHighestVersionQuery` and `SchemaChangeHighestVersionAtQuery`: the applied schema
   change with the highest version of a branch, the second one among those whose `applied_at` is at
   or before a time.
@@ -270,7 +275,7 @@ does not commit.
 `SchemaChangeDeleteByBranchQuery` deletes, in this order, each part in `CALL { ... } IN TRANSACTIONS
 OF $batch_size ROWS`:
 
-1. The applications whose `branch` is the branch and that hold a step of one of its schema changes,
+1. The applications whose `target_branch` is the branch and that hold a step of one of its schema changes,
    which are its loads and the `apply` applications of its staged schema change: the migration and
    validation records of their steps, then each application with its steps.
 2. The merges whose `source_branch` is the branch and whose status is not `applied`: the records of
@@ -293,8 +298,9 @@ is the parent of the first schema change of the deleted branch stays. The number
 
 Other writes delete records:
 
-- The checks of a merge delete the merge applications of the same branch that are not `applied`, in
-  batches of `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`, before they plan the merge;
+- The checks of a merge delete the applications of type `merge` whose `source_branch` is the merged
+  branch and whose status is not `applied`, in batches of
+  `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`, before they plan the merge;
 - A merge that fails after it wrote its copies, and before `MERGED`, deletes those copies, which are
   schema changes of the default branch, with their operations (`undo_merge_completion`);
 - The recovery of a failed merge deletes the copies of that merge in the same way;
@@ -353,11 +359,11 @@ Schema Changes](schema-change-staging.md#the-impact-and-the-expected-version-in-
 
 `failing_nodes` gives the stored node IDs with the current kind, display label and detail of each
 node that the viewer can view, `total` (which can exceed the number stored), `count` and
-`hidden_count`. A node is read on the branch of the application, then on the default branch and, for
+`hidden_count`. A node is read on the `target_branch` of the application, then on the default branch and, for
 a merge, on the merged branch when the default branch does not hold it, because the rollback of a
 merge deletes from the default branch the nodes that the merged branch created. A merged branch that
 was deleted is not read. The viewer needs the view permission on the kind on the default branch, on
-the branch of the application and on the branch that holds the node. So for a merge, a node that the
+the `target_branch` of the application and on the branch that holds the node. So for a merge, a node that the
 default branch holds needs the permission on the default branch only, and a node that only the
 merged branch holds needs it on the merged branch too. A staged impact only reads and checks access
 on its branch. A pre-merge impact reads the source branch first, then the default branch for missing

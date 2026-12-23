@@ -75,7 +75,7 @@ class SchemaChangeDeleteLoadsOfBranchQuery(Query):
         WHERE schema_change.status <> $staged_status
         CALL (schema_change) {
             MATCH (schema_change)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
-                <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
+                <-[:%(application_has_step)s]-(load:%(application_label)s {target_branch: $branch_name})
             CALL (step) {
                 MATCH (step)-[:%(step_has_migration)s|%(step_has_validation)s]->(record)
                 DETACH DELETE record
