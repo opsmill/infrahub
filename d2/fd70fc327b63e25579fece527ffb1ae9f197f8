@@ -1,0 +1,37 @@
+dev/specs/ifc-3692-replay-migrations-on-rebase/checklists/requirements.md
+  s_2366b87f82117e::t_1580dedf928be8 1-81
+dev/specs/ifc-3692-replay-migrations-on-rebase/contracts/internal-interfaces.md
+  s_2366b87f82117e::t_c6165c3e84e206 1-499
+dev/specs/ifc-3692-replay-migrations-on-rebase/contracts/schema-change-rebase.graphql
+  s_2366b87f82117e::t_9a37155d8ab796 1-86
+dev/specs/ifc-3692-replay-migrations-on-rebase/data-model.md
+  s_2366b87f82117e::t_a9da24eceaac35 1-191
+dev/specs/ifc-3692-replay-migrations-on-rebase/idea-brief.md
+  s_2366b87f82117e::t_ca26e478db5af8 1-316
+dev/specs/ifc-3692-replay-migrations-on-rebase/plan.md
+  s_2366b87f82117e::t_d48966bef7f43d 1-538
+dev/specs/ifc-3692-replay-migrations-on-rebase/quickstart.md
+  s_2366b87f82117e::t_087bb53f17306a 1-229
+dev/specs/ifc-3692-replay-migrations-on-rebase/research.md
+  s_2366b87f82117e::t_c4483bdaf8aea7 1-803
+dev/specs/ifc-3692-replay-migrations-on-rebase/spec.md
+  s_2366b87f82117e::t_4c3a5373959842 1-885
+dev/specs/ifc-3692-replay-migrations-on-rebase/tasks.md
+  s_2366b87f82117e::t_232a9df4995d79 1-385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2fd70fc327b63e25579fece527ffb1ae9f197f8",
+  "prompts": {},
+  "sessions": {
+    "s_2366b87f82117e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36699357-6ab4-4962-b5bf-39762f8f1d4c",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
