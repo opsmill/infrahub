@@ -1,0 +1,19 @@
+backend/tests/benchmark/test_attribute_rename.py
+  s_0f3723c4de5b21::t_9a788f3bcddb39 8,19,21,27,42,48-61,70-76,78-80,82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dccdaa99a7de7858b1bd164963002546e8c1e1f9",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
