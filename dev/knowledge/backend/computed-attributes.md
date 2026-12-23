@@ -57,7 +57,7 @@ The setup flow `computed_attribute_setup_jinja2` reads the recompute candidates 
 
 - The candidates are the computed attributes with a `targets_self` trigger node in `get_jinja2_trigger_nodes()` of the event branch schema. There are candidates only when the event is not a `BranchDeletedEvent` and the event branch is the default branch or owns its schema (`registry.get_altered_schema_branches()`).
 - With a change set, `RecomputeScoper` selects among the candidates; without one, every candidate is submitted.
-- On a branch other than the default branch, a candidate whose template `get_hash()` equals the hash of the same kind and attribute in the default branch schema is not submitted.
+- Without a change set, on a branch other than the default branch, a candidate whose template `get_hash()` equals the hash of the same kind and attribute in the default branch schema is not submitted. With a change set, the templates are not compared, because a schema change can alter a rendered value without altering the template: a template that reads `role__label` renders a new value when the label of the dropdown choice changes.
 
 ### Automation reconcile
 

@@ -152,16 +152,21 @@ JINJA2_CASES = [
 ]
 
 
-BRANCH_ONLY_CASES = [
+OWN_SCHEMA_BRANCH_CASES = [
     ScopedRecomputeCase(
         name="no_change_set_submits_every_attribute_the_default_branch_lacks",
         changed_elements=None,
         expected_submitted={"description", "new_label", "rack_label"},
     ),
     ScopedRecomputeCase(
-        name="change_set_submits_only_the_selected_attribute_the_default_branch_lacks",
+        name="read_field_change_submits_every_attribute_that_reads_it",
         changed_elements=ChangedElementsPayload(changed_fields={"TestComputeDevice": ["role"]}),
-        expected_submitted={"description"},
+        expected_submitted={"description", "local_label", "local_tag"},
+    ),
+    ScopedRecomputeCase(
+        name="own_definition_change_submits_an_attribute_with_the_default_branch_template",
+        changed_elements=ChangedElementsPayload(changed_fields={"TestComputeDevice": ["local_tag"]}),
+        expected_submitted={"local_tag"},
     ),
 ]
 
@@ -249,8 +254,8 @@ class TestScopedRecomputeJinja2(ScopedRecomputeTestBase):
         await load_schema(db=db, schema=JINJA2_SCHEMA_BRANCH_ONLY, branch_name=branch.name, update_db=True)
         return branch
 
-    @pytest.mark.parametrize("case", BRANCH_ONLY_CASES, ids=[c.name for c in BRANCH_ONLY_CASES])
-    async def test_attributes_absent_from_default_branch_are_submitted(
+    @pytest.mark.parametrize("case", OWN_SCHEMA_BRANCH_CASES, ids=[c.name for c in OWN_SCHEMA_BRANCH_CASES])
+    async def test_scoped_recompute_on_branch_owning_its_schema(
         self,
         case: ScopedRecomputeCase,
         branch_only_attributes: Branch,

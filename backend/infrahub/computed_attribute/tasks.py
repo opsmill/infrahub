@@ -693,8 +693,12 @@ async def computed_attribute_setup_jinja2(
 
         default_schema_branch = registry.schema.get_schema_branch(name=registry.default_branch)
         for candidate in candidates:
-            if branch_name != registry.default_branch and _has_default_branch_template(
-                default_schema_branch=default_schema_branch, target=candidate
+            # A schema change can alter a rendered value without altering the template, so the template
+            # comparison only narrows an update whose changed elements are unknown.
+            if (
+                changed_element_set is None
+                and branch_name != registry.default_branch
+                and _has_default_branch_template(default_schema_branch=default_schema_branch, target=candidate)
             ):
                 log.debug(
                     f"Skipping computed attribute updates for {candidate.kind}.{candidate.attribute.name} "
