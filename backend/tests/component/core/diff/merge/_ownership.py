@@ -50,7 +50,7 @@ async def merge(db: InfrahubDatabase, branch: Branch, at: Timestamp | None = Non
 
     """
     diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
-    await RefuseUnresolvedConflictGate(diff_reader=diff_repository).check(source_branch=branch)
+    await RefuseUnresolvedConflictGate(diff_reader=diff_repository).check(branch=branch)
     await merge_without_conflict_check(db=db, branch=branch, at=at)
 
 

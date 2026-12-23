@@ -13,8 +13,15 @@ import { Id } from "@/shared/components/ui/id";
 import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
+import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
+import { CheckInstancesLink } from "@/entities/checks/ui/check-run-started-message";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
+import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
+import {
+  CHECK_DEFINITION_RUN_WORKFLOW,
+  WORKFLOW_TYPE_LABELS,
+} from "@/entities/tasks/domain/model/task";
 import { useGetTaskDetails } from "@/entities/tasks/ui/queries/get-task-details.query";
 
 import { Logs, type tLog } from "./logs";
@@ -106,7 +113,7 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
 
             if (!item.id || !item.kind) return null;
 
-            return (
+            const relatedNode = (
               <Link
                 key={item.id}
                 to={getObjectDetailsUrl(item.kind, item.id, [
@@ -121,6 +128,26 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
                   preventCopy
                 />
               </Link>
+            );
+
+            if (object.workflow !== CHECK_DEFINITION_RUN_WORKFLOW || !object.branch)
+              return relatedNode;
+            const { schema } = getSchema(item.kind);
+            if (
+              item.kind !== CHECK_DEFINITION_KIND &&
+              !(schema && isOfKind(CHECK_DEFINITION_KIND, schema))
+            )
+              return relatedNode;
+
+            return (
+              <React.Fragment key={item.id}>
+                {relatedNode}
+                <CheckInstancesLink
+                  definitionKind={item.kind}
+                  definitionId={item.id}
+                  branchName={object.branch}
+                />
+              </React.Fragment>
             );
           }}
         />

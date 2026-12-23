@@ -1514,7 +1514,7 @@ async def generate_site(
             status={"value": device.status, "owner": group_ops.id},
             type={"value": device.type, "source": account_pop.id},
             role={"value": device.role, "source": account_pop.id, "is_protected": True, "owner": group_eng.id},
-            asn={"id": internal_as.id, "source": account_pop.id, "is_protected": True, "owner": group_eng.id},
+            asn={"id": internal_as.id, "source": account_pop.id, "is_protected": True},
             tags=[
                 client.store.get(
                     kind=BuiltinTag,

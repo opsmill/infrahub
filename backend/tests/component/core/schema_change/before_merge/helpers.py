@@ -21,7 +21,7 @@ def result_with_data_validation(*, branch: Branch, schema: SchemaBranch) -> Befo
     reading = build_reading(plan=build_merge_plan(base_schema=schema))
     outcome = failed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH, total=1)
     return BeforeMergeResult(
-        reading=replace(reading, source_branch=branch),
+        reading=replace(reading, branch=branch),
         validation=BeforeMergeValidation(
             steps=(), constraint_result=MergeConstraintValidationResult(validations=(outcome,))
         ),

@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
     from infrahub_sdk.diff import NodeDiff
 
+    from infrahub.checks.models import CheckDefinitionModel, RequestCheckDefinitionRun
     from infrahub.core.timestamp import Timestamp
     from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
     from infrahub.git.models import RequestArtifactDefinitionGenerate
@@ -16,10 +17,10 @@ if TYPE_CHECKING:
     from infrahub.workflows.models import WorkflowDefinition
 
 
-type DefinitionModel = ProposedChangeGeneratorDefinition | ProposedChangeArtifactDefinition
-"""A definition the merge regeneration selects over: a generator or an artifact definition."""
+type DefinitionModel = ProposedChangeGeneratorDefinition | ProposedChangeArtifactDefinition | CheckDefinitionModel
+"""A definition the merge regeneration selects over: a generator, an artifact or a check definition."""
 
-type RegenerationRequest = RequestGeneratorDefinitionRun | RequestArtifactDefinitionGenerate
+type RegenerationRequest = RequestGeneratorDefinitionRun | RequestArtifactDefinitionGenerate | RequestCheckDefinitionRun
 """A request a selector emits for one definition it decided to regenerate."""
 
 
@@ -48,10 +49,10 @@ class CascadeSourceOutput[RequestT](Protocol):
 
 @dataclass(frozen=True)
 class LoadedDefinition[DefinitionT: DefinitionModel]:
-    """A candidate definition paired with the id of the group it targets."""
+    """A candidate definition paired with the id of the group it targets, or None when it targets no group."""
 
     definition: DefinitionT
-    group_id: str
+    group_id: str | None
 
 
 @dataclass(frozen=True)

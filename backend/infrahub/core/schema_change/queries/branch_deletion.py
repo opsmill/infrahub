@@ -15,7 +15,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
 
     In this order, each in batches that commit on their own:
 
-    1. the applications of the schema changes of the branch whose `branch` is the branch, which are its loads and the
+    1. the applications of the schema changes of the branch whose `target_branch` is the branch, which are its loads and the
        applies of its staged schema change: the migration and validation records of their steps, then each
        application with its steps;
     2. the applications whose `source_branch` is the branch and whose status is not applied: the records of their
@@ -44,7 +44,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
         query = (
             """
         MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(schema_change_has_step)s]->(:%(step_label)s)
-            <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
+            <-[:%(application_has_step)s]-(load:%(application_label)s {target_branch: $branch_name})
         WITH DISTINCT load
         MATCH (load)-[:%(application_has_step)s]->(:%(step_label)s)
             -[:%(step_has_migration)s|%(step_has_validation)s]->(load_record)
@@ -53,7 +53,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_load_records
         MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(schema_change_has_step)s]->(:%(step_label)s)
-            <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
+            <-[:%(application_has_step)s]-(load:%(application_label)s {target_branch: $branch_name})
         WITH DISTINCT load
         CALL (load) {
             FOREACH (

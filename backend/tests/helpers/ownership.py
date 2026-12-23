@@ -20,6 +20,7 @@ from infrahub.core.ownership.models import (
     HolderKey,
     HolderList,
     HolderVertex,
+    Owner,
     ResolvedOwnership,
     StoredOwnerState,
 )
@@ -84,6 +85,14 @@ class OwnerDataset:
         """Return the label that the diff gives to these owners, with the mark of each deleted owner."""
         by_id = sorted(names, key=lambda name: self.ids[name])
         return ", ".join(mark if name in deleted else name for name in by_id)
+
+
+def live_owners(*owner_ids: str) -> tuple[Owner, ...]:
+    return tuple(Owner(id=owner_id, liveness=True) for owner_id in owner_ids)
+
+
+def live_owners_by_id(*owner_ids: str) -> dict[str, Owner]:
+    return {owner.id: owner for owner in live_owners(*owner_ids)}
 
 
 async def add_node(db: InfrahubDatabase, kind: str, **data: Any) -> Node:
