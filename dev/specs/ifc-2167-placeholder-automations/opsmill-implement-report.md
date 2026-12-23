@@ -109,3 +109,103 @@ Review mode: command (/code-review), at the xhigh level. One finding, important:
 ## Decisions for the review
 
 - The deleter takes the repository as an injected `template_fingerprint_deleter` collaborator, like the one it takes for the schema change records; every place that builds `BranchDataDeleter` passes it.
+
+# Implementation report: PR G — Jinja2 computed attributes
+
+- **Status**: DONE
+- **Branch**: `ifc-2167-g`, based on the integration branch `pmi-ifc-2167-placeholder-automations`, independent of PRs C to F, as the phase base "Release base" states
+- **Base commit**: `d9c9affba1`
+- **Head commit**: `b342a295b2` before the last update of this report
+- **Backend diff**: 8 files, 486 insertions, 118 deletions
+- **Source of the combined implementation**: branch `claude/friendly-goodall-b7a3eu`
+
+## Chunk-by-chunk ledger
+
+| Chunk | Tasks | ✅ | ⚠️ | ❌ | Commits |
+|-------|-------|----|----|----|---------|
+| Phase 7: PR G — Jinja2 computed attributes | 2 (T055, T048) | 2 | 0 | 0 | `9cec3c1018`, `c44275fbf5`, `af5058e7c6`, `fe6482f38d` |
+
+The review fixes are part of the commits they amend, except the fix of the comparison with the default-branch template, which is `b342a295b2`.
+
+Decisions:
+
+- No code on this base depends on PRs C to F, so the computed attribute part of the combined branch applied without adaptation. The sentence about carry-over and stored fingerprints in `computed-attributes.md` was left out, because that code arrives with PRs D and F.
+- `events.md` drops only the Jinja2 computed attribute family. PR F drops the display label and HFID families.
+- The changelog fragment is `changelog/+ifc-2167-jinja2.changed.md`.
+
+## Tasks not completed
+
+None for phase 7.
+
+## Local-pass evidence
+
+Environment: local Linux for the runs of 2026-12-17 and local macOS for the runs of 2026-12-22 and 2026-12-23, Python 3.14, Docker with testcontainers. Commands run from `backend/` unless stated.
+
+| Test id | Type | Run command | Passed at (UTC) | Verbatim pass line |
+|---------|------|-------------|-----------------|--------------------|
+| `tests/component/computed_attribute/test_gather.py::test_gather_trigger_computed_attribute_jinja2_skips_template_reading_only_its_node` | component | `uv run pytest tests/component/computed_attribute/test_placeholder_removal.py tests/component/computed_attribute/test_scoped_recompute_jinja2.py tests/component/computed_attribute/test_gather.py tests/functional/computed_attributes/test_local_computation.py -v` | 2026-12-17T20:13:35Z | `PASSED` |
+| `tests/component/computed_attribute/test_gather.py::test_gather_trigger_computed_attribute_jinja2_different_branch` | component | same | 2026-12-17T20:13:35Z | `PASSED` |
+| `tests/component/computed_attribute/test_scoped_recompute_jinja2.py::TestScopedRecomputeJinja2::test_deleted_branch_event_submits_nothing` | component | same | 2026-12-17T20:13:35Z | `PASSED` |
+| `tests/component/computed_attribute/test_scoped_recompute_jinja2.py::TestScopedRecomputeJinja2::test_branch_not_owning_its_schema_submits_nothing` | component | same | 2026-12-17T20:13:35Z | `PASSED` |
+| `tests/component/computed_attribute/test_scoped_recompute_jinja2.py::TestScopedRecomputeJinja2::test_diverging_branch_submits_only_attributes_whose_template_differs` | component | same | 2026-12-17T20:13:35Z | `PASSED` |
+| `tests/component/computed_attribute/test_scoped_recompute_jinja2.py::TestScopedRecomputeJinja2::test_scoped_recompute_on_branch_owning_its_schema` (3 cases) | component | `uv run pytest tests/component/computed_attribute` in two parallel runs | 2026-12-23T16:36:05Z | `36 passed` and `31 passed` |
+| `tests/functional/computed_attributes/test_branch_schema_change.py` (2 tests) | functional | `uv run pytest tests/functional/computed_attributes` | 2026-12-23T16:36:05Z | `15 passed` |
+| `tests/component/computed_attribute/test_placeholder_removal.py::TestPlaceholderRemoval::test_setup_deletes_placeholder_and_keeps_peer_automation` | component | `uv run pytest tests/component/computed_attribute/test_placeholder_removal.py "tests/functional/computed_attributes/test_local_computation.py::TestJinja2ComputedAttributeWithRelationship::test_remote_trigger_preserves_real_fields" -v` | 2026-12-17T20:20:30Z | `PASSED [ 50%]` |
+| `tests/functional/computed_attributes/test_local_computation.py::TestJinja2ComputedAttributeWithRelationship::test_remote_trigger_preserves_real_fields` | functional | same | 2026-12-17T20:20:30Z | `PASSED [100%]` |
+| `tests/functional/computed_attributes/test_local_computation.py::TestJinja2ComputedAttributeWithRelationship::test_self_targeting_trigger_is_not_gathered` | functional | the four-file command above | 2026-12-17T20:13:35Z | `PASSED` |
+
+The four-file run ended with `30 passed` on 2026-12-17. On 2026-12-22:
+
+- the four-file run on `fe6482f38d` ended with `32 passed` at 2026-12-22T14:33:59Z;
+- the unit tests of `computed_attribute`, `trigger` and `core/schema_branch_computed` ended with `170 passed` at 2026-12-22T14:34:05Z;
+- on `9cec3c1018` alone, `test_scoped_recompute_jinja2.py`, `test_gather.py` and `test_local_computation.py` ended with `31 passed` at 2026-12-22T14:49:30Z.
+
+Before the review fixes:
+
+- `uv run pytest tests/component/computed_attribute tests/functional/computed_attributes -q` ended with `77 passed` at 2026-12-17T19:49:46Z;
+- the unit tests of `computed_attribute`, `trigger` and `core/schema_branch_computed` ended with `170 passed` at 2026-12-17T19:29:09Z;
+- T039, `uv run pytest backend/tests/integration_docker/test_computed_attributes.py` from the repository root, on an image built from this branch with `uv run invoke dev.build`, ended with `12 passed` at 2026-12-17T19:55:45Z.
+
+Checks that the tests fail when the code is broken:
+
+- before the code change, the two `test_gather.py` tests, `test_self_targeting_trigger_is_not_gathered` and `test_placeholder_removal.py` failed, because they found self-targeting triggers or automations;
+- without the deleted-branch check, `test_deleted_branch_event_submits_nothing` fails with three attributes submitted;
+- with the default-branch comparison forced to "differs", `test_diverging_branch_submits_only_attributes_whose_template_differs` fails;
+- with a kind or an attribute missing from the default branch reported as identical, the case of `test_scoped_recompute_on_branch_owning_its_schema` without a change set fails with nothing submitted;
+- without the fix of the comparison, the two cases of that test with a change set and both tests of `test_branch_schema_change.py` fail, because the stored values keep the previous rendering.
+
+`test_branch_not_owning_its_schema_submits_nothing` and the other new cases of `test_scoped_recompute_jinja2.py`, except the two with a change set on a branch, also pass on the old code: they protect existing behavior. The first one also passes without the schema ownership check, because the comparison with the default-branch template skips the same attributes.
+
+## Review findings
+
+Review mode: command (/code-review), at the xhigh level. A second review at the same level on 2026-12-22, before the commits were regrouped, reported no important findings.
+
+| Severity | File | Finding | Handling |
+|----------|------|---------|----------|
+| medium | `changelog/+ifc-2167-jinja2.changed.md` | The fragment limited the removal to attributes that read only their own node, while the code removes the own-kind automation of every Jinja2 computed attribute. | Fixed in `c44275fbf5`. |
+| medium | `dev/knowledge/backend/computed-attributes.md` | The doc said optional cross-node attributes are computed through `NodeCreatedEvent`, described the change itself, left out the deletion by `trigger_configure_all` and named `ComputedAttrJinja2TriggerDefinition.targets_self` as the filter. | Fixed in `af5058e7c6`: creation runs inline for every Jinja2 computed attribute, and both reconciles are described. The unused property and the test filter that used it were removed in `c44275fbf5`. |
+| medium | `backend/infrahub/computed_attribute/gather.py` | A template that reads a peer of its own kind (for example `parent__name__value`) has no automation, so changing the parent does not recompute the other nodes. | Documented as a limit in `computed-attributes.md` and `events.md`. The gather is unchanged: the placeholder of the previous release never ran either. |
+| medium | `backend/tests/component/computed_attribute/test_placeholder_removal.py` | The test left automations on the Prefect server that other tests on the worker share. | Fixed in `c44275fbf5`: a teardown restores the automations. |
+| medium | `backend/infrahub/computed_attribute/tasks.py` | When a branch template goes back to the default-branch template, nothing is submitted, so the values that an earlier recompute wrote on the branch keep the old rendering. | Fixed in `b342a295b2`. |
+| medium | `backend/infrahub/computed_attribute/tasks.py` | The comparison with the default-branch template drops attributes that `RecomputeScoper` selected for a change to a field they read. | Fixed in `b342a295b2`. The spec (User Story 2 scenario 5, FR-005, SC-002) and research Decision 1 describe the new behavior. |
+| medium | `backend/tests/component/computed_attribute/test_scoped_recompute_jinja2.py` | `test_branch_not_owning_its_schema_submits_nothing` passes without the schema ownership check. | Deferred: no schema that the check alone rejects exists, as noted above. |
+| medium | `backend/tests/component/computed_attribute/test_gather.py` | The rewritten test no longer checks that the default-branch automation excludes the altered branches. | Deferred. |
+| low | `backend/infrahub/computed_attribute/tasks.py` | The deleted-branch check ran after the schema was read. | Fixed in `9cec3c1018`. |
+| low | `backend/infrahub/computed_attribute/tasks.py` | Two schema lookups per candidate. | Fixed in `9cec3c1018`. |
+| low | `backend/infrahub/computed_attribute/gather.py` | A comment named another part of the code. | Fixed in `c44275fbf5`. |
+| low | `backend/infrahub/computed_attribute/tasks.py` | The `targets_self` filter of the candidates is always true. | Deferred. |
+| low | `backend/infrahub/hfid/models.py` | Display labels and HFIDs still use placeholder automations. | Out of scope: PR F changes them. |
+
+## Autonomous decisions
+
+- The user chose the integration branch as the base of PR G.
+- The gather keeps skipping self-targeting trigger nodes that read a peer of the same kind. The limit is documented instead of creating a new automation.
+
+## Questions for the maintainers
+
+- Should a template that reads a peer of its own kind get an automation, so that changing the peer recomputes the nodes that read it?
+
+## Suggested next steps
+
+1. Run `/pre-ci` on `ifc-2167-g`, then open the PR on `pmi-ifc-2167-placeholder-automations`.
+2. Decide the deferred test findings in the review of the PR.

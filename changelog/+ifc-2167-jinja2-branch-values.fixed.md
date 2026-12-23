@@ -1,0 +1,1 @@
+Fixed Jinja2 computed attributes that kept their previous value on a branch after a schema update on that branch, when their template was the same as on the default branch. This happened when the update changed a field that the template reads, such as the label of a dropdown choice, or restored the template of the default branch.
