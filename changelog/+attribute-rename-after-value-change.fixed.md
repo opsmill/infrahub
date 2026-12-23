@@ -1,0 +1,1 @@
+Fixed an object on a branch that could show the value or the protected flag of the default branch for an attribute, instead of its own, after the branch changed that value or flag and then renamed the attribute in the schema.

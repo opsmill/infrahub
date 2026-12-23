@@ -1,0 +1,1 @@
+Fixed an attribute having no value on a branch after a schema change on that branch changed the kind of the attribute to or from TextArea, JSON or List, for each object whose value had not been set on the branch itself.

@@ -354,8 +354,13 @@ The reserved names of the holders that are not attributes are in `core/ownership
   of the kind, it does what a delete of the node does: it closes each `HAS_OWNER_SOURCE` edge, and the `HAS_OWNER`
   and `HAS_SOURCE` edges from a node, an attribute or a `LineageSet` stay, so a removed owner or source stays in the
   list. It closes the `HAS_SOURCE` edges from a `Relationship` vertex.
-- The attribute rename (`AttributeRenameQuery`) copies each edge type between the attribute and each other vertex,
-  so an attribute keeps a source and an owner that are the same node.
+- The attribute rename (`AttributeRenameQuery`) copies each edge type on its own, so an attribute keeps a source and
+  an owner that are the same node. It copies an edge only when the edge is active on the branch:
+  - For `HAS_VALUE` and `IS_PROTECTED`, it copies only the latest edge of the type. A branch that changes the value
+    or the protected flag adds no `deleted` edge over the inherited edge, so a copy of the latest edge to each
+    vertex would give the renamed attribute two values or two flags.
+  - For each other edge type, which includes `HAS_OWNER` and `HAS_SOURCE`, it copies the latest edge to each vertex,
+    so the renamed attribute keeps every owner and every source.
 - The attribute removal (`AttributeRemoveQuery`) ends each edge type between the attribute and each other vertex,
   so it ends a source and an owner that are the same node.
   On a branch, the query cannot read an owner that the default branch gave to the attribute after the start of the

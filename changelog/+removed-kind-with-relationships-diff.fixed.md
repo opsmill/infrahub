@@ -1,0 +1,1 @@
+Fixed a rebase or a merge failing with `Unable to find the schema '<kind>' in the registry` when the branch had changed an object related to another object and the default branch had removed the kind of the changed object; Infrahub now refuses the rebase or the merge for the conflict on that object.
