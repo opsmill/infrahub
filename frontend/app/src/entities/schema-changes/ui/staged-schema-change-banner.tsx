@@ -1,9 +1,9 @@
-import { Card, LinkButton } from "@infrahub/ui";
+import { LinkButton } from "@infrahub/ui";
 import { useMatch } from "react-router";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
-import { classNames } from "@/shared/utils/common";
+import { Notice } from "@/shared/components/ui/notice";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -15,11 +15,7 @@ import {
   SCHEMA_MIGRATIONS_PATH,
   STAGED_SCHEMA_PATH,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
-import {
-  getStatusLook,
-  STATUS_TONE_SURFACE,
-  STATUS_TONE_TEXT,
-} from "@/entities/schema-changes/ui/schema-change.view";
+import { getStatusLook } from "@/entities/schema-changes/ui/schema-change.view";
 
 // The icon of the Staged status, so the banner and the schema change it leads to look the same.
 const STAGED_ICON = getStatusLook(SchemaChangeStatus.STAGED).icon;
@@ -32,31 +28,26 @@ function Banner({ branchName }: { branchName: string }) {
   if (!canManage || !staged) return null;
 
   return (
-    <Card
+    <Notice
+      variant="info"
       role="status"
-      className={classNames(
-        "shrink-0 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-sm shadow-none",
-        STATUS_TONE_SURFACE.info
-      )}
+      icon={null}
+      className="min-h-12.5 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border"
     >
-      <Icon
-        icon={STAGED_ICON}
-        aria-hidden="true"
-        className={classNames("size-4 shrink-0", STATUS_TONE_TEXT.info)}
-      />
-      <span className="min-w-0 grow">
+      <Icon icon={STAGED_ICON} aria-hidden="true" className="size-4 shrink-0 text-info" />
+      <span className="min-w-0 grow basis-48">
         The branch <span className="wrap-anywhere font-semibold">{branchName}</span> has a staged
         schema.
       </span>
       <LinkButton
         variant="outline"
-        size="xs"
+        size="sm"
         className="shrink-0"
         href={getStagedSchemaUrl(branchParam)}
       >
         Review the staged schema
       </LinkButton>
-    </Card>
+    </Notice>
   );
 }
 

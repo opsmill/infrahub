@@ -14,21 +14,17 @@ export const MERGE_OUTCOMES = [
   "DATA_NOT_COUNTED",
   "NO_DATA_CHANGE",
   "NOT_CHECKED",
+  "LEFT_OUT",
 ] as const;
 
 export type MergeOutcome = (typeof MERGE_OUTCOMES)[number];
 
-/**
- * What the merge would do with one operation. A left-out operation counts as not checked, because
- * the merge does not run it.
- */
 export function getOperationOutcome(onMain: OperationOnMain): MergeOutcome {
   switch (onMain.state) {
     case "WOULD_FAIL":
-      return "WOULD_FAIL";
     case "NOT_CHECKED":
     case "LEFT_OUT":
-      return "NOT_CHECKED";
+      return onMain.state;
     case "PASSES": {
       const migrations = onMain.migrations.map(({ migration }) => migration);
       const { changedNodes, deleted } = getDataEffect(migrations);

@@ -149,7 +149,7 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
           : "Rolled back. The schema stays staged.",
         action: lastApply && (
           <JumpLink targetId={getStepCardId(lastApply.id)} className={JUMP_BUTTON}>
-            View the failed step
+            View the failed run
           </JumpLink>
         ),
       };
@@ -167,7 +167,7 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
             <CalculationStage calculation={impact} />
           </>
         ),
-        sentence: "This check leaves the schema and data unchanged.",
+        sentence: "This calculation leaves the schema and data unchanged.",
       };
     case "IMPACT_FAILED":
       return {
@@ -182,9 +182,8 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
         sentence:
           invalidCount > 0 ? (
             <>
-              {pluralize(invalidCount, "operation")} no longer{" "}
-              {invalidCount === 1 ? "matches" : "match"} the schema on {branch}. Stage a corrected
-              schema or discard this one.
+              {pluralize(invalidCount, "operation")} no longer {invalidCount === 1 ? "fits" : "fit"}{" "}
+              the schema on {branch}. Stage a corrected schema or discard this one.
             </>
           ) : (
             impact?.schema_error
@@ -238,7 +237,7 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
       };
     }
     case "READY":
-      return { title, sentence: "All checks passed when the impact was calculated." };
+      return { title, sentence: "All validations passed when the impact was calculated." };
   }
 }
 
@@ -346,7 +345,7 @@ export function ChangedSinceRow() {
   return (
     <SummaryRow icon="mdi:update">
       <span className="text-foreground-muted">
-        Objects changed since this calculation{" "}
+        Data changed since the calculation{" "}
         <Explanation label="Which objects">Objects of the kinds that the impact reads.</Explanation>
       </span>
     </SummaryRow>

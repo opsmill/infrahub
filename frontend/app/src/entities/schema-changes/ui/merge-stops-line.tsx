@@ -96,7 +96,7 @@ export function MergeStopsLine({
           {" "}
           {notChecked
             ? `${notChecked.charAt(0).toUpperCase()}${notChecked.slice(1)}.`
-            : `${pluralize(unchecked, "schema change")} after them ${unchecked === 1 ? "isn't" : "aren't"} checked.`}
+            : `${pluralize(unchecked, "schema revision")} after them ${unchecked === 1 ? "isn't" : "aren't"} checked.`}
         </span>
       )}
     </>

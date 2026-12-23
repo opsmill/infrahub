@@ -65,7 +65,7 @@ export const RUN_TEXTS: Record<RunTextScope, RunText> = {
   "group:system": {
     label: "Run all system checks",
     description:
-      "Runs the data integrity and repository checks again, plus Schema Integrity and repository tests when listed",
+      "Runs the data integrity and repository checks again, plus pre-merge schema checks and repository tests when listed",
     notification: "Running all system checks again.",
   },
 };
@@ -134,7 +134,6 @@ const STARTING = "Starting the requested checks…";
 /** At most one detail line, so the text fits the banner's fixed two-line height while checks run. */
 export const bannerText = ({
   hasValidators,
-  schemaStatus,
   checkCount,
   failedByCategory,
   failedToRunLabels,
@@ -145,7 +144,6 @@ export const bannerText = ({
   blocked,
 }: {
   hasValidators: boolean;
-  schemaStatus?: string;
   checkCount: number;
   failedByCategory: { label: string; count: number }[];
   /** The label of the run action of each validator that failed to run. */
@@ -207,8 +205,6 @@ export const bannerText = ({
       details: details([status, blocked ?? ""]),
     };
   }
-  if (schemaStatus)
-    return { tone: "none", headline: `Schema Integrity · ${schemaStatus}`, details: blocked ?? "" };
   return {
     tone: "passed",
     headline:

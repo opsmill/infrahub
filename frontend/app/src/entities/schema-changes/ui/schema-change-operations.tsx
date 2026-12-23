@@ -105,10 +105,11 @@ export function SchemaChangeOperations(
         {data ? pluralize(data.count, "operation") : "Operations"}{" "}
         {"fromMain" in props && <>on {props.fromMain.targetLabel} </>}
         <Explanation label="About operations">
-          Each operation is one change to the schema, and starts the migrations listed under it. A
-          migration marked <CauseTag cause={SchemaChangeMigrationCause.DERIVED} /> runs on a kind
-          the operation does not name: schema processing applies the change there, for example on
-          the kinds that inherit a generic.
+          An operation is one change to the schema. A migration’s cause is{" "}
+          <CauseTag cause={SchemaChangeMigrationCause.STATED} /> when the operation directly changes
+          the value a migration uses. It is <CauseTag cause={SchemaChangeMigrationCause.DERIVED} />{" "}
+          when Infrahub calculates that value from the operation. For example, making a field unique
+          also updates the uniqueness constraints of its kind.
         </Explanation>
       </h2>
 

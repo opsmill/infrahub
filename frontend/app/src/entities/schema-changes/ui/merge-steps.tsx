@@ -10,6 +10,7 @@ import {
   getStepSide,
   type MergeStepSide,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
 import { plural } from "@/entities/schema-changes/ui/schema-change.view";
 import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
@@ -36,7 +37,7 @@ function MergeStep({
   checkStateLabel,
   loadingSteps,
 }: MergeStepProps) {
-  const title = `${side === "MAIN" ? "Rebase" : "Merge"} from ${source}`;
+  const title = `${side === "MAIN" ? "Changes" : "Merge"} from ${source}`;
   const steps =
     result?.status === SchemaChangeImpactStatus.DONE
       ? result.steps.items.filter((step) => getStepSide(step) === side)
@@ -61,11 +62,11 @@ function MergeStep({
   const countLabel = () => {
     if (checkStateLabel) return checkStateLabel;
     if (!result) return "Not checked yet";
-    if (result.status === SchemaChangeImpactStatus.FAILED) return "Check failed";
+    if (result.status === SchemaChangeImpactStatus.FAILED) return "The checks could not finish";
     if (!steps) return "Awaiting check result";
     if (result.steps.items.length < result.steps.count) {
       return steps.length
-        ? `At least ${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema change")}`
+        ? `At least ${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema revision")}`
         : loadingSteps
           ? "Loading remaining steps…"
           : "Some steps could not be loaded";
@@ -73,9 +74,9 @@ function MergeStep({
     if (!steps.length) {
       return result.refusals.length
         ? "No results for this step because the merge was blocked"
-        : `No schema changes from ${source}`;
+        : `No schema revisions from ${source}`;
     }
-    return `${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema change")}`;
+    return `${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema revision")}`;
   };
   const isMain = side === "MAIN";
   return (
@@ -95,6 +96,12 @@ function MergeStep({
       <div className="wrap-anywhere flex flex-wrap items-center gap-x-2 text-sm">
         <span className="font-medium">{title}</span>
         <span className="text-foreground-muted">· {where}</span>
+        {isMain && (
+          <Explanation label={`About changes from ${source}`}>
+            The merge first applies schema revisions from {source} to objects created or changed on
+            the branch. A rebase brings changes from {source} into the branch before merging.
+          </Explanation>
+        )}
       </div>
       {steps && steps.length > 0 && operations && result ? (
         <>
@@ -150,7 +157,7 @@ export function MergeSteps({
     >
       <MergeStep
         source={mainBranchName}
-        where={`Impact on ${here}’s objects`}
+        where={`Effect on ${here}’s objects`}
         branchName={mainBranchName}
         side="MAIN"
         checkStateLabel={checkStateLabel}
@@ -159,7 +166,7 @@ export function MergeSteps({
       />
       <MergeStep
         source={here}
-        where={`Impact on ${mainBranchName}’s objects`}
+        where={`Effect on ${mainBranchName}’s objects`}
         branchName={branchName}
         side="BRANCH"
         checkStateLabel={checkStateLabel}

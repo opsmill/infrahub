@@ -77,7 +77,7 @@ function StagedSchema() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              How to stage a schema change
+              How to stage a schema
             </Link>
           </p>
         }
@@ -98,7 +98,7 @@ export function StagedSchemaPage() {
   return (
     <Content.Card className="flex min-h-0 grow flex-col overflow-hidden">
       <Content.CardTitle
-        title="Staged schema"
+        title="Staged Schema"
         description={
           <>
             Review the changes staged for{" "}

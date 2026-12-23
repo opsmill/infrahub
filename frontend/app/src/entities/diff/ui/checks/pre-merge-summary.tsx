@@ -21,7 +21,7 @@ import type { StateTone } from "./checks-text";
 const STATES = {
   NOT_CHECKED: ["none", "Not checked"],
   CHECKING: ["running", "Running"],
-  CHECK_FAILED: ["failed", "Failed to run"],
+  CHECK_FAILED: ["failed", "Could not finish"],
   REFUSED: ["failed", "Blocked"],
   WOULD_FAIL: ["failed", "Failed"],
   PARTLY_READ: ["none", "Incomplete"],
@@ -69,48 +69,48 @@ export function useSchemaCheck({
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.PRIVATE,
-        title: "Sign in to view pre-merge checks",
+        title: "Sign in to view pre-merge schema checks",
       };
     if (run?.stopped === "ineligible")
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
-        title: "Pre-merge checks unavailable",
+        title: "Pre-merge schema checks unavailable",
         reason: "The source branch cannot start a check in its current state.",
       };
     if (run?.stopped === "conflict")
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
-        title: "Git conflicts blocked pre-merge checks",
+        title: "Git conflicts blocked pre-merge schema checks",
         reason: "Resolve the repository conflicts and run all checks again.",
       };
     if (run?.stopped === "timeout")
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
-        title: "No new pre-merge result confirmed",
+        title: "No new pre-merge schema check result confirmed",
         reason: "Check the pipeline tasks or request a check in Schema Migrations.",
       };
-    if (run && !isImpactPending(result?.status))
+    if (run && !run.wasRunning && !isImpactPending(result?.status))
       return {
         ...MERGE_CHECK_LOOK.CHECKING,
         status: STATES.CHECKING,
-        title: "Waiting for pre-merge checks…",
+        title: "Waiting for pre-merge schema checks…",
         isBusy: true,
       };
     if (query.error || query.nextStepsError || query.nextDataValidationsError)
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
-        title: "Could not load pre-merge checks",
+        title: "Could not load pre-merge schema checks",
         reason: "Open Schema Migrations to retry.",
       };
     if (result === undefined)
       return {
         ...MERGE_CHECK_LOOK.CHECKING,
         status: STATES.CHECKING,
-        title: "Loading pre-merge checks…",
+        title: "Loading pre-merge schema checks…",
         isBusy: true,
       };
     const dataNotice = getMergeDataNotice(result);
@@ -118,15 +118,17 @@ export function useSchemaCheck({
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.UNAVAILABLE,
-        title: "Pre-merge checks need refreshing",
+        title: "Pre-merge schema checks need refreshing",
         reason: dataNotice,
       };
     if (result?.out_of_date || dataNotice)
       return {
         ...OUT_OF_DATE_LOOK,
         status: STATES.STALE,
-        title: "Pre-merge checks are out of date",
-        reason: dataNotice ?? "Run all checks again to refresh the result.",
+        title: "Pre-merge schema checks are out of date",
+        reason: dataNotice
+          ? "Data changed since the calculation. Select Check again in Schema Migrations to refresh the results."
+          : "Select Check again in Schema Migrations to refresh the results.",
       };
     const state = getMergeCheckState(result);
     const blockers = getMergeBlockers(result, sourceBranch);
@@ -134,7 +136,7 @@ export function useSchemaCheck({
       return {
         ...MERGE_CHECK_LOOK.CHECKING,
         status: STATES.CHECKING,
-        title: "Reading the remaining merge check results…",
+        title: "Reading the remaining pre-merge schema check results…",
         isBusy: true,
       };
     return {
@@ -161,8 +163,11 @@ export function useSchemaCheck({
     label,
     loading: isAuthenticated && result === undefined && !query.error,
     details: (
-      <section aria-label="Pre-merge checks" className="min-w-0 flex-1 rounded-md bg-content p-4">
-        <h2 className="mb-2 font-medium text-foreground-muted text-xs">Schema Integrity</h2>
+      <section
+        aria-label="Pre-merge schema checks"
+        className="min-w-0 flex-1 rounded-md bg-content p-4"
+      >
+        <h2 className="mb-2 font-medium text-foreground-muted text-xs">Pre-merge schema checks</h2>
         <MergeVerdict
           {...view}
           aside={

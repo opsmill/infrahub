@@ -44,18 +44,18 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
 
   if (isPending) return <span className="text-foreground-muted">Loading...</span>;
   if (error) {
-    return <span className="text-danger">Could not load the schema version: {error.message}</span>;
+    return <span className="text-danger">Could not load the schema revision: {error.message}</span>;
   }
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {version === null ? (
-        <span className="text-foreground-muted">No schema change on this branch yet</span>
+        <span className="text-foreground-muted">No schema revision on this branch yet</span>
       ) : (
         <span>
-          Schema version <span className="font-mono">{formatSchemaChangeVersion(version)}</span>
+          Schema revision <span className="font-mono">{formatSchemaChangeVersion(version)}</span>
         </span>
       )}
-      <Link to={url}>View the schema migrations</Link>
+      <Link to={url}>View Schema Migrations</Link>
     </span>
   );
 }

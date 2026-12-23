@@ -67,7 +67,7 @@ export function getRevisionOnMainText({ state, failedValidations }: RevisionOnMa
     case "NOT_CHECKED":
       return `Not checked against ${main}`;
     case "REFUSED":
-      return `Refused on ${main}`;
+      return `Blocked on ${main}`;
     case "WOULD_FAIL":
       return failedValidations > 0
         ? `Would fail on ${main} · ${getFailedValidationsText(failedValidations)}`
@@ -75,7 +75,7 @@ export function getRevisionOnMainText({ state, failedValidations }: RevisionOnMa
     case "LEFT_OUT":
       return `Left out on ${main}`;
     case "PASSES":
-      return `Revision passes on ${main}`;
+      return `Schema revision passes on ${main}`;
   }
 }
 
@@ -136,7 +136,7 @@ export function getMergeCheckTitle(
         ? `Waiting for a worker to check the merge into ${main}…`
         : `Checking the merge into ${main}…`;
     case "CHECK_FAILED":
-      return `The check of the merge into ${main} could not finish`;
+      return `The pre-merge schema checks for ${main} could not finish`;
     case "REFUSED":
       return result?.out_of_date
         ? `The last check blocked the merge into ${main}`
@@ -148,7 +148,7 @@ export function getMergeCheckTitle(
         : `Merging into ${main} would fail`;
     }
     case "PARTLY_READ":
-      return `Could not read the whole check of the merge into ${main}`;
+      return `Could not load all pre-merge schema check results for ${main}`;
     case "PASSES":
       return `Merging into ${main} passes`;
   }
@@ -160,8 +160,9 @@ export const MERGE_OUTCOME_LABEL: Record<MergeOutcome, string> = {
   WOULD_DELETE_DATA: "would delete data",
   WOULD_CHANGE_DATA: "would change data",
   DATA_NOT_COUNTED: "not counted",
-  NO_DATA_CHANGE: "would change no data",
-  NOT_CHECKED: "not checked or left out",
+  NO_DATA_CHANGE: "with no data change",
+  NOT_CHECKED: "not checked",
+  LEFT_OUT: "left out",
 };
 
 /** The colour of each outcome in the rebase and merge panels. */
@@ -172,6 +173,7 @@ export const MERGE_OUTCOME_FILL: Record<MergeOutcome, string> = {
   DATA_NOT_COUNTED: "bg-border",
   NO_DATA_CHANGE: "bg-border-strong",
   NOT_CHECKED: "border border-border-strong border-dashed",
+  LEFT_OUT: "border border-border-strong",
 };
 
 export const MERGE_OUTCOME_TEXT: Record<MergeOutcome, string> = {
@@ -181,6 +183,7 @@ export const MERGE_OUTCOME_TEXT: Record<MergeOutcome, string> = {
   DATA_NOT_COUNTED: "text-foreground-muted",
   NO_DATA_CHANGE: "text-foreground-muted",
   NOT_CHECKED: "text-foreground-muted",
+  LEFT_OUT: "text-foreground-muted",
 };
 
 /** The version of the schema change where the merge would stop, such as "00029", or null when the step has none. */
@@ -213,7 +216,7 @@ export function getCheckNotStartedReason(here: string): string {
 /** What the check left after the schema change where the merge would stop, or null when it checked all of them. */
 export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string | null {
   if (notCheckedAfter === 0) return null;
-  return `${pluralize(notCheckedAfter, "schema change")} after it ${notCheckedAfter === 1 ? "isn't" : "aren't"} checked`;
+  return `${pluralize(notCheckedAfter, "schema revision")} after it ${notCheckedAfter === 1 ? "isn't" : "aren't"} checked`;
 }
 
 /** The name of an operation group: its operations and their outcome. */
@@ -226,7 +229,7 @@ export function getSectionDetail(count: MergeOutcomeCount): string {
   return [
     count.failedValidationCount > 0 && pluralize(count.failedValidationCount, "failed validation"),
     count.migrationCount > 0 && pluralize(count.migrationCount, "migration"),
-    pluralize(count.stepCount, "schema change"),
+    pluralize(count.stepCount, "schema revision"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -256,6 +259,6 @@ export function getMergeDataNotice(result: BeforeMergeResult | null) {
   if (result.data_changed === null)
     return "Could not confirm whether data changed after this check.";
   return result.data_changed
-    ? "Branch data changed after the last check. Check again to refresh the results."
+    ? "Data changed since the calculation. Check again to refresh the results."
     : null;
 }

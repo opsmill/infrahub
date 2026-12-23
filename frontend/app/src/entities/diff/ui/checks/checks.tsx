@@ -141,7 +141,7 @@ export const Checks = ({
                   "tone" in v ? (
                     <CheckListItem
                       key={v.id}
-                      name="Schema Integrity"
+                      name="Pre-merge schema checks"
                       selected={selected?.id === v.id}
                       onSelect={() => setSelectedId(v.id)}
                       icon={<StateIcon tone={v.tone} />}

@@ -72,9 +72,9 @@ describe("BranchSchemaSummary", () => {
     const component = await render(<BranchSchemaSummary branchName={BRANCH} />);
 
     // THEN
-    await expect.element(component.getByText("Schema version 00010")).toBeVisible();
+    await expect.element(component.getByText("Schema revision 00010")).toBeVisible();
     await expect
-      .element(component.getByRole("link", { name: "View the schema migrations" }))
+      .element(component.getByRole("link", { name: "View Schema Migrations" }))
       .toHaveAttribute("href", `/branches/${BRANCH}/schema-migrations`);
     await expect
       .element(component.getByText(/^Staged schema:/))
@@ -92,7 +92,7 @@ describe("BranchSchemaSummary", () => {
     const component = await render(<BranchSchemaSummary branchName={BRANCH} />);
 
     // THEN
-    await expect.element(component.getByText("Schema version 00010")).toBeVisible();
+    await expect.element(component.getByText("Schema revision 00010")).toBeVisible();
     expect(component.getByText(/Staged schema/).query()).toBeNull();
     expect(getStagedSchemaChangeFromApi).not.toHaveBeenCalled();
   });
@@ -108,7 +108,9 @@ describe("BranchSchemaSummary", () => {
     const component = await render(<BranchSchemaSummary branchName={BRANCH} />);
 
     // THEN
-    await expect.element(component.getByText("No schema change on this branch yet")).toBeVisible();
+    await expect
+      .element(component.getByText("No schema revision on this branch yet"))
+      .toBeVisible();
   });
   test("shows no schema row to a viewer who is not logged in, because reading schema changes requires an account", async () => {
     // GIVEN
@@ -137,7 +139,7 @@ describe("BranchSchemaSummary", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("link", { name: "View the schema migrations" }))
+      .element(component.getByRole("link", { name: "View Schema Migrations" }))
       .toHaveAttribute("href", "/schema-migrations");
     await expect
       .element(component.getByRole("link", { name: "Review the staged schema" }))

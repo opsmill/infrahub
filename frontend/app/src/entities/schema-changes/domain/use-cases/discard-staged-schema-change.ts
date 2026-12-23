@@ -11,6 +11,6 @@ export const discardStagedSchemaChange: DiscardStagedSchemaChange = async (param
   const { data } = await discardStagedSchemaChangeFromApi(params);
 
   if (!data?.SchemaChangeStagedDiscard?.ok) {
-    throw new Error("The staged schema change was not discarded");
+    throw new Error("The staged schema was not discarded");
   }
 };

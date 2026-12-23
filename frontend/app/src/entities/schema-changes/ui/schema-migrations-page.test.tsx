@@ -227,9 +227,9 @@ describe("SchemaMigrationsPage", () => {
     await expect
       .element(header)
       .toMatchTextContent(
-        "Review schema changes on test-branch, including operations and migrations."
+        "Review schema revisions on test-branch, including operations and migrations."
       );
-    await expect.element(component.getByText("No schema changes on this branch")).toBeVisible();
+    await expect.element(component.getByText("No schema revisions on this branch")).toBeVisible();
     await expect
       .element(component.getByText("Changes to the schema of test-branch appear here."))
       .toBeVisible();
@@ -558,7 +558,7 @@ describe("SchemaMigrationsPage", () => {
       .toBeVisible();
 
     // WHEN
-    await component.getByRole("button", { name: "View the newest schema change" }).click();
+    await component.getByRole("button", { name: "View the newest schema revision" }).click();
 
     // THEN
     await expect
@@ -758,7 +758,7 @@ describe("SchemaMigrationsPage", () => {
       )
     );
     const component = await render(<SchemaMigrationsPage />);
-    await expect.element(component.getByText("Follows revision 00001")).toBeVisible();
+    await expect.element(component.getByText("Follows schema revision 00001")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: /View the parent revision/ }))
       .not.toBeInTheDocument();
@@ -800,7 +800,9 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // THEN
-    await expect.element(component.getByText("Follows revision 00001 of main")).toBeVisible();
+    await expect
+      .element(component.getByText("Follows schema revision 00001 of main"))
+      .toBeVisible();
     const link = component.getByRole("link", { name: "00001" });
     const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
     expect(href.pathname).toBe("/schema-migrations");

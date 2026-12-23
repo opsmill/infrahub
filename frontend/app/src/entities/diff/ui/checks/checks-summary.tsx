@@ -151,9 +151,8 @@ export function ChecksSummary({ validators, actions, schema }: ChecksSummaryProp
       ) + Number(category.id === "system" && schema?.tone === "failed"),
   })).filter((group) => group.count > 0);
   const banner = bannerText({
-    hasValidators: validators.length > 0 || !!schema,
+    hasValidators: validators.length > 0 || (!!schema && schema.tone !== "none"),
     checkCount: sumBy(validators, (v) => v.checks.count) + Number(schema?.tone === "passed"),
-    schemaStatus: schema?.tone === "none" ? schema.label : undefined,
     failedByCategory,
     failedToRunLabels: validators.filter(hasFailedToRun).map(runLabelOf),
     retryingCount,

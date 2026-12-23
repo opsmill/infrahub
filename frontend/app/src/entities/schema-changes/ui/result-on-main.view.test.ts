@@ -53,7 +53,7 @@ describe("the words for where the merge would stop", () => {
     ];
 
     // THEN
-    expect(words).toEqual(["00029", "2 of 3", "1 schema change after it isn't checked"]);
+    expect(words).toEqual(["00029", "2 of 3", "1 schema revision after it isn't checked"]);
   });
 
   test("count several schema changes that are not checked", () => {
@@ -68,7 +68,7 @@ describe("the words for where the merge would stop", () => {
     const text = getNotCheckedAfterText(stop);
 
     // THEN
-    expect(text).toBe("2 schema changes after it aren't checked");
+    expect(text).toBe("2 schema revisions after it aren't checked");
   });
 
   test("say nothing about the schema changes after it when the check checked them", () => {
@@ -127,7 +127,7 @@ describe("the words of a section of the bar of outcomes", () => {
     const detail = getSectionDetail(count);
 
     // THEN
-    expect(detail).toBe("3 failed validations · 2 schema changes");
+    expect(detail).toBe("3 failed validations · 2 schema revisions");
   });
 });
 

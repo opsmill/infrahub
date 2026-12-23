@@ -1,3 +1,4 @@
+import { Card } from "@infrahub/ui";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -74,11 +75,20 @@ describe("StagedSchemaChangeBanner", () => {
     mockStaged("WOULD_FAIL");
 
     // WHEN
-    const component = await render(<StagedSchemaChangeBanner />);
+    const component = await render(
+      <>
+        <Card variant="secondary" data-testid="header" />
+        <StagedSchemaChangeBanner />
+      </>
+    );
 
     // THEN
     const banner = component.getByRole("status");
     await expect.element(banner).toMatchTextContent(BANNER_TEXT);
+    await expect.element(banner).toHaveClass("bg-info-surface");
+    expect(getComputedStyle(banner.element()).borderRadius).toBe(
+      getComputedStyle(component.getByTestId("header").element()).borderRadius
+    );
     const link = banner.getByRole("link", { name: "Review the staged schema" });
     const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
     expect(href.pathname).toBe("/staged-schema");

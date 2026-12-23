@@ -40,7 +40,7 @@ export function OperationCounts({
 
   return (
     <ul
-      aria-label={`${title}, operations by impact`}
+      aria-label={`${title}, operations by effect`}
       className="flex flex-wrap gap-x-2 gap-y-1 text-xs"
     >
       {operations.counts.map((count) => {
@@ -92,7 +92,7 @@ export function MergeTotals({
   return (
     <p className="text-foreground-muted text-sm">
       {partial && "At least "}
-      <Count count={changes} word="schema change" />
+      <Count count={changes} word="schema revision" />
       {" → "}
       {incomplete && !operations ? (
         <span>Operation counts unavailable</span>
