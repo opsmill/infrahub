@@ -128,7 +128,9 @@ class TestLiveOwners:
         labelled: dict[str, tuple[str, ...]] = {}
         for name, (branch, at) in reads.items():
             repository = OwnershipRepository(db=db, branch=branch, at=at)
-            resolved = await OwnershipResolver(repository=repository).resolve_holders(holders=[(node_id, holder)])
+            resolved = await OwnershipResolver(repository=repository, liveness=True).resolve_holders(
+                holders=[(node_id, holder)]
+            )
             ownership = resolved[node_id, holder]
             assert ownership.origin is test_case.origin
             assert ownership.owner_ids == _ids(dataset, *OWNERS)
@@ -149,10 +151,23 @@ class TestLiveOwners:
         holder = (dataset.ids["profile"], NODE_TARGET_HOLDER)
         repository = OwnershipRepository(db=db, branch=dataset.default_branch, at=None)
 
-        resolved = await OwnershipResolver(repository=repository).resolve_holders(holders=[holder])
+        resolved = await OwnershipResolver(repository=repository, liveness=True).resolve_holders(holders=[holder])
 
         assert resolved[holder].owner_ids == _ids(dataset, *OWNERS)
         assert resolved[holder].live_owner_ids == _ids(dataset, LIVE, DELETED_ON_BRANCH)
+
+    async def test_live_owners_raise_an_error_when_the_read_did_not_ask_for_them(
+        self, db: InfrahubDatabase, dataset: LiveOwnersDataset
+    ) -> None:
+        node_id = dataset.ids["tenant"]
+        repository = OwnershipRepository(db=db, branch=dataset.default_branch, at=None)
+
+        resolved = await OwnershipResolver(repository=repository).resolve(node_ids=[node_id])
+
+        owner_ids = resolved[node_id].owner_ids
+        assert owner_ids == _ids(dataset, *OWNERS)
+        with pytest.raises(ValueError, match=rf"^The liveness of the owner {owner_ids[0]} was not read$"):
+            _ = resolved[node_id].live_owner_ids
 
 
 def _ids(dataset: LiveOwnersDataset, *names: str) -> tuple[str, ...]:

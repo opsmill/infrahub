@@ -177,8 +177,20 @@ INHERIT = StoredOwnerState(owner_ids=None)
 @dataclass(frozen=True)
 class Owner:
     id: str
-    is_live: bool
-    """True when the owner is an active node at the read time."""
+    liveness: bool | None = None
+    """True when the owner is an active node at the read time, and None when the read did not ask for it."""
+
+    @property
+    def is_live(self) -> bool:
+        """Tell if the owner is an active node at the read time.
+
+        Raises:
+            ValueError: When the read did not ask for the liveness of the owners.
+
+        """
+        if self.liveness is None:
+            raise ValueError(f"The liveness of the owner {self.id} was not read")
+        return self.liveness
 
 
 @dataclass(frozen=True)
@@ -231,7 +243,12 @@ class ResolvedOwnership:
 
     @property
     def live_owner_ids(self) -> tuple[str, ...]:
-        """The owners of `owner_ids` that are active nodes at the read time, in the same order."""
+        """The owners of `owner_ids` that are active nodes at the read time, in the same order.
+
+        Raises:
+            ValueError: When there is an owner and the read did not ask for the liveness of the owners.
+
+        """
         return tuple(owner.id for owner in self.owners if owner.is_live)
 
 

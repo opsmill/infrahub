@@ -77,9 +77,9 @@ async def _set_profiles(db: InfrahubDatabase, branch: Branch, node_id: str, prof
 
 
 async def _resolve(db: InfrahubDatabase, branch: Branch, node_ids: list[str]) -> dict[str, ResolvedOwnership]:
-    return await OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None)).resolve(
-        node_ids=node_ids
-    )
+    return await OwnershipResolver(
+        repository=OwnershipRepository(db=db, branch=branch, at=None), liveness=True
+    ).resolve(node_ids=node_ids)
 
 
 async def _stored(db: InfrahubDatabase, branch: Branch, node_id: str) -> dict[HolderKey, StoredOwnerState]:
@@ -518,7 +518,7 @@ class TestProfileOwnersRead:
             node_id: ResolvedOwnership(
                 state=test_case.state,
                 owners=tuple(
-                    Owner(id=owner_id, is_live=owner_id != dataset.ids["deleted-group"])
+                    Owner(id=owner_id, liveness=owner_id != dataset.ids["deleted-group"])
                     for owner_id in sorted(dataset.ids[group] for group in test_case.owners)
                 ),
                 origin=test_case.origin,

@@ -367,7 +367,7 @@ async def test_convert_object_type_gives_the_owners_of_a_template_copy_as_own_ow
     stored = await repository.read(node_ids=[new_id], attributes=True)
     own = StoredOwnerState(owner_ids=(group.id,))
     assert dict(stored[new_id].holders) == {NODE_HOLDER: own, name_holder: own}
-    assert await OwnershipResolver(repository=repository).resolve(node_ids=[new_id]) == {
+    assert await OwnershipResolver(repository=repository, liveness=True).resolve(node_ids=[new_id]) == {
         new_id: ResolvedOwnership(
             state=OwnerState.OWNERS,
             owners=live_owners(group.id),

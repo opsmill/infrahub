@@ -181,7 +181,8 @@ class NodeOwnerStateReadQueryResult:
     """The active owner edges and source edges of each `LineageSet` and of each attribute of the node."""
 
     live_owner_ids: frozenset[str]
-    """The peers of the `HAS_OWNER` edges in `held` and `field_holders` that are active nodes at the read time."""
+    """The peers of the `HAS_OWNER` edges in `held` and `field_holders` that are active nodes at the read time, and empty when the query does not look
+    them up."""
 
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
@@ -203,6 +204,7 @@ class NodeOwnerStateReadQuery(Query):
         parent_by_kind: dict[str, dict[str, str]],
         attributes: bool = False,
         lineage: bool = False,
+        liveness: bool = False,
         **kwargs: Any,
     ) -> None:
         """Give in `parent_by_kind` the `identifier` and the `direction` of the relationship to the parent of a kind.
@@ -212,12 +214,14 @@ class NodeOwnerStateReadQuery(Query):
             lineage: True to read also the parents above each node, up to the depth limit or to the first node
                 with its own owners or with a copy from an object template, and the profiles of each node that
                 takes owners from its profiles.
+            liveness: True to look up which owners are active nodes. Without it, `live_owner_ids` is empty.
 
         """
         self.node_ids = node_ids
         self.parent_by_kind = parent_by_kind
         self.attributes = attributes
         self.lineage = lineage
+        self.liveness = liveness
         super().__init__(**kwargs)
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         attached_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="attached")
@@ -227,6 +231,7 @@ class NodeOwnerStateReadQuery(Query):
         self.params["profile_identifier"] = PROFILE_NODE_RELATIONSHIP_IDENTIFIER
         self.params["priority_name"] = PROFILE_PRIORITY_ATTRIBUTE
         self.params["with_attributes"] = self.attributes
+        self.params["with_liveness"] = self.liveness
         nodes_to_read = "UNWIND $node_ids AS node_id"
         if self.lineage:
             nodes_to_read = LineageWalk(branch=self.branch, at=self.at).render(branch_filter=branch_filter)
@@ -297,6 +302,8 @@ CALL (n) {
     RETURN collect({set_type: NULL, attribute: a.name, identifier: NULL, direction: NULL, held: held}) AS attributes
 }
 CALL (held, sets, attributes) {
+    WITH held, sets, attributes
+    WHERE $with_liveness
     UNWIND held + reduce(edges = [], holder IN sets + attributes | edges + holder.held) AS edge
     WITH edge
     WHERE edge[0] = "HAS_OWNER"

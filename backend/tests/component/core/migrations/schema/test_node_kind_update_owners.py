@@ -119,16 +119,18 @@ async def test_node_keeps_its_owners_when_its_kind_changes(
         owner_ids = tuple(group_ids[name] for name in test_case.branch_owners)
         await set_owners(db=db, branch=branch, node_id=person.id, owner_ids=owner_ids)
     repository = OwnershipRepository(db=db, branch=branch, at=None)
-    assert await repository.read(node_ids=[person.id]) == _stored(
+    assert await repository.read(node_ids=[person.id], liveness=True) == _stored(
         node_id=person.id, kind=PREVIOUS_KIND, owner_ids=owner_ids
     )
 
     await _change_kind(db=db, branch=branch)
 
-    assert await repository.read(node_ids=[person.id]) == _stored(node_id=person.id, kind=NEW_KIND, owner_ids=owner_ids)
+    assert await repository.read(node_ids=[person.id], liveness=True) == _stored(
+        node_id=person.id, kind=NEW_KIND, owner_ids=owner_ids
+    )
     if test_case.on_branch:
         default_repository = OwnershipRepository(db=db, branch=default_branch, at=None)
-        assert await default_repository.read(node_ids=[person.id]) == _stored(
+        assert await default_repository.read(node_ids=[person.id], liveness=True) == _stored(
             node_id=person.id, kind=PREVIOUS_KIND, owner_ids=default_owner_ids
         )
     await verify_graph(db=db, kinds=[PREVIOUS_KIND, NEW_KIND])

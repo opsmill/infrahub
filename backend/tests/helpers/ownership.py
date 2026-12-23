@@ -88,7 +88,7 @@ class OwnerDataset:
 
 
 def live_owners(*owner_ids: str) -> tuple[Owner, ...]:
-    return tuple(Owner(id=owner_id, is_live=True) for owner_id in owner_ids)
+    return tuple(Owner(id=owner_id, liveness=True) for owner_id in owner_ids)
 
 
 def live_owners_by_id(*owner_ids: str) -> dict[str, Owner]:

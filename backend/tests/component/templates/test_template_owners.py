@@ -116,7 +116,7 @@ async def _create_device(db: InfrahubDatabase, dataset: TemplateDataset, name: s
 
 
 async def _resolve(db: InfrahubDatabase, dataset: TemplateDataset, *node_ids: str) -> dict[str, ResolvedOwnership]:
-    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=dataset.branch, at=None))
+    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=dataset.branch, at=None), liveness=True)
     return await resolver.resolve(node_ids=list(node_ids))
 
 
@@ -141,7 +141,7 @@ async def _devices_owned_by(db: InfrahubDatabase, dataset: TemplateDataset) -> d
 def _from_template(template: Node, owner_ids: tuple[str, ...], deleted_ids: Collection[str] = ()) -> ResolvedOwnership:
     return ResolvedOwnership(
         state=OwnerState.INHERIT,
-        owners=tuple(Owner(id=owner_id, is_live=owner_id not in deleted_ids) for owner_id in owner_ids),
+        owners=tuple(Owner(id=owner_id, liveness=owner_id not in deleted_ids) for owner_id in owner_ids),
         origin=OwnerOrigin.TEMPLATE,
         origin_node_id=template.id,
     )

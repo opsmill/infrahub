@@ -25,7 +25,7 @@ SITE_BEYOND_DEPTH_LIMIT = f"site-{MAX_INHERITANCE_DEPTH + 1}"
 
 
 def _resolver(db: InfrahubDatabase, branch: Branch) -> OwnershipResolver:
-    return OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None))
+    return OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None), liveness=True)
 
 
 @dataclass

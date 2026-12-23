@@ -278,6 +278,10 @@ them.
 - A deleted owner stays in `ResolvedOwnership.owners`, where each `Owner` has the mark `is_live`. `owner_ids`
   gives the IDs of all owners, and `live_owner_ids` the IDs of the active ones, in the same order. So a caller that
   ignores deleted owners needs no other query.
+  - The query looks the owners up only when the caller asks for it, with `liveness=True` on `OwnershipResolver` or on
+    `OwnershipRepository.read`. Without it, `is_live` raises a `ValueError`, and so does `live_owner_ids` when there
+    is an owner. The read of the previous owners for the change check asks for it. The diff, the changelog and the
+    GraphQL `ownership` read do not.
   - `NodeOwnerStateReadQuery` reads them with the stored states: an owner is active when its latest `IS_PART_OF` edge,
     as the branch of the read has it at the read time, is active. `OwnershipRepository.read_labels` uses the same rule.
   - The query looks for the owner by its UUID, because a kind migration leaves several vertices with one UUID.
