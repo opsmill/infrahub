@@ -106,8 +106,8 @@ From `dev/guidelines/backend/testing.md` and `dev/guides/backend/choosing-tests.
 - A unit test that asserts the text of a Cypher query is a Nit, with the behavior to test instead.
 - A test that only checks third-party behavior (Pydantic constraints, settings plumbing) is a Nit.
 - A new component test that saves the core schema to read a few kinds, starts the application without
-  using it, or waits for a real time limit is a Nit. Name the cheaper way from "Keep a component test
-  cheap" in the guide.
+  using it, or waits for a real time limit that another test already covers is a Nit. Name the cheaper
+  way from "Keep a component test cheap" in the guide.
 - A test name, comment or docstring that cites an issue number, a GitHub URL or a Jira ticket is a
   Nit.
 

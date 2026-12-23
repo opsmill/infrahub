@@ -402,11 +402,14 @@ def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> 
     return sorted(rows, key=lambda row: -row["machine_seconds"])
 
 
-def _timed_in_every_run(jobs: Iterable[JobTimes]) -> set[str]:
-    """Return the tests that have a time in every run of their file, so that the runs add up the same tests."""
+def _timed_in_every_run(jobs: Iterable[JobTimes]) -> set[tuple[str, bool]]:
+    """Return the tests that have a time in every run of their file, so that the runs add up the same tests.
+
+    The first test of a class pays for the setup, so a test counts only when it was the first in every run or in none.
+    """
     runs_of_file = Counter(file for job in jobs for file in job.files)
-    runs_of_test = Counter(r.test for job in jobs for r in job.results)
-    return {test for test, runs in runs_of_test.items() if runs == runs_of_file[_file(test)]}
+    runs_of_test = Counter((r.test, r.first_in_scope) for job in jobs for r in job.results)
+    return {key for key, runs in runs_of_test.items() if runs == runs_of_file[_file(key[0])]}
 
 
 def _slower_tests(times: dict[str, float], earlier: dict[str, float]) -> dict[str, list[SlowerTest]]:
@@ -430,8 +433,8 @@ def _times_per_run(
 ) -> dict[str, tuple[list[float], list[float]]]:
     """Return the time of each file in every run, now and before, over the tests that both periods ran."""
     common = _timed_in_every_run(current) & _timed_in_every_run(previous)
-    now = _sum_per_job(current, lambda r: r.file if r.test in common else None)
-    before = _sum_per_job(previous, lambda r: r.file if r.test in common else None)
+    now = _sum_per_job(current, lambda r: r.file if (r.test, r.first_in_scope) in common else None)
+    before = _sum_per_job(previous, lambda r: r.file if (r.test, r.first_in_scope) in common else None)
     return {file: (seconds, before[file]) for file, seconds in now.items()}
 
 
@@ -458,7 +461,7 @@ def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> l
 
 
 def _only_in_first(first: Sequence[JobTimes], second: Sequence[JobTimes]) -> dict[str, float]:
-    """Return the times of the tests of the first period that no run of the second period has."""
+    """Return the times of the tests of the first period that the second period does not have."""
     others = {test for job in second for test in job.tests}
     return {test: seconds for test, seconds in median_test_times(first).items() if test not in others}
 
@@ -486,7 +489,7 @@ def _suite_times(
 ) -> dict[str, SuiteTime]:
     earlier = _suite_minutes(previous)
     new = _minutes_per_suite(_only_in_first(current, previous), current)
-    removed = _minutes_per_suite(_only_in_first(previous, current), previous)
+    removed = _minutes_per_suite(_only_in_first(previous, _newest_jobs(current)), previous)
     return {
         suite: {
             "machine_minutes": round(minutes, 1),
@@ -513,17 +516,17 @@ def _missing_data(period: Period, when: str) -> list[str]:
     ]
 
 
-def _too_few_runs(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[str]:
-    job_of_file = _job_of_file(current)
-    jobs = {
-        job_of_file[file].job
+def _not_compared(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[str]:
+    """Name the files that both periods ran, but that have too few runs or no test with a time in every run."""
+    compared = {
+        file
         for file, (now, before) in _times_per_run(current, previous).items()
-        if min(len(now), len(before)) < MIN_RUNS_TO_COMPARE
+        if min(len(now), len(before)) >= MIN_RUNS_TO_COMPARE
     }
-    return [
-        f"{job} has files with fewer than {MIN_RUNS_TO_COMPARE} runs, so slower_files leaves them out"
-        for job in sorted(jobs)
-    ]
+    in_both = {file for job in _newest_jobs(current) for file in job.files} & {
+        file for job in previous for file in job.files
+    }
+    return [f"slower_files leaves out {file}: too few runs to compare" for file in sorted(in_both - compared)]
 
 
 def build_report(current: Period, previous: Period, top: int) -> Report:
@@ -535,7 +538,7 @@ def build_report(current: Period, previous: Period, top: int) -> Report:
         "warnings": [
             *_missing_data(current, "in the window"),
             *_missing_data(previous, "before the window"),
-            *_too_few_runs(now, before),
+            *_not_compared(now, before),
         ],
         "suites": _suite_times(current.jobs, now, before),
         "new_tests": new_tests(now, before)[:top] if previous.jobs else None,

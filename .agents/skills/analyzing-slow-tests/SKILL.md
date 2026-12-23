@@ -68,6 +68,9 @@ How to read the numbers:
 - Prefect and Redis start later, with the first test that needs them, and that test can change from run to
   run. When only one test of a file became slower, look in the saved times for a test of the same suite
   that became faster by about the same amount. When there is one, the start moved, and no test became slower.
+- When a class gets a new first test, the setup of the class counts as time of a new test.
+- The script does not read cancelled runs. GitHub also marks a run as cancelled when one of its jobs reaches
+  its time limit, so `warnings` does not name such a job.
 - The unit tests and the E2E tests are not in the report.
 
 When the script finds no passed job, stop and report that. When `new_tests` and `slower_files` are

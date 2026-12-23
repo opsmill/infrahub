@@ -317,14 +317,63 @@ def test_job_that_failed_in_the_newest_run_is_named() -> None:
     ]
 
 
-def test_job_with_too_few_runs_to_compare_is_named() -> None:
+def test_file_with_too_few_runs_to_compare_is_named() -> None:
     report = report_of(
         current=[job(COMPONENT, {"a.py::test_1": 600}, run=3)],
         previous=[job(COMPONENT, {"a.py::test_1": 10}, run=i) for i in (1, 2)],
     )
 
     assert report["slower_files"] == []
-    assert report["warnings"] == [f"{COMPONENT} has files with fewer than 2 runs, so slower_files leaves them out"]
+    assert report["warnings"] == ["slower_files leaves out a.py: too few runs to compare"]
+
+
+def test_file_without_a_test_that_every_run_timed_is_named() -> None:
+    previous = [
+        job(COMPONENT, {"b.py::test_1": 5}, run=1, first_tests=("a.py::test_1",)),
+        job(COMPONENT, {"a.py::test_1": 30, "b.py::test_1": 5}, run=2),
+    ]
+    current = [job(COMPONENT, {"a.py::test_1": 300, "b.py::test_1": 5}, run=i) for i in (3, 4)]
+
+    report = report_of(current=current, previous=previous)
+
+    assert report["warnings"] == ["slower_files leaves out a.py: too few runs to compare"]
+
+
+def test_removing_the_first_test_of_a_class_does_not_make_its_file_slower() -> None:
+    def class_job(run: int, times: list[tuple[str, float]]) -> collect.JobTimes:
+        return collect.JobTimes(
+            job=COMPONENT,
+            run=run,
+            workers=2,
+            start_seconds=0.0,
+            first_tests=frozenset(),
+            results=[
+                collect.TestTime(test=f"a.py::TestA::{name}", machine_seconds=seconds, first_in_scope=position == 0)
+                for position, (name, seconds) in enumerate(times)
+            ],
+        )
+
+    previous = [class_job(run, [("test_1", 40), ("test_2", 1), ("test_3", 1)]) for run in (1, 2)]
+    current = [class_job(run, [("test_2", 40), ("test_3", 1)]) for run in (3, 4)]
+
+    report = report_of(current=current, previous=previous)
+
+    assert report["slower_files"] == []
+    assert report["warnings"] == []
+
+
+def test_test_renamed_between_two_current_runs_counts_as_removed() -> None:
+    report = report_of(
+        current=[job(COMPONENT, {"old.py::test_1": 600}, run=2), job(COMPONENT, {"new.py::test_1": 600}, run=3)],
+        previous=[job(COMPONENT, {"old.py::test_1": 600}, run=1)],
+    )
+
+    assert report["suites"]["backend-tests-component"] == {
+        "machine_minutes": 10,
+        "previous_machine_minutes": 10,
+        "new_test_minutes": 10,
+        "removed_test_minutes": 10,
+    }
 
 
 def test_renamed_file_counts_as_new_and_as_removed() -> None:
