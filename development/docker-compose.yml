@@ -223,6 +223,8 @@ services:
       INFRAHUB_CACHE_ADDRESS: "${INFRAHUB_CACHE_ADDRESS:-cache}"
       INFRAHUB_WORKFLOW_ADDRESS: "${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}"
       INFRAHUB_WORKFLOW_PORT: "${INFRAHUB_WORKFLOW_PORT:-4200}"
+      # An earlier release that runs with this file does not derive this URL from the two settings above.
+      PREFECT_API_URL: http://${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}:${INFRAHUB_WORKFLOW_PORT:-4200}/api
       INFRAHUB_DB_ADDRESS: database
       INFRAHUB_DB_USERNAME: neo4j
       INFRAHUB_DB_PASSWORD: admin
@@ -289,6 +291,8 @@ services:
       INFRAHUB_CACHE_ADDRESS: "${INFRAHUB_CACHE_ADDRESS:-cache}"
       INFRAHUB_WORKFLOW_ADDRESS: "${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}"
       INFRAHUB_WORKFLOW_PORT: "${INFRAHUB_WORKFLOW_PORT:-4200}"
+      # An earlier release that runs with this file does not derive this URL from the two settings above.
+      PREFECT_API_URL: http://${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}:${INFRAHUB_WORKFLOW_PORT:-4200}/api
       INFRAHUB_DB_USERNAME: neo4j
       INFRAHUB_DB_PASSWORD: admin
       INFRAHUB_DB_PORT: 7687
