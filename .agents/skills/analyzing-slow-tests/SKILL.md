@@ -50,11 +50,14 @@ the window. It prints a JSON report:
 - `suites`: machine minutes per CI run, now and before, and the minutes that new tests take
 - `new_tests`: tests that did not run before the window, added up per file. A renamed or moved test
   also counts as new.
-- `slower_files`: files whose fastest run is now slower than their slowest run before. Only tests that ran
-  in both periods count.
+- `slower_files`: files whose fastest run is now slower than their slowest run before, with the tests that
+  became slower. Only tests that ran in both periods count.
 - `slowest_files`: files that take the most time, with their three slowest tests
+- `never_passed`: jobs without a passed run, now or before. Their tests are missing, so the report does not
+  compare that suite. Name these jobs in your report.
 
-It also saves the time of every test in `~/ci-cache/opsmill-infrahub/test-times/<date>-tests.json`.
+It also saves the time of every test, now and before, in
+`~/ci-cache/opsmill-infrahub/test-times/<date>-tests.json`.
 
 How to read the numbers:
 
@@ -62,8 +65,9 @@ How to read the numbers:
 - `first_test_seconds` adds up the first test of each class, or of the file for tests outside a class. It
   contains most of the setup. The first test of each worker is left out, because its time also contains
   the start of the containers. `null` means that no other first test is left.
-- Prefect and Redis start later, with the first test that needs them. When one test of a file is slow
-  for no visible reason, check whether it pays for that start.
+- Prefect and Redis start later, with the first test that needs them, and that test can change from run to
+  run. When only one test of a file became slower, look in the saved times for a test of the same suite
+  that became faster by about the same amount. When there is one, the start moved, and no test became slower.
 - The unit tests and the E2E tests are not in the report.
 
 When the script finds no passed job, stop and report that. When `new_tests` and `slower_files` are
@@ -86,10 +90,10 @@ file with the next one of its list when someone already handles it:
       | select(startswith("backend/tests/")) | "\(.) \($pr)"'
   ```
 
-- **An earlier card lists it.** Search Jira, in every status, for
+- **An open card lists it, or someone declined the fix.** Search Jira, in every status, for
   `project = INBOX AND (labels = "slow-tests" OR text ~ "component tests" OR text ~ "slow tests")`. When a card
-  was closed without a merged pull request, read its last comments, and do not propose a fix again that
-  someone declined.
+  was closed without a merged pull request, read its last comments for the reason. A file whose fix was
+  merged can come back when it is slow again.
 
 An open pull request that changes a `conftest.py` or `backend/tests/helpers/` can make many other files
 cheaper. Name it in the report, because the estimates below do not include its effect.

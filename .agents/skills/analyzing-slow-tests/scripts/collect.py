@@ -26,7 +26,7 @@ import re
 import statistics
 import subprocess  # noqa: S404
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,6 +49,9 @@ EARLIER_WINDOWS = 4
 # A smaller difference between two sets of runs is not reported, even when every run agrees.
 MIN_SLOWER_SECONDS = 5.0
 
+# One run cannot show whether a file is slower or the machine was.
+MIN_RUNS_TO_COMPARE = 2
+
 # Most runs to search on each side of the comparison for jobs that passed.
 MAX_RUNS_SEARCHED = 20
 
@@ -65,6 +68,12 @@ class PickedJob:
 
 
 @dataclass(frozen=True)
+class PickedJobs:
+    jobs: list[PickedJob]
+    never_passed: list[str]
+
+
+@dataclass(frozen=True)
 class TestTime:
     __test__ = False
 
@@ -74,7 +83,7 @@ class TestTime:
 
     @property
     def file(self) -> str:
-        return self.test.split("::", maxsplit=1)[0]
+        return _file(self.test)
 
 
 @dataclass(frozen=True)
@@ -83,7 +92,16 @@ class JobTimes:
     run: int
     workers: int
     start_seconds: float
+    first_tests: frozenset[str]
     results: list[TestTime]
+
+    @property
+    def tests(self) -> set[str]:
+        return {r.test for r in self.results} | self.first_tests
+
+    @property
+    def files(self) -> set[str]:
+        return {_file(test) for test in self.tests}
 
 
 class SlowTest(TypedDict):
@@ -108,11 +126,18 @@ class NewTests(TypedDict):
     machine_seconds: float
 
 
+class SlowerTest(TypedDict):
+    test: str
+    machine_seconds: float
+    previous_machine_seconds: float
+
+
 class SlowerFile(TypedDict):
     file: str
     job: str
     machine_seconds: float
     previous_machine_seconds: float
+    slower_tests: list[SlowerTest]
 
 
 class SuiteTime(TypedDict):
@@ -122,6 +147,7 @@ class SuiteTime(TypedDict):
 
 
 class Report(TypedDict):
+    never_passed: list[str]
     suites: dict[str, SuiteTime]
     new_tests: list[NewTests] | None
     slower_files: list[SlowerFile] | None
@@ -157,15 +183,24 @@ def list_jobs(repo: str, run: int) -> list[dict]:
     return [json.loads(line) for line in out.splitlines()]
 
 
-def pick_jobs(jobs_by_run: dict[int, list[dict]], runs_per_job: int) -> list[PickedJob]:
-    """Take the newest passed runs of each test job, because a failed job can stop before its last test."""
+def pick_jobs(jobs_by_run: dict[int, list[dict]], runs_per_job: int) -> PickedJobs:
+    """Take the newest passed runs of each test job, because a failed job can stop before its last test.
+
+    The jobs of the newest run that passed in no run are named, because their tests are missing.
+    """
     picked: dict[str, list[PickedJob]] = defaultdict(list)
+    names_of_newest_run: set[str] = set()
     for run in sorted(jobs_by_run, reverse=True):
-        for job in jobs_by_run[run]:
+        test_jobs = [job for job in jobs_by_run[run] if TEST_JOB.match(job["name"]) and job["conclusion"] != "skipped"]
+        names_of_newest_run = names_of_newest_run or {job["name"] for job in test_jobs}
+        for job in test_jobs:
             name = job["name"]
-            if TEST_JOB.match(name) and job["conclusion"] == "success" and len(picked[name]) < runs_per_job:
+            if job["conclusion"] == "success" and len(picked[name]) < runs_per_job:
                 picked[name].append(PickedJob(run=run, job_id=job["id"], name=name))
-    return [job for jobs in picked.values() for job in jobs]
+    return PickedJobs(
+        jobs=[job for jobs in picked.values() for job in jobs],
+        never_passed=sorted(name for name in names_of_newest_run if not picked[name]),
+    )
 
 
 def download_log(repo: str, job_id: int) -> str:
@@ -183,13 +218,21 @@ def read_log(repo: str, job: PickedJob, cache: Path) -> str:
     path = cache / "joblogs" / f"{job.job_id}.log"
     if not path.exists():
         text = download_log(repo, job.job_id)
+        if not text:
+            raise RuntimeError(f"GitHub returned an empty log for {job.name} in run {job.run}; run the script again")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        partial = path.with_suffix(".partial")
+        partial.write_text(text, encoding="utf-8")
+        partial.replace(path)
     return path.read_text(encoding="utf-8", errors="replace")
 
 
 def _timestamp(stamp: str) -> float:
     return dt.datetime.fromisoformat(stamp).timestamp()
+
+
+def _file(test: str) -> str:
+    return test.split("::", maxsplit=1)[0]
 
 
 def _scope(test: str) -> str:
@@ -209,11 +252,11 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
     session_start: float | None = None
     last_result: dict[str, tuple[float, str]] = {}
     start_seconds = 0.0
+    first_tests: set[str] = set()
     gaps: list[tuple[str, float, bool]] = []
 
     for line in text.splitlines():
-        stamp, _, raw = line.lstrip("\ufeff").partition(" ")
-        message = ANSI.sub("", raw)
+        stamp, _, message = ANSI.sub("", line).lstrip("\ufeff").partition(" ")
         if session_start is None:
             if "test session starts" in message:
                 session_start = _timestamp(stamp)
@@ -229,6 +272,7 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
             gaps.append((test, now - previous, _scope(test) != _scope(previous_test)))
         else:
             start_seconds += now - session_start
+            first_tests.add(test)
         last_result[worker] = (now, test)
 
     if not last_result:
@@ -239,6 +283,7 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
         run=run,
         workers=workers,
         start_seconds=start_seconds / workers,
+        first_tests=frozenset(first_tests),
         results=[
             TestTime(test=test, machine_seconds=seconds / workers, first_in_scope=first)
             for test, seconds, first in gaps
@@ -264,28 +309,55 @@ def _suite(job: str) -> str:
     return job.split(" (", maxsplit=1)[0]
 
 
-def _suite_minutes(jobs: Iterable[JobTimes]) -> dict[str, float]:
-    by_job: dict[str, list[float]] = defaultdict(list)
+def _newest_jobs(jobs: Iterable[JobTimes]) -> list[JobTimes]:
+    newest: dict[str, JobTimes] = {}
     for job in jobs:
-        by_job[job.job].append(job.start_seconds + sum(r.machine_seconds for r in job.results))
-    suites: dict[str, float] = defaultdict(float)
-    for name, seconds in by_job.items():
-        suites[_suite(name)] += statistics.median(seconds) / 60
-    return dict(suites)
+        if job.job not in newest or job.run > newest[job.job].run:
+            newest[job.job] = job
+    return list(newest.values())
 
 
-def median_test_times(jobs: Iterable[JobTimes]) -> dict[str, float]:
-    """Return the median time of each test, slowest first."""
-    times = {test: statistics.median(seconds) for test, seconds in _sum_per_job(jobs, lambda r: r.test).items()}
+def median_test_times(jobs: Sequence[JobTimes]) -> dict[str, float]:
+    """Return the median time of each test that the newest run of a job still has, slowest first."""
+    in_newest_run = {test for job in _newest_jobs(jobs) for test in job.tests}
+    seconds: dict[str, list[float]] = defaultdict(list)
+    for job in jobs:
+        for result in job.results:
+            if result.test in in_newest_run:
+                seconds[result.test].append(result.machine_seconds)
+    times = {test: statistics.median(values) for test, values in seconds.items()}
     return dict(sorted(times.items(), key=lambda item: -item[1]))
 
 
+def _sum_per_file(times: dict[str, float]) -> dict[str, float]:
+    files: dict[str, float] = defaultdict(float)
+    for test, seconds in times.items():
+        files[_file(test)] += seconds
+    return files
+
+
+def _suite_of_file(jobs: Iterable[JobTimes]) -> dict[str, str]:
+    return {file: _suite(job.job) for job in jobs for file in job.files}
+
+
+def _suite_minutes(jobs: Sequence[JobTimes]) -> dict[str, float]:
+    suites: dict[str, float] = defaultdict(float)
+    for newest in _newest_jobs(jobs):
+        starts = [job.start_seconds for job in jobs if job.job == newest.job]
+        suites[_suite(newest.job)] += statistics.median(starts) / 60
+    suite_of_file = _suite_of_file(jobs)
+    for file, seconds in _sum_per_file(median_test_times(jobs)).items():
+        suites[suite_of_file[file]] += seconds / 60
+    return suites
+
+
 def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[FileTime]:
-    earlier = _sum_per_job(previous, lambda r: r.file)
+    times = median_test_times(current)
+    earlier = _sum_per_file(median_test_times(previous))
     first_tests = _sum_per_job(current, lambda r: r.file if r.first_in_scope else None)
-    job_of_file = {r.file: job for job in current for r in job.results}
+    job_of_file = {file: job for job in sorted(current, key=lambda job: job.run) for file in job.files}
     tests_of_file: dict[str, list[SlowTest]] = defaultdict(list)
-    for test, seconds in median_test_times(current).items():
+    for test, seconds in times.items():
         file, name = test.split("::", maxsplit=1)
         tests_of_file[file].append({"test": name, "machine_seconds": round(seconds, 1)})
 
@@ -294,69 +366,116 @@ def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> 
             "file": file,
             "job": job_of_file[file].job,
             "workers": job_of_file[file].workers,
-            "machine_seconds": round(statistics.median(seconds), 1),
-            "previous_machine_seconds": round(statistics.median(earlier[file]), 1) if file in earlier else None,
+            "machine_seconds": round(seconds, 1),
+            "previous_machine_seconds": round(earlier[file], 1) if file in earlier else None,
             "first_test_seconds": round(statistics.median(first_tests[file]), 1) if file in first_tests else None,
             "tests": len(tests_of_file[file]),
             "slowest_tests": tests_of_file[file][:SLOWEST_TESTS_PER_FILE],
         }
-        for file, seconds in _sum_per_job(current, lambda r: r.file).items()
+        for file, seconds in _sum_per_file(times).items()
     ]
     return sorted(rows, key=lambda row: -row["machine_seconds"])
 
 
+def _timed_in_every_run(jobs: Iterable[JobTimes]) -> set[str]:
+    """Return the tests that have a time in every run of their file, so that the runs add up the same tests."""
+    runs_of_file = Counter(file for job in jobs for file in job.files)
+    runs_of_test = Counter(r.test for job in jobs for r in job.results)
+    return {test for test, runs in runs_of_test.items() if runs == runs_of_file[_file(test)]}
+
+
+def _slower_tests(times: dict[str, float], earlier: dict[str, float]) -> dict[str, list[SlowerTest]]:
+    """Return the tests of each file that take more time than before, largest increase first."""
+    slower: dict[str, list[SlowerTest]] = defaultdict(list)
+    for test in sorted(times.keys() & earlier.keys(), key=lambda test: earlier[test] - times[test]):
+        if times[test] > earlier[test]:
+            file, name = test.split("::", maxsplit=1)
+            slower[file].append(
+                {
+                    "test": name,
+                    "machine_seconds": round(times[test], 1),
+                    "previous_machine_seconds": round(earlier[test], 1),
+                }
+            )
+    return slower
+
+
 def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[SlowerFile]:
     """Find the files whose fastest run is slower than their slowest earlier run, over the tests that both ran."""
-    common = {r.test for job in current for r in job.results} & {r.test for job in previous for r in job.results}
-    job_of_file = {r.file: job.job for job in current for r in job.results}
+    common = _timed_in_every_run(current) & _timed_in_every_run(previous)
+    job_of_file = {file: job.job for job in sorted(current, key=lambda job: job.run) for file in job.files}
     earlier = _sum_per_job(previous, lambda r: r.file if r.test in common else None)
+    slower_tests = _slower_tests(median_test_times(current), median_test_times(previous))
     rows: list[SlowerFile] = [
         {
             "file": file,
             "job": job_of_file[file],
             "machine_seconds": round(statistics.median(seconds), 1),
             "previous_machine_seconds": round(statistics.median(earlier[file]), 1),
+            "slower_tests": slower_tests[file][:SLOWEST_TESTS_PER_FILE],
         }
         for file, seconds in _sum_per_job(current, lambda r: r.file if r.test in common else None).items()
-        if min(seconds) - max(earlier[file]) >= MIN_SLOWER_SECONDS
+        if min(len(seconds), len(earlier[file])) >= MIN_RUNS_TO_COMPARE
+        and min(seconds) - max(earlier[file]) >= MIN_SLOWER_SECONDS
     ]
     return sorted(rows, key=lambda row: row["previous_machine_seconds"] - row["machine_seconds"])
 
 
 def new_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[NewTests]:
-    earlier = {r.test for job in previous for r in job.results}
-    names: dict[str, set[str]] = defaultdict(set)
-    for job in current:
-        for result in job.results:
-            if result.test not in earlier:
-                names[result.file].add(result.test)
-    totals = _sum_per_job(current, lambda r: r.file if r.test not in earlier else None)
+    earlier = {test for job in previous for test in job.tests}
+    new = {test: seconds for test, seconds in median_test_times(current).items() if test not in earlier}
+    tests_of_file = Counter(_file(test) for test in new)
     rows: list[NewTests] = [
-        {"file": file, "tests": len(names[file]), "machine_seconds": round(statistics.median(seconds), 1)}
-        for file, seconds in totals.items()
+        {"file": file, "tests": tests_of_file[file], "machine_seconds": round(seconds, 1)}
+        for file, seconds in _sum_per_file(new).items()
     ]
     return sorted(rows, key=lambda row: -row["machine_seconds"])
 
 
-def build_report(current: Sequence[JobTimes], previous: Sequence[JobTimes], top: int) -> Report:
-    earlier_minutes = _suite_minutes(previous)
-    new = new_tests(current, previous) if previous else None
+def _suite_times(
+    current: Sequence[JobTimes], previous: Sequence[JobTimes], new: list[NewTests]
+) -> dict[str, SuiteTime]:
+    earlier = _suite_minutes(previous)
+    suite_of_file = _suite_of_file(current)
     new_minutes: dict[str, float] = defaultdict(float)
-    suite_of_file = {r.file: _suite(job.job) for job in current for r in job.results}
-    for row in new or []:
+    for row in new:
         new_minutes[suite_of_file[row["file"]]] += row["machine_seconds"] / 60
     return {
-        "suites": {
-            suite: {
-                "machine_minutes": round(minutes, 1),
-                "previous_machine_minutes": round(earlier_minutes[suite], 1) if suite in earlier_minutes else None,
-                "new_test_minutes": round(new_minutes[suite], 1) if previous else None,
-            }
-            for suite, minutes in sorted(_suite_minutes(current).items())
-        },
-        "new_tests": new[:top] if new is not None else None,
-        "slower_files": slower_files(current, previous)[:top] if previous else None,
+        suite: {
+            "machine_minutes": round(minutes, 1),
+            "previous_machine_minutes": round(earlier[suite], 1) if suite in earlier else None,
+            "new_test_minutes": round(new_minutes[suite], 1) if suite in earlier else None,
+        }
+        for suite, minutes in sorted(_suite_minutes(current).items())
+    }
+
+
+def build_report(
+    current: Sequence[JobTimes], previous: Sequence[JobTimes], top: int, never_passed: Iterable[str] = ()
+) -> Report:
+    """Build the report. A suite with a job that never passed is not compared, because its tests are missing."""
+    never_passed = sorted(set(never_passed))
+    incomplete = {_suite(job) for job in never_passed}
+    comparable_now = [job for job in current if _suite(job.job) not in incomplete]
+    comparable_before = [job for job in previous if _suite(job.job) not in incomplete]
+    new = new_tests(comparable_now, comparable_before)
+    return {
+        "never_passed": never_passed,
+        "suites": _suite_times(current, comparable_before, new),
+        "new_tests": new[:top] if previous else None,
+        "slower_files": slower_files(comparable_now, comparable_before)[:top] if previous else None,
         "slowest_files": slowest_files(current, previous)[:top],
+    }
+
+
+def times_of_all_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> dict[str, dict[str, float | None]]:
+    earlier = median_test_times(previous)
+    return {
+        test: {
+            "machine_seconds": round(seconds, 1),
+            "previous_machine_seconds": round(earlier[test], 1) if test in earlier else None,
+        }
+        for test, seconds in median_test_times(current).items()
     }
 
 
@@ -374,19 +493,21 @@ def main() -> int:
     window_start = today - dt.timedelta(days=args.days)
     cache = args.cache / args.repo.replace("/", "-") / "test-times"
 
-    def times(since: dt.date, until: dt.date) -> list[JobTimes]:
+    def times(since: dt.date, until: dt.date) -> tuple[list[JobTimes], list[str]]:
         runs = list_runs(args.repo, args.branch, since, until)
         with ThreadPoolExecutor(DOWNLOAD_THREADS) as pool:
             jobs_by_run = dict(zip(runs, pool.map(lambda run: list_jobs(args.repo, run), runs), strict=True))
             picked = pick_jobs(jobs_by_run, runs_per_job=args.runs)
-            print(f"[collect] {len(picked)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
-            return list(pool.map(lambda job: parse_log(job.name, job.run, read_log(args.repo, job, cache)), picked))
+            print(f"[collect] {len(picked.jobs)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
+            parsed = pool.map(lambda job: parse_log(job.name, job.run, read_log(args.repo, job, cache)), picked.jobs)
+            return list(parsed), picked.never_passed
 
     earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * args.days)
     with ThreadPoolExecutor(2) as pool:
         current_times = pool.submit(times, window_start, today)
         previous_times = pool.submit(times, earlier_start, window_start - dt.timedelta(days=1))
-        current, previous = current_times.result(), previous_times.result()
+        current, never_passed = current_times.result()
+        previous, never_passed_before = previous_times.result()
     if not current:
         print(f"[collect] no passed test job on {args.branch} since {window_start}", file=sys.stderr)
         return 1
@@ -396,11 +517,13 @@ def main() -> int:
         "window": {"since": window_start.isoformat(), "until": today.isoformat()},
         "runs": sorted({job.run for job in current}, reverse=True),
         "previous_runs": sorted({job.run for job in previous}, reverse=True),
-        **build_report(current=current, previous=previous, top=args.top),
+        **build_report(
+            current=current, previous=previous, top=args.top, never_passed=[*never_passed, *never_passed_before]
+        ),
     }
     text = json.dumps(report, indent=1)
     (cache / f"{today.isoformat()}.json").write_text(text + "\n", encoding="utf-8")
-    all_tests = {test: round(seconds, 1) for test, seconds in median_test_times(current).items()}
+    all_tests = times_of_all_tests(current, previous)
     (cache / f"{today.isoformat()}-tests.json").write_text(json.dumps(all_tests, indent=1) + "\n", encoding="utf-8")
     print(text)
     return 0

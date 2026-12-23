@@ -34,12 +34,16 @@ SINGLE_PROCESS_LOG = """\
 """
 
 
-def job(name: str, results: dict[str, float], run: int = 1) -> collect.JobTimes:
+COMPONENT = "backend-tests-component (other)"
+
+
+def job(name: str, results: dict[str, float], run: int = 1, first_tests: tuple[str, ...] = ()) -> collect.JobTimes:
     return collect.JobTimes(
         job=name,
         run=run,
         workers=2,
         start_seconds=0.0,
+        first_tests=frozenset(first_tests),
         results=[
             collect.TestTime(test=test, machine_seconds=seconds, first_in_scope=False)
             for test, seconds in results.items()
@@ -132,13 +136,19 @@ def test_slower_file_needs_every_run_above_the_slowest_earlier_run() -> None:
 
 def test_slower_file_compares_only_the_tests_that_ran_before() -> None:
     name = "backend-tests-component (other)"
-    previous = [job(name, {"a.py::test_1": 10, "a.py::test_removed": 50, "b.py::test_1": 10})]
-    current = [job(name, {"a.py::test_1": 30, "b.py::test_1": 10, "b.py::test_added": 90})]
+    previous = [job(name, {"a.py::test_1": 10, "a.py::test_removed": 50, "b.py::test_1": 10}, run=i) for i in (1, 2)]
+    current = [job(name, {"a.py::test_1": 30, "b.py::test_1": 10, "b.py::test_added": 90}, run=i) for i in (3, 4)]
 
     report = collect.build_report(current=current, previous=previous, top=10)
 
     assert report["slower_files"] == [
-        {"file": "a.py", "job": name, "machine_seconds": 30, "previous_machine_seconds": 10}
+        {
+            "file": "a.py",
+            "job": name,
+            "machine_seconds": 30,
+            "previous_machine_seconds": 10,
+            "slower_tests": [{"test": "test_1", "machine_seconds": 30, "previous_machine_seconds": 10}],
+        }
     ]
 
 
@@ -162,13 +172,108 @@ def test_time_of_new_tests_is_the_median_of_the_runs() -> None:
     current = [
         job(name, {"b.py::test_1": 60, "b.py::test_2": 120}, run=2),
         job(name, {"b.py::test_1": 120, "b.py::test_2": 60}, run=3),
-        job(name, {"b.py::test_1": 60, "b.py::test_2": 60}, run=4),
+        job(name, {"b.py::test_1": 120, "b.py::test_2": 60}, run=4),
     ]
 
     report = collect.build_report(current=current, previous=previous, top=10)
 
     assert report["new_tests"] == [{"file": "b.py", "tests": 2, "machine_seconds": 180}]
     assert report["suites"]["backend-tests-component"]["new_test_minutes"] == pytest.approx(3)
+
+
+def test_file_is_not_slower_when_there_is_only_one_run_to_compare() -> None:
+    report = collect.build_report(
+        current=[job(COMPONENT, {"a.py::test_1": 110}, run=i) for i in (3, 4)],
+        previous=[job(COMPONENT, {"a.py::test_1": 80}, run=1)],
+        top=10,
+    )
+
+    assert report["slower_files"] == []
+
+
+def test_a_test_without_a_time_in_one_run_does_not_make_its_file_slower() -> None:
+    previous = [
+        job(COMPONENT, {"a.py::test_2": 5}, run=1, first_tests=("a.py::test_1",)),
+        job(COMPONENT, {"a.py::test_2": 5}, run=2, first_tests=("a.py::test_1",)),
+    ]
+    current = [job(COMPONENT, {"a.py::test_1": 40, "a.py::test_2": 5}, run=i) for i in (3, 4)]
+
+    report = collect.build_report(current=current, previous=previous, top=10)
+
+    assert report["slower_files"] == []
+    assert report["new_tests"] == []
+
+
+def test_tests_that_the_newest_run_no_longer_has_are_left_out() -> None:
+    current = [
+        job(COMPONENT, {"deleted.py::test_1": 600, "a.py::test_1": 60}, run=1),
+        job(COMPONENT, {"a.py::test_1": 60}, run=2),
+    ]
+
+    report = collect.build_report(current=current, previous=[], top=10)
+
+    assert [f["file"] for f in report["slowest_files"]] == ["a.py"]
+    assert report["suites"]["backend-tests-component"]["machine_minutes"] == pytest.approx(1)
+
+
+def test_tests_that_only_the_newest_run_has_count_in_the_suite_total() -> None:
+    previous = [job(COMPONENT, {"a.py::test_1": 60}, run=1)]
+    current = [
+        job(COMPONENT, {"a.py::test_1": 60}, run=2),
+        job(COMPONENT, {"a.py::test_1": 60}, run=3),
+        job(COMPONENT, {"a.py::test_1": 60, "b.py::test_1": 600}, run=4),
+    ]
+
+    report = collect.build_report(current=current, previous=previous, top=10)
+
+    assert report["suites"]["backend-tests-component"] == {
+        "machine_minutes": 11,
+        "previous_machine_minutes": 1,
+        "new_test_minutes": 10,
+    }
+
+
+def test_splitting_a_job_does_not_change_the_suite_total() -> None:
+    whole = {"a.py::test_1": 600.0, "b.py::test_1": 600.0}
+    current = [
+        job(COMPONENT, whole, run=2),
+        job(COMPONENT, whole, run=3),
+        job(COMPONENT, {"a.py::test_1": 600}, run=4),
+        job("backend-tests-component (split)", {"b.py::test_1": 600}, run=4),
+    ]
+
+    report = collect.build_report(current=current, previous=[job(COMPONENT, whole, run=1)], top=10)
+
+    assert report["suites"]["backend-tests-component"] == {
+        "machine_minutes": 20,
+        "previous_machine_minutes": 20,
+        "new_test_minutes": 0,
+    }
+
+
+def test_suite_with_a_job_that_never_passed_is_not_compared() -> None:
+    integration = "backend-tests-integration (a)"
+    previous = [job(COMPONENT, {"a.py::test_1": 60}, run=1), job(integration, {"c.py::test_1": 60}, run=1)]
+    current = [
+        job(COMPONENT, {"a.py::test_1": 60}, run=2),
+        job("backend-tests-component (graphql)", {"b.py::test_1": 60}, run=2),
+        job(integration, {"c.py::test_1": 60, "c.py::test_2": 60}, run=2),
+    ]
+
+    report = collect.build_report(
+        current=current, previous=previous, top=10, never_passed=["backend-tests-component (graphql)"]
+    )
+
+    assert report["never_passed"] == ["backend-tests-component (graphql)"]
+    assert report["suites"] == {
+        "backend-tests-component": {
+            "machine_minutes": 2,
+            "previous_machine_minutes": None,
+            "new_test_minutes": None,
+        },
+        "backend-tests-integration": {"machine_minutes": 2, "previous_machine_minutes": 1, "new_test_minutes": 1},
+    }
+    assert report["new_tests"] == [{"file": "c.py", "tests": 1, "machine_seconds": 60}]
 
 
 def test_no_new_or_slower_tests_are_reported_without_earlier_runs() -> None:
@@ -211,4 +316,42 @@ def test_jobs_are_picked_from_the_newest_runs_that_passed() -> None:
 
     picked = collect.pick_jobs(jobs_by_run, runs_per_job=1)
 
-    assert picked == [collect.PickedJob(run=2, job_id=21, name="backend-tests-component (other)")]
+    assert picked.jobs == [collect.PickedJob(run=2, job_id=21, name="backend-tests-component (other)")]
+
+
+def test_job_of_the_newest_run_that_never_passed_is_named() -> None:
+    jobs_by_run = {
+        3: [{"id": 31, "name": COMPONENT, "conclusion": "skipped"}],
+        2: [
+            {"id": 21, "name": COMPONENT, "conclusion": "failure"},
+            {"id": 22, "name": "backend-tests-functional", "conclusion": "success"},
+        ],
+        1: [{"id": 11, "name": "backend-tests-integration", "conclusion": "failure"}],
+    }
+
+    assert collect.pick_jobs(jobs_by_run, runs_per_job=1).never_passed == [COMPONENT]
+
+
+def test_empty_log_is_not_saved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    picked = collect.PickedJob(run=1, job_id=5, name=COMPONENT)
+    monkeypatch.setattr(collect, "download_log", lambda repo, job_id: "")  # noqa: ARG005
+
+    with pytest.raises(RuntimeError, match="empty log"):
+        collect.read_log("owner/name", picked, tmp_path)
+
+    assert not list(tmp_path.rglob("*.log"))
+
+
+def test_downloaded_log_is_read_from_disk_the_next_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    picked = collect.PickedJob(run=1, job_id=5, name=COMPONENT)
+    downloads: list[int] = []
+
+    def download(repo: str, job_id: int) -> str:  # noqa: ARG001
+        downloads.append(job_id)
+        return "log"
+
+    monkeypatch.setattr(collect, "download_log", download)
+
+    assert [collect.read_log("owner/name", picked, tmp_path) for _ in range(2)] == ["log", "log"]
+    assert downloads == [5]
+    assert [path.name for path in (tmp_path / "joblogs").iterdir()] == ["5.log"]
