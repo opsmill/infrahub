@@ -1,0 +1,19 @@
+backend/tests/component/permissions/test_applies_to.py
+  s_78e6e3f6f75820::t_d7d687dcc68b4e 110-116,731-761
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0694647c3bb2c3ff5412ee9f6444351542bcf635",
+  "prompts": {},
+  "sessions": {
+    "s_78e6e3f6f75820": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0134e93e-f624-46c2-a0ad-cafd11317360",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

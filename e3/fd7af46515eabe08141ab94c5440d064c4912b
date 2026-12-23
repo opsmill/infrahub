@@ -1,0 +1,20 @@
+backend/tests/unit/trigger/test_template_family_reconciler.py
+  s_ae03038a2f95ca::t_024fd486065b04 271-272
+  s_ae03038a2f95ca::t_949d089a292e86 268-270,273-290
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3fd7af46515eabe08141ab94c5440d064c4912b",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
