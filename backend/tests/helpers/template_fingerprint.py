@@ -101,38 +101,31 @@ class TemplateFingerprintTestBase(TestInfrahubApp):
     async def fingerprint_schema(self, db: InfrahubDatabase, default_branch: Branch) -> None:
         await save_schema(db=db, schema=FINGERPRINT_SCHEMA)
 
-    @staticmethod
-    async def delete_all_records(db: InfrahubDatabase) -> None:
+    async def delete_all_records(self, db: InfrahubDatabase) -> None:
         await db.execute_query(query="MATCH (f:TemplateFingerprint) DETACH DELETE f")
 
-    @staticmethod
-    def collector() -> TemplateFingerprintCollector:
+    def collector(self) -> TemplateFingerprintCollector:
         return TemplateFingerprintCollector(schema_branches=RegistrySchemaBranches(registry=registry).in_scope())
 
-    @staticmethod
-    async def recorded(db: InfrahubDatabase, family: TemplateFamily) -> list[RecordedFingerprint]:
+    async def recorded(self, db: InfrahubDatabase, family: TemplateFamily) -> list[RecordedFingerprint]:
         return await TemplateFingerprintRepository(db=db).get_by_family(family=family)
 
-    @staticmethod
-    async def create_branch_with_schema(db: InfrahubDatabase, branch_name: str, schema: SchemaRoot) -> None:
+    async def create_branch_with_schema(self, db: InfrahubDatabase, branch_name: str, schema: SchemaRoot) -> None:
         await create_branch(branch_name=branch_name, db=db)
         await save_schema(db=db, schema=schema, branch_name=branch_name)
 
-    @staticmethod
-    def context(admin_account: CoreAccount, branch_name: str) -> EventContext:
+    def context(self, admin_account: CoreAccount, branch_name: str) -> EventContext:
         branch = registry.get_branch_from_registry(branch=branch_name)
         account = AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=admin_account.id)
         return InfrahubContext.init(branch=branch, account=account).to_event_context()
 
-    @staticmethod
-    def submitted(recorder: WorkflowRecorder, workflow: WorkflowDefinition) -> list[tuple[str, str]]:
+    def submitted(self, recorder: WorkflowRecorder, workflow: WorkflowDefinition) -> list[tuple[str, str]]:
         return sorted(
             (call["parameters"]["branch_name"], call["parameters"]["kind"])
             for call in recorder.get_submit_calls_for(workflow)
         )
 
-    @staticmethod
-    async def placeholder_automation_names() -> set[str]:
+    async def placeholder_automation_names(self) -> set[str]:
         """Return the names of the automations whose trigger matches the placeholder field."""
         async with get_prefect_client(sync_client=False) as prefect_client:
             automations = await gather_all_automations(client=prefect_client)

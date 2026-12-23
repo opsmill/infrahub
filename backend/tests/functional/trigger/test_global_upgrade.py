@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,7 +28,7 @@ from infrahub.workflows.catalogue import (
 from tests.helpers.template_fingerprint import DEVICE, OWNER, TemplateFingerprintTestBase, schema_variant
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterable, Sequence
+    from collections.abc import AsyncGenerator, Iterable, Sequence
 
     from fast_depends import Provider
 
@@ -70,19 +69,26 @@ def _placeholder(key: FingerprintKey, fingerprint: str) -> TriggerBranchDefiniti
             )
 
 
-@asynccontextmanager
-async def deployment_removed(workflow: WorkflowDefinition) -> AsyncIterator[None]:
+class WorkflowDeployment:
     """Remove the deployment of a workflow from the task manager, so configuring an automation that runs it raises."""
-    async with get_prefect_client(sync_client=False) as prefect_client:
-        deployments = await prefect_client.read_deployments(
-            deployment_filter=DeploymentFilter(name=DeploymentFilterName(any_=[workflow.name]))
-        )
-        assert len(deployments) == 1
-        await prefect_client.delete_deployment(deployment_id=deployments[0].id)
-        try:
-            yield
-        finally:
-            await workflow.save(client=prefect_client, work_pool=WORKER_POOLS[0])
+
+    def __init__(self, workflow: WorkflowDefinition) -> None:
+        self._workflow = workflow
+        self.removed = False
+
+    async def remove(self) -> None:
+        async with get_prefect_client(sync_client=False) as prefect_client:
+            deployments = await prefect_client.read_deployments(
+                deployment_filter=DeploymentFilter(name=DeploymentFilterName(any_=[self._workflow.name]))
+            )
+            assert len(deployments) == 1
+            await prefect_client.delete_deployment(deployment_id=deployments[0].id)
+        self.removed = True
+
+    async def restore(self) -> None:
+        async with get_prefect_client(sync_client=False) as prefect_client:
+            await self._workflow.save(client=prefect_client, work_pool=WORKER_POOLS[0])
+        self.removed = False
 
 
 class TestGlobalUpgrade(TemplateFingerprintTestBase):
@@ -96,6 +102,13 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
             branch_name=DIVERGING_BRANCH,
             schema=schema_variant(owner_display_label="{{ code__value }}", tag_note=True),
         )
+
+    @pytest.fixture
+    async def display_labels_deployment(self) -> AsyncGenerator[WorkflowDeployment]:
+        deployment = WorkflowDeployment(workflow=DISPLAY_LABELS_PROCESS_JINJA2)
+        yield deployment
+        if deployment.removed:
+            await deployment.restore()
 
     @pytest.fixture(autouse=True)
     async def records_of_other_kinds(self, db: InfrahubDatabase, branches_in_scope: None) -> None:
@@ -122,8 +135,7 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
         assert sorted({key.branch for key in fingerprints}) == sorted(UPGRADE_BRANCHES)
         return fingerprints
 
-    @staticmethod
-    async def install_placeholders(fingerprints: dict[FingerprintKey, str]) -> None:
+    async def install_placeholders(self, fingerprints: dict[FingerprintKey, str]) -> None:
         """Configure the automations of both families with the given placeholders, as the previous release did."""
         gathered: dict[TemplateFamily, Sequence[TriggerDefinition]] = {
             TemplateFamily.DISPLAY_LABEL_JINJA2: await gather_trigger_display_labels_jinja2(),
@@ -142,8 +154,7 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
                     client=prefect_client, triggers=[*others, *placeholders], trigger_type=TriggerType(family.value)
                 )
 
-    @staticmethod
-    async def automation_names() -> set[str]:
+    async def automation_names(self) -> set[str]:
         async with get_prefect_client(sync_client=False) as prefect_client:
             return {automation.name for automation in await gather_all_automations(client=prefect_client)}
 
@@ -155,7 +166,11 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
         )
 
     async def test_interrupted_upgrade_records_each_live_placeholder_and_retry_finishes(
-        self, db: InfrahubDatabase, admin_account: CoreAccount, dependency_provider: Provider
+        self,
+        db: InfrahubDatabase,
+        admin_account: CoreAccount,
+        dependency_provider: Provider,
+        display_labels_deployment: WorkflowDeployment,
     ) -> None:
         fingerprints = self.schema_fingerprints()
         await self.install_placeholders({**fingerprints, OUT_OF_SCOPE_KEY: "h-out-of-scope"})
@@ -170,9 +185,10 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
         names_before = await self.automation_names()
         assert names_before & (placeholder_names | {out_of_scope_name}) == placeholder_names | {out_of_scope_name}
 
-        async with deployment_removed(workflow=DISPLAY_LABELS_PROCESS_JINJA2):
-            with pytest.raises(KeyError, match=rf"^'{DISPLAY_LABELS_PROCESS_JINJA2.name}'$"):
-                await trigger_configure_all()
+        await display_labels_deployment.remove()
+        with pytest.raises(KeyError, match=rf"^'{DISPLAY_LABELS_PROCESS_JINJA2.name}'$"):
+            await trigger_configure_all()
+        await display_labels_deployment.restore()
 
         async with db.start_session() as other_session:
             assert await self.recorded_placeholder_kinds(db=other_session) == _in_key_order(live.items())
