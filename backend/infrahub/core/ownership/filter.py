@@ -63,8 +63,11 @@ class OwnerFilter(ActiveEdgeFilter):
             owner_ids = []
 
         kinds = self._inheriting_kinds()
-        _, params = self.branch.get_query_filter_path(at=self.at, params_prefix=_PARAMS_PREFIX)
-        params |= {
+        branches_and_times = self.branch.get_branches_and_times_to_query_global(at=self.at)
+        params: dict[str, Any] = {
+            f"{_PARAMS_PREFIX}windows": [
+                {"branches": sorted(branches), "time": time} for branches, time in branches_and_times.items()
+            ],
             f"{_PARAMS_PREFIX}parents": self.parents,
             f"{_PARAMS_PREFIX}kinds": kinds,
             f"{_PARAMS_PREFIX}identifiers": sorted({self.parents[kind]["identifier"] for kind in kinds}),
@@ -85,6 +88,13 @@ WITH n
         else:
             query += "WITH DISTINCT n\n"
         return query, params
+
+    def _branch_filter(self, edge: str) -> str:
+        # Neo4j splits an `OR` over the branches at each edge, which takes most of the time of the first run of a query.
+        return (
+            f"any(window IN ${_PARAMS_PREFIX}windows WHERE {edge}.branch IN window.branches"
+            f" AND {edge}.from <= window.time AND ({edge}.to IS NULL OR {edge}.to > window.time))"
+        )
 
     def _inheriting_kinds(self) -> list[str]:
         """Return the kinds that inherit on the way from an owner down to the kind of the list."""

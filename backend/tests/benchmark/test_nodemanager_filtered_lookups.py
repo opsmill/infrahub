@@ -7,8 +7,9 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import BranchSupportType
+from infrahub.core.constants import BranchSupportType, InfrahubKind
 from infrahub.core.initialization import (
+    create_branch,
     create_default_branch,
     create_global_branch,
     create_no_owner_vertex,
@@ -16,15 +17,18 @@ from infrahub.core.initialization import (
 )
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.constants import OWNERS_IDS_FILTER
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
+from tests.helpers.ownership import add_node, set_owners
 
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
 CAR_COUNT = 600
 CARS_OF_JOHN = 3
+CARS_OF_GROUP = 10
 LOOKED_UP_CAR_INDEX = 300
 """A car owned by the fleet, so a lookup by its name starts from a value that one node holds."""
 
@@ -108,6 +112,24 @@ async def filtered_lookup_data(
     )
 
 
+@dataclass
+class GroupOwnedCars:
+    branch: Branch
+    group_id: str
+
+
+@pytest.fixture(scope="module")
+async def group_owned_cars(
+    db: InfrahubDatabase, default_branch: Branch, filtered_lookup_data: FilteredLookupData
+) -> GroupOwnedCars:
+    """An account group that owns `CARS_OF_GROUP` cars, and a branch that reads them from the default branch."""
+    group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network")
+    cars = await NodeManager.query(db=db, schema="TestCar", branch=default_branch, limit=CARS_OF_GROUP)
+    for car in cars:
+        await set_owners(db=db, branch=default_branch, node_id=car.id, owner_ids=(group.id,))
+    return GroupOwnedCars(branch=await create_branch(branch_name="owned-cars", db=db), group_id=group.id)
+
+
 def _run_lookup(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
@@ -181,4 +203,22 @@ def test_count_by_owner_with_most_cars(
         branch=default_branch,
         filters={"owner__ids": [filtered_lookup_data.fleet_id]},
         expected=CAR_COUNT - CARS_OF_JOHN,
+    )
+
+
+def test_count_by_owning_group_on_a_branch(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    group_owned_cars: GroupOwnedCars,
+) -> None:
+    """The count starts from the group that owns the cars, and reads the edges of the branch and of the default branch."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.count,
+        db=db,
+        branch=group_owned_cars.branch,
+        filters={OWNERS_IDS_FILTER: [group_owned_cars.group_id]},
+        expected=CARS_OF_GROUP,
     )
