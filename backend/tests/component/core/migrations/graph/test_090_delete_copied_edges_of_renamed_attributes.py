@@ -45,19 +45,28 @@ FLAG = DatabaseEdgeType.IS_PROTECTED.value
 BOTH_VALUES_AND_FLAGS = {VALUE: ["green", "red"], FLAG: [False, True]}
 VALUE_AND_FLAG_OF_THE_BRANCH = {VALUE: ["green"], FLAG: [True]}
 
-# The rename of an earlier release also copied the edge that the branch inherits, with the properties of its own edge.
+# The rename of an earlier release also copied the edges that the branch inherits, with the properties of its own edge.
 COPY_INHERITED_EDGES = """
 MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(attr:Attribute {name: $attribute})
 MATCH (attr)-[value_edge:HAS_VALUE {branch: $branch, status: "active"}]->()
 MATCH (attr)-[flag_edge:IS_PROTECTED {branch: $branch, status: "active"}]->()
-MATCH (inherited_value:AttributeValue {value: $value})
-MATCH (inherited_flag:Boolean {value: $is_protected})
-WITH attr, value_edge, flag_edge, inherited_value, inherited_flag
+WITH attr, value_edge, flag_edge
 LIMIT 1
-CREATE (attr)-[copied_value:HAS_VALUE]->(inherited_value)
-SET copied_value = properties(value_edge)
-CREATE (attr)-[copied_flag:IS_PROTECTED]->(inherited_flag)
-SET copied_flag = properties(flag_edge)
+CALL (attr, value_edge) {
+    UNWIND $values AS value
+    MATCH (inherited_value:AttributeValue {value: value})
+    WITH attr, value_edge, value, head(collect(inherited_value)) AS inherited_value
+    CREATE (attr)-[copied_value:HAS_VALUE]->(inherited_value)
+    SET copied_value = properties(value_edge)
+}
+WITH attr, flag_edge
+CALL (attr, flag_edge) {
+    UNWIND $flags AS flag
+    MATCH (inherited_flag:Boolean {value: flag})
+    WITH attr, flag_edge, flag, head(collect(inherited_flag)) AS inherited_flag
+    CREATE (attr)-[copied_flag:IS_PROTECTED]->(inherited_flag)
+    SET copied_flag = properties(flag_edge)
+}
 """
 # A value that the default branch held on the attribute before the branch started.
 ADD_ENDED_DEFAULT_BRANCH_VALUE = """
@@ -142,24 +151,36 @@ async def _recolor_on_a_new_branch(db: InfrahubDatabase, node_ids: dict[str, str
     return branch
 
 
-async def _rename_color(db: InfrahubDatabase, branch: Branch, names: tuple[str, ...], shape: dict[str, Any]) -> None:
-    """Rename `color` on the branch to each name in turn, with one schema load for each rename."""
-    current = COLOR
+async def _rename_color(
+    db: InfrahubDatabase, branch: Branch, names: tuple[str, ...], shape: dict[str, Any], from_name: str = "color"
+) -> None:
+    """Rename `color` on the branch to each name in turn, with one schema load for each rename.
+
+    `from_name` is the name that an earlier rename gave to `color` on this branch.
+    """
+    current = {**COLOR, "name": from_name}
     for new_name in names:
         renamed = renamed_attribute(branch=branch, kind=WIDGET_KIND, attribute=current, new_name=new_name)
         await load_schema_file(db=db, branch=branch, schema_file=widget_file([NAME, renamed, shape]))
         current = {**COLOR, "name": new_name}
 
 
-async def _copy_inherited_edges(db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str) -> None:
+async def _copy_inherited_edges(
+    db: InfrahubDatabase,
+    branch: Branch,
+    node_id: str,
+    attribute: str,
+    values: tuple[str, ...] = ("red",),
+    flags: tuple[bool, ...] = (False,),
+) -> None:
     await db.execute_query(
         query=COPY_INHERITED_EDGES,
         params={
             "node_id": node_id,
             "attribute": attribute,
             "branch": branch.name,
-            "value": "red",
-            "is_protected": False,
+            "values": list(values),
+            "flags": list(flags),
         },
     )
 
@@ -352,4 +373,56 @@ async def test_a_branch_created_after_the_merge_reads_the_value_and_flag_of_the_
         name: await _read(db=db, branch=later_branch, node_id=node_id, attribute="paint")
         for name, node_id in node_ids.items()
     } == {"copied": ("green", True), "control": ("green", True)}
+    assert await _tied_edges(db=db) == []
+
+
+async def test_the_default_branch_reads_the_value_of_a_later_branch_that_renamed_the_attribute_again(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    """The default branch holds two values when the later branch starts, so the second rename copied both."""
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
+    node_id = node_ids["copied"]
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
+    await _copy_inherited_edges(db=db, branch=branch, node_id=node_id, attribute="paint", flags=())
+    await merge_branch(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=TEST_ACTOR_ID,
+    )
+    later_branch = await create_branch(branch_name=LATER_BRANCH_NAME, db=db)
+    on_later_branch = await NodeManager.get_one(db=db, id=node_id, branch=later_branch, raise_on_error=True)
+    on_later_branch.get_attribute("paint").value = "blue"
+    await on_later_branch.save(db=db)
+    await _rename_color(db=db, branch=later_branch, names=("tint",), shape=SHAPE, from_name="paint")
+    await _copy_inherited_edges(
+        db=db, branch=later_branch, node_id=node_id, attribute="tint", values=("green", "red"), flags=()
+    )
+    await merge_branch(
+        db=db,
+        branch=later_branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=TEST_ACTOR_ID,
+    )
+    three_values = {VALUE: ["blue", "green", "red"], FLAG: [True]}
+    assert {
+        name: await _active_edges(db=db, branch=tied_branch, node_id=node_id, attribute="tint")
+        for name, tied_branch in (("later", later_branch), ("default", default_branch))
+    } == {"later": three_values, "default": three_values}
+
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    # One value of `paint` on the first branch, then two values of `tint` on the later branch and on the default branch.
+    assert (result.errors, result.nbr_migrations_executed) == ([], 5)
+    assert {
+        name: await _active_edges(db=db, branch=tied_branch, node_id=node_id, attribute="tint")
+        for name, tied_branch in (("later", later_branch), ("default", default_branch))
+    } == {"later": {VALUE: ["blue"], FLAG: [True]}, "default": {VALUE: ["blue"], FLAG: [True]}}
+    assert await _read(db=db, branch=default_branch, node_id=node_id, attribute="tint") == ("blue", True)
     assert await _tied_edges(db=db) == []

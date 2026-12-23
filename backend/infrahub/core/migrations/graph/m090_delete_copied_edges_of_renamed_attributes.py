@@ -112,9 +112,9 @@ class DeleteCopiedAttributeEdgesQuery(Query):
     An edge of a branch is a copy when another attribute vertex of the same node has an open `deleted` edge of that
     branch to the same peer, which the rename wrote to hide the inherited edge. An edge of the default branch is a
     copy when another attribute vertex of the same node has an edge of the default branch to the same peer that ends
-    when the copy starts, which the merge closed. That vertex must hold no edge of the default branch to another of
-    the peers, because the default branch then also held the value of the branch, and its edges do not tell which of
-    the two the merge kept.
+    when the copy starts, which the merge closed. The attribute must also hold a peer that this other vertex never
+    held on the default branch, which is the peer that the branch wrote. Without one, the default branch also held
+    the value of the branch, and its edges do not tell which peer the merge kept.
 
     The copies are deleted only when the attribute keeps another edge. The inherited edge itself stays on the
     attribute vertex that the rename ended. The writes are batched, so this query cannot run inside an explicit
@@ -145,12 +145,16 @@ WITH a, e, CASE
         MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)-[ended:%(edge_types)s]->(peer)
         WHERE previous <> a AND type(ended) = type(e)
             AND ended.branch = e.branch AND ended.status = "active" AND ended.to = e.from
-            // The previous vertex also held another tied peer, so its edges do not tell which peer the merge kept
-            AND NOT EXISTS {
-                MATCH (previous)-[earlier:%(edge_types)s]->(other_peer)<-[tied:%(edge_types)s]-(a)
-                WHERE other_peer <> peer AND type(earlier) = type(e) AND earlier.branch = e.branch
-                    AND type(tied) = type(e) AND tied.status = "active" AND tied.to IS NULL
-                    AND tied.branch = e.branch AND tied.from = e.from
+            // A tied peer that the previous vertex never held is the one that the branch wrote; without one, the
+            // edges of the previous vertex do not tell which peer the merge kept
+            AND EXISTS {
+                MATCH (a)-[written:%(edge_types)s]->(written_peer)
+                WHERE type(written) = type(e) AND written.status = "active" AND written.to IS NULL
+                    AND written.branch = e.branch AND written.from = e.from
+                    AND NOT EXISTS {
+                        MATCH (previous)-[earlier:%(edge_types)s]->(written_peer)
+                        WHERE type(earlier) = type(e) AND earlier.branch = e.branch
+                    }
             }
     }
 END AS is_copy
