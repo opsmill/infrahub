@@ -1,1 +1,0 @@
-Changed the Docker Compose file to create new databases with Cypher 5, the query language that databases created with the Helm charts already use. Existing databases keep their language. Neo4j versions before 2025.06 do not start with this setting: use a later version, or remove `NEO4J_db_query_default__language` from the Compose file.

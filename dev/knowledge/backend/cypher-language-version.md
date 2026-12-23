@@ -11,10 +11,10 @@ Neo4j stores the language in each database when it creates the database. The set
 | How the database was created | Language |
 |---|---|
 | With the Infrahub Helm charts, which do not set the language | Cypher 5 |
-| With a Compose file or a test container of this repository, which sets `NEO4J_db_query_default__language` to `CYPHER_5` | Cypher 5 |
-| With the image `neo4j:2026.05.0` or later and no setting, because the configuration file in the image selects Cypher 25 | Cypher 25 |
+| By the backend tests or a Compose file of `python_testcontainers`, which set `NEO4J_db_query_default__language` to `CYPHER_5` | Cypher 5 |
+| With `docker-compose.yml` or the development stack, which do not set the language, and the image `neo4j:2026.05.0` or later, because the configuration file in the image selects Cypher 25 | Cypher 25 |
 
-A development database that was created without the setting stays on Cypher 25. To change it, run this statement on the `system` database:
+Set the language in the test suites only: `docker-compose.yml` is the file that customers use. To run your development database on Cypher 5, run this statement on the `system` database:
 
 ```cypher
 ALTER DATABASE neo4j SET DEFAULT LANGUAGE CYPHER 5;
