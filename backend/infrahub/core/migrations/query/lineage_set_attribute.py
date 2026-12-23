@@ -195,12 +195,14 @@ CALL (n, attached, held) {
         WHERE existing IS NOT NULL
         RETURN existing AS new_set
     }
-    CREATE (n)-[new_attached:$(type(attached)) $active_edge]->(new_set)
+    CREATE (n)-[new_attached:$(type(attached))]->(new_set)
+    SET new_attached = $active_edge
     SET new_attached.branch = CASE attached.branch WHEN $kept_edge_branch THEN attached.branch ELSE $branch END
     WITH new_set, held
     UNWIND held AS edge
     WITH new_set, edge, endNode(edge) AS peer
-    CREATE (new_set)-[new_edge:$(type(edge)) $active_edge]->(peer)
+    CREATE (new_set)-[new_edge:$(type(edge))]->(peer)
+    SET new_edge = $active_edge
     SET new_edge.branch = CASE edge.branch WHEN $kept_edge_branch THEN edge.branch ELSE $branch END
 }
 // ------------
@@ -222,7 +224,8 @@ CALL (edge) {
         WHERE type(inherited) = type(edge) AND inherited.branch <> $branch
         AND inherited.status = "active" AND %(inherited_filter)s
     }
-    CREATE (holder)-[:$(type(edge)) $deleted_edge]->(peer)
+    CREATE (holder)-[deleted_edge:$(type(edge))]->(peer)
+    SET deleted_edge = $deleted_edge
 }
 RETURN DISTINCT elementId(s) AS lineage_set
         """ % {

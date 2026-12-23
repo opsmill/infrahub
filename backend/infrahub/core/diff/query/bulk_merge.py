@@ -1301,11 +1301,11 @@ CALL (holder, src, child, edge_type) {
     WHERE existing IS NULL
     CREATE (holder)-[new_e:$(edge_type)]->(child)
     SET new_e = properties(src)
-    SET new_e.branch = $target_branch,
-        new_e.branch_level = $branch_level,
-        new_e.from = $at,
-        new_e.to = NULL,
-        new_e.to_user_id = NULL
+    SET new_e.branch = $target_branch
+    SET new_e.branch_level = $branch_level
+    SET new_e.from = $at
+    SET new_e.to = NULL
+    SET new_e.to_user_id = NULL
 }
         """ % {
             "patterns": "\n    UNION ALL".join(patterns),
