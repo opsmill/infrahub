@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from git import Repo
 from infrahub_sdk.schema.repository import (
+    InfrahubCheckDefinitionConfig,
     InfrahubGeneratorDefinitionConfig,
     InfrahubJinja2TransformConfig,
     InfrahubPythonTransformConfig,
@@ -28,6 +29,7 @@ from infrahub_sdk.schema.repository import (
 from infrahub.git.closure_builder.dispatcher import build_default_closure_builder
 from infrahub.git.fingerprint.composer import (
     ArtifactDefinitionFingerprintInput,
+    CheckDefinitionFingerprintInput,
     FingerprintComposer,
     GeneratorDefinitionFingerprintInput,
     Jinja2TransformationFingerprintInput,
@@ -53,6 +55,7 @@ BLOBS = {
     "transforms/report.py": "sha-report",
     "templates/report.j2": "sha-template",
     "generators/tags.py": "sha-gen",
+    "checks/interfaces.py": "sha-check",
 }
 
 # `watch` never becomes a fingerprint term of its own. It reaches the digest two ways: the
@@ -97,6 +100,19 @@ GENERATOR_INPUTS: dict[str, Any] = {
     "target_group_id": "group-1",
 }
 
+CHECK_INPUTS: dict[str, Any] = {
+    "name": "interfaces",
+    "query_name": QUERY_NAME,
+    "dependencies": ("checks/interfaces.py",),
+    "dependencies_complete": True,
+    "watch": InfrahubWatchConfig(files=[]),
+    "parameters": {"name": "name__value"},
+    "file_path": "checks/interfaces.py",
+    "class_name": "Check",
+    "target_group_id": "group-1",
+    "timeout": 10,
+}
+
 ARTIFACT_INPUTS: dict[str, Any] = {
     "name": "device-config",
     "transformation_name": TRANSFORMATION_NAME,
@@ -135,6 +151,13 @@ def _generator_digest(**overrides: Any) -> str:
     registry = _registry_with_query(overrides)
     return build_composer(blob_shas=BLOBS, registry=registry).compose_generator_definition(
         GeneratorDefinitionFingerprintInput(**{**GENERATOR_INPUTS, **overrides})
+    )
+
+
+def _check_digest(**overrides: Any) -> str:
+    registry = _registry_with_query(overrides)
+    return build_composer(blob_shas=BLOBS, registry=registry).compose_check_definition(
+        CheckDefinitionFingerprintInput(**{**CHECK_INPUTS, **overrides})
     )
 
 
@@ -227,6 +250,19 @@ DEFINITION_KINDS = [
         },
     ),
     DefinitionKind(
+        name="check_definition",
+        config_model=InfrahubCheckDefinitionConfig,
+        digest=_check_digest,
+        folded=(
+            FoldedField(manifest_field="file_path", input_override={"file_path": "checks/other.py"}),
+            FoldedField(manifest_field="class_name", input_override={"class_name": "Other"}),
+            FoldedField(manifest_field="parameters", input_override={"parameters": {"name": "other__value"}}),
+            FoldedField(manifest_field="targets", input_override={"target_group_id": "group-2"}),
+            FoldedField(manifest_field="watch", input_override=None),
+        ),
+        excluded={"name": NOT_AN_INPUT},
+    ),
+    DefinitionKind(
         name="artifact_definition",
         config_model=InfrahubRepositoryArtifactDefinitionConfig,
         digest=_artifact_digest,
@@ -249,6 +285,7 @@ SECTIONS_WITH_A_DEFINITION_KIND: dict[str, type[BaseModel]] = {
     "jinja2_transforms": InfrahubJinja2TransformConfig,
     "python_transforms": InfrahubPythonTransformConfig,
     "generator_definitions": InfrahubGeneratorDefinitionConfig,
+    "check_definitions": InfrahubCheckDefinitionConfig,
     "artifact_definitions": InfrahubRepositoryArtifactDefinitionConfig,
 }
 
@@ -260,7 +297,6 @@ SECTIONS_FOLDED_ELSEWHERE = {
 LOADED_INTO_THE_GRAPH = "loaded into the graph as data; never read while producing a definition's output"
 
 SECTIONS_NOT_AN_INPUT = {
-    "check_definitions": "a check reports on a proposed change and renders no artifact or generator output",
     "schemas": LOADED_INTO_THE_GRAPH,
     "objects": LOADED_INTO_THE_GRAPH,
     "menus": LOADED_INTO_THE_GRAPH,
@@ -355,6 +391,12 @@ def _generator_config(watch: InfrahubWatchConfig) -> InfrahubGeneratorDefinition
     )
 
 
+def _check_config(watch: InfrahubWatchConfig) -> InfrahubCheckDefinitionConfig:
+    return InfrahubCheckDefinitionConfig(
+        name="interfaces", file_path=Path("checks/interfaces.py"), targets="devices", watch=watch
+    )
+
+
 def _closure_inputs(baseline: dict[str, Any], closure: ClosureResult, watch: InfrahubWatchConfig) -> dict[str, Any]:
     """The baseline inputs with the closure-derived fields replaced by a real closure build."""
     return {**baseline, "dependencies": closure.dependencies, "dependencies_complete": closure.complete, "watch": watch}
@@ -384,6 +426,14 @@ def _compose_generator_from_closure(
     )
 
 
+def _compose_check_from_closure(
+    composer: FingerprintComposer, closure: ClosureResult, watch: InfrahubWatchConfig
+) -> str:
+    return composer.compose_check_definition(
+        CheckDefinitionFingerprintInput(**_closure_inputs(CHECK_INPUTS, closure, watch))
+    )
+
+
 WATCH_CHAIN_CASES = [
     WatchChainCase(
         name="python_transform",
@@ -406,6 +456,13 @@ WATCH_CHAIN_CASES = [
         build_config=_generator_config,
         compose=_compose_generator_from_closure,
     ),
+    WatchChainCase(
+        name="check_definition",
+        entry="checks/interfaces.py",
+        undeclared="checks/helpers.py",
+        build_config=_check_config,
+        compose=_compose_check_from_closure,
+    ),
 ]
 
 WATCH_CHAIN_FILES = [
@@ -415,6 +472,8 @@ WATCH_CHAIN_FILES = [
     "templates/unreferenced.j2",
     "generators/tags.py",
     "generators/helpers.py",
+    "checks/interfaces.py",
+    "checks/helpers.py",
 ]
 
 

@@ -101,6 +101,25 @@ query {
     BuiltinTag { edges { node { id } node_metadata { permissions { update } } } }
 }
 """
+TAG_PERMISSIONS_OF_TWO_SELECTIONS = """
+query {
+    node_only: BuiltinTag { edges { node_metadata { permissions { update } } } }
+    name_only: BuiltinTag { edges { node_metadata { permissions { fields(fields: ["name"]) { field update } } } } }
+}
+"""
+PERMISSIONS_OF_SEVERAL_KINDS = """
+query ($ids: [ID]) {
+    CoreNode(ids: $ids) {
+        edges { node { id } node_metadata { permissions { fields(fields: ["account_type", "name"]) { field update } } } }
+    }
+}
+"""
+NAMED_FIELDS_FRAGMENT = """
+fragment NamedFields on InfrahubNodePermissions { fields(fields: $names) { field update } }
+"""
+TAG_FIELDS = ("name", "description", "profiles", "member_of_groups", "subscriber_of_groups")
+"""The attributes and the relationships of a tag, in the order of its schema."""
+
 # A permission stored by a release before the attribute existed has no `applies_to`.
 REMOVE_APPLIES_TO = """
 MATCH (:CoreObjectPermission)-[:HAS_ATTRIBUTE]->(applies_to:Attribute {name: "applies_to"})
@@ -113,6 +132,9 @@ class CountingChangeCheck(ChangeCheckCommunity):
     report_calls: list[Mapping[str, str]] = field(default_factory=list)
     """The nodes of each report call."""
 
+    asked_fields: list[Sequence[str] | None] = field(default_factory=list)
+    """The fields that each report call asks for."""
+
     async def report(
         self,
         db: InfrahubDatabase,
@@ -122,6 +144,7 @@ class CountingChangeCheck(ChangeCheckCommunity):
         fields: Sequence[str] | None = None,
     ) -> list[ItemPermissions]:
         self.report_calls.append(nodes)
+        self.asked_fields.append(fields)
         return await super().report(db=db, branch=branch, permissions=permissions, nodes=nodes, fields=fields)
 
 
@@ -164,13 +187,17 @@ async def _run(db: InfrahubDatabase, branch: Branch, source: str, **variables: A
     )
 
 
-async def _run_as(db: InfrahubDatabase, branch: Branch, source: str, account: Node) -> ExecutionResult:
+async def _run_as(
+    db: InfrahubDatabase, branch: Branch, source: str, account: Node, variables: dict[str, Any] | None = None
+) -> ExecutionResult:
     gql_params = await prepare_graphql_params(
         db=db,
         branch=branch,
         account_session=AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id),
     )
-    return await graphql(schema=gql_params.schema, source=source, context_value=gql_params.context)
+    return await graphql(
+        schema=gql_params.schema, source=source, context_value=gql_params.context, variable_values=variables
+    )
 
 
 async def _create_tag(db: InfrahubDatabase, name: str) -> Node:
@@ -178,6 +205,19 @@ async def _create_tag(db: InfrahubDatabase, name: str) -> Node:
     await tag.new(db=db, name=name)
     await tag.save(db=db)
     return tag
+
+
+async def _create_tag_updater(db: InfrahubDatabase) -> Node:
+    """Create an account whose only permission is the update of tags on every branch."""
+    account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="tag-editor", password="a-password")
+    await define_permissions(
+        account=account,
+        db=db,
+        object_permissions=[
+            ObjectPermission(namespace="Builtin", name="Tag", action=PermissionAction.UPDATE.value, decision=ALLOW_ALL)
+        ],
+    )
+    return account
 
 
 async def _create_tag_editor(db: InfrahubDatabase, name: str, applies_to: PermissionAppliesTo) -> dict[str, str]:
@@ -587,6 +627,156 @@ async def test_each_node_reports_the_decision_on_the_branch_of_the_request(
         [{"node": {"id": tag.id}, "node_metadata": {"permissions": {"update": "ALLOW"}}}],
     ]
     assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG}, {tag.id: InfrahubKind.TAG}]
+
+
+@dataclass
+class AskedFieldsTestCase:
+    name: str
+    selection: str
+    """The selection under `permissions` of each tag."""
+
+    asked_fields: list[list[str] | None]
+    """The fields that each report call gets."""
+
+    permissions: dict[str, Any]
+    """The permissions that the query returns for the tag."""
+
+    variables: dict[str, Any] = field(default_factory=dict)
+
+
+def _allowed(*names: str) -> list[dict[str, str]]:
+    return [{"field": name, "update": "ALLOW"} for name in names]
+
+
+ASKED_FIELDS_TEST_CASES: list[AskedFieldsTestCase] = [
+    AskedFieldsTestCase(
+        name="no_fields_selection", selection="update", asked_fields=[[]], permissions={"update": "ALLOW"}
+    ),
+    AskedFieldsTestCase(
+        name="one_name",
+        selection='update fields(fields: ["name"]) { field update }',
+        asked_fields=[["name"]],
+        permissions={"update": "ALLOW", "fields": _allowed("name")},
+    ),
+    AskedFieldsTestCase(
+        name="names_in_another_order_than_the_schema_with_an_unknown_and_a_repeated_name",
+        selection='fields(fields: ["description", "unknown", "name", "name"]) { field update }',
+        asked_fields=[["description", "unknown", "name"]],
+        permissions={"fields": _allowed("name", "description")},
+    ),
+    AskedFieldsTestCase(
+        name="names_of_two_aliases",
+        selection='a: fields(fields: ["name"]) { field update } b: fields(fields: ["description"]) { field update }',
+        asked_fields=[["name", "description"]],
+        permissions={"a": _allowed("name"), "b": _allowed("description")},
+    ),
+    AskedFieldsTestCase(
+        name="empty_list",
+        selection="fields(fields: []) { field update }",
+        asked_fields=[[]],
+        permissions={"fields": []},
+    ),
+    AskedFieldsTestCase(
+        name="null_asks_for_all_fields",
+        selection="fields(fields: null) { field update }",
+        asked_fields=[None],
+        permissions={"fields": _allowed(*TAG_FIELDS)},
+    ),
+    AskedFieldsTestCase(
+        name="no_argument_asks_for_all_fields",
+        selection="fields { field update }",
+        asked_fields=[None],
+        permissions={"fields": _allowed(*TAG_FIELDS)},
+    ),
+    AskedFieldsTestCase(
+        name="names_from_a_variable_in_a_fragment",
+        selection="...NamedFields",
+        asked_fields=[["name"]],
+        permissions={"fields": _allowed("name")},
+        variables={"names": ["name"]},
+    ),
+    AskedFieldsTestCase(
+        name="skipped_selection",
+        selection="update fields @skip(if: true) { field update }",
+        asked_fields=[[]],
+        permissions={"update": "ALLOW"},
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in ASKED_FIELDS_TEST_CASES])
+async def test_report_gets_the_fields_that_the_query_asks_for(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+    counting_change_check: CountingChangeCheck,
+    test_case: AskedFieldsTestCase,
+) -> None:
+    account = await _create_tag_updater(db=db)
+    tag = await _create_tag(db=db, name="blue")
+    source = "query { BuiltinTag { edges { node_metadata { permissions { %s } } } } }" % test_case.selection
+    if test_case.variables:
+        source = source.replace("query", "query ($names: [String!])", 1) + NAMED_FIELDS_FRAGMENT
+
+    result = await _run_as(db=db, branch=default_branch, source=source, account=account, variables=test_case.variables)
+
+    assert result.errors is None
+    assert result.data
+    assert result.data["BuiltinTag"]["edges"] == [{"node_metadata": {"permissions": test_case.permissions}}]
+    assert counting_change_check.asked_fields == test_case.asked_fields
+    assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG}]
+
+
+async def test_page_with_several_kinds_reports_the_asked_fields_that_each_kind_has(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+    counting_change_check: CountingChangeCheck,
+) -> None:
+    """Both kinds have `name`, and only the account has `account_type`."""
+    account = await _create_tag_updater(db=db)
+    tag = await _create_tag(db=db, name="blue")
+
+    result = await _run_as(
+        db=db,
+        branch=default_branch,
+        source=PERMISSIONS_OF_SEVERAL_KINDS,
+        account=account,
+        variables={"ids": [tag.id, account.id]},
+    )
+
+    assert result.errors is None
+    assert result.data
+    fields_by_node = {
+        edge["node"]["id"]: edge["node_metadata"]["permissions"]["fields"] for edge in result.data["CoreNode"]["edges"]
+    }
+    assert fields_by_node == {
+        tag.id: _allowed("name"),
+        account.id: [{"field": "name", "update": "DENY"}, {"field": "account_type", "update": "DENY"}],
+    }
+    assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG, account.id: InfrahubKind.ACCOUNT}]
+
+
+async def test_selections_with_other_fields_in_one_request_get_their_own_report(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+    counting_change_check: CountingChangeCheck,
+) -> None:
+    account = await _create_tag_updater(db=db)
+    await _create_tag(db=db, name="blue")
+
+    result = await _run_as(db=db, branch=default_branch, source=TAG_PERMISSIONS_OF_TWO_SELECTIONS, account=account)
+
+    assert result.errors is None
+    assert result.data == {
+        "node_only": {"edges": [{"node_metadata": {"permissions": {"update": "ALLOW"}}}]},
+        "name_only": {"edges": [{"node_metadata": {"permissions": {"fields": _allowed("name")}}}]},
+    }
+    assert sorted(counting_change_check.asked_fields, key=str) == [["name"], []]
 
 
 async def test_query_without_permissions_makes_no_report(

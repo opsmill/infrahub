@@ -1,0 +1,1 @@
+A proposed change whose branch was rebased after the upgrade now runs user checks only for the check definitions and members that the branch affects, deletes the results and validators of the checks it does not run, matches each result to its member instead of the member's display label, and records in the task log why each check ran or did not run.

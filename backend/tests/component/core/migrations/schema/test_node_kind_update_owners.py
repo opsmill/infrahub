@@ -33,7 +33,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.diff.merge._ownership import merge, update_diff
-from tests.helpers.ownership import create_groups, read_owners, set_owners
+from tests.helpers.ownership import create_groups, live_owners_by_id, read_owners, set_owners
 
 PREVIOUS_KIND = "TestPerson"
 NEW_KIND = "Test2NewPerson"
@@ -65,7 +65,10 @@ async def _change_kind(db: InfrahubDatabase, branch: Branch) -> None:
 def _stored(node_id: str, kind: str, owner_ids: tuple[str, ...]) -> dict[str, StoredNodeOwnership]:
     return {
         node_id: StoredNodeOwnership(
-            node_id=node_id, kind=kind, holders={NODE_HOLDER: StoredOwnerState(owner_ids=tuple(sorted(owner_ids)))}
+            node_id=node_id,
+            kind=kind,
+            holders={NODE_HOLDER: StoredOwnerState(owner_ids=tuple(sorted(owner_ids)))},
+            owners=live_owners_by_id(*owner_ids),
         )
     }
 
@@ -116,19 +119,50 @@ async def test_node_keeps_its_owners_when_its_kind_changes(
         owner_ids = tuple(group_ids[name] for name in test_case.branch_owners)
         await set_owners(db=db, branch=branch, node_id=person.id, owner_ids=owner_ids)
     repository = OwnershipRepository(db=db, branch=branch, at=None)
-    assert await repository.read(node_ids=[person.id]) == _stored(
+    assert await repository.read(node_ids=[person.id], liveness=True) == _stored(
         node_id=person.id, kind=PREVIOUS_KIND, owner_ids=owner_ids
     )
 
     await _change_kind(db=db, branch=branch)
 
-    assert await repository.read(node_ids=[person.id]) == _stored(node_id=person.id, kind=NEW_KIND, owner_ids=owner_ids)
+    assert await repository.read(node_ids=[person.id], liveness=True) == _stored(
+        node_id=person.id, kind=NEW_KIND, owner_ids=owner_ids
+    )
     if test_case.on_branch:
         default_repository = OwnershipRepository(db=db, branch=default_branch, at=None)
-        assert await default_repository.read(node_ids=[person.id]) == _stored(
+        assert await default_repository.read(node_ids=[person.id], liveness=True) == _stored(
             node_id=person.id, kind=PREVIOUS_KIND, owner_ids=default_owner_ids
         )
     await verify_graph(db=db, kinds=[PREVIOUS_KIND, NEW_KIND])
+
+
+@pytest.mark.parametrize("on_branch", [pytest.param(False, id="default_branch"), pytest.param(True, id="branch")])
+async def test_owner_stays_live_when_its_kind_changes(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    on_branch: bool,
+) -> None:
+    person = await _create_person(db=db)
+    car = await Node.init(db=db, schema="TestCar")
+    await car.new(db=db, name="accord", owner=person)
+    await car.save(db=db)
+    await set_owners(db=db, branch=default_branch, node_id=car.id, owner_ids=(person.id,))
+    branch = await create_branch(branch_name="branch2", db=db) if on_branch else default_branch
+
+    await _change_kind(db=db, branch=branch)
+
+    vertices = await db.execute_query(
+        query="MATCH (n:Node {uuid: $node_id}) RETURN n.kind AS kind ORDER BY kind",
+        params={"node_id": person.id},
+        type=QueryType.READ,
+    )
+    assert [row["kind"] for row in vertices] == [NEW_KIND, PREVIOUS_KIND]
+    for read_branch in (branch, default_branch):
+        repository = OwnershipRepository(db=db, branch=read_branch, at=None)
+        stored = await repository.read(node_ids=[car.id], liveness=True)
+        assert stored[car.id].owners == live_owners_by_id(person.id)
 
 
 @pytest.mark.parametrize("on_branch", [pytest.param(False, id="default_branch"), pytest.param(True, id="branch")])
