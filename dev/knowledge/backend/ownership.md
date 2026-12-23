@@ -284,7 +284,8 @@ them.
     GraphQL `ownership` read do not.
   - `NodeOwnerStateReadQuery` reads them with the stored states: an owner is active when its latest `IS_PART_OF` edge,
     as the branch of the read has it at the read time, is active. `OwnershipRepository.read_labels` uses the same rule.
-  - The query looks for the owner by its UUID, because a kind migration leaves several vertices with one UUID.
+  - The query looks for the owner by its UUID, because a kind migration leaves several vertices with one UUID. It
+    looks up an owner that several nodes share once.
   - Accounts and account groups are branch-agnostic, so a delete on one branch makes the owner deleted on all branches.
   - `StoredNodeOwnership.owners` holds one `Owner` for each owner of the node and of its fields, by ID. The query does
     not check the sources, so they are not in it.

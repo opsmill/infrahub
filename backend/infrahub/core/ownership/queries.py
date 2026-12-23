@@ -231,7 +231,6 @@ class NodeOwnerStateReadQuery(Query):
         self.params["profile_identifier"] = PROFILE_NODE_RELATIONSHIP_IDENTIFIER
         self.params["priority_name"] = PROFILE_PRIORITY_ATTRIBUTE
         self.params["with_attributes"] = self.attributes
-        self.params["with_liveness"] = self.liveness
         nodes_to_read = "UNWIND $node_ids AS node_id"
         if self.lineage:
             nodes_to_read = LineageWalk(branch=self.branch, at=self.at).render(branch_filter=branch_filter)
@@ -301,25 +300,6 @@ CALL (n) {
     WITH a, collect([edge_type, peer.uuid]) AS held
     RETURN collect({set_type: NULL, attribute: a.name, identifier: NULL, direction: NULL, held: held}) AS attributes
 }
-CALL (held, sets, attributes) {
-    WITH held, sets, attributes
-    WHERE $with_liveness
-    UNWIND held + reduce(edges = [], holder IN sets + attributes | edges + holder.held) AS edge
-    WITH edge
-    WHERE edge[0] = "HAS_OWNER"
-    WITH DISTINCT edge[1] AS owner_id
-    // A kind migration leaves several vertices with one UUID, so the owner is looked up by its UUID
-    CALL (owner_id) {
-        MATCH (:Node {uuid: owner_id})-[r:IS_PART_OF]->(:Root)
-        WHERE %(branch_filter)s
-        RETURN r.status AS status
-        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-        LIMIT 1
-    }
-    WITH owner_id, status
-    WHERE status = "active"
-    RETURN collect(owner_id) AS live_owner_ids
-}
 CALL (n) {
     MATCH (n)-[r1:IS_RELATED]-(rel:Relationship {name: $profile_identifier})-[r2:IS_RELATED]-(profile:%(profile_label)s)
     WHERE all(r IN [r1, r2] WHERE %(branch_filter)s)
@@ -336,8 +316,11 @@ CALL (n) {
     }
     RETURN collect(DISTINCT {profile_id: profile.uuid, priority: priority}) AS profiles
 }
+WITH node_id, n.kind AS kind, held, sets + attributes AS field_holders, parent_id, profiles
+%(live_owners)s
         """ % {
             "nodes_to_read": nodes_to_read,
+            "live_owners": self._live_owners(branch_filter=branch_filter),
             "branch_filter": branch_filter,
             "attached_filter": attached_filter,
             "profile_label": InfrahubKind.PROFILE,
@@ -347,14 +330,49 @@ CALL (n) {
         self.add_to_query(query)
         self.return_labels = [
             "node_id",
-            "n.kind AS kind",
+            "kind",
             "held",
-            "sets + attributes AS field_holders",
+            "field_holders",
             "live_owner_ids",
             "parent_id",
             "profiles",
         ]
         self.order_by = ["node_id"]
+
+    def _live_owners(self, branch_filter: str) -> str:
+        """Return the Cypher that adds `live_owner_ids` to the row of each node."""
+        if not self.liveness:
+            return "WITH *, [] AS live_owner_ids"
+        # The rows are collected so that an owner that several nodes share is looked up once
+        return """
+WITH collect({
+    node_id: node_id, kind: kind, held: held, field_holders: field_holders, parent_id: parent_id, profiles: profiles,
+    owner_ids: [
+        edge IN held + reduce(edges = [], holder IN field_holders | edges + holder.held)
+        WHERE edge[0] = "HAS_OWNER" | edge[1]
+    ]
+}) AS rows
+CALL (rows) {
+    UNWIND rows AS row
+    UNWIND row.owner_ids AS owner_id
+    WITH DISTINCT owner_id
+    // A kind migration leaves several vertices with one UUID, so the owner is looked up by its UUID
+    CALL (owner_id) {
+        MATCH (:Node {uuid: owner_id})-[r:IS_PART_OF]->(:Root)
+        WHERE %(branch_filter)s
+        RETURN r.status AS status
+        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+        LIMIT 1
+    }
+    WITH owner_id, status
+    WHERE status = "active"
+    RETURN collect(owner_id) AS all_live_owner_ids
+}
+UNWIND rows AS row
+WITH row.node_id AS node_id, row.kind AS kind, row.held AS held, row.field_holders AS field_holders,
+    row.parent_id AS parent_id, row.profiles AS profiles,
+    [owner_id IN row.owner_ids WHERE owner_id IN all_live_owner_ids] AS live_owner_ids
+        """ % {"branch_filter": branch_filter}
 
     def get_data(self) -> Generator[NodeOwnerStateReadQueryResult]:
         for result in self.get_results():
