@@ -86,6 +86,36 @@ only the higher tier can detect. If repeated setup still dominates, consider com
 test, accounting for the loss of separate results: the first failing assertion prevents later checks
 from running.
 
+## Keep a component test cheap
+
+Most component tests take well under a second. The few that build a full scenario for one check take most of
+the time of the suite, so apply these rules when you add one:
+
+- **Save only the kinds that the test reads.** `save_schema` in `backend/tests/helpers/schema/` saves the kinds
+  of the schema you pass. `load_schema` with `update_db=True` and no `limit` saves every kind registered on the
+  branch, usually the core schema too, with a query for each kind, attribute and relationship.
+- **Start the application only for a test that uses it.** `TestInfrahubApp` starts it for every class that
+  inherits from it, even when no test requests the client, the service or an account.
+- **Merge a branch only to test the merge.** Each case creates a branch, calculates a diff and merges it. Cover
+  the combinations of a decision, such as which value wins a conflict, in unit tests, and keep one merge for
+  each outcome that needs the database.
+- **Do not wait for a state that the test controls.** The wait lasts as long as the real limit:
+  - Request `memory_cache` when the code writes to the cache. Redis starts only when a test requests it, and
+      without it each cache command is retried until it gives up.
+  - Replace a lock that another worker holds with a double that refuses at once. Keep one test for the real
+      limit.
+  - Call `service.component.refresh_heartbeat()` before a flow that looks for active workers.
+- **Measure what you add.** Run the new tests with `--durations=0`. When a test over a few nodes takes seconds,
+  [find the slow step](investigating-test-timeouts.md#time-each-fixture) before you add more cases.
+
+```python
+# ❌ Bad - also saves the core schema registered on the branch
+await load_schema(db=db, schema=SchemaRoot(nodes=[TICKET]), update_db=True)
+
+# ✅ Good - saves TICKET only
+await save_schema(db=db, schema=SchemaRoot(nodes=[TICKET]))
+```
+
 ## Check what the doubles prove
 
 Inject adapters at existing boundaries. Do not patch out the behavior being tested or add production
@@ -99,6 +129,21 @@ not only the request count. Use an injected clock for retry deadlines so tests d
 Keep expected values independent of the implementation. A test that computes its expected output
 using the same serializer or formula can pass with the same defect on both sides of the comparison.
 See [Assert exact expectations](../../guidelines/backend/testing.md#assert-exact-expectations).
+
+Check that the assertion can fail. Python reads a condition at the end of an `assert` as part of the whole
+expression, so the first example below passes for every status code when `allowed` is false:
+
+```python
+# ❌ Bad - asserts `401`, which is always true, when `allowed` is false
+assert response.status_code == 200 if allowed else 401
+
+# ✅ Good
+expected_status = 200 if allowed else 401
+assert response.status_code == expected_status
+```
+
+Take a file or a row by name, or sort first. "The first one" depends on the file system or on the query plan,
+so the test passes on one machine and fails on another.
 
 ## Running integration_docker tests locally
 

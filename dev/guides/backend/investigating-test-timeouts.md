@@ -1,4 +1,7 @@
-# Investigating test timeouts
+# Investigating slow tests and test timeouts
+
+Use this guide when a test is slow, when a test reaches its timeout, and when you measure whether a change
+makes the tests faster.
 
 Treat a timeout as a performance investigation as well as a correctness failure. Keep the test and
 its assertions enabled, and spend time finding and reducing unnecessary work before proposing a
@@ -18,6 +21,51 @@ Read phase durations from the `slowest 20 durations` list at the end of the CI j
 result lines of the same worker (`[gw0]`, `[gw1]`) in the CI log covers the previous test's teardown
 and the next test's setup and call. It includes all three phases but mixes two tests, so it is neither
 the total time of one test nor the time of one phase.
+
+### Time each fixture
+
+To see which fixture is slow, save this pytest plugin outside the repository. The time of a fixture leaves
+out the fixtures that it requests as parameters:
+
+```python
+# fixture_times.py
+import time
+from collections import Counter
+
+import pytest
+
+SECONDS: Counter[str] = Counter()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    start = time.perf_counter()
+    try:
+        return (yield)
+    finally:
+        SECONDS[f"{fixturedef.scope} {fixturedef.argname}"] += time.perf_counter() - start
+
+
+def pytest_sessionfinish():
+    for name, seconds in SECONDS.most_common(20):
+        print(f"{seconds:7.1f}s {name}")
+```
+
+```bash
+PYTHONPATH=<directory of the plugin> uv run pytest -n 0 -s -p fixture_times --durations=0 <test path>
+```
+
+Then find out what kind of cost it is:
+
+- **Paid once per worker or by every class**: the first classes of a worker also pay for the containers, the
+  core schema in memory and the task manager registration. Run two classes in one process and read the
+  second one.
+- **A slow query or a slow preparation of the query**: run the same query twice in the test. When only the
+  first run is slow, Neo4j spends the time on planning and compiling the query, not on reading data. Less
+  test data does not help then. A deployment also prepares each new query text, so report it as a product
+  problem.
+
+### Compare attempts
 
 Compare a failing attempt with a passing attempt on the same commit. Reproduce the preceding tests,
 worker count, and resource load where practical. Record differences from CI, including dependency
@@ -80,6 +128,25 @@ When a test that reads the full core schema times out in some CI runs and passes
 write that fills the graph without a refresh. Which plan the test gets depends on the tests that ran
 before it on the same worker, so a local run of one module rarely shows the problem. For the same
 reason, measure a change to how plans are cached on every shard in CI, at least twice.
+
+## Avoid wrong conclusions about a saving
+
+- **Compare on one machine.** CI runners differ by more than most changes save. Run both versions in the same
+  job, then in the opposite order in a second job, because the second run on a machine is often the faster one.
+  Without such a job, compare several runs of each version.
+- **Compare the same tests.** Add up only the tests that both versions ran and passed.
+- **Measure on top of the changes in review.** Two changes that remove the same work do not add up. A change
+  that keeps the stored schema saves less after another change stops writing it.
+- **Count before you forecast.** Multiply the time saved per occurrence by the number of occurrences in a CI
+  run. A write that becomes three times faster saves little when few tests do that write.
+- **Name the unit.** A component job runs two workers, so two minutes of test time are about one minute of
+  runner time. The wait for CI is a third figure: it depends on the longest job and on the queue for a runner.
+  Compare `created_at` with `started_at` in `gh api repos/opsmill/infrahub/actions/runs/<run>/jobs` to see the
+  queue. More jobs make that queue longer when all runners are busy.
+- **Rule out the machine.** Before you attribute a failure to the change, look for the same failure on the base
+  branch and compare the runner names of the failed and passed jobs. File order, for example, differs between
+  runners. Do not rely on a local run while the host is overloaded: refused connections and timeouts then come
+  from the host.
 
 ## Verify the result
 
