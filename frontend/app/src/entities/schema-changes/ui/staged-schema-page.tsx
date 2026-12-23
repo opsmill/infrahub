@@ -8,7 +8,6 @@ import NoDataFound from "@/shared/components/errors/no-data-found";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
-import { Link } from "@/shared/components/ui/link";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -71,14 +70,7 @@ function StagedSchema() {
         message={
           <p className="max-w-prose text-pretty text-center">
             Staging lets you review schema changes and see which objects they would affect before
-            applying them to this branch.{" "}
-            <Link
-              to="https://docs.infrahub.app/schema/stage-a-schema-change"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              How to stage a schema
-            </Link>
+            applying them to this branch.
           </p>
         }
       />
