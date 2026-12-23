@@ -17,7 +17,9 @@ from tests.helpers.schema import TICKET
 from tests.helpers.schema_cache import install_processed_core_schema_branch
 
 
-async def _store_core_schema(db: InfrahubDatabase, extra_schema: SchemaRoot | None = None) -> SchemaBranch:
+async def _store_core_schema(
+    db: InfrahubDatabase, extra_schema: SchemaRoot | None = None, tag_description: str | None = None
+) -> SchemaBranch:
     """Start from an empty database as a test does, store the core schema and return it as the database holds it."""
     registry.delete_all()
     await KEPT_CORE_SCHEMA.empty_database(db=db)
@@ -29,6 +31,10 @@ async def _store_core_schema(db: InfrahubDatabase, extra_schema: SchemaRoot | No
     schema = install_processed_core_schema_branch(branch_name=branch.name)
     if extra_schema:
         registry.schema.register_schema(schema=extra_schema, branch=branch.name)
+    if tag_description:
+        tag_schema = schema.get_node(name=InfrahubKind.TAG)
+        tag_schema.description = tag_description
+        schema.set(name=InfrahubKind.TAG, schema=tag_schema)
 
     await registry.schema.load_schema_to_db(schema=schema, db=db, branch=branch, at=Timestamp())
     stored_schema = await registry.schema.load_schema_from_db(db=db, branch=branch)
@@ -72,3 +78,27 @@ async def test_kind_of_one_test_is_stored_with_the_kept_core_schema_and_gone_in_
     assert with_ticket.has(name=TICKET.kind)
     assert not core_only.has(name=TICKET.kind)
     assert core_only.get(name=InfrahubKind.TAG).id == with_ticket.get(name=InfrahubKind.TAG).id
+
+
+async def test_first_store_keeps_the_changes_of_the_test_to_a_core_kind_and_stores_each_kind_once(
+    db: InfrahubDatabase,
+) -> None:
+    await KEPT_CORE_SCHEMA.discard(db=db)
+
+    first = await _store_core_schema(db=db, extra_schema=SchemaRoot(nodes=[TICKET]), tag_description="Changed")
+
+    assert first.get(name=InfrahubKind.TAG).description == "Changed"
+    kinds = await db.execute_query(
+        query="""
+        MATCH (:Root)<-[r:IS_PART_OF { status: "active" }]-(n:SchemaNode|SchemaGeneric)
+        WHERE r.to IS NULL
+        MATCH (n)-[:HAS_ATTRIBUTE]->(:Attribute { name: "namespace" })-[ns:HAS_VALUE WHERE ns.to IS NULL]->(namespace)
+        MATCH (n)-[:HAS_ATTRIBUTE]->(:Attribute { name: "name" })-[nm:HAS_VALUE WHERE nm.to IS NULL]->(name)
+        RETURN namespace.value + name.value AS kind, count(DISTINCT n) AS total
+        """
+    )
+    assert {row["kind"]: row["total"] for row in kinds if row["total"] != 1} == {}
+    assert len(kinds) == len(first.node_names) + len(first.generic_names_without_templates)
+
+    second = await _store_core_schema(db=db)
+    assert second.get(name=InfrahubKind.TAG).description != "Changed"

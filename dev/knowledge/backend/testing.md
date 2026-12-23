@@ -203,7 +203,7 @@ everything else and undoes the changes of the last test. While no test uses the 
 vertices belong to a root vertex of their own, so queries that start from `Root` do not find them. A
 query that reads every vertex, or every vertex with a label, does find them: add
 `pytestmark = pytest.mark.usefixtures("graph_without_kept_core_schema")` to a module that tests such
-a query. The graph migrations already run without it.
+a query. All tests under `core/migrations/`, `database/` and `patch/` already run without it.
 
 Each component test worker builds the core schema before its first test and calls `gc.freeze()`, so
 that Python's garbage collector does not check the schema again on each run. `gc.get_objects()` and

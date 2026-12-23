@@ -4,8 +4,8 @@ Storing the core schema takes 15 seconds or more. The first test of a worker tha
 before, and its vertices then stay in the graph. While no test uses them, they belong to a root vertex of their
 own, so a query that starts from the root of the graph does not find them.
 
-The kept vertices are still in the graph for a query that reads every vertex or every vertex with a label. A
-module with such a test asks for the `graph_without_kept_core_schema` fixture.
+A query that reads every vertex, or every vertex with a label, still finds the kept vertices. A module that tests
+such a query has to run without them.
 """
 
 from __future__ import annotations
@@ -15,8 +15,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
+from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import delete_all_nodes
 from infrahub.database import DatabaseType
 from tests.helpers.schema_cache import copy_processed_core_schema_branch
@@ -29,7 +31,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
 QUERY_NAME = "kept_core_schema"
@@ -76,7 +77,13 @@ class KeptCoreSchema:
         return self._stored is not None
 
     async def provide(
-        self, *, manager: SchemaManager, schema: SchemaBranch, db: InfrahubDatabase, branch: Branch | str
+        self,
+        *,
+        manager: SchemaManager,
+        schema: SchemaBranch,
+        db: InfrahubDatabase,
+        branch: Branch | str,
+        at: Timestamp | None,
     ) -> list[str] | None:
         """Make the kept core schema part of the graph and give its IDs to the core kinds of `schema`.
 
@@ -87,6 +94,8 @@ class KeptCoreSchema:
         """
         if not self.enabled or self._in_use or db.is_transaction or db.db_type is not DatabaseType.NEO4J:
             return None
+        if schema.name != registry.default_branch:
+            return None
 
         if not self._core_hashes:
             core_schema = copy_processed_core_schema_branch(branch_name=schema.name)
@@ -96,13 +105,12 @@ class KeptCoreSchema:
         kinds = _kind_names(schema)
         if not self._core_hashes.keys() <= set(kinds):
             return None
-        # Storing the core schema also gives IDs to the kinds of the registry, so the comparison comes first.
         different_kinds = [
             kind for kind in kinds if schema.get(name=kind, duplicate=False).get_hash() != self._core_hashes.get(kind)
         ]
 
         if self._stored is None:
-            self._stored = await self._store(manager=manager, db=db, branch=branch, branch_name=schema.name)
+            self._stored = await self._store(db=db, branch=branch, branch_name=schema.name, at=at)
         elif not await self._attach(stored=self._stored, db=db):
             self._stored = None
         if self._stored is None:
@@ -112,6 +120,7 @@ class KeptCoreSchema:
         for kind, stored_kind in self._stored.kinds.items():
             if kind not in different_kinds:
                 schema.set(name=kind, schema=stored_kind.duplicate())
+                manager.set(name=kind, schema=stored_kind.duplicate(), branch=schema.name)
         return different_kinds
 
     async def empty_database(self, *, db: InfrahubDatabase) -> None:
@@ -123,9 +132,10 @@ class KeptCoreSchema:
         await self._delete_vertices(db=db, condition="WHERE NOT n:KeptCoreSchema")
         if not self._in_use:
             return
-        self._in_use = False
         if not await self._restore(stored=self._stored, db=db):
             await self.discard(db=db)
+        # Only a finished restore ends the use, so that a failed one is tried again.
+        self._in_use = False
 
     async def discard(self, *, db: InfrahubDatabase) -> None:
         self._stored = None
@@ -133,7 +143,7 @@ class KeptCoreSchema:
         await delete_all_nodes(db=db)
 
     async def _store(
-        self, *, manager: SchemaManager, db: InfrahubDatabase, branch: Branch | str, branch_name: str
+        self, *, db: InfrahubDatabase, branch: Branch | str, branch_name: str, at: Timestamp | None
     ) -> StoredSchema | None:
         others = await self._query(
             db=db, query="MATCH (n) WHERE NOT n:Root AND NOT n:Branch AND NOT n:NoOwner RETURN count(n) AS total"
@@ -142,9 +152,14 @@ class KeptCoreSchema:
             return None
 
         core_schema = copy_processed_core_schema_branch(branch_name=branch_name)
+        # A manager of its own, because storing a schema replaces the kinds that the manager holds for the branch.
+        manager = SchemaManager()
+        manager.set_schema_branch(name=branch_name, schema=core_schema)
+        # Before the time of the test's own write, which has to find the core kinds and is told apart by its time.
+        stored_at = Timestamp(at).subtract(microseconds=1)
         self.enabled = False
         try:
-            await manager.load_schema_to_db(schema=core_schema, db=db, branch=branch)
+            await manager.load_schema_to_db(schema=core_schema, db=db, branch=branch, at=stored_at)
         finally:
             self.enabled = True
         await self._query(
@@ -158,13 +173,12 @@ class KeptCoreSchema:
             MATCH (n:KeptCoreSchema)-[e:IS_PART_OF]->(:Root)
             CREATE (n)-[kept:IS_PART_OF]->(kept_root)
             SET kept = properties(e)
-            RETURN collect(DISTINCT e.from) AS times, count(kept) AS total
+            RETURN count(kept) AS total
             """,
         )
-        (stored_at,) = root_edges[0]["times"]
         return StoredSchema(
             kinds={kind: core_schema.get(name=kind, duplicate=False) for kind in _kind_names(core_schema)},
-            stored_at=stored_at,
+            stored_at=stored_at.to_string(),
             root_edges=root_edges[0]["total"],
             graph=await self._read_graph(db=db),
         )
@@ -266,7 +280,7 @@ def core_schema_kept_between_tests() -> Generator[None]:
     ) -> None:
         different_kinds = None
         if limit is None and branch is not None and user_id == SYSTEM_USER_ID:
-            different_kinds = await KEPT_CORE_SCHEMA.provide(manager=self, schema=schema, db=db, branch=branch)
+            different_kinds = await KEPT_CORE_SCHEMA.provide(manager=self, schema=schema, db=db, branch=branch, at=at)
         if different_kinds is None:
             await write_schema(self, schema=schema, db=db, branch=branch, limit=limit, user_id=user_id, at=at)
         elif different_kinds:
