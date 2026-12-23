@@ -94,7 +94,8 @@ Also name:
 - **Exceptions** (`dev/guidelines/backend/exceptions.md`): a bare `except:` or a broad
   `except Exception` without a comment that says why no narrower type works; an exception
   silenced with `pass`; `asyncio.CancelledError` counted as a success.
-- **Failed runs**: when a flow fails partway, a caller that waits on its run still gets a result.
+- **Failed runs** (`dev/knowledge/backend/async-tasks.md`): a caller that waits on a run receives its
+  final state or its error, and nothing deletes the run first.
 - **Settings** (`backend/AGENTS.md`): a new `INFRAHUB_*` setting is missing from the
   `environment:` block of `development/docker-compose.yml`. CI checks the root
   `docker-compose.yml`.
@@ -104,7 +105,8 @@ Also name:
 ## Changes to several implementations
 
 A new parameter, kind or fix reaches every implementation and caller of the same interface. Name a
-missed one by `file:line`. Important when the gap breaks behavior.
+missed one by `file:line`, even outside the diff. Important when this pull request creates the gap
+and the gap breaks behavior.
 
 ## Tests
 
@@ -138,8 +140,8 @@ For a change users can see in the UI, the API, the CLI or the documentation, als
 
 - A control shown on hover also works by touch and by keyboard, and an overlay does not block the
   link under it.
-- Loading, error, signed-out and empty states are distinct. A refetch keeps the loaded data on
-  screen, and scrolling requests each page of results once.
+- Loading, error, signed-out and empty states are distinct. A refetch in progress keeps the
+  loaded data on screen, and scrolling requests each page of results once.
 - Typing or scrolling does not re-render every row of a list that has no size limit.
 - A message states only what the response confirms, and appears where the user can see it.
 
@@ -165,7 +167,7 @@ links. Skip the checklist items about the writing workflow, such as the checks f
 the "Rules read" line. Check factual claims against the code of the branch the pull request
 targets, with this pull request's changes applied.
 
-Check the factual claims in `dev/` against the code in the same way.
+Check the factual claims in `dev/knowledge/`, `dev/guides/` and `dev/guidelines/` in the same way.
 
 Give each docs finding a suggested correction, and give a missing docs update the path of the page
 to change. A missing docs update and a language problem are Nit at most and share the five-Nit cap.
