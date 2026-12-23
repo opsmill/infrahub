@@ -141,8 +141,9 @@ reason, measure a change to how plans are cached on every shard in CI, at least 
   run. A write that becomes three times faster saves little when few tests do that write.
 - **Name the unit.** A component job runs two workers, so two minutes of test time are about one minute of
   runner time. The wait for CI is a third figure: it depends on the longest job and on the queue for a runner.
-  Compare `created_at` with `started_at` in `gh api repos/opsmill/infrahub/actions/runs/<run>/jobs` to see the
-  queue. More jobs make that queue longer when all runners are busy.
+  To see the queue, compare `created_at` with `started_at` of each job in
+  `gh api --paginate 'repos/opsmill/infrahub/actions/runs/<run>/jobs?per_page=100'`. Without the page options,
+  the list leaves out jobs. More jobs make the queue longer when all runners are busy.
 - **Rule out the machine.** Before you attribute a failure to the change, look for the same failure on the base
   branch and compare the runner names of the failed and passed jobs. File order, for example, differs between
   runners. Do not rely on a local run while the host is overloaded: refused connections and timeouts then come
