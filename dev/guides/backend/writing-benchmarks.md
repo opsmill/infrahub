@@ -65,3 +65,23 @@ INFRAHUB_LOG_LEVEL=CRITICAL uv run pytest -v backend/tests/benchmark/<file>.py -
 Without the CodSpeed runner, `--codspeed` measures wall time. To confirm the benchmark reaches the
 changed code, run it against the code before your change and compare the two times: a result that
 does not move means the input takes a different path.
+
+## Compare two texts of a query
+
+Use these steps when you rewrite a query and need to know which text is faster, before a benchmark
+records the result.
+
+1. Build the data once. Run each text in a transaction that you roll back, so that every run starts
+   from the same graph: a write query that commits changes the graph that the next run reads.
+2. Alternate the texts between rounds, and discard the first round of each text, in which Neo4j
+   plans it.
+3. Compare the time that the server reports, `result_available_after` plus `result_consumed_after`
+   of the result summary of the driver. Measure on the default runtime, which is the one that
+   Infrahub uses for a write query.
+4. Do not rank the texts by the database hits of a `PROFILE`. Hits count reads of the store, and
+   one of two texts with nearly the same hits took 4.9 times as long as the other: see
+   [What write subqueries and `Eager` operators cost on the pipelined runtime](../../knowledge/backend/cypher-runtimes.md#what-write-subqueries-and-eager-operators-cost-on-the-pipelined-runtime).
+5. For a write query, read the vertices and edges that each text wrote before the rollback, and
+   check that both texts wrote the same ones.
+6. Repeat with several times as much data. A difference that grows with the data comes from the
+   work for each row, and a difference that stays the same is a fixed cost.

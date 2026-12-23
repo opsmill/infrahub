@@ -335,6 +335,8 @@ When writing or modifying a query that selects vertices or edges by a property, 
 
 A read that can start from every node of a kind or from the indexed vertex of a filter chooses between them with a count: see [Start a filtered read from the filter only when a count shows it reads less](query-shape-from-data.md#start-a-filtered-read-from-the-filter-only-when-a-count-shows-it-reads-less).
 
+A write query that writes under a condition for each row writes with `FOREACH`, not with one `CALL` subquery per condition, and keeps the `Eager` operators of its plan few: see [What write subqueries and `Eager` operators cost on the pipelined runtime](cypher-runtimes.md#what-write-subqueries-and-eager-operators-cost-on-the-pipelined-runtime).
+
 ### Cypher Variable Shadowing (Neo4j 5+)
 
 Inside `CALL (var1, var2) { ... }` subqueries, Neo4j 5+ rejects re-declaring an imported variable:
