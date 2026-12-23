@@ -1,0 +1,50 @@
+backend/infrahub/graphql/mutations/main.py
+  s_1bdebc09672c52::t_43115d44f9758c 237-255,260-262,268-270
+  s_1bdebc09672c52::t_05d138fb63c209 32
+  s_1bdebc09672c52::t_bd09e8de450823 15
+  s_1bdebc09672c52::t_89f81081505100 73
+dev/knowledge/backend/mutations.md
+  s_1bdebc09672c52::t_0a48d50a250dee 306
+  s_1bdebc09672c52::t_a8ef549900194e 299-300
+dev/specs/infp-753-rbac-owners-option-e/contracts/change-check.md
+  s_1bdebc09672c52::t_ad5b49174d210e 51
+backend/infrahub/permissions/change_check/interface.py
+  s_1bdebc09672c52::t_2394fdabc8c1d3 33-41
+backend/infrahub/permissions/change_check/models.py
+  s_1bdebc09672c52::t_619d143f3c5742 37-42,46
+dev/knowledge/backend/permissions.md
+  s_1bdebc09672c52::t_6a18ad939540e0 232-244
+  s_1bdebc09672c52::t_eb5c756e0b2e93 272-273
+backend/tests/component/permissions/change_check/conftest.py
+  s_1bdebc09672c52::t_f54b79b9d5be9b 53-55
+  s_1bdebc09672c52::t_762f1fc20c139b 52
+backend/infrahub/permissions/change_check/community.py
+  s_1bdebc09672c52::t_3c7afdd48e8ad9 34-37
+backend/infrahub/permissions/change_check/collector.py
+  s_1bdebc09672c52::t_8ccbbe376d3f08 30-31
+  s_1bdebc09672c52::t_6b6855e03f9a02 159,171-180,182
+  s_1bdebc09672c52::t_8743ff080ff904 235
+  s_1bdebc09672c52::t_f9c17133aecb5c 275-286
+  s_1bdebc09672c52::t_7b28d24e58f953 129-134,137-139,143-144,152,156-158,160-170,181
+  s_1bdebc09672c52::t_be0ae259a0c650 183
+backend/tests/component/permissions/change_check/test_change_check_calls.py
+  s_1bdebc09672c52::t_8d1087a09189de 159-164,278-308,767-849
+backend/tests/unit/permissions/change_check/test_collector.py
+  s_1bdebc09672c52::t_1b5e474404dd33 3-5,15-21,34,577-678
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8d9a6c7b2220f59c62e3bf986ae8368157acd56",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
