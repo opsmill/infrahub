@@ -17,9 +17,11 @@ EDGE_TYPES = "|".join(edge_type.value for edge_type in SINGLE_PEER_EDGE_TYPES)
 KIND_PATTERN = re.compile(NODE_KIND_REGEX)
 
 TIED_EDGES = """
+// The attribute vertices that a rename can have created: a name of a renamed attribute, on a node of its kind
 MATCH (node:%%(node_labels)s)-[:HAS_ATTRIBUTE]->(a:Attribute)
 WHERE a.name IN $attribute_names
 WITH DISTINCT node, a
+// Two open active edges of one type that start at the same time on one branch: no other write leaves this pair
 MATCH (a)-[e:%(edge_types)s]->(peer)
 WHERE e.status = "active" AND e.to IS NULL
 AND EXISTS {
@@ -130,16 +132,20 @@ class DeleteCopiedAttributeEdgesQuery(Query):
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
         query = """
 %(tied_edges)s
+// Decide for each tied edge whether the rename copied it from the edge that the branch inherits
 WITH a, e, CASE
+    // On a branch, the rename hid the inherited edge of the previous attribute vertex with a `deleted` edge
     WHEN e.branch_level > 1 THEN EXISTS {
         MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)-[hidden:%(edge_types)s]->(peer)
         WHERE previous <> a AND type(hidden) = type(e)
             AND hidden.branch = e.branch AND hidden.status = "deleted" AND hidden.to IS NULL
     }
+    // On the default branch, the merge closed the edge of the previous attribute vertex when it wrote the copy
     ELSE EXISTS {
         MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)-[ended:%(edge_types)s]->(peer)
         WHERE previous <> a AND type(ended) = type(e)
             AND ended.branch = e.branch AND ended.status = "active" AND ended.to = e.from
+            // The previous vertex also held another tied peer, so its edges do not tell which peer the merge kept
             AND NOT EXISTS {
                 MATCH (previous)-[earlier:%(edge_types)s]->(other_peer)<-[tied:%(edge_types)s]-(a)
                 WHERE other_peer <> peer AND type(earlier) = type(e) AND earlier.branch = e.branch
@@ -148,6 +154,8 @@ WITH a, e, CASE
             }
     }
 END AS is_copy
+// One row for each group of tied edges; a group whose edges all look like copies keeps them, so that no attribute
+// loses its value
 WITH a, type(e) AS edge_type, e.branch AS branch, e.from AS from,
     collect(e) AS tied_edges, collect(CASE WHEN is_copy THEN e END) AS copies
 WHERE size(copies) > 0 AND size(copies) < size(tied_edges)

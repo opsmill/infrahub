@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
 WIDGET_KIND = "TestingWidget"
 BRANCH_NAME = "renamed-attributes"
+LATER_BRANCH_NAME = "created-after-the-merge"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 SHAPE: dict[str, Any] = {"name": "shape", "kind": "Text", "optional": True}
@@ -77,19 +79,34 @@ RETURN type(edge) AS edge_type, collect(peer.value) AS values
 """
 
 
+class RebaseTime(Enum):
+    NEVER = auto()
+    BEFORE_THE_UPGRADE = auto()
+    AFTER_THE_UPGRADE = auto()
+
+
 @dataclass(frozen=True)
 class RenamedOnBranchCase:
     name: str
     names_on_branch: tuple[str, ...]
     """The names that the branch gave to `color`, in the order of its renames."""
 
-    is_rebased: bool = False
+    rebase: RebaseTime = RebaseTime.NEVER
 
 
 RENAMED_ON_BRANCH_CASES: list[RenamedOnBranchCase] = [
     RenamedOnBranchCase(name="renamed-once", names_on_branch=("paint",)),
     RenamedOnBranchCase(name="renamed-twice", names_on_branch=("paint", "tint")),
-    RenamedOnBranchCase(name="renamed-once-then-rebased", names_on_branch=("paint",), is_rebased=True),
+    RenamedOnBranchCase(
+        name="renamed-once-rebased-before-the-upgrade",
+        names_on_branch=("paint",),
+        rebase=RebaseTime.BEFORE_THE_UPGRADE,
+    ),
+    RenamedOnBranchCase(
+        name="renamed-once-rebased-after-the-upgrade",
+        names_on_branch=("paint",),
+        rebase=RebaseTime.AFTER_THE_UPGRADE,
+    ),
 ]
 
 
@@ -191,7 +208,7 @@ async def test_a_branch_reads_its_own_value_and_flag_after_the_upgrade(
     await _rename_color(db=db, branch=branch, names=case.names_on_branch, shape=SHAPE)
     attribute = case.names_on_branch[-1]
     await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute=attribute)
-    if case.is_rebased:
+    if case.rebase is RebaseTime.BEFORE_THE_UPGRADE:
         branch = await rebase_branch(
             db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
         )
@@ -201,6 +218,10 @@ async def test_a_branch_reads_its_own_value_and_flag_after_the_upgrade(
 
     result = await Migration090().execute(migration_input=MigrationInput(db=db))
     second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
+    if case.rebase is RebaseTime.AFTER_THE_UPGRADE:
+        branch = await rebase_branch(
+            db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
+        )
 
     assert (result.errors, result.nbr_migrations_executed) == ([], 2)
     assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
@@ -299,3 +320,36 @@ async def test_the_default_branch_reads_the_value_and_flag_of_a_merged_branch_af
             nb_attributes=1,
         )
     ]
+
+
+async def test_a_branch_created_after_the_merge_reads_the_value_and_flag_of_the_merged_branch_after_the_upgrade(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    """The later branch reads the default branch at the time of its start, which is before the upgrade."""
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied", "control"))
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
+    await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint")
+    await merge_branch(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=TEST_ACTOR_ID,
+    )
+    later_branch = await create_branch(branch_name=LATER_BRANCH_NAME, db=db)
+    assert await _active_edges(db=db, branch=default_branch, node_id=node_ids["copied"], attribute="paint") == (
+        BOTH_VALUES_AND_FLAGS
+    )
+
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    assert result.errors == []
+    assert {
+        name: await _read(db=db, branch=later_branch, node_id=node_id, attribute="paint")
+        for name, node_id in node_ids.items()
+    } == {"copied": ("green", True), "control": ("green", True)}
+    assert await _tied_edges(db=db) == []
