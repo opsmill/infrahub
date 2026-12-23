@@ -306,6 +306,8 @@ class CalculationRecorder:
         self.errors: list[tuple[str, str]] = []
         self.completed: list[tuple[str, BeforeMergeRecords]] = []
         self.read_at: list[Timestamp] = []
+        self.diff_to_times = [DIFF_TO_TIME]
+        """The end time of the diff that each update returns; the last one is also that of every later update."""
 
     @property
     def calls(self) -> list[str]:
@@ -350,7 +352,10 @@ class CalculationRecorder:
 
     async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedDiff:
         self.record_call(f"update {diff_branch.name} on {base_branch.name}")
-        return UpdatedDiff(to_time=DIFF_TO_TIME)
+        to_time, *later_to_times = self.diff_to_times
+        if later_to_times:
+            self.diff_to_times = later_to_times
+        return UpdatedDiff(to_time=to_time)
 
     async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
         self.record_call(f"read {branch.name} on {default_branch.name}")

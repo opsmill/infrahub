@@ -303,6 +303,7 @@ async def build_before_merge_calculation_runner(
         ),
         migration_counter=build_before_merge_migration_counter(migration_counter=migration_counter),
         record_builder=BeforeMergeRecordBuilder(),
+        clock=Timestamp,
     )
 
 
