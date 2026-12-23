@@ -90,7 +90,7 @@ WITH n
         return query, params
 
     def _branch_filter(self, edge: str) -> str:
-        # Neo4j splits an `OR` over the branches at each edge, which takes most of the time of the first run of a query.
+        # Neo4j plans each part of an `OR` over the branches at each edge, which can double the time of a first run.
         return (
             f"any(window IN ${_PARAMS_PREFIX}windows WHERE {edge}.branch IN window.branches"
             f" AND {edge}.from <= window.time AND ({edge}.to IS NULL OR {edge}.to > window.time))"
