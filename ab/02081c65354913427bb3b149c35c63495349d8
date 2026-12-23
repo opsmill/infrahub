@@ -1,0 +1,34 @@
+backend/tests/component/permissions/change_check/test_decision_before_check.py
+  s_1bdebc09672c52::t_3818ee380bc52d 1-191
+  s_1bdebc09672c52::t_b24c9c9545ddec 192-199
+backend/infrahub/graphql/auth/query_permission_checker/object_permission_checker.py
+  s_1bdebc09672c52::t_e1fd3bbeb1d965 30,64-65
+backend/infrahub/graphql/mutations/relationship.py
+  s_1bdebc09672c52::t_9a85fabe11b77a 701-704
+backend/infrahub/permissions/change_check/community.py
+  s_1bdebc09672c52::t_76a3cc7843dcff 19,107-117
+backend/infrahub/permissions/change_check/interface.py
+  s_1bdebc09672c52::t_dadc6aed6617e0 12,93-111
+backend/infrahub/permissions/manager.py
+  s_1bdebc09672c52::t_e28a3e77e40def 7,34-38,43,48,65,68,75-77,150,152-187
+backend/tests/unit/permissions/change_check/test_community.py
+  s_1bdebc09672c52::t_7e461f3c41cb1d 223-250
+backend/tests/unit/permissions/test_manager.py
+  s_1bdebc09672c52::t_cb8d4dbe05814c 3-5,7-13,15-17,20-25,48-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab02081c65354913427bb3b149c35c63495349d8",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
