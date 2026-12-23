@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.template_fingerprint.constants import PENDING_FINGERPRINT
+from infrahub.core.template_fingerprint.models import RecordedFingerprint
 from infrahub.core.template_fingerprint.planner import TemplateFingerprintPlanner
 
 if TYPE_CHECKING:
@@ -13,7 +15,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.template_fingerprint.models import (
         FingerprintPlan,
-        RecordedFingerprint,
+        InsertMissingResult,
         SchemaFingerprints,
         TemplateFamily,
     )
@@ -31,8 +33,10 @@ class SchemaFingerprintSource(Protocol):
     def collect(self, family: TemplateFamily) -> SchemaFingerprints: ...
 
 
-class FingerprintReader(Protocol):
+class FingerprintRecords(Protocol):
     async def get_by_family(self, family: TemplateFamily) -> list[RecordedFingerprint]: ...
+
+    async def insert_missing(self, records: list[RecordedFingerprint]) -> InsertMissingResult: ...
 
 
 class PlaceholderRecorder(Protocol):
@@ -62,7 +66,7 @@ class TemplateFamilyReconciler:
         lock: AbstractAsyncContextManager[None],
         triggers: FamilyTriggerSource,
         schema: SchemaFingerprintSource,
-        records: FingerprintReader,
+        records: FingerprintRecords,
         placeholder_recorder: PlaceholderRecorder,
         refresher: PlanRefresher,
     ) -> None:
@@ -78,7 +82,7 @@ class TemplateFamilyReconciler:
     async def reconcile(
         self, branch_name: str | None, branch_deleted: bool, context: EventContext
     ) -> TemplateFamilyReconciliation:
-        """Carry over the fingerprints of the placeholders, configure the automations, then apply the plan."""
+        """Carry over the placeholder fingerprints, mark the kinds to record as pending, configure the automations, then apply the plan."""
         planner = TemplateFingerprintPlanner(
             default_branch=self._default_branch, event_branch=branch_name, branch_deleted=branch_deleted
         )
@@ -88,7 +92,13 @@ class TemplateFamilyReconciler:
             await self._placeholder_recorder.record_missing(
                 automations=await self._triggers.existing(), schemas=[schema]
             )
-            report = await self._triggers.configure()
             plan = planner.plan(schema=schema, recorded=await self._records.get_by_family(family=self._family))
+            # Without a record, the hash of an automation written below would pass for an applied template on upgrade.
+            await self._records.insert_missing(
+                records=[
+                    RecordedFingerprint(key=record.key, fingerprint=PENDING_FINGERPRINT) for record in plan.to_record
+                ]
+            )
+            report = await self._triggers.configure()
             await self._refresher.apply(plan=plan, branch_name=branch_name, context=context)
         return TemplateFamilyReconciliation(report=report, plan=plan)

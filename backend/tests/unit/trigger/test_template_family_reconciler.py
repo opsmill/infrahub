@@ -7,6 +7,7 @@ import pytest
 from prefect.events.schemas.automations import Automation, EventTrigger, Posture
 from prefect.events.schemas.events import ResourceSpecification
 
+from infrahub.core.template_fingerprint.constants import PENDING_FINGERPRINT
 from infrahub.core.template_fingerprint.models import (
     FingerprintKey,
     InsertMissingResult,
@@ -228,6 +229,7 @@ async def test_placeholder_is_recorded_before_the_plan() -> None:
 
 async def test_placeholder_is_recorded_before_the_automation_setup() -> None:
     harness = ReconcilerHarness(by_branch={MAIN: MAIN_SCHEMA}, recorded_branches=[])
+    harness.record(branch=MAIN, kind=DEVICE, fingerprint="device-v1")
     harness.triggers.live = [placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v1")]
     harness.triggers.refuse_setup = True
     workflow = WorkflowRecorder()
@@ -236,7 +238,20 @@ async def test_placeholder_is_recorded_before_the_automation_setup() -> None:
         await harness.reconcile(workflow=workflow, branch_name=MAIN)
 
     assert workflow.submit_calls == []
-    assert harness.recorded() == {(MAIN, OWNER): "owner-v1"}
+    assert harness.recorded() == {(MAIN, OWNER): "owner-v1", (MAIN, DEVICE): "device-v1"}
+
+
+async def test_kind_without_record_is_pending_before_the_automation_setup() -> None:
+    harness = ReconcilerHarness(by_branch={MAIN: MAIN_SCHEMA}, recorded_branches=[])
+    harness.record(branch=MAIN, kind=DEVICE, fingerprint="device-v0")
+    harness.triggers.refuse_setup = True
+    workflow = WorkflowRecorder()
+
+    with pytest.raises(RuntimeError, match=r"^automation setup refused$"):
+        await harness.reconcile(workflow=workflow, branch_name=MAIN)
+
+    assert workflow.submit_calls == []
+    assert harness.recorded() == {(MAIN, OWNER): PENDING_FINGERPRINT, (MAIN, DEVICE): "device-v0"}
 
 
 async def test_every_step_runs_under_the_family_lock() -> None:
@@ -248,5 +263,5 @@ async def test_every_step_runs_under_the_family_lock() -> None:
     await harness.reconcile(workflow=workflow, branch_name=MAIN)
 
     assert harness.triggers.configured_under_lock == [True]
-    assert harness.store.writes_under_lock == [True, True, True]
+    assert harness.store.writes_under_lock == [True, True, True, True]
     assert harness.lock.held is False
