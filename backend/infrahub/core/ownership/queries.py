@@ -181,8 +181,7 @@ class NodeOwnerStateReadQueryResult:
     """The active owner edges and source edges of each `LineageSet` and of each attribute of the node."""
 
     live_owner_ids: frozenset[str]
-    """The peers of the `HAS_OWNER` edges in `held` and `field_holders` that are active nodes at the read time, and empty when the query does not look
-    them up."""
+    """The owners in `held` and `field_holders` that are active nodes, and empty when the query does not look them up."""
 
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
@@ -192,7 +191,7 @@ class NodeOwnerStateReadQuery(Query):
     """Read the owner states and the sources that each active node stores, with its parent and its profiles.
 
     The states are the one of the node vertex and the one of each `LineageSet` of the node, each with the object
-    template that it is a copy from. The query also tells which of the owners are active nodes.
+    template that it is a copy from. On request, the query also tells which of the owners are active nodes.
     """
 
     name = "ownership_node_owner_state_read"

@@ -276,8 +276,7 @@ them.
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
 - A deleted owner stays in `ResolvedOwnership.owners`, where each `Owner` has the mark `is_live`. `owner_ids`
-  gives the IDs of all owners, and `live_owner_ids` the IDs of the active ones, in the same order. So a caller that
-  ignores deleted owners needs no other query.
+  gives the IDs of all owners, and `live_owner_ids` the IDs of the active ones, in the same order.
   - The query looks the owners up only when the caller asks for it, with `liveness=True` on `OwnershipResolver` or on
     `OwnershipRepository.read`. Without it, `is_live` raises a `ValueError`, and so does `live_owner_ids` when there
     is an owner. The read of the previous owners for the change check asks for it. The diff, the changelog and the

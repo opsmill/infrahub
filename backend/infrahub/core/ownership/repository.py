@@ -65,7 +65,7 @@ class OwnershipRepository:
             attributes: True to read the owner states and the sources of the attributes of each node also.
             lineage: True to return also the parents above each node and the profiles that give them owners, as far
                 as the query finds them.
-            liveness: True to tell also which owners are active nodes. Without it, `Owner.is_live` raises an error.
+            liveness: True to tell also which owners are active nodes. Without it, the owners have no liveness.
 
         """
         if not node_ids:
