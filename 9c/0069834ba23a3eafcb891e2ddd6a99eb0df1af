@@ -1,0 +1,22 @@
+backend/tests/functional/branch/test_requests_during_a_rebase.py
+  s_d3791fa7e348a3::t_c013b2ea51e58d 15,209-210,230
+  s_d3791fa7e348a3::t_3a8ec6e96e68e6 52-54,225-227
+  s_d3791fa7e348a3::t_67dd298becfe83 154
+  s_d3791fa7e348a3::t_adcd25d15caaa0 1-14,16-51,55-153,155-208,211-224,228-229,231-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c0069834ba23a3eafcb891e2ddd6a99eb0df1af",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

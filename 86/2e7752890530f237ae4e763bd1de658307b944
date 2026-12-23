@@ -1,0 +1,36 @@
+backend/tests/unit/core/rebase/test_rebase_state.py
+  s_d3791fa7e348a3::t_7c2cfeaccd2406 1-28,30-126
+  s_d3791fa7e348a3::t_e6398d48614482 29
+backend/infrahub/core/schema_change/staging/apply_recoverer.py
+  s_d3791fa7e348a3::t_e6398d48614482 163
+backend/infrahub/core/schema_change/protocols.py
+  s_d3791fa7e348a3::t_e6398d48614482 468
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_f3e22d6ebe78c3 1-21
+backend/infrahub/core/schema_change/staging/apply_gate.py
+  s_d3791fa7e348a3::t_3ee9710db12463 64
+backend/tests/unit/core/schema_change/staging/test_apply_gate.py
+  s_d3791fa7e348a3::t_e6398d48614482 94
+backend/tests/unit/core/schema_change/staging/test_apply_state.py
+  s_d3791fa7e348a3::t_5f19ce7f94b8a6 47,132,185
+backend/infrahub/core/schema_change/staging/apply_state.py
+  s_d3791fa7e348a3::t_5f19ce7f94b8a6 58,73-74,76-78,81-82,86,89
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_d3791fa7e348a3::t_5f19ce7f94b8a6 439,450-451
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "862e7752890530f237ae4e763bd1de658307b944",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
