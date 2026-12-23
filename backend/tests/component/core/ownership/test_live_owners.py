@@ -8,7 +8,7 @@ import pytest
 from infrahub.core import registry
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.ownership.models import NODE_HOLDER, NODE_TARGET_HOLDER, HolderKey, OwnerOrigin
+from infrahub.core.ownership.models import NODE_HOLDER, NODE_TARGET_HOLDER, HolderKey, Owner, OwnerOrigin
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import MAX_NODES_FOR_LINEAGE_WALK, OwnershipResolver
 from infrahub.core.timestamp import Timestamp
@@ -30,6 +30,10 @@ DELETED_ON_BRANCH = "deleted-on-branch-tenant"
 """A branch-aware node, so its delete on the branch reaches only that branch."""
 
 OWNERS = (LIVE, DELETED, DELETED_AFTER_BRANCH, DELETED_FROM_BRANCH, DELETED_ON_BRANCH)
+
+
+OWNERS_OF_TENANTS_READ_TOGETHER = {"tenant-1": (LIVE, DELETED), "tenant-2": (DELETED, DELETED_ON_BRANCH)}
+"""Owner names by tenant. The tenants share the deleted owner, and each one has a live owner that the other lacks."""
 
 
 @dataclass
@@ -96,6 +100,9 @@ class TestLiveOwners:
         device = await add_node(db=db, kind="TestDevice", name="device", rack=rack, profiles=[profile])
         ids |= {"tenant": tenant.id, "rack": rack.id, "device-with-profile": device.id, "profile": profile.id}
         ids["site-from-template"] = await site_from(db=db, branch=branch, template=template, name="site")
+        for name, owner_names in OWNERS_OF_TENANTS_READ_TOGETHER.items():
+            ids[name] = (await add_node(db=db, kind="TestTenant", name=name)).id
+            await set_owners(db=db, branch=branch, node_id=ids[name], owner_ids=_sorted_ids(ids, *owner_names))
 
         before_delete = Timestamp()
         await _delete(db=db, branch=branch, node_id=ids[DELETED])
@@ -162,6 +169,26 @@ class TestLiveOwners:
         assert resolved[holder].owner_ids == _ids(dataset, *OWNERS)
         assert resolved[holder].live_owner_ids == _ids(dataset, LIVE, DELETED_ON_BRANCH)
 
+    @pytest.mark.parametrize("liveness", [True, False])
+    async def test_nodes_read_together_each_get_their_own_owners(
+        self, db: InfrahubDatabase, dataset: LiveOwnersDataset, liveness: bool
+    ) -> None:
+        owner_names_by_node = {**OWNERS_OF_TENANTS_READ_TOGETHER, "device-with-profile": ()}
+        repository = OwnershipRepository(db=db, branch=dataset.default_branch, at=None)
+
+        stored = await repository.read(
+            node_ids=[dataset.ids[node] for node in owner_names_by_node], attributes=True, liveness=liveness
+        )
+
+        live_names = (LIVE, DELETED_ON_BRANCH)
+        assert {node_id: dict(node.owners) for node_id, node in stored.items()} == {
+            dataset.ids[node]: {
+                dataset.ids[name]: Owner(id=dataset.ids[name], liveness=name in live_names if liveness else None)
+                for name in owner_names
+            }
+            for node, owner_names in owner_names_by_node.items()
+        }
+
     async def test_live_owners_raise_an_error_when_the_read_did_not_ask_for_them(
         self, db: InfrahubDatabase, dataset: LiveOwnersDataset
     ) -> None:
@@ -177,7 +204,11 @@ class TestLiveOwners:
 
 
 def _ids(dataset: LiveOwnersDataset, *names: str) -> tuple[str, ...]:
-    return tuple(sorted(dataset.ids[name] for name in names))
+    return _sorted_ids(dataset.ids, *names)
+
+
+def _sorted_ids(ids: dict[str, str], *names: str) -> tuple[str, ...]:
+    return tuple(sorted(ids[name] for name in names))
 
 
 def _field_holder(branch: Branch, kind: str, field: str) -> HolderKey:
