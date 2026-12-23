@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, override
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -64,7 +64,14 @@ WRITE_CASES = [
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in WRITE_CASES])
 async def test_only_a_committed_write_of_the_core_schema_refreshes_the_statistics(case: WriteCase) -> None:
     db = QueryRecordingDatabase(in_transaction=case.is_transaction)
-    with patch.object(SchemaManager, "load_schema_to_db", AsyncMock()), statistics_refreshed_after_core_schema_writes():
+
+    async def record_write(*_: Any, **__: Any) -> None:
+        db.query_names.append("write_schema")
+
+    with (
+        patch.object(SchemaManager, "load_schema_to_db", record_write),
+        statistics_refreshed_after_core_schema_writes(),
+    ):
         await SchemaManager().load_schema_to_db(schema=_schema(case.namespace), db=db, limit=case.limit)
 
-    assert db.query_names == (["refresh_planner_statistics"] if case.refreshes else [])
+    assert db.query_names == ["write_schema", *(["refresh_planner_statistics"] if case.refreshes else [])]
