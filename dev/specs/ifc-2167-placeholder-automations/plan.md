@@ -89,7 +89,8 @@ backend/infrahub/
 │   ├── models.py                           # TemplateFamily, frozen dataclasses
 │   ├── repository.py                       # TemplateFingerprintRepository
 │   ├── collector.py                        # schema fingerprints per family and branch in scope
-│   └── planner.py                          # pure recompute plan (contracts/recompute-decision.md)
+│   ├── planner.py                          # pure recompute plan (contracts/recompute-decision.md)
+│   └── refresher.py                        # apply a plan: delete records, submit recomputes, record
 ├── core/query/template_fingerprint.py      # NEW: get, upsert, insert-missing, delete, delete-branch queries
 ├── core/branch/data_deleter.py             # BranchDataDeleter: delete the branch's records
 ├── trigger/

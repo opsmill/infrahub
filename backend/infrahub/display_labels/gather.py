@@ -46,3 +46,10 @@ async def gather_trigger_display_labels_jinja2(
         triggers.extend(branch_triggers)
 
     return triggers
+
+
+class DisplayLabelTriggerGatherer:
+    """Gather the display label trigger definitions of the branches that own their schema."""
+
+    async def gather(self) -> list[DisplayLabelTriggerDefinition]:
+        return await gather_trigger_display_labels_jinja2()
