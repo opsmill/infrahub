@@ -18,7 +18,7 @@ from infrahub.log import get_logger
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from graphql import GraphQLResolveInfo, GraphQLSchema
+    from graphql import GraphQLResolveInfo
 
     from infrahub.graphql.initialization import GraphqlContext
 
@@ -29,7 +29,6 @@ async def resolver_graphql_query(
     parent: dict,  # noqa: ARG001
     info: GraphQLResolveInfo,
     name: str,
-    graphql_schema: GraphQLSchema,
     params: dict[str, Any] | None = None,
     interval: int = 10,
 ) -> AsyncGenerator[dict[str, Any]]:
@@ -63,7 +62,7 @@ async def resolver_graphql_query(
             )
             analyzed_query = InfrahubGraphQLQueryAnalyzer(
                 query=graphql_query.query.value,
-                schema=graphql_schema,
+                schema=info.schema,
                 schema_branch=db.schema.get_schema_branch(name=graphql_context.branch.name),
                 query_variables=params,
                 branch=graphql_context.branch,
@@ -77,7 +76,7 @@ async def resolver_graphql_query(
                 branch=graphql_context.branch,
             )
             result = await execute_graphql_query(
-                schema=graphql_schema,
+                schema=info.schema,
                 source=graphql_query.query.value,
                 context_value=graphql_params.context,
                 root_value=None,

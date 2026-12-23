@@ -214,7 +214,6 @@ class GraphQLSchemaManager:
 
         self._full_graphql_schema: GraphQLSchema | None = None
         self._graphql_types: dict[str, GraphQLTypes] = {}
-        self._schema_hashes: dict[int, tuple[MainSchemaTypes, str]] = {}
 
         self._load_attribute_types()
         self._load_event_types()
@@ -224,13 +223,8 @@ class GraphQLSchemaManager:
         self._load_node_interface()
 
     def _get_schema_hash(self, schema: MainSchemaTypes) -> str:
-        """Return the hash of the schema of a kind, calculated once because a manager does not change its schemas."""
-        # Keyed by object, because the placeholder of the CoreNode interface has the same kind as the CoreNode generic.
-        known = self._schema_hashes.get(id(schema))
-        if known is None:
-            # Holding the schema keeps its id from being given to another object.
-            known = self._schema_hashes[id(schema)] = (schema, schema.get_hash())
-        return known[1]
+        # The placeholder of the CoreNode interface is not stored, and it has the same kind as the CoreNode generic.
+        return self.schema.get_stored_hash(schema=schema) or schema.get_hash()
 
     def get_graphql_types(self) -> dict[str, GraphQLTypes]:
         return self._graphql_types
@@ -272,7 +266,7 @@ class GraphQLSchemaManager:
                 types = []
 
             mutation = self.get_gql_mutation() if include_mutation else None
-            subscription = self.get_gql_subscription() if include_subscription else None
+            subscription = InfrahubBaseSubscription if include_subscription else None
 
             graphene_schema = graphene.Schema(
                 query=query,
@@ -282,8 +276,6 @@ class GraphQLSchemaManager:
                 auto_camelcase=False,
                 directives=DIRECTIVES,
             )
-            if subscription:
-                subscription.graphql_schema = graphene_schema.graphql_schema
 
             return graphene_schema.graphql_schema
 
@@ -302,12 +294,6 @@ class GraphQLSchemaManager:
             pass
 
         return Mutation
-
-    def get_gql_subscription(self) -> type[InfrahubBaseSubscription]:
-        class Subscription(InfrahubBaseSubscription):
-            pass
-
-        return Subscription
 
     def get_type(self, name: str) -> type[InfrahubObject]:
         if name in self._graphql_types and issubclass(
