@@ -177,8 +177,9 @@ commit of the stack, so one run there covers all levels.
 - **Adding a level:** pushing a new pull request on top of a stack turns the previous top into an
   intermediate pull request; its next CI run skips the huge-runner jobs.
 - **Top without backend changes:** CI compares a pull request with the one below it to decide which tests to
-  run. When the top changes only documentation, the component and integration tests run on no level. Use the
-  override below on the highest level that changes the backend.
+  run. When the top changes only documentation, CI skips every huge-runner job on it, so those tests run on no
+  level. Use the override below on the highest level that changes the backend and, when a higher level changes
+  the frontend or `tests/e2e/`, on that level too.
 - **Cancelled jobs:** a push that updates several levels can start two runs for one commit, and CI cancels one
   of them. Look for the other run before you investigate a cancelled job.
 - **Override:** to run the huge-runner jobs on an intermediate pull request, add the
