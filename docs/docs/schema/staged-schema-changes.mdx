@@ -53,7 +53,7 @@ The other migrations of the same staged schema change keep their counts.
 
 ## One staged schema change on each branch
 
-A branch holds one staged schema change. To add a change to a staged schema change, stage again with the files of every change in one request. The `schemas` list of the request takes several files.
+A branch holds one staged schema change. To add a change to a staged schema change, stage again with the files of every change in one request. `infrahubctl schema load --stage` sends every file of the command in one request, and the `schemas` list of the Python SDK and of the REST API takes several files.
 
 ## Related concepts
 
