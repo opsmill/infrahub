@@ -46,8 +46,8 @@ precedence orders runs only while they are still `SCHEDULED` on the server.
 
 Serve the deployment and flow reads of a claim from memory: the worker keeps each flow it reads,
 and each deployment saved by its own Infrahub version, until it restarts
-(`infrahub/workers/infrahub_async.py::cache_definition_reads`,
-`infrahub/workers/read_cache.py::ModelReadCache`). Prefect issues those three reads for every
+(`backend/infrahub/workers/infrahub_async.py::cache_definition_reads`,
+`backend/infrahub/workers/read_cache.py::ModelReadCache`). Prefect issues those three reads for every
 claimed run, through the worker's client and with no way to hand them in; under a backlog they made
 up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads of a
 missing entry share one request and its result or error, and the next read after a failed one, or

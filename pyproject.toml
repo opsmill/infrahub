@@ -149,6 +149,7 @@ branch = true
 [tool.coverage.report]
 exclude_lines = ["if TYPE_CHECKING:", "raise NotImplementedError()"]
 
+# Infrahub Enterprise keeps its own copy of this section and of [tool.pytest_env]: announce a change to its maintainers.
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"

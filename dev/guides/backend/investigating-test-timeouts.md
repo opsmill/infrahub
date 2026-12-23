@@ -16,7 +16,8 @@ Read phase durations from the `slowest 20 durations` list at the end of the CI j
 `--durations=0` in a local run. The JUnit report in `pytest-junit.xml` holds the call phase only
 (`junit_duration_report = "call"`), so it leaves out fixture setup and teardown. The time between two
 result lines of the same worker (`[gw0]`, `[gw1]`) in the CI log covers the previous test's teardown
-and the next test's setup and call, so it gives the time of a whole test, not of one phase.
+and the next test's setup and call. It includes all three phases but mixes two tests, so it is neither
+the total time of one test nor the time of one phase.
 
 Compare a failing attempt with a passing attempt on the same commit. Reproduce the preceding tests,
 worker count, and resource load where practical. Record differences from CI, including dependency
@@ -42,18 +43,27 @@ that continue after the required state is ready. Reuse existing lightweight fixt
 establish the same starting state. Preserve real persistence and service interactions when the
 assertions depend on them.
 
-Keep the query plan settings of the test Neo4j container, and keep `refresh_planner_statistics` after a
-test fills a large graph, so that the next queries are planned for that graph. Measure any change to
-how plans are cached on every shard in CI. Keeping cached plans for longer
-(`dbms.cypher.min_replan_interval`) made tests that fill a large graph about four times slower in CI,
-most likely because Neo4j reused plans made for a smaller graph. Dropping every cached plan in each
-test class (`db.prepareForReplanning`) makes every query of the class plan again, and a change that
-did so saved no measurable time in CI.
+The test Neo4j container keeps the plan of a query for the whole test session
+(`neo4j_query_planning_settings` in `backend/tests/conftest.py`), because the tests spent most of
+their query time on planning the same queries again. A plan made for a nearly empty graph is kept too,
+and it can make a later read of a large graph slow enough to reach the test timeout.
+
+- Each write of the core schema outside a transaction refreshes the statistics by itself. Call
+  `refresh_planner_statistics` when a test or a fixture fills a large graph in another way, before the
+  first read.
+- Do not call it after a small write: it drops every cached plan, so the next tests on the worker plan
+  their queries again.
+- Do not set the interpreted operator engine of Neo4j: a query can then return a different result.
+- Measure a change to how plans are cached on every shard in CI, at least twice. A slow plan depends on
+  the tests that ran before it on the worker, so a local run of one module does not show it.
 
 Keep isolation intact: sharing a mutable database across tests or workers can create new races.
 Retain every distinct assertion and failure mode. Do not skip, quarantine, mark as expected failure,
 or deselect the test to make the suite pass. Do not add blind retries or sleeps. Increase a deadline
 only when measurements establish that the necessary work legitimately exceeds it after optimization.
+When you change `timeout` or `session_timeout` in `pyproject.toml`, or the `timeout-minutes` of a
+backend test job in `.github/workflows/ci.yml`, announce the change to the Infrahub Enterprise
+maintainers so they make the same change.
 
 ## Verify the result
 
