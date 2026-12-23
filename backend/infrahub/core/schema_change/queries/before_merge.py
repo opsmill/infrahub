@@ -156,6 +156,7 @@ class BeforeMergeStoreDoneQuery(_BeforeMergeReplaceQuery):
         self.params["data_validations"] = data_validations
         self.add_to_query(_MATCH_STEPS)
         self.add_to_query(_REPLACE_IMPACT)
+        self.add_to_query("WITH impact, found")
         self.add_to_query(write_impact_steps())
         self.add_to_query(_WRITE_DATA_VALIDATIONS)
         self.add_to_query("RETURN impact.uuid AS impact_id")
