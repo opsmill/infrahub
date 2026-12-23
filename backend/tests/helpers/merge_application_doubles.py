@@ -88,8 +88,8 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         return [call.arguments for call in self.calls if call.method == method]
 
     @override
-    async def delete_unapplied_merge_applications(self, *, source_branch: str, batch_size: int) -> int:
-        self._record(DELETE_UNAPPLIED_MERGE_APPLICATIONS, source_branch=source_branch, batch_size=batch_size)
+    async def delete_unapplied_merge_applications(self, *, branch: str, batch_size: int) -> int:
+        self._record(DELETE_UNAPPLIED_MERGE_APPLICATIONS, branch=branch, batch_size=batch_size)
         return 1
 
     @override
@@ -159,8 +159,8 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         return self.failed_migration
 
     @override
-    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
-        self._record(GET_MERGE_APPLICATION, source_branch=source_branch, merge_at=merge_at)
+    async def get_merge_application(self, *, branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+        self._record(GET_MERGE_APPLICATION, branch=branch, merge_at=merge_at)
         if self.read_error is not None:
             raise self.read_error
         return self.stored_application

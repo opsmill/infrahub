@@ -67,7 +67,7 @@ async def test_delete_unapplied_merge_applications_runs_again_after_a_transient_
     )
 
     nbr_deleted = await build_merge_application_repository(db=db).delete_unapplied_merge_applications(
-        source_branch="branch-1", batch_size=100
+        branch="branch-1", batch_size=100
     )
 
     assert nbr_deleted == 2

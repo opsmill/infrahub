@@ -19,7 +19,8 @@ from infrahub.core.schema_change.protocols import BranchDiffReader, RenamedKindN
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
-from infrahub.core.schema_change.replay.step_runner import StepRecordStore, StepSchemaUpdateExecutor
+from infrahub.core.schema_change.replay.step_runner import StepRecordStore
+from infrahub.core.schema_change.replay.step_schema_saver import StepSchemaUpdateExecutor
 from infrahub.core.schema_change.replay.validation_runner import MigrationValidator
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.exceptions import DatabaseError

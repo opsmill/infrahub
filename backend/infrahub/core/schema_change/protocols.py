@@ -115,7 +115,7 @@ class MergeSchemaPlanSource(Protocol):
 class MergeApplicationStore(Protocol):
     """Writes and reads the application of a merge, which records the steps of the merge and what they ran."""
 
-    async def delete_unapplied_merge_applications(self, *, source_branch: str, batch_size: int) -> int:
+    async def delete_unapplied_merge_applications(self, *, branch: str, batch_size: int) -> int:
         """Delete the applications of the merges of a branch that are not applied, and return how many were deleted."""
         ...
 
@@ -153,7 +153,7 @@ class MergeApplicationStore(Protocol):
         """Return the first migration record of the step that failed or did not end, or none."""
         ...
 
-    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+    async def get_merge_application(self, *, branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
         """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
         ...
 

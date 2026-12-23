@@ -39,18 +39,24 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+    SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
+from infrahub.core.schema_change.enums import SchemaChangeApplicationType
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.impact.impact_builder import PlannedStepMigrationCounter, PlannedStepValidator
 from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChangeRepository
-from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
+from infrahub.core.schema_change.merge_application_repository import (
+    ApplicationBranchProperty,
+    ApplicationScope,
+    MergeApplicationRepository,
+)
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
@@ -70,10 +76,15 @@ from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMov
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
 from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
-from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
+from infrahub.core.schema_change.replay.renamed_kind_node_detector import (
+    BranchNodeChange,
+    RenamedKindNodeChangeDetector,
+)
 from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
 from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
+from infrahub.core.schema_change.replay.step_migrator import StepMigrator
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.repository import SchemaChangeRepository
@@ -129,7 +140,7 @@ if TYPE_CHECKING:
         StepValidator,
         StoredSchemaReader,
     )
-    from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
+    from infrahub.core.schema_change.replay.step_schema_saver import StepSchemaUpdateExecutor
     from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
     from infrahub.database import InfrahubDatabase
     from infrahub.dependencies.component.registry import ComponentDependencyRegistry
@@ -191,6 +202,7 @@ def build_renamed_kind_node_change_detector(
     return RenamedKindNodeChangeDetector(
         node_change_reader=KindNodeChangeRepository(db=db, default_branch=default_branch_name),
         kind_renames=build_planned_kind_renames(),
+        branch_changes=frozenset({BranchNodeChange.ADDED_ATTRIBUTE}),
     )
 
 
@@ -201,11 +213,11 @@ def build_schema_replay_step_runner(
     schema_manager: SchemaManager,
 ) -> SchemaReplayStepRunner:
     return SchemaReplayStepRunner(
-        candidate_builder=build_schema_candidate_builder(),
-        executor=executor,
-        migration_runner=migration_runner,
+        schema_saver=SchemaCandidateSaver(
+            candidate_builder=build_schema_candidate_builder(), executor=executor, schema_manager=schema_manager
+        ),
+        step_migrator=StepMigrator(migration_runner=migration_runner),
         step_records=build_merge_application_repository(db=db),
-        schema_manager=schema_manager,
     )
 
 
@@ -398,7 +410,14 @@ def build_schema_change_impact_repository(db: InfrahubDatabase) -> SchemaChangeI
 
 
 def build_merge_application_repository(db: InfrahubDatabase) -> MergeApplicationRepository:
-    return MergeApplicationRepository(db=db, serializer=SchemaChangeRecordSerializer())
+    return MergeApplicationRepository(
+        db=db,
+        serializer=SchemaChangeRecordSerializer(),
+        scope=ApplicationScope(
+            application_type=SchemaChangeApplicationType.MERGE,
+            branch_property=ApplicationBranchProperty.SOURCE_BRANCH,
+        ),
+    )
 
 
 def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_name: str) -> SchemaChangeVersionResolver:
@@ -537,6 +556,7 @@ def build_staged_apply_state_reader(cache: InfrahubCache, worker_liveness: Worke
         cache=cache,
         worker_liveness=worker_liveness,
         grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+        lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     )
 
 

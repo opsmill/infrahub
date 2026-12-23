@@ -336,7 +336,7 @@ async def get_latest_merge_application_node(
     *, db: InfrahubDatabase, source_branch: str, loaders: SchemaChangeLoaders, default_branch: str
 ) -> SchemaChangeApplicationNodeValue | None:
     """Return the latest merge application of the source branch, if it has one."""
-    application = await build_merge_application_repository(db=db).get_latest_merge_summary(source_branch=source_branch)
+    application = await build_merge_application_repository(db=db).get_latest_merge_summary(branch=source_branch)
     if application is None:
         return None
     return build_schema_change_application_node(application=application, loaders=loaders, default_branch=default_branch)

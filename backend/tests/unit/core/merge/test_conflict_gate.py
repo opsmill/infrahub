@@ -44,7 +44,7 @@ class TestRefuseEveryConflictGate:
     async def test_branch_without_a_conflict_passes(self, source_branch: Branch) -> None:
         diff_reader = FakeBranchDiffReader()
 
-        await RefuseEveryConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
+        await RefuseEveryConflictGate(diff_reader=diff_reader).check(branch=source_branch)
 
         assert diff_reader.conflict_requests == [BRANCH_DIFF_REQUEST]
 
@@ -62,7 +62,7 @@ class TestRefuseEveryConflictGate:
         diff_reader = FakeBranchDiffReader(conflicts=[(HEIGHT_PATH, conflict(selected_branch=selected_branch))])
 
         with pytest.raises(MergeRefusedError, match=rf"^{re.escape(EVERY_CONFLICT_REFUSAL)}$"):
-            await RefuseEveryConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
+            await RefuseEveryConflictGate(diff_reader=diff_reader).check(branch=source_branch)
 
         assert diff_reader.conflict_requests == [BRANCH_DIFF_REQUEST]
 
@@ -71,7 +71,7 @@ class TestRefuseUnresolvedConflictGate:
     async def test_branch_without_a_conflict_passes(self, source_branch: Branch) -> None:
         diff_reader = FakeBranchDiffReader()
 
-        await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
+        await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(branch=source_branch)
 
         assert diff_reader.conflict_requests == [BRANCH_DIFF_REQUEST]
 
@@ -83,7 +83,7 @@ class TestRefuseUnresolvedConflictGate:
             ]
         )
 
-        await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
+        await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(branch=source_branch)
 
         assert diff_reader.conflict_requests == [BRANCH_DIFF_REQUEST]
 
@@ -105,7 +105,7 @@ class TestRefuseUnresolvedConflictGate:
                 r"data/17d2/height/value, data/17d4/color/value$"
             ),
         ) as exc_info:
-            await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
+            await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(branch=source_branch)
 
         assert exc_info.value.conflict_paths == [HEIGHT_PATH, COLOR_PATH]
         assert exc_info.value.branch_name == BRANCH_NAME

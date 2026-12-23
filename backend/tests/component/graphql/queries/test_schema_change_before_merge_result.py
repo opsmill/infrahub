@@ -553,7 +553,7 @@ class TestBeforeMergeResult:
             resolve: GraphQLFieldResolver, parent: object, info: GraphQLResolveInfo, **kwargs: object
         ) -> object:
             if info.field_name == field:
-                assert await repository.delete_unapplied_merge_applications(source_branch=branch, batch_size=1) == 1
+                assert await repository.delete_unapplied_merge_applications(branch=branch, batch_size=1) == 1
             value = resolve(parent, info, **kwargs)
             return await value if isawaitable(value) else value
 

@@ -17,6 +17,7 @@ from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
 from infrahub.core.schema_change.before_merge.protocols import BeforeMergeReadingSource
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.lock import GLOBAL_GRAPH_LOCK
 from tests.adapters.lock.timeline import LockAction
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.before_merge.models import BeforeMergeReading
-    from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
+    from infrahub.core.schema_change.replay.step_schema_saver import StepSchemaUpdateExecutor
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from tests.adapters.lock.timeline import LockTimeline
@@ -137,17 +138,21 @@ async def test_rebase_that_starts_during_a_step_takes_the_graph_lock_after_the_m
             conflict_gate=RefuseEveryConflictGate(diff_reader=diff_repository),
         )
         step_runner = orchestrator.schema_step_applier.step_runner
-        executor = ExecutorStartingARebase(executor=step_runner.executor, timeline=recording_lock_timeline)
+        schema_saver = step_runner.schema_saver
+        assert isinstance(schema_saver, SchemaCandidateSaver)
+        executor = ExecutorStartingARebase(executor=schema_saver.executor, timeline=recording_lock_timeline)
         orchestrator = orchestrator_with(
             orchestrator,
             schema_step_applier=step_applier_with(
                 orchestrator.schema_step_applier,
                 step_runner=SchemaReplayStepRunner(
-                    candidate_builder=step_runner.candidate_builder,
-                    executor=executor,
-                    migration_runner=step_runner.migration_runner,
+                    schema_saver=SchemaCandidateSaver(
+                        candidate_builder=schema_saver.candidate_builder,
+                        executor=executor,
+                        schema_manager=schema_saver.schema_manager,
+                    ),
+                    step_migrator=step_runner.step_migrator,
                     step_records=step_runner.step_records,
-                    schema_manager=step_runner.schema_manager,
                 ),
             ),
         )
