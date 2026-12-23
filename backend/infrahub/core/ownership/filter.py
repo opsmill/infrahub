@@ -80,10 +80,9 @@ class OwnerFilter(ActiveEdgeFilter):
 WITH collect(DISTINCT n) AS {_PARAMS_PREFIX}owned
 MATCH (n:{self.kind})
 WHERE NOT n IN {_PARAMS_PREFIX}owned
-WITH n
 """
-        else:
-            query += "WITH DISTINCT n\n"
+        # After a plain `WITH n`, Neo4j can keep the list in the rows of the next `MATCH`, and count it once per row.
+        query += "WITH DISTINCT n\n"
         return query, params
 
     def _inheriting_kinds(self) -> list[str]:

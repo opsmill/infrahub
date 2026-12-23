@@ -20,6 +20,8 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.helpers.ownership import add_node, assert_filter_agrees_with_resolver, set_owners
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
 if TYPE_CHECKING:
@@ -436,3 +438,23 @@ class TestOwnerFilter:
         assert await NodeManager.count(db=db, schema="TestSite", branch=branch, filters=filters) == len(
             SITES_WITH_OWNERS
         )
+
+    async def test_filter_on_no_owner_keeps_the_nodes_with_owners_out_of_the_rows(
+        self, db: InfrahubDatabase, dataset: FilterDataset
+    ) -> None:
+        """A `Distinct` on rows that hold the list of the nodes with owners uses the memory of the list for each row."""
+        branch = dataset.branches[DEFAULT_BRANCH]
+        await refresh_planner_statistics(db=db)
+        query = await NodeGetListQuery.init(
+            db=db,
+            schema=registry.schema.get(name="TestDevice", branch=branch),
+            branch=branch,
+            filters={OWNERS_ISNULL_FILTER: True},
+        )
+
+        operators = await explain_plan_operators(db=db, query=query)
+
+        assert len([operator for operator in operators if "NOT n IN owner_filter_owned" in operator]) == 1
+        assert not [
+            operator for operator in operators if operator.startswith("Distinct") and "owner_filter_owned" in operator
+        ]
