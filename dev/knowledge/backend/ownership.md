@@ -275,7 +275,19 @@ them.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
-- A deleted owner stays in the list.
+- A deleted owner stays in `ResolvedOwnership.owners`, where each `Owner` has the mark `is_live`. `owner_ids`
+  gives the IDs of all owners, and `live_owner_ids` the IDs of the active ones, in the same order.
+  - The query looks the owners up only when the caller asks for it, with `liveness=True` on `OwnershipResolver` or on
+    `OwnershipRepository.read`. Without it, `is_live` raises a `ValueError`, and so does `live_owner_ids` when there
+    is an owner. The read of the previous owners for the change check asks for it. The diff, the changelog and the
+    GraphQL `ownership` read do not.
+  - `NodeOwnerStateReadQuery` reads them with the stored states: an owner is active when its latest `IS_PART_OF` edge,
+    as the branch of the read has it at the read time, is active. `OwnershipRepository.read_labels` uses the same rule.
+  - The query looks for the owner by its UUID, because a kind migration leaves several vertices with one UUID. It
+    looks up an owner that several nodes share once.
+  - Accounts and account groups are branch-agnostic, so a delete on one branch makes the owner deleted on all branches.
+  - `StoredNodeOwnership.owners` holds one `Owner` for each owner of the node and of its fields, by ID. The query does
+    not check the sources, so they are not in it.
 - `state` is always what the item itself stores, whatever the origin of the owners that apply.
 
 ## Diff and Merge
@@ -354,8 +366,13 @@ The reserved names of the holders that are not attributes are in `core/ownership
   of the kind, it does what a delete of the node does: it closes each `HAS_OWNER_SOURCE` edge, and the `HAS_OWNER`
   and `HAS_SOURCE` edges from a node, an attribute or a `LineageSet` stay, so a removed owner or source stays in the
   list. It closes the `HAS_SOURCE` edges from a `Relationship` vertex.
-- The attribute rename (`AttributeRenameQuery`) copies each edge type between the attribute and each other vertex,
-  so an attribute keeps a source and an owner that are the same node.
+- The attribute rename (`AttributeRenameQuery`) copies each edge type on its own, so an attribute keeps a source and
+  an owner that are the same node. It copies an edge only when the edge is active on the branch:
+  - For `HAS_VALUE` and `IS_PROTECTED`, it copies only the latest edge of the type. A branch that changes the value
+    or the protected flag adds no `deleted` edge over the inherited edge, so a copy of the latest edge to each
+    vertex would give the renamed attribute two values or two flags.
+  - For each other edge type, which includes `HAS_OWNER` and `HAS_SOURCE`, it copies the latest edge to each vertex,
+    so the renamed attribute keeps every owner and every source.
 - The attribute removal (`AttributeRemoveQuery`) ends each edge type between the attribute and each other vertex,
   so it ends a source and an owner that are the same node.
   On a branch, the query cannot read an owner that the default branch gave to the attribute after the start of the

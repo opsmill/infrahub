@@ -209,7 +209,7 @@ async def seed_application_with_steps(
     application_id = uuid if uuid is not None else str(UUIDT())
     properties: dict[str, str] = {
         "uuid": application_id,
-        "branch": branch,
+        "target_branch": branch,
         "application_type": application_type,
         "status": status,
         "at": at.to_string(),

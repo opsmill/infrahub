@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
@@ -54,6 +55,7 @@ def build_discarder(
                 cache=MemoryCache(),
                 worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
                 grace_period_seconds=GRACE_PERIOD_SECONDS,
+                lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
             ),
             clock=SteppingClock(start=NOW, step_seconds=0),
         ),

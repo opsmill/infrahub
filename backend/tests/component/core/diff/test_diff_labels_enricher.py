@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import DiffAction
@@ -183,6 +185,40 @@ async def test_labels_skipped(db: InfrahubDatabase, default_branch: Branch, car_
     assert updated_rel.label == "Cars"
     updated_element = updated_rel.relationships.pop()
     assert updated_element.peer_label is None
+
+
+@pytest.mark.parametrize(
+    ("is_default_branch_diff", "branches_without_the_kind", "expected_label"),
+    [
+        pytest.param(True, ("main",), "", id="default-branch-diff-kind-on-the-other-branch-only"),
+        pytest.param(False, ("branch",), "Cars", id="branch-diff-kind-on-the-base-branch-only"),
+        pytest.param(False, ("main", "branch"), "", id="branch-diff-kind-on-no-branch"),
+    ],
+)
+async def test_relationship_label_when_a_branch_lacks_the_kind(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    car_person_schema: SchemaBranch,
+    is_default_branch_diff: bool,
+    branches_without_the_kind: tuple[str, ...],
+    expected_label: str,
+) -> None:
+    branch = await create_branch(db=db, branch_name="branch")
+    for branch_name in branches_without_the_kind:
+        registry.schema.get_schema_branch(name=branch_name).delete(name="TestPerson")
+    diff_rel = EnrichedRelationshipGroupFactory.build(
+        name="cars", nodes=set(), label="label-before", relationships=set()
+    )
+    diff_node = EnrichedNodeFactory.build(relationships={diff_rel}, attributes=set(), kind="TestPerson")
+    diff_root = EnrichedRootFactory.build(
+        base_branch_name=default_branch.name,
+        diff_branch_name=default_branch.name if is_default_branch_diff else branch.name,
+        nodes={diff_node},
+    )
+
+    await DiffLabelsEnricher(db=db).enrich(enriched_diff_root=diff_root, calculated_diffs=None)
+
+    assert diff_rel.label == expected_label
 
 
 async def test_labels_computed_when_not_stored(

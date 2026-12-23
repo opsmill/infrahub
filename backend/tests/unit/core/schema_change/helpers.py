@@ -862,7 +862,7 @@ REPLACE_WITH_UPGRADE_SCHEMA_CHANGE = "replace_with_upgrade_schema_change"
 class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
     """A store of the records of a rebase that records each call and returns the applied schema changes it was given.
 
-    A branch that was given no schema change has none and no highest version. The highest version of a branch is
+    A branch that was given no schema change has none and no highest version. Both highest versions of a branch are
     the one of its last schema change given, whatever the range read.
     """
 
@@ -875,16 +875,16 @@ class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
         self, *, ranges: Sequence[AppliedSchemaChangeRange]
     ) -> dict[str, AppliedSchemaChanges]:
         self._record(LIST_APPLIED_SCHEMA_CHANGES, ranges=list(ranges))
-        return {
-            applied_range.branch: AppliedSchemaChanges(
-                schema_changes=self.applied.get(applied_range.branch, ()),
-                highest_version=max(
-                    (schema_change.version for schema_change in self.applied.get(applied_range.branch, ())),
-                    default=None,
-                ),
-            )
-            for applied_range in ranges
-        }
+        return {applied_range.branch: self._applied_on(branch=applied_range.branch) for applied_range in ranges}
+
+    def _applied_on(self, *, branch: str) -> AppliedSchemaChanges:
+        schema_changes = self.applied.get(branch, ())
+        highest_version = max((schema_change.version for schema_change in schema_changes), default=None)
+        return AppliedSchemaChanges(
+            schema_changes=schema_changes,
+            highest_version=highest_version,
+            highest_version_at_or_before=highest_version,
+        )
 
     @override
     async def move_operation_names(

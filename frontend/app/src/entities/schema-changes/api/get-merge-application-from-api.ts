@@ -21,7 +21,7 @@ const MERGE_APPLICATION = graphql(
     InfrahubSchemaChangeMergeApplication(source_branch: $sourceBranch) {
       id
       status
-      branch
+      branch: target_branch
       source_branch
       at
       updated_at

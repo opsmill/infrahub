@@ -102,7 +102,7 @@ async def test_counts_both_directions_in_the_merge_view_and_leaves_conflicted_st
         ("feature", "main", False, reading.facts.calculated_at),
         ("feature", "main", False, reading.facts.calculated_at),
     ]
-    assert reading.source_branch.is_isolated
+    assert reading.branch.is_isolated
     assert {
         migration.migration_name: scope
         for call in recorded.calls

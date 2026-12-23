@@ -82,7 +82,7 @@ class SchemaChangeApplication:
     """One load, merge, rebase or apply of a staged schema change that applied one or more schema changes to a branch."""
 
     uuid: str
-    branch: str
+    target_branch: str
     """The branch that the schema changes were applied to, which is the default branch for a merge."""
 
     application_type: SchemaChangeApplicationType

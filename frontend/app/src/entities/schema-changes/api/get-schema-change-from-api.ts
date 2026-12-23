@@ -24,7 +24,7 @@ const SCHEMA_CHANGE_STEP_FIELDS = graphql(
       id
       type
       status
-      branch
+      branch: target_branch
       source_branch
       at
       updated_at

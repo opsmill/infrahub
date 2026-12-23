@@ -17,6 +17,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.state_restorer import MergeStateRestorer
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.query.rollback import RollbackScope
@@ -27,6 +28,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.adapters.cache import MemoryCache
+from tests.adapters.log import FakeLogger
 from tests.component.core.merge.conftest import RegistrySchemaReader
 
 if TYPE_CHECKING:
@@ -68,7 +70,7 @@ class TestRollbackBeforeMergeIsNoop:
             rollbacker=GraphRollbacker(db=db),
         )
 
-        await diff_merger.rollback(merge_started_at=at_existing)
+        await diff_merger.revert(started_at=at_existing, step_timestamps=[])
 
         bystander_after = await NodeManager.get_one(db=db, id=bystander.id, branch=default_branch_scope_class)
         assert bystander_after is not None, "Rollback before any merge must not delete data at the given timestamp"
@@ -129,19 +131,22 @@ class TestRollbackOfAMergeWithSteps:
             rollbacker=rollbacker,
         )
         rollback_handler = MergeRollbackHandler(
-            db=db,
-            source_branch=branch,
-            destination_branch=default_branch,
-            diff_merger=diff_merger,
-            merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
+            target_branch=default_branch,
+            graph_reverter=diff_merger,
             schema_manager=registry.schema,
             schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=RegistrySchemaReader()),
             application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
+            state_restorer=MergeStateRestorer(
+                db=db,
+                source_branch=branch,
+                merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
+                logger=FakeLogger(),
+            ),
         )
         merge_at = Timestamp()
         pre_merge_state = PreMergeState(
             captured_at=merge_at,
-            destination_schema_changed_at=default_branch.schema_changed_at,
+            target_schema_changed_at=default_branch.schema_changed_at,
             source_branched_from=branch.branched_from,
         )
         first_step_at = merge_at.add(microseconds=1)

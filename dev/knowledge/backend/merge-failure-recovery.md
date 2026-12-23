@@ -187,8 +187,9 @@ hash must always describe the stored schema.
   hash from the stored schema and, when the stored hash differs, saves it with the captured
   `schema_changed_at`, since the range rollback has restored the captured schema.
 - **In-process rollback.** `MergeRollbackHandler` reverts and realigns under the global schema lock,
-  only when the graph merge began writing, then sets the registry from the realigned schema. It closes
-  the application of the merge under the same lock, before it lifts the write protection.
+  only when the graph merge began writing (`DiffMerger.has_started`), then sets the registry from the
+  realigned schema. It closes the application of the merge under the same lock, before
+  `MergeStateRestorer` reopens the source branch and lifts the write protection.
 - **Out-of-process recovery.** `MergeFailureRecoverer` realigns with the `schema_changed_at`
   persisted on the source branch and refreshes the cached destination branch, but does not set the
   schema registry.
@@ -251,7 +252,8 @@ never writes during the merge window.
 | `core/query/vertex_metadata.py` | `stamp_vertex_metadata` — the Cypher that stamps vertex metadata and keeps the value from before the operation as the previous one |
 | `core/diff/query/merge.py` | `DiffMergeMetadataQuery` — co-writes `previous_*` for the merge diff |
 | `core/merge/orchestrator.py` | `BranchMergeOrchestrator` — publishes the write protection, sets `merge_started_at` at `MERGING`, rolls back with the step timestamps, sets `MERGE_FAILED` when the rollback is incomplete, lifts the protection at `MERGED` |
-| `core/merge/rollback_handler.py` | `MergeRollbackHandler` — the in-process rollback: revert, realignment and close of the application under the global schema lock, then `OPEN` and the lift of the protection |
+| `core/merge/rollback_handler.py` | `MergeRollbackHandler` — the in-process rollback: revert, realignment and close of the application under the global schema lock, then the call of the state restorer |
+| `core/merge/state_restorer.py` | `MergeStateRestorer` — restores `branched_from`, sets the source branch to `OPEN`, then lifts the write protection |
 | `core/merge/application_closer.py` | `MergeApplicationCloser` — closes the application of a merge that did not end, for the merge, the detection and the recovery |
 | `core/merge/schema_step_applier.py` | `MergeSchemaStepApplier` — gives each step its timestamp and runs the metadata copy before the first schema save |
 | `core/merge/schema_vertex_metadata.py` | `SchemaVertexMetadataCopyQuery` — the copy of the metadata of every schema vertex |
