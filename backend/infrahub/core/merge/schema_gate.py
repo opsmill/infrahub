@@ -258,7 +258,7 @@ class MergeSchemaGate:
         self, *, steps: Sequence[PlannedStep], merge_at: Timestamp, user_id: str
     ) -> CreatedMergeApplication:
         return await self.records.create_merge_application(
-            branch=self.branches.target.name,
+            target_branch=self.branches.target.name,
             source_branch=self.branches.source.name,
             at=merge_at,
             steps=steps,

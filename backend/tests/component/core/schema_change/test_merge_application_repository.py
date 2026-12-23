@@ -11,6 +11,7 @@ from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
     SchemaChangeLeftOutReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
@@ -27,8 +28,14 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_schema_change_version_resolver,
 )
-from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
+from infrahub.core.schema_change.merge_application_repository import (
+    ApplicationBranchProperty,
+    ApplicationScope,
+    MergeApplicationRepository,
+    SchemaChangeCopy,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.schema_change.replay.planner import LeftOutOperation, PlannedStep, StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
@@ -291,7 +298,7 @@ async def store_merge_changes(db: InfrahubDatabase) -> MergeChanges:
 async def create_four_step_merge(db: InfrahubDatabase, changes: MergeChanges) -> MergeScenario:
     """Store the application of a merge of these schema changes, with its steps not started."""
     created = await build_merge_application_repository(db=db).create_merge_application(
-        branch=MAIN,
+        target_branch=MAIN,
         source_branch=BRANCH,
         at=MERGE_AT,
         steps=[
@@ -506,7 +513,7 @@ async def test_refused_merge_without_steps_is_stored_until_the_next_merge(
 ) -> None:
     repository = build_merge_application_repository(db=db)
     created = await repository.create_merge_application(
-        branch=MAIN, source_branch=BRANCH, at=MERGE_AT, steps=(), user_id=USER_ID
+        target_branch=MAIN, source_branch=BRANCH, at=MERGE_AT, steps=(), user_id=USER_ID
     )
     assert created.step_ids == ()
     running = await repository.get_merge_application(branch=BRANCH, merge_at=MERGE_AT)
@@ -555,7 +562,7 @@ class TestMergeApplicationOfFourSteps:
             for key, value in application.properties.items()
             if key not in {"uuid", "created_at", "updated_at"}
         } == {
-            "branch": "main",
+            "target_branch": "main",
             "application_type": "merge",
             "source_branch": "branch-1",
             "status": "running",
@@ -648,7 +655,7 @@ class TestMergeApplicationOfFourSteps:
 
         with pytest.raises(QueryError, match=QUERY_ERROR):
             await build_merge_application_repository(db=db).create_merge_application(
-                branch=MAIN,
+                target_branch=MAIN,
                 source_branch=BRANCH,
                 at=MERGE_AT,
                 steps=[
@@ -989,7 +996,7 @@ async def test_complete_merge_application_copies_no_staged_schema_change_and_num
     )
     repository = build_merge_application_repository(db=db)
     created = await repository.create_merge_application(
-        branch=MAIN,
+        target_branch=MAIN,
         source_branch=BRANCH,
         at=MERGE_AT,
         steps=[whole_step(change=applied_on_branch, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT)],
@@ -1319,7 +1326,7 @@ class TestGetFailedMigration:
         ]
         merges = build_merge_application_repository(db=db)
         created = await merges.create_merge_application(
-            branch=MAIN,
+            target_branch=MAIN,
             source_branch=BRANCH,
             at=MERGE_AT,
             steps=[
@@ -1389,7 +1396,7 @@ async def create_closed_merge(
     """Store the application of a merge with one step, one migration record and one validation record of its own, then close it."""
     repository = build_merge_application_repository(db=db)
     created = await repository.create_merge_application(
-        branch=MAIN,
+        target_branch=MAIN,
         source_branch=source_branch,
         at=at,
         steps=[whole_step(change=change, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT)],
@@ -1494,6 +1501,74 @@ async def test_delete_unapplied_merge_applications_of_a_branch_without_one_delet
     assert await read_schema_change_records(db=db) == before
 
 
+async def test_two_repositories_of_one_branch_read_and_delete_only_the_applications_of_their_own_scope(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    change = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
+    merges = build_merge_application_repository(db=db)
+    rebases = MergeApplicationRepository(
+        db=db,
+        serializer=SchemaChangeRecordSerializer(),
+        scope=ApplicationScope(
+            application_type=SchemaChangeApplicationType.REBASE,
+            branch_property=ApplicationBranchProperty.TARGET_BRANCH,
+        ),
+    )
+    refused_merge = await create_closed_merge(
+        db=db, source_branch=BRANCH, at=MERGE_AT, status=SchemaChangeApplicationStatus.REFUSED, change=change
+    )
+    refused_rebase = await rebases.create_merge_application(
+        target_branch=BRANCH,
+        source_branch=MAIN,
+        at=MERGE_AT,
+        steps=[whole_step(change=change, direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH)],
+        user_id=USER_ID,
+    )
+    assert await rebases.close_merge_application(
+        application_id=refused_rebase.application_id,
+        status=SchemaChangeApplicationStatus.REFUSED,
+        error=REFUSAL,
+        user_id=USER_ID,
+    )
+    before = await read_schema_change_records(db=db)
+    [load_id] = {
+        record_id
+        for record_id, record in before.items()
+        if record.label == "SchemaChangeApplication" and change.load_step_id in record.peers(APPLICATION_HAS_STEP)
+    }
+
+    for repository, created, application_type, source_branch, target_branch in (
+        (merges, refused_merge, SchemaChangeApplicationType.MERGE, BRANCH, MAIN),
+        (rebases, refused_rebase, SchemaChangeApplicationType.REBASE, MAIN, BRANCH),
+    ):
+        for record in (
+            await repository.get_merge_application(branch=BRANCH, merge_at=MERGE_AT),
+            await repository.get_latest_merge_application(branch=BRANCH),
+        ):
+            assert record is not None
+            assert (
+                record.application.uuid,
+                record.application.application_type,
+                record.application.source_branch,
+                record.application.target_branch,
+            ) == (created.application_id, application_type, source_branch, target_branch)
+            assert tuple(step.uuid for step in record.steps) == created.step_ids
+        assert await repository.get_latest_merge_application(branch=MAIN) is None
+        assert await repository.delete_unapplied_merge_applications(branch=MAIN, batch_size=2) == 0
+
+    assert await rebases.delete_unapplied_merge_applications(branch=BRANCH, batch_size=2) == 1
+    without_the_rebase = await read_schema_change_records(db=db)
+    assert set(before) - set(without_the_rebase) == records_under(before, refused_rebase.application_id)
+
+    assert await merges.delete_unapplied_merge_applications(branch=BRANCH, batch_size=2) == 1
+    without_both = await read_schema_change_records(db=db)
+    assert set(without_the_rebase) - set(without_both) == records_under(before, refused_merge.application_id)
+
+    assert without_both[load_id] == before[load_id]
+    assert without_both[change.load_step_id] == before[change.load_step_id]
+    assert without_both[change.id].peers(HAS_STEP) == [change.load_step_id]
+
+
 @dataclass(frozen=True)
 class StoredMerges:
     earlier: CreatedMergeApplication
@@ -1535,7 +1610,7 @@ class TestGetMergeApplication:
         )
         repository = build_merge_application_repository(db=db)
         later = await repository.create_merge_application(
-            branch=MAIN,
+            target_branch=MAIN,
             source_branch=BRANCH,
             at=THIRD_STEP_AT,
             steps=[
@@ -1570,7 +1645,7 @@ class TestGetMergeApplication:
         assert record is not None
         assert (
             record.application.uuid,
-            record.application.branch,
+            record.application.target_branch,
             record.application.source_branch,
             record.application.status,
             record.application.at,

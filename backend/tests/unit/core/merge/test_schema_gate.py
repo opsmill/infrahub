@@ -301,7 +301,7 @@ def refused_application_calls(harness: GateHarness, *, error: str) -> list[tuple
         (
             CREATE_MERGE_APPLICATION,
             {
-                "branch": DEFAULT_BRANCH_NAME,
+                "target_branch": DEFAULT_BRANCH_NAME,
                 "source_branch": BRANCH_NAME,
                 "at": Timestamp(MERGE_AT),
                 "steps": planned_steps(harness.reader.reading.plan),
@@ -476,7 +476,7 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
         (
             CREATE_MERGE_APPLICATION,
             {
-                "branch": DEFAULT_BRANCH_NAME,
+                "target_branch": DEFAULT_BRANCH_NAME,
                 "source_branch": BRANCH_NAME,
                 "at": Timestamp(MERGE_AT),
                 "steps": planned_steps(plan),

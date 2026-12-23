@@ -681,7 +681,7 @@ def _stored_application(
     return MergeApplicationRecord(
         application=SchemaChangeApplication(
             uuid=APPLICATION_ID,
-            branch="main",
+            target_branch="main",
             application_type=SchemaChangeApplicationType.MERGE,
             status=status,
             at=RECORD_AT,

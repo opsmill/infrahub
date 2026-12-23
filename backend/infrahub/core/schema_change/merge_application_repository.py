@@ -62,6 +62,7 @@ class ApplicationBranchProperty(Enum):
     """The properties of an application that can name the branch of the user."""
 
     SOURCE_BRANCH = "source_branch"
+    TARGET_BRANCH = "target_branch"
 
 
 @dataclass(frozen=True)
@@ -709,7 +710,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         await query.execute(db=self.db)
 
     async def create_merge_application(
-        self, *, branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
     ) -> CreatedMergeApplication:
         """Create the running application of a merge at `at`, with one step for each planned step, in their order.
 
@@ -717,7 +718,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         to the schema change that it reads, and stores the operations that it leaves out.
 
         Args:
-            branch: The branch that the merge writes, which is the default branch.
+            target_branch: The branch that the merge writes, which is the default branch.
             source_branch: The branch that is merged.
 
         Raises:
@@ -727,7 +728,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         created_at = Timestamp().to_string()
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),
-            branch=branch,
+            target_branch=target_branch,
             application_type=self.scope.application_type,
             source_branch=source_branch,
             status=SchemaChangeApplicationStatus.RUNNING,

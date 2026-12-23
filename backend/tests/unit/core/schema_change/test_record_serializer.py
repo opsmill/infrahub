@@ -338,7 +338,7 @@ class ApplicationCase:
 
 APPLICATION_PROPERTIES: dict[str, CypherValue] = {
     "uuid": UUID,
-    "branch": "branch1",
+    "target_branch": "branch1",
     "at": CREATED_AT,
     "created_at": CREATED_AT,
     "created_by": USER_ID,
@@ -351,7 +351,7 @@ APPLICATION_CASES = [
         name="without_error",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.APPLIED,
             at=CREATED_AT,
@@ -366,7 +366,7 @@ APPLICATION_CASES = [
         name="with_the_text_null_as_error",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.FAILED,
             at=CREATED_AT,
@@ -382,7 +382,7 @@ APPLICATION_CASES = [
         name="refused_merge_with_its_source_branch",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="main",
+            target_branch="main",
             application_type=SchemaChangeApplicationType.MERGE,
             source_branch="branch1",
             status=SchemaChangeApplicationStatus.REFUSED,
@@ -395,7 +395,7 @@ APPLICATION_CASES = [
         ),
         properties={
             **APPLICATION_PROPERTIES,
-            "branch": "main",
+            "target_branch": "main",
             "application_type": "merge",
             "source_branch": "branch1",
             "status": "refused",
@@ -406,7 +406,7 @@ APPLICATION_CASES = [
         name="rebase_with_the_branched_from_before_it",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.REBASE,
             branched_from=BRANCHED_FROM,
             status=SchemaChangeApplicationStatus.RUNNING,
@@ -427,7 +427,7 @@ APPLICATION_CASES = [
         name="apply_with_the_time_the_schema_of_the_branch_last_changed_before_it",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.APPLY,
             status=SchemaChangeApplicationStatus.RUNNING,
             at=CREATED_AT,
@@ -448,7 +448,7 @@ APPLICATION_CASES = [
         name="apply_without_the_time_the_schema_of_the_branch_last_changed",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.APPLY,
             status=SchemaChangeApplicationStatus.REFUSED,
             at=CREATED_AT,

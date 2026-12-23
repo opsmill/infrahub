@@ -242,7 +242,7 @@ class SchemaChangeRepository:
         ]
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),
-            branch=branch,
+            target_branch=branch,
             application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.RUNNING,
             at=created_at,
@@ -420,7 +420,7 @@ class SchemaChangeRepository:
         created_at = at.to_string()
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),
-            branch=branch,
+            target_branch=branch,
             application_type=SchemaChangeApplicationType.APPLY,
             status=SchemaChangeApplicationStatus.RUNNING,
             at=created_at,

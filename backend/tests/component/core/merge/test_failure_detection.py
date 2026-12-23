@@ -439,7 +439,7 @@ class TestApplicationOfADeadMergeThatCannotBeClosed:
         merge_applications.stored_application = MergeApplicationRecord(
             application=SchemaChangeApplication(
                 uuid=APPLICATION_ID,
-                branch=default_branch.name,
+                target_branch=default_branch.name,
                 application_type=SchemaChangeApplicationType.MERGE,
                 status=SchemaChangeApplicationStatus.RUNNING,
                 at=branch.merge_started_at,

@@ -342,7 +342,7 @@ async def test_fields_that_are_not_set_are_missing_properties_and_the_text_null_
             "created_by": SYSTEM_USER_ID,
         },
         "application": {
-            "branch": BRANCH_NAME,
+            "target_branch": BRANCH_NAME,
             "application_type": "load",
             "status": "running",
             "created_by": SYSTEM_USER_ID,
@@ -2040,7 +2040,7 @@ class TestStartStagedApply:
         assert started.schema_change_id == started_applies.staged.schema_change_id
         assert records[started.application_id].properties == {
             "uuid": started.application_id,
-            "branch": BRANCH_NAME,
+            "target_branch": BRANCH_NAME,
             "application_type": "apply",
             "status": "running",
             "at": at,

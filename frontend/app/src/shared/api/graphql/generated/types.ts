@@ -19574,8 +19574,6 @@ export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
   /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
   at: Scalars['DateTime']['output'];
-  /** Branch that the schema changes were applied to. For a merge: the default branch. */
-  branch: Scalars['String']['output'];
   /** The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply. */
   branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
@@ -19588,6 +19586,8 @@ export type InfrahubSchemaChangeApplication = {
   source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
   steps: InfrahubSchemaChangeSteps;
+  /** Branch that the schema changes were applied to. For a merge: the default branch. */
+  target_branch: Scalars['String']['output'];
   type: SchemaChangeApplicationType;
   updated_at: Scalars['DateTime']['output'];
 };

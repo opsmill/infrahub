@@ -94,11 +94,11 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
 
     @override
     async def create_merge_application(
-        self, *, branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
     ) -> CreatedMergeApplication:
         self._record(
             CREATE_MERGE_APPLICATION,
-            branch=branch,
+            target_branch=target_branch,
             source_branch=source_branch,
             at=at,
             steps=tuple(steps),

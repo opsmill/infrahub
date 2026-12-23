@@ -120,7 +120,7 @@ class MergeApplicationStore(Protocol):
         ...
 
     async def create_merge_application(
-        self, *, branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
     ) -> CreatedMergeApplication:
         """Create the running application of the merge at `at`, with one step for each planned step, in their order."""
         ...
