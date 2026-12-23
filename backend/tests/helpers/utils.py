@@ -59,7 +59,6 @@ def start_neo4j_container(neo4j_image: str, extra_env: dict[str, str] | None = N
         .with_env("NEO4J_ACCEPT_LICENSE_AGREEMENT", "yes")
         .with_env("NEO4J_dbms_security_procedures_unrestricted", "apoc.*")
         .with_env("NEO4J_dbms_security_auth__minimum__password__length", "4")
-        # Databases that the Helm charts create use Cypher 5, so a query that needs Cypher 25 must fail here too.
         .with_env("NEO4J_db_query_default__language", "CYPHER_5")
         .with_exposed_ports(PORT_BOLT_NEO4J)
         .with_exposed_ports(PORT_HTTP_NEO4J)
