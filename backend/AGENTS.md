@@ -63,6 +63,8 @@ When writing or modifying Cypher queries, **read `dev/knowledge/backend/database
 
 Also see `dev/knowledge/backend/query-pattern.md` for the Query class pattern used to execute Cypher queries.
 
+Write every query so that Cypher 5 and Cypher 25 both accept it: put a `WITH` between a write clause and the `CALL` or `MATCH` after it, and use no clause or function that only Cypher 25 has (`LET`, `FILTER`, `coll.*`). The databases that the Helm charts create use Cypher 5: `dev/knowledge/backend/cypher-language-version.md`.
+
 When a query selects vertices or edges by a property (a value, a name, a time window on `from` or `to`), check that an index on that property exists and add it in the same change: `dev/knowledge/backend/database-indexes.md`.
 
 When a write query writes vertices that another write query also writes, lock them in the same order in both: `dev/knowledge/backend/write-lock-order.md`.
@@ -135,6 +137,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/database-schema.md` - Neo4j temporal graph (vertices, edges, branch/time metadata); read before writing Cypher
 - `dev/knowledge/backend/database-indexes.md` - Which indexes exist, how to add one (no migration needed) or drop one (migration needed), and the read shape that uses it; read before writing a query that selects vertices or edges by a property
 - `dev/knowledge/backend/write-lock-order.md` - Which writes take a Neo4j write lock, the order in which write statements lock the vertices they share, and how to lock a vertex before reading its status; read before writing or changing a write query that writes vertices another write query also writes, or that reads a status another statement can change
+- `dev/knowledge/backend/cypher-language-version.md` - Which databases use Cypher 5 and which use Cypher 25, the syntax that only one of them accepts, and how to check a query in both; read before writing or changing a query, or the Neo4j settings of a Compose file or a test container
 - `dev/knowledge/backend/cypher-runtimes.md` - Which Cypher runtime a query runs on, which query shapes the parallel runtime reorders, which `ORDER BY` on one indexed property with `LIMIT`, inside a `CALL` subquery, can fail on the pipelined runtime after a write in the same transaction, and how to run its tests on the parallel runtime locally without committing it; read before writing or changing a read query that uses `ORDER BY`, `head(collect())` or `LIMIT`, or its test, and before writing an `ORDER BY` on one indexed property with `LIMIT` inside a `CALL` subquery of any query
 - `dev/knowledge/backend/schema-definitions.md` - Defining nodes/relationships (cardinality, `on_delete`, constraints); read before changing the core schema
 - `dev/knowledge/backend/schema-export.md` - How `GET /api/schema/export` builds a schema file (field visibility, the `BRIEF` reduction loop, `keep_in_export` marks, properties kept from generics); read before changing the exporter, schema processing, or a write-visible field definition
