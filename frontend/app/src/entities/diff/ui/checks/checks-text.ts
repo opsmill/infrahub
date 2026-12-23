@@ -212,9 +212,7 @@ export const bannerText = ({
   return {
     tone: "passed",
     headline:
-      checkCount > 0
-        ? `${plural(checkCount, "validator check", "validator checks")} passed`
-        : "All validators passed",
+      checkCount > 0 ? `${plural(checkCount, "check", "checks")} passed` : "All validators passed",
     details: details([blocked ?? ""]),
   };
 };

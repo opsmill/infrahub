@@ -9,7 +9,10 @@ import { getValidatorsFromApi } from "@/entities/diff/api/get-validators-from-ap
 import { runCheckFromApi } from "@/entities/diff/api/run-check-from-api";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
-import { proposedChangeValidatorsKeys } from "@/entities/diff/ui/queries/diff.query-keys";
+import {
+  proposedChangeValidatorsKeys,
+  requestedRunsKeys,
+} from "@/entities/diff/ui/queries/diff.query-keys";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { BEFORE_MERGE_RESULT_POLL_INTERVAL_MS } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -704,7 +707,7 @@ describe("CI Pipeline tab", () => {
     const component = await renderChecks();
 
     // THEN
-    await expect.element(component.getByText("14 validator checks passed")).toBeVisible();
+    await expect.element(component.getByText("14 checks passed")).toBeVisible();
   });
 
   test("shows the definition as starting while the retry of one of its artifacts is still being sent", async () => {
@@ -1244,7 +1247,7 @@ describe("pre-merge checks", () => {
     givenValidators([generateOtherValidator("CoreDataValidator")]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline />);
-    await expect.element(component.getByText("2 validator checks passed")).toBeVisible();
+    await expect.element(component.getByText("2 checks passed")).toBeVisible();
     await component.getByRole("button", { name: "Actions for System checks" }).click();
     await component.getByRole("menuitem", { name: /^Run all/ }).click();
     await expect
@@ -1410,6 +1413,77 @@ describe("pre-merge checks", () => {
       .poll(() => client.getQueryData(queryKey))
       .toMatchObject({ id: "new", status: "DONE" });
   });
+
+  test("accepts a completed replacement after a failed baseline and timeout", async () => {
+    givenValidators([]);
+    const client = new QueryClient();
+    const key = requestedRunsKeys.preMerge(PROPOSED_CHANGE_ID);
+    setResult(generateBeforeMergeResultWire({ id: "previous" }));
+    const component = await render(
+      <QueryClientProvider client={client}>
+        <Pipeline />
+      </QueryClientProvider>
+    );
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    client.setQueryData(key, {
+      branchName: "feature",
+      completed: {},
+      wasRunning: false,
+      unavailable: true,
+      expiresAt: Date.now(),
+    });
+    await expect.element(component.getByText("No new pre-merge result confirmed")).toBeVisible();
+
+    setResult(generateBeforeMergeResultWire({ id: "manual" }, [generateWouldFailStepWire()]));
+    await client.invalidateQueries({
+      queryKey: schemaChangesQueryKeys.beforeMerge({ branchName: "feature" }),
+    });
+
+    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+  });
+
+  test.each(["before", "after"])(
+    "honors a new Git conflict %s a reused calculation finishes",
+    async (order) => {
+      const repo = generateOtherValidator("CoreRepositoryValidator");
+      givenValidators([repo]);
+      setResult(generateBeforeMergeResultWire({ status: "WAITING", data_changed: null }, []));
+      const client = new QueryClient();
+      const component = await render(
+        <QueryClientProvider client={client}>
+          <Pipeline />
+        </QueryClientProvider>
+      );
+      await expect.element(component.getByText(/Waiting for a worker/)).toBeVisible();
+      await component.getByRole("button", { name: "Run all checks again" }).click();
+      await expect
+        .poll(() => client.getQueryData(requestedRunsKeys.preMerge(PROPOSED_CHANGE_ID)))
+        .toMatchObject({ wasRunning: true });
+      const queryKey = schemaChangesQueryKeys.beforeMerge({ branchName: "feature" });
+      if (order === "after") {
+        setResult(generateBeforeMergeResultWire());
+        await client.invalidateQueries({ queryKey });
+        await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+      }
+
+      const conflict = {
+        ...repo,
+        git_conflicts: { count: 1 },
+        completed_at: { value: "2026-12-19T10:00:00Z" },
+      };
+      givenValidators([conflict]);
+      await client.invalidateQueries({
+        queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(PROPOSED_CHANGE_ID),
+      });
+      await expect
+        .element(component.getByText("Git conflicts blocked pre-merge checks"))
+        .toBeVisible();
+
+      setResult(generateBeforeMergeResultWire({ id: "manual" }));
+      await client.invalidateQueries({ queryKey });
+      await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    }
+  );
 
   test("only a newly completed Git conflict stops the wait on a synchronized branch", async () => {
     const repo = {

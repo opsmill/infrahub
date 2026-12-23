@@ -18,6 +18,7 @@ interface PreMergeRun {
   synced?: boolean | null;
   previousId?: string;
   wasRunning: boolean;
+  watchingConflictsOnly?: boolean;
   unavailable: boolean;
   expiresAt: number;
   stopped?: "conflict" | "timeout" | "ineligible";
@@ -56,12 +57,17 @@ export async function capturePreMergeRun(
   };
 }
 
-export function usePreMergeRun(proposedChangeId: string) {
+function useTrackedRun(proposedChangeId: string) {
   return useQuery<PreMergeRun | null>({
     queryKey: requestedRunsKeys.preMerge(proposedChangeId),
     queryFn: skipToken,
     initialData: null,
   }).data;
+}
+
+export function usePreMergeRun(proposedChangeId: string) {
+  const run = useTrackedRun(proposedChangeId);
+  return run?.watchingConflictsOnly ? null : run;
 }
 
 function hasNewGitConflict(validators: ValidatorItem[], completed: PreMergeRun["completed"]) {
@@ -77,11 +83,11 @@ function hasNewGitConflict(validators: ValidatorItem[], completed: PreMergeRun["
 
 export function useWatchPreMergeRun(branchName: string, proposedChangeId: string) {
   const client = useQueryClient();
-  const run = usePreMergeRun(proposedChangeId);
+  const run = useTrackedRun(proposedChangeId);
   const active = run?.branchName === branchName && !run.stopped;
   const { data: result, isError } = useQuery({
     ...getBeforeMergeResultQueryOptions({ branchName }),
-    enabled: active,
+    enabled: active && !run.watchingConflictsOnly,
     refetchInterval: BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
   });
   const { data: validators } = useQuery({
@@ -92,28 +98,50 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
   React.useEffect(() => {
     if (!run || run.branchName !== branchName) return;
     const key = requestedRunsKeys.preMerge(proposedChangeId);
-    if (
-      result &&
-      !isImpactPending(result.status) &&
-      (run.wasRunning || (!run.unavailable && result.id !== run.previousId))
-    ) {
-      client.setQueryData(key, null);
+    const expire = (next: PreMergeRun | null) => {
+      const timer = window.setTimeout(
+        () => client.setQueryData(key, next),
+        Math.max(0, run.expiresAt - Date.now())
+      );
+      return () => window.clearTimeout(timer);
+    };
+    const pending = isImpactPending(result?.status);
+    const replaced = result && !run.unavailable && result.id !== run.previousId;
+    if (run.unavailable && result !== undefined && !isError && !pending && !run.wasRunning) {
+      // The first successful read establishes a baseline. Only a later replacement confirms a new check.
+      client.setQueryData(key, { ...run, previousId: result?.id, unavailable: false });
       return;
     }
-    if ((run.wasRunning || !isError) && isImpactPending(result?.status)) {
+    if (run.stopped === "conflict" || run.stopped === "ineligible") {
+      if (replaced) client.setQueryData(key, null);
+      return;
+    }
+    if (run.synced && validators && hasNewGitConflict(validators, run.completed)) {
+      client.setQueryData(key, {
+        ...run,
+        previousId: result?.id ?? run.previousId,
+        unavailable: result === undefined && run.unavailable,
+        wasRunning: false,
+        watchingConflictsOnly: false,
+        stopped: "conflict",
+      });
+      return;
+    }
+    if (run.watchingConflictsOnly) return expire(null);
+    if (result && !pending && (run.wasRunning || replaced)) {
+      // A reused calculation can finish before the repository validators report a conflict.
+      client.setQueryData(
+        key,
+        run.synced && result.id === run.previousId ? { ...run, watchingConflictsOnly: true } : null
+      );
+      return;
+    }
+    if (pending && (run.wasRunning || !isError)) {
       if (!run.wasRunning)
         client.setQueryData(key, { ...run, wasRunning: true, stopped: undefined });
       return;
     }
     if (run.stopped) return;
-    if (run.synced && validators && hasNewGitConflict(validators, run.completed)) {
-      client.setQueryData(key, { ...run, stopped: "conflict" });
-      return;
-    }
-    const timer = window.setTimeout(
-      () => client.setQueryData(key, { ...run, stopped: "timeout" }),
-      Math.max(0, run.expiresAt - Date.now())
-    );
-    return () => window.clearTimeout(timer);
+    return expire({ ...run, stopped: "timeout" });
   }, [run, result, isError, validators, client, branchName, proposedChangeId]);
 }

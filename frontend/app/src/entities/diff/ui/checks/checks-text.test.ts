@@ -60,7 +60,7 @@ describe("bannerText", () => {
     const banner = bannerText(state);
 
     // THEN
-    expect(banner).toEqual({ tone: "passed", headline: "8 validator checks passed", details: "" });
+    expect(banner).toEqual({ tone: "passed", headline: "8 checks passed", details: "" });
   });
 
   test("tells a visitor who is not signed in why nothing can run", () => {

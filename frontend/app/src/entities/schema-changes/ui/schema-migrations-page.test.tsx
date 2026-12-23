@@ -1047,6 +1047,42 @@ describe("SchemaMigrationsPage", () => {
     );
   });
 
+  test("keeps a newer selection when a requested older page arrives late", async ({
+    onTestFinished,
+  }) => {
+    // Let the pager request the next page before infinite scrolling preloads it.
+    const observe = vi
+      .spyOn(IntersectionObserver.prototype, "observe")
+      .mockImplementation(() => {});
+    onTestFinished(() => {
+      observe.mockRestore();
+    });
+    mockThreeChanges({ isPaged: true });
+    let finishPage!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishPage = resolve;
+    });
+    listApiMock.mockImplementation(async ({ offset }) => {
+      if (offset === 0)
+        return generateSchemaChangesApiResult([NEWEST, FAILED], HISTORY_PAGE_SIZE + 1);
+      await pending;
+      return generateSchemaChangesApiResult([OLDEST], HISTORY_PAGE_SIZE + 1);
+    });
+    window.history.replaceState(null, "", "?schema_change=change-1");
+    const component = await render(<SchemaMigrationsPage />);
+    const { older, newer } = getPager(component);
+    await older.click();
+    await expect.element(component.getByLabelText("Loading older schema changes")).toBeVisible();
+
+    await newer.click();
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+    finishPage();
+
+    const history = component.getByRole("complementary", { name: /Schema changes of/ });
+    await expect.element(history.getByText(OLDEST_TITLE)).toBeVisible();
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+  });
+
   test("stops loading the history when a page fails while it looks for a linked schema change", async () => {
     // GIVEN
     mockThreeChanges({ isPaged: true });

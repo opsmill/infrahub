@@ -156,7 +156,7 @@ export function SchemaChangePager({
       const loaded = await loadNextPage();
       const loadedIndex = loaded.findIndex((change) => change.id === selectedId);
       const next = loadedIndex >= 0 ? loaded[loadedIndex + 1] : undefined;
-      if (next) moveTo(next.id);
+      if (next && navRef.current) moveTo(next.id);
     }
   };
 
