@@ -31,8 +31,10 @@ from infrahub.dependencies.registry import get_component_registry
 from infrahub.git import InfrahubRepository
 from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 from tests.adapters.workflow import WorkflowRecorder
@@ -68,6 +70,7 @@ UNRELATED_KIND = "TestUnrelated"
 FINGERPRINT = "fingerprint-computed"
 TRANSFORM_DEPENDENCIES = ["templates/device.j2", "queries/device_jinja.gql"]
 GENERATOR_DEPENDENCIES = ["generators/device.py"]
+CHECK_DEPENDENCIES = ["checks/device.py"]
 # A generator records the nodes it writes in a group named "<definition name>-<md5 hex>".
 GENERATOR_TRACKING_GROUP = "device-generator-0123456789abcdef0123456789abcdef"
 
@@ -508,10 +511,34 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
         await self._make_generator(
             db, name="device-generator", query_name="GetGenDevice", group=group, repo_node=repo_node
         )
+        check_definition = await Node.init(db=db, schema=InfrahubKind.CHECKDEFINITION)
+        await check_definition.new(
+            db=db,
+            name="device-check",
+            repository=repo_node,
+            query=query.id,
+            targets=group,
+            file_path="checks/device.py",
+            class_name="DeviceCheck",
+            parameters={"name": "name__value"},
+            fingerprint=FINGERPRINT,
+            dependencies=CHECK_DEPENDENCIES,
+            dependencies_complete=True,
+        )
+        await check_definition.save(db=db)
+        for device in (device1, device2):
+            instance = await Node.init(db=db, schema=InfrahubKind.CHECKINSTANCE)
+            await instance.new(
+                db=db, name=f"device-check {device.name.value}", definition=check_definition, object=device
+            )
+            await instance.save(db=db)
+            await self._make_query_group(
+                db, name=f"check-qg-{device.name.value}", query_id=query.id, member=device, subscriber=instance
+            )
         await create_branch(branch_name=SOURCE_BRANCH, db=db)
-        return {"device1_id": device1.id, "device2_id": device2.id}
+        return {"device1_id": device1.id, "device2_id": device2.id, "check_definition_id": check_definition.id}
 
-    async def test_generator_output_regenerates_only_the_artifacts_of_the_members_it_wrote(
+    async def test_generator_output_runs_only_the_artifacts_and_checks_of_the_members_it_wrote(
         self,
         dataset: dict[str, Any],
         db: InfrahubDatabase,
@@ -520,7 +547,7 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
         memory_cache: MemoryCache,
         workflow_recorder: _GeneratorWritingRecorder,
     ) -> None:
-        """The artifact reading what an after-merge generator wrote regenerates for that member alone."""
+        """The artifact and the check reading what an after-merge generator wrote run for that member alone."""
 
         async def generator_writes() -> None:
             written = await NodeManager.get_one(db=db, id=dataset["device1_id"], kind=DEVICE_KIND, raise_on_error=True)
@@ -564,6 +591,11 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
             for request in self._artifact_requests(workflow_recorder)
         ] == [("device-artifact", [dataset["device1_id"]])]
         assert workflow_recorder.get_submit_calls_for(TRIGGER_ARTIFACT_DEFINITION_GENERATE) == []
+        assert [
+            (call["parameters"]["model"].check_definition_id, call["parameters"]["model"].target_members)
+            for call in workflow_recorder.get_submit_calls_for(REQUEST_CHECK_DEFINITION_RUN)
+        ] == [(dataset["check_definition_id"], [dataset["device1_id"]])]
+        assert workflow_recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN) == []
         assert await self._stored_diff_ids(db=db, default_branch=default_branch) == stored_before
 
 

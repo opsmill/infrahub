@@ -45,7 +45,7 @@ from tests.component.graphql.resource_manager.number_pools.helpers import (
 )
 from tests.constants import TestKind
 from tests.helpers.graphql import graphql
-from tests.helpers.ownership import add_node, set_owners
+from tests.helpers.ownership import add_node, live_owners, set_owners
 from tests.helpers.schema import CASCADE_SCHEMA, DEVICE_SCHEMA, load_schema
 
 if TYPE_CHECKING:
@@ -875,7 +875,7 @@ class TestChangeCheckCalls:
         assert result.errors is None
         [change_set] = recording_change_check.change_sets
         assert (change_set.items, change_set.links, change_set.moves) == ((), (), ())
-        no_owner = ResolvedOwnership(state=OwnerState.INHERIT, owner_ids=(), origin=None, origin_node_id=None)
+        no_owner = ResolvedOwnership(state=OwnerState.INHERIT, owners=(), origin=None, origin_node_id=None)
         assert set(change_set.owner_changes) == {
             OwnerChange(node_id=device.id, kind=DEVICE, previous_ownership=no_owner),
             OwnerChange(node_id=device.id, kind=DEVICE, field="name", previous_ownership=no_owner),
@@ -943,10 +943,16 @@ class TestChangeCheckCalls:
 
         assert [result.errors for result in results] == [None, None]
         own = ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=previous, origin=OwnerOrigin.SELF, origin_node_id=device.id
+            state=OwnerState.OWNERS,
+            owners=live_owners(*previous),
+            origin=OwnerOrigin.SELF,
+            origin_node_id=device.id,
         )
         given = ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=previous, origin=OwnerOrigin.SELF, origin_node_id=profile.id
+            state=OwnerState.OWNERS,
+            owners=live_owners(*previous),
+            origin=OwnerOrigin.SELF,
+            origin_node_id=profile.id,
         )
         assert [set(change_set.owner_changes) for change_set in recording_change_check.change_sets] == [
             {
@@ -996,7 +1002,7 @@ class TestChangeCheckCalls:
         assert updated.errors is None
         from_profile = ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=(dataset.groups["network-na"],),
+            owners=live_owners(dataset.groups["network-na"]),
             origin=OwnerOrigin.PROFILE,
             origin_node_id=profile.id,
         )
