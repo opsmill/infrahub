@@ -137,6 +137,35 @@ async def test_node_keeps_its_owners_when_its_kind_changes(
 
 
 @pytest.mark.parametrize("on_branch", [pytest.param(False, id="default_branch"), pytest.param(True, id="branch")])
+async def test_owner_stays_live_when_its_kind_changes(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    on_branch: bool,
+) -> None:
+    person = await _create_person(db=db)
+    car = await Node.init(db=db, schema="TestCar")
+    await car.new(db=db, name="accord", owner=person)
+    await car.save(db=db)
+    await set_owners(db=db, branch=default_branch, node_id=car.id, owner_ids=(person.id,))
+    branch = await create_branch(branch_name="branch2", db=db) if on_branch else default_branch
+
+    await _change_kind(db=db, branch=branch)
+
+    vertices = await db.execute_query(
+        query="MATCH (n:Node {uuid: $node_id}) RETURN n.kind AS kind ORDER BY kind",
+        params={"node_id": person.id},
+        type=QueryType.READ,
+    )
+    assert [row["kind"] for row in vertices] == [NEW_KIND, PREVIOUS_KIND]
+    for read_branch in (branch, default_branch):
+        repository = OwnershipRepository(db=db, branch=read_branch, at=None)
+        stored = await repository.read(node_ids=[car.id], liveness=True)
+        assert stored[car.id].owners == live_owners_by_id(person.id)
+
+
+@pytest.mark.parametrize("on_branch", [pytest.param(False, id="default_branch"), pytest.param(True, id="branch")])
 async def test_node_with_the_same_account_group_as_owner_and_as_source_keeps_both_edges_when_its_kind_changes(
     db: InfrahubDatabase,
     default_branch: Branch,
