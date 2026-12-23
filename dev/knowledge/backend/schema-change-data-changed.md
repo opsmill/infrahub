@@ -87,6 +87,7 @@ no kind is left out.
 - A schema load writes branch-aware schema nodes, so it sets `data_changed` together with
   `out_of_date`.
 - `calculated_at` of a completed result is the end time of the diff that the calculation updated,
-  and the calculation reads the branches at that time. A change written while the diff update
-  runs is not in the diff, so the result does not cover it. It is after `calculated_at`, so it
-  sets `data_changed`. A reading at the current time would leave such a change out of both.
+  and the calculation reads the schema changes and the schemas of both branches at that time. A change
+  written while the diff update runs is not in the diff, so the result does not cover it. It is after
+  `calculated_at`, so it sets `data_changed`. A reading at the current time would leave such a change
+  out of both.
