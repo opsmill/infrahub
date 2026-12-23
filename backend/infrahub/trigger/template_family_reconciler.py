@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 
 class FamilyTriggerSource(Protocol):
+    async def existing(self) -> list[Automation]: ...
+
     async def configure(self) -> TriggerSetupReport: ...
 
 
@@ -33,7 +35,7 @@ class FingerprintReader(Protocol):
     async def get_by_family(self, family: TemplateFamily) -> list[RecordedFingerprint]: ...
 
 
-class DeletedPlaceholderRecorder(Protocol):
+class PlaceholderRecorder(Protocol):
     async def record_missing(self, automations: Sequence[Automation], schemas: Sequence[SchemaFingerprints]) -> int: ...
 
 
@@ -61,7 +63,7 @@ class TemplateFamilyReconciler:
         triggers: FamilyTriggerSource,
         schema: SchemaFingerprintSource,
         records: FingerprintReader,
-        placeholder_recorder: DeletedPlaceholderRecorder,
+        placeholder_recorder: PlaceholderRecorder,
         refresher: PlanRefresher,
     ) -> None:
         self._family = family
@@ -76,14 +78,17 @@ class TemplateFamilyReconciler:
     async def reconcile(
         self, branch_name: str | None, branch_deleted: bool, context: EventContext
     ) -> TemplateFamilyReconciliation:
-        """Configure the automations, carry over the fingerprints of deleted placeholders, then apply the plan."""
+        """Carry over the fingerprints of the placeholders, configure the automations, then apply the plan."""
         planner = TemplateFingerprintPlanner(
             default_branch=self._default_branch, event_branch=branch_name, branch_deleted=branch_deleted
         )
         async with self._lock:
-            report = await self._triggers.configure()
             schema = self._schema.collect(family=self._family)
-            await self._placeholder_recorder.record_missing(automations=report.deleted, schemas=[schema])
+            # The fingerprints are written before the automation setup deletes the placeholders that hold them.
+            await self._placeholder_recorder.record_missing(
+                automations=await self._triggers.existing(), schemas=[schema]
+            )
+            report = await self._triggers.configure()
             plan = planner.plan(schema=schema, recorded=await self._records.get_by_family(family=self._family))
             await self._refresher.apply(plan=plan, branch_name=branch_name, context=context)
         return TemplateFamilyReconciliation(report=report, plan=plan)

@@ -74,16 +74,23 @@ class LockCheckingStore(InMemoryFingerprintStore):
 
 
 @dataclass
-class DeletingTriggerSource:
-    """Return a report whose deleted automations are the given ones, and record whether the lock was held."""
+class PlaceholderTriggerSource:
+    """Hold the given automations, delete them on setup, and record whether the lock was held."""
 
     lock: FamilyLock
-    deleted: list[Automation] = field(default_factory=list)
+    live: list[Automation] = field(default_factory=list)
     configured_under_lock: list[bool] = field(default_factory=list)
+    refuse_setup: bool = False
+
+    async def existing(self) -> list[Automation]:
+        return list(self.live)
 
     async def configure(self) -> TriggerSetupReport:
         self.configured_under_lock.append(self.lock.held)
-        return TriggerSetupReport(deleted=self.deleted)
+        if self.refuse_setup:
+            raise RuntimeError("automation setup refused")
+        deleted, self.live = self.live, []
+        return TriggerSetupReport(deleted=deleted)
 
 
 @dataclass
@@ -112,7 +119,7 @@ class ReconcilerHarness:
             ],
             lock=self.lock,
         )
-        self.triggers = DeletingTriggerSource(lock=self.lock)
+        self.triggers = PlaceholderTriggerSource(lock=self.lock)
 
     def record(self, branch: str, kind: str, fingerprint: str) -> None:
         self.store.records[FingerprintKey(family=FAMILY, branch=branch, kind=kind)] = fingerprint
@@ -207,10 +214,10 @@ async def test_failed_submission_keeps_record_and_next_run_submits_again() -> No
     assert harness.recorded()[MAIN, OWNER] == "owner-v1"
 
 
-async def test_deleted_placeholder_is_recorded_before_the_plan() -> None:
+async def test_placeholder_is_recorded_before_the_plan() -> None:
     harness = ReconcilerHarness(by_branch={MAIN: MAIN_SCHEMA}, recorded_branches=[])
     harness.record(branch=MAIN, kind=DEVICE, fingerprint="device-v1")
-    harness.triggers.deleted = [placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v1")]
+    harness.triggers.live = [placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v1")]
     workflow = WorkflowRecorder()
 
     await harness.reconcile(workflow=workflow, branch_name=MAIN)
@@ -219,10 +226,23 @@ async def test_deleted_placeholder_is_recorded_before_the_plan() -> None:
     assert harness.recorded() == {(MAIN, OWNER): "owner-v1", (MAIN, DEVICE): "device-v1"}
 
 
+async def test_placeholder_is_recorded_before_the_automation_setup() -> None:
+    harness = ReconcilerHarness(by_branch={MAIN: MAIN_SCHEMA}, recorded_branches=[])
+    harness.triggers.live = [placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v1")]
+    harness.triggers.refuse_setup = True
+    workflow = WorkflowRecorder()
+
+    with pytest.raises(RuntimeError, match=r"^automation setup refused$"):
+        await harness.reconcile(workflow=workflow, branch_name=MAIN)
+
+    assert workflow.submit_calls == []
+    assert harness.recorded() == {(MAIN, OWNER): "owner-v1"}
+
+
 async def test_every_step_runs_under_the_family_lock() -> None:
     harness = ReconcilerHarness(by_branch={MAIN: MAIN_SCHEMA}, recorded_branches=[])
     harness.record(branch=MAIN, kind="TestingFpGone", fingerprint="gone")
-    harness.triggers.deleted = [placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v0")]
+    harness.triggers.live = [placeholder(family=FAMILY, branch=MAIN, kind=OWNER, fingerprint="owner-v0")]
     workflow = WorkflowRecorder()
 
     await harness.reconcile(workflow=workflow, branch_name=MAIN)
