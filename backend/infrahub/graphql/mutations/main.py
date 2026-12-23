@@ -196,7 +196,7 @@ async def resolve_sent_owners(
     holders = [holder for holder in owner_holders if holder.holds == HolderList.OWNERS]
     if permissions is None or not holders or not get_change_check().needs_previous_ownership:
         return {}
-    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None))
+    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None), liveness=True)
     resolved = await resolver.resolve_holders(holders=[(node_id, holder) for holder in holders])
     return {holder: ownership for (_, holder), ownership in resolved.items()}
 

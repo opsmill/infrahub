@@ -23,8 +23,10 @@ MAX_NODES_FOR_LINEAGE_WALK = 10
 class OwnershipResolver:
     """Resolve the owners that apply to many nodes with their parents and their profiles."""
 
-    def __init__(self, repository: OwnershipRepository) -> None:
+    def __init__(self, repository: OwnershipRepository, liveness: bool = False) -> None:
+        """Give `liveness` True to tell also which owners are active nodes, which costs one lookup for each owner."""
         self.repository = repository
+        self.liveness = liveness
 
     async def resolve(self, node_ids: Iterable[str]) -> dict[str, ResolvedOwnership]:
         """Return the owners that apply to each node that is active at the read time of the repository.
@@ -97,7 +99,7 @@ class OwnershipResolver:
         """
         # The nodes of a page share their parents, and the walk of the query reads the parents again for each node.
         walks = len(node_ids) <= MAX_NODES_FOR_LINEAGE_WALK
-        stored = await self.repository.read(node_ids=node_ids, attributes=fields, lineage=walks)
+        stored = await self.repository.read(node_ids=node_ids, attributes=fields, lineage=walks, liveness=self.liveness)
         seen = set(node_ids) | set(stored)
         # A parent or a profile that the first read did not return is read here, one level for each read.
         for _ in range(MAX_INHERITANCE_DEPTH + 1):
@@ -105,7 +107,7 @@ class OwnershipResolver:
             if not missing:
                 break
             seen.update(missing)
-            stored.update(await self.repository.read(node_ids=sorted(missing)))
+            stored.update(await self.repository.read(node_ids=sorted(missing), liveness=self.liveness))
         return stored
 
 
