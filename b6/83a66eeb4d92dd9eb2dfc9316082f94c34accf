@@ -1,0 +1,19 @@
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_0f3723c4de5b21::t_dfa2f53484a7dd 211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b683a66eeb4d92dd9eb2dfc9316082f94c34accf",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
