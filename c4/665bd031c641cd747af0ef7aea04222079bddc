@@ -1,0 +1,19 @@
+backend/infrahub/core/migrations/query/attribute_rename.py
+  s_17cae2393db88d::t_9facc44f1f1438 89-158,208,210-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4665bd031c641cd747af0ef7aea04222079bddc",
+  "prompts": {},
+  "sessions": {
+    "s_17cae2393db88d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ae5add3-5c4b-4aa7-96b3-5703ef37c0f5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
