@@ -168,6 +168,20 @@ FILTER_TEST_CASES: list[FilterTestCase] = [
         expected=("rack-no-owner",),
     ),
     FilterTestCase(
+        name="no_owner_filter_with_ids_of_a_node_with_an_owner_and_a_node_without",
+        branch=DEFAULT_BRANCH,
+        kind="TestRack",
+        filters={OWNERS_ISNULL_FILTER: True, "ids": ["rack-a", "rack-no-owner"]},
+        expected=("rack-no-owner",),
+    ),
+    FilterTestCase(
+        name="no_owner_filter_with_a_source_filter",
+        branch=DEFAULT_BRANCH,
+        kind="TestTenant",
+        filters={OWNERS_ISNULL_FILTER: True, SOURCES_IDS_FILTER: ["deleted-group"]},
+        expected=("tenant-of-deleted-group",),
+    ),
+    FilterTestCase(
         name="owner_filter_with_an_indexed_attribute_filter_on_a_node_without_the_owner",
         branch=DEFAULT_BRANCH,
         kind="TestRack",
@@ -457,4 +471,26 @@ class TestOwnerFilter:
         assert len([operator for operator in operators if "NOT n IN owner_filter_owned" in operator]) == 1
         assert not [
             operator for operator in operators if operator.startswith("Distinct") and "owner_filter_owned" in operator
+        ]
+
+    @pytest.mark.parametrize("branch_name", [DEFAULT_BRANCH, OTHER_BRANCH])
+    @pytest.mark.parametrize(
+        ("filter_name", "names"), [("ids", ["rack-a", "rack-no-owner"]), (SOURCES_IDS_FILTER, ["security"])]
+    )
+    async def test_filter_on_no_owner_starts_from_the_nodes_of_the_other_filter(
+        self, db: InfrahubDatabase, dataset: FilterDataset, branch_name: str, filter_name: str, names: list[str]
+    ) -> None:
+        """Without this start, Neo4j reads every node of the kind to list a few of them."""
+        branch = dataset.branches[branch_name]
+        query = await NodeGetListQuery.init(
+            db=db,
+            schema=registry.schema.get(name="TestRack", branch=branch),
+            branch=branch,
+            filters={OWNERS_ISNULL_FILTER: True, filter_name: [dataset.ids[name] for name in names]},
+        )
+
+        operators = await explain_plan_operators(db=db, query=query)
+
+        assert not [
+            operator for operator in operators if operator.startswith("NodeByLabelScan") and "n:TestRack" in operator
         ]

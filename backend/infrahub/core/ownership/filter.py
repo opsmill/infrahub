@@ -51,10 +51,16 @@ class OwnerFilter(ActiveEdgeFilter):
         self.kind = kind
         self.parents = parent_relationships_by_kind(schema_branch=schema_branch)
 
-    def render(self, filters: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    def render(self, filters: dict[str, Any], candidates: str) -> tuple[str, dict[str, Any]]:
         """Return the Cypher that binds `n` one time to each node that the filters match, and its parameters.
 
         The Cypher checks that the owners and the edges are active. It does not check that `n` is active.
+
+        Args:
+            filters: The filters of the list.
+            candidates: The Cypher that binds `n` to the nodes from which the "no owner" filter removes the nodes with
+                owners. It has to bind each node of the kind that the other filters of the list keep.
+
         """
         owner_ids: list[str] | None = filters.get(OWNERS_IDS_FILTER)
         without_owner: bool = filters.get(OWNERS_ISNULL_FILTER) is True
@@ -78,10 +84,12 @@ class OwnerFilter(ActiveEdgeFilter):
         if without_owner and owner_ids is None:
             query += f"""
 WITH collect(DISTINCT n) AS {_PARAMS_PREFIX}owned
-MATCH (n:{self.kind})
+{candidates}
+WITH n, {_PARAMS_PREFIX}owned
 WHERE NOT n IN {_PARAMS_PREFIX}owned
 """
-        # After a plain `WITH n`, Neo4j can keep the list in the rows of the next `MATCH`, and count it once per row.
+        # Neo4j plans a plain `WITH n` together with the next `MATCH`, so it can keep the list of nodes with owners in each
+        # row and count the memory of the whole list once per row, while `DISTINCT` makes it plan that `MATCH` with only `n`.
         query += "WITH DISTINCT n\n"
         return query, params
 

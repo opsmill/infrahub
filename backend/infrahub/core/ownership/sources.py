@@ -46,6 +46,12 @@ class SourceFilter(ActiveEdgeFilter):
 
     params_prefix = "source_filter_"
 
+    def candidates(self, kind: str) -> str:
+        """Return the Cypher that binds `n` to each node with an edge to one of the sources, active or not."""
+        return f"""MATCH (source:Node)<-[:{SOURCE_EDGE_TYPE}]-(n:{kind})
+USING INDEX SEEK source:Node(uuid)
+WHERE source.uuid IN ${self.params_prefix}ids"""
+
     def render(self, kind: str, source_ids: list[str], bound: bool) -> tuple[str, dict[str, Any]]:
         """Return the Cypher that binds `n` one time to each node that has one of the sources, and its parameters.
 

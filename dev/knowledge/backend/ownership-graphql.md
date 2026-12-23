@@ -131,7 +131,7 @@ attribute when it has exactly one, and nothing when it has several sources or no
 | Filter | Built by | Start of the Cypher |
 |---|---|---|
 | `node_metadata__owners__ids` | `OwnerFilter` (`core/ownership/filter.py`) | The given owners, then down to the nodes that inherit from them |
-| `node_metadata__owners__isnull` | `OwnerFilter` | Every node that takes a live owner. With `true`, the nodes of the kind that are not in that set |
+| `node_metadata__owners__isnull` | `OwnerFilter` | Every node that takes a live owner. With `true`, the nodes of the kind that are not in that set, read from the given IDs or sources when the list also has one of these filters |
 | `node_metadata__sources__ids` | `SourceFilter` (`core/ownership/sources.py`) | The given sources, or the nodes that the owner filter bound |
 
 - A list query with one of these filters has no index start and no `USING SCAN` hint, because the filter binds the
