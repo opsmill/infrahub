@@ -825,7 +825,7 @@
                   "uid": "${datasource_loki}"
                 },
                 "editorMode": "code",
-                "expr": "{namespace=\"$namespace\", pod=~\"prefect-server.*\"}",
+                "expr": "{namespace=\"$namespace\", pod=~\"(prefect-server|infrahub-task-manager).*\"}",
                 "queryType": "range",
                 "refId": "A"
               }
