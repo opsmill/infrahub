@@ -1,5 +1,7 @@
+import ast
 import asyncio
 import re
+from pathlib import Path
 
 import pytest
 from redis.asyncio import Redis
@@ -8,6 +10,16 @@ from redis.asyncio.connection import ConnectionPool
 from tests.helpers.redis_guard import REDIS_NOT_REQUESTED, redis_refused_unless_requested
 
 REFUSAL = rf"^{re.escape(REDIS_NOT_REQUESTED)}$"
+COMPONENT_CONFTEST = Path(__file__).parents[2] / "component" / "conftest.py"
+
+
+def _is_the_check(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.withitem)
+        and isinstance(node.context_expr, ast.Call)
+        and isinstance(node.context_expr.func, ast.Name)
+        and node.context_expr.func.id == redis_refused_unless_requested.__name__
+    )
 
 
 class TestWithoutRedis:
@@ -60,3 +72,11 @@ class TestWithRedis:
 
         with redis_refused_unless_requested(request.node):
             assert ConnectionPool.get_connection is get_connection
+
+
+def test_the_component_tests_apply_the_check_to_the_setup_and_the_test() -> None:
+    functions = [node for node in ast.parse(COMPONENT_CONFTEST.read_text()).body if isinstance(node, ast.FunctionDef)]
+
+    checked = {function.name for function in functions if any(map(_is_the_check, ast.walk(function)))}
+
+    assert checked == {"pytest_runtest_setup", "pytest_runtest_call"}

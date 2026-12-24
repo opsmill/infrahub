@@ -12,7 +12,7 @@ from prefect.client.orchestration import PrefectClient
 if TYPE_CHECKING:
     from prefect.events.schemas.events import Event
 
-from infrahub import config, lock
+from infrahub import config
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.initialization import (
@@ -46,6 +46,7 @@ from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import dump_event_loop_closed_diagnostic
 from tests.helpers.events import query_events_by_name
+from tests.helpers.lock_registry import lock_registry_restored
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.task_manager import setup_task_manager_once
 from tests.helpers.workflow_override import override_workflow
@@ -160,9 +161,11 @@ class TestInfrahubAppBase(TestInfrahub):
         # references to the driver; drop them before and after, so neither this class
         # nor a later test reuses a closed driver.
         clear_singletons()
-        lock_registry_before = lock.registry
 
-        with override_dependency(build_database, _db, dependency_provider=dependency_provider):
+        with (
+            lock_registry_restored(),
+            override_dependency(build_database, _db, dependency_provider=dependency_provider),
+        ):
             try:
                 async with lifespan(app):
                     yield InfrahubTestClient(app=app, base_url="http://testserver")
@@ -173,7 +176,6 @@ class TestInfrahubAppBase(TestInfrahub):
                     dump_event_loop_closed_diagnostic(getattr(request.node, "nodeid", "<unknown>"), exc)
                 raise
             finally:
-                lock.registry = lock_registry_before
                 clear_singletons()
 
     @pytest.fixture(scope="class")

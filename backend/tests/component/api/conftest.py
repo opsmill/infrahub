@@ -20,6 +20,7 @@ from infrahub.workers.dependencies import build_database, build_message_bus, cle
 from tests.adapters.message_bus import BusRecorder
 from tests.conftest import TestHelper
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.lock_registry import lock_registry_restored
 from tests.helpers.task_manager import setup_task_manager_once
 from tests.helpers.workflow_override import override_workflow
 
@@ -41,7 +42,7 @@ def client(
 
     # The worker singletons can hold the database or the cache of an earlier module, which the application would reuse.
     clear_singletons()
-    with override_dependency(build_database, _db, dependency_provider=dependency_provider):
+    with lock_registry_restored(), override_dependency(build_database, _db, dependency_provider=dependency_provider):
         yield TestClient(app)
     clear_singletons()
 
