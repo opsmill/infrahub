@@ -51,7 +51,7 @@ const getRetryDescription = (task: TaskActionsTask) => {
   const currentState = formatState(task.state);
   const artifactChecks = task.workflow ? ARTIFACT_CHECKS_OF_RETRY[task.workflow] : undefined;
   if (artifactChecks) {
-    return `This runs ${artifactChecks} again. The current task stays ${currentState}. View the result in the Checks tab of the proposed change.`;
+    return `This runs ${artifactChecks} again. The current task stays ${currentState}. View the result in the CI Pipeline tab of the proposed change.`;
   }
   return `This creates a new task with the same settings. The current one stays ${currentState}. Track progress in the new run.`;
 };

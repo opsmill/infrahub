@@ -180,14 +180,14 @@ These actions are available only when you are signed in and the proposed change 
 
 ### Retry failed artifact checks
 
-A **Completed** task can still have a failed artifact check. For example, the task can finish after recording an error from a Transformation. Open the **Checks** tab of the Proposed Change to see the error.
+A **Completed** task can still have a failed artifact check. For example, the task can finish after recording an error from a Transformation. Open the **CI Pipeline** tab of the Proposed Change to see the error.
 
 After you fix the cause, choose which checks to retry while the Proposed Change is open.
 
 - For one target, open the target object's **Tasks** tab and select **Check artifact creation**.
 - For an entire artifact definition, open the **Tasks** tab of the Proposed Change and select **Validating generation of artifacts for** followed by the definition name.
 
-Select **Retry** and confirm. Infrahub uses the current repository commit and retries only failed or unfinished checks in the scope you selected. The original task keeps its status. Return to **Checks** on the Proposed Change to see the result.
+Select **Retry** and confirm. Infrahub uses the current repository commit and retries only failed or unfinished checks in the scope you selected. The original task keeps its status. Return to the **CI Pipeline** tab of the Proposed Change to see the result.
 
 You need permission to view the Proposed Change, the artifact validator and the artifact checks. If **Retry** is disabled, hover over it to see why. If the validator is still running, wait for it to finish and refresh the page.
 
