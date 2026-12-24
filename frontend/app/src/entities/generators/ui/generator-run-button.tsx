@@ -1,14 +1,10 @@
 import { Button, type ButtonProps } from "@infrahub/ui";
-import { PlayIcon } from "lucide-react";
 import type React from "react";
-import { Link, useParams } from "react-router";
-import { toast } from "react-toastify";
 
-import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-
+import { RunButtonLabel } from "@/entities/definition-runs/ui/run-button-label";
+import { useShowDefinitionRunStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
+import { useCanRunGenerators } from "@/entities/generators/ui/hooks/use-can-run-generators";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 export interface GeneratorRunButtonProps extends ButtonProps {
   generatorId: string;
@@ -21,35 +17,19 @@ export function GeneratorRunButton({
   targetNodeIds,
   children,
   variant = "active",
+  isDisabled,
   ...props
 }: GeneratorRunButtonProps) {
+  const { isAllowed: canRun } = useCanRunGenerators();
   const { isPending, mutate } = useRunGeneratorMutation();
-  const { objectKind, objectId } = useParams<{ objectKind: string; objectId: string }>();
+  const showRunStartedAlert = useShowDefinitionRunStartedAlert();
 
   const handleRunGenerator = () => {
     mutate(
       { generatorId, targetNodeIds },
       {
         onSuccess: ({ taskId }) => {
-          const url =
-            objectKind && objectId
-              ? getObjectDetailsUrl(objectKind, objectId, undefined, `tasks/${taskId}`)
-              : getTaskDetailsUrl(taskId);
-
-          toast(
-            <Alert
-              type={ALERT_TYPES.SUCCESS}
-              message={
-                <>
-                  Generator started successfully.
-                  <br />
-                  <Link to={url} className="flex items-center gap-1 underline">
-                    View task details
-                  </Link>
-                </>
-              }
-            />
-          );
+          showRunStartedAlert("Generator started successfully.", taskId);
         },
       }
     );
@@ -58,13 +38,12 @@ export function GeneratorRunButton({
   return (
     <Button
       isPending={isPending}
-      isDisabled={isPending}
+      isDisabled={isDisabled || isPending || !canRun}
       variant={variant}
       onPress={handleRunGenerator}
       {...props}
     >
-      {!isPending && <PlayIcon className="size-4" />}
-      {children ?? "Run"}
+      <RunButtonLabel isPending={isPending}>{children}</RunButtonLabel>
     </Button>
   );
 }

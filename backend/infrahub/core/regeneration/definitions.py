@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import Any
+
+from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
 from infrahub.core.constants import InfrahubKind
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition
 
@@ -112,6 +115,113 @@ def parse_artifact_definitions(definitions: list[dict]) -> list[ProposedChangeAr
 
         parsed.append(artifact_definition)
 
+    return parsed
+
+
+GATHER_CHECK_DEFINITIONS = """
+query GatherCheckDefinitions {
+  CoreCheckDefinition {
+    edges {
+      node {
+        id
+        name {
+          value
+        }
+        file_path {
+          value
+        }
+        class_name {
+          value
+        }
+        timeout {
+          value
+        }
+        parameters {
+          value
+        }
+        fingerprint {
+          value
+        }
+        dependencies {
+          value
+        }
+        dependencies_complete {
+          value
+        }
+        targets {
+          node {
+            id
+          }
+        }
+        repository {
+          node {
+            id
+          }
+        }
+        query {
+          node {
+            id
+            name {
+              value
+            }
+            query {
+              value
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def _peer_id(relationship: dict[str, Any] | None) -> str | None:
+    if not relationship or not relationship["node"]:
+        return None
+    return relationship["node"]["id"]
+
+
+def parse_check_definitions(
+    definitions: list[dict[str, Any]],
+) -> list[CheckDefinitionModel | QuerylessCheckDefinition]:
+    """Parse the edges of either check definition query.
+
+    A definition without a query gets the queryless model, and the closure attributes are None when the query left
+    them out.
+    """
+    parsed: list[CheckDefinitionModel | QuerylessCheckDefinition] = []
+    for definition in definitions:
+        node = definition["node"]
+        query = node["query"]["node"] if node["query"] else None
+        if query is None:
+            parsed.append(
+                QuerylessCheckDefinition(
+                    definition_id=node["id"],
+                    definition_name=node["name"]["value"],
+                    repository_id=node["repository"]["node"]["id"],
+                    group_id=_peer_id(node["targets"]),
+                )
+            )
+            continue
+        parsed.append(
+            CheckDefinitionModel(
+                definition_id=node["id"],
+                definition_name=node["name"]["value"],
+                query_id=query["id"],
+                query_name=query["name"]["value"],
+                query_payload=query["query"]["value"],
+                repository_id=node["repository"]["node"]["id"],
+                group_id=_peer_id(node["targets"]),
+                file_path=node["file_path"]["value"],
+                class_name=node["class_name"]["value"],
+                parameters=node["parameters"]["value"] or {},
+                timeout=node["timeout"]["value"],
+                fingerprint=node["fingerprint"]["value"],
+                dependencies=node["dependencies"]["value"],
+                dependencies_complete=node["dependencies_complete"]["value"],
+            )
+        )
     return parsed
 
 

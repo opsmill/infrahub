@@ -12,6 +12,8 @@ from structlog.testing import capture_logs
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.merge.constraints import MergeConstraintValidationResult, build_merge_constraint_result
+from infrahub.core.merge.gate_validation_recorder import MergeValidationRecorder
+from infrahub.core.merge.operation_branches import OperationBranches
 from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult, build_refusal_text
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
@@ -25,6 +27,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeValidationResult,
 )
 from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError, PlannedMigration
+from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
 from infrahub.core.schema_change.record_errors import BeforeMergeSourceMissingError
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
@@ -74,6 +77,7 @@ from .helpers import (
     RecordingBeforeMergeResultStore,
     RecordingBeforeMergeStepValidator,
     RecordingDataConflictGate,
+    RecordingGateValidationRecorder,
     build_merge_plan,
     errored_outcome,
     failed_outcome,
@@ -103,6 +107,7 @@ MERGE_AT = "2026-12-07T10:00:00.000000Z"
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 BOSTON_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 BRANCH_SCHEMA_CHANGE_ID = "schema-change-101"
+VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
 
 MAKE_PART_NUMBER_UNIQUE = set_element_property(
     kind=DEVICE, section=ATTRIBUTES, name="part_number", property_name="unique", value=True
@@ -223,14 +228,16 @@ def build_harness(
                 before_merge_check=before_merge_check,
                 constraint_validator=constraint_validator or RecordingConstraints(),
             ),
-            node_id_reader=node_id_reader,
-            migration_counter=counter,
-            record_builder=BeforeMergeRecordBuilder(),
-            result_store=result_store,
+            validation_recorder=MergeValidationRecorder(
+                node_id_reader=node_id_reader,
+                migration_counter=counter,
+                record_builder=BeforeMergeRecordBuilder(),
+                result_store=result_store,
+            ),
             conflict_gate=conflict_gate,
             records=store,
-            source_branch=reading.source_branch,
-            destination_branch=reading.destination_branch,
+            branches=OperationBranches(source=reading.branch, target=reading.default_branch),
+            validations_advice=VALIDATIONS_ADVICE,
         ),
         order=order,
         store=store,
@@ -240,8 +247,8 @@ def build_harness(
         result_store=result_store,
         conflict_gate=conflict_gate,
         before_merge_check=before_merge_check,
-        source_branch=reading.source_branch,
-        destination_branch=reading.destination_branch,
+        source_branch=reading.branch,
+        destination_branch=reading.default_branch,
     )
 
 
@@ -294,7 +301,7 @@ def refused_application_calls(harness: GateHarness, *, error: str) -> list[tuple
         (
             CREATE_MERGE_APPLICATION,
             {
-                "branch": DEFAULT_BRANCH_NAME,
+                "target_branch": DEFAULT_BRANCH_NAME,
                 "source_branch": BRANCH_NAME,
                 "at": Timestamp(MERGE_AT),
                 "steps": planned_steps(harness.reader.reading.plan),
@@ -328,10 +335,8 @@ async def test_check_deletes_the_application_of_the_previous_merge_that_is_not_a
     await harness.check()
 
     assert harness.order[:2] == [DELETE_UNAPPLIED_MERGE_APPLICATIONS, READ_BEFORE_MERGE]
-    assert harness.store.calls_of(DELETE_UNAPPLIED_MERGE_APPLICATIONS) == [
-        {"source_branch": BRANCH_NAME, "batch_size": 500}
-    ]
-    assert harness.reader.requests == [(harness.source_branch, harness.destination_branch)]
+    assert harness.store.calls_of(DELETE_UNAPPLIED_MERGE_APPLICATIONS) == [{"branch": BRANCH_NAME, "batch_size": 500}]
+    assert harness.reader.requests == [(harness.source_branch, harness.destination_branch, Timestamp(MERGE_AT))]
 
 
 async def test_accepted_merge_without_steps_creates_no_application_or_result(
@@ -429,7 +434,7 @@ async def test_check_stores_a_refused_application_and_raises_for_a_validation_th
         await harness.check()
 
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=FAILED_VALIDATION_REFUSAL)
-    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, *REFUSAL_ORDER]
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION, *RESULT_ORDER, CLOSE_MERGE_APPLICATION]
     assert harness.counter.node_ids == [harness.node_id_reader.node_ids]
     first, failed = harness.stored_result().steps
     assert (first.step.status, failed.step.status) == (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
@@ -471,7 +476,7 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
         (
             CREATE_MERGE_APPLICATION,
             {
-                "branch": DEFAULT_BRANCH_NAME,
+                "target_branch": DEFAULT_BRANCH_NAME,
                 "source_branch": BRANCH_NAME,
                 "at": Timestamp(MERGE_AT),
                 "steps": planned_steps(plan),
@@ -479,6 +484,45 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
             },
         )
     ]
+
+
+async def test_recorder_of_an_accepted_merge_with_steps_gets_the_created_application(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    recorder = RecordingGateValidationRecorder()
+    harness = build_harness(
+        build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]]),
+        outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_IS_UNIQUE]},
+    )
+    harness.gate.validation_recorder = recorder
+
+    await harness.check()
+
+    (recorded,) = recorder.records
+    assert recorded.application == CreatedMergeApplication(application_id=APPLICATION_ID, step_ids=("step-0",))
+    assert recorded.reading is harness.reader.reading
+    assert recorded.user_id == USER_ID
+    (step,) = recorded.validation.steps
+    assert (step.status, step.validations) == (SchemaChangeStepStatus.PASSES, (PART_NUMBER_IS_UNIQUE,))
+
+
+async def test_refusal_by_validations_ends_with_the_advice_that_the_gate_was_given(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    advice = "Fix the objects, and rebase again."
+    harness = build_harness(
+        build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]]),
+        outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]},
+    )
+    harness.gate.validations_advice = advice
+
+    with pytest.raises(MergeSchemaChangesRefusedError) as raised:
+        await harness.check()
+
+    assert raised.value.message == (
+        "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+        f"'part_number' of 'TestingDevice' failed for 2 objects.\n{advice}"
+    )
 
 
 @dataclass(frozen=True)
@@ -545,6 +589,7 @@ def test_refusal_text_lists_each_refused_step_then_each_refusal_of_the_merge_as_
         ],
         refusals=["The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."],
         validations={},
+        validations_advice=VALIDATIONS_ADVICE,
     )
 
     assert text == (
@@ -573,6 +618,7 @@ def test_refusal_text_has_one_line_for_two_steps_with_the_same_description_and_r
         ],
         refusals=[],
         validations={},
+        validations_advice=VALIDATIONS_ADVICE,
     )
 
     assert text == f"Schema change 'infradevice_comment_update' (version 4): {refusal}"
@@ -596,6 +642,7 @@ def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the
             ],
             "schema-change-2": [passed_outcome(constraint_name="attribute.unique.update", path=ASSET_TAG_PATH)],
         },
+        validations_advice=VALIDATIONS_ADVICE,
     )
 
     assert text == (
@@ -637,6 +684,7 @@ def test_refusal_text_names_the_causes_of_a_validation_by_the_operations_of_its_
                 )
             ]
         },
+        validations_advice=VALIDATIONS_ADVICE,
     )
 
     assert text == (
@@ -781,7 +829,12 @@ async def test_failure_to_store_the_result_preserves_the_refusal(
     message = f"{FAILED_VALIDATION_REFUSAL}\n{DETAILS_NOT_SAVED}"
     assert raised.value.message == message
     assert [(entry["event"], entry["exc_info"]) for entry in logs] == [("merge.schema_gate.result_not_stored", True)]
-    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER[: RESULT_ORDER.index(stage) + 1], *REFUSAL_ORDER]
+    assert harness.order == [
+        *VALIDATION_ORDER,
+        CREATE_MERGE_APPLICATION,
+        *RESULT_ORDER[: RESULT_ORDER.index(stage) + 1],
+        CLOSE_MERGE_APPLICATION,
+    ]
     assert harness.result_store.writes == []
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
 
@@ -797,7 +850,7 @@ async def test_count_propagates_cancellation_and_unexpected_errors(
         await harness.check()
 
     assert raised.value is error
-    assert harness.order == [*VALIDATION_ORDER, READ_NODE_IDS, COUNT_MIGRATIONS]
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION, READ_NODE_IDS, COUNT_MIGRATIONS]
 
 
 async def test_unexpected_store_error_propagates(equivalence_base_schema: SchemaBranch) -> None:
@@ -807,7 +860,7 @@ async def test_unexpected_store_error_propagates(equivalence_base_schema: Schema
     with pytest.raises(ValueError, match=r"^The pre-merge result belongs to a different branch$"):
         await harness.check()
 
-    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER]
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION, *RESULT_ORDER]
     assert harness.result_store.writes == []
 
 
@@ -965,7 +1018,7 @@ async def test_data_constraint_refusal_reports_whether_the_validation_was_saved(
 
     message = f"Cannot merge because data constraints failed. {DETAILS_SAVED if save_details else DETAILS_NOT_SAVED}"
     assert raised.value.message == message
-    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, *REFUSAL_ORDER]
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION, *RESULT_ORDER, CLOSE_MERGE_APPLICATION]
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
     if save_details:
         (validation,) = harness.stored_result().data_validations
@@ -1010,7 +1063,7 @@ async def test_application_write_failure_preserves_the_constraint_error_and_save
     assert [(entry["event"], entry["exc_info"]) for entry in logs] == [
         ("merge.schema_gate.refused_application_not_created", True)
     ]
-    assert harness.order == [*VALIDATION_ORDER, *RESULT_ORDER, CREATE_MERGE_APPLICATION]
+    assert harness.order == [*VALIDATION_ORDER, CREATE_MERGE_APPLICATION, *RESULT_ORDER]
     (validation,) = harness.stored_result().data_validations
     assert validation.failing_node_ids == (ATLANTA_ID,)
 

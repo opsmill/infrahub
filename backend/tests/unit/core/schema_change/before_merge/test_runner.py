@@ -22,15 +22,17 @@ if TYPE_CHECKING:
     from infrahub.lock import InfrahubLockRegistry
 
 REQUESTED_AT = Timestamp("2026-03-02T09:10:00Z")
+DIFF_UPDATE_STARTED_AT = Timestamp("2026-03-02T09:10:30Z")
 LOCK_TTL_SECONDS = 7
 START = ["acquire schema-change-before-merge-result.feature", "get feature"]
 RELEASE = "release schema-change-before-merge-result.feature"
 DIFF_RELEASE = "release diff-update.main__feature"
+DIFF_UPDATE = "update feature on main"
 STAGES = [
     "impact: Updating the diff of the branch",
     "refresh main",
     "refresh feature",
-    "update feature on main",
+    DIFF_UPDATE,
     "impact: Reading the branch and its schema",
     "acquire diff-update.main__feature",
     "read feature on main",
@@ -65,13 +67,14 @@ async def run_calculation(*, recorder: CalculationRecorder, lock_registry: Infra
         current_schemas=recorder,
         diff_coordinator=recorder,
         diff_locker=RecordingDiffLocker(lock_registry=registry),
-        source_branch=recorder.reading.source_branch,
-        destination_branch=recorder.reading.destination_branch,
+        source_branch=recorder.reading.branch,
+        destination_branch=recorder.reading.default_branch,
         reader=recorder,
         node_id_reader=RecordingNodeIdReader(recorder=recorder),
         step_validator=recorder,
         migration_counter=recorder,
         record_builder=recorder,
+        clock=lambda: DIFF_UPDATE_STARTED_AT,
     )
     await runner.run(branch_name="feature", impact_id="impact")
     assert not await lock.locked()
@@ -90,6 +93,40 @@ async def test_branches_are_read_at_the_end_time_of_the_diff(recorder: Calculati
     await run_calculation(recorder=recorder)
 
     assert recorder.read_at == [DIFF_TO_TIME]
+
+
+@dataclass(frozen=True)
+class EarlierDiff:
+    name: str
+    diff_to_times: list[Timestamp]
+    read_at: Timestamp
+
+
+EARLIER_DIFFS = [
+    EarlierDiff(
+        name="second_diff_ends_after_the_update_started",
+        diff_to_times=[Timestamp("2026-03-02T09:10:20Z"), DIFF_TO_TIME],
+        read_at=DIFF_TO_TIME,
+    ),
+    EarlierDiff(
+        name="second_diff_ends_before_the_update_started_too",
+        diff_to_times=[Timestamp("2026-03-02T09:10:20Z"), Timestamp("2026-03-02T09:10:25Z"), DIFF_TO_TIME],
+        read_at=Timestamp("2026-03-02T09:10:25Z"),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", EARLIER_DIFFS, ids=[case.name for case in EARLIER_DIFFS])
+async def test_diff_that_ends_before_its_update_started_is_updated_once_more(
+    recorder: CalculationRecorder, case: EarlierDiff
+) -> None:
+    recorder.diff_to_times = case.diff_to_times
+
+    await run_calculation(recorder=recorder)
+
+    update = STAGES.index(DIFF_UPDATE)
+    assert recorder.calls == [*START, *STAGES[:update], DIFF_UPDATE, *STAGES[update:], RELEASE]
+    assert recorder.read_at == [case.read_at]
 
 
 async def test_checker_error_completes_the_calculation_without_storing_the_raw_error(

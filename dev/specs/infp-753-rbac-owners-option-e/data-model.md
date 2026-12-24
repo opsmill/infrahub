@@ -145,8 +145,9 @@ A deleted owner stays in the list with `is_deleted: true` and does not count as 
 | `HolderList` | same | `OWNERS`, `SOURCES` |
 | `HolderKey` | same | `vertex`, `holds`, `attribute`, `identifier`, `direction` |
 | `StoredOwnerState` | same | `owner_ids` (None is inherit, empty is no owner), `template_id` |
-| `StoredNodeOwnership` | same | `node_id`, `kind`, `holders`, `parent_id`, `profiles` with priority |
-| `ResolvedOwnership` | same | `state`, `owner_ids`, `origin`, `origin_node_id` |
+| `Owner` | same | `id`, `liveness` (None when the read did not ask for it) |
+| `StoredNodeOwnership` | same | `node_id`, `kind`, `holders`, `owners` by ID, `parent_id`, `profiles` with priority |
+| `ResolvedOwnership` | same | `state`, `owners`, `origin`, `origin_node_id`. `owner_ids` and `live_owner_ids` are derived from `owners` |
 | `OwnerReference` | same | `id`, `kind`, `display_label`, `hfid`, `is_deleted` |
 | `PermissionAppliesTo` | `core/constants/__init__.py` | `ALL_OBJECTS`, `OWNED_OBJECTS`, `OBJECTS_WITHOUT_OWNERS` |
 | `ObjectPermission` (changed) | `core/account.py` | adds `applies_to`, default `all_objects` |

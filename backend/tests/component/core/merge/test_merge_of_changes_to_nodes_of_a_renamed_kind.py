@@ -446,9 +446,7 @@ async def test_merge_is_refused_before_any_write(
         )
 
     assert await _read_tag(db=db, branch=default_branch, tag_id=data.tag_id) == tag_before
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(
-        source_branch=branch.name
-    )
+    application = await build_merge_application_repository(db=db).get_latest_merge_application(branch=branch.name)
     assert application is not None
     assert (application.application.status, application.application.error) == (
         SchemaChangeApplicationStatus.REFUSED,

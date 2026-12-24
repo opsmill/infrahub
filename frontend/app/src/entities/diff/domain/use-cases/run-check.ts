@@ -15,5 +15,8 @@ export type RunCheckParams = {
 export type RunCheck = (params: RunCheckParams) => Promise<void>;
 
 export const runCheck: RunCheck = async (params) => {
-  await runCheckFromApi(params);
+  const { data } = await runCheckFromApi(params);
+  if (!data?.CoreProposedChangeRunCheck?.ok) {
+    throw new Error("The server did not accept the request.");
+  }
 };

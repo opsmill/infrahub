@@ -72,7 +72,7 @@ async def test_failing_nodes_of_an_application_are_checked_on_the_default_branch
     application = build_schema_change_application_node(
         application=SchemaChangeApplication(
             uuid="18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d",
-            branch=case.branch,
+            target_branch=case.branch,
             application_type=case.application_type,
             status=SchemaChangeApplicationStatus.ROLLED_BACK,
             at=AT,

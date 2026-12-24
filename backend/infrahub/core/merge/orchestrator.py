@@ -372,7 +372,7 @@ class BranchMergeOrchestrator:
 
         try:
             application = await self.merge_applications.get_merge_application(
-                source_branch=self.source_branch.name, merge_at=pre_merge_state.captured_at
+                branch=self.source_branch.name, merge_at=pre_merge_state.captured_at
             )
         # The read runs while the failure of the merge is handled, and must not replace it with an error of the database.
         except Exception:
@@ -492,7 +492,7 @@ class BranchMergeOrchestrator:
         if db_hash is None or (cached_hash is not None and db_hash.main == cached_hash.main):
             return PreMergeState(
                 captured_at=Timestamp(),
-                destination_schema_changed_at=self.destination_branch.schema_changed_at,
+                target_schema_changed_at=self.destination_branch.schema_changed_at,
                 source_branched_from=self.source_branch.branched_from,
             )
 
@@ -506,7 +506,7 @@ class BranchMergeOrchestrator:
 
         return PreMergeState(
             captured_at=Timestamp(),
-            destination_schema_changed_at=db_branch.schema_changed_at,
+            target_schema_changed_at=db_branch.schema_changed_at,
             source_branched_from=self.source_branch.branched_from,
         )
 

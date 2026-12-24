@@ -25,7 +25,7 @@ from .account import (
 )
 from .artifact import core_artifact, core_artifact_definition, core_artifact_target
 from .builtin import builtin_tag
-from .check import core_check_definition
+from .check import core_check_definition, core_check_instance
 from .core import core_node, core_task_target
 from .file_object import core_file_object
 from .generator import core_generator_definition, core_generator_instance
@@ -183,6 +183,7 @@ core_models_mixed: CoreModelsMixedType = {
         core_artifact_validator,
         core_generator_validator,
         core_check_definition,
+        core_check_instance,
         core_transform_python,
         core_graphql_query,
         core_artifact,

@@ -57,8 +57,8 @@ class BeforeMergeStepValidator:
             checked_plan = replace(reading.plan, plan=replace(plan, branch_on_default=candidates))
             try:
                 outcomes = await self.before_merge_check.outcomes(
-                    branch=reading.source_branch,
-                    default_branch=reading.destination_branch,
+                    branch=reading.branch,
+                    default_branch=reading.default_branch,
                     plan=checked_plan,
                     user_id=user_id,
                 )

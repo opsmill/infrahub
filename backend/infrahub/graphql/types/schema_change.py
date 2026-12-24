@@ -735,7 +735,7 @@ class InfrahubSchemaChangeApplication(ObjectType):
     id = ID(required=True)
     type = Field(SchemaChangeApplicationType, required=True)
     status = Field(SchemaChangeApplicationStatus, required=True)
-    branch = String(
+    target_branch = String(
         required=True,
         description="Branch that the schema changes were applied to. For a merge: the default branch.",
     )
