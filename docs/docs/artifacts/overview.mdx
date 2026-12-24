@@ -103,10 +103,12 @@ Once the merge is complete, Infrahub sets the branch status to `MERGED` and queu
 
 Which artifacts the task regenerates depends on the `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE` setting:
 
-- **`true`, the default**: Infrahub regenerates the artifact definitions and targets that the merge changed. Before the artifacts, it runs the affected Generators that have `execute_after_merge` set, and adds the artifacts that read their output to the selection. When the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch, and does not regenerate the artifacts of the targets that did not change.
+- **`true`, the default**: Infrahub regenerates the artifact definitions and targets that the merge changed. Before the artifacts, it runs the affected Generators that have `execute_after_merge` set, and adds the artifacts that read their output to the selection.
 - **`false`**: Infrahub regenerates every artifact definition and runs every Generator definition after each merge.
 
 Infrahub also regenerates everything when it cannot build the selection, for example because the summary of the merge is not available. When it regenerates everything, Infrahub queues the Generators and the artifacts at the same time, so an artifact can be generated before a Generator writes the data the artifact reads.
+
+With either value, when the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch.
 
 See [Configuration](../reference/configuration.mdx) for the setting. Each artifact is generated in its own task.
 

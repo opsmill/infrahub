@@ -39,7 +39,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
 
     The template gates each definition, reconciles it against the members of its live target group,
     resolves which subscribers the diff actually impacted, and drops any definition whose members all
-    fall away. Subclasses supply the kind-specific steps: loading the definitions with their group,
+    fall away and that has nothing to clean up. Subclasses supply the kind-specific steps: loading the definitions with their group,
     fetching that group, deciding a single member's re-render, and building the run request.
     """
 

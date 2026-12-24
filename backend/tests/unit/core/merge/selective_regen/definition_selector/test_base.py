@@ -405,3 +405,78 @@ async def test_select_logs_why_every_member_is_processed(
 
     assert [record.getMessage() for record in caplog.records if record.levelno == logging.INFO] == case.expected_info
     assert [request.target_members for request in requests] == case.expected_target_members
+
+
+CLEANUP_MARKER = "cleanup"
+
+
+class _CleaningStubSelector(_StubSelector):
+    """A selector of a kind that cleans up its stale subscribers, with a marked request for the cleanup."""
+
+    def _build_cleanup_requests(
+        self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
+    ) -> list[RequestGeneratorDefinitionRun]:
+        return [self._build_request(definition=definition, target_branch=target_branch, members=[CLEANUP_MARKER])]
+
+
+@dataclass(frozen=True, kw_only=True)
+class CleanupCase:
+    name: str
+    member_ids: list[str]
+    subscriber_by_member: dict[str, str]
+    impacted: list[str]
+    expected_target_members: list[list[str]]
+
+
+CLEANUP_CASES = [
+    CleanupCase(
+        name="stale_subscriber_and_no_member_to_render_requests_the_cleanup",
+        member_ids=["m1"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+        impacted=[],
+        expected_target_members=[[CLEANUP_MARKER]],
+    ),
+    CleanupCase(
+        name="stale_subscriber_of_an_emptied_group_requests_the_cleanup",
+        member_ids=[],
+        subscriber_by_member={"m1": "s1"},
+        impacted=[],
+        expected_target_members=[[CLEANUP_MARKER]],
+    ),
+    CleanupCase(
+        name="stale_subscriber_and_a_member_to_render_requests_only_the_member",
+        member_ids=["m1", "m3"],
+        subscriber_by_member={"m1": "s1", "m2": "s2", "m3": "s3"},
+        impacted=["s1"],
+        expected_target_members=[["m1"]],
+    ),
+    CleanupCase(
+        name="no_stale_subscriber_and_no_member_to_render_requests_nothing",
+        member_ids=["m1", "m2"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+        impacted=[],
+        expected_target_members=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", CLEANUP_CASES, ids=lambda case: case.name)
+async def test_select_requests_the_cleanup_of_stale_subscribers(case: CleanupCase) -> None:
+    definition = _generator_definition()
+    selector = _CleaningStubSelector(
+        gate=_StubGate({definition.definition_name: GateResult(regenerate_all_members=False, selected=True)}),
+        impacted_resolver=_StubImpactedResolver(case.impacted),
+        definitions=[definition],
+        member_ids=case.member_ids,
+        subscriber_by_member=case.subscriber_by_member,
+    )
+
+    requests = await _run_select(selector)
+
+    assert [request.target_members for request in requests] == case.expected_target_members
+
+
+def test_a_subscriber_whose_target_was_deleted_is_stale() -> None:
+    subscribers = ExistingSubscribers(by_member={"m1": "s1"}, target_ids=frozenset({"m1", None}))
+
+    assert subscribers.has_stale(member_ids=["m1"]) is True

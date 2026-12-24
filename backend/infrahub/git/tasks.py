@@ -1251,12 +1251,15 @@ async def generate_request_artifact_definition(
     if model.deletes_stale_artifacts:
         log = get_run_logger()
         for artifact in stale_artifacts:
+            target_id = artifact.object.id
+            reason = (
+                f"its target {target_id} is no longer a member of the definition's targets"
+                if target_id
+                else "its target was deleted"
+            )
             try:
                 await artifact.delete()
-                log.info(
-                    f"Deleted artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}: "
-                    f"its target {artifact.object.id} is no longer a member of the definition's targets"
-                )
+                log.info(f"Deleted artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}: {reason}")
             except Exception:
                 log.warning(
                     f"Failed to delete stale artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}",
