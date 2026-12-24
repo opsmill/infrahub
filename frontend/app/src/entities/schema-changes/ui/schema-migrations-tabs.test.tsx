@@ -23,7 +23,6 @@ import type { ProposedChangeOutletContext } from "@/entities/proposed-changes/ui
 import { ProposedChangeTabs } from "@/entities/proposed-changes/ui/tabs/proposed-change-tabs";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
-import { getFailedSchemaLoadsFromApi } from "@/entities/schema-changes/api/get-failed-schema-loads-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationCountsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-counts-from-api";
@@ -78,7 +77,6 @@ vi.mock("@/shared/components/buttons/retry", () => ({
   ),
 }));
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
-vi.mock("@/entities/schema-changes/api/get-failed-schema-loads-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
@@ -226,9 +224,6 @@ describe("Schema Migrations tab", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { count: 0, edges: [] } },
-    });
     vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getSchemaChangeOperationCountsFromApi).mockResolvedValue({
@@ -266,12 +261,14 @@ describe("Schema Migrations tab", () => {
       version: null,
       applied_at: null,
     });
+    const failed = generateSummaryWire({ ...running, id: "failed", status: "FAILED" });
     listApiMock.mockImplementation(async ({ scope, limit, offset }) => {
-      const rows = scope === "BRANCH" ? [running, ...applied] : applied;
+      const rows = scope === "BRANCH" ? [running, failed, ...applied] : applied;
       const start = offset ?? 0;
       return generateSchemaChangesApiResult(
         rows.slice(start, start + (limit ?? rows.length)),
-        rows.length
+        rows.length,
+        applied.length
       );
     });
     const branch = getSchemaChangesQueryOptions({ branchName: SOURCE_BRANCH, scope: "BRANCH" });
@@ -281,6 +278,7 @@ describe("Schema Migrations tab", () => {
     const restored = await client.ensureInfiniteQueryData(branch);
 
     expect(branchData.pages).toHaveLength(2);
+    expect(branchData.pages[1]?.revision_count).toBe(applied.length);
     expect(mergeData.pages).toHaveLength(1);
     expect(mergeData.pages[0]?.count).toBe(applied.length);
     expect(getLoadedSchemaChanges(mergeData.pages).map((change) => change.id)).toEqual(
@@ -288,6 +286,7 @@ describe("Schema Migrations tab", () => {
     );
     expect(getLoadedSchemaChanges(restored.pages).map((change) => change.id)).toEqual([
       running.id,
+      failed.id,
       ...applied.map((change) => change.id),
     ]);
     expect(listApiMock.mock.calls.map(([{ scope, offset }]) => [scope, offset])).toEqual([
@@ -467,7 +466,6 @@ describe("Schema Migrations tab", () => {
       const component = await renderProposedChange(
         "/proposed-changes/pc-1/schema-migrations?schema_change=outside"
       );
-      expect(getFailedSchemaLoadsFromApi).not.toHaveBeenCalled();
       await expect
         .element(component.getByText(/Only applied schema revisions are eligible to merge/))
         .toBeVisible();

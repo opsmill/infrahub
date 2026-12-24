@@ -11,7 +11,6 @@ import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
-import { getFailedSchemaLoadsFromApi } from "@/entities/schema-changes/api/get-failed-schema-loads-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
@@ -41,7 +40,6 @@ vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
 vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
-vi.mock("@/entities/schema-changes/api/get-failed-schema-loads-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
@@ -88,6 +86,18 @@ const PREVIOUS = generateSummaryWire({
       },
     ],
   },
+});
+
+const POOL_ID = "79a1c9ed-c492-4d01-8ec8-25d943ddac11";
+const LOAD_ERROR = `Pool DcimDevice.serial [${POOL_ID}] (${POOL_ID}) has no numbers left.`;
+const FAILED = generateSummaryWire({
+  ...PREVIOUS,
+  id: "failed-9",
+  name: "devicesite_rename",
+  applied_at: null,
+  version: null,
+  status: "FAILED",
+  load_step: { edges: [{ node: { error: LOAD_ERROR, application: { error: null } } }] },
 });
 
 const OLDEST = generateSummaryWire({
@@ -149,14 +159,31 @@ const OLDEST_TITLE = "Add the kind InfraDevice";
 
 function mockHistory() {
   listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, PREVIOUS]));
+  const details = [
+    generateDetailWire(NEWEST),
+    generateDetailWire({ ...PREVIOUS, steps: { count: 0, edges: [] } }),
+    generateDetailWire({
+      ...FAILED,
+      steps: {
+        count: 1,
+        edges: [
+          {
+            node: generateStepWire({
+              status: "FAILED",
+              error: LOAD_ERROR,
+              application: {
+                ...generateStepWire().application,
+                status: "FAILED",
+                error: LOAD_ERROR,
+              },
+            }),
+          },
+        ],
+      },
+    }),
+  ];
   detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-    generateSchemaChangeApiResult(
-      schemaChangeId === "change-2"
-        ? generateDetailWire({ ...NEWEST })
-        : schemaChangeId === "change-1"
-          ? generateDetailWire({ ...PREVIOUS, steps: { count: 0, edges: [] } })
-          : null
-    )
+    generateSchemaChangeApiResult(details.find(({ id }) => id === schemaChangeId) ?? null)
   );
   operationsApiMock.mockImplementation(async ({ schemaChangeId }) =>
     schemaChangeId === "change-2"
@@ -183,9 +210,6 @@ function mockHistory() {
 describe("SchemaMigrationsPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { count: 0, edges: [] } },
-    });
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
@@ -1173,50 +1197,30 @@ describe("SchemaMigrationsPage", () => {
     ]);
   });
 
-  test("links a failed load to its error without numbering it or counting it as a revision", async () => {
+  test("links an unnumbered failure between two revisions to its error and run", async () => {
     mockHistory();
-    const error = "No numbers remain in the asset pool.";
-    const failed = generateDetailWire({
-      ...PREVIOUS,
-      id: "failed-9",
-      version: null,
-      status: "FAILED",
-      applied_at: null,
-      steps: {
-        count: 1,
-        edges: [
-          {
-            node: generateStepWire({
-              status: "FAILED",
-              error,
-              application: { ...generateStepWire().application, status: "FAILED", error },
-            }),
-          },
-        ],
-      },
-    });
-    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { count: 1, edges: [{ node: failed }] } },
-    });
-    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-      generateSchemaChangeApiResult(
-        schemaChangeId === failed.id ? failed : generateDetailWire(NEWEST)
-      )
-    );
+    listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, FAILED, PREVIOUS]));
     const component = await render(<SchemaMigrationsPage />);
-    const link = component.getByRole("link", { name: /Last failed load/ });
-    await expect.element(link).toMatchTextContent(error);
+    const history = component.getByRole("complementary", { name: /Schema changes of/ });
+    const rows = history.getByRole("listitem");
+    await expect.element(rows.nth(0)).toMatchTextContent("00002");
+    const link = rows.nth(1).getByRole("link", { name: /Failed attempt/ });
+    await expect.element(link).toMatchTextContent("Pool DcimDevice.serial has no numbers left.");
+    await expect.element(link).not.toMatchTextContent(POOL_ID);
+    await expect.element(link).not.toMatchTextContent(/0000/);
     await expect
       .element(link)
       .toHaveAttribute("href", expect.stringContaining("schema_change=failed-9"));
+    await expect.element(rows.nth(2)).toMatchTextContent("00001");
     await expect.element(getPager(component).pager).toMatchTextContent("1 / 2");
 
     await link.click();
 
+    await expect.element(link).toHaveAttribute("aria-current", "true");
     await expect.element(component.getByRole("heading", { name: PREVIOUS_TITLE })).toBeVisible();
     await expect
       .element(component.getByRole("list", { name: "Result of the schema change" }))
-      .toMatchTextContent(error);
+      .toMatchTextContent(LOAD_ERROR);
     await expect
       .element(component.getByText("This schema change has not run yet."))
       .not.toBeInTheDocument();
@@ -1225,98 +1229,74 @@ describe("SchemaMigrationsPage", () => {
     expect(listApiMock).toHaveBeenCalledTimes(1);
   });
 
-  test("refreshes failed attempts when a running load leaves the list with no row selected", async () => {
+  test("skips failed attempts in both directions when navigating revisions", async () => {
     mockHistory();
-    let finishRead!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      finishRead = resolve;
+    listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, FAILED, PREVIOUS]));
+    const component = await render(<SchemaMigrationsPage />);
+    const { older, pager } = getPager(component);
+    await expect.element(older).toHaveAccessibleName(/^Older: 00001/);
+    await older.click();
+    await expect.element(pager).toMatchTextContent("2 / 2");
+    await expect
+      .element(component.getByRole("button", { name: /^00001/ }))
+      .toHaveAttribute("aria-current", "true");
+
+    await userEvent.keyboard("[[");
+
+    await expect.element(pager).toMatchTextContent("1 / 2");
+    await expect
+      .element(component.getByRole("button", { name: /^00002/ }))
+      .toHaveAttribute("aria-current", "true");
+  });
+
+  test("opens the newest attempt even without revisions and falls back to the application error", async () => {
+    mockHistory();
+    const latest = generateSummaryWire({
+      ...FAILED,
+      load_step: {
+        edges: [{ node: { error: null, application: { error: "Allocation failed" } } }],
+      },
     });
-    vi.mocked(getFailedSchemaLoadsFromApi).mockImplementationOnce(async () => {
-      await pending;
-      return { data: { InfrahubSchemaChange: { count: 0, edges: [] } } };
-    });
-    const running = generateSummaryWire({
-      ...PREVIOUS,
-      created_at: "2026-12-01T10:01:00Z",
-      status: "RUNNING",
-      version: null,
-      applied_at: null,
-    });
+    listApiMock.mockResolvedValue(
+      generateSchemaChangesApiResult([latest, { ...FAILED, id: "earlier" }])
+    );
+    const component = await render(<SchemaMigrationsPage />);
+    const attempts = component.getByRole("link", { name: /Failed attempt/ });
+    await expect.element(attempts.nth(0)).toHaveAttribute("aria-current", "true");
+    await expect.element(attempts.nth(0)).toMatchTextContent("Allocation failed");
+    await expect.element(attempts.nth(1)).toBeVisible();
+    await expect.element(getPager(component).pager).not.toBeInTheDocument();
+    await expect
+      .element(component.getByText("No schema revisions on this branch"))
+      .not.toBeInTheDocument();
+  });
+
+  test("keeps the newest load selected as it goes from running to failed", async () => {
+    mockHistory();
+    const running = generateSummaryWire({ ...FAILED, status: "RUNNING", load_step: { edges: [] } });
     listApiMock
       .mockResolvedValueOnce(generateSchemaChangesApiResult([running, NEWEST]))
-      .mockResolvedValue(generateSchemaChangesApiResult([NEWEST]));
-    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-      generateSchemaChangeApiResult(
-        generateDetailWire(schemaChangeId === running.id ? running : NEWEST)
-      )
-    );
+      .mockResolvedValue(generateSchemaChangesApiResult([FAILED, NEWEST]));
+    detailApiMock.mockResolvedValueOnce(generateSchemaChangeApiResult(generateDetailWire(running)));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const component = await render(
       <QueryClientProvider client={client}>
         <SchemaMigrationsPage />
       </QueryClientProvider>
     );
-    await expect.element(component.getByRole("heading", { name: PREVIOUS_TITLE })).toBeVisible();
-    await expect
-      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
-      .toBe(running.id);
-    const failed = {
-      id: running.id,
-      created_at: running.created_at,
-      steps: { edges: [{ node: { error: null, application: { error: "Allocation failed" } } }] },
-    };
-    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { count: 1, edges: [{ node: failed }] } },
-    });
-
-    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-      generateSchemaChangeApiResult(
-        generateDetailWire(
-          schemaChangeId === running.id
-            ? {
-                ...running,
-                status: "FAILED",
-                steps: {
-                  count: 1,
-                  edges: [
-                    {
-                      node: generateStepWire({
-                        status: "FAILED",
-                        error: "Allocation failed",
-                        application: { ...generateStepWire().application, status: "FAILED" },
-                      }),
-                    },
-                  ],
-                },
-              }
-            : NEWEST
-        )
-      )
-    );
-    await client.invalidateQueries({
-      queryKey: schemaChangesQueryKeys.list({
-        branchName: "test-branch",
-        limit: HISTORY_PAGE_SIZE,
-      }),
-    });
-
     await expect
       .element(component.getByRole("button", { name: /^running/ }))
-      .not.toBeInTheDocument();
-    await expect.element(component.getByRole("heading", { name: PREVIOUS_TITLE })).toBeVisible();
-    await client.invalidateQueries({
-      queryKey: schemaChangesQueryKeys.detail({
-        branchName: "test-branch",
-        schemaChangeId: running.id,
-      }),
-    });
-    finishRead();
+      .toHaveAttribute("aria-current", "true");
+    await expect.element(getPager(component).pager).not.toBeInTheDocument();
+
+    await client.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch("test-branch") });
+
     await expect
-      .element(component.getByRole("link", { name: /Last failed load/ }))
-      .toMatchTextContent("Allocation failed");
+      .element(component.getByRole("link", { name: /Failed attempt/ }))
+      .toHaveAttribute("aria-current", "true");
     await expect
       .element(component.getByRole("list", { name: "Result of the schema change" }))
-      .toMatchTextContent("Allocation failed");
+      .toMatchTextContent(LOAD_ERROR);
     await component.getByRole("button", { name: /00002 Make shortname/ }).click();
     await expect.element(getPager(component).pager).toMatchTextContent("1 / 1");
   });
@@ -1324,102 +1304,75 @@ describe("SchemaMigrationsPage", () => {
   test("opens the newest revision from a broken link even when a failure is newer", async () => {
     window.history.replaceState(null, "", "?schema_change=change-gone");
     mockHistory();
-    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
-      data: {
-        InfrahubSchemaChange: {
-          count: 1,
-          edges: [
-            { node: { id: "failure", created_at: "2026-12-01T10:01:00Z", steps: { edges: [] } } },
-          ],
-        },
-      },
-    });
+    listApiMock.mockResolvedValue(generateSchemaChangesApiResult([FAILED, NEWEST]));
     const component = await render(<SchemaMigrationsPage />);
-    await expect.element(component.getByRole("link", { name: /Last failed load/ })).toBeVisible();
 
     await component.getByRole("button", { name: "View the newest schema revision" }).click();
 
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
   });
 
-  test("opens failed attempts on a branch without revisions, including earlier failures", async () => {
+  test("finds a linked failure on a later page without waiting for a scroll", async ({
+    onTestFinished,
+  }) => {
+    const observe = vi
+      .spyOn(IntersectionObserver.prototype, "observe")
+      .mockImplementation(() => {});
+    onTestFinished(() => {
+      observe.mockRestore();
+    });
+    window.history.replaceState(null, "", "?schema_change=failed-9");
     mockHistory();
-    listApiMock.mockResolvedValue(generateSchemaChangesApiResult([]));
-    const failed = generateDetailWire({
-      ...PREVIOUS,
-      status: "FAILED",
-      version: null,
-      applied_at: null,
-    });
-    const older = generateDetailWire({
-      ...OLDEST,
-      status: "FAILED",
-      version: null,
-      applied_at: null,
-    });
-    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
-      generateSchemaChangeApiResult(schemaChangeId === failed.id ? failed : older)
-    );
-    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { count: 2, edges: [{ node: failed }, { node: older }] } },
-    });
+    listApiMock
+      .mockResolvedValueOnce(
+        generateSchemaChangesApiResult([NEWEST], HISTORY_PAGE_SIZE + 1, HISTORY_PAGE_SIZE)
+      )
+      .mockResolvedValueOnce(
+        generateSchemaChangesApiResult([FAILED], HISTORY_PAGE_SIZE + 1, HISTORY_PAGE_SIZE)
+      );
+
     const component = await render(<SchemaMigrationsPage />);
 
-    await expect.element(component.getByRole("heading", { name: PREVIOUS_TITLE })).toBeVisible();
-    await component.getByText("Earlier failed loads").click();
-    await component.getByRole("link", { name: /^Failed load/ }).click();
-    await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
-    await expect.element(getPager(component).pager).not.toBeInTheDocument();
+    await expect
+      .element(component.getByRole("link", { name: /Failed attempt/ }))
+      .toHaveAttribute("aria-current", "true");
+    expect(listApiMock.mock.calls.map(([params]) => params.offset)).toEqual([0, HISTORY_PAGE_SIZE]);
   });
 
-  test("retries an older page of failures without losing the latest attempt", async () => {
+  test("moves to the next revision past a page containing only failures", async ({
+    onTestFinished,
+  }) => {
+    const observe = vi
+      .spyOn(IntersectionObserver.prototype, "observe")
+      .mockImplementation(() => {});
+    onTestFinished(() => {
+      observe.mockRestore();
+    });
     mockHistory();
-    const count = HISTORY_PAGE_SIZE + 1;
-    const failure = (id: string) => ({
-      node: { id, created_at: "2025-01-01T10:01:00Z", steps: { edges: [] } },
-    });
-    const edges = Array.from({ length: HISTORY_PAGE_SIZE }, (_, index) =>
-      failure(`failed-${index}`)
-    );
-    const api = vi
-      .mocked(getFailedSchemaLoadsFromApi)
-      .mockResolvedValueOnce({ data: { InfrahubSchemaChange: { count, edges } } })
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce({
-        data: { InfrahubSchemaChange: { count, edges: [failure("oldest")] } },
-      });
+    const total = 2 * HISTORY_PAGE_SIZE + 1;
+    const attempts = Array.from({ length: HISTORY_PAGE_SIZE }, (_, i) => ({
+      ...FAILED,
+      id: `failed-page-${i}`,
+    }));
+    listApiMock
+      .mockResolvedValueOnce(generateSchemaChangesApiResult([NEWEST], total, 2))
+      .mockResolvedValueOnce(generateSchemaChangesApiResult(attempts, total, 2))
+      .mockResolvedValueOnce(generateSchemaChangesApiResult([PREVIOUS], total, 2));
     const component = await render(<SchemaMigrationsPage />);
-    await component.getByText("Earlier failed loads").click();
-    await component.getByRole("button", { name: "Load older attempts" }).click();
-    const attempts = component.getByRole("region", { name: "Failed schema loads" });
-    await expect.element(attempts.getByRole("link", { name: /Last failed load/ })).toBeVisible();
-    await attempts.getByRole("button", { name: "Retry" }).click();
-    await expect
-      .element(attempts.getByRole("link").last())
-      .toHaveAttribute("href", expect.stringContaining("schema_change=oldest"));
-    await expect
-      .element(attempts.getByRole("button", { name: "Load older attempts" }))
-      .not.toBeInTheDocument();
-    expect(api).toHaveBeenLastCalledWith({
-      branchName: "test-branch",
-      limit: HISTORY_PAGE_SIZE,
-      offset: HISTORY_PAGE_SIZE,
-    });
-    expect(listApiMock).toHaveBeenCalledTimes(1);
-  });
+    const { pager, older } = getPager(component);
+    await expect.element(pager).toMatchTextContent("1 / 2");
 
-  test("can retry failed attempts independently of the revisions", async () => {
-    mockHistory();
-    vi.mocked(getFailedSchemaLoadsFromApi).mockRejectedValueOnce(new Error("offline"));
-    const component = await render(<SchemaMigrationsPage />);
-    const alert = component
-      .getByRole("alert")
-      .filter({ hasText: "Could not read failed schema loads." });
-    await expect.element(alert).toBeVisible();
-    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
-    await alert.getByRole("button", { name: "Retry" }).click();
-    await expect.element(alert).not.toBeInTheDocument();
-    expect(listApiMock).toHaveBeenCalledTimes(1);
+    await older.click();
+
+    await expect.element(pager).toMatchTextContent("2 / 2");
+    await expect
+      .element(component.getByRole("button", { name: /^00001/ }))
+      .toHaveAttribute("aria-current", "true");
+    expect(listApiMock.mock.calls.map(([params]) => params.offset)).toEqual([
+      0,
+      HISTORY_PAGE_SIZE,
+      2 * HISTORY_PAGE_SIZE,
+    ]);
   });
 
   test("keeps the labels and the places of the buttons when it moves", async () => {

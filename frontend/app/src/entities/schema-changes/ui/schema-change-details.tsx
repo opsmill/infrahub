@@ -30,6 +30,7 @@ import { StagedImpactValidations } from "@/entities/schema-changes/ui/staged-imp
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
   onShowNewest: () => void;
+  newestIsAttempt: boolean;
   titleRef?: React.Ref<HTMLHeadingElement>;
   /** The control that moves to the newer or the older schema change, which every state shows. */
   navigation: React.ReactNode;
@@ -38,6 +39,7 @@ interface SchemaChangeDetailsProps {
 export function SchemaChangeDetails({
   schemaChangeId,
   onShowNewest,
+  newestIsAttempt,
   titleRef,
   navigation,
 }: SchemaChangeDetailsProps) {
@@ -65,7 +67,7 @@ export function SchemaChangeDetails({
         header={<span className="text-sm">This branch has no schema change with this ID.</span>}
         meta={
           <Button variant="outline" size="xs" className="self-start" onPress={onShowNewest}>
-            View the newest schema revision
+            {newestIsAttempt ? "View the latest load attempt" : "View the newest schema revision"}
           </Button>
         }
       />
@@ -107,7 +109,7 @@ export function SchemaChangeDetails({
         }
         meta={
           <Button variant="outline" size="xs" className="self-start" onPress={onShowNewest}>
-            View the newest schema revision
+            {newestIsAttempt ? "View the latest load attempt" : "View the newest schema revision"}
           </Button>
         }
       />

@@ -22,7 +22,9 @@ To view the migrations that each schema change ran on a branch, open **Schema > 
 
 ## Review a failed load
 
-When a schema load fails during execution, **Last failed load** shows the recorded error and time above the branch revisions. Select **View details** to inspect the failed run and its migrations. Expand **Earlier failed loads** to inspect older attempts. Failed loads have no revision number and do not count toward the revision total. If Infrahub rejects a file or a data validation before execution starts, the load response contains the error and no attempt appears here.
+If a schema load fails during execution, **Failed attempt** appears in the branch history at the time the load started. Select the attempt to inspect the error and its migrations. A successful retry creates a revision above the failed attempt.
+
+Only applied revisions have numbers and count toward the revision total. **Newer** and **Older** skip attempts. If Infrahub rejects a file or a data validation before execution starts, the load response contains the error and no attempt appears in the history.
 
 ## Check a merge
 

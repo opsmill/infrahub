@@ -16,14 +16,28 @@ const SCHEMA_CHANGES = graphql(
     $limit: Int
     $offset: Int
     $status: [SchemaChangeStatus!]
+    $branchHistory: Boolean!
   ) {
     InfrahubSchemaChange(limit: $limit, offset: $offset, status: $status) {
       count
       edges {
         node {
           ...SchemaChangeSummaryFields
+          load_step: steps(limit: 1) @include(if: $branchHistory) {
+            edges {
+              node {
+                error
+                application {
+                  error
+                }
+              }
+            }
+          }
         }
       }
+    }
+    revisions: InfrahubSchemaChange(status: [APPLIED]) @include(if: $branchHistory) {
+      count
     }
   }
 `,
@@ -34,7 +48,7 @@ export type SchemaChangesResponse = ResultOf<typeof SCHEMA_CHANGES>;
 
 export type GetSchemaChangesFromApiParams = BranchContextParams & {
   scope: SchemaChangeHistoryScope;
-} & Omit<VariablesOf<typeof SCHEMA_CHANGES>, "status">;
+} & Omit<VariablesOf<typeof SCHEMA_CHANGES>, "status" | "branchHistory">;
 
 /** One page of branch or merge history. */
 export function getSchemaChangesFromApi({
@@ -48,10 +62,11 @@ export function getSchemaChangesFromApi({
     variables: {
       limit,
       offset,
+      branchHistory: scope === "BRANCH",
       status:
         scope === "MERGE"
           ? [SchemaChangeStatus.APPLIED]
-          : [SchemaChangeStatus.APPLIED, SchemaChangeStatus.RUNNING],
+          : [SchemaChangeStatus.APPLIED, SchemaChangeStatus.RUNNING, SchemaChangeStatus.FAILED],
     },
     context: {
       branch: branchName,

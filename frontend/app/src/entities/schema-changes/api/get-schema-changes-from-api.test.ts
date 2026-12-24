@@ -19,11 +19,16 @@ describe("getSchemaChangesFromApi", () => {
   });
 
   test.each([
-    ["BRANCH", ["APPLIED", "RUNNING"]],
+    ["BRANCH", ["APPLIED", "RUNNING", "FAILED"]],
     ["MERGE", ["APPLIED"]],
   ] as const)("requests only the history statuses for %s", async (scope, status) => {
     await getSchemaChangesFromApi({ branchName: "feature", limit: 20, offset: 0, scope });
 
-    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({ limit: 20, offset: 0, status });
+    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
+      limit: 20,
+      offset: 0,
+      status,
+      branchHistory: scope === "BRANCH",
+    });
   });
 });

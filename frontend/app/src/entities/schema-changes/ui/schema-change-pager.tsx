@@ -101,8 +101,7 @@ interface SchemaChangePagerProps {
   isFetchingNextPage: boolean;
   /** Whether the history never lists the selected schema change, however far it loads. */
   isSelectionUnlisted: boolean;
-  /** Loads the next page of the history and gives every schema change loaded then. */
-  loadNextPage: () => Promise<SchemaChangeSummary[]>;
+  loadNextPage: () => Promise<{ changes: SchemaChangeSummary[]; hasNextPage: boolean }>;
   onMove: (schemaChangeId: string) => void;
 }
 
@@ -153,10 +152,15 @@ export function SchemaChangePager({
     if (target.kind === "change") {
       moveTo(target.change.id);
     } else if (target.kind === "next-page" && !isFetchingNextPage) {
-      const loaded = await loadNextPage();
-      const loadedIndex = loaded.findIndex((change) => change.id === selectedId);
-      const next = loadedIndex >= 0 ? loaded[loadedIndex + 1] : undefined;
-      if (next && navRef.current) moveTo(next.id);
+      // A whole page can contain only attempts. Stop if the reader selects another row.
+      while (navRef.current) {
+        const loaded = await loadNextPage();
+        const loadedIndex = loaded.changes.findIndex((change) => change.id === selectedId);
+        if (!navRef.current || loadedIndex < 0) return;
+        const next = loaded.changes[loadedIndex + 1];
+        if (next) return moveTo(next.id);
+        if (!loaded.hasNextPage) return;
+      }
     }
   };
 

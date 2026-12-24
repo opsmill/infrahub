@@ -2,7 +2,6 @@ import type { SchemaChangeMigrationCause } from "@/shared/api/graphql/generated/
 import { pluralize } from "@/shared/utils/string";
 
 import type {
-  FailedSchemaLoad,
   SchemaChangeMigration,
   SchemaChangeSummary,
 } from "@/entities/schema-changes/domain/model/schema-change";
@@ -46,17 +45,6 @@ export function getSchemaChangeDate(
   change: Pick<SchemaChangeSummary, "applied_at" | "created_at">
 ) {
   return change.applied_at ?? change.created_at;
-}
-
-export function getLatestSchemaChangeId(
-  latest: SchemaChangeSummary | undefined,
-  failed: FailedSchemaLoad | undefined
-): string | null {
-  if (!latest) return failed?.id ?? null;
-  if (failed && Date.parse(failed.created_at) > Date.parse(getSchemaChangeDate(latest))) {
-    return failed.id;
-  }
-  return latest.id;
 }
 
 export interface MigrationItem {

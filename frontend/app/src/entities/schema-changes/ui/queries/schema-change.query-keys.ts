@@ -73,8 +73,6 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.branch(branchName), "operation-counts", params] as const,
   list: ({ branchName, ...params }: SchemaChangeListKeyParams) =>
     [...schemaChangesQueryKeys.branch(branchName), "list", params] as const,
-  failedLoads: ({ branchName, ...params }: SchemaChangeListKeyParams) =>
-    [...schemaChangesQueryKeys.branch(branchName), "failed-loads", params] as const,
   listToMerge: ({ branchName, ...params }: SchemaChangeListKeyParams) =>
     [...schemaChangesQueryKeys.branch(branchName), "list-to-merge", params] as const,
   schemaVersion: ({ branchName }: BranchKeyParams) =>

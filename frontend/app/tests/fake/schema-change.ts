@@ -64,8 +64,13 @@ export const generateSummaryWire = (overrides: Partial<SummaryWire> = {}): Summa
   ...overrides,
 });
 
-export const generateSchemaChangesApiResult = (nodes: SummaryWire[], count = nodes.length) => ({
+export const generateSchemaChangesApiResult = (
+  nodes: SummaryWire[],
+  count = nodes.length,
+  revisionCount = count - nodes.filter((node) => node.status !== "APPLIED").length
+) => ({
   data: {
+    revisions: { count: revisionCount },
     InfrahubSchemaChange: { count, edges: nodes.map((node) => ({ node })) },
   } satisfies SchemaChangesResponse,
 });

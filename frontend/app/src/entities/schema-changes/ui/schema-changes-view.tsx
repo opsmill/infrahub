@@ -20,11 +20,7 @@ import {
   getCalculationWarning,
   isImpactPending,
 } from "@/entities/schema-changes/domain/rules/impact-calculation";
-import {
-  getLatestSchemaChangeId,
-  getLoadedSchemaChanges,
-} from "@/entities/schema-changes/domain/rules/schema-change-history";
-import { FailedSchemaLoads } from "@/entities/schema-changes/ui/failed-schema-loads";
+import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { FromMainHistoryGroup } from "@/entities/schema-changes/ui/from-main-history-group";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
 import { MainChangeOnBranch } from "@/entities/schema-changes/ui/main-change-on-branch";
@@ -33,7 +29,6 @@ import {
   OperationTargetProvider,
   useOperationTarget,
 } from "@/entities/schema-changes/ui/operation-target";
-import { useGetFailedSchemaLoads } from "@/entities/schema-changes/ui/queries/get-failed-schema-loads.query";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import {
   type ResultOnMain,
@@ -129,25 +124,9 @@ function SchemaChangesHistory({
       ? getMainChangesOnBranch(resultOnMain.result).steps
       : [];
   const selectedMainStep = findMainChangeStep(resultOnMain?.result ?? null, selectedId);
-  const failedLoads = useGetFailedSchemaLoads({
-    branchName,
-    enabled: !isMergeScope,
-    runningId: changes.find((change) => change.status === SchemaChangeStatus.RUNNING)?.id,
-  });
-  const lastFailure =
-    !isMergeScope && !failedLoads.isRefetchError ? failedLoads.data?.pages[0]?.items[0] : undefined;
-  const latest = changes[0];
-  const schemaChangeId = selectedId ?? getLatestSchemaChangeId(latest, lastFailure);
-  // Follow a running load while history and failed attempts refresh independently.
-  const runningSelection =
-    !isMergeScope && !selectedId && latest?.status === SchemaChangeStatus.RUNNING
-      ? latest.id
-      : null;
-  React.useEffect(() => {
-    if (runningSelection) setSelectedId(runningSelection);
-  }, [runningSelection, setSelectedId]);
-
-  const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
+  const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
+  const selectedRow = changes.find((change) => change.id === schemaChangeId);
+  const isSelectedListed = !!selectedRow;
   const [lastMainId, setLastMainId] = React.useState<string | null>(null);
   if (selectedMainStep && selectedId !== lastMainId) setLastMainId(selectedId);
   const missingMainStep =
@@ -160,14 +139,12 @@ function SchemaChangesHistory({
 
   const isSelectionLeftOut =
     selected.data?.status === SchemaChangeStatus.STAGED ||
-    selected.data?.status === SchemaChangeStatus.FAILED ||
     (isMergeScope && !!selected.data && selected.data.status !== SchemaChangeStatus.APPLIED);
   // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it, until a page fails.
   const isSelectionToLoad =
     !!schemaChangeId &&
     !isSelectedListed &&
     !isSelectionLeftOut &&
-    selected.data?.status !== SchemaChangeStatus.RUNNING &&
     selected.isSuccess &&
     hasNextPage &&
     !error;
@@ -197,7 +174,12 @@ function SchemaChangesHistory({
     );
   }
 
-  const count = data?.pages.at(-1)?.count ?? changes.length;
+  const revisions = changes.filter((change) => change.status === SchemaChangeStatus.APPLIED);
+  const count = data?.pages.at(-1)?.revision_count ?? revisions.length;
+  const selectedStatus = selectedRow?.status ?? selected.data?.status;
+  const isAttempt =
+    selectedStatus === SchemaChangeStatus.FAILED || selectedStatus === SchemaChangeStatus.RUNNING;
+  const newestRevision = revisions[0];
   const select = (id: string) => {
     setMovedToId(null);
     setSelectedId(id);
@@ -206,12 +188,7 @@ function SchemaChangesHistory({
   return (
     // Once the header above scrolls away, the two columns fill the scrolling area and scroll apart.
     <div className="flex shrink-0 flex-col lg:h-full lg:flex-row">
-      {(error ||
-        lastFailure ||
-        (!isMergeScope && failedLoads.error) ||
-        changes.length > 0 ||
-        mainSteps.length > 0 ||
-        (isMergeScope && resultOnMain)) && (
+      {(error || changes.length > 0 || mainSteps.length > 0 || (isMergeScope && resultOnMain)) && (
         <aside
           aria-label={`Schema changes of ${branchName}`}
           className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
@@ -223,9 +200,6 @@ function SchemaChangesHistory({
             }}
             className="min-h-0 grow"
           >
-            {!isMergeScope && (
-              <FailedSchemaLoads key={branchName} query={failedLoads} selectedId={schemaChangeId} />
-            )}
             {resultOnMain && mainSteps.length > 0 && (
               <FromMainHistoryGroup
                 steps={mainSteps}
@@ -304,7 +278,12 @@ function SchemaChangesHistory({
           <SchemaChangeDetails
             key={schemaChangeId}
             schemaChangeId={schemaChangeId}
-            onShowNewest={lastFailure && latest ? () => select(latest.id) : showNewest}
+            onShowNewest={
+              newestRevision && newestRevision !== changes[0]
+                ? () => select(newestRevision.id)
+                : showNewest
+            }
+            newestIsAttempt={!newestRevision && changes.length > 0}
             titleRef={
               movedToId === schemaChangeId
                 ? (title) => {
@@ -315,20 +294,25 @@ function SchemaChangesHistory({
                 : undefined
             }
             navigation={
-              !isMergeScope && selected.data?.status === SchemaChangeStatus.FAILED ? null : (
+              !isMergeScope && isAttempt ? null : (
                 <SchemaChangePager
                   branchName={branchName}
-                  changes={changes}
+                  changes={revisions}
                   selectedId={schemaChangeId}
                   count={count}
-                  hasNextPage={hasNextPage}
+                  hasNextPage={hasNextPage && revisions.length < count}
                   isFetchingNextPage={isFetchingNextPage}
                   isSelectionUnlisted={
                     !isSelectedListed && (isSelectionLeftOut || !hasNextPage || selected.isError)
                   }
                   loadNextPage={async () => {
                     const result = await fetchNextPage({ cancelRefetch: false });
-                    return getLoadedSchemaChanges(result.data?.pages ?? []);
+                    return {
+                      changes: getLoadedSchemaChanges(result.data?.pages ?? []).filter(
+                        (change) => change.status === SchemaChangeStatus.APPLIED
+                      ),
+                      hasNextPage: result.hasNextPage && !result.isError,
+                    };
                   }}
                   onMove={(id) => {
                     setMovedToId(id);

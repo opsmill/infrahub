@@ -1,9 +1,16 @@
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 
-import { mapToSchemaChangeDetail } from "@/entities/schema-changes/api/schema-change.mappers";
+import {
+  mapToSchemaChangeDetail,
+  mapToSchemaChangeSummaryPage,
+} from "@/entities/schema-changes/api/schema-change.mappers";
 
-import { generateDetailWire } from "../../../../../tests/fake/schema-change";
+import {
+  generateDetailWire,
+  generateSchemaChangesApiResult,
+  generateSummaryWire,
+} from "../../../../../tests/fake/schema-change";
 import { getSchemaChangeQueryOptions } from "./get-schema-change.query";
 import { getSchemaChangesQueryOptions } from "./get-schema-changes.query";
 
@@ -21,7 +28,8 @@ test.each(["RUNNING", "APPLIED", "FAILED"] as const)(
     const detailQuery = new QueryObserver(client, detailOptions).getCurrentQuery();
     const historyQuery = new InfiniteQueryObserver(client, historyOptions).getCurrentQuery();
     detailQuery.setData(detail);
-    historyQuery.setData({ pages: [{ count: 1, items: [detail] }], pageParams: [0] });
+    const history = generateSchemaChangesApiResult([generateSummaryWire({ status })]);
+    historyQuery.setData({ pages: [mapToSchemaChangeSummaryPage(history.data)], pageParams: [0] });
     const { refetchInterval: detailInterval } = detailOptions;
     const { refetchInterval: historyInterval } = historyOptions;
     if (typeof detailInterval !== "function" || typeof historyInterval !== "function")

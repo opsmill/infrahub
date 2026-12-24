@@ -43,13 +43,13 @@ export interface SchemaChangeSummary {
   first_operation: SchemaChangeOperation | null;
 }
 
-export interface FailedSchemaLoad {
-  id: string;
-  created_at: string;
-  error: string | null;
+export interface SchemaChangeHistoryItem extends SchemaChangeSummary {
+  load_error: string | null;
 }
 
-export type SchemaChangeHistoryPage = Page<SchemaChangeSummary>;
+export interface SchemaChangeHistoryPage extends Page<SchemaChangeHistoryItem> {
+  revision_count: number;
+}
 
 export interface SchemaChangeParent {
   id: string;
