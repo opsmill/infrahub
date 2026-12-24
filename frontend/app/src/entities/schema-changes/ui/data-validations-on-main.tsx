@@ -8,6 +8,7 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { getFailedDataValidations } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { getCalculationWarning } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import type { BeforeMergeNextPagesError } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
@@ -15,6 +16,8 @@ import {
   getMigrationLabel,
   getStatusLook,
   STATUS_TONE_TEXT,
+  type StatusLook,
+  WARNING_LOOK,
 } from "@/entities/schema-changes/ui/schema-change.view";
 
 interface DataValidationsOnMainProps {
@@ -25,6 +28,37 @@ interface DataValidationsOnMainProps {
   here: string;
   /** Why the later pages of data validations could not be read; null once every page is read. */
   nextPagesError: BeforeMergeNextPagesError | null;
+}
+
+function getValidationSummary(
+  result: BeforeMergeResult,
+  main: string,
+  failures: number
+): StatusLook & { text: string } {
+  const { count, items } = result.data_validations;
+  const partial = items.length < count;
+  const historical = !!getCalculationWarning(result);
+  const total = pluralize(count, "data validation");
+  if (failures) {
+    const outcome = historical ? "failed at last check" : `would fail on ${main}`;
+    return {
+      ...getStatusLook("FAILED"),
+      text: `${partial ? "At least " : ""}${failures} of ${total} ${outcome}`,
+    };
+  }
+  if (partial) {
+    return {
+      ...WARNING_LOOK,
+      text: `${items.length} of ${total} loaded. No failures found so far.`,
+    };
+  }
+  if (historical) {
+    return { ...getStatusLook("PASSED"), tone: "muted", text: `${total} passed at last check` };
+  }
+  return {
+    ...getStatusLook("PASSED"),
+    text: `${total} ${count === 1 ? "passes" : "pass"} on ${main}`,
+  };
 }
 
 /**
@@ -44,8 +78,7 @@ export function DataValidationsOnMain({
   if (count === 0) return null;
 
   const failed = getFailedDataValidations(result);
-  const read = result.data_validations.items.length;
-  const { icon, tone } = getStatusLook(failed.length > 0 ? "FAILED" : "PASSED");
+  const { icon, tone, text } = getValidationSummary(result, mainBranchName, failed.length);
 
   return (
     <div className="flex flex-col gap-2 border-t pt-2">
@@ -58,11 +91,7 @@ export function DataValidationsOnMain({
         >
           <Icon icon={icon} aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
-            {failed.length > 0
-              ? `${read < count ? "At least " : ""}${failed.length} of ${pluralize(count, "data validation")} would fail on ${mainBranchName}`
-              : read < count
-                ? `The ${read} data validations read of ${count} pass on ${mainBranchName}`
-                : `${pluralize(count, "data validation")} ${count === 1 ? "passes" : "pass"} on ${mainBranchName}`}{" "}
+            {text}{" "}
             <Explanation label="About data validations">
               These validations check whether data changes on {here} would meet the constraints on{" "}
               {mainBranchName}. For example, two objects could have the same value for a unique

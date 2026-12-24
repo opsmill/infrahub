@@ -16,11 +16,15 @@ export function useRefreshOnProgress(change: SchemaChangeDetail | undefined) {
   const queryClient = useQueryClient();
   const status = change?.status;
   const branchName = change?.branch;
-  const previous = React.useRef({ status, stagedState });
+  const schemaChangeId = change?.id;
+  const impactId = change?.impact?.id;
+  const previous = React.useRef({ status, stagedState, schemaChangeId, impactId });
 
   React.useEffect(() => {
     const { status: lastStatus, stagedState: lastStagedState } = previous.current;
-    previous.current = { status, stagedState };
+    const replacedImpact =
+      previous.current.schemaChangeId === schemaChangeId && previous.current.impactId !== impactId;
+    previous.current = { status, stagedState, schemaChangeId, impactId };
     if (!branchName) return;
 
     // An apply can succeed or fail between polls without a visible running step.
@@ -33,10 +37,18 @@ export function useRefreshOnProgress(change: SchemaChangeDetail | undefined) {
     if (applied) invalidateSchemaQueries(queryClient);
     if (applied || loadFinished || stagedFinished) {
       queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch(branchName) });
-    } else if (stagedChanged && stagedState) {
+      return;
+    }
+    // A replacement can finish between reads while the operations still describe its waiting state.
+    if (replacedImpact && schemaChangeId && stagedState && !isStagedStateRunning(stagedState)) {
+      queryClient.invalidateQueries({
+        queryKey: schemaChangesQueryKeys.operationPages({ branchName, schemaChangeId }),
+      });
+    }
+    if (stagedChanged && stagedState) {
       queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.staged({ branchName }) });
     }
-  }, [status, branchName, stagedState, queryClient]);
+  }, [status, branchName, stagedState, schemaChangeId, impactId, queryClient]);
 
   return stagedState;
 }

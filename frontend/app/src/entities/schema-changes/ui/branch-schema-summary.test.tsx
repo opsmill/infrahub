@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -62,6 +63,25 @@ describe("BranchSchemaSummary", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  test("does not keep a cached staged verdict after a failed refresh", async () => {
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const component = await render(
+      <QueryClientProvider client={client}>
+        <BranchSchemaSummary branchName={BRANCH} />
+      </QueryClientProvider>
+    );
+    const verdict = component.getByText("The staged schema is invalid");
+    await expect.element(verdict).toBeVisible();
+    vi.mocked(getStagedSchemaChangeFromApi).mockRejectedValue(new Error("Unavailable"));
+    await client.invalidateQueries();
+    await expect.element(component.getByText(/Could not verify the staged schema/)).toBeVisible();
+    expect(verdict.query()).toBeNull();
+    await expect
+      .element(component.getByRole("link", { name: "Review the staged schema" }))
+      .toBeVisible();
   });
 
   test("gives the schema version of the branch and its staged schema, linking to history and staged details", async () => {

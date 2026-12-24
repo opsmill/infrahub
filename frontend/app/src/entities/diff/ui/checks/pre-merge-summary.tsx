@@ -1,20 +1,23 @@
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
-import { DateDisplay } from "@/shared/components/display/date-display";
 import { Link } from "@/shared/components/ui/link";
 
 import { usePreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
-import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
+import {
+  getCalculationWarning,
+  isImpactPending,
+} from "@/entities/schema-changes/domain/rules/impact-calculation";
+import { MergeCheckTime } from "@/entities/schema-changes/ui/calculation-time";
 import { getMergeBlockers } from "@/entities/schema-changes/ui/merge-blockers";
 import { MergeVerdict } from "@/entities/schema-changes/ui/merge-overview";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import {
+  getMergeCheckNotice,
   getMergeCheckTitle,
-  getMergeDataNotice,
   MERGE_CHECK_LOOK,
-  OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
+import { WARNING_LOOK } from "@/entities/schema-changes/ui/schema-change.view";
 
 import type { StateTone } from "./checks-text";
 
@@ -67,27 +70,27 @@ export function useSchemaCheck({
   function verdict() {
     if (!isAuthenticated)
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...MERGE_CHECK_LOOK.NOT_CHECKED,
         status: STATES.PRIVATE,
         title: "Sign in to view pre-merge schema checks",
       };
     if (run?.stopped === "ineligible")
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
         title: "Pre-merge schema checks unavailable",
         reason: "The source branch cannot start a check in its current state.",
       };
     if (run?.stopped === "conflict")
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
         title: "Git conflicts blocked pre-merge schema checks",
         reason: "Resolve the repository conflicts and run all checks again.",
       };
     if (run?.stopped === "timeout")
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
         title: "No new pre-merge schema check result confirmed",
         reason: "Check the pipeline tasks or request a check in Schema Migrations.",
@@ -101,7 +104,7 @@ export function useSchemaCheck({
       };
     if (query.error || query.nextStepsError || query.nextDataValidationsError)
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
         title: "Could not load pre-merge schema checks",
         reason: "Open Schema Migrations to retry.",
@@ -113,22 +116,23 @@ export function useSchemaCheck({
         title: "Loading pre-merge schema checks…",
         isBusy: true,
       };
-    const dataNotice = getMergeDataNotice(result);
-    if (dataNotice && result?.data_changed === null)
+    const warning = getCalculationWarning(result);
+    if (warning === "UNKNOWN")
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
         title: "Pre-merge schema checks need refreshing",
-        reason: dataNotice,
+        reason: getMergeCheckNotice(result),
       };
-    if (result?.out_of_date || dataNotice)
+    if (warning)
       return {
-        ...OUT_OF_DATE_LOOK,
+        ...WARNING_LOOK,
         status: STATES.STALE,
         title: "Pre-merge schema checks are out of date",
-        reason: dataNotice
-          ? "Data changed since the calculation. Select Check again in Schema Migrations to refresh the results."
-          : "Select Check again in Schema Migrations to refresh the results.",
+        reason:
+          warning === "DATA_CHANGED"
+            ? "Data changed since the calculation. Select Check again in Schema Migrations to refresh the results."
+            : "Select Check again in Schema Migrations to refresh the results.",
       };
     const state = getMergeCheckState(result);
     const blockers = getMergeBlockers(result, sourceBranch);
@@ -161,6 +165,7 @@ export function useSchemaCheck({
     id: "schema-integrity",
     tone,
     label,
+    look: { tone: view.tone, icon: view.icon },
     loading: isAuthenticated && result === undefined && !query.error,
     details: (
       <section
@@ -174,11 +179,7 @@ export function useSchemaCheck({
             isAuthenticated && (
               <>
                 {!run && !query.error && result?.calculated_at && (
-                  <DateDisplay
-                    date={result.calculated_at}
-                    fullTimestamp
-                    containerClassName="text-foreground-muted text-xs"
-                  />
+                  <MergeCheckTime result={result} />
                 )}
                 {details}
               </>

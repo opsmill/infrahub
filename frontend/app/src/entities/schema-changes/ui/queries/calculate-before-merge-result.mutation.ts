@@ -10,8 +10,11 @@ export function useCalculateBeforeMergeResult() {
     mutationFn: calculateBeforeMergeResult,
     // A request that fails can still replace the stored result with a failed one.
     onSettled: (_data, _error, { branchName }) =>
-      queryClient.invalidateQueries({
-        queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
-      }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
+        }),
+        queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.staged({ branchName }) }),
+      ]),
   });
 }

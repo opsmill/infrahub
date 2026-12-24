@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type React from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
 import { getBeforeMergeDataValidationsFromApi } from "@/entities/schema-changes/api/get-before-merge-data-validations-from-api";
@@ -30,14 +30,10 @@ const STEPS = Array.from({ length: STEP_COUNT }, (_, position) =>
   generateBeforeMergeStepWire({ id: `step-${position}`, position })
 );
 
+let client: QueryClient;
+
 function wrapper({ children }: { children: React.ReactNode }) {
-  return (
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      {children}
-    </QueryClientProvider>
-  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
 function mockResult({
@@ -59,7 +55,12 @@ function mockResult({
 }
 
 describe("useGetBeforeMergeResult", () => {
+  beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+
   afterEach(() => {
+    client.clear();
     vi.resetAllMocks();
   });
 
@@ -83,17 +84,17 @@ describe("useGetBeforeMergeResult", () => {
     ]);
   });
 
-  test("fails the later pages of steps when they belong to a result that replaced this one", async () => {
-    // GIVEN
-    mockResult({ resultIdAfterFirstPage: "before-merge-2" });
-
-    // WHEN
+  test("drops previously loaded steps if a newer result replaces them during refresh", async () => {
+    mockResult();
     const { result } = await renderHook(
       () => useGetBeforeMergeResult({ branchName: "add-serial" }, { enabled: true }),
       { wrapper }
     );
+    await expect.poll(() => result.current.data?.steps.items.length).toBe(STEP_COUNT);
 
-    // THEN
+    mockResult({ resultIdAfterFirstPage: "before-merge-2" });
+    await client.invalidateQueries();
+
     await expect
       .poll(() => result.current.nextStepsError?.error.message)
       .toBe("A newer check of the merge replaced this result while it was read. Check again.");
@@ -163,6 +164,12 @@ describe("useGetBeforeMergeResult", () => {
     expect(
       vi.mocked(getBeforeMergeDataValidationsFromApi).mock.calls.map(([{ offset }]) => offset)
     ).toEqual([SCHEMA_CHANGE_VALIDATIONS_LIMIT]);
+
+    vi.mocked(getBeforeMergeDataValidationsFromApi).mockRejectedValue(new Error("Unavailable"));
+    await client.invalidateQueries();
+    await expect
+      .poll(() => result.current.data?.data_validations.items.length)
+      .toBe(SCHEMA_CHANGE_VALIDATIONS_LIMIT);
   });
 
   test("gives the error of a later page of data validations to its section only", async () => {

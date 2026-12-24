@@ -33,7 +33,7 @@ import {
   generateUserCheck,
   generateValidatorDetails,
 } from "../../../../../tests/fake/check";
-import { RUN_START_WINDOW_MS } from "../queries/get-validators.query";
+import { CHECKS_POLL_INTERVAL_MS, RUN_START_WINDOW_MS } from "../queries/get-validators.query";
 import { useWatchPreMergeRun } from "../queries/pre-merge-run";
 import { Checks } from "./checks";
 
@@ -1371,6 +1371,81 @@ describe("pre-merge schema checks", () => {
       await expect.element(component.getByText("Merging into production passes")).toBeVisible();
     }
   );
+
+  test("follows a replacement when the existing calculation finishes before Run all reaches it", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    givenValidators([]);
+    setResult(
+      generateBeforeMergeResultWire({ status: "RUNNING", stage: "Checking constraints" }, [])
+    );
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("Checking constraints")).toBeVisible();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
+    setResult(generateBeforeMergeResultWire());
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+  });
+
+  test("tracks a replacement even when the baseline failed and the next read was running", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    givenValidators([]);
+    setResult(
+      generateBeforeMergeResultWire({ status: "RUNNING", stage: "Checking constraints" }, [])
+    );
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("Checking constraints")).toBeVisible();
+    resultApi.mockRejectedValueOnce(new Error("Missing baseline"));
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    setResult(generateBeforeMergeResultWire());
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+  });
+
+  test("checks again after the start window if a slow pipeline can replace a reused result", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    givenValidators([]);
+    setResult(
+      generateBeforeMergeResultWire({ status: "RUNNING", stage: "Checking constraints" }, [])
+    );
+    const component = await render(<Pipeline />);
+    await expect.element(component.getByText("Checking constraints")).toBeVisible();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
+
+    vi.setSystemTime(Date.now() + RUN_START_WINDOW_MS);
+    setResult(generateBeforeMergeResultWire());
+    await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
+    await expect
+      .element(component.getByText("No new pre-merge schema check result confirmed"))
+      .toBeVisible();
+    setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
+    await vi.advanceTimersByTimeAsync(CHECKS_POLL_INTERVAL_MS);
+    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+  });
 
   test("keeps waiting through the previous completed result and accepts a replacement between polls", async () => {
     givenValidators([]);

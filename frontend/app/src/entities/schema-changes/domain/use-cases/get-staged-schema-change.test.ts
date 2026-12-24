@@ -114,6 +114,7 @@ describe("reading a staged schema change by its ID", () => {
 
   const LIMITS = {
     stepMigrationsLimit: 10,
+    failedApplyMigrationsLimit: 500,
     impactMigrationsLimit: 500,
     validationsLimit: 50,
     failingNodesLimit: 10,

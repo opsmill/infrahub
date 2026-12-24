@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -16,6 +17,7 @@ import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-cha
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 
 import { render } from "../../../../tests/components/render";
 import { generateBeforeMergeResultApiResult } from "../../../../tests/fake/before-merge-result";
@@ -336,6 +338,7 @@ describe("SchemaMigrationsPage", () => {
     // THEN
     await expect.element(component.getByText("LocationKind11.shortname.optional")).toBeVisible();
     await expect.element(component.getByText("LocationKind12.shortname.optional")).toBeVisible();
+    await expect.element(component.getByRole("cell", { name: "Derived" }).first()).toBeVisible();
     // The last page keeps the focus on Next, which says that it leads nowhere.
     const next = pager.getByRole("button", { name: "Next" });
     await expect.element(next).toHaveAttribute("aria-disabled", "true");
@@ -833,7 +836,7 @@ describe("SchemaMigrationsPage", () => {
     );
   }
 
-  test("lists the failed operations first, opened, then those that deleted or changed data, then the rest", async () => {
+  test("lists operations with a recorded failure first, opened, then those that deleted or changed data, then the rest", async () => {
     // GIVEN
     mockHistory();
     mockOperationsOfEachEffect();
@@ -844,7 +847,10 @@ describe("SchemaMigrationsPage", () => {
     // THEN
     const operations = component.getByRole("region", { name: "6 operations" });
     const sections = operations.getByRole("heading", { level: 3 });
-    await expect.element(sections.nth(0)).toHaveTextContent("Failed1");
+    await expect.element(sections.nth(0)).toHaveTextContent("Failed in at least one attempt1");
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toMatchTextContent(/1 with a recorded failure/);
     await expect.element(sections.nth(1)).toHaveTextContent("Removal operations with migrations1");
     await expect.element(sections.nth(2)).toHaveTextContent("No migration4");
     await expect
@@ -942,6 +948,38 @@ describe("SchemaMigrationsPage", () => {
       .toHaveAttribute("aria-current", "true");
   });
 
+  test("does not refocus a paged title after a failed refresh recovers", async () => {
+    mockThreeChanges();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const component = await render(
+      <QueryClientProvider client={client}>
+        <input aria-label="Notes" />
+        <SchemaMigrationsPage />
+      </QueryClientProvider>
+    );
+    await getPager(component).older.click();
+    const title = component.getByRole("heading", { name: FAILED_TITLE });
+    await expect.element(title).toHaveFocus();
+    const detail = {
+      queryKey: schemaChangesQueryKeys.detail({
+        branchName: "test-branch",
+        schemaChangeId: FAILED.id,
+      }),
+    };
+    detailApiMock.mockRejectedValueOnce(new Error("Offline"));
+    await client.refetchQueries(detail);
+    await expect
+      .element(component.getByText(/Could not load the schema change: Offline/))
+      .toBeVisible();
+
+    const notes = component.getByRole("textbox", { name: "Notes" });
+    await notes.click();
+    await client.refetchQueries(detail);
+
+    await expect.element(title).toBeVisible();
+    await expect.element(notes).toHaveFocus();
+  });
+
   test("moves back to the newer schema change, and focuses its title", async () => {
     // GIVEN
     mockThreeChanges();
@@ -1007,6 +1045,16 @@ describe("SchemaMigrationsPage", () => {
     await userEvent.keyboard("]");
 
     // THEN
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+  });
+
+  test("accepts brackets typed with Option on international keyboards", async () => {
+    mockThreeChanges();
+    const component = await render(<SchemaMigrationsPage />);
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "]", altKey: true }));
+
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
   });
 

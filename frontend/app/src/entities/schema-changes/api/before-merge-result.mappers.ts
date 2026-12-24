@@ -14,6 +14,7 @@ import {
   mapToMigration,
   mapToSchemaChangeOperation,
   mapToValidation,
+  toDateTime,
 } from "@/entities/schema-changes/api/schema-change.mappers";
 import type {
   BeforeMergeResult,
@@ -25,14 +26,6 @@ import type { FailingNodes, Page } from "@/entities/schema-changes/domain/model/
 type ResultWire = NonNullable<BeforeMergeResultResponse["InfrahubSchemaChangeBeforeMergeResult"]>;
 type StepWire = ResultOf<typeof BEFORE_MERGE_STEP_FIELDS>;
 type ValidationPageWire = ResultWire["data_validations"];
-
-// gql.tada types the DateTime scalar as unknown; the wire carries an ISO 8601 string.
-function toDateTime(value: unknown): string {
-  if (typeof value !== "string") {
-    throw new Error("Expected an ISO 8601 DateTime string");
-  }
-  return value;
-}
 
 function mapToBeforeMergeValidationPage(page: ValidationPageWire): Page<BeforeMergeValidation> {
   return {
@@ -114,14 +107,15 @@ export function mapToBeforeMergeDataValidations(
 /** A page of the failing objects of one validation, with the ID of the result that holds it; null when no result is stored or it no longer has that validation. */
 export function mapToBeforeMergeFailingNodes(
   wire: BeforeMergeFailingNodesResponse | BeforeMergeDataFailingNodesResponse
-): { resultId: string; failingNodes: FailingNodes } | null {
+): { resultId: string; failingNodes: FailingNodes | null } | null {
   const result = wire.InfrahubSchemaChangeBeforeMergeResult;
   if (!result) return null;
   const validation =
     "steps" in result
       ? result.steps.edges[0]?.node.validations.edges[0]?.node
       : result.data_validations.edges[0]?.node;
-  return validation
-    ? { resultId: result.id, failingNodes: mapToFailingNodes(validation.failing_nodes) }
-    : null;
+  return {
+    resultId: result.id,
+    failingNodes: validation ? mapToFailingNodes(validation.failing_nodes) : null,
+  };
 }

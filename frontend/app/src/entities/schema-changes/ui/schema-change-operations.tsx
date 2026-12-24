@@ -15,6 +15,7 @@ import {
   groupOperationsByEffect,
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import { hasCalculatedImpact } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import { MainChangeOperationGroups } from "@/entities/schema-changes/ui/main-change-operation-groups";
 import { OperationGroup } from "@/entities/schema-changes/ui/operation-group";
@@ -91,10 +92,18 @@ export function SchemaChangeOperations(
   }, [scrollPosition]);
 
   const step = "onMainLocation" in props ? props.onMainLocation?.step : undefined;
-  const operationAt = React.useMemo(() => (step ? indexStepOperations(step) : undefined), [step]);
+  const operationAt = step ? indexStepOperations(step) : undefined;
   const groups =
     data && "failures" in props
-      ? groupOperationsByEffect(data.items, props.failures, props.status === "STAGED")
+      ? groupOperationsByEffect(
+          data.items,
+          props.failures,
+          props.status !== "STAGED"
+            ? "PAST"
+            : hasCalculatedImpact(props.impact)
+              ? "PLANNED"
+              : "UNKNOWN"
+        )
       : [];
   const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];
   const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;

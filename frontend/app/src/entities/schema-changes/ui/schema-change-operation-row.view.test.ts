@@ -5,7 +5,7 @@ import { getEffectWords } from "./schema-change-operation-row.view";
 
 describe("the words for what an operation did", () => {
   test.each([
-    ["FAILED" as const, 2, "failed"],
+    ["FAILED" as const, 2, "failure recorded"],
     ["CHANGED_DATA" as const, 2, "2 migrations"],
     ["NO_MIGRATION" as const, 0, "no migration"],
   ])("say %s with %i migrations as %s", (effect, migrationCount, expected) => {

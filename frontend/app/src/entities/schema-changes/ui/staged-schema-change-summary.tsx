@@ -1,11 +1,10 @@
-import { buttonVariants } from "@infrahub/ui";
+import { Button, buttonVariants } from "@infrahub/ui";
 import type React from "react";
 
 import {
   SchemaChangeApplicationStatus,
   SchemaChangeImpactStatus,
 } from "@/shared/api/graphql/generated/types";
-import { DateDisplay } from "@/shared/components/display/date-display";
 import MultipleProgressBar from "@/shared/components/stats/multiple-progress-bar";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
@@ -19,6 +18,7 @@ import {
   DELETED_UNITS,
   type StagedState,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { getCalculationWarning } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import {
   getApplySteps,
   getDataEffect,
@@ -26,14 +26,15 @@ import {
   getImpactMigrations,
   getImpactValidationSteps,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { CalculationTime } from "@/entities/schema-changes/ui/calculation-time";
 import { BranchNameText, Explanation } from "@/entities/schema-changes/ui/explanation";
 import {
   CalculationStage,
   CalculationTaskLink,
 } from "@/entities/schema-changes/ui/impact-calculation";
+import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useGetStagedApplyProgress } from "@/entities/schema-changes/ui/queries/get-staged-apply-progress.query";
 import {
-  getEffectGroupTitleId,
   getMissingRequiredAttribute,
   getStepCardId,
   STAGED_STATE_LOOK,
@@ -123,7 +124,8 @@ export function getStagedStateTitle(
   }
 }
 
-function getStatusContent(change: SchemaChangeDetail, state: StagedState): StatusContent {
+function useStatusContent(change: SchemaChangeDetail, state: StagedState): StatusContent {
+  const { setTarget } = useOperationTarget();
   const branch = (
     <Highlight>
       <BranchNameText name={change.branch} />
@@ -177,6 +179,7 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
       };
     case "INVALID": {
       const invalidCount = impact?.invalid_operations.length ?? 0;
+      const firstInvalid = impact?.invalid_operations[0];
       return {
         title,
         sentence:
@@ -188,17 +191,28 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
           ) : (
             impact?.schema_error
           ),
-        action: invalidCount > 0 && (
-          <JumpLink targetId={getEffectGroupTitleId("FAILED")} className={JUMP_BUTTON}>
+        action: firstInvalid && (
+          <Button
+            size="xs"
+            variant="outline"
+            onPress={() =>
+              setTarget({ schemaChangeId: change.id, position: firstInvalid.position })
+            }
+          >
             View affected operations
-          </JumpLink>
+          </Button>
         ),
       };
     }
     case "OUT_OF_DATE":
       return {
         title,
-        sentence: <>The schema on {branch} changed. Recalculate the impact before applying.</>,
+        sentence: (
+          <>
+            The schema{impact?.data_changed && " and data"} on {branch} changed. Recalculate the
+            impact before applying.
+          </>
+        ),
       };
     case "WOULD_FAIL": {
       const failed = impact ? getFailedImpactValidations(impact) : [];
@@ -243,7 +257,7 @@ function getStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
 
 export function StagedStatusRow({ change, state }: StagedRowProps) {
   const { icon, tone } = STAGED_STATE_LOOK[state];
-  const { title, sentence, action } = getStatusContent(change, state);
+  const { title, sentence, action } = useStatusContent(change, state);
   const runningApply = state === "APPLYING" ? getApplySteps(change).at(-1) : undefined;
 
   return (
@@ -255,22 +269,33 @@ export function StagedStatusRow({ change, state }: StagedRowProps) {
       <div className="flex min-w-0 grow basis-72 flex-col gap-0.5">
         <span className={`font-semibold ${STATUS_TONE_TEXT[tone]}`}>{title}</span>
         {sentence && <span className="break-words text-foreground">{sentence}</span>}
-        {runningApply && <ApplyProgress change={change} step={runningApply} />}
+        {runningApply && (
+          <>
+            <ApplyProgress change={change} step={runningApply} />
+            <span className="text-foreground-muted text-xs">
+              If the worker stopped, ask an administrator to confirm that the apply is no longer
+              running, then use <code className="wrap-anywhere">infrahub recover apply BRANCH</code>{" "}
+              with this branch’s name.
+            </span>
+          </>
+        )}
       </div>
       {action}
     </SummaryRow>
   );
 }
 
-function CalculatedAt({ date }: { date: string }) {
-  return (
-    <DateDisplay
-      date={date}
-      fullTimestamp
-      containerClassName="inline-flex"
-      className="text-sm tabular-nums"
-    />
-  );
+function getImpactNotice(impact: SchemaChangeImpact) {
+  switch (getCalculationWarning(impact)) {
+    case "OUT_OF_DATE":
+      return "The schema changed after this calculation. Recalculate the impact before applying.";
+    case "UNKNOWN":
+      return "Could not confirm whether data changed after this calculation.";
+    case "DATA_CHANGED":
+      return "Data changed since the calculation.";
+    default:
+      return null;
+  }
 }
 
 /** On which data the impact was calculated, as a past schema change says which data it ran on. */
@@ -308,31 +333,22 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
       </SummaryRow>
     );
   }
-  if (state === "IMPACT_FAILED") {
-    return (
-      <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
-        <span>
-          Impact calculation failed on {branch}{" "}
-          <span className="text-foreground-muted">
-            · <CalculatedAt date={impact.calculated_at} />
-          </span>
-        </span>
-      </SummaryRow>
-    );
-  }
+  const failed = impact.status === SchemaChangeImpactStatus.FAILED;
   return (
     <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
-      <span>
-        Impact calculated on {branch}{" "}
-        <span className="text-foreground-muted">
-          · <CalculatedAt date={impact.calculated_at} />
-          {state !== "OUT_OF_DATE" && (
-            <>
-              {" "}
-              <Explanation label="When the impact is calculated again">
-                Infrahub recalculates the impact before applying the schema.
-              </Explanation>
-            </>
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span>
+          {failed ? "Impact calculation failed on" : "Impact calculated on"} {branch}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <CalculationTime
+            date={impact.calculated_at}
+            notice={failed ? null : getImpactNotice(impact)}
+          />
+          {!failed && state !== "OUT_OF_DATE" && (
+            <Explanation label="When the impact is calculated again">
+              Infrahub recalculates the impact before applying the schema.
+            </Explanation>
           )}
         </span>
       </span>
@@ -343,8 +359,12 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
 /** The objects of the kinds that the impact reads changed after it was calculated. */
 export function ChangedSinceRow() {
   return (
-    <SummaryRow icon="mdi:update">
-      <span className="text-foreground-muted">
+    <SummaryRow
+      icon="mdi:update"
+      iconClassName="text-warning"
+      className={STATUS_TONE_SURFACE.warning}
+    >
+      <span className="text-warning">
         Data changed since the calculation{" "}
         <Explanation label="Which objects">Objects of the kinds that the impact reads.</Explanation>
       </span>
@@ -355,8 +375,12 @@ export function ChangedSinceRow() {
 /** Infrahub stopped reading the data changes made after the calculation before it found one of the kinds that the impact reads. */
 export function DataNotCheckedRow() {
   return (
-    <SummaryRow icon="mdi:help-circle-outline">
-      <span className="min-w-0 grow basis-72 text-foreground-muted">
+    <SummaryRow
+      icon="mdi:help-circle-outline"
+      iconClassName="text-warning"
+      className={STATUS_TONE_SURFACE.warning}
+    >
+      <span className="min-w-0 grow basis-72 text-warning">
         Infrahub couldn't check whether data changed since the calculation. Recalculate the impact
         to be sure.
       </span>

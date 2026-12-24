@@ -1,32 +1,24 @@
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
-import type { RevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
-import {
-  getRevisionOnMainText,
-  REVISION_ON_MAIN_LOOK,
-} from "@/entities/schema-changes/ui/result-on-main.view";
+import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
+import { useRevisionOnMain } from "@/entities/schema-changes/ui/result-on-main";
+import { getRevisionOnMainView } from "@/entities/schema-changes/ui/result-on-main.view";
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
 
-interface RevisionOnMainTextProps {
-  onMain: RevisionOnMain;
-  mainBranchName: string;
-  className?: string;
-}
-
-/** What the merge into the default branch would do with a revision, as an icon and a few words in one colour. */
-export function RevisionOnMainText({ onMain, mainBranchName, className }: RevisionOnMainTextProps) {
-  const { icon, tone } = REVISION_ON_MAIN_LOOK[onMain.state];
+export function RevisionOnMainText({ change }: { change: SchemaChangeSummary }) {
+  const onMain = useRevisionOnMain(change);
+  if (!onMain) return null;
+  const { icon, tone, text } = getRevisionOnMainView(onMain, onMain.mainBranchName, onMain.result);
   return (
     <span
       className={classNames(
-        "inline-flex items-center gap-1 leading-none",
-        STATUS_TONE_TEXT[tone],
-        className
+        "inline-flex items-center gap-1 text-xs leading-tight",
+        STATUS_TONE_TEXT[tone]
       )}
     >
       <Icon icon={icon} aria-hidden="true" className="block size-3.5 shrink-0" />
-      {getRevisionOnMainText(onMain, mainBranchName)}
+      {text}
     </span>
   );
 }

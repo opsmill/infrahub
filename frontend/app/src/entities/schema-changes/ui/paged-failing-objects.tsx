@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 
 import { pluralize } from "@/shared/utils/string";
@@ -11,6 +12,7 @@ import { SchemaChangePageNav } from "@/entities/schema-changes/ui/schema-change-
 import { FailingNodeLink } from "@/entities/schema-changes/ui/schema-change-validations";
 
 import { useGetBeforeMergeFailingNodes } from "./queries/get-before-merge-failing-nodes.query";
+import { getBeforeMergePageError } from "./queries/get-before-merge-result.query";
 import type { BeforeMergeFailingNodesKeyParams } from "./queries/schema-change.query-keys";
 
 interface PagedFailingObjectsProps
@@ -25,6 +27,7 @@ interface PagedFailingObjectsProps
  * it, so the objects are not linked.
  */
 export function PagedFailingObjects({ label, validation, ...params }: PagedFailingObjectsProps) {
+  const client = useQueryClient();
   const [page, setPage] = React.useState(1);
   const isFirstPage = page === 1;
   const firstPage = validation.failing_nodes;
@@ -36,16 +39,19 @@ export function PagedFailingObjects({ label, validation, ...params }: PagedFaili
     },
     { enabled: !isFirstPage }
   );
+  const pageError = isFirstPage
+    ? null
+    : getBeforeMergePageError(client, params.branchName, laterPage);
   const failingNodes = isFirstPage ? firstPage : laterPage.data;
   const { count, hidden_count: hiddenCount, total } = firstPage;
   const kept = count + hiddenCount;
 
   return (
     <div className="flex flex-col gap-1.5">
-      {!isFirstPage && laterPage.error ? (
+      {pageError ? (
         <SchemaChangeLoadFailed
-          message={`Could not load the failing objects: ${laterPage.error.message}`}
-          onRetry={laterPage.refetch}
+          message={`Could not load the failing objects: ${pageError.error.message}`}
+          onRetry={pageError.retry}
         />
       ) : (
         <ul className="flex flex-col divide-y rounded-md border bg-content">

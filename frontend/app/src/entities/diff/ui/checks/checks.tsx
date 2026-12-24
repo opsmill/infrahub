@@ -2,12 +2,14 @@ import { useQueryState } from "nuqs";
 import React from "react";
 
 import { Col } from "@/shared/components/container";
+import { Icon } from "@/shared/components/display/icon";
 import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { QSP } from "@/shared/config/qsp";
+import { classNames } from "@/shared/utils/common";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { CATEGORIES } from "@/entities/diff/domain/model/check";
@@ -15,6 +17,7 @@ import { categoryOf, needsAttentionFirst } from "@/entities/diff/domain/rules/ch
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 import { useLastRunAcceptedAt } from "@/entities/diff/ui/queries/run-check.mutation";
+import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
 
 import { StateIcon } from "./checks-actions";
 import { ChecksCategory, failureCount } from "./checks-category";
@@ -124,7 +127,7 @@ export const Checks = ({
       <Col className="gap-3 p-4 pt-0 lg:flex-row lg:items-start">
         <nav
           aria-labelledby="checks-list-heading"
-          className="rounded-md bg-content p-2 lg:w-80 lg:shrink-0"
+          className="rounded-md bg-content p-2 lg:w-84 lg:shrink-0"
         >
           <Col className="gap-6">
             <h2 id="checks-list-heading" className="sr-only">
@@ -144,9 +147,31 @@ export const Checks = ({
                       name="Pre-merge schema checks"
                       selected={selected?.id === v.id}
                       onSelect={() => setSelectedId(v.id)}
-                      icon={<StateIcon tone={v.tone} />}
+                      icon={
+                        v.tone === "running" ? (
+                          <StateIcon tone="running" />
+                        ) : (
+                          <Icon
+                            icon={v.look.icon}
+                            aria-hidden="true"
+                            className={classNames(
+                              "shrink-0 text-base",
+                              STATUS_TONE_TEXT[v.look.tone]
+                            )}
+                          />
+                        )
+                      }
                       status={
-                        <span className="shrink-0 text-foreground-muted text-xs">{v.label}</span>
+                        <span
+                          className={classNames(
+                            "shrink-0 text-xs tabular-nums",
+                            v.look.tone === "warning"
+                              ? "rounded-md bg-warning-surface px-1.5 py-0.5 font-medium text-warning"
+                              : "text-foreground-muted"
+                          )}
+                        >
+                          {v.label}
+                        </span>
                       }
                     />
                   ) : (

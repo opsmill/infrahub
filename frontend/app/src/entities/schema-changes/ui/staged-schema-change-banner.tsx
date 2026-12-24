@@ -22,10 +22,13 @@ const STAGED_ICON = getStatusLook(SchemaChangeStatus.STAGED).icon;
 
 function Banner({ branchName }: { branchName: string }) {
   const { canManage } = useCanManageStagedSchema(branchName);
-  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: canManage });
+  const { data: staged, isSuccess } = useGetStagedSchemaChange(
+    { branchName },
+    { enabled: canManage }
+  );
   const branchParam = useBranchQueryParam(branchName);
 
-  if (!canManage || !staged) return null;
+  if (!canManage || !isSuccess || !staged) return null;
 
   return (
     <Notice

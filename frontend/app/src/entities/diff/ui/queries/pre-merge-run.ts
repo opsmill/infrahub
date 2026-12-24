@@ -10,7 +10,11 @@ import { getBeforeMergeResultQueryOptions } from "@/entities/schema-changes/ui/q
 import { BEFORE_MERGE_RESULT_POLL_INTERVAL_MS } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
 import { proposedChangeValidatorsKeys, requestedRunsKeys } from "./diff.query-keys";
-import { CHECKS_POLL_INTERVAL_MS, getValidatorsQueryOptions } from "./get-validators.query";
+import {
+  CHECKS_POLL_INTERVAL_MS,
+  getValidatorsQueryOptions,
+  RUN_START_WINDOW_MS,
+} from "./get-validators.query";
 
 interface PreMergeRun {
   branchName: string;
@@ -18,7 +22,7 @@ interface PreMergeRun {
   synced?: boolean | null;
   previousId?: string;
   wasRunning: boolean;
-  watchingConflictsOnly?: boolean;
+  watchingForReplacement?: boolean;
   unavailable: boolean;
   expiresAt: number;
   stopped?: "conflict" | "timeout" | "ineligible";
@@ -67,7 +71,7 @@ function useTrackedRun(proposedChangeId: string) {
 
 export function usePreMergeRun(proposedChangeId: string) {
   const run = useTrackedRun(proposedChangeId);
-  return run?.watchingConflictsOnly ? null : run;
+  return run?.watchingForReplacement ? null : run;
 }
 
 function hasNewGitConflict(validators: ValidatorItem[], completed: PreMergeRun["completed"]) {
@@ -85,10 +89,17 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
   const client = useQueryClient();
   const run = useTrackedRun(proposedChangeId);
   const active = run?.branchName === branchName && !run.stopped;
+  // A slow pipeline can still replace the result. Check at the validator cadence for one more start window.
+  const followUp = run?.branchName === branchName && run.stopped === "timeout";
   const { data: result, isError } = useQuery({
     ...getBeforeMergeResultQueryOptions({ branchName }),
-    enabled: active && !run.watchingConflictsOnly,
-    refetchInterval: BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
+    enabled: active || followUp,
+    refetchInterval: () => {
+      if (active) return BEFORE_MERGE_RESULT_POLL_INTERVAL_MS;
+      return followUp && Date.now() < run.expiresAt + RUN_START_WINDOW_MS
+        ? CHECKS_POLL_INTERVAL_MS
+        : false;
+    },
   });
   const { data: validators } = useQuery({
     ...getValidatorsQueryOptions({ proposedChangeId }),
@@ -98,18 +109,24 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
   React.useEffect(() => {
     if (!run || run.branchName !== branchName) return;
     const key = requestedRunsKeys.preMerge(proposedChangeId);
-    const expire = (next: PreMergeRun | null) => {
+    const expire = () => {
       const timer = window.setTimeout(
-        () => client.setQueryData(key, next),
+        () =>
+          client.setQueryData(key, { ...run, watchingForReplacement: false, stopped: "timeout" }),
         Math.max(0, run.expiresAt - Date.now())
       );
       return () => window.clearTimeout(timer);
     };
     const pending = isImpactPending(result?.status);
     const replaced = result && !run.unavailable && result.id !== run.previousId;
-    if (run.unavailable && result !== undefined && !isError && !pending && !run.wasRunning) {
+    if (run.unavailable && result !== undefined && !isError) {
       // The first successful read establishes a baseline. Only a later replacement confirms a new check.
-      client.setQueryData(key, { ...run, previousId: result?.id, unavailable: false });
+      client.setQueryData(key, {
+        ...run,
+        previousId: result?.id,
+        unavailable: false,
+        wasRunning: pending,
+      });
       return;
     }
     if (run.stopped === "conflict" || run.stopped === "ineligible") {
@@ -122,26 +139,26 @@ export function useWatchPreMergeRun(branchName: string, proposedChangeId: string
         previousId: result?.id ?? run.previousId,
         unavailable: result === undefined && run.unavailable,
         wasRunning: false,
-        watchingConflictsOnly: false,
+        watchingForReplacement: false,
         stopped: "conflict",
       });
       return;
     }
-    if (run.watchingConflictsOnly) return expire(null);
+    if (run.stopped === "timeout" && !replaced) return;
+    if (run.watchingForReplacement && !replaced) return expire();
     if (result && !pending && (run.wasRunning || replaced)) {
-      // A reused calculation can finish before the repository validators report a conflict.
+      // The previous calculation can finish before the pipeline requests its own or reports a Git conflict.
       client.setQueryData(
         key,
-        run.synced && result.id === run.previousId ? { ...run, watchingConflictsOnly: true } : null
+        result.id === run.previousId ? { ...run, watchingForReplacement: true } : null
       );
       return;
     }
     if (pending && (run.wasRunning || !isError)) {
-      if (!run.wasRunning)
+      if (!run.wasRunning || run.stopped)
         client.setQueryData(key, { ...run, wasRunning: true, stopped: undefined });
       return;
     }
-    if (run.stopped) return;
-    return expire({ ...run, stopped: "timeout" });
+    return expire();
   }, [run, result, isError, validators, client, branchName, proposedChangeId]);
 }

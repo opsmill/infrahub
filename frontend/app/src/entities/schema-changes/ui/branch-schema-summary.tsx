@@ -63,10 +63,17 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
 /** The staged schema of the branch and where it stands, for a user who can manage it, as the banner shows it. */
 function StagedSchemaLine({ branchName }: { branchName: string }) {
   const { canManage } = useCanManageStagedSchema(branchName);
-  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: canManage });
+  const { data: staged, error } = useGetStagedSchemaChange({ branchName }, { enabled: canManage });
   const url = getStagedSchemaUrl(useBranchQueryParam(branchName));
 
-  if (!canManage || !staged) return null;
+  if (!canManage) return null;
+  if (error)
+    return (
+      <span className="text-danger">
+        Could not verify the staged schema. <Link to={url}>Review the staged schema</Link>
+      </span>
+    );
+  if (!staged) return null;
 
   const state = getStagedState(staged);
   const { tone } = STAGED_STATE_LOOK[state];

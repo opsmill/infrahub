@@ -10,7 +10,6 @@ import {
   getSchemaChangeTitle,
   getSchemaChangeVersionLabel,
 } from "@/entities/schema-changes/domain/rules/schema-change-history";
-import { useRevisionOnMain } from "@/entities/schema-changes/ui/result-on-main";
 import { RevisionOnMainText } from "@/entities/schema-changes/ui/revision-on-main-text";
 
 interface SchemaChangeHistoryListProps {
@@ -19,18 +18,6 @@ interface SchemaChangeHistoryListProps {
   onSelect: (schemaChangeId: string) => void;
   /** How many schema changes the merge applies, when each row says its place in the merge; the oldest is first. */
   mergeCount?: number;
-}
-
-function RevisionOnMainLine({ change }: { change: SchemaChangeSummary }) {
-  const onMain = useRevisionOnMain(change);
-  if (!onMain) return null;
-  return (
-    <RevisionOnMainText
-      onMain={onMain}
-      mainBranchName={onMain.mainBranchName}
-      className="text-xs"
-    />
-  );
 }
 
 function ChangeDate({ change }: { change: SchemaChangeSummary }) {
@@ -87,7 +74,7 @@ export function SchemaChangeHistoryList({
                     {mergeCount - index} of {mergeCount} in the merge
                   </span>
                 )}
-                <RevisionOnMainLine change={change} />
+                <RevisionOnMainText change={change} />
               </span>
             </button>
           </li>

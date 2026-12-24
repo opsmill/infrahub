@@ -9,6 +9,7 @@ import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { getCalculationWarning } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { getSchemaChangeFailures } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useRefreshOnProgress } from "@/entities/schema-changes/ui/hooks/use-refresh-on-progress";
@@ -29,8 +30,7 @@ import { StagedImpactValidations } from "@/entities/schema-changes/ui/staged-imp
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
   onShowNewest: () => void;
-  /** Whether the title takes the focus once the schema change shows, as after a move to it. */
-  isTitleFocused: boolean;
+  titleRef?: React.Ref<HTMLHeadingElement>;
   /** The control that moves to the newer or the older schema change, which every state shows. */
   navigation: React.ReactNode;
 }
@@ -38,7 +38,7 @@ interface SchemaChangeDetailsProps {
 export function SchemaChangeDetails({
   schemaChangeId,
   onShowNewest,
-  isTitleFocused,
+  titleRef,
   navigation,
 }: SchemaChangeDetailsProps) {
   const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
@@ -117,7 +117,7 @@ export function SchemaChangeDetails({
   return (
     <SchemaChangeContent
       change={change}
-      isTitleFocused={isTitleFocused}
+      titleRef={titleRef}
       navigation={navigation}
       resultOnMain={resultOnMain}
     />
@@ -127,7 +127,7 @@ export function SchemaChangeDetails({
 interface SchemaChangeContentProps {
   stagedState?: StagedState | null;
   change: SchemaChangeDetail;
-  isTitleFocused?: boolean;
+  titleRef?: React.Ref<HTMLHeadingElement>;
   navigation?: React.ReactNode;
   resultOnMain?: ResultOnMain | null;
 }
@@ -135,7 +135,7 @@ interface SchemaChangeContentProps {
 export function SchemaChangeContent({
   stagedState = null,
   change,
-  isTitleFocused = false,
+  titleRef,
   navigation,
   resultOnMain,
 }: SchemaChangeContentProps) {
@@ -148,19 +148,20 @@ export function SchemaChangeContent({
         change={change}
         stagedState={stagedState}
         failures={failures}
-        isTitleFocused={isTitleFocused}
+        titleRef={titleRef}
         navigation={navigation}
       />
       <SchemaChangeOperations
         schemaChangeId={change.id}
         status={change.status}
         failures={failures}
-        impact={change.impact}
+        impact={stagedState === "APPLYING" ? null : change.impact}
         onMainLocation={
           resultOnMain?.result && onMainStep
             ? {
                 branchName: change.branch,
                 targetLabel: resultOnMain.mainBranchName,
+                historical: !!getCalculationWarning(resultOnMain.result),
                 resultId: resultOnMain.result.id,
                 step: onMainStep,
               }

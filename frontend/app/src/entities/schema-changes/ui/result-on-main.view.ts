@@ -19,37 +19,25 @@ import {
   type MergeStop,
   type OperationOnMain,
   type RevisionOnMain,
-  type RevisionOnMainState,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { getCalculationWarning } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
-import type { StatusLook } from "@/entities/schema-changes/ui/schema-change.view";
-
-const WOULD_FAIL_LOOK: StatusLook = { icon: "mdi:close-circle-outline", tone: "danger" };
-const PASSES_LOOK: StatusLook = { icon: "mdi:check-circle-outline", tone: "success" };
-const NOT_CHECKED_LOOK: StatusLook = { icon: "mdi:minus-circle-outline", tone: "muted" };
-const CHECKING_LOOK: StatusLook = { icon: "mdi:progress-clock", tone: "info" };
-
-export const REVISION_ON_MAIN_LOOK: Record<RevisionOnMainState, StatusLook> = {
-  CHECKING: CHECKING_LOOK,
-  NOT_CHECKED: NOT_CHECKED_LOOK,
-  REFUSED: WOULD_FAIL_LOOK,
-  WOULD_FAIL: WOULD_FAIL_LOOK,
-  LEFT_OUT: { icon: "mdi:debug-step-over", tone: "muted" },
-  PASSES: PASSES_LOOK,
-};
+import {
+  getStatusLook,
+  type StatusLook,
+  WARNING_LOOK,
+} from "@/entities/schema-changes/ui/schema-change.view";
 
 export const MERGE_CHECK_LOOK: Record<MergeCheckState, StatusLook> = {
-  NOT_CHECKED: NOT_CHECKED_LOOK,
-  CHECKING: CHECKING_LOOK,
-  CHECK_FAILED: WOULD_FAIL_LOOK,
-  REFUSED: WOULD_FAIL_LOOK,
-  WOULD_FAIL: WOULD_FAIL_LOOK,
-  PARTLY_READ: { icon: "mdi:alert-outline", tone: "warning" },
-  PASSES: PASSES_LOOK,
+  NOT_CHECKED: getStatusLook("NOT_CHECKED"),
+  CHECKING: getStatusLook("RUNNING"),
+  CHECK_FAILED: getStatusLook("FAILED"),
+  REFUSED: getStatusLook("REFUSED"),
+  WOULD_FAIL: getStatusLook("WOULD_FAIL"),
+  PARTLY_READ: WARNING_LOOK,
+  PASSES: getStatusLook("PASSES"),
 };
-
-export const OUT_OF_DATE_LOOK: StatusLook = { icon: "mdi:alert-outline", tone: "warning" };
 
 /** Keeps a count with its unit when the line wraps. */
 const NO_BREAK_SPACE = "\u00a0";
@@ -60,22 +48,37 @@ function getFailedValidationsText(count: number): string {
 }
 
 /** What the merge into the default branch would do with a revision, in a few words. */
-export function getRevisionOnMainText({ state, failedValidations }: RevisionOnMain, main: string) {
+export function getRevisionOnMainView(
+  { state, failedValidations }: RevisionOnMain,
+  main: string,
+  result: BeforeMergeResult | null
+): StatusLook & { text: string } {
+  const historical = !!getCalculationWarning(result);
   switch (state) {
     case "CHECKING":
-      return `Checking against ${main}…`;
+      return { ...MERGE_CHECK_LOOK[state], text: `Checking against ${main}…` };
     case "NOT_CHECKED":
-      return `Not checked against ${main}`;
+      return { ...MERGE_CHECK_LOOK[state], text: `Not checked against ${main}` };
     case "REFUSED":
-      return `Blocked on ${main}`;
-    case "WOULD_FAIL":
-      return failedValidations > 0
-        ? `Would fail on ${main} · ${getFailedValidationsText(failedValidations)}`
-        : `Would fail on ${main}`;
+      return {
+        ...MERGE_CHECK_LOOK[state],
+        text: historical ? `Blocked on ${main} at last check` : `Blocked on ${main}`,
+      };
+    case "WOULD_FAIL": {
+      const title = historical ? `Failed on ${main} at last check` : `Would fail on ${main}`;
+      return {
+        ...MERGE_CHECK_LOOK[state],
+        text: failedValidations
+          ? `${title} · ${getFailedValidationsText(failedValidations)}`
+          : title,
+      };
+    }
     case "LEFT_OUT":
-      return `Left out on ${main}`;
+      return { ...getStatusLook("SKIPPED"), text: `Left out on ${main}` };
     case "PASSES":
-      return `Schema revision passes on ${main}`;
+      return historical
+        ? { ...MERGE_CHECK_LOOK[state], tone: "muted", text: `Passed on ${main} at last check` }
+        : { ...MERGE_CHECK_LOOK[state], text: `Schema revision passes on ${main}` };
   }
 }
 
@@ -100,7 +103,7 @@ export function getOperationOnMainText(
     case "PASSES": {
       const outcome = getOperationOutcome(onMain);
       if (outcome === "WOULD_DELETE_DATA") {
-        return { text: `would delete data on ${main}`, className: "text-warning-strong" };
+        return { text: `would delete data on ${main}`, className: "text-warning" };
       }
       if (outcome === "WOULD_CHANGE_DATA") {
         const { changedNodes, isLowerBound } = getDataEffect(
@@ -138,19 +141,24 @@ export function getMergeCheckTitle(
     case "CHECK_FAILED":
       return `The pre-merge schema checks for ${main} could not finish`;
     case "REFUSED":
-      return result?.out_of_date
+      return getCalculationWarning(result)
         ? `The last check blocked the merge into ${main}`
         : `Merge into ${main} is blocked`;
     case "WOULD_FAIL": {
       const failed = result ? countResultFailedValidations(result) : 0;
-      return failed > 0
-        ? `Merging into ${main} would fail · ${result && !isEveryItemRead(result) ? "at least " : ""}${getFailedValidationsText(failed)}`
+      const title = getCalculationWarning(result)
+        ? `The last merge check for ${main} failed`
         : `Merging into ${main} would fail`;
+      return failed > 0
+        ? `${title} · ${result && !isEveryItemRead(result) ? "at least " : ""}${getFailedValidationsText(failed)}`
+        : title;
     }
     case "PARTLY_READ":
       return `Could not load all pre-merge schema check results for ${main}`;
     case "PASSES":
-      return `Merging into ${main} passes`;
+      return getCalculationWarning(result)
+        ? `The last merge check for ${main} passed`
+        : `Merging into ${main} passes`;
   }
 }
 
@@ -178,7 +186,7 @@ export const MERGE_OUTCOME_FILL: Record<MergeOutcome, string> = {
 
 export const MERGE_OUTCOME_TEXT: Record<MergeOutcome, string> = {
   WOULD_FAIL: "text-danger",
-  WOULD_DELETE_DATA: "text-warning-strong",
+  WOULD_DELETE_DATA: "text-warning",
   WOULD_CHANGE_DATA: "text-info",
   DATA_NOT_COUNTED: "text-foreground-muted",
   NO_DATA_CHANGE: "text-foreground-muted",
@@ -254,11 +262,15 @@ export function getDataEffectText(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-export function getMergeDataNotice(result: BeforeMergeResult | null) {
-  if (result?.status !== SchemaChangeImpactStatus.DONE || result.out_of_date) return null;
-  if (result.data_changed === null)
-    return "Could not confirm whether data changed after this check.";
-  return result.data_changed
-    ? "Data changed since the calculation. Check again to refresh the results."
-    : null;
+export function getMergeCheckNotice(result: BeforeMergeResult | null) {
+  switch (getCalculationWarning(result)) {
+    case "OUT_OF_DATE":
+      return "This check is out of date. Check again to refresh the results.";
+    case "UNKNOWN":
+      return "Could not confirm whether data changed after this check.";
+    case "DATA_CHANGED":
+      return "Data changed since the calculation. Check again to refresh the results.";
+    default:
+      return null;
+  }
 }

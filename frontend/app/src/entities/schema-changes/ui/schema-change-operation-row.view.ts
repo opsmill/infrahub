@@ -16,7 +16,7 @@ import {
 
 /** What an operation of a past schema change did: failed, or the number of its migrations. */
 export function getEffectWords(effect: OperationEffect, migrationCount: number): string {
-  if (effect === "FAILED") return "failed";
+  if (effect === "FAILED") return "failure recorded";
   return migrationCount > 0 ? pluralize(migrationCount, "migration") : "no migration";
 }
 

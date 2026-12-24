@@ -31,6 +31,17 @@ import {
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 
+export function hasCalculatedImpact(
+  impact: SchemaChangeImpact | null
+): impact is SchemaChangeImpact {
+  return (
+    impact?.status === SchemaChangeImpactStatus.DONE &&
+    impact.invalid_operations.length === 0 &&
+    !impact.schema_error &&
+    impact.steps.items.length > 0
+  );
+}
+
 export function isFailedApplyStatus(status: SchemaChangeApplicationStatus): boolean {
   return (
     status === SchemaChangeApplicationStatus.FAILED ||
@@ -197,5 +208,5 @@ export function getSchemaChangeFailures(change: SchemaChangeDetail): OperationFa
 
 /** What the task that a request on the staged schema change starts changes once it records its work. */
 export function getStagedProgressMark(change: SchemaChangeDetail, state: StagedState): string {
-  return `${state} ${change.impact?.calculated_at ?? ""}`;
+  return `${state} ${change.impact?.id ?? ""} ${change.impact?.calculated_at ?? ""}`;
 }

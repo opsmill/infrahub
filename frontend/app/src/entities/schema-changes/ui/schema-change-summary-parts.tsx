@@ -78,7 +78,7 @@ export function SummaryRow({
       <Icon
         icon={icon}
         aria-hidden="true"
-        className={classNames("mt-0.5 size-4 shrink-0 text-foreground-muted", iconClassName)}
+        className={classNames("size-4 shrink-0 self-center text-foreground-muted", iconClassName)}
       />
       <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1 text-pretty">
         {children}

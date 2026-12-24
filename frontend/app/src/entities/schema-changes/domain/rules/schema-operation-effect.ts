@@ -42,17 +42,21 @@ export function getOperationFailures(validations: SchemaChangeValidation[]): Ope
   };
 }
 
+type OperationMode = "PAST" | "PLANNED" | "UNKNOWN";
+
 export function getOperationEffect(
   operation: SchemaChangeOperationWithMigrationCount,
   failures: OperationFailures,
-  staged = false
+  mode: OperationMode = "PAST"
 ): OperationEffect {
+  const staged = mode !== "PAST";
   if (
     (!staged && operation.has_failed_migration) ||
     failures.positions.includes(operation.position)
   ) {
     return "FAILED";
   }
+  if (mode === "UNKNOWN") return "DATA_NOT_COUNTED";
   if ((staged ? operation.planned_migration_counts.length : operation.migration_count) === 0)
     return "NO_MIGRATION";
   if (staged) {
@@ -77,13 +81,13 @@ export interface OperationEffectGroup {
 export function groupOperationsByEffect(
   operations: SchemaChangeOperationWithMigrationCount[],
   failures: OperationFailures,
-  staged = false
+  mode: OperationMode = "PAST"
 ): OperationEffectGroup[] {
   const groups = new Map<OperationEffect, SchemaChangeOperationWithMigrationCount[]>(
     OPERATION_EFFECTS.map((effect) => [effect, []])
   );
   for (const operation of operations) {
-    groups.get(getOperationEffect(operation, failures, staged))?.push(operation);
+    groups.get(getOperationEffect(operation, failures, mode))?.push(operation);
   }
   return Array.from(groups, ([effect, operations]) => ({ effect, operations })).filter(
     (group) => group.operations.length > 0

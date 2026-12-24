@@ -2,11 +2,13 @@ import { Button, Tooltip } from "@infrahub/ui";
 import React from "react";
 import { toast } from "react-toastify";
 
+import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import { Link } from "@/shared/components/ui/link";
 import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
@@ -22,6 +24,7 @@ import {
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
   STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 const APPLYING_REASON = "The staged schema is being applied.";
 
@@ -69,7 +72,7 @@ function Words({ full, short }: { full: string; short: string }) {
   );
 }
 
-function notify(type: ALERT_TYPES, message: string) {
+function notify(type: ALERT_TYPES, message: React.ReactNode) {
   toast(<Alert type={type} message={message} />, {
     toastId: type === ALERT_TYPES.ERROR ? "alert-error" : "alert-success",
   });
@@ -78,12 +81,12 @@ function notify(type: ALERT_TYPES, message: string) {
 function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-foreground">Infrahub deletes, and keeps no record of:</p>
+      <p className="text-foreground">Discarding permanently deletes the following items.</p>
       <ul className="list-disc pl-5">
         <li>the staged schema, with its {pluralize(change.operation_count, "operation")};</li>
         <li>
           its impact
-          {change.impact && (
+          {change.impact?.status === SchemaChangeImpactStatus.DONE && (
             <>
               , calculated{" "}
               <DateDisplay
@@ -95,11 +98,13 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
           )}
           .
         </li>
+        {change.steps.count > 0 && <li>the history of failed or refused attempts to apply it.</li>}
       </ul>
       <p>
         The schema and data of <span className="wrap-anywhere font-mono">{change.branch}</span> do
-        not change. To stage it again, send the schema file to{" "}
-        <code className="whitespace-nowrap font-mono">POST /api/schema/stage</code>.
+        not change. To stage it again, use{" "}
+        <code className="font-mono">infrahubctl schema load --stage</code> with the schema file and
+        the same branch.
       </p>
     </div>
   );
@@ -125,15 +130,39 @@ interface StagedSchemaChangeActionsProps {
 
 /** Apply, Recalculate impact and Discard on one line; an unavailable one says why in its tooltip. */
 export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeActionsProps) {
-  const [confirm, setConfirm] = React.useState<"apply" | "discard" | null>(null);
+  const [confirm, setConfirm] = React.useState<{
+    action: "apply" | "discard";
+    mark: string;
+  } | null>(null);
+  const mark = getStagedProgressMark(change, state);
   const { denial, writeDenial } = useCanManageStagedSchema(change.branch);
   const location = { branchName: change.branch, schemaChangeId: change.id };
   const { waitForStart: waitForApply } = useRefreshStagedUntilStarted(change, state);
-  const apply = useApplyStagedSchemaChange(location, () => {
-    setConfirm(null);
-    waitForApply();
-    notify(ALERT_TYPES.SUCCESS, `Applying the staged schema to ${change.branch}`);
-  });
+  const taskLink = (taskId: string) => <Link to={getTaskDetailsUrl(taskId)}>View task</Link>;
+  const apply = useApplyStagedSchemaChange(
+    location,
+    (taskId) => {
+      setConfirm(null);
+      waitForApply();
+      notify(
+        ALERT_TYPES.INFO,
+        <>
+          <span>Applying the staged schema to {change.branch}</span> {taskId && taskLink(taskId)}
+        </>
+      );
+    },
+    (taskId, failed) => {
+      notify(
+        ALERT_TYPES.ERROR,
+        <>
+          {failed
+            ? `The schema apply task on ${change.branch} did not complete successfully.`
+            : `Could not confirm the result of applying the schema to ${change.branch}.`}{" "}
+          {taskLink(taskId)}
+        </>
+      );
+    }
+  );
   const blocked = denial ?? (apply.isApplying ? "The staged schema is being applied." : null);
   const recalculate = useCalculateStagedSchemaChangeImpact();
   const discard = useDiscardStagedSchemaChange({
@@ -161,21 +190,34 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
   const applyReason = blocked ?? writeDenial ?? APPLY_BLOCKED_REASON[state] ?? null;
   const discardReason = blocked ?? DISCARD_BLOCKED_REASON[state] ?? null;
 
-  const onApply = () =>
+  if (
+    confirm &&
+    !apply.isApplying &&
+    !discard.isPending &&
+    (confirm.mark !== mark || (confirm.action === "apply" ? applyReason : discardReason))
+  ) {
+    setConfirm(null);
+  }
+
+  const onApply = () => {
+    if (applyReason) return;
     apply.mutate(location, {
       onError: (error) => {
         setConfirm(null);
         notify(ALERT_TYPES.ERROR, `Could not apply the staged schema: ${error.message}`);
       },
     });
+  };
 
-  const onDiscard = () =>
+  const onDiscard = () => {
+    if (discardReason) return;
     discard.mutate(location, {
       onError: (error) => {
         setConfirm(null);
         notify(ALERT_TYPES.ERROR, `Could not discard the staged schema: ${error.message}`);
       },
     });
+  };
 
   return (
     <div className="@container flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-5">
@@ -184,7 +226,7 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
           size="sm"
           isDisabledAndFocusable={applyReason !== null}
           isPending={apply.isApplying}
-          onPress={() => setConfirm("apply")}
+          onPress={() => setConfirm({ action: "apply", mark })}
         >
           <Icon icon="mdi:check" aria-hidden="true" />
           {state === "APPLY_FAILED" ? (
@@ -212,7 +254,7 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
           size="sm"
           variant="danger-outline"
           isDisabledAndFocusable={discardReason !== null}
-          onPress={() => setConfirm("discard")}
+          onPress={() => setConfirm({ action: "discard", mark })}
         >
           <Icon icon="mdi:trash-can-outline" aria-hidden="true" />
           <Words full="Discard staged schema" short="Discard" />
@@ -220,7 +262,7 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
       </WithReason>
 
       <ModalConfirm
-        isOpen={confirm === "apply"}
+        isOpen={confirm?.action === "apply"}
         onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
         title={`Apply the staged schema to ${change.branch}?`}
         description="Infrahub calculates the impact again, then runs the migrations. If a migration fails, Infrahub rolls the whole apply back and the schema stays staged."
@@ -229,7 +271,7 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
         onConfirm={onApply}
       />
       <ModalDanger
-        isOpen={confirm === "discard"}
+        isOpen={confirm?.action === "discard"}
         onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
         title="Discard the staged schema?"
         description={<DiscardDescription change={change} />}

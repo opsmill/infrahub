@@ -2,20 +2,16 @@ import {
   SchemaChangeImpactStatus,
   SchemaChangeStepStatus,
 } from "@/shared/api/graphql/generated/types";
-import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { getCalculationWarning } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { CalculationStage } from "@/entities/schema-changes/ui/impact-calculation";
 import { OutOfDateText } from "@/entities/schema-changes/ui/out-of-date-text";
-import {
-  getRevisionOnMainText,
-  OUT_OF_DATE_LOOK,
-  REVISION_ON_MAIN_LOOK,
-} from "@/entities/schema-changes/ui/result-on-main.view";
+import { getRevisionOnMainView } from "@/entities/schema-changes/ui/result-on-main.view";
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
 import { useBranchReference } from "@/entities/schema-changes/ui/schema-change-history";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
@@ -34,11 +30,8 @@ function CheckState({
   return (
     <>
       <CalculationStage calculation={result} />
-      {result.out_of_date && (
-        <span className="inline-flex items-start gap-1 text-warning text-xs">
-          <Icon icon={OUT_OF_DATE_LOOK.icon} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <OutOfDateText here={here} mainBranchName={mainBranchName} />
-        </span>
+      {getCalculationWarning(result) === "OUT_OF_DATE" && (
+        <OutOfDateText here={here} mainBranchName={mainBranchName} />
       )}
     </>
   );
@@ -58,15 +51,13 @@ export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
 
   const { mainBranchName } = merge;
   const { step } = onMain;
-  const { icon, tone } = REVISION_ON_MAIN_LOOK[onMain.state];
+  const { icon, tone, text } = getRevisionOnMainView(onMain, mainBranchName, result);
   const isRefusedEarlier = step?.status === SchemaChangeStepStatus.NOT_CHECKED;
 
   return (
     <SummaryRow icon={icon} iconClassName={STATUS_TONE_TEXT[tone]}>
       <div className="flex min-w-0 grow basis-72 flex-col gap-0.5">
-        <span className={classNames("font-semibold", STATUS_TONE_TEXT[tone])}>
-          {getRevisionOnMainText(onMain, mainBranchName)}
-        </span>
+        <span className={classNames("font-semibold", STATUS_TONE_TEXT[tone])}>{text}</span>
         {step?.error && <span className="break-words">{step.error}</span>}
         {isRefusedEarlier && (
           <span className="text-foreground-muted">

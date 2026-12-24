@@ -6,6 +6,7 @@ import { getStagedApplies } from "@/entities/schema-changes/domain/rules/staged-
 import { getSchemaChange } from "@/entities/schema-changes/domain/use-cases/get-schema-change";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
+  SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT,
   SCHEMA_CHANGE_FAILING_NODES_LIMIT,
   SCHEMA_CHANGE_IMPACT_MIGRATIONS_LIMIT,
   SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
@@ -38,6 +39,7 @@ export function getSchemaChangeQueryOptions({
         stepsLimit: SCHEMA_CHANGE_STEPS_LIMIT,
         stepsPageSize: SCHEMA_CHANGE_STEPS_PAGE_SIZE,
         stepMigrationsLimit: SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
+        failedApplyMigrationsLimit: SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT,
         impactMigrationsLimit: SCHEMA_CHANGE_IMPACT_MIGRATIONS_LIMIT,
         validationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
         failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,

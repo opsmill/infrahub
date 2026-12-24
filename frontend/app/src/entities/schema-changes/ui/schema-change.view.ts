@@ -22,6 +22,8 @@ export interface StatusLook {
   tone: StatusTone;
 }
 
+export const WARNING_LOOK: StatusLook = { icon: "mdi:alert-outline", tone: "warning" };
+
 const STATUS_LOOK: Record<string, StatusLook> = {
   APPLIED: { icon: "mdi:check-circle-outline", tone: "success" },
   PASSED: { icon: "mdi:check-circle-outline", tone: "success" },
@@ -47,7 +49,7 @@ const UNKNOWN_STATUS_LOOK: StatusLook = { icon: "mdi:help-circle-outline", tone:
 export const STATUS_TONE_TEXT: Record<StatusTone, string> = {
   success: "text-success",
   danger: "text-danger",
-  warning: "text-warning-strong",
+  warning: "text-warning",
   info: "text-info",
   muted: "text-foreground-muted",
 };
@@ -156,7 +158,7 @@ export function getEffectTense(status: SchemaChangeStatus): EffectTense {
 
 export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> = {
   PAST: {
-    FAILED: "Failed",
+    FAILED: "Failed in at least one attempt",
     DELETED_DATA: "Removal operations with migrations",
     CHANGED_DATA: "Other operations with migrations",
     NO_DATA_CHANGE: "No data change",
@@ -207,7 +209,7 @@ export const STAGED_STATE_LOOK: Record<StagedState, StatusLook> = {
   CALCULATING: RUNNING_LOOK,
   IMPACT_FAILED: FAILED_LOOK,
   INVALID: FAILED_LOOK,
-  OUT_OF_DATE: { icon: "mdi:alert-outline", tone: "warning" },
+  OUT_OF_DATE: WARNING_LOOK,
   WOULD_FAIL: FAILED_LOOK,
   READY: { icon: "mdi:check-circle-outline", tone: "success" },
 };

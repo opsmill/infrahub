@@ -13,6 +13,7 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 import { useRefreshOnProgress } from "@/entities/schema-changes/ui/hooks/use-refresh-on-progress";
+import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { getStagedSchemaChangeQueryOptions } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
@@ -77,7 +78,9 @@ function StagedSchema() {
     );
   }
   return (
-    <SchemaChangeContent key={detail.data.id} change={detail.data} stagedState={stagedState} />
+    <OperationTargetProvider key={detail.data.id}>
+      <SchemaChangeContent change={detail.data} stagedState={stagedState} />
+    </OperationTargetProvider>
   );
 }
 

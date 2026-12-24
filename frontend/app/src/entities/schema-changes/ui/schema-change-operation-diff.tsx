@@ -1,6 +1,5 @@
 import { DiffBadge, DiffRow } from "@/shared/components/display/diff";
 
-import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getAddedElementSummary,
@@ -21,7 +20,9 @@ export function SchemaChangeOperationDiffInline({
     case "added": {
       const summary = getAddedElementSummary(operation);
       return (
-        <span className="text-success text-xs">{summary ? `Added: ${summary}` : "Added"}</span>
+        <span className="wrap-anywhere text-success text-xs">
+          {summary ? `Added: ${summary}` : "Added"}
+        </span>
       );
     }
     case "removed":
@@ -29,7 +30,7 @@ export function SchemaChangeOperationDiffInline({
     case "updated":
       return (
         <span className="flex flex-wrap items-baseline gap-x-1 text-xs">
-          <span className="text-foreground-muted">{change.property}:</span>
+          <span className="wrap-anywhere text-foreground-muted">{change.property}:</span>
           <span className="wrap-anywhere text-foreground-muted line-through">{change.before}</span>
           <span aria-hidden="true">→</span>
           <span className="sr-only">becomes</span>
@@ -42,21 +43,15 @@ export function SchemaChangeOperationDiffInline({
 /** The same rows as the schema and data diffs: the property, its value before and after. */
 export function SchemaChangeOperationDiff({ operation }: { operation: SchemaChangeOperation }) {
   const diff = getOperationDiff(operation);
-  const label = getSchema(operation.kind).schema?.label;
   const sectionWord = getOperationSectionWord(operation);
 
   return (
     <section aria-label="Schema diff" className="flex flex-col gap-2">
       <h4 className="font-medium text-sm">Schema diff</h4>
-      <div className="overflow-hidden rounded-md border bg-content">
+      <div className="wrap-anywhere overflow-hidden rounded-md border bg-content">
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-sm">
           <DiffBadge status={diff.status} />
-          <span className="font-semibold">{label ?? operation.kind}</span>
-          {label && (
-            <span className="wrap-anywhere font-mono text-foreground-muted text-xs">
-              {operation.kind}
-            </span>
-          )}
+          <span className="font-semibold">{operation.kind}</span>
           {sectionWord && (
             <span className="text-foreground-muted">
               · {sectionWord}{" "}

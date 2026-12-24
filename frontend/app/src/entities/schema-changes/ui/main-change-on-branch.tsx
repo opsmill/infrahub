@@ -41,6 +41,7 @@ function useMainChangeDetail(schemaChangeId: string, mainBranchName: string) {
 interface MainChangeOnBranchProps {
   /** The step of the check that runs the schema change of the default branch on the objects of the branch. */
   step: BeforeMergeStep;
+  historical: boolean;
   branchName: string;
   resultId: string;
   mainBranchName: string;
@@ -55,6 +56,7 @@ interface MainChangeOnBranchProps {
  */
 export function MainChangeOnBranch({
   step,
+  historical,
   resultId,
   branchName,
   mainBranchName,
@@ -143,9 +145,17 @@ export function MainChangeOnBranch({
         <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">
           <SummaryRow icon="mdi:source-branch-sync" iconClassName="text-info">
             <span>
-              <span className="font-semibold text-info">From {mainBranchName}</span> · not in {here}{" "}
-              yet{" "}
-              <Explanation label="When it runs">{getMainChangeRunText(here, false)}</Explanation>
+              <span className="font-semibold text-info">From {mainBranchName}</span> ·{" "}
+              {historical ? (
+                "Check again to see if this revision still applies."
+              ) : (
+                <>
+                  not in {here} yet{" "}
+                  <Explanation label="When it runs">
+                    {getMainChangeRunText(here, false)}
+                  </Explanation>
+                </>
+              )}
             </span>
           </SummaryRow>
           <SummaryRow
@@ -156,6 +166,7 @@ export function MainChangeOnBranch({
             <span className="flex min-w-0 grow basis-72 flex-col gap-0.5">
               <span>
                 <span className={classNames("font-semibold", STATUS_TONE_TEXT[look.tone])}>
+                  {historical && "Last check: "}
                   {formatEnumValue(step.status)}
                 </span>{" "}
                 on {here}'s objects
@@ -194,7 +205,7 @@ export function MainChangeOnBranch({
       <SchemaChangesBranchProvider branchName={mainBranchName}>
         <SchemaChangeOperations
           schemaChangeId={schemaChangeId}
-          fromMain={{ step, branchName, resultId, targetLabel: `${here}'s objects` }}
+          fromMain={{ step, branchName, resultId, historical, targetLabel: `${here}'s objects` }}
         />
       </SchemaChangesBranchProvider>
 

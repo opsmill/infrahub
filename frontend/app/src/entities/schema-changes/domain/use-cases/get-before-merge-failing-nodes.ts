@@ -32,9 +32,9 @@ export const getBeforeMergeFailingNodes: GetBeforeMergeFailingNodes = async ({
       : await getBeforeMergeDataFailingNodesFromApi(params);
 
   const page = data ? mapToBeforeMergeFailingNodes(data) : null;
-  if (!page) {
+  if (page?.resultId !== resultId) throw new BeforeMergeResultReplacedError();
+  if (!page.failingNodes) {
     throw new Error("The check of the merge no longer has this validation. Check again.");
   }
-  if (page.resultId !== resultId) throw new BeforeMergeResultReplacedError();
   return page.failingNodes;
 };

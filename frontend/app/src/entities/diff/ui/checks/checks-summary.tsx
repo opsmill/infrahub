@@ -15,6 +15,7 @@ import {
   isValidatorRunning,
 } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
+import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
 
 import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
 import { bannerText, plural, runLabelOf } from "./checks-text";
@@ -106,12 +107,7 @@ export function ChecksPies({ validators, schema }: ChecksPiesProps) {
               {
                 name: schema.label,
                 value: 1,
-                className: {
-                  failed: "text-danger-strong",
-                  passed: "text-success-strong",
-                  running: "text-warning-strong",
-                  none: "text-foreground-muted",
-                }[schema.tone],
+                className: STATUS_TONE_TEXT[schema.look.tone],
               },
             ]}
           />

@@ -17,6 +17,7 @@ import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-
 export interface MergeOperationLocation {
   branchName: string;
   targetLabel: string;
+  historical?: boolean;
   resultId: string;
   step: BeforeMergeStep;
 }
@@ -37,6 +38,7 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h4 id={headingId} className="font-medium text-sm">
         On {target}
+        {location.historical && " at last check"}
       </h4>
 
       {result.state === "NOT_CHECKED" && (

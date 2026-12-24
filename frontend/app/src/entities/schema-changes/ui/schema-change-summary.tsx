@@ -1,5 +1,5 @@
 import { buttonVariants } from "@infrahub/ui";
-import React from "react";
+import type React from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
@@ -32,7 +32,10 @@ import {
   groupOperationsByEffect,
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
-import { countImpactMigrations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import {
+  countImpactMigrations,
+  hasCalculatedImpact,
+} from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { ApplyAttemptsRow } from "@/entities/schema-changes/ui/apply-attempts";
 import { BranchNameText } from "@/entities/schema-changes/ui/explanation";
 import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
@@ -70,7 +73,7 @@ import {
 
 const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
   PAST: {
-    FAILED: "failed",
+    FAILED: "with a recorded failure",
     DELETED_DATA: "with migrations for removal",
     CHANGED_DATA: "with migrations for other changes",
     NO_DATA_CHANGE: "with no data change",
@@ -210,13 +213,21 @@ function CountsRow({
   failures: OperationFailures;
 }) {
   // The same first page that the operations below read, so both show the same groups.
-  const { data } = useGetSchemaChangeOperations({
+  const { data, isSuccess } = useGetSchemaChangeOperations({
     schemaChangeId: change.id,
     offset: 0,
   });
   const groups =
-    data && data.items.length === data.count
-      ? groupOperationsByEffect(data.items, failures, change.status === SchemaChangeStatus.STAGED)
+    isSuccess && data.items.length === data.count
+      ? groupOperationsByEffect(
+          data.items,
+          failures,
+          change.status !== SchemaChangeStatus.STAGED
+            ? "PAST"
+            : migrationCount === null
+              ? "UNKNOWN"
+              : "PLANNED"
+        )
       : [];
 
   return (
@@ -333,8 +344,7 @@ interface SchemaChangeSummaryProps {
   stagedState: StagedState | null;
   /** The operations that a failed validation marks as failed. */
   failures: OperationFailures;
-  /** Whether the title takes the focus when the summary shows. */
-  isTitleFocused: boolean;
+  titleRef?: React.Ref<HTMLHeadingElement>;
   navigation: React.ReactNode;
 }
 
@@ -348,15 +358,14 @@ function StagedRows({
   failures: OperationFailures;
 }) {
   const impact = change.impact;
-  const isImpactKnown =
-    !!impact && !["APPLYING", "NOT_CALCULATED", "CALCULATING", "IMPACT_FAILED"].includes(state);
+  const isImpactKnown = state !== "APPLYING" && hasCalculatedImpact(impact);
 
   return (
     <>
       <StagedStatusRow change={change} state={state} />
       <ApplyAttemptsRow change={change} />
       <ImpactDataRow change={change} state={state} />
-      {isImpactKnown && impact.data_changed && <ChangedSinceRow />}
+      {isImpactKnown && impact.data_changed && state !== "OUT_OF_DATE" && <ChangedSinceRow />}
       {isImpactKnown && impact.data_changed === null && state !== "OUT_OF_DATE" && (
         <DataNotCheckedRow />
       )}
@@ -374,17 +383,12 @@ export function SchemaChangeSummary({
   change,
   stagedState,
   failures,
-  isTitleFocused,
+  titleRef,
   navigation,
 }: SchemaChangeSummaryProps) {
   // A staged schema change keeps its status while it is applied, so its badge reads the apply.
   const badgeStatus = stagedState === "APPLYING" ? SchemaChangeStatus.RUNNING : change.status;
   const { icon, tone } = getStatusLook(badgeStatus);
-  const titleRef = React.useRef<HTMLHeadingElement>(null);
-
-  React.useEffect(() => {
-    if (isTitleFocused) titleRef.current?.focus({ preventScroll: true });
-  }, [isTitleFocused]);
 
   const title = getSchemaChangeTitle(change);
 

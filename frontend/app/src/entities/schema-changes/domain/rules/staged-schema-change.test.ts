@@ -175,14 +175,14 @@ describe("the staged schema change read by its ID", () => {
     expect(failures.positions).toEqual([]);
   });
 
-  test("marks its progress with its state and the time of its impact", () => {
-    // GIVEN
+  test("distinguishes a new calculation even if its status and timestamp are unchanged", () => {
     const staged = mapToSchemaChangeDetail(generateApplyRefusedWire());
+    if (!staged.impact) throw new Error("Missing impact");
+    const replacement = { ...staged, impact: { ...staged.impact, id: "new-impact" } };
 
-    // WHEN
     const mark = getStagedProgressMark(staged, "APPLY_FAILED");
 
-    // THEN
-    expect(mark).toBe("APPLY_FAILED 2026-12-15T14:18:51Z");
+    expect(getStagedProgressMark(replacement, "APPLY_FAILED")).not.toBe(mark);
+    expect(getStagedProgressMark(staged, "CALCULATING")).not.toBe(mark);
   });
 });

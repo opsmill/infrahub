@@ -74,6 +74,7 @@ test("counts a failed staged validation beyond the first 50", async () => {
   vi.mocked(getSchemaChangeFromApi).mockResolvedValueOnce(detail(Array(50).fill("PASSED")));
   vi.mocked(getSchemaChangeImpactStepsFromApi).mockResolvedValueOnce(detail(["FAILED"]));
   const change = await getSchemaChange({
+    failedApplyMigrationsLimit: 500,
     ...location,
     validationsLimit: 50,
     stepsLimit: 10,
@@ -135,7 +136,7 @@ test("keeps a past failure out of a recalculated staged forecast", async () => {
   const operation = result.items[0]!;
   expect(operation.migration_count).toBe(2);
   expect(operation.planned_migration_counts).toHaveLength(1);
-  expect(getOperationEffect(operation, NO_OPERATION_FAILURES, true)).toBe("NO_DATA_CHANGE");
+  expect(getOperationEffect(operation, NO_OPERATION_FAILURES, "PLANNED")).toBe("NO_DATA_CHANGE");
   expect(getOperationEffect(operation, NO_OPERATION_FAILURES)).toBe("FAILED");
 });
 
@@ -157,6 +158,7 @@ test("reads a failed historical merge validation beyond the first page", async (
   vi.mocked(getSchemaChangeFromApi).mockResolvedValueOnce(detail("PASSED"));
   vi.mocked(getSchemaChangeStepsFromApi).mockResolvedValueOnce(detail("FAILED"));
   const change = await getSchemaChange({
+    failedApplyMigrationsLimit: 500,
     ...location,
     stepsLimit: 1,
     stepsPageSize: 1,
@@ -185,6 +187,7 @@ test("reads a failed migration beyond the first page of a staged apply attempt",
   vi.mocked(getSchemaChangeFromApi).mockResolvedValueOnce(detail("ROLLED_BACK"));
   vi.mocked(getSchemaChangeStepsFromApi).mockResolvedValueOnce(detail("FAILED"));
   const change = await getSchemaChange({
+    failedApplyMigrationsLimit: 500,
     ...location,
     stepsLimit: 1,
     stepsPageSize: 1,
@@ -195,6 +198,6 @@ test("reads a failed migration beyond the first page of a staged apply attempt",
     "FAILED",
   ]);
   expect(getSchemaChangeStepsFromApi).toHaveBeenLastCalledWith(
-    expect.objectContaining({ stepMigrationsOffset: 1, stepsOffset: 0 })
+    expect.objectContaining({ stepMigrationsOffset: 1, stepsOffset: 0, stepMigrationsLimit: 500 })
   );
 });

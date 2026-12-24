@@ -17,6 +17,7 @@ export interface GetSchemaChangeParams extends GetSchemaChangeFromApiParams {
   stepsLimit: number;
   /** The size of each page of steps after the first one, which holds `stepsLimit` steps. */
   stepsPageSize: number;
+  failedApplyMigrationsLimit: number;
 }
 
 export type GetSchemaChangeResult = SchemaChangeDetail;
@@ -27,7 +28,11 @@ export type GetSchemaChangeResult = SchemaChangeDetail;
  */
 export type GetSchemaChange = (params: GetSchemaChangeParams) => Promise<GetSchemaChangeResult>;
 
-export const getSchemaChange: GetSchemaChange = async ({ stepsPageSize, ...params }) => {
+export const getSchemaChange: GetSchemaChange = async ({
+  stepsPageSize,
+  failedApplyMigrationsLimit,
+  ...params
+}) => {
   const { data } = await getSchemaChangeFromApi(params);
 
   const node = getSchemaChangeNode(data, params);
@@ -50,7 +55,11 @@ export const getSchemaChange: GetSchemaChange = async ({ stepsPageSize, ...param
   const allSteps = [...node.steps.edges, ...nextPages.flat()];
   const [impact, edges] = await Promise.all([
     node.impact ? readCompleteImpact(node.impact, params, stepsPageSize) : null,
-    Promise.all(allSteps.map(({ node: step }, index) => readApplicationStep(step, index, params))),
+    Promise.all(
+      allSteps.map(({ node: step }, index) =>
+        readApplicationStep(step, index, params, failedApplyMigrationsLimit)
+      )
+    ),
   ]);
   return mapToSchemaChangeDetail({ ...node, impact, steps: { ...node.steps, edges } });
 };
@@ -61,11 +70,16 @@ type ApplicationStep =
 async function readApplicationStep(
   step: ApplicationStep,
   index: number,
-  params: GetSchemaChangeFromApiParams
+  params: GetSchemaChangeFromApiParams,
+  failedApplyMigrationsLimit: number
 ) {
   const app = step.application;
   if (!app) return { node: step };
-  const readStep = async (stepMigrationsOffset: number, finalValidationsOffset: number) => {
+  const readStep = async (
+    stepMigrationsOffset: number,
+    finalValidationsOffset: number,
+    stepMigrationsLimit = params.stepMigrationsLimit
+  ) => {
     const response = await getSchemaChangeStepsFromApi({
       branchName: params.branchName,
       schemaChangeId: params.schemaChangeId,
@@ -73,7 +87,7 @@ async function readApplicationStep(
       stepsOffset: index,
       stepMigrationsOffset,
       finalValidationsOffset,
-      stepMigrationsLimit: params.stepMigrationsLimit,
+      stepMigrationsLimit,
       validationsLimit: params.validationsLimit,
       failingNodesLimit: params.failingNodesLimit,
     });
@@ -92,7 +106,9 @@ async function readApplicationStep(
     failedApply
       ? readCompleteConnection(
           step.migrations,
-          async (offset) => (await readStep(offset, app.final_validations.count)).migrations
+          async (offset) =>
+            (await readStep(offset, app.final_validations.count, failedApplyMigrationsLimit))
+              .migrations
         )
       : step.migrations,
     readCompleteConnection(

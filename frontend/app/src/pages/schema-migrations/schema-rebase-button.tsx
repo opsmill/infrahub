@@ -16,7 +16,12 @@ export function SchemaRebaseButton({ branchName }: { branchName: string }) {
   return (
     <DiffRebaseButton
       branchName={branchName}
-      isDisabled={!permission.data || !rebases.isSuccess || rebases.data.ongoingTaskCount > 0}
+      isDisabled={
+        !permission.isSuccess ||
+        !permission.data ||
+        !rebases.isSuccess ||
+        rebases.data.ongoingTaskCount > 0
+      }
       onRebased={check.refreshAfterRebase}
     />
   );

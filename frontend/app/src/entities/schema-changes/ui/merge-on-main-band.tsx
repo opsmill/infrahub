@@ -1,19 +1,15 @@
-import { Spinner, Tooltip } from "@infrahub/ui";
+import { Spinner } from "@infrahub/ui";
 import type React from "react";
-import { Button as AriaButton } from "react-aria-components";
 
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
-import { Icon } from "@/shared/components/display/icon";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
-import { useFormatDate } from "@/shared/context/date-preferences-context";
 
-import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import {
   getMainChangesOnBranch,
   getMergeCheckState,
   getMergeStops,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
-import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
+import { getCalculationWarning } from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
 import { getMergeAttemptEnding } from "@/entities/schema-changes/ui/attempt.view";
 import { CheckMergeButton } from "@/entities/schema-changes/ui/check-merge-button";
@@ -27,42 +23,17 @@ import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/g
 import {
   getCheckNotStartedReason,
   getMergeCheckTitle,
-  getMergeDataNotice,
   MERGE_CHECK_LOOK,
-  OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
 import { useBranchReference } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 
+import { MergeCheckTime } from "./calculation-time";
 import { getMergeBlockers } from "./merge-blockers";
 import { type MergeNotice, MergeOverview, MergeVerdict } from "./merge-overview";
 import { MergeStopsLine } from "./merge-stops-line";
 import { useMergeCheck } from "./result-on-main";
-
-function MergeCheckTime({ result }: { result: BeforeMergeResult }) {
-  const { formatDate } = useFormatDate();
-  const notice = getMergeDataNotice(result);
-  const label =
-    result.status === SchemaChangeImpactStatus.WAITING
-      ? "Requested"
-      : isImpactPending(result.status)
-        ? "Started"
-        : "Checked";
-  const timestamp = (
-    <time dateTime={result.calculated_at} className="text-xs tabular-nums">
-      {label} {formatDate(new Date(result.calculated_at), "datetime")}
-    </time>
-  );
-  if (!notice) return <span className="text-foreground-muted">{timestamp}</span>;
-  return (
-    <Tooltip message={notice}>
-      <AriaButton className="inline-flex cursor-help items-center gap-1 rounded-md bg-warning-surface px-2 py-1 text-warning">
-        <Icon icon={OUT_OF_DATE_LOOK.icon} aria-hidden="true" />
-        {timestamp}
-      </AriaButton>
-    </Tooltip>
-  );
-}
+import { WARNING_LOOK } from "./schema-change.view";
 
 interface MergeOnMainBandProps {
   rebaseAction: React.ReactNode;
@@ -94,8 +65,8 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
   if (merge.state === "NONE") return null;
   const main = merge.mainBranchName;
 
-  const lastMerge = mergeQuery.data;
-  const staged = stagedQuery.data;
+  const lastMerge = mergeQuery.isSuccess ? mergeQuery.data : undefined;
+  const staged = stagedQuery.isSuccess ? stagedQuery.data : undefined;
   const attempt = isOpen && (
     <>
       {stagedQuery.error && (
@@ -153,6 +124,7 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
   }
 
   const state = getMergeCheckState(result);
+  const warning = getCalculationWarning(result);
   const stops = getMergeStops(result);
   const isReadingVerdict =
     (state === "PASSES" && isOpen && stagedQuery.isPending) ||
@@ -163,9 +135,11 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
   const displayState =
     staged && (state === "PASSES" || state === "NOT_CHECKED") ? "REFUSED" : state;
   const unconfirmed = displayState === "PASSES" && !!stagedQuery.error;
-  const { icon, tone } = unconfirmed
-    ? OUT_OF_DATE_LOOK
-    : MERGE_CHECK_LOOK[isReadingVerdict ? "CHECKING" : displayState];
+  const { icon, tone } = isReadingVerdict
+    ? MERGE_CHECK_LOOK.CHECKING
+    : unconfirmed || (displayState === state && warning)
+      ? WARNING_LOOK
+      : MERGE_CHECK_LOOK[displayState];
   const isChecking = state === "CHECKING";
   const isDone = result?.status === SchemaChangeImpactStatus.DONE;
   const mainSteps = result ? getMainChangesOnBranch(result).steps : [];
@@ -203,16 +177,6 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
   );
   const notices: MergeNotice[] = [
     ...blockers,
-    ...(result?.out_of_date
-      ? [
-          {
-            key: "out-of-date",
-            tone: OUT_OF_DATE_LOOK.tone,
-            icon: OUT_OF_DATE_LOOK.icon,
-            text: <OutOfDateText here={here} mainBranchName={main} />,
-          },
-        ]
-      : []),
     ...(check.isNotStarted
       ? [
           {
@@ -263,6 +227,7 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
                 ? `The last check passed, but the staged schema on ${branchName} could not be verified`
                 : getMergeCheckTitle(displayState, displayState === state ? result : null, main)
           }
+          badge={warning === "OUT_OF_DATE" && <OutOfDateText here={here} mainBranchName={main} />}
           reason={reason}
           aside={
             <>

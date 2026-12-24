@@ -17,6 +17,7 @@ import {
   getOperationPath,
   getOperationTitle,
 } from "@/entities/schema-changes/domain/rules/schema-operation";
+import { hasCalculatedImpact } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import {
   MergeOperationDetails,
   type MergeOperationLocation,
@@ -41,7 +42,7 @@ import {
 
 const EFFECT_TEXT: Record<OperationEffect, string> = {
   FAILED: "text-danger",
-  DELETED_DATA: "text-warning-strong",
+  DELETED_DATA: "text-warning",
   CHANGED_DATA: "text-foreground-muted",
   NO_DATA_CHANGE: "text-foreground-muted",
   DATA_NOT_COUNTED: "text-foreground-muted",
@@ -101,6 +102,7 @@ export function SchemaChangeOperationRow({
   const isMigrationCountApart = tense === "PLANNED" || effect === "FAILED";
   const onMainWords =
     onMain && onMainLocation ? getOperationOnMainText(onMain, onMainLocation.targetLabel) : null;
+  const unknown = tense === "PLANNED" && !hasCalculatedImpact(impact);
   const isInvalid = tense === "PLANNED" && !!findInvalidOperation(operation, impact);
 
   return (
@@ -110,7 +112,9 @@ export function SchemaChangeOperationRow({
       onToggle={onToggle}
       migrationCount={
         tense === "PLANNED"
-          ? operation.planned_migration_counts.length
+          ? unknown
+            ? 0
+            : operation.planned_migration_counts.length
           : isMigrationCountApart
             ? migrationCount
             : 0
@@ -124,12 +128,24 @@ export function SchemaChangeOperationRow({
               : getEffectWords(effect, migrationCount)}
           </span>
           {onMainWords && (
-            <span className={classNames("text-xs", onMainWords.className)}>{onMainWords.text}</span>
+            <span
+              className={classNames(
+                "text-xs",
+                onMainLocation?.historical ? "text-foreground-muted" : onMainWords.className
+              )}
+            >
+              {onMainLocation?.historical && "Last check: "}
+              {onMainWords.text}
+            </span>
           )}
         </>
       }
     >
-      {migrationCount === 0 ? (
+      {unknown ? (
+        <p className="text-foreground-muted text-sm">
+          Planned migrations are unavailable for this operation.
+        </p>
+      ) : migrationCount === 0 ? (
         <p className="text-foreground-muted text-sm">No migration recorded for this operation.</p>
       ) : (
         <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
@@ -171,7 +187,7 @@ export function OperationRowFrame({
         onClick={onToggle}
         className={classNames(
           focusVisibleStyle,
-          "flex min-h-11 w-full scroll-mt-4 items-start gap-3 px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-content-muted"
+          "flex min-h-11 w-full scroll-mt-4 flex-wrap items-start gap-3 px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-content-muted"
         )}
       >
         <Icon
@@ -179,7 +195,7 @@ export function OperationRowFrame({
           className="mt-0.5 size-4 shrink-0 text-foreground-muted"
           aria-hidden="true"
         />
-        <span className="flex min-w-0 grow flex-col gap-0.5">
+        <span className="flex min-w-0 grow basis-40 flex-col gap-0.5">
           <span className="break-words">{getOperationTitle(operation)}</span>
           <span className="text-foreground-muted text-xs">
             <span className="wrap-anywhere font-mono">{getOperationPath(operation)}</span>
@@ -189,7 +205,7 @@ export function OperationRowFrame({
         </span>
         <span
           className={classNames(
-            "flex flex-col items-end gap-0.5 text-right tabular-nums",
+            "wrap-anywhere ml-auto flex max-w-full flex-col items-end gap-0.5 text-right tabular-nums",
             // A reason is a sentence, so it wraps instead of squeezing the title of the operation.
             isInvalid ? "max-w-xs text-pretty" : "shrink-0"
           )}

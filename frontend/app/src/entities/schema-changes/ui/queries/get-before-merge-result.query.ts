@@ -1,4 +1,10 @@
-import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  queryOptions,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
@@ -116,41 +122,51 @@ export function useGetBeforeMergeResult(
     refetchInterval: getPollInterval(result),
   });
 
-  function toPagesError(
-    page: Pick<typeof nextSteps, "error" | "isFetching"> & { refetch: () => Promise<unknown> }
-  ): BeforeMergeNextPagesError | null {
-    if (!page.error) return null;
-    return {
-      error: page.error,
-      isRetrying: page.isFetching,
-      retry:
-        page.error instanceof BeforeMergeResultReplacedError
-          ? () => {
-              queryClient.invalidateQueries({
-                queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
-              });
-            }
-          : () => {
-              page.refetch();
-            },
-    };
-  }
   return {
     isLoadingSteps: stepOffsets.length > 0 && nextSteps.isPending,
     isLoadingValidations: validationOffsets.length > 0 && nextValidations.isPending,
     data: result
       ? ({
           ...result,
-          steps: { ...result.steps, items: [...result.steps.items, ...(nextSteps.data ?? [])] },
+          steps: {
+            ...result.steps,
+            items: [...result.steps.items, ...(nextSteps.isSuccess ? nextSteps.data : [])],
+          },
           data_validations: {
             ...result.data_validations,
-            items: [...result.data_validations.items, ...(nextValidations.data ?? [])],
+            items: [
+              ...result.data_validations.items,
+              ...(nextValidations.isSuccess ? nextValidations.data : []),
+            ],
           },
         } satisfies BeforeMergeResult)
       : result,
     error: query.error,
     refetch: query.refetch,
-    nextStepsError: toPagesError(nextSteps),
-    nextDataValidationsError: toPagesError(nextValidations),
+    nextStepsError: getBeforeMergePageError(queryClient, branchName, nextSteps),
+    nextDataValidationsError: getBeforeMergePageError(queryClient, branchName, nextValidations),
+  };
+}
+
+export function getBeforeMergePageError(
+  queryClient: QueryClient,
+  branchName: string,
+  page: { error: Error | null; isFetching: boolean; refetch: () => Promise<unknown> }
+): BeforeMergeNextPagesError | null {
+  if (!page.error) return null;
+  return {
+    error: page.error,
+    isRetrying: page.isFetching,
+    retry:
+      page.error instanceof BeforeMergeResultReplacedError
+        ? () => {
+            queryClient.invalidateQueries({
+              queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
+              exact: true,
+            });
+          }
+        : () => {
+            page.refetch();
+          },
   };
 }

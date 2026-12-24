@@ -72,7 +72,16 @@ export function MainChangeOperationGroups({
             migrationCount={
               effect || (!incomplete && result.state === "WOULD_FAIL") ? migrations.length : 0
             }
-            outcome={<span className={MERGE_OUTCOME_TEXT[outcome]}>{summary}</span>}
+            outcome={
+              <span
+                className={
+                  location.historical ? "text-foreground-muted" : MERGE_OUTCOME_TEXT[outcome]
+                }
+              >
+                {location.historical && "Last check: "}
+                {summary}
+              </span>
+            }
           >
             <MergeOperationDetails location={location} operation={operation} result={result} />
           </OperationRowFrame>

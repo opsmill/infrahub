@@ -161,7 +161,7 @@ export function SchemaChangePager({
   };
 
   const onKeyDown = React.useEffectEvent((event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+    if (event.metaKey || event.ctrlKey || event.isComposing || isTyping(event.target)) return;
     if (event.key === NEWER_SCHEMA_CHANGE_KEY) move("newer");
     else if (event.key === OLDER_SCHEMA_CHANGE_KEY) move("older");
     else return;

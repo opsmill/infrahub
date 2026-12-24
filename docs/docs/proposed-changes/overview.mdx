@@ -57,7 +57,7 @@ Infrahub keeps one result per source branch. To read it through the API, sign in
 
 On an open proposed change, open **CI Pipeline** and select **Pre-merge schema checks** under **System checks**. Sign in to see the result. The pipeline counts the result as one check, even when several validations fail. An **Out of date** result does not count as a pass. A calculation can finish even when the merge would fail. Select **Schema Migrations** to review the [operations, migrations and failing validations](../schema/migration.mdx). **Check again** in that tab requests the checks without running the rest of the pipeline.
 
-After you select **Run all**, the tab waits for a new result or follows a calculation already in progress. If no new result appears, check **Tasks** and the repository checks. The **Tasks** tab lists the pre-merge calculation on each proposed change open on the source branch when the checks start. After a failed merge, recover the source branch before running checks again.
+After you select **Run all**, the tab waits for a new result or follows a calculation already in progress. If no new result appears, check **Tasks** and the repository checks. The **Tasks** tab lists the pre-merge calculation on each proposed change open on the source branch when the checks start.
 
 When polling through the API, before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `WAITING` or `RUNNING`. A calculation is `WAITING` until a worker starts it. Repeat the query until the `status` is `DONE` or `FAILED`. If no new result appears, check the pipeline for errors or Git conflicts.
 

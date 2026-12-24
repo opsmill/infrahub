@@ -14,11 +14,10 @@ export function Explanation({ label, children }: { label: string; children: Reac
         aria-label={label}
         className={classNames(
           focusVisibleStyle,
-          // The pseudo-element widens the 16-pixel icon to a 40-pixel target.
-          "relative inline-flex size-4 cursor-pointer items-center justify-center rounded-full align-middle text-foreground-muted transition-colors duration-150 ease-out before:absolute before:-inset-3 hover:text-foreground motion-reduce:transition-none"
+          "relative inline-flex size-4 cursor-pointer items-center justify-center rounded-full align-middle text-foreground-muted transition-colors duration-150 ease-out before:absolute before:-inset-3 pointer-coarse:before:-inset-3.5 hover:text-foreground motion-reduce:transition-none"
         )}
       >
-        <Icon icon="mdi:help-circle-outline" aria-hidden="true" className="size-4" />
+        <Icon icon="mdi:help-circle-outline" aria-hidden="true" />
       </AriaButton>
       <Popover placement="bottom start" className="max-w-xs">
         <PopoverDialog aria-label={label} className="text-pretty p-3 text-foreground text-sm">

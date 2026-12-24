@@ -88,6 +88,7 @@ function MainChangeRow({
 interface FromMainHistoryGroupProps {
   /** The steps of the check that run a schema change of the default branch on the branch, in the order of the merge. */
   steps: BeforeMergeStep[];
+  historical: boolean;
   mainBranchName: string;
   /** "this branch", or "the branch" where the view belongs to a proposed change. */
   here: string;
@@ -102,6 +103,7 @@ interface FromMainHistoryGroupProps {
  */
 export function FromMainHistoryGroup({
   steps,
+  historical,
   mainBranchName,
   here,
   selectedId,
@@ -121,7 +123,11 @@ export function FromMainHistoryGroup({
 
   return (
     <section
-      aria-label={`From ${mainBranchName}, not in ${here} yet`}
+      aria-label={
+        historical
+          ? `From ${mainBranchName} at last check`
+          : `From ${mainBranchName}, not in ${here} yet`
+      }
       className="mx-2 mt-2 rounded-md border bg-info-surface/30"
     >
       <h3>
@@ -145,7 +151,9 @@ export function FromMainHistoryGroup({
           />
           <span className="flex min-w-0 grow flex-col">
             <span className="font-medium">From {mainBranchName}</span>
-            <span className="text-foreground-muted text-xs">Not in {here} yet</span>
+            <span className="text-foreground-muted text-xs">
+              {historical ? "At last check" : `Not in ${here} yet`}
+            </span>
           </span>
           {isRefused && (
             <Icon
@@ -160,8 +168,14 @@ export function FromMainHistoryGroup({
       {isOpen && (
         <div id={listId} className="flex flex-col gap-1 px-2 pb-2">
           <p className="px-2 text-foreground-muted text-xs">
-            Run first, on {here}'s objects{" "}
-            <Explanation label="When these run">{getMainChangeRunText(here, true)}</Explanation>
+            {historical ? (
+              "Check again to see which revisions still apply."
+            ) : (
+              <>
+                Run first, on {here}'s objects{" "}
+                <Explanation label="When these run">{getMainChangeRunText(here, true)}</Explanation>
+              </>
+            )}
           </p>
           <ol className="flex flex-col gap-0.5">
             {steps.map((step) => (

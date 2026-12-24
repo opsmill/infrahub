@@ -37,7 +37,7 @@ describe("getOperationEffect", () => {
         { migration_name: "node.remove", kind_counts: counts ? [...counts] : null },
       ],
     });
-    expect(getOperationEffect(operation, NO_OPERATION_FAILURES, true)).toBe(expected);
+    expect(getOperationEffect(operation, NO_OPERATION_FAILURES, "PLANNED")).toBe(expected);
   });
 
   test.each<[string, SchemaChangeOperationWithMigrationCount, OperationFailures, string]>([

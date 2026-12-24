@@ -10,17 +10,25 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { isBranchNotFoundError } from "@/entities/diff/ui/diff-branch-not-found";
 import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   findMainChangeStep,
   getMainChangesOnBranch,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import {
+  getCalculationWarning,
+  isImpactPending,
+} from "@/entities/schema-changes/domain/rules/impact-calculation";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { FromMainHistoryGroup } from "@/entities/schema-changes/ui/from-main-history-group";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
 import { MainChangeOnBranch } from "@/entities/schema-changes/ui/main-change-on-branch";
 import { MergeOnMainBand } from "@/entities/schema-changes/ui/merge-on-main-band";
-import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
+import {
+  OperationTargetProvider,
+  useOperationTarget,
+} from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import {
   type ResultOnMain,
@@ -70,8 +78,37 @@ function getMainHistoryMessage(
   return `No changes from ${mainBranchName} to apply.`;
 }
 
-function SchemaChangesHistory({ branchName }: { branchName: string }) {
-  const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
+function MissingMainRevision() {
+  const resultOnMain = useResultOnMain();
+  const { query } = useMergeCheck();
+  if (resultOnMain && (isImpactPending(resultOnMain.result?.status) || query.isLoadingSteps)) {
+    return (
+      <LoadingIndicator message={getMainHistoryMessage(resultOnMain, query.isLoadingSteps, true)} />
+    );
+  }
+
+  let message = "The latest pre-merge check could not confirm this revision.";
+  if (resultOnMain?.result && !query.nextStepsError) {
+    message =
+      resultOnMain.result.status === SchemaChangeImpactStatus.FAILED
+        ? getMainHistoryMessage(resultOnMain, false, true)
+        : "The latest pre-merge check no longer includes this revision.";
+  }
+  return <NoDataFound title="Revision unavailable" message={message} />;
+}
+
+function SchemaChangesHistory({
+  branchName,
+  location,
+}: {
+  branchName: string;
+  location: ReturnType<typeof useSchemaChangesLocation>;
+}) {
+  const { selectedId, setSelectedId, showNewest } = location;
+  const { target, setTarget } = useOperationTarget();
+  React.useEffect(() => {
+    if (target && target.schemaChangeId !== selectedId) setTarget(null);
+  }, [selectedId, target, setTarget]);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = React.useState<string | null>(null);
   const { scope, query } = useSchemaChangeHistory();
@@ -81,6 +118,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const resultOnMain = useResultOnMain();
   const { merge, query: mergeQuery } = useMergeCheck();
   const here = useBranchReference();
+  const historical = !!getCalculationWarning(resultOnMain?.result ?? null);
   const mainSteps =
     resultOnMain?.result?.status === SchemaChangeImpactStatus.DONE
       ? getMainChangesOnBranch(resultOnMain.result).steps
@@ -88,10 +126,14 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const selectedMainStep = findMainChangeStep(resultOnMain?.result ?? null, selectedId);
   const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
   const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
+  const [lastMainId, setLastMainId] = React.useState<string | null>(null);
+  if (selectedMainStep && selectedId !== lastMainId) setLastMainId(selectedId);
+  const missingMainStep =
+    !!selectedId && lastMainId === selectedId && !isSelectedListed && !selectedMainStep;
   // A schema change of the default branch is read from the check, not from the history of the branch.
   const selected = useGetSchemaChange(
     { schemaChangeId: schemaChangeId ?? "" },
-    { enabled: !!schemaChangeId && !selectedMainStep }
+    { enabled: !!schemaChangeId && !selectedMainStep && !missingMainStep }
   );
 
   const isSelectionLeftOut =
@@ -112,6 +154,15 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
 
   if (isPending) {
     return <LoadingIndicator message="Loading schema changes..." className="grow p-6" />;
+  }
+
+  if (error && isBranchNotFoundError(error)) {
+    return (
+      <NoDataFound
+        title="Branch not available"
+        message={`The branch ${branchName} no longer exists. Its schema history is unavailable.`}
+      />
+    );
   }
 
   if (error && !data) {
@@ -147,6 +198,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
             {resultOnMain && mainSteps.length > 0 && (
               <FromMainHistoryGroup
                 steps={mainSteps}
+                historical={historical}
                 mainBranchName={resultOnMain.mainBranchName}
                 here={here}
                 selectedId={selectedId}
@@ -195,11 +247,14 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           <MainChangeOnBranch
             key={schemaChangeId}
             step={selectedMainStep}
+            historical={historical}
             resultId={resultOnMain.result.id}
             branchName={branchName}
             mainBranchName={resultOnMain.mainBranchName}
             here={here}
           />
+        ) : missingMainStep ? (
+          <MissingMainRevision />
         ) : !schemaChangeId ? (
           <NoDataFound
             title="No schema revisions on this branch"
@@ -219,7 +274,15 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
             key={schemaChangeId}
             schemaChangeId={schemaChangeId}
             onShowNewest={showNewest}
-            isTitleFocused={movedToId === schemaChangeId}
+            titleRef={
+              movedToId === schemaChangeId
+                ? (title) => {
+                    if (!title) return;
+                    title.focus({ preventScroll: true });
+                    setMovedToId(null);
+                  }
+                : undefined
+            }
             navigation={
               <SchemaChangePager
                 branchName={branchName}
@@ -256,6 +319,7 @@ export function SchemaChangesView({
   scope = "BRANCH",
 }: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
+  const location = useSchemaChangesLocation(branchName);
 
   const description = intro && <p className="px-4 py-2.5 text-foreground-muted text-sm">{intro}</p>;
 
@@ -271,13 +335,17 @@ export function SchemaChangesView({
   return (
     <SchemaChangesBranchProvider branchName={branchName}>
       <SchemaChangeHistoryProvider branchName={branchName} scope={scope}>
-        <ResultOnMainProvider branchName={branchName} isShownWhenNotChecked={scope === "MERGE"}>
+        <ResultOnMainProvider
+          key={branchName}
+          branchName={branchName}
+          isShownWhenNotChecked={scope === "MERGE"}
+        >
           <OperationTargetProvider>
             <div className={intro ? "shrink-0 border-b" : "shrink-0 border-b pt-4 empty:hidden"}>
               {description}
               <MergeOnMainBand rebaseAction={rebaseAction} branchName={branchName} />
             </div>
-            <SchemaChangesHistory branchName={branchName} />
+            <SchemaChangesHistory branchName={branchName} location={location} />
           </OperationTargetProvider>
         </ResultOnMainProvider>
       </SchemaChangeHistoryProvider>

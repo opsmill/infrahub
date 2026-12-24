@@ -73,7 +73,7 @@ function MergeStep({
     }
     if (!steps.length) {
       return result.refusals.length
-        ? "No results for this step because the merge was blocked"
+        ? "Merge blocked before this step"
         : `No schema revisions from ${source}`;
     }
     return `${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema revision")}`;
@@ -82,7 +82,7 @@ function MergeStep({
   return (
     <li
       className={classNames(
-        "relative flex min-w-0 flex-col gap-1 rounded-md px-3 py-2",
+        "relative flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2.5",
         isMain ? "bg-info-surface/40" : "bg-content-muted"
       )}
     >
@@ -94,8 +94,7 @@ function MergeStep({
         />
       )}
       <div className="wrap-anywhere flex flex-wrap items-center gap-x-2 text-sm">
-        <span className="font-medium">{title}</span>
-        <span className="text-foreground-muted">· {where}</span>
+        <span className="font-semibold">{title}</span>
         {isMain && (
           <Explanation label={`About changes from ${source}`}>
             The merge first applies schema revisions from {source} to objects created or changed on
@@ -103,6 +102,7 @@ function MergeStep({
           </Explanation>
         )}
       </div>
+      <p className="wrap-anywhere text-foreground-muted text-xs">{where}</p>
       {steps && steps.length > 0 && operations && result ? (
         <>
           <MergeTotals

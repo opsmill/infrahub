@@ -26,7 +26,7 @@ export function getMergeBlockers(
       hasStagedSchema === false || (hasStagedSchema === undefined && result?.out_of_date);
     blockers.unshift({
       key: "staged",
-      tone: historical ? "muted" : "warning",
+      tone: historical ? "muted" : "info",
       icon: "mdi:lock-outline",
       text: historical ? (
         <>

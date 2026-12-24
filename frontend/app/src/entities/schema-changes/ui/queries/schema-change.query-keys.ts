@@ -81,8 +81,10 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.branch(branchName), "schema-change", params] as const,
   detail: (params: SchemaChangeKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "detail"] as const,
+  operationPages: (params: SchemaChangeKeyParams) =>
+    [...schemaChangesQueryKeys.schemaChange(params), "operations"] as const,
   operations: ({ limit, offset, ...params }: SchemaChangePageKeyParams) =>
-    [...schemaChangesQueryKeys.schemaChange(params), "operations", { limit, offset }] as const,
+    [...schemaChangesQueryKeys.operationPages(params), { limit, offset }] as const,
   operationMigrations: ({
     position,
     limit,
@@ -90,8 +92,8 @@ export const schemaChangesQueryKeys = {
     ...params
   }: SchemaChangeOperationMigrationsKeyParams) =>
     [
-      ...schemaChangesQueryKeys.schemaChange(params),
-      "operation-migrations",
+      ...schemaChangesQueryKeys.operationPages(params),
+      "migrations",
       { position, limit, offset },
     ] as const,
   stepMigrations: ({ stepId, limit, offset, ...params }: SchemaChangeStepMigrationsKeyParams) =>

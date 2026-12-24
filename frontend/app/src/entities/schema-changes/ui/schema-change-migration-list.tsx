@@ -87,7 +87,6 @@ function MigrationGroup({
   isPartOfAPage: boolean;
 }) {
   const derived = items.filter(({ cause }) => cause === SchemaChangeMigrationCause.DERIVED).length;
-  // A tag on every row says nothing when they all share a cause; the heading says it once.
   const isCauseMixed = derived > 0 && derived < items.length;
   const causes = derived === 0 ? "" : isCauseMixed ? `, ${derived} derived` : ", all derived";
 
@@ -126,9 +125,8 @@ function MigrationGroup({
                   ))}
                 </td>
                 <td className="w-0 px-3 py-1.5">
-                  {isCauseMixed && cause === SchemaChangeMigrationCause.DERIVED && (
-                    <CauseTag cause={cause} />
-                  )}
+                  {(isPartOfAPage || isCauseMixed) &&
+                    cause === SchemaChangeMigrationCause.DERIVED && <CauseTag cause={cause} />}
                 </td>
                 <td className="w-0 whitespace-nowrap px-3 py-1.5 text-right">
                   <SchemaChangeStatusText status={migration.status} />

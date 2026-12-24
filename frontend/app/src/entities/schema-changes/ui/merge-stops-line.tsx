@@ -13,7 +13,10 @@ import {
   getMergeStopVersion,
   getNotCheckedAfterText,
 } from "@/entities/schema-changes/ui/result-on-main.view";
-import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
+import {
+  useLoadedSchemaChanges,
+  useSchemaChangeHistory,
+} from "@/entities/schema-changes/ui/schema-change-history";
 
 /** The place where the merge would stop, out of the applied schema changes of the branch as the history counts them. */
 function BranchStopPlace({ stop, branchName }: { stop: MergeStop; branchName: string }) {
@@ -48,6 +51,7 @@ export function MergeStopsLine({
 }: StopsLineProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const changes = useLoadedSchemaChanges();
+  const { query } = useSchemaChangeHistory();
   const hasMainStop = stops.some(({ side }) => side === "MAIN");
   const notChecked = stops.length === 1 && stops[0] ? getNotCheckedAfterText(stops[0]) : null;
   const unchecked = stops.reduce((total, stop) => total + stop.notCheckedAfter, 0);
@@ -57,7 +61,7 @@ export function MergeStopsLine({
       {stops.map((stop, index) => {
         const version = getMergeStopVersion(stop);
         const selectableId =
-          stop.side === "MAIN"
+          stop.side === "MAIN" || query.hasNextPage || query.isPending
             ? stop.step.schema_change?.id
             : findListedRevision(stop.step, changes)?.id;
         const whose =
