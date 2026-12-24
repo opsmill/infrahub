@@ -1,0 +1,14 @@
+dev/specs/ifc-2167-placeholder-automations/opsmill-implement-report.md
+  h_bd00275aefc321 416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db15a3357f8d2a2120a044e3438af27348fd0038",
+  "prompts": {},
+  "humans": {
+    "h_bd00275aefc321": {
+      "author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

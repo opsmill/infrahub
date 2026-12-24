@@ -1,0 +1,25 @@
+backend/tests/helpers/component.py
+  s_d3791fa7e348a3::t_5531aab34a98c3 5,10,12,15-18,31-44
+backend/tests/component/core/agnostic_retirement/support.py
+  s_d3791fa7e348a3::t_77bc76549f98a6 35,132,134-140
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_d3791fa7e348a3::t_77bc76549f98a6 37,39,116-118
+backend/tests/component/core/diff/merge/_ownership.py
+  s_d3791fa7e348a3::t_77bc76549f98a6 18-19,71-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17bead7731499404babb8c7e4ae001bb56eda361",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

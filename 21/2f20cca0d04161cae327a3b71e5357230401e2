@@ -1,0 +1,29 @@
+backend/infrahub/core/merge/rollback_handler.py
+  s_d3791fa7e348a3::t_e5dbcae39596da 35
+backend/tests/component/core/diff/test_merge_failure_rollback.py
+  s_d3791fa7e348a3::t_e5dbcae39596da 150
+backend/infrahub/core/rebase/rollback_parts.py
+  s_d3791fa7e348a3::t_e5dbcae39596da 56
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_d3791fa7e348a3::t_e5dbcae39596da 70
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_d3791fa7e348a3::t_e5dbcae39596da 76,213
+backend/infrahub/core/merge/orchestrator.py
+  s_d3791fa7e348a3::t_e5dbcae39596da 496,510
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "212f20cca0d04161cae327a3b71e5357230401e2",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+backend/tests/unit/core/rebase/test_schema_loader.py
+  s_d3791fa7e348a3::t_d34874d0ef486d 1-28
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_8914b4882838f1 60-61,204-219
+  s_d3791fa7e348a3::t_11310fcccef658 220
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_0c7826d052b92f 14,42-43,54,61,72-73,94-95,107
+backend/tests/component/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_8d05446764caa0 236
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_0c7826d052b92f 25,104-105,127,253-263
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_8ad5fd41f8d180 24,33,45-46,57-60,72,79-84,91,100,113,123,139,195,197,202,205,208,211-214,218,242
+backend/tests/unit/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_8ad5fd41f8d180 34-35,241-243,246-248,250,256,267-284
+  s_d3791fa7e348a3::t_654b5d6c4bcc96 285-286
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_feb36c86a4b769 46,232,378-384,439,465,998,1072,1075-1076,1106,1109-1110
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_8d05446764caa0 76,99-100,109,130-132,277-279,305-307,319,325,332
+  s_d3791fa7e348a3::t_6a050042c45a81 97-98
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_822acda3e25cec 53,350-351,487-522
+  s_d3791fa7e348a3::t_feb36c86a4b769 26
+  s_d3791fa7e348a3::t_8ad5fd41f8d180 141-145,165
+  s_d3791fa7e348a3::t_cd6e1facce32cc 523
+backend/infrahub/core/rebase/schema_loader.py
+  s_d3791fa7e348a3::t_26450c74614800 1-31,34-57
+  s_d3791fa7e348a3::t_e2d6cd848a011d 32-33
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_0c7826d052b92f 172-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fac6404836ec4cc68a88f54ca250fd0418f928b5",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

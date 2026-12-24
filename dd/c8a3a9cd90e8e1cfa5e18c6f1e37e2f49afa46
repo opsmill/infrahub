@@ -1,0 +1,19 @@
+python_sdk
+  s_883804e97e491a::t_1b1fb71ed384dc 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ddc8a3a9cd90e8e1cfa5e18c6f1e37e2f49afa46",
+  "prompts": {},
+  "sessions": {
+    "s_883804e97e491a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d54aba6e-394c-48ec-ba3c-b77ae36beb97",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

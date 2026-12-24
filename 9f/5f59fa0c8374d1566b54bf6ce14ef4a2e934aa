@@ -1,0 +1,23 @@
+backend/tests/component/core/merge/test_cleared_schema_values.py
+  s_d3791fa7e348a3::t_99e5e8bf1e3807 34,36,250-252
+backend/tests/component/merge_recompute_coalescing/test_merge_submits_coalesced.py
+  s_d3791fa7e348a3::t_07d675dca48fdd 154,165,218,229,279,290
+backend/tests/component/profiles/test_replay_refresh.py
+  s_d3791fa7e348a3::t_99e5e8bf1e3807 219,226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f5f59fa0c8374d1566b54bf6ce14ef4a2e934aa",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

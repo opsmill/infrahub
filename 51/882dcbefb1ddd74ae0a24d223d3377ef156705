@@ -1,0 +1,21 @@
+dev/knowledge/backend/permissions.md
+  s_1bdebc09672c52::t_589d791161057d 117,185,193,275-276
+dev/specs/infp-753-rbac-owners-option-e/contracts/change-check.md
+  s_1bdebc09672c52::t_f92da79f6e8fea 7,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51882dcbefb1ddd74ae0a24d223d3377ef156705",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

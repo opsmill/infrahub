@@ -1,0 +1,48 @@
+backend/infrahub/cli/upgrade.py
+  s_d3791fa7e348a3::t_39d228b8cd1095 29,184-186
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_5bb8d82001fcb5 160-161,169
+backend/infrahub/services/component.py
+  s_d3791fa7e348a3::t_000c15cee8a2fc 15,30-33,38,119-122,162,230-235,242-249,278-287,296,307
+  s_d3791fa7e348a3::t_d5c3bd099315f5 250
+backend/infrahub/services/heartbeat.py
+  s_d3791fa7e348a3::t_46b3b9419f6ee0 7,11,15-16,19-21,23,55-56,80,82,86,88,113-115,117-119,121-125,174,190
+  s_d3791fa7e348a3::t_d5c3bd099315f5 147
+  s_d3791fa7e348a3::t_15ec7e65e083d6 57-61
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_5bb8d82001fcb5 443,460-461
+backend/tests/unit/services/test_scheduler.py
+  s_d3791fa7e348a3::t_25111e92186721 97,122
+backend/infrahub/cli/db.py
+  s_d3791fa7e348a3::t_39d228b8cd1095 1096-1097
+backend/tests/helpers/component.py
+  s_d3791fa7e348a3::t_747d3f9f73811c 9,41
+backend/infrahub/services/__init__.py
+  s_d3791fa7e348a3::t_a6d8e0cfe4173a 100,104-106,118
+backend/tests/unit/services/test_component.py
+  s_d3791fa7e348a3::t_ffc94bad207b63 204-208
+  s_d3791fa7e348a3::t_747d3f9f73811c 20,31-33,99,161,199-203,236-248
+backend/tests/unit/services/test_heartbeat.py
+  s_d3791fa7e348a3::t_3830dbe063b4b9 291-295,298,301,304
+  s_d3791fa7e348a3::t_25111e92186721 98,100-102,104-112,162,181,188,206,214,267,275,278,282-284,286-288,296-297,300,303,305,308,311,313-314,316,318-321,324
+  s_d3791fa7e348a3::t_747d3f9f73811c 103,113,280,310
+  s_d3791fa7e348a3::t_2bb0dc766c4ea2 299,302
+backend/infrahub/services/protocols.py
+  s_d3791fa7e348a3::t_000c15cee8a2fc 22-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23aa7164fd7eb9462b03e93ab39b95a724862477",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx
+  s_d3791fa7e348a3::t_b602af1cb9ccdd 79
+  s_d3791fa7e348a3::t_bd568f00060482 42-45,78,80-81,142
+docs/docs/deploy-manage/maintain-upgrade/upgrade/enterprise.mdx
+  s_d3791fa7e348a3::t_b602af1cb9ccdd 78
+  s_d3791fa7e348a3::t_bd568f00060482 41-44,77,79
+  s_d3791fa7e348a3::t_b19cdaab5fbc2f 80
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_d3791fa7e348a3::t_bd568f00060482 115-116
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_bd568f00060482 132-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6ab87ad57528ebc1d6ce1cda42163cb9e6e84c3",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
