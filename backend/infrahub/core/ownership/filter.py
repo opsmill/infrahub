@@ -84,8 +84,6 @@ class OwnerFilter(ActiveEdgeFilter):
         if without_owner and owner_ids is None:
             query += f"""
 WITH collect(DISTINCT n) AS {_PARAMS_PREFIX}owned
-// Supplementary: the filters on IDs and on sources still run later and decide the result, so starting from their nodes
-// only avoids reading every node of the kind
 {candidates}
 WITH n, {_PARAMS_PREFIX}owned
 WHERE NOT n IN {_PARAMS_PREFIX}owned
