@@ -16,7 +16,9 @@ What the plugin adds when it turns on:
 * the OpenTelemetry `httpx` instrumentation, which adds the W3C `traceparent` header to the requests of the
   Infrahub SDK, so that the spans that a request causes in Infrahub belong to the test span. The Infrahub SDK
   does not add the header by itself.
-* the `logging` records at INFO and above, as OpenTelemetry logs.
+* the `logging` records at INFO and above, as OpenTelemetry logs. Python drops the records below WARNING by
+  default, so the module lowers the level of the root logger to INFO, and restores it when it turns off. It
+  keeps `httpx` at WARNING, which logs one line for every request that already has its own span.
 
 The tests use three helpers:
 
@@ -37,7 +39,7 @@ import logging
 import os
 import warnings
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -69,6 +71,8 @@ ENDPOINT_VARIABLES = (
     "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
 )
 FAILED_OUTCOMES = ("failed", "error")
+# Loggers that write at INFO what a span already records.
+QUIET_LOGGERS = ("httpx",)
 # The unit that a value of a measurement definition gets when the helper is not given one.
 UNITS = {ContextUnit.COUNT: "count", ContextUnit.TIME: "ms", ContextUnit.MEMORY: "By", ContextUnit.DISK: "By"}
 
@@ -82,6 +86,8 @@ class _State:
     log_handler: logging.Handler | None = None
     instrumentor: Any = None
     tracer: Tracer | None = None
+    # The level that each logger had before the module changed it.
+    logger_levels: dict[logging.Logger, int] = field(default_factory=dict)
 
 
 _state = _State()
@@ -194,6 +200,22 @@ def _log_classes() -> tuple[Any, Any, Any]:
     return LoggerProvider, BatchLogRecordProcessor, LoggingHandler
 
 
+def _set_log_levels() -> dict[logging.Logger, int]:
+    """Let the INFO records through to the handlers, and return the levels to restore."""
+    previous: dict[logging.Logger, int] = {}
+    root = logging.getLogger()
+    if root.level > logging.INFO:
+        previous[root] = root.level
+        root.setLevel(logging.INFO)
+    for name in QUIET_LOGGERS:
+        logger = logging.getLogger(name)
+        # A level that somebody set on purpose is kept.
+        if logger.level == logging.NOTSET:
+            previous[logger] = logger.level
+            logger.setLevel(logging.WARNING)
+    return previous
+
+
 def setup(
     endpoint: str | None = None,
     span_exporter: SpanExporter | None = None,
@@ -237,6 +259,7 @@ def setup(
     logger_provider.add_log_record_processor(log_processor_class(log_exporter))
     handler = handler_class(level=logging.INFO, logger_provider=logger_provider)
     logging.getLogger().addHandler(handler)
+    _state.logger_levels = _set_log_levels()
 
     instrumentor = HTTPXClientInstrumentor()
     instrumentor.instrument(tracer_provider=tracer_provider)
@@ -264,6 +287,8 @@ def shutdown() -> None:
     global _state  # noqa: PLW0603
     if _state.log_handler is not None:
         logging.getLogger().removeHandler(_state.log_handler)
+    for logger, level in _state.logger_levels.items():
+        logger.setLevel(level)
     if _state.instrumentor is not None:
         _state.instrumentor.uninstrument()
     if _state.tracer_provider is not None:

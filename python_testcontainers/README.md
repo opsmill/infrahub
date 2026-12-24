@@ -51,7 +51,8 @@ another component already set (the telemetry run of pytest-codspeed) is kept.
   `skipped`). The span status is an error when the test failed or errored.
 * The requests of the Infrahub SDK carry the W3C `traceparent` header (the OpenTelemetry `httpx`
   instrumentation adds it), so the spans that a request causes in Infrahub belong to the test span.
-* The `logging` records at INFO and above are exported as OpenTelemetry logs.
+* The `logging` records at INFO and above are exported as OpenTelemetry logs. The level of the root logger is
+  lowered to INFO for the session, and `httpx` stays at WARNING because each request already has a span.
 
 Three helpers in `infrahub_testcontainers.otel` record what a test measures. They take a name or a
 `MeasurementDefinition` (see `infrahub_testcontainers.measurements`), and their dimensions as keywords:

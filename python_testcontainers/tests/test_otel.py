@@ -142,6 +142,27 @@ def test_log_records_are_exported_with_the_span_they_belong_to(
     assert record.log_record.span_id == finished(spans)["test"].context.span_id
 
 
+def test_info_records_are_exported_and_the_log_levels_are_restored() -> None:
+    root, httpx_logger = logging.getLogger(), logging.getLogger("httpx")
+    initial = root.level, httpx_logger.level
+    root.setLevel(logging.WARNING)
+    httpx_logger.setLevel(logging.NOTSET)
+    logs = InMemoryLogRecordExporter()
+    try:
+        otel.setup(span_exporter=InMemorySpanExporter(), log_exporter=logs)
+        logging.getLogger("test_otel").info("stack started")
+        httpx_logger.info("HTTP Request: GET")
+        otel._state.logger_provider.force_flush()  # noqa: SLF001
+        bodies = [entry.log_record.body for entry in logs.get_finished_logs()]
+        otel.shutdown()
+        assert "stack started" in bodies
+        assert "HTTP Request: GET" not in bodies
+        assert (root.level, httpx_logger.level) == (logging.WARNING, logging.NOTSET)
+    finally:
+        root.setLevel(initial[0])
+        httpx_logger.setLevel(initial[1])
+
+
 def test_the_helpers_do_nothing_when_otel_is_off() -> None:
     assert not otel.is_enabled()
     with otel.measure("node_query", kind="x"):
