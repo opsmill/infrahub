@@ -207,7 +207,8 @@ class ArtifactCheckRetryHandler(TaskRetryHandler):
 
     The retry never replays the parameters stored with the run: it requests the artifact checks of the proposed
     change again, so it reads the current repository commit and updates the conclusion of the validator. The
-    task history does not list the run that takes the request, so the retry returns no run.
+    run that takes the request is an internal run, which the task list hides by default, so the retry returns
+    no run.
     """
 
     def __init__(

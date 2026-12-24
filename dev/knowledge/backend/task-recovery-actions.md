@@ -93,4 +93,5 @@ the number of database queries does not grow with the number of tasks. Keep both
 changing it: a page of the task history can hold one task per artifact target.
 
 The mutation returns no `task` for an artifact check retry. The request goes to a run of
-`REQUEST_PROPOSED_CHANGE_PIPELINE`, an internal workflow that the task history does not list.
+`REQUEST_PROPOSED_CHANGE_PIPELINE`, an internal workflow, which the task list shows only when its
+type filter is set to Internal or All.

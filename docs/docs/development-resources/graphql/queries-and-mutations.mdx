@@ -365,7 +365,7 @@ mutation RetryTask($id: String!) {
 }
 ```
 
-For a webhook delivery, `task.id` identifies the new delivery. For an [artifact check](../../proposed-changes/overview.mdx#retry-failed-artifact-checks), Infrahub returns `ok: true` and `task: null` when it accepts the request. The pipeline that runs the checks has no entry in task history. Read the result on the Proposed Change.
+For a webhook delivery, `task.id` identifies the new delivery. For an [artifact check](../../proposed-changes/overview.mdx#retry-failed-artifact-checks), Infrahub returns `ok: true` and `task: null` when it accepts the request. The request starts an internal task, which the task list shows only when **Type** is set to **Internal** or **All**. The checks then run as new tasks. Read the result on the **CI Pipeline** tab of the Proposed Change.
 
 In the Python SDK, `client.task.retry(id=...)` returns the new task ID or `None` when the response has no task.
 

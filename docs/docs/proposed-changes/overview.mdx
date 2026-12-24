@@ -184,7 +184,7 @@ A **Completed** task can still have a failed artifact check. For example, the ta
 
 After you fix the cause, choose which checks to retry while the Proposed Change is open.
 
-- For one target, open the target object's **Tasks** tab and select **Check artifact creation**.
+- For one target, open the details page of the target, select **Actions**, then **Tasks**, and select **Check artifact creation**. A target whose kind inherits from `CoreTaskTarget` also lists these tasks in its **Tasks** tab.
 - For an entire artifact definition, open the **Tasks** tab of the Proposed Change and select **Validating generation of artifacts for** followed by the definition name.
 
 Select **Retry** and confirm. Infrahub uses the current repository commit and retries only failed or unfinished checks in the scope you selected. The original task keeps its status. Return to the **CI Pipeline** tab of the Proposed Change to see the result.
