@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 DOCKER_COMPOSE_INFRAHUB_SERVICES = ["infrahub-server", "task-worker", "task-manager"]
 # Matches semantic versions, including pre-release versions
 IMAGE_VERSION_PATTERN = r"\d+\.\d+\.\d+[-a-zA-Z0-9]*"
+PREFECT_SERVER_CHART_PATH = Path("charts/infrahub/charts/prefect-server/Chart.yaml")
 
 
 @task
@@ -90,6 +91,30 @@ def ship(context: Context) -> None:
     lint(context)
 
 
+def _update_prefect_server_app_version(chart_path: Path, app_version: str) -> None:
+    """Set the default image tag of the task manager, which is the ``appVersion`` of the prefect-server chart.
+
+    The ``version`` stays unchanged, because it names the upstream release that the chart is a copy of.
+
+    Raises:
+        ValueError: When ``appVersion`` is missing from the Chart.yaml file.
+
+    """
+    # Edited as text because the YAML writer indents the lists again, which hides the real differences with upstream.
+    chart_text, replacements = re.subn(
+        r"^appVersion:.*$",
+        f"appVersion: {app_version}",
+        chart_path.read_text(encoding="utf-8"),
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if not replacements:
+        raise ValueError(f"appVersion not found in {chart_path!s}; no updates made.")
+
+    chart_path.write_text(chart_text, encoding="utf-8")
+    print(f"{chart_path!s} updated with `appVersion`: {app_version}")
+
+
 @task
 def update_helm_chart(context: Context, chart_repo: str | None = "helm/", version: str | None = None) -> None:  # noqa: ARG001
     """Update helm/Chart.yaml with the given version, or the installed package metadata when omitted.
@@ -106,6 +131,10 @@ def update_helm_chart(context: Context, chart_repo: str | None = "helm/", versio
     # Explicit version (target release) wins over the installed package metadata
     # (which is resolved from the git tag at build time)
     app_version = Version(version or get_project_version())  # Returns a string like '1.1.0a1'
+
+    _update_prefect_server_app_version(
+        chart_path=Path(chart_repo) / PREFECT_SERVER_CHART_PATH, app_version=str(app_version)
+    )
 
     for chart in ["infrahub", "infrahub-enterprise"]:
         # Initialize YAML and load the Chart.yaml file
