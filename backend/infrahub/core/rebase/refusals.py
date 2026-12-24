@@ -33,6 +33,14 @@ def describe_status_that_refuses_a_rebase(*, branch_name: str, status: str) -> s
     )
 
 
+def describe_diff_that_ends_before_rebase(*, branch_name: str) -> str:
+    """Return the refusal of a rebase whose diff ends before the rebase started."""
+    return (
+        f"The rebase of branch '{branch_name}' received a diff of the branch that ends before the rebase started, "
+        "because other updates of that diff were in progress. The branch is unchanged. Rebase the branch again."
+    )
+
+
 def describe_start_time_not_later_than_branched_from(*, branch_name: str) -> str:
     """Return the refusal of a rebase whose start time is not later than the `branched_from` of the branch."""
     return (

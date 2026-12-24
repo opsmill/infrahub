@@ -37,7 +37,7 @@ from infrahub.workflows.constants import WorkflowPriority, WorkflowTag
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import WorkflowRecorder
-from tests.helpers.component import build_worker_component
+from tests.helpers.component import build_worker_component, override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.merge_recompute.dataset import (
     PROFILE_NODE_KIND,
@@ -156,13 +156,14 @@ async def test_rebase_replays_the_branch_changes_onto_the_new_base(
         account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE),
     )
 
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_dependency(build_event_service, lambda: event_recorder, dependency_provider=dependency_provider),
-        override_workflow(workflow_recorder, dependency_provider=dependency_provider),
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-    ):
-        await rebase_branch(branch=seeded.branch_name, context=context, send_events=True)
+    async with override_worker_component(db=db, cache=cache, dependency_provider=dependency_provider):
+        with (
+            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
+            override_dependency(build_event_service, lambda: event_recorder, dependency_provider=dependency_provider),
+            override_workflow(workflow_recorder, dependency_provider=dependency_provider),
+            override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        ):
+            await rebase_branch(branch=seeded.branch_name, context=context, send_events=True)
 
     assert [type(event) for event in event_recorder.events if not isinstance(event, NodeMutatedEvent)] == [
         BranchRebasedEvent
@@ -218,13 +219,14 @@ async def test_rebase_replays_the_default_branch_changes_to_kinds_the_branch_cha
         account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE),
     )
 
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_dependency(build_event_service, lambda: event_recorder, dependency_provider=dependency_provider),
-        override_workflow(workflow_recorder, dependency_provider=dependency_provider),
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-    ):
-        await rebase_branch(branch=seeded.branch_name, context=context, send_events=True)
+    async with override_worker_component(db=db, cache=cache, dependency_provider=dependency_provider):
+        with (
+            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
+            override_dependency(build_event_service, lambda: event_recorder, dependency_provider=dependency_provider),
+            override_workflow(workflow_recorder, dependency_provider=dependency_provider),
+            override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        ):
+            await rebase_branch(branch=seeded.branch_name, context=context, send_events=True)
 
     # the peers the default branch renamed keep the default branch's schema, so they are not replayed
     branch_node_schema = registry.schema.get_node_schema(name=PROFILE_NODE_KIND, branch=seeded.branch_name)
@@ -277,13 +279,14 @@ async def test_rebase_refreshes_the_profiles_assigned_on_the_branch(
         account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE),
     )
 
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_dependency(build_event_service, lambda: event_recorder, dependency_provider=dependency_provider),
-        override_workflow(workflow_recorder, dependency_provider=dependency_provider),
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-    ):
-        await rebase_branch(branch=seeded.branch_name, context=context, send_events=True)
+    async with override_worker_component(db=db, cache=cache, dependency_provider=dependency_provider):
+        with (
+            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
+            override_dependency(build_event_service, lambda: event_recorder, dependency_provider=dependency_provider),
+            override_workflow(workflow_recorder, dependency_provider=dependency_provider),
+            override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        ):
+            await rebase_branch(branch=seeded.branch_name, context=context, send_events=True)
 
     low_event_context = EventContext(
         branch=EventBranchContext(name=default_branch.name, id=str(default_branch.uuid)),

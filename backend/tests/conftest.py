@@ -88,6 +88,7 @@ from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import install_redis_loop_diagnostics, register_known_loop
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
+from tests.helpers.grace_period import pinned_grace_period
 from tests.helpers.planner_statistics import statistics_refreshed_after_core_schema_writes
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
@@ -1438,6 +1439,13 @@ class TestHelper:
 @pytest.fixture
 def fake_log() -> FakeLogger:
     return FakeLogger()
+
+
+@pytest.fixture
+def no_grace_period() -> Generator[None]:
+    """Let a merge, an apply or a rebase that started a moment ago read as stopped once no active worker holds its lock."""
+    with pinned_grace_period(seconds=0):
+        yield
 
 
 @pytest.fixture

@@ -228,12 +228,15 @@ causes subquery because the [parallel runtime](cypher-runtimes.md) can reorder t
 ## What a rebase writes
 
 `core/schema_change/rebase_updater.py::RebaseSchemaChangeUpdater.update` runs in the transaction of
-the rebase, after `Branch.rebase` moves `branched_from`, so the records and `branched_from` change
-together. The rebase flow builds the updater inside that transaction, with the schema change
-repository, the version resolver and a `StoredSchemaReader` on the transaction, so the updater reads
-the rebased schema of the branch and the schema of the default branch at the old `branched_from`
-through the same transaction. A failure raises `RebaseSchemaChangeRecordsError`, and the transaction
-does not commit.
+the rebase that moves `branched_from` (`core/rebase/branched_from_mover.py::BranchedFromMover.move`),
+after the save of the branch with its new `branched_from`, so the records and `branched_from` change
+together. The edges of the branch already start at the rebase time then, because the rebase moves
+them in batches before this transaction. The mover builds the updater inside that transaction, with
+the schema change repository, the version resolver and a `StoredSchemaReader` on the transaction, so
+the updater reads the rebased schema of the branch and the schema of the default branch at the old
+`branched_from` through the same transaction. A failure raises `RebaseSchemaChangeRecordsError`, the
+transaction does not commit, and the rebase sets the edges and the status of the branch back
+([Branch Status](branch-status.md#status-during-a-rebase)).
 
 - A branch whose graph version is `SCHEMA_CHANGE_RECORDS_GRAPH_VERSION` or higher: the operations of
   its applied schema changes that name a kind, an attribute or a relationship that the default
@@ -250,9 +253,9 @@ does not commit.
   `replace_with_upgrade_schema_change` stores one or two applied schema changes with the source
   `upgrade`, with no step and no application, built from the difference between the schema of the
   default branch and the rebased schema of the branch (`SchemaDifferenceOperationBuilder`). Both
-  schemas are read from the database in the transaction of the rebase, the default branch's at the
-  rebase time: the worker's memory can hold a load of the default branch that committed after the
-  rebase time, or miss one that committed before it. Of the stored schema changes, the first holds
+  schemas are read from the database in the transaction that moves `branched_from`, the default
+  branch's at the rebase time: the worker's memory can hold a load of the default branch that
+  committed after the rebase time, or miss one that committed before it. Of the stored schema changes, the first holds
   the renames, with the removal of each attribute or relationship whose name another attribute or
   relationship of its kind holds in the rebased schema, through a rename or through an addition
   after the removal, the second every other operation. Two kinds, attributes or relationships are

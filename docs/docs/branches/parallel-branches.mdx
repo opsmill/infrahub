@@ -76,7 +76,7 @@ You can build a small service that rebases the open branches each time a branch 
 4. Handle a refusal according to the `code` in the error's `extensions`:
    - `MERGE_IN_PROGRESS`: another merge is running. Retry after a delay.
    - `MERGE_RECOVERY_REQUIRED`: a merge failed. Stop and alert an administrator, who runs [`infrahub recover merge`](./merge.mdx#recovering-the-failed-merge).
-   - Any other code: read the message. A conflict refusal lists each conflict and what it needs, so send it to the owner of the branch. The message `Cannot rebase a branch while a merge is in progress.` means a merge started during the request: retry it.
+   - Any other code: read the message. A conflict refusal lists each conflict and what it needs, so send it to the owner of the branch. The message `Cannot rebase a branch while a merge is in progress.` means a merge started during the request: retry it. The message `A rebase of branch '<name>' is running. Wait until the rebase task ends, then retry.` means another rebase of that branch has not ended: retry after a delay. A message that ends with `The branch is unchanged. Rebase the branch again.` means that the rebase received a diff of the branch that ends before the rebase started, or that the clock of its worker is behind the time at which the branch was created or last rebased: retry it. [What blocks a rebase](./rebase.mdx#what-blocks-a-rebase) gives both messages.
 
 :::warning Do not check a branch with BranchValidate before rebasing
 

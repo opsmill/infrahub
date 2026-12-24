@@ -4,10 +4,11 @@ from uuid import uuid4
 import pytest
 
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import RepositoryInternalStatus, RepositorySyncStatus, ValidatorConclusion
 from infrahub.core.merge.repository_import_guard import RepositoryImportGuard
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import MergeRepositoryImportError
+from infrahub.exceptions import MergeRepositoryImportError, ValidationError
 from infrahub.git.sync_status import (
     BranchImportVerdict,
     RepositoryBranchSyncStatus,
@@ -100,6 +101,51 @@ async def test_the_merge_guard_refuses_exactly_the_statuses_whose_verdict_blocks
         refused = False
 
     assert refused is case.blocks_merge
+
+
+@pytest.mark.parametrize("case", VERDICT_CASES, ids=[case.name for case in VERDICT_CASES])
+async def test_a_rebase_is_refused_only_for_an_import_that_has_not_finished(case: VerdictCase) -> None:
+    guard = RepositoryImportGuard(status_reader=StaticStatusReader([active("repo", case.sync_status)]))
+
+    try:
+        await guard.refuse_rebase(branch=feature_branch())
+    except ValidationError:
+        refused = True
+    else:
+        refused = False
+
+    assert refused is (case.verdict is BranchImportVerdict.INCOMPLETE)
+
+
+async def test_a_refused_rebase_names_each_repository_whose_import_has_not_finished() -> None:
+    guard = RepositoryImportGuard(
+        status_reader=StaticStatusReader(
+            [
+                active("sites", RepositorySyncStatus.SYNCING),
+                active("devices", RepositorySyncStatus.UNKNOWN),
+                active("templates", RepositorySyncStatus.ERROR_IMPORT),
+            ]
+        )
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match=(
+            r"^Cannot rebase branch 'feature', because the import of these repositories has not finished on it: "
+            r"'devices', 'sites'\. Wait for the import, or reimport the current commit if it does not finish\. Then "
+            r"retry\.$"
+        ),
+    ):
+        await guard.refuse_rebase(branch=feature_branch())
+
+
+async def test_a_branch_that_needs_a_rebase_is_rebased_with_an_import_that_has_not_finished() -> None:
+    """Such a branch refuses the writes of an import, so the user cannot reimport the commit before the rebase."""
+    guard = RepositoryImportGuard(status_reader=StaticStatusReader([active("devices", RepositorySyncStatus.SYNCING)]))
+    branch = feature_branch()
+    branch.status = BranchStatus.NEED_REBASE
+
+    await guard.refuse_rebase(branch=branch)
 
 
 @pytest.mark.parametrize("case", VERDICT_CASES, ids=[case.name for case in VERDICT_CASES])

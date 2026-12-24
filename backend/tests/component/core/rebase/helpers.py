@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.auth.session import AccountSession
+from infrahub.auth.types import AuthType
+from infrahub.context import InfrahubContext
+from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.repository.repository import DiffRepository
+from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
+from infrahub.core.node import Node
+from infrahub.core.rebase.branch_changes_reader import NoBranchChangesReader
+from infrahub.core.rebase.factory import build_rebase_orchestrator, build_stopped_rebase_ender
+from infrahub.core.rebase.orchestrator import RebaseOrchestrator
+from infrahub.core.rebase.refresh_announcer import SilentBranchRefreshAnnouncer
+from infrahub.core.registry import registry
+from infrahub.core.timestamp import Timestamp
+from infrahub.database.validation import verify_graph
+from infrahub.dependencies.registry import get_component_registry
+from tests.adapters.cache import MemoryCache
+from tests.adapters.worker_liveness import StaticWorkerLiveness
+from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
+from tests.helpers.component import build_worker_component
+from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA
+from tests.helpers.schema_load import load_schema_on_branch
+from tests.helpers.stopped_rebase_move import (
+    stop_rebase_after_the_first_batch_of_its_move,
+    stop_removal_after_its_first_batch,
+)
+
+if TYPE_CHECKING:
+    from infrahub.core.rebase.protocols import GraphRebaser
+    from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder
+    from infrahub.database import InfrahubDatabase
+    from tests.helpers.branch_state import BranchState
+
+USER_ID = "17a41f28-3bbd-4b6d-9b55-6f0c5d2a8e11"
+STOPPED_WORKER_ID = "task-worker-that-stopped"
+
+FIRST_NAME_ON_THE_BRANCH = "accord-sport"
+LAST_NAME_ON_THE_BRANCH = "accord-touring"
+
+NO_GRACE_PERIOD_SECONDS = 0
+"""The grace period of a component that a test builds, so that no setting decides whether a rebase reads as running."""
+
+REBASE_DEADLINE_SECONDS = 120
+"""How long a rebase that a test awaits may take to end."""
+
+
+@dataclass(frozen=True)
+class DefaultBranchCars:
+    """Two cars of the default branch, in a database that holds the core schema and the car schema."""
+
+    renamed_car_id: str
+    """The car whose name each branch of a test changes twice."""
+
+    car_of_default_branch_id: str
+    """The car whose name the default branch changes after each branch of a test is created."""
+
+
+@dataclass(frozen=True)
+class CarBranch:
+    """A branch that created two cars and changed the name of a car of the default branch twice."""
+
+    branch: Branch
+    renamed_car_id: str
+    """The car of the default branch whose name the branch changed twice."""
+
+    car_of_default_branch_id: str
+    """The car whose name the default branch changed after the branch was created."""
+
+    name_on_default_branch: str
+    """The name that the default branch gave that car after the branch was created."""
+
+
+async def create_default_branch_cars(db: InfrahubDatabase, default_branch: Branch) -> DefaultBranchCars:
+    """Load the car schema on the default branch, which holds the core schema in the database, and create two cars."""
+    await load_schema_on_branch(db=db, branch=default_branch, schema=CAR_ONLY_SCHEMA)
+    cars: dict[str, Node] = {}
+    for name in ("accord", "civic"):
+        cars[name] = await Node.init(db=db, schema="TestCar", branch=default_branch)
+        await cars[name].new(db=db, name=name)
+        await cars[name].save(db=db)
+    return DefaultBranchCars(renamed_car_id=cars["accord"].id, car_of_default_branch_id=cars["civic"].id)
+
+
+async def create_car_branch(
+    db: InfrahubDatabase, default_branch: Branch, cars: DefaultBranchCars, branch_name: str
+) -> CarBranch:
+    """Create a branch that creates two cars and renames a car twice, then rename another car on the default branch.
+
+    The second change of the name ends the edge of the first one, so the branch holds an edge that it closed. The
+    name that the default branch gives holds the name of the branch, so each branch receives a change of its own.
+    """
+    branch = await create_branch(db=db, branch_name=branch_name)
+    for name in ("volt", "bolt"):
+        car = await Node.init(db=db, schema="TestCar", branch=branch)
+        await car.new(db=db, name=name)
+        await car.save(db=db)
+    for name in (FIRST_NAME_ON_THE_BRANCH, LAST_NAME_ON_THE_BRANCH):
+        car = await NodeManager.get_one(db=db, id=cars.renamed_car_id, branch=branch, raise_on_error=True)
+        car.name.value = name
+        await car.save(db=db)
+    name_on_default_branch = f"civic-after-{branch_name}"
+    car = await NodeManager.get_one(db=db, id=cars.car_of_default_branch_id, branch=default_branch, raise_on_error=True)
+    car.name.value = name_on_default_branch
+    await car.save(db=db)
+    return CarBranch(
+        branch=branch,
+        renamed_car_id=cars.renamed_car_id,
+        car_of_default_branch_id=cars.car_of_default_branch_id,
+        name_on_default_branch=name_on_default_branch,
+    )
+
+
+async def read_hash_of_schema_in_database(db: InfrahubDatabase, branch_name: str) -> str:
+    """Return the hash of the schema that the database holds for the branch, at the `branched_from` that it stores."""
+    stored = await Branch.get_by_name(db=db, name=branch_name)
+    return (await registry.schema.load_schema_from_db(db=db, branch=stored)).get_hash()
+
+
+async def assert_branch_is_rebased(
+    db: InfrahubDatabase, branch_name: str, before: BranchState, later_than: Timestamp
+) -> None:
+    """Assert that the branch is `OPEN` at a rebase time later than `later_than`, with the schema hash that it had.
+
+    Each edge that the branch kept starts at the rebase time, and no edge holds an end time or a stored start time.
+    """
+    stored = await Branch.get_by_name(db=db, name=branch_name)
+    assert stored.status is BranchStatus.OPEN
+    assert stored.rebase_started_at is None
+    assert stored.status_before_rebase is None
+    assert Timestamp(stored.get_branched_from()) > later_than
+    edges = await read_edges(db=db, branch_name=branch_name)
+    assert len(edges) == len([edge for edge in before.edges.values() if not has_end_time(edge)])
+    assert {edge.properties["from"] for edge in edges.values()} == {stored.branched_from}
+    assert [edge for edge in edges.values() if holds_previous_start_time(edge) or has_end_time(edge)] == []
+    assert before.schema_hash is not None
+    assert stored.active_schema_hash.main == before.schema_hash.main
+    assert await read_hash_of_schema_in_database(db=db, branch_name=branch_name) == before.schema_hash.main
+    await verify_graph(db=db)
+
+
+def build_context(default_branch: Branch) -> InfrahubContext:
+    return InfrahubContext.init(
+        branch=default_branch, account=AccountSession(account_id=USER_ID, auth_type=AuthType.NONE)
+    )
+
+
+def build_ender(db: InfrahubDatabase) -> StoppedRebaseEnder:
+    """Build the ender for a caller that holds the rebase lock, which reads no worker and sends no message."""
+    return build_stopped_rebase_ender(
+        db=db,
+        cache=MemoryCache(),
+        worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
+        grace_period_seconds=NO_GRACE_PERIOD_SECONDS,
+        refresh_announcer=SilentBranchRefreshAnnouncer(),
+    )
+
+
+async def build_orchestrator(
+    db: InfrahubDatabase, default_branch: Branch, branch: Branch, cache: MemoryCache
+) -> RebaseOrchestrator:
+    """Build the orchestrator of a rebase for the branch object that is given."""
+    component_registry = get_component_registry()
+    return build_rebase_orchestrator(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        cache=cache,
+        worker_liveness=await build_worker_component(db=db, cache=cache),
+        grace_period_seconds=NO_GRACE_PERIOD_SECONDS,
+        global_locks_to_clear=(),
+        diff_repository=await component_registry.get_component(DiffRepository, db=db, branch=branch),
+        diff_coordinator=await component_registry.get_component(DiffCoordinator, db=db, branch=branch),
+        refresh_announcer=SilentBranchRefreshAnnouncer(),
+        branch_changes_reader=NoBranchChangesReader(),
+        log=logging.getLogger(__name__),
+    )
+
+
+class RemovalStoppedError(Exception):
+    """The error of a removal of the stored start times whose statement was terminated."""
+
+
+def describe_stopped_removal(branch_name: str) -> str:
+    return f"The removal of the stored start times of branch '{branch_name}' stopped"
+
+
+class StoppingRemovalGraphRebaser:
+    """A graph rebaser whose removal of the stored start times stops once its first batch has committed.
+
+    The three other passes run as the graph rebaser that is given runs them.
+    """
+
+    def __init__(self, *, db: InfrahubDatabase, graph_rebaser: GraphRebaser) -> None:
+        self.db = db
+        self.graph_rebaser = graph_rebaser
+
+    async def move(self, *, branch: Branch, at: Timestamp) -> int:
+        return await self.graph_rebaser.move(branch=branch, at=at)
+
+    async def restore(self, *, branch: Branch) -> int:
+        return await self.graph_rebaser.restore(branch=branch)
+
+    async def delete_closed_edges(self, *, branch: Branch, at: Timestamp) -> int:
+        return await self.graph_rebaser.delete_closed_edges(branch=branch, at=at)
+
+    async def remove_start_times(self, *, branch: Branch) -> int:
+        await stop_removal_after_its_first_batch(db=self.db, branch=branch)
+        raise RemovalStoppedError(describe_stopped_removal(branch_name=branch.name))
+
+
+async def build_orchestrator_whose_removal_stops(
+    db: InfrahubDatabase, default_branch: Branch, branch: Branch, cache: MemoryCache
+) -> RebaseOrchestrator:
+    """Build the orchestrator of a rebase that raises `RemovalStoppedError` once the first batch of its removal has committed.
+
+    Every other collaborator is the one that the factory of the orchestrator builds.
+    """
+    orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=cache)
+    return RebaseOrchestrator(
+        branch=orchestrator.branch,
+        default_branch=orchestrator.default_branch,
+        apply_gate=orchestrator.apply_gate,
+        rebase_gate=orchestrator.rebase_gate,
+        rebase_locker=orchestrator.rebase_locker,
+        stopped_rebase_ender=orchestrator.stopped_rebase_ender,
+        lock_cleaner=orchestrator.lock_cleaner,
+        global_locks_to_clear=orchestrator.global_locks_to_clear,
+        lock_registry=orchestrator.lock_registry,
+        diff_locker=orchestrator.diff_locker,
+        state_store=orchestrator.state_store,
+        refresh_announcer=orchestrator.refresh_announcer,
+        diff_update_requester=orchestrator.diff_update_requester,
+        branch_changes_reader=orchestrator.branch_changes_reader,
+        conflict_checker=orchestrator.conflict_checker,
+        schema_rebaser=orchestrator.schema_rebaser,
+        graph_rebaser=StoppingRemovalGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser),
+        branched_from_mover=orchestrator.branched_from_mover,
+        rollback_handler=orchestrator.rollback_handler,
+        clock=orchestrator.clock,
+        log=orchestrator.log,
+    )
+
+
+@dataclass(frozen=True)
+class RebaseStopper:
+    """Leaves a branch as a rebase that stopped at one point leaves it."""
+
+    db: InfrahubDatabase
+    default_branch: Branch
+    cache: MemoryCache
+
+    async def stop_after_the_first_batch_of_the_move(self, branch: Branch) -> None:
+        """Leave the branch as a rebase that stopped before the branch moved to the rebase time."""
+        await stop_rebase_after_the_first_batch_of_its_move(db=self.db, branch=branch)
+
+    async def stop_during_the_removal(self, branch: Branch) -> None:
+        """Rebase the branch until the first batch of the removal of the stored start times has committed.
+
+        The branch has moved to the rebase time, and its closed edges are deleted.
+        """
+        orchestrator = await build_orchestrator_whose_removal_stops(
+            db=self.db, default_branch=self.default_branch, branch=branch, cache=self.cache
+        )
+        with pytest.raises(
+            RemovalStoppedError, match=f"^{re.escape(describe_stopped_removal(branch_name=branch.name))}$"
+        ):
+            await orchestrator.rebase(context=build_context(default_branch=self.default_branch), user_id=USER_ID)

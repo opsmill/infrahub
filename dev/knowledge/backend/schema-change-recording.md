@@ -103,8 +103,10 @@ therefore needs a graph migration that processes and saves the schema again on e
 core schema of `processed_internal_and_core_schema.json` again and fails when the result differs;
 its message asks for that migration and gives the command that writes the file again.
 
-A rebase passes `step_id=None`, so its migrations use `NoRecordMigrationRecorder`. Each step of a
-merge passes its own step ID, so its migrations are recorded under it.
+A rebase passes `step_id=None`, so its migrations use `NoRecordMigrationRecorder`, and it runs them
+with the `DIRECT` executor, in the process that runs the rebase ([The rebase lock and the state of a
+rebase](branch-status.md#the-rebase-lock-and-the-state-of-a-rebase)). Each step of a merge passes
+its own step ID, so its migrations are recorded under it.
 
 The core schema update of `infrahub upgrade` and `infrahub db update-core-schema`
 (`cli/db.py::update_core_schema`) records like a load, but takes no lock, so it must run while no

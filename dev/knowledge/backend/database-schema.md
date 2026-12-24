@@ -138,6 +138,13 @@ All edges have:
 
 Some edge types carry payload properties beyond these (`IS_RESERVED` holds the reservation's `identifier`). A query that recreates an edge on a new vertex — a migration moving edges — copies the old edge wholesale (`SET new_edge = properties(old)`), then overrides only the properties that must differ on the new edge. Rebuilding the edge from the standard branch-property map drops every payload property, including any the edge type gains later.
 
+A rebase adds one temporary property to the edges of its branch: `rebase_previous_from`
+(`REBASE_PREVIOUS_FROM_PROPERTY` in `core/query/branch.py`) holds the `from` that an edge had before the rebase set
+its `from` to the rebase time. The rebase removes the property from every edge before it sets the branch `OPEN`, and a
+rebase that is undone sets `from` back from the property and removes it. Only a branch that holds `rebase_started_at`
+has edges with this property, so a branch whose status is `OPEN` has none: see
+[Branch Status](branch-status.md#status-during-a-rebase).
+
 ### Edge Types
 
 | Type | Pattern | Description |

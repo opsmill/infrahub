@@ -2635,9 +2635,20 @@ async def register_organization_schema(default_branch: Branch, organization_sche
 async def register_core_schema_db(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
-    await registry.schema.load_schema_to_db(
-        schema=register_core_models_schema, branch=default_branch, db=db, at=Timestamp()
+    await do_register_core_schema_db(db=db, default_branch=default_branch, schema=register_core_models_schema)
+
+
+@pytest.fixture(scope="class")
+async def register_core_schema_db_scope_class(
+    db: InfrahubDatabase, default_branch_scope_class: Branch, register_core_models_schema_scope_class: SchemaBranch
+) -> None:
+    await do_register_core_schema_db(
+        db=db, default_branch=default_branch_scope_class, schema=register_core_models_schema_scope_class
     )
+
+
+async def do_register_core_schema_db(db: InfrahubDatabase, default_branch: Branch, schema: SchemaBranch) -> None:
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db, at=Timestamp())
     updated_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     registry.schema.set_schema_branch(name=default_branch.name, schema=updated_schema)
 

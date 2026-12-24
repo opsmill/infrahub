@@ -2,14 +2,55 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub import config
-from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
+from infrahub import config, lock
+from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlanBuilder
+from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
+from infrahub.core.merge.application_closer import MergeApplicationCloser
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
+from infrahub.core.merge.rollback_handler import MergeRollbackHandler
+from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
+from infrahub.core.rebase.branched_from_mover import BranchedFromMover
+from infrahub.core.rebase.combined_schema import CombinedSchemaRebaser
+from infrahub.core.rebase.conflict_checker import RebaseConflictChecker
+from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE, REBASE_EDGE_BATCH_SIZE
+from infrahub.core.rebase.deletion_guard import BranchDeletionGuard, DeletionBranchRefresher
 from infrahub.core.rebase.gate import RebaseGate
+from infrahub.core.rebase.graph_rebaser import BranchGraphRebaser
+from infrahub.core.rebase.orchestrator import RebaseOrchestrator
+from infrahub.core.rebase.rebase_locker import RebaseLocker
+from infrahub.core.rebase.rollback_parts import RebaseGraphReverter, RebaseStateRestorer
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
+from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder
+from infrahub.core.rebase.stopped_rebase_scanner import StoppedRebaseScanner
+from infrahub.core.registry import registry
+from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import (
+    build_merge_application_repository,
+    build_schema_change_repository,
+    build_staged_apply_gate,
+)
+from infrahub.core.schema_change.replay.validation_runner import WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.timestamp import Timestamp
+from infrahub.core.validators.constraint_merge import build_constraint_info_merger
+from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from logging import Logger, LoggerAdapter
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.diff.coordinator import DiffCoordinator
+    from infrahub.core.diff.repository.repository import DiffRepository
+    from infrahub.core.rebase.protocols import BranchChangesReader, BranchRefreshAnnouncer, BranchRefresher
+    from infrahub.database import InfrahubDatabase
     from infrahub.services.adapters.cache import InfrahubCache
+    from infrahub.services.adapters.workflow import InfrahubWorkflow
     from infrahub.services.protocols import WorkerLiveness
 
 
@@ -28,6 +69,216 @@ def build_rebase_gate(*, cache: InfrahubCache, worker_liveness: WorkerLiveness) 
     )
 
 
+def build_branch_deletion_guard(
+    *, db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> BranchDeletionGuard:
+    """Build the guard that keeps the deletion of a branch from running beside a rebase of the branch.
+
+    The grace period of the settings tells how long a rebase reads as running after it started.
+
+    Args:
+        db: The database session that reads the branch again once the rebase lock is taken.
+        cache: The cache that holds the locks of the workers.
+        worker_liveness: Tells which workers are active.
+
+    """
+    return BranchDeletionGuard(
+        rebase_gate=build_rebase_gate(cache=cache, worker_liveness=worker_liveness),
+        rebase_locker=_build_rebase_locker(
+            lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
+            branch_refresher=DeletionBranchRefresher(db=db),
+        ),
+    )
+
+
+def build_stopped_rebase_ender(
+    *,
+    db: InfrahubDatabase,
+    cache: InfrahubCache,
+    worker_liveness: WorkerLiveness,
+    grace_period_seconds: int,
+    refresh_announcer: BranchRefreshAnnouncer,
+) -> StoppedRebaseEnder:
+    """Build the component that ends a rebase whose worker stopped.
+
+    Args:
+        db: A database session that is not in a transaction, because the passes over the edges of a branch commit in
+            batches.
+        cache: The cache that holds the locks of the workers.
+        worker_liveness: Tells which workers are active.
+        grace_period_seconds: How long a rebase reads as running after it started, whatever holds its lock.
+        refresh_announcer: Tells the other workers that the status of a branch changed.
+
+    """
+    state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
+    lock_cleaner = StaleLockCleaner(cache=cache, worker_liveness=worker_liveness)
+    return StoppedRebaseEnder(
+        rebase_gate=_build_rebase_gate(
+            cache=cache, worker_liveness=worker_liveness, grace_period_seconds=grace_period_seconds
+        ),
+        rebase_locker=_build_rebase_locker(lock_cleaner=lock_cleaner, branch_refresher=state_store),
+        lock_cleaner=lock_cleaner,
+        lock_registry=lock.registry,
+        refresh_announcer=refresh_announcer,
+        graph_rebaser=BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE),
+        state_store=state_store,
+    )
+
+
+def build_stopped_rebase_scanner(
+    *,
+    db: InfrahubDatabase,
+    cache: InfrahubCache,
+    worker_liveness: WorkerLiveness,
+    grace_period_seconds: int,
+    workflow: InfrahubWorkflow,
+    log: Logger | LoggerAdapter[Logger],
+) -> StoppedRebaseScanner:
+    """Build the component that submits the end of each rebase whose worker stopped.
+
+    Args:
+        db: The database session that reads the branches.
+        cache: The cache that holds the locks of the workers.
+        worker_liveness: Tells which workers are active.
+        grace_period_seconds: How long a rebase reads as running after it started, whatever holds its lock.
+        workflow: Submits the task that ends one stopped rebase.
+        log: The logger of the flow that runs the scan.
+
+    """
+    return StoppedRebaseScanner(
+        state_store=RebaseBranchStateStore(db=db, branch_registry=registry),
+        rebase_gate=_build_rebase_gate(
+            cache=cache, worker_liveness=worker_liveness, grace_period_seconds=grace_period_seconds
+        ),
+        workflow=workflow,
+        log=log,
+    )
+
+
+def build_rebase_orchestrator(
+    *,
+    db: InfrahubDatabase,
+    branch: Branch,
+    default_branch: Branch,
+    cache: InfrahubCache,
+    worker_liveness: WorkerLiveness,
+    grace_period_seconds: int,
+    global_locks_to_clear: Sequence[str],
+    diff_repository: DiffRepository,
+    diff_coordinator: DiffCoordinator,
+    refresh_announcer: BranchRefreshAnnouncer,
+    branch_changes_reader: BranchChangesReader,
+    log: Logger | LoggerAdapter[Logger],
+) -> RebaseOrchestrator:
+    """Build the orchestrator of the rebase of one branch on the default branch.
+
+    The migrations of the rebase run in the process that runs the rebase, so they stop when the rebase stops.
+
+    Args:
+        db: A database session that is not in a transaction, because the passes over the edges of the branch commit
+            in batches.
+        branch: The branch to rebase. The rebase changes and saves this object.
+        default_branch: The branch that the rebase reads the changes of.
+        cache: The cache that holds the locks of the workers.
+        worker_liveness: Tells which workers are active, for the holder of a lock of a rebase and of an apply of a
+            staged schema change.
+        grace_period_seconds: How long an earlier rebase of the branch reads as running after it started, whatever
+            holds its lock. A rebase that an upgrade runs gives 0.
+        global_locks_to_clear: The names of the global locks that the rebase deletes before it starts, when their
+            holder is not an active worker. A rebase that an upgrade runs gives them, because no worker then runs the
+            task that deletes the locks of a stopped worker.
+        diff_repository: Reads the stored diff of the branch.
+        diff_coordinator: Updates the diff of the branch.
+        refresh_announcer: Tells the other workers that the status of the branch changed.
+        branch_changes_reader: Reads the changes of the branch that the events of the rebase describe.
+        log: The logger of the flow that runs the rebase.
+
+    """
+    graph_rebaser = BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE)
+    state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
+    schema_rebaser = CombinedSchemaRebaser(
+        db=db,
+        branch=branch,
+        diff_repository=diff_repository,
+        schema_analyzer=MergeSchemaAnalyzer(
+            db=db,
+            source_branch=branch,
+            destination_branch=default_branch,
+            diff_repository=diff_repository,
+            schema_manager=registry.schema,
+            cleared_value_resolver=ClearedValueResolver(),
+        ),
+        schema_manager=registry.schema,
+        schema_update_coordinator=SchemaUpdateCoordinator(
+            db=db,
+            schema_manager=registry.schema,
+            rollbacker=GraphRollbacker(db=db),
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+            ),
+            logger=log,
+        ),
+        constraint_merger=build_constraint_info_merger(),
+        migration_validator=WorkflowMigrationValidator(),
+        lock_registry=lock.registry,
+        log=log,
+    )
+    rollback_handler = MergeRollbackHandler(
+        target_branch=branch,
+        graph_reverter=RebaseGraphReverter(graph_rebaser=graph_rebaser, branch=branch),
+        schema_manager=registry.schema,
+        schema_realigner=DestinationSchemaRealigner(
+            db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+        ),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
+        state_restorer=RebaseStateRestorer(state_store=state_store, branch=branch),
+        logger=log,
+    )
+    lock_cleaner = StaleLockCleaner(cache=cache, worker_liveness=worker_liveness)
+    rebase_gate = _build_rebase_gate(
+        cache=cache, worker_liveness=worker_liveness, grace_period_seconds=grace_period_seconds
+    )
+    rebase_locker = _build_rebase_locker(lock_cleaner=lock_cleaner, branch_refresher=state_store)
+    return RebaseOrchestrator(
+        branch=branch,
+        default_branch=default_branch,
+        apply_gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        rebase_gate=rebase_gate,
+        rebase_locker=rebase_locker,
+        stopped_rebase_ender=StoppedRebaseEnder(
+            rebase_gate=rebase_gate,
+            rebase_locker=rebase_locker,
+            lock_cleaner=lock_cleaner,
+            lock_registry=lock.registry,
+            refresh_announcer=refresh_announcer,
+            graph_rebaser=graph_rebaser,
+            state_store=state_store,
+        ),
+        lock_cleaner=lock_cleaner,
+        global_locks_to_clear=global_locks_to_clear,
+        lock_registry=lock.registry,
+        diff_locker=DiffLocker(),
+        state_store=state_store,
+        refresh_announcer=refresh_announcer,
+        diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=diff_coordinator),
+        branch_changes_reader=branch_changes_reader,
+        conflict_checker=RebaseConflictChecker(
+            branch=branch,
+            diff_repository=diff_repository,
+            schema_manager=registry.schema,
+            exclusion_plan_builder=MergeExclusionPlanBuilder(),
+        ),
+        schema_rebaser=schema_rebaser,
+        graph_rebaser=graph_rebaser,
+        branched_from_mover=BranchedFromMover(
+            db=db, default_branch=default_branch, schema_manager=registry.schema, log=log
+        ),
+        rollback_handler=rollback_handler,
+        clock=Timestamp,
+        log=log,
+    )
+
+
 def _build_rebase_gate(
     *, cache: InfrahubCache, worker_liveness: WorkerLiveness, grace_period_seconds: int
 ) -> RebaseGate:
@@ -40,3 +291,7 @@ def _build_rebase_gate(
         ),
         clock=Timestamp,
     )
+
+
+def _build_rebase_locker(*, lock_cleaner: StaleLockCleaner, branch_refresher: BranchRefresher) -> RebaseLocker:
+    return RebaseLocker(lock_cleaner=lock_cleaner, lock_registry=lock.registry, branch_refresher=branch_refresher)

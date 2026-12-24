@@ -28,7 +28,7 @@ from infrahub.context import InfrahubContext
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.branch.tasks import rebase_branch
+from infrahub.core.branch.tasks import rebase_branch_during_upgrade
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
@@ -58,6 +58,7 @@ from infrahub.core.migrations.shared import (
     get_migration_console,
     suppress_internal_logs,
 )
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
@@ -115,6 +116,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
     from infrahub.database import InfrahubDatabase
     from infrahub.database.index import IndexManagerBase
+    from infrahub.services.heartbeat import WorkerHeartbeat
 
 
 app = AsyncTyper()
@@ -1060,49 +1062,73 @@ async def mark_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
         db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
     )
 
+    state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
     branches_needing_rebase: list[Branch] = []
     for branch in branches:
         if branch.graph_version == GRAPH_VERSION:
             continue
 
-        branch.status = BranchStatus.NEED_UPGRADE_REBASE
-        await branch.save(db=db)
+        await state_store.set_status_outside_rebase(branch=branch, status=BranchStatus.NEED_UPGRADE_REBASE)
         branches_needing_rebase.append(branch)
 
     return branches_needing_rebase
 
 
-async def trigger_rebase_branches(db: InfrahubDatabase, branches: Sequence[Branch]) -> None:
-    """Trigger rebase of non-default branches, also triggering migrations in the process."""
+async def trigger_rebase_branches(db: InfrahubDatabase, branches: Sequence[Branch], heartbeat: WorkerHeartbeat) -> None:
+    """Trigger rebase of non-default branches, also triggering migrations in the process.
+
+    Args:
+        db: The database connection that loads the schema of each branch.
+        branches: The branches to rebase.
+        heartbeat: Writes the heartbeat of this process from the first rebase to the last one, so that a running worker
+            keeps the locks of this process and reads its rebases as running.
+
+    Raises:
+        Exit: When the first heartbeat is not written, in which case no branch is rebased and each branch keeps its
+            status.
+
+    """
     if not branches:
         return
 
-    get_migration_console().log(
+    console = get_migration_console()
+    console.log(
         f"Planning rebase and migrations for {len(branches)} {'branches' if len(branches) != 1 else 'branch'}: "
         f"{', '.join([b.name for b in branches])}"
     )
 
-    for branch in branches:
-        if branch.graph_version == GRAPH_VERSION:
-            get_migration_console().log(
-                f"Ignoring branch rebase and migrations for '{branch.name}' (ID: {branch.uuid}), it is already up-to-date"
+    async with heartbeat.beating() as has_beaten:
+        if not has_beaten:
+            console.log(
+                "No branch was rebased, because this command did not write its heartbeat in the cache within "
+                f"{heartbeat.first_beat_timeout_seconds:g} seconds. "
+                f"Run 'infrahub upgrade --rebase-branches' again once the cache answers. {FAILED_BADGE}"
             )
-            continue
+            raise typer.Exit(1)
+        for branch in branches:
+            await _rebase_branch_and_report(db=db, branch=branch)
 
-        console = get_migration_console()
-        try:
-            await registry.schema.load_schema(db=db, branch=branch)
-            await rebase_branch(
-                branch=branch.name,
-                context=InfrahubContext.init(
-                    branch=branch, account=AccountSession(auth_type=AuthType.NONE, authenticated=False, account_id="")
-                ),
-                send_events=False,
-            )
-        except (ValidationError, MigrationFailureError):
-            console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {FAILED_BADGE}")
-        else:
-            console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {SUCCESS_BADGE}")
+
+async def _rebase_branch_and_report(db: InfrahubDatabase, branch: Branch) -> None:
+    console = get_migration_console()
+    if branch.graph_version == GRAPH_VERSION:
+        console.log(
+            f"Ignoring branch rebase and migrations for '{branch.name}' (ID: {branch.uuid}), it is already up-to-date"
+        )
+        return
+
+    try:
+        await registry.schema.load_schema(db=db, branch=branch)
+        await rebase_branch_during_upgrade(
+            branch=branch.name,
+            context=InfrahubContext.init(
+                branch=branch, account=AccountSession(auth_type=AuthType.NONE, authenticated=False, account_id="")
+            ),
+        )
+    except (ValidationError, MigrationFailureError):
+        console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {FAILED_BADGE}")
+    else:
+        console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {SUCCESS_BADGE}")
 
 
 async def initialize_internal_schema() -> None:

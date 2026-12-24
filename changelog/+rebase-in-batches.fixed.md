@@ -1,0 +1,1 @@
+Fixed the rebase of a branch with many changes failing with the database error `MemoryPoolOutOfMemoryError` when its changes exceeded the memory limit of one database transaction: a rebase now moves the changes of the branch in batches, each in its own transaction.

@@ -25,6 +25,8 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
   An error of that read or write is logged and does not stop the scan, so the application stays open
   until the recovery closes it.
   Runs from a recurring cron (`tasks/merge_watcher.py`) and once at API-server startup (`server.py`).
+  After this scan, the cron run, and not the startup, submits one task for each branch whose rebase
+  stopped with its worker ([Branch Status](branch-status.md#what-ends-a-stopped-rebase)).
   A merge whose in-process rollback did not complete sets its branch to `MERGE_FAILED` and the write
   protection to match itself, before the merge flow releases the merge lock, so the recovery finds it
   without the detection and without `--force` (see
@@ -259,7 +261,7 @@ never writes during the merge window.
 | `core/merge/schema_vertex_metadata.py` | `SchemaVertexMetadataCopyQuery` — the copy of the metadata of every schema vertex |
 | `core/schema_change/merge_application_repository.py` | `MergeApplicationRepository` — the application of a merge, its step timestamps, `undo_merge_completion` |
 | `core/merge/post_merge.py` | `PostMergeDispatcher` — submits the repository merges and the IPAM reconciliation after `MERGED` |
-| `tasks/merge_watcher.py` | The recurring detection cron |
+| `tasks/merge_watcher.py` | The recurring detection cron, which also submits the end of each stopped rebase |
 | `cli/recover.py` | The `infrahub recover merge` operator command |
 
 ## See Also

@@ -26,10 +26,13 @@ from infrahub.exceptions import DatabaseError
 from infrahub.license.reporting import license_report_lines
 from infrahub.license.service import LicenseStatusReader, license_allows_start
 from infrahub.lock import initialize_lock
+from infrahub.log import get_logger
 from infrahub.menu.menu import default_menu
 from infrahub.menu.models import MenuDict
 from infrahub.menu.repository import MenuRepository
 from infrahub.menu.utils import create_default_menu
+from infrahub.services.component import CommandHeartbeatWriter
+from infrahub.services.heartbeat import FIRST_BEAT_TIMEOUT_SECONDS, WorkerHeartbeat, build_heartbeat_cache
 from infrahub.trigger.tasks import trigger_configure_all
 from infrahub.workers.dependencies import get_license_service
 from infrahub.workflows.initialization import (
@@ -87,6 +90,16 @@ async def validate_prerequisites(db: InfrahubDatabase) -> bool:
         return False
 
 
+def build_rebase_heartbeat() -> WorkerHeartbeat:
+    """Build the heartbeat that tells a running worker that this command runs while it rebases the branches."""
+    return WorkerHeartbeat(
+        writer=CommandHeartbeatWriter(),
+        cache_factory=build_heartbeat_cache,
+        log=get_logger(),
+        first_beat_timeout_seconds=FIRST_BEAT_TIMEOUT_SECONDS,
+    )
+
+
 @app.command(name="upgrade")
 async def upgrade_cmd(
     ctx: typer.Context,
@@ -138,7 +151,8 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation, a database migration or the core schema update fails.
+        typer.Exit: If the prerequisite validation, a database migration or the core schema update fails, or if the
+            command cannot write its heartbeat before it rebases the branches.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
@@ -178,6 +192,7 @@ async def upgrade_cmd(
             db=dbdriver,
             root_node_graph_version=root_node.graph_version,
             license_service=license_service,
+            rebase_heartbeat=build_rebase_heartbeat(),
             rebase_branches=rebase_branches,
             interactive=interactive,
             verbose=verbose,
@@ -191,6 +206,7 @@ async def _upgrade_execute(
     db: InfrahubDatabase,
     root_node_graph_version: int,
     license_service: LicenseService,
+    rebase_heartbeat: WorkerHeartbeat,
     rebase_branches: bool = False,
     interactive: bool = False,
     verbose: bool = False,
@@ -199,7 +215,8 @@ async def _upgrade_execute(
     """Execute the full upgrade sequence with structured step output.
 
     Raises:
-        typer.Exit: If a database migration or the core schema update fails.
+        typer.Exit: If a database migration or the core schema update fails, or if the command cannot write its
+            heartbeat before it rebases the branches.
 
     """
     console.log("[bold]Step 1/7: Database migrations[/bold]")
@@ -253,10 +270,10 @@ async def _upgrade_execute(
                     branches_to_rebase.append(branch)
 
         if verbose:
-            await trigger_rebase_branches(db=db, branches=branches_to_rebase)
+            await trigger_rebase_branches(db=db, branches=branches_to_rebase, heartbeat=rebase_heartbeat)
         else:
             with suppress_internal_logs():
-                await trigger_rebase_branches(db=db, branches=branches_to_rebase)
+                await trigger_rebase_branches(db=db, branches=branches_to_rebase, heartbeat=rebase_heartbeat)
 
     await _upgrade_task_history(reading=task_history, skip=skip_task_history_cleanup)
 

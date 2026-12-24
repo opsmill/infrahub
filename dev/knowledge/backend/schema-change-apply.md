@@ -107,12 +107,21 @@ task with that error.
   lock of a stopped apply included. The schema loads, stagings and merges that waited then go ahead,
   while the branch still holds the writes of the stopped apply, and the apply reads as
   `STOPPED_WITHOUT_LOCK`, so its recovery needs `--force`.
+- A rebase of another branch waits for the global schema lock of a stopped apply, as the other actions do. Two
+  operations delete that lock earlier than the flow, and keep the apply lock, so the apply still reads as `STOPPED`:
+  the end of a stopped rebase of another branch (`StoppedRebaseEnder.end`), and a rebase that an upgrade runs on
+  another branch (`build_rebase_orchestrator` with `GLOBAL_LOCKS_OF_A_REBASE`). Both use
+  `StaleLockCleaner.clear_if_holder_dead`, which has no age limit. The actions that waited then go ahead while the
+  branch of the stopped apply still holds the writes of that apply.
+- A rebase of the branch of an apply that runs or stopped is refused before it deletes a lock
+  ([refusals](#refusals-while-an-apply-runs-or-after-it-stopped)).
 
 ## Refusals while an apply runs or after it stopped
 
 Staging, `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`,
-`SchemaChangeStagedDiscard`, `BranchDelete`, and a build of the [staged schema
-view](schema-change-staged-view.md) call `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
+`SchemaChangeStagedDiscard`, `BranchDelete`, `BranchRebase`, the rebase of a branch, and a build of
+the [staged schema view](schema-change-staged-view.md) call
+`staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
 It reads the staged schema change of the branch and the state of its apply, and raises
 `StagedSchemaChangeApplyUnfinishedError` (422) with the text of
 `staging/apply_state.py::describe_unfinished_apply`:
@@ -135,6 +144,27 @@ runs or stopped by then, the apply that the write found has ended, and
 recalculation whose read finds another staged schema change raises
 `StagedSchemaChangeReplacedDuringRecalculationError` (409), which tells the user to recalculate
 again (`staging/recalculator.py::StagedImpactRecalculator`).
+
+A rebase is refused because the recovery rolls back the writes on the branch at the `at` of the step
+of the apply ([recovery](#recovery-of-a-stopped-apply)), and a rebase changes the edges that hold
+that timestamp: it sets the start time of each edge of the branch that is open at the rebase time to
+that time, and it deletes each edge of the branch that ends before it. What a recovery does after
+such a rebase is not tested. The refusal runs in two places:
+
+- `BranchRebase` calls the gate before it submits the rebase flow, so the response of the mutation
+  holds the refusal.
+- `RebaseOrchestrator.rebase` calls the gate first, before it reads the state of a rebase, deletes
+  a global lock, takes the rebase lock or writes `NEED_REBASE` and `rebase_started_at`. This covers
+  an apply that started after the mutation checked, and the rebase of an upgrade. A refused rebase
+  writes nothing and deletes no lock. The gate is read once: an apply that starts after this read
+  and before the rebase sets `NEED_REBASE` is not refused by it, and after that the apply is
+  refused for the status of the branch ([the request](#the-request)).
+- The gate of the rebase reads the active workers from the reader that the rebase was built with.
+  The rebase of an upgrade (`rebase_branch_during_upgrade`) reads them from the heartbeats in the
+  cache ([The rebase of an upgrade](branch-status.md#the-rebase-of-an-upgrade)), so with every
+  worker stopped an apply reads as `RUNNING` only during the grace period of the settings, then as
+  `STOPPED` or `STOPPED_WITHOUT_LOCK`. `StagedSchemaChangeApplyUnfinishedError` is a `ValidationError`, so
+  `cli/db.py::trigger_rebase_branches` prints the branch as `FAILED` and rebases the next branch.
 
 ## Recovery of a stopped apply
 
@@ -214,7 +244,10 @@ not be allowed to view the staged change. A forced request leaves the change sta
   not stop the import of a repository; when the files change the schema of the branch, the impact
   then reads `out_of_date`.
 
-A merge into the branch, a rebase and an upgrade of the branch are not refused.
+A merge into the branch, a rebase and an upgrade of the branch are not refused for a staged schema
+change. A rebase of the branch, the one of an upgrade included, is refused while an apply of the
+staged schema change runs and after one stopped
+([refusals](#refusals-while-an-apply-runs-or-after-it-stopped)).
 
 ## The records of an apply
 

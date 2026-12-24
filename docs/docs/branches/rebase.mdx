@@ -58,41 +58,79 @@ gitGraph
 
 ## How rebase works
 
-Infrahub checks the branch before it writes anything, so a refused rebase changes no data on the branch. The diff refreshed in step 1 stays stored. The steps run in this order:
+Infrahub checks the branch before it changes the data of the branch, so a refused rebase changes no data on the branch. The branch gets back the status that it had before the rebase, and the diff refreshed in step 2 stays stored. The steps run in this order:
 
-1. Infrahub refreshes the branch's diff against the default branch.
-2. If a conflict needs a resolution or a change to the data, Infrahub refuses the rebase. The error lists each conflict and what it needs. See [Resolve conflicts](./resolve-conflicts.mdx).
-3. Infrahub checks uniqueness and the other schema constraints against the data the branch would hold after the rebase, and refuses the rebase on a violation. When the branch changed the schema since it was created or last rebased, this includes each of those schema changes; see [Objects that do not comply with a schema change of the branch](./merge.mdx#objects-that-do-not-comply-with-a-schema-change-of-the-branch) and the [limits of these checks](#limits-of-the-schema-checks-at-rebase).
-4. Under the global graph lock, in one database transaction, Infrahub moves `branched_from` to the end time of the diff from step 1 and sets the branch status to `OPEN`. Infrahub keeps the current values of the branch's own changes and drops their history from before the new `branched_from`. In the same transaction, Infrahub updates the schema changes stored for the branch: an operation that names a kind, an attribute or a relationship that the default branch renamed since the previous `branched_from` takes the new name, so that a later merge applies it to the renamed element. The rebase does not update a [staged schema change](../schema/staged-schema-changes.mdx#actions-that-delete-or-keep-a-staged-schema-change) of the branch: its next calculation reports an operation that names a renamed element as `ELEMENT_REMOVED`. For a branch created on a version of Infrahub that did not store schema changes, the first rebase after the upgrade instead replaces the branch's schema changes with one or two schema changes built from the difference between the schema of the default branch and the schema of the branch: the first holds the renames, the second every other change.
-5. If the branch changed the schema, Infrahub then applies the schema migrations that follow from it.
+1. Infrahub sets the branch status to `NEED_REBASE`, which blocks writes to the branch until the rebase ends. See [While a rebase runs](#while-a-rebase-runs).
+2. Infrahub refreshes the branch's diff against the default branch.
+3. If a conflict needs a resolution or a change to the data, Infrahub refuses the rebase. The error lists each conflict and what it needs. See [Resolve conflicts](./resolve-conflicts.mdx).
+4. Infrahub checks uniqueness and the other schema constraints against the data the branch would hold after the rebase, and refuses the rebase on a violation. When the branch changed the schema since it was created or last rebased, this includes each of those schema changes; see [Objects that do not comply with a schema change of the branch](./merge.mdx#objects-that-do-not-comply-with-a-schema-change-of-the-branch) and the [limits of these checks](#limits-of-the-schema-checks-at-rebase).
+5. Under the global graph lock, Infrahub sets the time of the current values of the branch's own changes to the end time of the diff from step 2. It writes them in batches, each in its own database transaction, so the memory limit of one database transaction does not limit the number of changes that a rebase can move. Then, in one database transaction, Infrahub moves `branched_from` to that time. In the same transaction, Infrahub updates the schema changes stored for the branch: an operation that names a kind, an attribute or a relationship that the default branch renamed since the previous `branched_from` takes the new name, so that a later merge applies it to the renamed element. The rebase does not update a [staged schema change](../schema/staged-schema-changes.mdx#actions-that-delete-or-keep-a-staged-schema-change) of the branch: its next calculation reports an operation that names a renamed element as `ELEMENT_REMOVED`. For a branch created on a version of Infrahub that did not store schema changes, the first rebase after the upgrade instead replaces the branch's schema changes with one or two schema changes built from the difference between the schema of the default branch and the schema of the branch: the first holds the renames, the second every other change.
+6. If the branch changed the schema, Infrahub then applies the schema migrations that follow from it.
+7. Infrahub drops the history of the branch's own changes from before the new `branched_from`, and sets the branch status to `OPEN`.
+
+When step 5 fails, Infrahub sets the changes of the branch back to the times that they had, and the branch gets back the `branched_from` and the status that it had before the rebase. When Infrahub cannot set them back, for example because the database does not answer, the branch keeps the status `NEED_REBASE`, and Infrahub ends the rebase as [A rebase that stopped](#a-rebase-that-stopped) describes. Another exception is a failure after the database stored the new `branched_from`, for example when the connection to the database drops before the database confirms the write: the rebase task fails, the branch stays rebased, and Infrahub runs step 7 without the schema migrations of step 6. When the schema migrations of step 6 fail, the rebase task fails, and the branch stays rebased and becomes `OPEN`. In both cases, a branch that had the status `NEED_UPGRADE_REBASE` before the rebase keeps that status instead, so rebase it again.
 
 Rebases and merges both take the global graph lock, so they run one at a time.
 
 ```mermaid
 flowchart LR
   S["Rebase
-requested"] --> G1{"Merge in
-progress?"}
-  G1 -->|no| D["Refresh
-the diff"]
+requested"] --> G1{"Merge in progress,
+or rebase of the
+branch running?"}
+  G1 -->|no| D["Status NEED_REBASE,
+refresh the diff"]
   D --> G2{"Conflict
 needing
 action?"}
   G2 -->|no| G3{"Constraints
 pass?"}
-  G3 -->|yes| TX["Lock, move
-branched_from,
-status OPEN"]
+  G3 -->|yes| TX["Lock, move the
+changes and
+branched_from"]
   TX --> MI["Schema
 migrations,
 if any"]
+  MI --> O["Status
+OPEN"]
   G1 -->|yes| X1["Refused,
 nothing changes"]
   G2 -->|yes| X2["Refused, error
-lists each conflict"]
+lists each conflict,
+status restored"]
   G3 -->|no| X3["Refused,
-constraint violation"]
+constraint violation,
+status restored"]
 ```
+
+## While a rebase runs
+
+From the start of a rebase until it ends, the branch has the status `NEED_REBASE`, and the web interface shows the badge **Rebase needed** on it. During that time, Infrahub refuses these requests:
+
+- A write to the branch, such as a change to an object or a schema load, with the message `A rebase of branch '<name>' is running, or it stopped and Infrahub has not ended it yet. Send the request again once the rebase has ended.`
+- A second rebase of the branch, with the message `A rebase of branch '<name>' is running. Wait until the rebase task ends, then retry.`
+- The deletion of the branch, with the same message.
+- A merge of the branch, and the merge of a Proposed Change whose source branch it is, with the message `A rebase of branch '<name>' is running, or it stopped and Infrahub has not ended it yet. Request the merge again once the rebase has ended.`
+
+Wait until the rebase ends, then send the request again. To follow the rebase, check the `Rebase branch <name>` task under **Tasks** on the branch details page.
+
+### A rebase that stopped
+
+When the worker that runs a rebase stops before the rebase ends, for example because the worker restarts, the branch keeps the status `NEED_REBASE`. Infrahub then ends the stopped rebase, and no recovery command is needed:
+
+- Until the time set by [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main) (180 seconds by default) has passed since the rebase started, Infrahub reports the rebase as running.
+- After that time, the next rebase of the branch ends the stopped rebase before it rebases the branch. The merge watcher task, which runs each minute, also ends it: it starts a task named `End the stopped rebase` for the branch.
+- When the rebase stopped before it moved `branched_from`, Infrahub sets the changes of the branch back to the times that they had, and the branch gets back the status that it had before the rebase.
+- When the rebase stopped after it moved `branched_from`, Infrahub drops the history of the branch's own changes from before the new `branched_from` and sets the branch status to `OPEN`. It does not run the schema migrations that the stopped rebase had not run, and it does not complete a schema migration that was running when the rebase stopped, so that migration can have changed only some of the objects of a kind. A branch that had the status `NEED_UPGRADE_REBASE` before the rebase keeps that status instead, so rebase it again.
+
+A rebase or a merge of another branch that needs the global graph lock waits until the stopped rebase is ended, which is about 4 minutes after the stopped rebase started with the default settings. When Infrahub ends the stopped rebase, it deletes the global locks that the stopped worker still holds.
+
+When a rebase stops or fails after it moved `branched_from`, Infrahub leaves out the work that follows a successful rebase, although the branch is rebased:
+
+- It sends no event for the rebase or for the objects that the rebase changed, so the webhooks and the actions that these events trigger do not run.
+- It does not compute again the computed attributes, the values that Profiles give and the IP prefix hierarchies that depend on those objects.
+
+Until the stopped rebase is ended, Infrahub refuses the deletion of the branch with the message `A rebase of branch '<name>' stopped before it ended. The next rebase of the branch ends the stopped rebase, and so does the merge watcher task, which runs each minute. Then retry.` It accepts the deletion of a branch that already has the status `DELETING`, because Infrahub does not end the stopped rebase of such a branch. It also refuses a write to the branch, a merge of the branch, and the merge of a Proposed Change whose source branch it is, with the messages given in [While a rebase runs](#while-a-rebase-runs).
 
 ## What blocks a rebase
 
@@ -102,7 +140,12 @@ Each refusal has its own fix. The message of a refused rebase names the conflict
 |---|---|---|
 | Branch status `MERGING` or `MERGED` | The branch is being merged, or it is merged and read-only | Wait for the merge to finish. A merged branch cannot change; create a new branch for further work |
 | A merge is running, or a failed merge is waiting to be recovered | Infrahub refuses every rebase, on any branch, until the merge finishes or is recovered. Branches outside the merge stay writable | Retry once the merge finishes. After a failed merge, an administrator runs `infrahub recover merge` |
-| An apply of a staged schema change is running, or its worker stopped | The rebase waits until the apply ends, on any branch. After the worker of an apply stopped, it waits until about 15 minutes after the apply started | Wait for the apply. After a stopped apply, an administrator runs `infrahub recover apply`: see [Recover an apply whose worker stopped](../schema/stage-a-schema-change.mdx#recover-an-apply-whose-worker-stopped) |
+| A rebase of the same branch is running | Infrahub runs one rebase of a branch at a time. After the worker of a rebase stopped, Infrahub reports that rebase as running until `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` (180 seconds by default) after it started | Wait until the rebase task ends, then retry. After a rebase that stopped, retry once that time has passed: see [A rebase that stopped](#a-rebase-that-stopped) |
+| The import of a Git repository on the branch has not finished | A branch refuses the writes of an import during its rebase, so the import would stop partway. The message is `Cannot rebase branch '<name>', because the import of these repositories has not finished on it: '<repository>'. Wait for the import, or reimport the current commit if it does not finish. Then retry.` An import that failed does not block a rebase. Neither does an unfinished import on a branch whose status is `NEED_REBASE`, nor a rebase that an upgrade runs | Wait for the import, then retry. If the import does not finish, reimport the current commit |
+| The diff of the branch that the rebase received ends before the rebase started | Other updates of the diff of the branch were in progress when the rebase requested the diff. The rebase requests the diff a second time before Infrahub refuses it. The message is `The rebase of branch '<name>' received a diff of the branch that ends before the rebase started, because other updates of that diff were in progress. The branch is unchanged. Rebase the branch again.` | Rebase the branch again |
+| The start time of the rebase is not later than the `branched_from` of the branch | The clock of the worker that runs the rebase is behind the time at which the branch was created or last rebased, which another process can have written with its own clock. The message is `The rebase of branch '<name>' cannot start, because the clock of this worker is behind the time at which the branch was created or last rebased. The branch is unchanged. Rebase the branch again.` | Rebase the branch again |
+| An apply of the schema change staged on the branch is running, or its worker stopped before the apply ended | Infrahub refuses the rebase of that branch, and the rebase changes nothing. The recovery of a stopped apply rolls back what the apply wrote on the branch, so it runs before a rebase changes the branch. The message is `An apply of the schema change staged on branch '<name>' is running. Wait until the apply task ends, then retry.`, or, after the worker stopped, a message that names the `infrahub recover apply` command | Wait until the apply task ends, then retry. After the worker of the apply stopped, an administrator runs `infrahub recover apply`, then you rebase the branch: see [Recover an apply whose worker stopped](../schema/stage-a-schema-change.mdx#recover-an-apply-whose-worker-stopped) |
+| An apply of a schema change staged on another branch is running | The rebase waits until the apply ends. When the worker of the apply stopped, the rebase waits until the `Clean up deadlocks` task deletes the lock that the stopped apply still holds, about 15 minutes after the apply started | Wait for the apply. After the worker of the apply stopped, see [Recover an apply whose worker stopped](../schema/stage-a-schema-change.mdx#recover-an-apply-whose-worker-stopped) |
 | Attribute value conflict | Both branches changed the value. A rebase keeps the branch's side, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch with the picker on the Proposed Change **Data** tab, or with the `ResolveDiffConflict` mutation. Or change the value to match the default branch |
 | Owner conflict | Both branches changed the owners of an object, of an attribute or of a relationship, or the owners that a Profile or an object template gives. A rebase keeps the branch's owners, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch with the picker on the Proposed Change **Data** tab, or with the `ResolveDiffConflict` mutation. Or change the owners on one of the branches so that both branches hold the same owners |
 | Source conflict | Both branches changed the sources of an object, of an attribute or of a relationship. A rebase keeps the branch's sources, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch with the picker on the Proposed Change **Data** tab, or with the `ResolveDiffConflict` mutation. Or change the sources on one of the branches so that both branches hold the same sources |

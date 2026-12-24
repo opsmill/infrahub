@@ -17,7 +17,9 @@ from infrahub.database import InfrahubDatabase
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 from infrahub.workers.dependencies import build_database
 from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag
+from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
 
 
@@ -62,6 +64,7 @@ async def test_purge_leaves_the_run_that_deleted_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,
     dependency_provider: Provider,
+    memory_cache: MemoryCache,
     workflow_recorder: WorkflowRecorder,
     prefect_client: PrefectClient,
 ) -> None:
@@ -76,8 +79,9 @@ async def test_purge_leaves_the_run_that_deleted_the_branch(
         tags=[TAG_NAMESPACE, WorkflowTag.BRANCH.render(identifier=branch.name)],
         state=State(type=StateType.COMPLETED),
     )
-    with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-        deletion = await delete_branch(branch=branch.name, context=context, return_state=True)
+    async with override_worker_component(db=db, cache=memory_cache, dependency_provider=dependency_provider):
+        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
+            deletion = await delete_branch(branch=branch.name, context=context, return_state=True)
     deletion_run_id = deletion.state_details.flow_run_id
 
     await purge_deleted_branch_tasks(branch_name=branch.name)

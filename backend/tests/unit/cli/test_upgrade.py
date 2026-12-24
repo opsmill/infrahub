@@ -6,7 +6,10 @@ import pytest
 from typer.testing import CliRunner
 
 from infrahub.cli import app, upgrade
+from infrahub.cli.upgrade import build_rebase_heartbeat
 from infrahub.core.root import Root
+from infrahub.worker import WORKER_IDENTITY
+from tests.adapters.cache import MemoryCache
 from tests.unit.cli.helpers import PENDING_MIGRATION, CloseRecordingDatabase, printed_words
 
 if TYPE_CHECKING:
@@ -67,3 +70,15 @@ def test_upgrade_command_exits_with_an_error_when_a_migration_fails(
         "Step 1/7: Database migrations Upgrade cancelled due to migration failure. FAILED"
     )
     assert [database.closed for database in upgrade_command_with_a_failing_migration] == [True]
+
+
+async def test_heartbeat_of_the_upgrade_command_writes_the_key_of_a_command_and_waits_15_seconds_for_its_first_write() -> (
+    None
+):
+    cache = MemoryCache()
+    heartbeat = build_rebase_heartbeat()
+
+    await heartbeat.writer.write(cache=cache)
+
+    assert cache.expiries == {f"workers:command:active:{WORKER_IDENTITY}": 15}
+    assert heartbeat.first_beat_timeout_seconds == 15

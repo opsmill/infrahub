@@ -31,9 +31,9 @@ from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import DatabaseError, MergeSchemaChangesRefusedError
-from infrahub.workers.dependencies import build_component, build_database, build_event_service
+from infrahub.workers.dependencies import build_component, build_database, build_event_service, get_cache
 from tests.adapters.event import MemoryInfrahubEvent
-from tests.helpers.component import build_worker_component
+from tests.helpers.component import build_worker_component, override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema import save_schema
 from tests.helpers.schema_load import build_schema_file, load_schema_on_branch, store_default_branch_schema
@@ -247,8 +247,9 @@ async def _rebase(db: InfrahubDatabase, default_branch: Branch, branch: Branch, 
     context = InfrahubContext.init(
         branch=default_branch, account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE)
     )
-    with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-        await rebase_branch(branch=branch.name, context=context, send_events=False)
+    async with override_worker_component(db=db, cache=await get_cache(), dependency_provider=dependency_provider):
+        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
+            await rebase_branch(branch=branch.name, context=context, send_events=False)
 
 
 async def _conflict_paths(

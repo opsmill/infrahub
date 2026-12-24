@@ -498,7 +498,7 @@ the row of that branch, and a peer that another branch added shows in it too.
   new vertex share the attribute. `test_source_branch_migration.py` marks the node owner case as an expected
   failure.
 - A rebase keeps every open edge of the branch and sets its `from` to the time of the rebase
-  (`RebaseBranchQuery`). A `deleted` edge of the branch then closes, at the merge, an owner that the default
+  (`RebaseMoveEdgesQuery`). A `deleted` edge of the branch then closes, at the merge, an owner that the default
   branch added again after the rebase, with no change in the diff. The release before has the same problem: after
   a rebase, the merge also reverts a later value change of the default branch. `test_ownership_scenarios.py` marks
   this case as an expected failure.
