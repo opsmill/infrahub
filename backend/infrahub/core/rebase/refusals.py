@@ -1,0 +1,33 @@
+def describe_running_rebase(*, branch_name: str) -> str:
+    """Return the refusal of a request on a branch while a rebase of the branch runs."""
+    return f"A rebase of branch '{branch_name}' is running. Wait until the rebase task ends, then retry."
+
+
+def describe_stopped_rebase(*, branch_name: str) -> str:
+    """Return the refusal of a deletion of a branch whose rebase stopped before it ended."""
+    return (
+        f"A rebase of branch '{branch_name}' stopped before it ended. The next rebase of the branch ends the "
+        "stopped rebase, and so does the merge watcher task, which runs each minute. Then retry."
+    )
+
+
+def _describe_rebase_that_runs_or_stopped(branch_name: str) -> str:
+    return f"A rebase of branch '{branch_name}' is running, or it stopped and Infrahub has not ended it yet."
+
+
+def describe_rebase_that_has_not_ended(*, branch_name: str) -> str:
+    """Return the refusal of a merge of a branch that holds the start time of a rebase."""
+    return f"{_describe_rebase_that_runs_or_stopped(branch_name)} Request the merge again once the rebase has ended."
+
+
+def describe_write_refused_until_rebase_ends(*, branch_name: str) -> str:
+    """Return the refusal of a write to a branch that holds the start time of a rebase."""
+    return f"{_describe_rebase_that_runs_or_stopped(branch_name)} Send the request again once the rebase has ended."
+
+
+def describe_start_time_not_later_than_branched_from(*, branch_name: str) -> str:
+    """Return the refusal of a rebase whose start time is not later than the `branched_from` of the branch."""
+    return (
+        f"The rebase of branch '{branch_name}' cannot start, because the clock of this worker is behind the time at "
+        "which the branch was created or last rebased. The branch is unchanged. Rebase the branch again."
+    )

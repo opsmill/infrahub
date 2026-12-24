@@ -12,13 +12,10 @@ from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.models import SchemaBranchHash  # noqa: TC001
 from infrahub.core.node.standard import StandardNode, StandardNodeOrdering
 from infrahub.core.query import Query, QueryType
-from infrahub.core.query.branch import (
-    BranchNodeGetListQuery,
-    RebaseBranchQuery,
-)
+from infrahub.core.query.branch import BranchNodeGetListQuery, BranchUpdateQuery, RebaseBranchQuery
 from infrahub.core.registry import registry
-from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import BranchNotFoundError, InitializationError, ValidationError
+from infrahub.core.timestamp import Timestamp, current_timestamp
+from infrahub.exceptions import BranchNotFoundError, Error, InitializationError, ValidationError
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -46,6 +43,11 @@ class Branch(StandardNode):
     graph_version: int | None = None
     merge_started_at: str | None = None
     pre_merge_destination_schema_changed_at: str | None = None
+    rebase_started_at: str | None = None
+    """The time at which a worker started a rebase of the branch. Null when no rebase runs or stopped."""
+
+    status_before_rebase: BranchStatus | None = None
+    """The status of the branch before that rebase: `OPEN`, `NEED_REBASE` or `NEED_UPGRADE_REBASE`. Null when `rebase_started_at` is null."""
 
     _exclude_attrs: list[str] = ["id", "uuid", "owner"]
 
@@ -88,6 +90,13 @@ class Branch(StandardNode):
     @field_validator("merge_started_at", mode="before")
     @classmethod
     def set_merge_started_at(cls, value: Timestamp | str | None) -> str | None:
+        if value is None:
+            return None
+        return Timestamp(value).to_string()
+
+    @field_validator("rebase_started_at", mode="before")
+    @classmethod
+    def set_rebase_started_at(cls, value: Timestamp | str | None) -> str | None:
         if value is None:
             return None
         return Timestamp(value).to_string()
@@ -348,6 +357,32 @@ class Branch(StandardNode):
     async def create(self, db: InfrahubDatabase, user_id: str = SYSTEM_USER_ID) -> bool:
         self.graph_version = GRAPH_VERSION
         return await super().create(db=db, user_id=user_id)
+
+    async def update(self, db: InfrahubDatabase, user_id: str = SYSTEM_USER_ID) -> bool:
+        """Save every property of the branch, except those that a rebase of the branch owns.
+
+        The start time of a rebase and the status from before that rebase are never written, and the status is not
+        written while the database holds a start time for the branch, because this object can have been read before
+        the rebase started. After the save, the object holds the values that the database holds for these three
+        properties.
+
+        Raises:
+            Error: When the database holds no branch with the ID of this object.
+
+        """
+        self.updated_by = user_id
+        self.updated_at = current_timestamp()
+        properties = self.to_db()
+        query = BranchUpdateQuery(branch_uuid=properties["uuid"], properties=properties)
+        await query.execute(db=db)
+        result = query.get_result()
+        if not result:
+            raise Error(f"Unexpected error, unable to update the node {self.id} / {self.uuid}.")
+        stored = self.from_db(result.get_node("n"))
+        self.status = stored.status
+        self.rebase_started_at = stored.rebase_started_at
+        self.status_before_rebase = stored.status_before_rebase
+        return True
 
     async def delete(self, db: InfrahubDatabase) -> None:
         """Not supported on a Branch.
