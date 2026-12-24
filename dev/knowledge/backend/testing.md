@@ -278,7 +278,7 @@ async def test_message_sent(bus_simulator: BusSimulator, ...):
 
 **Other Adapters:**
 
-- `MemoryCache` - In-memory cache for fast tests
+- `MemoryCache` - In-memory cache for fast tests. A component test gets its own in-memory cache by default: request `memory_cache` to fill it or read it, or `redis` to use a real Redis
 - `FakeLogger` - Captures log output for assertions
 - `RecordingLockRegistry` / `LockTimeline` - Records lock acquire/release order so tests can assert what runs inside versus outside a critical section
 - `FixedMachine` (`backend/tests/adapters/machine.py`) - A machine with a fixed CPU count, pinned CPUs and memory, passed to the telemetry resource reader so its figures can be checked against exact numbers

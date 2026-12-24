@@ -610,7 +610,6 @@ async def test_pull_main(git_repo_05: InfrahubRepository) -> None:
     assert response == str(commit2)
 
 
-@pytest.mark.usefixtures("memory_cache")
 async def test_merge_flow_advances_the_trunk_without_a_trunk_on_the_model(
     db: InfrahubDatabase,
     default_branch: Branch,

@@ -87,7 +87,6 @@ class AsyncContextManagerMock:
         return self
 
 
-@pytest.mark.usefixtures("memory_cache")
 class TestAddRepository:
     @pytest.fixture
     async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
@@ -154,7 +153,6 @@ class TestAddRepository:
         assert isinstance(self.recorder.messages[0], RefreshGitFetch)
 
 
-@pytest.mark.usefixtures("memory_cache")
 async def test_git_rpc_merge(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -275,7 +273,6 @@ async def test_git_rpc_diff(
         assert diff.files_changed == ["test_files/sports.yml"]
 
 
-@pytest.mark.usefixtures("memory_cache")
 class TestAddReadOnly:
     @pytest.fixture
     async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
@@ -337,7 +334,6 @@ class TestAddReadOnly:
         assert broadcast.repository_kind == InfrahubKind.READONLYREPOSITORY
 
 
-@pytest.mark.usefixtures("memory_cache")
 class TestPullReadOnly:
     @pytest.fixture
     async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:

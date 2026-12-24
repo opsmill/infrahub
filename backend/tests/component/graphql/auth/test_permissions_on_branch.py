@@ -23,7 +23,6 @@ from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE
 from infrahub.workers.dependencies import build_database
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.lock_registry import lock_registry_restored
 from tests.helpers.permissions import define_permissions
 
 BRANCH_NAME = "escalation"
@@ -36,7 +35,7 @@ def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Gener
     async def _db(singleton: bool = True) -> InfrahubDatabase:
         return await build_database(singleton=False)
 
-    with lock_registry_restored(), override_dependency(build_database, _db, dependency_provider=dependency_provider):
+    with override_dependency(build_database, _db, dependency_provider=dependency_provider):
         yield TestClient(app)
 
 
