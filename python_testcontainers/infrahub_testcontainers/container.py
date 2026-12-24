@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from http import HTTPStatus
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from testcontainers.compose import DockerCompose
 from testcontainers.core.config import testcontainers_config
@@ -19,7 +19,11 @@ from testcontainers.core.container import Reaper
 from testcontainers.core.exceptions import ContainerIsNotRunning
 
 from infrahub_testcontainers import __version__ as infrahub_version
+from infrahub_testcontainers.otel_collector import OVERRIDE_FILE, render_compose_override
 from infrahub_testcontainers.reaper import ComposeProjectReaper
+
+if TYPE_CHECKING:
+    from infrahub_testcontainers.otel_collector import OtelCollector
 
 RYUK_PORT = 8080
 RYUK_CONNECTION_TIMEOUT_SECONDS = 10.0
@@ -115,6 +119,9 @@ class InfrahubDockerCompose(DockerCompose):
     project_name: str | None = None
     env_vars: dict[str, str] = field(default_factory=dict)
     deployment_type: str | None = None
+    # The network of the OpenTelemetry Collector (see otel_collector.py), when the session has one.
+    otel_network: str | None = None
+    otel_sample_ratio: str = "1"
     compose_project_reaper: ComposeProjectReaper = field(default=COMPOSE_PROJECT_REAPER, repr=False, compare=False)
 
     @classmethod
@@ -123,6 +130,7 @@ class InfrahubDockerCompose(DockerCompose):
         directory: Path | None = None,
         version: str | None = None,
         deployment_type: str | None = None,
+        otel_collector: OtelCollector | None = None,
     ) -> Self:
         if not directory:
             directory = Path.cwd()
@@ -138,6 +146,8 @@ class InfrahubDockerCompose(DockerCompose):
             project_name=cls.generate_project_name(),
             context=directory,
             deployment_type=deployment_type,
+            otel_network=otel_collector.network_name if otel_collector else None,
+            otel_sample_ratio=otel_collector.sample_ratio if otel_collector else "1",
         )
         compose.create_docker_file(directory=directory)
         compose.create_env_file(directory=directory, version=version)
@@ -183,6 +193,12 @@ class InfrahubDockerCompose(DockerCompose):
 
             test_config_file = directory / file
             test_config_file.write_bytes(config_file.read_bytes())
+
+        if self.otel_network:
+            (directory / OVERRIDE_FILE).write_text(
+                render_compose_override(network_name=self.otel_network, sample_ratio=self.otel_sample_ratio),
+                encoding="utf-8",
+            )
 
         return test_compose_file
 
