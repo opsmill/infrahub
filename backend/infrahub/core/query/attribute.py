@@ -381,6 +381,105 @@ LIMIT 1
         return None
 
 
+class AttributeBatchDeleteQuery(Query):
+    name = "node_delete_all_attributes"
+    type: QueryType = QueryType.WRITE
+    insert_return: bool = False
+
+    def __init__(
+        self,
+        attr_uuids: list[str],
+        at: Timestamp | str | None = None,
+        branch: Branch | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self.attr_uuids = attr_uuids
+        super().__init__(at=at, branch=branch, **kwargs)
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params["attr_uuids"] = self.attr_uuids
+        self.params["user_id"] = self.user_id
+        self.params["branch"] = self.branch.name
+        self.params["branch_level"] = self.branch.hierarchy_level
+        self.params["branched_from"] = self.branch.get_branched_from()
+        self.params["at"] = self.at.to_string()
+
+        branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
+        self.params.update(branch_params)
+
+        query = """
+UNWIND $attr_uuids AS attr_uuid
+MATCH (a:Attribute { uuid: attr_uuid })
+CALL (a) {
+    WITH a
+    WHERE $branch_level = 1
+    LIMIT 1
+    SET a.updated_at = $at, a.updated_by = $user_id
+}
+CALL (a) {
+    UNWIND [
+        ["HAS_ATTRIBUTE", "in"],
+        ["HAS_VALUE", "out"],
+        ["IS_PROTECTED", "out"],
+        ["HAS_SOURCE", "out"],
+        ["HAS_OWNER", "out"]
+    ] AS edge_details
+    WITH a, edge_details[0] AS property_type, edge_details[1] AS direction
+    CALL (a, property_type, direction) {
+        MATCH (a)-[r]-(attr_peer)
+        WHERE type(r) = property_type
+        AND (
+            (direction = "in" AND startNode(r) = attr_peer)
+            OR (direction = "out" AND startNode(r) = a)
+        )
+        AND %(branch_filter)s
+        RETURN r AS property_edge, attr_peer
+        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+        LIMIT 1
+    }
+    CALL (property_edge) {
+        WITH property_edge
+        WHERE property_edge.status = "active"
+        AND property_edge.branch = $branch
+        AND property_edge.to IS NULL
+        SET property_edge.to = $at, property_edge.to_user_id = $user_id
+    }
+    WITH a, property_edge, property_type, attr_peer, direction
+    CALL (a, property_type, attr_peer, direction) {
+        WITH direction
+        WHERE direction = "out"
+        CREATE (a)
+            -[r:$(property_type) { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]
+            ->(attr_peer)
+    }
+    CALL (a, property_type, attr_peer, direction) {
+        WITH direction
+        WHERE direction = "in"
+        CREATE (a)
+            <-[r:$(property_type) { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]
+            -(attr_peer)
+    }
+    WITH CASE
+        WHEN property_type = "HAS_VALUE" THEN attr_peer.value
+        ELSE NULL
+    END AS property_value
+    WITH property_value
+    RETURN property_value
+    ORDER BY property_value ASC
+    LIMIT 1
+}
+RETURN a.uuid AS attr_uuid, property_value
+        """ % {"branch_filter": branch_filter}
+        self.add_to_query(query)
+        self.return_labels = ["attr_uuid", "property_value"]
+
+    def get_previous_property_values(self) -> dict[str, Any]:
+        return {
+            result.get_as_type(label="attr_uuid", return_type=str): result.get(label="property_value")
+            for result in self.get_results()
+        }
+
+
 async def default_attribute_query_filter(
     name: str,
     filter_name: str,

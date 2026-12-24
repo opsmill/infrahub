@@ -8,7 +8,7 @@ from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core import registry
-from infrahub.core.changelog.models import NodeChangelog
+from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
@@ -27,6 +27,7 @@ from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
 from infrahub.core.protocols_base import CoreNode
+from infrahub.core.query.attribute import AttributeBatchDeleteQuery
 from infrahub.core.query.node import NodeCheckIDQuery, NodeCreateAllQuery, NodeDeleteQuery, NodeUpdateMetadataQuery
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
 from infrahub.core.query.resource_manager import TrackingPool
@@ -1401,27 +1402,48 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
 
         node_changelog = NodeChangelog(node_id=self.get_id(), node_kind=self.get_kind(), display_label="")
         await self._set_changelog_labels(db=db, node_changelog=node_changelog)
-        # Go over the list of Attribute and update them one by one
-        for name in self._attributes:
-            attr: BaseAttribute = getattr(self, name)
-            if deleted_attribute := await attr.delete(db=db, at=delete_at, user_id=user_id):
-                node_changelog.add_attribute(attribute=deleted_attribute)
-
+        attrs_to_delete: list[BaseAttribute] = [getattr(self, name) for name in self._attributes]
         if self._human_friendly_id:
-            deleted_attribute = await self._human_friendly_id.get_node_attribute(node=self, at=delete_at).delete(
+            attrs_to_delete.append(self._human_friendly_id.get_node_attribute(node=self, at=delete_at))
+        if self._display_label:
+            attrs_to_delete.append(self._display_label.get_node_attribute(node=self, at=delete_at))
+
+        attrs_by_branch: dict[str, tuple[Branch, list[BaseAttribute]]] = {}
+        for attr in attrs_to_delete:
+            if not attr.db_id or not attr.id:
+                continue
+            attr_branch = attr.get_branch_for_delete()
+            entry = attrs_by_branch.get(attr_branch.name)
+            if entry is None:
+                attrs_by_branch[attr_branch.name] = (attr_branch, [attr])
+            else:
+                entry[1].append(attr)
+
+        previous_values: dict[str, Any] = {}
+        for attr_branch, group_attrs in attrs_by_branch.values():
+            batch_delete_query = await AttributeBatchDeleteQuery.init(
                 db=db,
+                branch=attr_branch,
+                attr_uuids=[attr.id for attr in group_attrs],
                 user_id=user_id,
                 at=delete_at,
             )
-            if deleted_attribute:
-                node_changelog.add_attribute(attribute=deleted_attribute)
+            await batch_delete_query.execute(db=db)
+            previous_values.update(batch_delete_query.get_previous_property_values())
 
-        if self._display_label:
-            deleted_attribute = await self._display_label.get_node_attribute(node=self, at=delete_at).delete(
-                db=db, at=delete_at, user_id=user_id
-            )
-            if deleted_attribute:
-                node_changelog.add_attribute(attribute=deleted_attribute)
+        for attr in attrs_to_delete:
+            if not attr.db_id or not attr.id:
+                continue
+            previous_value = previous_values.get(attr.id)
+            if previous_value:
+                node_changelog.add_attribute(
+                    attribute=AttributeChangelog(
+                        name=attr.name,
+                        value=None,
+                        value_previous=previous_value,
+                        kind=attr.schema.kind,
+                    )
+                )
 
         branch = self.get_branch_based_on_support_type()
 
