@@ -3,10 +3,108 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Sequence
+
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
-    from infrahub.core.models import SchemaBranchHash
+    from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
+    from infrahub.core.diff.model.path import (
+        ConflictLevel,
+        EnrichedDiffConflict,
+        EnrichedDiffRoot,
+        EnrichedDiffRootMetadata,
+    )
+    from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
+    from infrahub.core.merge.application_closer import FailedMergeApplication
+    from infrahub.core.merge.rollback_handler import PreMergeState
+    from infrahub.core.models import SchemaBranchHash, SchemaUpdateMigrationInfo
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
     from infrahub.core.timestamp import Timestamp
+
+    from .branched_from_mover import BeforeMoveReading
+    from .combined_schema import SchemasBeforeRebase
+    from .stopped_rebase_ender import StoppedRebaseOutcome
+
+
+class BranchRefreshAnnouncer(Protocol):
+    """Tells the other workers to read the branches again."""
+
+    async def announce(self) -> None:
+        """Ask every other worker to read the branches again from the database."""
+        ...
+
+
+class BranchRefresher(Protocol):
+    """Gives a branch object the values that the database holds for the branch."""
+
+    async def refresh(self, *, branch: Branch) -> None:
+        """Give the branch object each value that the database holds for the branch."""
+        ...
+
+
+class BranchChangesReader(Protocol):
+    """Reads the changes of a branch that the events of its rebase describe."""
+
+    async def read(self, *, diff: EnrichedDiffRootMetadata) -> EnrichedDiffRoot | None:
+        """Return the changes of the branch that the diff holds, or none when no event of the rebase is sent."""
+        ...
+
+
+class ConflictedDiffReader(Protocol):
+    """Reads the conflicts of a stored diff."""
+
+    def get_all_conflicts_with_level_for_diff(
+        self, *, diff_branch_name: str, diff_id: str
+    ) -> AsyncGenerator[tuple[str, ConflictLevel, EnrichedDiffConflict]]:
+        """Yield the path, the level and the conflict of each conflict of the diff."""
+        ...
+
+    async def get_one(
+        self, *, diff_branch_name: str, diff_id: str, filters: EnrichedDiffQueryFilters
+    ) -> EnrichedDiffRoot:
+        """Return the nodes of the diff that the filters keep."""
+        ...
+
+
+class ConflictChecker(Protocol):
+    """Refuses the rebase of one branch for a conflict that a rebase cannot apply."""
+
+    async def check(self, *, diff: EnrichedDiffRootMetadata) -> list[OwnerDiffResolution]:
+        """Return the holders whose conflict on an owner list or a source list is resolved for the branch.
+
+        Raises:
+            ValidationError: When a conflict needs a resolution for the branch or a change of the data.
+
+        """
+        ...
+
+
+class SchemaRebaser(Protocol):
+    """Validates the data of one branch before its rebase, and migrates the branch afterwards."""
+
+    async def validate_constraints(self, *, diff: EnrichedDiffRootMetadata) -> None:
+        """Refuse the rebase for data that the schema after the rebase refuses.
+
+        Raises:
+            ValidationError: When a node violates a constraint, or when the validation of a constraint raised.
+
+        """
+        ...
+
+    async def read_schemas_before_move(self) -> SchemasBeforeRebase | None:
+        """Return the two schemas that the migrations start from, or none when the branch has the schema of the default branch."""
+        ...
+
+    async def migrate(
+        self, *, schemas: SchemasBeforeRebase | None, rebase_at: Timestamp, context: InfrahubContext, user_id: str
+    ) -> list[SchemaUpdateMigrationInfo]:
+        """Run the migrations that the rebased branch needs, and return them; with no schemas, nothing runs.
+
+        Raises:
+            MigrationError: When a migration failed.
+
+        """
+        ...
 
 
 class GraphRebaser(Protocol):
@@ -26,6 +124,60 @@ class GraphRebaser(Protocol):
 
     async def remove_start_times(self, *, branch: Branch) -> int:
         """Remove the start time from before the move from each edge of the branch that holds one."""
+        ...
+
+
+class BranchMover(Protocol):
+    """Moves the `branched_from` of a rebased branch, with the writes that must commit together with it."""
+
+    async def read_before_move(
+        self,
+        *,
+        branch: Branch,
+        previous_branched_from: Timestamp,
+        owner_list_resolutions: list[OwnerDiffResolution],
+        rebase_at: Timestamp,
+    ) -> BeforeMoveReading:
+        """Return what the move writes again or checks, read before the edges of the branch move."""
+        ...
+
+    async def move(
+        self,
+        *,
+        branch: Branch,
+        reading: BeforeMoveReading,
+        previous_branched_from: Timestamp,
+        rebase_at: Timestamp,
+        user_id: str,
+    ) -> None:
+        """Set the `branched_from` of the branch to the rebase time and save the branch."""
+        ...
+
+
+class RollbackHandler(Protocol):
+    """Reverts a rebase that failed after the first batch of its move can have committed."""
+
+    async def rollback(
+        self,
+        *,
+        step_timestamps: Sequence[Timestamp],
+        pre_merge_state: PreMergeState,
+        application: FailedMergeApplication | None,
+        user_id: str,
+    ) -> bool:
+        """Revert what the rebase wrote, and return whether the branch has the state from before the rebase again."""
+        ...
+
+
+class RebaseEnder(Protocol):
+    """Ends a rebase that no worker continues."""
+
+    async def end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
+        """End the rebase whose start time the branch holds, for a caller that holds only the rebase lock of the branch."""
+        ...
+
+    async def end_under_graph_lock(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
+        """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock."""
         ...
 
 

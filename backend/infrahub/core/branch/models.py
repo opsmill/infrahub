@@ -12,7 +12,7 @@ from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.models import SchemaBranchHash  # noqa: TC001
 from infrahub.core.node.standard import StandardNode, StandardNodeOrdering
 from infrahub.core.query import Query, QueryType
-from infrahub.core.query.branch import BranchNodeGetListQuery, BranchUpdateQuery, RebaseBranchQuery
+from infrahub.core.query.branch import BranchNodeGetListQuery, BranchUpdateQuery
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp, current_timestamp
 from infrahub.exceptions import BranchNotFoundError, Error, InitializationError, ValidationError
@@ -485,36 +485,6 @@ class Branch(StandardNode):
         filter_str = "(" + "\n OR ".join(filters) + ")"
 
         return filter_str, params
-
-    async def rebase(
-        self, db: InfrahubDatabase, at: str | Timestamp | None = None, user_id: str = SYSTEM_USER_ID
-    ) -> None:
-        """Rebase the current Branch with its origin branch.
-
-        Mutates this instance (`branched_from`, `status`) and persists it with the given `db`.
-        """
-        at = Timestamp(at)
-
-        await self.rebase_graph(db=db, at=at)
-
-        self.branched_from = at.to_string()
-        self.status = BranchStatus.OPEN
-        await self.save(db=db, user_id=user_id)
-
-    async def rebase_graph(self, db: InfrahubDatabase, at: Timestamp) -> None:
-        """Rebase all relationships on this branch to a new point in time.
-
-        This method updates the graph to reflect the state of the branch as if it had been created
-        at the specified timestamp. Relationships are processed as follows:
-
-        - Relationships with no `to` timestamp and `from` <= at: Updated to start from `at`
-        - Relationships with `to` < at: Deleted (ended before rebase point)
-        - Relationships with `to` >= at: Updated to start from `at`
-
-        Orphaned nodes (nodes with no remaining relationships) are also cleaned up.
-        """
-        query = await RebaseBranchQuery.init(db=db, branch=self, at=at)
-        await query.execute(db=db)
 
 
 registry.branch_object = Branch
