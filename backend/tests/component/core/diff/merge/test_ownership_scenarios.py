@@ -38,6 +38,7 @@ from infrahub.core.ownership.resolution import resolve_field_ownership
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeConflictsUnresolvedError, ValidationError
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.ownership import (
     OWNERS_FIELD,
     SOURCES_FIELD,
@@ -1096,7 +1097,7 @@ async def test_list_change_of_a_branch_stays_in_the_diff_after_a_rebase_and_is_m
     branch = await create_branch(db=db, branch_name="rebase-change")
     await holder.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=after)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     assert await holder.read(db=db, branch=branch, node_id=node_id) == dataset.owners(after)
     assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(START)
@@ -1127,7 +1128,7 @@ async def test_rebase_after_the_same_change_on_both_branches_leaves_no_list_chan
     )
     assert diff.get_all_conflicts() == {}
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     assert await holder.read(db=db, branch=branch, node_id=node_id) == dataset.owners(after)
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)

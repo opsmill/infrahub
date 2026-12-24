@@ -13,6 +13,7 @@ from infrahub.core.node import Node
 from infrahub.core.protocols import CoreObjectPermission
 from infrahub.core.query.node import NodeListGetAttributeQuery
 from infrahub.core.timestamp import Timestamp
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -101,7 +102,7 @@ async def test_object_permissions_get_all_objects_on_each_branch(
     assert await _stored_hfid(db=db, branch=default_branch, node_id=device.id) == ["Infra", "Device", "update", "6"]
 
     result = await Migration088().execute(migration_input=MigrationInput(db=db))
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     branch_result = await Migration088().execute_against_branch(migration_input=MigrationInput(db=db), branch=branch)
     edges_after = await _permission_edges(db=db)
     second_result = await Migration088().execute(migration_input=MigrationInput(db=db))

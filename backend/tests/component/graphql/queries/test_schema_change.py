@@ -60,6 +60,7 @@ from tests.component.core.schema_change.helpers import (
     seed_application_with_steps,
     store_applied_schema_change,
 )
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql
 from tests.helpers.schema import load_schema
@@ -4112,7 +4113,7 @@ class TestStagedSchemaChangeQuery:
         session = seeded_staged_changes.sessions[ADMIN]
         before = await _run_graphql(db=db, branch=branch, account_session=session, query=STAGED_OUT_OF_DATE_QUERY)
 
-        await branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch)
         after = await _run_graphql(db=db, branch=branch, account_session=session, query=STAGED_OUT_OF_DATE_QUERY)
 
         assert (before.errors, after.errors) == (None, None)

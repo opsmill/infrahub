@@ -24,6 +24,7 @@ from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynchronizer
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
 from infrahub.pools.scoped_number_pool_reader import ScopedNumberPoolReader
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.schema.snow import SNOW_INCIDENT, SNOW_REQUEST, SNOW_TASK
 
 
@@ -292,7 +293,7 @@ async def test_validator_range(
     snow_incident_01: Node,
 ) -> None:
     # Mutates the registry schema branch and rebases, so it keeps function-scoped isolation.
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     incident_schema = registry.schema.get_node_schema(name="SnowIncident")
     number = incident_schema.get_attribute(name="number")

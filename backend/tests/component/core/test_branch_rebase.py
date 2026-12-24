@@ -1,5 +1,6 @@
 import asyncio
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -14,13 +15,21 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
 from infrahub.core.constants import InfrahubKind, MetadataOptions
+from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.model.path import ConflictSelection
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.query.branch import RebaseBranchQuery
+from infrahub.core.query import Query
+from infrahub.core.query.branch import (
+    RebaseBranchQuery,
+    RebaseClosedEdgesDeleteQuery,
+    RebaseMoveEdgesQuery,
+    RebaseStartTimesRemoveQuery,
+    RebaseStartTimesRestoreQuery,
+)
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -32,6 +41,7 @@ from infrahub.workers.dependencies import build_database
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.query_plan import explain_plan_operators
@@ -43,7 +53,7 @@ async def test_rebase_graph(
 ) -> None:
     branch1 = await Branch.get_by_name(name="branch1", db=db)
     cached_branched_from = registry.branch[branch1.name].branched_from
-    await branch1.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch1)
 
     # Rebasing mutates the instance it is given but must not publish it to the branch cache
     assert branch1.branched_from != cached_branched_from
@@ -77,7 +87,7 @@ async def test_rebase_graph_delete(
     p3 = await NodeManager.get_one(id="p3", branch=branch1, db=db)
     await p3.delete(db=db)
 
-    await branch1.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch1)
 
     # Query all cars in BRANCH1, AFTER the REBASE
     persons = sorted(await NodeManager.query(schema="TestPerson", branch=branch1, db=db), key=lambda p: p.id)
@@ -92,6 +102,58 @@ async def test_rebase_query_reads_the_edges_of_the_branch_by_type(
 
     plan_operators = await explain_plan_operators(db=db, query=query)
 
+    # A read that names no edge type cannot use an index, so it reads every edge of the graph.
+    assert [operator for operator in plan_operators if "AllRelationshipsScan" in operator] == []
+
+
+@dataclass
+class RebasePassQueryCase:
+    name: str
+    build_query: Callable[[str], Query]
+    """Build the query of the pass for the branch whose name is given."""
+
+
+REBASE_PASS_BATCH_SIZE = 2
+REBASE_PASS_QUERY_CASES = [
+    RebasePassQueryCase(
+        name="move",
+        build_query=lambda branch_name: RebaseMoveEdgesQuery(
+            branch_name=branch_name, rebase_at=Timestamp(), batch_size=REBASE_PASS_BATCH_SIZE
+        ),
+    ),
+    RebasePassQueryCase(
+        name="restore",
+        build_query=lambda branch_name: RebaseStartTimesRestoreQuery(
+            branch_name=branch_name, batch_size=REBASE_PASS_BATCH_SIZE
+        ),
+    ),
+    RebasePassQueryCase(
+        name="delete-closed-edges",
+        build_query=lambda branch_name: RebaseClosedEdgesDeleteQuery(
+            branch_name=branch_name, rebase_at=Timestamp(), batch_size=REBASE_PASS_BATCH_SIZE
+        ),
+    ),
+    RebasePassQueryCase(
+        name="remove-start-times",
+        build_query=lambda branch_name: RebaseStartTimesRemoveQuery(
+            branch_name=branch_name, batch_size=REBASE_PASS_BATCH_SIZE
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", REBASE_PASS_QUERY_CASES, ids=lambda case: case.name)
+async def test_rebase_pass_query_reads_the_edges_of_the_branch_from_the_index_of_each_edge_type(
+    case: RebasePassQueryCase, db: InfrahubDatabase
+) -> None:
+    plan_operators = await explain_plan_operators(db=db, query=case.build_query("branch1"))
+
+    index_reads = [operator for operator in plan_operators if "IndexSeek" in operator]
+    assert {
+        edge_type: [f"[r:{edge_type.value}(branch)]" in index_read for index_read in index_reads].count(True)
+        for edge_type in DatabaseEdgeType
+    } == dict.fromkeys(DatabaseEdgeType, 1)
+    assert len(index_reads) == len(DatabaseEdgeType)
     # A read that names no edge type cannot use an index, so it reads every edge of the graph.
     assert [operator for operator in plan_operators if "AllRelationshipsScan" in operator] == []
 
@@ -130,7 +192,7 @@ async def test_merge_relationship_many(
     await org1_main.tags.update(data=[blue, yellow], db=db)
     await org1_main.save(db=db)
 
-    await branch1.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch1)
 
     # All Relationship are in BRANCH1 after the REBASE
     org1_branch = await NodeManager.get_one(id=org1.id, branch=branch1, db=db)
@@ -433,7 +495,7 @@ async def test_rebase_preserves_metadata(
 
     # Rebase the branch
     before_rebase = Timestamp()
-    await branch1.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch1)
     after_rebase = Timestamp()
 
     # Verify metadata on objects created on main (queried from branch after rebase)

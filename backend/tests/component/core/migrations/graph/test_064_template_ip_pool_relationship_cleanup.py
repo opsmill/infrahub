@@ -14,6 +14,7 @@ from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.ip_address_pool import CoreIPAddressPool
 from infrahub.core.node.resource_manager.ip_prefix_pool import CoreIPPrefixPool
 from infrahub.core.schema import NodeSchema, SchemaRoot
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -443,7 +444,7 @@ class TestMigration064(TestInfrahubApp):
     ) -> None:
         # Default branch migration was already applied by the previous test;
         # branch and its template data were created via fixtures before that migration ran
-        await test_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=test_branch)
 
         async with db.start_session() as dbs:
             migration = Migration064()

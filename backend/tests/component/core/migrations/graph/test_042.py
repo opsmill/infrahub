@@ -14,6 +14,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema
 from infrahub.database import InfrahubDatabase
 from infrahub.profiles.node_applier import NodeProfilesApplier
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 
@@ -189,7 +190,7 @@ class TestMigration042(TestInfrahubApp):
         assert not validation_result.errors
 
         for branch in [value_branch, priority_branch, deleted_profile_branch, deleted_node_branch]:
-            await branch.rebase(db=db)
+            await rebase_branch_graph(db=db, branch=branch)
             execution_result = await migration.execute_against_branch(
                 migration_input=MigrationInput(db=db), branch=branch
             )

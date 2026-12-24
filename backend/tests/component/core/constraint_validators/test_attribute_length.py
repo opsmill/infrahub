@@ -14,6 +14,7 @@ from infrahub.core.validators.attribute.length import AttributeLengthChecker, At
 from infrahub.core.validators.enum import ConstraintIdentifier
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 @pytest.mark.parametrize(("min_length", "max_length"), [(None, None), (None, 30), (1, None), (2, 10), (4, 4)])
@@ -137,7 +138,7 @@ async def test_query_update_on_branch(
     person_john_main.name.value = "Jawnsy"
     await person_john_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_john = await NodeManager.get_one(db=db, id=person_john_main.id, branch=branch)
     person_john.name.value = "Jon"
     await person_john.save(db=db)
@@ -182,7 +183,7 @@ async def test_query_delete_on_branch(
     person_john_main.name.value = "Jawnsy-John-Johnny"
     await person_john_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_john = await NodeManager.get_one(db=db, id=person_john_main.id, branch=branch)
     await person_john.delete(db=db)
 
@@ -218,7 +219,7 @@ async def test_query_delete_on_branch(
 async def test_validator(
     db: InfrahubDatabase, branch: Branch, default_branch: Branch, person_john_main: Node, person_albert_main: Node
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_schema = registry.schema.get(name="TestPerson", branch=branch)
     name_attr = person_schema.get_attribute(name="name")
     name_attr.parameters.min_length = 3

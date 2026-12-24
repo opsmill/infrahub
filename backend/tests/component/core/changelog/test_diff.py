@@ -34,6 +34,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.diff.get_one_node import get_one_diff_node
 from tests.constants import TestKind
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.diff_factories import (
     EnrichedNodeFactory,
     EnrichedRelationshipElementFactory,
@@ -406,7 +407,7 @@ async def test_rebase_changelog_records_a_template_mark_that_the_default_branch_
         to_time=Timestamp(),
         node_kinds=[TestKind.DEVICE],
     )
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     changelogs = await build_diff_changelog_collector(
         diff=default_branch_diff, db=db, branch=branch

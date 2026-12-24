@@ -14,6 +14,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.core.validators.node.hierarchy import NodeHierarchyChecker, NodeHierarchyUpdateValidatorQuery
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 @pytest.fixture
@@ -350,7 +351,7 @@ async def test_query_delete_on_branch_failure(
     site_schema = registry.schema.get(name="LocationSite")
     site_schema.children = "LocationRegion"
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     s1r1_rack1 = await NodeManager.get_one(db=db, id=hldsas["s1r1"].id, branch=branch)
     await s1r1_rack1.delete(db=db)
 

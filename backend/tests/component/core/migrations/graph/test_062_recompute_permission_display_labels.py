@@ -12,6 +12,7 @@ from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreObjectPermission
 from infrahub.core.query.node import NodeListGetAttributeQuery
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -170,7 +171,7 @@ class TestMigration062(TestInfrahubApp):
             migration = Migration062()
             await migration.execute(migration_input=MigrationInput(db=dbs))
 
-        await test_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=test_branch)
 
         async with db.start_session() as dbs:
             migration = Migration062()

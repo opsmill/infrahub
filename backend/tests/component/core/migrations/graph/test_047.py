@@ -7,6 +7,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.graph.m047_backfill_or_null_display_label import Migration047
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.query.node import NodeListGetAttributeQuery
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -205,7 +206,7 @@ class TestMigration047(TestInfrahubApp):
         assert main_values[person_john_main.id] == "John"
         assert main_values[person_jane_main.id] == "Jane"
 
-        await test_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=test_branch)
 
         # Migrate branch
         async with db.start_session() as dbs:
@@ -242,7 +243,7 @@ class TestMigration047(TestInfrahubApp):
         )
         assert main_values[person_john_main.id] == "John"
 
-        await test_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=test_branch)
 
         async with db.start_session() as dbs:
             migration = Migration047()

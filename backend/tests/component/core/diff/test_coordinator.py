@@ -27,6 +27,7 @@ from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import SchemaNotFoundError
 from infrahub.proposed_change.constants import ProposedChangeState
 from tests.adapters.diff_repository import RecordingDiffRepository
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.ownership import create_groups, set_owners
 
 
@@ -239,7 +240,7 @@ class TestDiffCoordinator:
 
         # a rebase advances branched_from, so the pre-rebase root now sits before the branch's
         # from_time and is invisible to the time-bounded aggregation query
-        await branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch)
 
         # recalculating the tracked diff must not leave the pre-rebase root behind, otherwise two
         # roots share the branch tracking_id and a single-diff lookup by tracking_id fails
@@ -319,7 +320,7 @@ class TestDiffCoordinator:
 
         # a rebase followed by a diff update deletes the pre-rebase root, but a recalculation queued
         # for the pre-rebase root before the update may still run afterwards with the deleted root's id
-        await branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch)
         full_diff = await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
         assert full_diff.uuid != pre_rebase_diff.uuid
 
