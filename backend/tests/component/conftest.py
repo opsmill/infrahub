@@ -80,7 +80,7 @@ from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.license.service import LicenseService
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.workers.dependencies import build_cache, build_license_service
-from tests.adapters.cache import ClaimAwareCache, MemoryCache
+from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.conftest import TestHelper
 from tests.helpers.constants import (
@@ -93,6 +93,7 @@ from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
+from tests.helpers.redis_guard import redis_refused_unless_requested
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
 from tests.helpers.schema_cache import (
     build_processed_core_schema_branch,
@@ -123,6 +124,18 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if list(item.iter_markers("httpx_mock")):
             continue
         item.add_marker(default_marker)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> Generator[None, object, object]:
+    with redis_refused_unless_requested(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
+    with redis_refused_unless_requested(item):
+        return (yield)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -3264,20 +3277,6 @@ def workflow_recorder(dependency_provider: Provider) -> Generator[WorkflowRecord
     """Record workflow submissions instead of running them."""
     with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
         yield recorder
-
-
-@pytest.fixture(autouse=True)
-def _cache_in_memory(request: pytest.FixtureRequest, dependency_provider: Provider) -> Generator[None]:
-    """Give each test its own cache in memory, unless it requests Redis or a wider fixture replaced the cache."""
-    if "redis" in request.fixturenames or build_cache in dependency_provider.overrides:
-        yield
-        return
-
-    cache = ClaimAwareCache()
-    with override_dependency(
-        build_cache, lambda: config.OVERRIDE.cache or cache, dependency_provider=dependency_provider
-    ):
-        yield
 
 
 @pytest.fixture

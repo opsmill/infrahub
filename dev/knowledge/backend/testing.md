@@ -278,8 +278,7 @@ async def test_message_sent(bus_simulator: BusSimulator, ...):
 
 **Other Adapters:**
 
-- `MemoryCache` - In-memory cache for fast tests, which ignores `not_exists`
-- `ClaimAwareCache` - In-memory cache that respects `not_exists`. Each component test gets its own by default: request `memory_cache` to replace it with a `MemoryCache` that the test can fill and read, or `redis` to use a real Redis. The default does not cover class-scoped and module-scoped fixtures, which run before it: override `build_cache` in one whose code uses the cache
+- `MemoryCache` - In-memory cache for fast tests
 - `FakeLogger` - Captures log output for assertions
 - `RecordingLockRegistry` / `LockTimeline` - Records lock acquire/release order so tests can assert what runs inside versus outside a critical section
 - `FixedMachine` (`backend/tests/adapters/machine.py`) - A machine with a fixed CPU count, pinned CPUs and memory, passed to the telemetry resource reader so its figures can be checked against exact numbers

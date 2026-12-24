@@ -46,6 +46,7 @@ from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import dump_event_loop_closed_diagnostic
 from tests.helpers.events import query_events_by_name
+from tests.helpers.lock_registry import lock_registry_restored
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.task_manager import setup_task_manager_once
 from tests.helpers.workflow_override import override_workflow
@@ -161,7 +162,10 @@ class TestInfrahubAppBase(TestInfrahub):
         # nor a later test reuses a closed driver.
         clear_singletons()
 
-        with override_dependency(build_database, _db, dependency_provider=dependency_provider):
+        with (
+            lock_registry_restored(),
+            override_dependency(build_database, _db, dependency_provider=dependency_provider),
+        ):
             try:
                 async with lifespan(app):
                     yield InfrahubTestClient(app=app, base_url="http://testserver")

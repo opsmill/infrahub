@@ -67,6 +67,8 @@ if TYPE_CHECKING:
     from infrahub.git.writeback.models import WritebackIntent
     from tests.adapters.lock.timeline import LockTimeline
 
+pytestmark = pytest.mark.usefixtures("memory_cache")
+
 REPOSITORY_NAME = "delivery-repository"
 SOURCE_BRANCH = "feature-1"
 TRUNK_COMMIT = "a" * 40
