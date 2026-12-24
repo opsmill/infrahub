@@ -1,0 +1,23 @@
+backend/infrahub/core/query/__init__.py
+  s_1bdebc09672c52::t_17cd25f83a4598 804-805,830-836,838-844
+backend/tests/component/graphql/queries/test_grouped_attribute_values.py
+  s_1bdebc09672c52::t_2bb1841fd359d9 172-203,256-289
+changelog/+duplicate-attribute-read-order.fixed.md
+  s_1bdebc09672c52::t_9249db62055e6a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f5f8b40379316de358b0816d566c39e66f51e43",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
