@@ -1,0 +1,32 @@
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_d3791fa7e348a3::t_114520774982ca 553
+backend/tests/component/graphql/mutations/test_branch.py
+  s_d3791fa7e348a3::t_114520774982ca 16
+  s_d3791fa7e348a3::t_6983aa46c8ee46 734-769
+backend/infrahub/graphql/mutations/branch.py
+  s_d3791fa7e348a3::t_114520774982ca 16,311
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_d3791fa7e348a3::t_6983aa46c8ee46 1093-1113
+backend/tests/unit/git/test_sync_status.py
+  s_d3791fa7e348a3::t_114520774982ca 144
+  s_d3791fa7e348a3::t_6983aa46c8ee46 7,11,106-143,145-148
+  s_d3791fa7e348a3::t_098651cc9cd289 149-150
+backend/infrahub/core/merge/repository_import_guard.py
+  s_d3791fa7e348a3::t_114520774982ca 5-6,15,44-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9de2a5784b189450c234996b07e42aa9c3bbe518",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
