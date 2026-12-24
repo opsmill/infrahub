@@ -283,9 +283,9 @@ class MainSettings(BaseSettings):
         default=180,
         ge=0,
         description="How long a branch may stay in MERGING with a dead merge-lock holder before it is "
-        "flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it "
-        "started, before a lock held by no active worker reports it as stopped. This is also how long a pre-merge "
-        "calculation waits for a worker before a new request can replace it.",
+        "flagged MERGE_FAILED, and how long the apply of a staged schema change or the rebase of a branch is "
+        "reported as running after it started, before a lock held by no active worker reports it as stopped. This "
+        "is also how long a pre-merge calculation waits for a worker before a new request can replace it.",
     )
 
     @field_validator("docs_index_path", mode="before")
