@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Self
 from infrahub import config
 from infrahub.core.account import GlobalPermission, fetch_group_ids
 from infrahub.exceptions import PermissionDeniedError
-from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE, PermissionDecisionFlag
 from infrahub.permissions.loader import PermissionLoader
 from infrahub.permissions.resolver import PermissionResolver
@@ -49,15 +48,12 @@ class PermissionManager:
         branch: Branch,
         default_branch_name: str,
         account_session: AccountSession,
-        change_check: ChangeCheck | None = None,
+        change_check: ChangeCheck,
     ) -> Self:
-        """Load the permissions of the account that count in this edition.
-
-        Without `change_check`, the rules of Infrahub Community apply.
-        """
+        """Load the permissions of the account that count in the edition of the change check."""
         loaded = await PermissionLoader(account_session=account_session).load(db=db, branch=branch)
         # The change check gets its own lists, so that `loaded_permissions` keeps every permission that was loaded.
-        permissions = (change_check or ChangeCheckCommunity()).counted_permissions(
+        permissions = change_check.counted_permissions(
             permissions=AssignedPermissions(
                 global_permissions=list(loaded["global_permissions"]),
                 object_permissions=list(loaded["object_permissions"]),
