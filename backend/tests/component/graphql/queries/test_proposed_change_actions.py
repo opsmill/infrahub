@@ -145,7 +145,11 @@ async def test_proposed_change_open(
 async def test_only_merge_depends_on_validators_and_staged_changes(
     db: InfrahubDatabase, session_admin: AccountSession, default_permission_backend: None
 ) -> None:
+    repository = await _create_repository(db=db, kind=InfrahubKind.REPOSITORY, name="checks")
     branch = await create_branch(branch_name="pc-checks", db=db)
+    await _update_repository_on_branch(
+        db=db, repository=repository, branch=branch, sync_status=RepositorySyncStatus.IN_SYNC
+    )
     change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
     await change.new(db=db, name=branch.name, source_branch=branch.name, destination_branch="main", state="open")
     await change.save(db=db, user_id=session_admin.account_id)
@@ -168,18 +172,23 @@ async def test_only_merge_depends_on_validators_and_staged_changes(
 
     initial = await actions()
     assert initial["merge"] == (True, None)
-    await create_and_save(db=db, schema=InfrahubKind.DATAVALIDATOR, proposed_change=change, conclusion="failure")
-    assert await actions() == initial
-
-    schema = await create_and_save(
+    schema_validator = await create_and_save(
         db=db, schema=InfrahubKind.SCHEMAVALIDATOR, proposed_change=change, state="completed", conclusion="failure"
     )
     assert await actions() == {**initial, "merge": (False, "Resolve failed checks before merging.")}
-    schema.conclusion.value = "success"
-    await schema.save(db=db)
+    schema_validator.conclusion.value = "unknown"
+    await schema_validator.save(db=db)
+    assert await actions() == {
+        **initial,
+        "merge": (False, "Run checks again to get a conclusive result before merging."),
+    }
+    schema_validator.conclusion.value = "success"
+    await schema_validator.save(db=db)
     assert await actions() == initial
 
-    repository = await _create_repository(db=db, kind=InfrahubKind.REPOSITORY, name="checks")
+    await create_and_save(db=db, schema=InfrahubKind.DATAVALIDATOR, proposed_change=change, conclusion="failure")
+    assert await actions() == initial
+
     await create_and_save(
         db=db,
         schema=InfrahubKind.REPOSITORYVALIDATOR,

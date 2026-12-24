@@ -5,18 +5,21 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.account import GlobalPermission
-from infrahub.core.constants import GlobalPermissions, PermissionDecision
+from infrahub.core.constants import GlobalPermissions, PermissionDecision, ValidatorConclusion, ValidatorState
 from infrahub.core.merge.builder import build_repository_import_guard
+from infrahub.core.protocols import CoreValidator
 from infrahub.core.registry import registry
-from infrahub.exceptions import BranchNotFoundError, ValidationError
+from infrahub.core.schema_change.factory import build_staged_schema_change_guard
+from infrahub.exceptions import BranchNotFoundError, StagedSchemaChangeRefusedError, ValidationError
 
-from .checker import verify_proposed_change_is_mergeable
+from .checker import validator_blocks_merge, verify_proposed_change_is_mergeable
 from .constants import ProposedChangeAction, ProposedChangeState
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.protocols import CoreGenericAccount, CoreProposedChange
+    from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
     from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
 
@@ -125,6 +128,33 @@ class RepositoryImportsUsable(Check):
         await build_repository_import_guard(db=db).verify(branch=source_branch)
 
 
+class MergeChecksPassed(Check):
+    def __init__(self, staged_change_guard: StagedSchemaChangeGuard) -> None:
+        self.staged_change_guard = staged_change_guard
+
+    async def evaluate(
+        self,
+        proposed_change: CoreProposedChange,
+        proposed_change_author: CoreGenericAccount,  # noqa: ARG002
+        db: InfrahubDatabase,
+        graphql_context: GraphqlContext,  # noqa: ARG002
+    ) -> None:
+        try:
+            await self.staged_change_guard.refuse_proposed_change_merge(branch=proposed_change.source_branch.value)
+        except StagedSchemaChangeRefusedError as exc:
+            raise ValidationError("Apply or discard the staged schema change before merging.") from exc
+
+        validators = await proposed_change.validations.get_peers(db=db, peer_type=CoreValidator)
+        for validator in validators.values():
+            if not validator_blocks_merge(validator):
+                continue
+            if validator.conclusion.value.value == ValidatorConclusion.FAILURE:
+                raise ValidationError("Resolve failed checks before merging.")
+            if validator.state.value.value == ValidatorState.COMPLETED:
+                raise ValidationError("Run checks again to get a conclusive result before merging.")
+            raise ValidationError("Wait for checks to finish before merging.")
+
+
 @dataclass
 class ActionRule:
     action: ProposedChangeAction
@@ -183,7 +213,7 @@ REVIEW_PROPOSED_CHANGE_PERMISSION = GlobalPermission(
     decision=PermissionDecision.ALLOW_ALL.value,
 )
 
-ACTION_RULES = [
+_NON_MERGE_RULES = [
     ActionRule(action=ProposedChangeAction.OPEN, checks=[StateIs(expected=[ProposedChangeState.CLOSED])]),
     ActionRule(action=ProposedChangeAction.CLOSE, checks=[StateIs(expected=[ProposedChangeState.OPEN])]),
     ActionRule(
@@ -222,7 +252,11 @@ ACTION_RULES = [
             HasPermission(permission=REVIEW_PROPOSED_CHANGE_PERMISSION),
         ],
     ),
-    ActionRule(
+]
+
+
+def build_action_rules_evaluator(db: InfrahubDatabase) -> ActionRulesEvaluator:
+    merge_rule = ActionRule(
         action=ProposedChangeAction.MERGE,
         checks=[
             StateIs(expected=[ProposedChangeState.OPEN]),
@@ -230,6 +264,7 @@ ACTION_RULES = [
             HasPermission(permission=MERGE_PROPOSED_CHANGE_PERMISSION),
             IsMergeable(),
             RepositoryImportsUsable(),
+            MergeChecksPassed(staged_change_guard=build_staged_schema_change_guard(db=db)),
         ],
-    ),
-]
+    )
+    return ActionRulesEvaluator(rules=[*_NON_MERGE_RULES, merge_rule])

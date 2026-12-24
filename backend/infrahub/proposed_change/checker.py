@@ -3,7 +3,9 @@ from abc import ABC, abstractmethod
 from fast_depends import Depends, inject
 
 from infrahub.auth.session import AccountSession
+from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.node import Node
+from infrahub.core.protocols import CoreValidator
 from infrahub.database import InfrahubDatabase
 
 
@@ -39,4 +41,12 @@ async def verify_proposed_change_is_mergeable(
     # type ignore due to fast-depends enforcing pydantic checks
     await pc_checker.verify_proposed_change_is_mergeable(
         proposed_change=proposed_change, db=db, account_session=account_session
+    )
+
+
+def validator_blocks_merge(validator: CoreValidator) -> bool:
+    """Data Integrity requires decisions on individual conflicts independently of its conclusion."""
+    return (
+        validator.get_kind() != InfrahubKind.DATAVALIDATOR
+        and validator.conclusion.value.value != ValidatorConclusion.SUCCESS
     )
