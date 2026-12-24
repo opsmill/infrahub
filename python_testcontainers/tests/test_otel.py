@@ -17,7 +17,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 
 try:
-    from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter  # ty: ignore[unresolved-import]
+    from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter  # ty: ignore[import-not-found]
 except ImportError:  # version 1.45 of the SDK
     from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # noqa: PLC2701
 
@@ -26,6 +26,8 @@ from infrahub_testcontainers.measurements import DATABASE_SIZE, NODE_QUERY_TIME
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from opentelemetry.trace import Tracer
 
 pytest_plugins = ["pytester"]
 
@@ -46,8 +48,16 @@ def exporters() -> tuple[InMemorySpanExporter, InMemoryLogRecordExporter]:
     return spans, logs
 
 
+def active_tracer() -> Tracer:
+    tracer = otel._tracer()  # noqa: SLF001
+    assert tracer is not None
+    return tracer
+
+
 def finished(spans: InMemorySpanExporter) -> dict:
-    otel._state.tracer_provider.force_flush()  # noqa: SLF001
+    tracer_provider = otel._state.tracer_provider  # noqa: SLF001
+    assert tracer_provider is not None
+    tracer_provider.force_flush()
     return {span.name: span for span in spans.get_finished_spans()}
 
 
@@ -64,7 +74,7 @@ def test_measure_is_a_child_span_with_the_dimensions_as_attributes(
 ) -> None:
     spans, _ = exporters
     with (
-        otel._tracer().start_as_current_span("test"),  # noqa: SLF001
+        active_tracer().start_as_current_span("test"),
         otel.measure("node_query", kind="InfraDevice", branch=None, count=3, tags=["a"], name="n"),
     ):
         pass
@@ -110,7 +120,7 @@ def test_record_value_adds_an_event_to_the_current_span(
     exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
 ) -> None:
     spans, _ = exporters
-    with otel._tracer().start_as_current_span("test"):  # noqa: SLF001
+    with active_tracer().start_as_current_span("test"):
         otel.record_value("database_size", 12, "MiB")
         otel.record_value("node_count", 3, "count", kind="InfraDevice")
         otel.record_value(DATABASE_SIZE, 5)
@@ -131,7 +141,7 @@ def test_log_records_are_exported_with_the_span_they_belong_to(
     exporters: tuple[InMemorySpanExporter, InMemoryLogRecordExporter],
 ) -> None:
     spans, logs = exporters
-    with otel._tracer().start_as_current_span("test"):  # noqa: SLF001
+    with active_tracer().start_as_current_span("test"):
         logging.getLogger("test_otel").warning("slow query")
         logging.getLogger("test_otel").debug("not exported")
     otel._state.logger_provider.force_flush()  # noqa: SLF001
@@ -190,7 +200,7 @@ def test_requests_inside_a_span_carry_traceparent() -> None:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with otel._tracer().start_as_current_span("test") as span:  # noqa: SLF001
+        with active_tracer().start_as_current_span("test") as span:
             httpx.get(f"http://127.0.0.1:{server.server_port}/")
             trace_id = f"{span.get_span_context().trace_id:032x}"
     finally:

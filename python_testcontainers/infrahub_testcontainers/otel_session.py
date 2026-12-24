@@ -181,8 +181,8 @@ def stop_collector(config: pytest.Config, before_stop: Callable[[], None] | None
             handle.write(f"## Telemetry exported by the Collector\n\n{config.stash[SUMMARY]}\n")
 
 
-def terminal_summary(terminalreporter: object, config: pytest.Config) -> None:
+def terminal_summary(terminalreporter: pytest.TerminalReporter, config: pytest.Config) -> None:
     summary = config.stash.get(SUMMARY, None)
     if summary is not None:
-        terminalreporter.write_sep("-", "OpenTelemetry Collector exports")  # type: ignore[attr-defined]
-        terminalreporter.write_line(summary)  # type: ignore[attr-defined]
+        terminalreporter.write_sep("-", "OpenTelemetry Collector exports")
+        terminalreporter.write_line(summary)

@@ -47,21 +47,22 @@ import pytest
 
 from .models import ContextUnit, MeasurementDefinition
 
-try:
-    from opentelemetry import context, trace
-    from opentelemetry.trace import Status, StatusCode
-except ImportError:  # the extra is not installed
-    context = trace = Status = StatusCode = None  # type: ignore[assignment]
-
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Generator, Mapping
 
+    from opentelemetry import context, trace
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SpanExporter
-    from opentelemetry.trace import Span, Tracer
+    from opentelemetry.trace import Span, Status, StatusCode, Tracer
 
     from .otel_collector import OtelCollector
+else:
+    try:
+        from opentelemetry import context, trace
+        from opentelemetry.trace import Status, StatusCode
+    except ImportError:  # the extra is not installed
+        context = trace = Status = StatusCode = None
 
 INSTRUMENTATION_NAME = "infrahub-testcontainers"
 DEFAULT_SERVICE_NAME = "infrahub-testcontainers"
@@ -140,7 +141,7 @@ def _nanoseconds(moment: datetime) -> int:
 
 
 @contextmanager
-def measure(measurement: str | MeasurementDefinition, /, **dimensions: object) -> Iterator[Span | None]:
+def measure(measurement: str | MeasurementDefinition, /, **dimensions: object) -> Generator[Span | None]:
     """Time the block with a child span of the current span, named after the measurement."""
     tracer = _tracer()
     if tracer is None:
@@ -188,8 +189,8 @@ def _existing_sdk_tracer_provider() -> bool:
 def _log_classes() -> tuple[Any, Any, Any]:
     """The log provider, processor and handler classes, which moved in version 1.46 of the SDK."""
     try:
-        from opentelemetry.sdk.logs import LoggerProvider  # ty: ignore[unresolved-import]
-        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor  # ty: ignore[unresolved-import]
+        from opentelemetry.sdk.logs import LoggerProvider  # ty: ignore[import-not-found]
+        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor  # ty: ignore[import-not-found]
     except ImportError:
         from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
@@ -313,14 +314,14 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:  # n
 
 
 @pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Iterator[None]:  # noqa: ARG001
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Generator[None]:  # noqa: ARG001
     outcome = yield
     report = outcome.get_result()
     item.stash.setdefault(TEST_PHASES, {})[report.when] = report.outcome
 
 
 @pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> Iterator[None]:  # noqa: ARG001
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> Generator[None]:  # noqa: ARG001
     tracer = _tracer() if is_enabled() else None
     if tracer is None:
         yield
