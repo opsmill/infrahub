@@ -6,14 +6,22 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub import config
 from infrahub.core.constants import NODE_KIND_REGEX, InfrahubKind
-from infrahub.core.migrations.query.attribute_rename import SINGLE_PEER_EDGE_TYPES
+from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.migrations.shared import ArbitraryMigration, MigrationInput, MigrationResult
 from infrahub.core.query import Query, QueryType
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
-EDGE_TYPES = "|".join(edge_type.value for edge_type in SINGLE_PEER_EDGE_TYPES)
+SINGLE_EDGE_TYPES = (
+    DatabaseEdgeType.HAS_VALUE,
+    DatabaseEdgeType.IS_PROTECTED,
+    DatabaseEdgeType.HAS_OWNER,
+    DatabaseEdgeType.HAS_SOURCE,
+)
+"""The edge types of which an attribute had one edge on a branch in the releases whose rename copied the inherited
+edge: an attribute had one value, one protected flag, one owner and one source."""
+EDGE_TYPES = "|".join(edge_type.value for edge_type in SINGLE_EDGE_TYPES)
 KIND_PATTERN = re.compile(NODE_KIND_REGEX)
 
 TIED_EDGES = """
@@ -31,8 +39,8 @@ AND EXISTS {
 }
 """ % {"edge_types": EDGE_TYPES}
 """Cypher that reads the attributes of `node` and keeps one row for each open active edge of a renamed attribute to
-its value or its protected flag, when the attribute has another such edge of the same type on the same branch that
-starts at the same time."""
+its value, its protected flag, an owner or a source, when the attribute has another such edge of the same type on the
+same branch that starts at the same time."""
 
 
 @dataclass(frozen=True)
@@ -49,7 +57,7 @@ class RenamedAttributes:
 
 @dataclass(frozen=True)
 class TiedAttributeEdges:
-    """The attributes of a kind that hold several values, or several protected flags, on one branch."""
+    """The attributes of a kind that hold several values, protected flags, owners or sources on one branch."""
 
     branch: str
     node_kind: str
@@ -104,19 +112,21 @@ ORDER BY kind, attribute_name
 
 
 class DeleteCopiedAttributeEdgesQuery(Query):
-    """Delete the inherited value and protected flag that a rename copied to an attribute.
+    """Delete the inherited value, protected flag, owner and source that a rename copied to an attribute.
 
     A rename of an attribute on a branch copied each active edge of the attribute to the new attribute vertex. When
-    the branch had changed the value or the protected flag, the copy included the edge that the branch inherits, so
-    the new attribute holds two values or two flags that start at the same time, and a read returns either of them.
-    A merge then wrote both on the default branch.
+    the branch had changed the value, the protected flag, the owner or the source, the copy included the edge that
+    the branch inherits, so the new attribute holds two edges of that type that start at the same time. A read
+    returns either of the two values or flags, and both owners or sources. A merge then wrote both on the default
+    branch.
 
-    An edge of a branch is a copy when another attribute vertex of the same node has an open `deleted` edge of that
-    branch to the same peer, which the rename wrote to hide the inherited edge. An edge of the default branch is a
-    copy when another attribute vertex of the same node has an edge of the default branch to the same peer that ends
-    when the copy starts, which the merge closed. The attribute must also hold a peer that this other vertex never
-    held on the default branch, which is the peer that the branch wrote. Without one, the default branch also held
-    the value of the branch, and its edges do not tell which peer the merge kept.
+    The other attribute vertices of the node that are read are those with a name of a renamed attribute. An edge of a
+    branch is a copy when one of them has an open `deleted` edge of that branch to the same peer, which the rename
+    wrote to hide the inherited edge. An edge of the default branch is a copy when one of them has an edge of the
+    default branch to the same peer that ends when the copy starts, which the merge closed. The attribute must also
+    hold a peer that this other vertex never held on the default branch, which is the peer that the branch wrote.
+    Without one, the default branch also held the peer of the branch, and its edges do not tell which peer the merge
+    kept.
 
     The copies are deleted only when the attribute keeps another edge. The inherited edge itself stays on the
     attribute vertex that the rename ended. Each transaction handles the nodes of one batch, so this query cannot run
@@ -138,11 +148,13 @@ class DeleteCopiedAttributeEdgesQuery(Query):
 // One transaction for each batch of nodes, so that the memory of the query does not grow with the number of nodes
 CALL (node) {
     %(tied_edges)s
-    // Read the edges of the other attribute vertices from the node: a value or a flag vertex is shared by many
-    // attributes, and an expansion from it would read the edges of all of them
+    // Read the edges of the other attribute vertices from the node: a value, a flag, an owner or a source vertex is
+    // shared by many attributes, and an expansion from it would read the edges of all of them. Only a vertex with a
+    // name of a renamed attribute can be the one that the rename ended: an attribute that was not renamed can hold a
+    // `deleted` edge to the same owner or source
     CALL (node, a, e) {
         MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)
-        WHERE previous <> a
+        WHERE previous <> a AND previous.name IN $attribute_names
         WITH DISTINCT previous
         MATCH (previous)-[other:%(edge_types)s]->(other_peer)
         WHERE type(other) = type(e) AND other.branch = e.branch
@@ -204,7 +216,7 @@ ORDER BY branch
 
 
 class TiedAttributeEdgesQuery(Query):
-    """Count, by branch, kind and attribute, the renamed attributes that hold several values or protected flags."""
+    """Count, by branch, kind, attribute and edge type, the renamed attributes that hold several edges of one type."""
 
     name = "migration_090_tied_attribute_edges"
     type = QueryType.READ
@@ -238,13 +250,14 @@ ORDER BY branch, node_kind, attribute_name, edge_type
 
 
 class Migration090(ArbitraryMigration):
-    """Delete the inherited value and protected flag that a rename copied to an attribute on a branch.
+    """Delete the inherited value, protected flag, owner and source that a rename copied to an attribute on a branch.
 
-    The attributes that still hold several values or flags after the delete are logged and left as they are.
+    The attributes that still hold several edges of one of these types after the delete are logged and left as they
+    are.
     """
 
     name: str = "090_delete_copied_edges_of_renamed_attributes"
-    description: str = "Delete the inherited value and protected flag that a rename copied to an attribute on a branch"
+    description: str = "Delete the inherited value, flag, owner and source that a rename copied to an attribute"
     minimum_version: int = 89
 
     async def validate_migration(self, db: InfrahubDatabase) -> MigrationResult:  # noqa: ARG002
@@ -264,7 +277,9 @@ class Migration090(ArbitraryMigration):
             await delete_query.execute(db=db)
             deleted_edges = delete_query.get_deleted_edges()
             nb_deleted = sum(nb_edges for _, nb_edges in deleted_edges)
-            console.log(f"Deleted {nb_deleted} copied value or protected flag edge(s) of renamed attributes.")
+            console.log(
+                f"Deleted {nb_deleted} copied value, protected flag, owner or source edge(s) of renamed attributes."
+            )
             for branch, nb_edges in deleted_edges:
                 console.log(f"  branch {branch}: {nb_edges}")
 
@@ -272,7 +287,9 @@ class Migration090(ArbitraryMigration):
             await tied_query.execute(db=db)
             tied_edges = tied_query.get_tied_edges()
             if tied_edges:
-                console.log("Attributes that still hold several values or protected flags on one branch:")
+                console.log(
+                    "Attributes that still hold several values, protected flags, owners or sources on one branch:"
+                )
             for tied in tied_edges:
                 console.log(
                     f"  {tied.node_kind}.{tied.attribute_name}, branch {tied.branch}, {tied.edge_type}:"

@@ -12,6 +12,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.migrations.graph.m087_prepare_owners_and_sources import Migration087
 from infrahub.core.migrations.graph.m090_delete_copied_edges_of_renamed_attributes import (
     Migration090,
     RenamedAttributes,
@@ -20,11 +21,13 @@ from infrahub.core.migrations.graph.m090_delete_copied_edges_of_renamed_attribut
     TiedAttributeEdgesQuery,
 )
 from infrahub.core.migrations.shared import MigrationInput
+from infrahub.core.ownership.models import HolderKey, HolderVertex
+from infrahub.core.timestamp import Timestamp
 from tests.component.core.agnostic_retirement.support import rebase_branch
 from tests.component.core.merge.helpers import merge_branch
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.agnostic_edges import TEST_ACTOR_ID
-from tests.helpers.ownership import add_node
+from tests.helpers.ownership import add_node, create_groups, read_owners
 from tests.helpers.schema_load import renamed_attribute, store_default_branch_schema, widget_file
 
 if TYPE_CHECKING:
@@ -78,6 +81,16 @@ LIMIT 1
 CREATE (attr)-[:HAS_VALUE {
     branch: $branch, branch_level: edge.branch_level, status: "active", from: edge.from, to: edge.from
 }]->(earlier)
+"""
+# An owner edge and a source edge as an earlier release wrote them: a write on a branch added no `deleted` edge over
+# the inherited edge.
+ADD_OWNER_AND_SOURCE = """
+MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(attr:Attribute {name: $attribute})
+MATCH (peer:Node {uuid: $peer_id})
+WITH attr, peer
+LIMIT 1
+CREATE (attr)-[:HAS_OWNER {branch: $branch, branch_level: $branch_level, status: "active", from: $at}]->(peer)
+CREATE (attr)-[:HAS_SOURCE {branch: $branch, branch_level: $branch_level, status: "active", from: $at}]->(peer)
 """
 ACTIVE_EDGES = """
 MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})
@@ -183,6 +196,35 @@ async def _copy_inherited_edges(
             "flags": list(flags),
         },
     )
+
+
+async def _add_owner_and_source(
+    db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str, peer_id: str
+) -> None:
+    await db.execute_query(
+        query=ADD_OWNER_AND_SOURCE,
+        params={
+            "node_id": node_id,
+            "attribute": attribute,
+            "peer_id": peer_id,
+            "branch": branch.name,
+            "branch_level": branch.hierarchy_level,
+            "at": Timestamp().to_string(),
+        },
+    )
+
+
+async def _owners_and_sources(
+    db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str
+) -> dict[str, tuple[str, ...]]:
+    """Return the owners and the sources of the attribute as the branch reads them, sorted."""
+    holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=attribute)
+    return {
+        "owners": tuple(sorted(await read_owners(db=db, branch=branch, node_id=node_id, holder=holder) or ())),
+        "sources": tuple(
+            sorted(await read_owners(db=db, branch=branch, node_id=node_id, holder=holder.sources()) or ())
+        ),
+    }
 
 
 async def _renamed_attributes(db: InfrahubDatabase) -> RenamedAttributes:
@@ -425,4 +467,88 @@ async def test_the_default_branch_reads_the_value_of_a_later_branch_that_renamed
         for name, tied_branch in (("later", later_branch), ("default", default_branch))
     } == {"later": {VALUE: ["blue"], FLAG: [True]}, "default": {VALUE: ["blue"], FLAG: [True]}}
     assert await _read(db=db, branch=default_branch, node_id=node_id, attribute="tint") == ("blue", True)
+    assert await _tied_edges(db=db) == []
+
+
+async def test_a_branch_reads_its_own_owner_and_source_after_the_upgrade(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    """The branch replaced the owner and the source of `color` before the rename, and the rename copied both.
+
+    It also replaced those of `shape`, which is not renamed and whose inherited owner is the one it gave to `color`.
+    """
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
+    node_id = node_ids["copied"]
+    groups = await create_groups(db=db, names=("inherited", "of-the-branch", "other"))
+    await _add_owner_and_source(
+        db=db, branch=default_branch, node_id=node_id, attribute="color", peer_id=groups["inherited"]
+    )
+    await _add_owner_and_source(
+        db=db, branch=default_branch, node_id=node_id, attribute="shape", peer_id=groups["of-the-branch"]
+    )
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    await _add_owner_and_source(
+        db=db, branch=branch, node_id=node_id, attribute="color", peer_id=groups["of-the-branch"]
+    )
+    await _add_owner_and_source(db=db, branch=branch, node_id=node_id, attribute="shape", peer_id=groups["other"])
+    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
+    both = tuple(sorted((groups["inherited"], groups["of-the-branch"])))
+    assert await _owners_and_sources(db=db, branch=branch, node_id=node_id, attribute="paint") == {
+        "owners": both,
+        "sources": both,
+    }
+
+    await Migration087().execute(migration_input=MigrationInput(db=db))
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+    second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    assert (result.errors, result.nbr_migrations_executed) == ([], 2)
+    assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
+    assert await _owners_and_sources(db=db, branch=branch, node_id=node_id, attribute="paint") == {
+        "owners": (groups["of-the-branch"],),
+        "sources": (groups["of-the-branch"],),
+    }
+    assert await _read(db=db, branch=branch, node_id=node_id, attribute="paint") == ("green", True)
+    assert await _tied_edges(db=db) == []
+
+
+async def test_the_default_branch_reads_the_owner_and_source_of_a_merged_branch_after_the_upgrade(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
+    node_id = node_ids["copied"]
+    groups = await create_groups(db=db, names=("inherited", "of-the-branch"))
+    await _add_owner_and_source(
+        db=db, branch=default_branch, node_id=node_id, attribute="color", peer_id=groups["inherited"]
+    )
+    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
+    await _add_owner_and_source(
+        db=db, branch=branch, node_id=node_id, attribute="color", peer_id=groups["of-the-branch"]
+    )
+    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
+    await merge_branch(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=TEST_ACTOR_ID,
+    )
+    both = tuple(sorted((groups["inherited"], groups["of-the-branch"])))
+    assert await _owners_and_sources(db=db, branch=default_branch, node_id=node_id, attribute="paint") == {
+        "owners": both,
+        "sources": both,
+    }
+
+    await Migration087().execute(migration_input=MigrationInput(db=db))
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    # The owner and the source of `paint` on the merged branch, then on the default branch.
+    assert (result.errors, result.nbr_migrations_executed) == ([], 4)
+    assert await _owners_and_sources(db=db, branch=default_branch, node_id=node_id, attribute="paint") == {
+        "owners": (groups["of-the-branch"],),
+        "sources": (groups["of-the-branch"],),
+    }
     assert await _tied_edges(db=db) == []
