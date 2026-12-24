@@ -63,6 +63,10 @@ ProposedChangeApprovalDecisionInput = Enum.from_enum(ProposedChangeApprovalDecis
 
 class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls, schema: NodeSchema, _meta: InfrahubMutationOptions | None = None, **options: dict[str, Any]
     ) -> None:

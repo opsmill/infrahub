@@ -28,6 +28,10 @@ log = get_logger()
 
 class InfrahubTriggerRuleMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls,
         schema: NodeSchema,
@@ -77,6 +81,10 @@ class InfrahubTriggerRuleMutation(InfrahubMutationMixin, Mutation):
 
 
 class InfrahubTriggerRuleMatchMutation(InfrahubMutationMixin, Mutation):
+    @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,

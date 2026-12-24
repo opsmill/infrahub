@@ -48,6 +48,10 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
         abstract = True
 
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     @retry_db_transaction(name="number_pool_range_create")
     async def mutate_create(
         cls,

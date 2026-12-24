@@ -44,7 +44,7 @@ from .mutations.ipam import (
     InfrahubIPNamespaceMutation,
     InfrahubIPPrefixMutation,
 )
-from .mutations.main import InfrahubMutation
+from .mutations.main import InfrahubMutation, InfrahubMutationMixin
 from .mutations.menu import InfrahubCoreMenuMutation
 from .mutations.proposed_change import InfrahubProposedChangeMutation
 from .mutations.repository import InfrahubRepositoryMutation
@@ -320,6 +320,16 @@ class GraphQLSchemaManager:
 
     def get_all(self) -> dict[str, GraphQLTypes]:
         return self._graphql_types
+
+    def change_check_gets_every_write(self, mutation_name: str) -> bool:
+        """Tell if the mutation gives the change check every change that its input asks for.
+
+        A mutation that is not the mutation of a kind gets False.
+        """
+        mutation = self._graphql_types.get(mutation_name)
+        if not isinstance(mutation, type) or not issubclass(mutation, InfrahubMutationMixin):
+            return False
+        return mutation.change_check_gets_every_write()
 
     def set_type(self, name: str, graphql_type: GraphQLTypes) -> None:
         self._graphql_types[name] = graphql_type

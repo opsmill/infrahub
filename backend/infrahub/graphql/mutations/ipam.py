@@ -120,6 +120,10 @@ async def _with_namespace(db: InfrahubDatabase, branch: Branch, data: InputObjec
 
 class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls,
         schema: NodeSchema,
@@ -145,6 +149,10 @@ class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
 
 
 class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
+    @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
@@ -350,6 +358,10 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
 
 
 class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
+    @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
