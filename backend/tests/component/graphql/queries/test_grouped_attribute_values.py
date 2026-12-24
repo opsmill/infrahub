@@ -169,6 +169,37 @@ BRANCH_READ_CASES = [
 ]
 
 
+DUPLICATE_IDS = {
+    "duplicate-sorts-first": "00000000-0000-0000-0000-000000000000",
+    "duplicate-sorts-last": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+}
+
+
+async def _duplicate_name_attribute(*, db: InfrahubDatabase, node_id: str, duplicate_id: str) -> str:
+    """Give the node a second `name` attribute, a copy of the first with another id, and return the id of the first."""
+    records = await db.execute_query(
+        query="""
+            MATCH (n:Node {uuid: $uuid})-[ha:HAS_ATTRIBUTE]->(a:Attribute {name: "name"})
+            MATCH (a)-[hv:HAS_VALUE]->(av:AttributeValue)
+            MATCH (a)-[hp:IS_PROTECTED]->(protected:Boolean)
+            WHERE ha.status = "active" AND ha.to IS NULL
+                AND hv.status = "active" AND hv.to IS NULL
+                AND hp.status = "active" AND hp.to IS NULL
+            CREATE (n)-[duplicate_ha:HAS_ATTRIBUTE]->(duplicate:Attribute {
+                uuid: $duplicate_id, name: a.name, branch_support: a.branch_support
+            })
+            SET duplicate_ha = properties(ha)
+            CREATE (duplicate)-[duplicate_hv:HAS_VALUE]->(av)
+            SET duplicate_hv = properties(hv)
+            CREATE (duplicate)-[duplicate_hp:IS_PROTECTED]->(protected)
+            SET duplicate_hp = properties(hp)
+            RETURN a.uuid AS original_id
+            """,
+        params={"uuid": node_id, "duplicate_id": duplicate_id},
+    )
+    return records[0]["original_id"]
+
+
 class TestGroupedReadMatchesCanonicalRead:
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in BRANCH_READ_CASES])
     async def test_values_and_flags_match_on_every_branch_and_time(
@@ -220,6 +251,20 @@ class TestGroupedReadMatchesCanonicalRead:
 
         assert len(grouped) == 3
         assert grouped == canonical
+
+    @pytest.mark.parametrize("duplicate_id", [pytest.param(value, id=name) for name, value in DUPLICATE_IDS.items()])
+    async def test_duplicate_attributes_read_as_the_attribute_with_the_lowest_id(
+        self, db: InfrahubDatabase, default_branch: Branch, criticality_schema: NodeSchema, duplicate_id: str
+    ) -> None:
+        """Two attributes with the same name, branch and time read as one attribute, whatever the order of the rows."""
+        nodes = await _create_criticalities(db=db, branch=default_branch, schema=criticality_schema)
+        original_id = await _duplicate_name_attribute(db=db, node_id=nodes[0].id, duplicate_id=duplicate_id)
+
+        grouped = await _load_criticalities(db=db, branch=default_branch, at=None, grouped=True)
+        canonical = await _load_criticalities(db=db, branch=default_branch, at=None, grouped=False)
+
+        assert grouped[nodes[0].id]["name"]["id"] == min(original_id, duplicate_id)
+        assert canonical[nodes[0].id]["name"]["id"] == min(original_id, duplicate_id)
 
 
 async def test_value_only_graphql_read_returns_attribute_values_and_flags(

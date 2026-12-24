@@ -207,3 +207,31 @@ def test_paths_skips_the_nulls_of_a_list_column(path: Neo4jPath) -> None:
 def test_paths_rejects_a_null_column() -> None:
     with pytest.raises(ValueError, match=r"^paths is not a list$"):
         list(build_result(paths=None).get_paths(label="paths"))
+
+
+@pytest.mark.parametrize(
+    "lowest_id_is_returned_first",
+    [pytest.param(True, id="lowest-id-returned-first"), pytest.param(False, id="lowest-id-returned-last")],
+)
+def test_group_by_keeps_the_same_row_whatever_the_order_of_rows_with_the_same_score(
+    graph: _GraphHydrator, paged_query: PagedQuery, lowest_id_is_returned_first: bool
+) -> None:
+    """The database does not return the rows in a fixed order, so the order must not choose between two attributes."""
+    node = graph.hydrate_node(id_=911, labels={"Node"}, properties={"uuid": "node-1"}, element_id="4:group-by:911")
+    rows = [
+        build_result(
+            n=node,
+            a=graph.hydrate_node(
+                id_=id_,
+                labels={"Attribute"},
+                properties={"uuid": uuid, "name": "name"},
+                element_id=f"4:group-by:{id_}",
+            ),
+        )
+        for id_, uuid in ((912, "attribute-1"), (913, "attribute-2"))
+    ]
+    paged_query.results = rows if lowest_id_is_returned_first else rows[::-1]
+
+    kept = list(paged_query.get_results_group_by(("n", "uuid"), ("a", "name")))
+
+    assert [row.get_node("a").get("uuid") for row in kept] == ["attribute-1"]
