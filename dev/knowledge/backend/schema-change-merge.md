@@ -425,9 +425,9 @@ returns false and the runner stops. Completion and failure clear `stage`.
 The runner refreshes both schemas before updating the diff so the parser recognizes new
 relationships. The update takes its own lock. A request that finds a diff update running waits for it
 and returns its diff, which ends before a change made while that update ran. When the diff ends before
-the runner requested it, the runner updates the diff once more, so the diff and the plan cover a
-change made before the calculation started. The runner then holds the diff lock while it reads
-the plan at the end time of the diff and resolves node IDs. After releasing it the runner validates and
+the runner requested it, the runner updates the diff once more (`BranchDiffUpdateRequester`), so the
+diff and the plan cover a change made before the calculation started. The runner then holds the diff
+lock while it reads the plan at the end time of the diff and resolves node IDs. After releasing it the runner validates and
 counts even when the plan contains refusals. It checks eligible steps before a refused step, marks that
 step `conflict`, and leaves later unchecked steps `not_checked`. A failed node ID lookup marks the
 calculation `FAILED` with the read stage message. A validation that raises does the same with the

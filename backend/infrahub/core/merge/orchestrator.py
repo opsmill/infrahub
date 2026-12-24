@@ -493,7 +493,7 @@ class BranchMergeOrchestrator:
             return PreMergeState(
                 captured_at=Timestamp(),
                 target_schema_changed_at=self.destination_branch.schema_changed_at,
-                source_branched_from=self.source_branch.branched_from,
+                source_branched_from=self.source_branch.get_branched_from(),
             )
 
         self.log.info("Destination schema changed since this worker cached it, loading it from the database")
@@ -507,7 +507,7 @@ class BranchMergeOrchestrator:
         return PreMergeState(
             captured_at=Timestamp(),
             target_schema_changed_at=db_branch.schema_changed_at,
-            source_branched_from=self.source_branch.branched_from,
+            source_branched_from=self.source_branch.get_branched_from(),
         )
 
     async def _record_merge_start(self, *, merge_at: Timestamp, user_id: str) -> None:

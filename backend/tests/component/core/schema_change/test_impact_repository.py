@@ -33,8 +33,8 @@ from tests.component.core.schema_change.helpers import (
     stage_with_completed_impact,
     staged_record_ids,
     store_applied_schema_change,
-    wait_for_a_blocked_transaction,
 )
+from tests.helpers.blocked_transactions import wait_for_a_blocked_transaction
 from tests.helpers.schema_change import (
     build_seeded_operations,
     count_schema_change_records,

@@ -14,6 +14,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.lock import get_lock_cache_key
 from tests.component.core.merge.helpers import WorkerStoppedError
 from tests.component.core.schema_change.helpers import STOPPED_APPLY_AGE_HOURS, stage_with_completed_impact
+from tests.helpers.lock import build_lock_token
 from tests.helpers.schema_change import build_seeded_operations
 
 if TYPE_CHECKING:
@@ -105,11 +106,6 @@ class BranchReaderThatEndsTheApply(BranchStateReader):
         return await Branch.get_by_name(db=self.db, name=name)
 
 
-def lock_token(worker_id: str) -> str:
-    """Return the token that a lock holds while the worker holds it."""
-    return f"{Timestamp().to_string()}::{worker_id}"
-
-
 @dataclass(frozen=True)
 class SeededApply:
     branch_name: str
@@ -123,6 +119,13 @@ async def seed_stopped_apply(
 ) -> SeededApply:
     """Leave a running apply on a new branch, started an hour ago, with its apply lock held by `lock_holder`, or by no worker when none."""
     await create_branch(db=db, branch_name=branch_name)
+    return await leave_stopped_apply_on_branch(db=db, cache=cache, branch_name=branch_name, lock_holder=lock_holder)
+
+
+async def leave_stopped_apply_on_branch(
+    *, db: InfrahubDatabase, cache: MemoryCache, branch_name: str, lock_holder: str | None
+) -> SeededApply:
+    """Leave a running apply on a branch that exists, started an hour ago, with its apply lock held by `lock_holder`, or by no worker when none."""
     staged = await stage_with_completed_impact(
         db=db, branch=branch_name, operations=build_seeded_operations(nbr_operations=SEEDED_NBR_OPERATIONS)
     )
@@ -137,7 +140,7 @@ async def seed_stopped_apply(
     if lock_holder is not None:
         await cache.set(
             key=get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
-            value=lock_token(lock_holder),
+            value=build_lock_token(lock_holder),
         )
     return SeededApply(
         branch_name=branch_name,

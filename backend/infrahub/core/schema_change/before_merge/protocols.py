@@ -111,17 +111,6 @@ class DataConstraintValidator(Protocol):
     ) -> MergeConstraintValidationResult: ...
 
 
-class UpdatedBranchDiff(Protocol):
-    @property
-    def to_time(self) -> Timestamp:
-        """The time up to which the diff holds the changes of both branches."""
-        ...
-
-
-class BranchDiffUpdater(Protocol):
-    async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedBranchDiff: ...
-
-
 class BranchDiffLocker(Protocol):
     def acquire_lock(
         self, *, target_branch_name: str, source_branch_name: str, is_incremental: bool
