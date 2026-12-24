@@ -18,12 +18,15 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
+from infrahub.core.merge.gate_validation_recorder import MergeValidationRecorder
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
+from infrahub.core.merge.steps_completion import MergeCompletion
+from infrahub.core.merge.steps_final_check import MergeFinalCheck
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.query.rollback import RollbackScope
@@ -52,6 +55,7 @@ from infrahub.core.schema_change.merge_application_repository import MergeApplic
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
@@ -85,19 +89,24 @@ if TYPE_CHECKING:
     from infrahub.core.ipam.model import IpamNodeDetails
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
+    from infrahub.core.merge.schema_step_applier import StepsCompletion, StepsFinalCheck
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.before_merge.models import BeforeMergeResult
     from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
-    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord, SchemaChangeCopy
+    from infrahub.core.schema_change.merge_application_repository import (
+        ApplicationScope,
+        MergeApplicationRecord,
+        SchemaChangeCopy,
+    )
     from infrahub.core.schema_change.models import (
         SchemaChangeImpact,
         SchemaChangeMigration,
         SchemaChangeValidationSummary,
     )
     from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
-    from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
+    from infrahub.core.schema_change.replay.step_schema_saver import StepSchemaUpdateExecutor
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.database import InfrahubDatabase
     from infrahub.services.component import InfrahubComponent
@@ -366,10 +375,11 @@ async def merge_and_compare(
         db=db, branch=branch, default_branch=orchestrator.destination_branch, user_id=context.account.account_id
     )
     repository = build_before_merge_result_repository(db=db)
-    gate = orchestrator.graph_merger.schema_gate
-    builder = gate.record_builder
+    recorder = orchestrator.graph_merger.schema_gate.validation_recorder
+    assert isinstance(recorder, MergeValidationRecorder)
+    builder = recorder.record_builder
     merge = _RecordingBuilder(builder=builder)
-    gate.record_builder = merge
+    recorder.record_builder = merge
     decision = None
     try:
         await orchestrator.merge(context=context)
@@ -386,7 +396,7 @@ async def merge_and_compare(
     else:
         decision = _MergeDecision.ACCEPTED
     finally:
-        gate.record_builder = builder
+        recorder.record_builder = builder
         if decision is not None:
             stored = await repository.get(branch=branch.name)
             refused_before_validation = before.reading.plan.plan.refusals or before.reading.merge_refusals
@@ -464,9 +474,7 @@ async def latest_merge_application(*, db: InfrahubDatabase, branch_name: str) ->
         ValueError: When the branch has no merge application.
 
     """
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(
-        source_branch=branch_name
-    )
+    application = await build_merge_application_repository(db=db).get_latest_merge_application(branch=branch_name)
     if application is None:
         raise ValueError(f"The merge of the branch {branch_name} stored no application")
     return application
@@ -517,7 +525,7 @@ async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str)
 
 
 async def _compare_migration_counts(*, db: InfrahubDatabase, before: BeforeMergeResult) -> None:
-    applied = await read_merge_migration_counts(db=db, branch_name=before.reading.source_branch.name)
+    applied = await read_merge_migration_counts(db=db, branch_name=before.reading.branch.name)
     actual = {(m.step_position, m.direction, m.migration_name, m.path): m.nbr_nodes for m in applied}
     assert len(actual) == len(applied)
     for position, (checked, migrations) in enumerate(zip(before.validation.steps, before.counts.by_step, strict=True)):
@@ -680,9 +688,13 @@ class RepositoryFailingAtTheCopies(MergeApplicationRepository):
     """Fails in place of the write of the schema changes of the default branch; every other write and read is stored."""
 
     def __init__(
-        self, db: InfrahubDatabase, serializer: SchemaChangeRecordSerializer, failure_point: FailurePoint
+        self,
+        db: InfrahubDatabase,
+        serializer: SchemaChangeRecordSerializer,
+        scope: ApplicationScope,
+        failure_point: FailurePoint,
     ) -> None:
-        super().__init__(db=db, serializer=serializer)
+        super().__init__(db=db, serializer=serializer, scope=scope)
         self.failure_point = failure_point
 
     @override
@@ -767,21 +779,19 @@ def step_applier_with(
     applier: MergeSchemaStepApplier,
     *,
     step_runner: SchemaReplayStepRunner | None = None,
-    validation_runner: StepValidationRunner | None = None,
-    records: MergeApplicationRepository | None = None,
+    final_check: StepsFinalCheck | None = None,
+    completion: StepsCompletion | None = None,
 ) -> MergeSchemaStepApplier:
     """Return a step applier with the collaborators of `applier`, except the ones given."""
     return MergeSchemaStepApplier(
         step_runner=step_runner or applier.step_runner,
-        validation_runner=validation_runner or applier.validation_runner,
         scope_resolver=applier.scope_resolver,
-        records=records or applier.records,
+        records=applier.records,
         metadata_store=applier.metadata_store,
-        version_resolver=applier.version_resolver,
-        lock_registry=applier.lock_registry,
+        final_check=final_check or applier.final_check,
+        completion=completion or applier.completion,
         schema_manager=applier.schema_manager,
-        source_branch=applier.source_branch,
-        destination_branch=applier.destination_branch,
+        branches=applier.branches,
         clock=applier.clock,
     )
 
@@ -814,18 +824,22 @@ def fail_after_the_save_of_a_step(failing_step: int) -> MergeFailure:
 
     def fail_at(orchestrator: BranchMergeOrchestrator, failure_point: FailurePoint) -> BranchMergeOrchestrator:
         step_runner = orchestrator.schema_step_applier.step_runner
+        schema_saver = step_runner.schema_saver
+        assert isinstance(schema_saver, SchemaCandidateSaver)
         return orchestrator_with(
             orchestrator,
             schema_step_applier=step_applier_with(
                 orchestrator.schema_step_applier,
                 step_runner=SchemaReplayStepRunner(
-                    candidate_builder=step_runner.candidate_builder,
-                    executor=ExecutorFailingAfterTheSave(
-                        executor=step_runner.executor, failure_point=failure_point, failing_step=failing_step
+                    schema_saver=SchemaCandidateSaver(
+                        candidate_builder=schema_saver.candidate_builder,
+                        executor=ExecutorFailingAfterTheSave(
+                            executor=schema_saver.executor, failure_point=failure_point, failing_step=failing_step
+                        ),
+                        schema_manager=schema_saver.schema_manager,
                     ),
-                    migration_runner=step_runner.migration_runner,
+                    step_migrator=step_runner.step_migrator,
                     step_records=step_runner.step_records,
-                    schema_manager=step_runner.schema_manager,
                 ),
             ),
         )
@@ -836,10 +850,18 @@ def fail_after_the_save_of_a_step(failing_step: int) -> MergeFailure:
 def fail_at_the_final_check(
     orchestrator: BranchMergeOrchestrator, failure_point: FailurePoint
 ) -> BranchMergeOrchestrator:
+    final_check = orchestrator.schema_step_applier.final_check
+    assert isinstance(final_check, MergeFinalCheck)
     return orchestrator_with(
         orchestrator,
         schema_step_applier=step_applier_with(
-            orchestrator.schema_step_applier, validation_runner=FailingValidationRunner(failure_point=failure_point)
+            orchestrator.schema_step_applier,
+            final_check=MergeFinalCheck(
+                validation_runner=FailingValidationRunner(failure_point=failure_point),
+                records=final_check.records,
+                schema_manager=final_check.schema_manager,
+                target_branch=final_check.target_branch,
+            ),
         ),
     )
 
@@ -847,14 +869,24 @@ def fail_at_the_final_check(
 def fail_at_the_write_of_the_copies(
     orchestrator: BranchMergeOrchestrator, failure_point: FailurePoint
 ) -> BranchMergeOrchestrator:
+    completion = orchestrator.schema_step_applier.completion
+    assert isinstance(completion, MergeCompletion)
+    records = completion.records
+    assert isinstance(records, MergeApplicationRepository)
     return orchestrator_with(
         orchestrator,
         schema_step_applier=step_applier_with(
             orchestrator.schema_step_applier,
-            records=RepositoryFailingAtTheCopies(
-                db=orchestrator.db,
-                serializer=build_merge_application_repository(db=orchestrator.db).serializer,
-                failure_point=failure_point,
+            completion=MergeCompletion(
+                records=RepositoryFailingAtTheCopies(
+                    db=records.db,
+                    serializer=records.serializer,
+                    scope=records.scope,
+                    failure_point=failure_point,
+                ),
+                version_resolver=completion.version_resolver,
+                lock_registry=completion.lock_registry,
+                target_branch=completion.target_branch,
             ),
         ),
     )

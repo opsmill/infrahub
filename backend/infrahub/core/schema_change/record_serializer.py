@@ -229,7 +229,7 @@ class SchemaChangeRecordSerializer:
         return _without_unset(
             {
                 "uuid": record.uuid,
-                "branch": record.branch,
+                "target_branch": record.target_branch,
                 "application_type": record.application_type.value,
                 "source_branch": record.source_branch,
                 "branched_from": record.branched_from,
@@ -254,7 +254,7 @@ class SchemaChangeRecordSerializer:
         reader = _PropertyReader(record=SchemaChangeApplication.__name__, properties=properties)
         return SchemaChangeApplication(
             uuid=reader.text("uuid"),
-            branch=reader.text("branch"),
+            target_branch=reader.text("target_branch"),
             application_type=SchemaChangeApplicationType(reader.text("application_type")),
             source_branch=reader.optional_text("source_branch"),
             branched_from=reader.optional_text("branched_from"),

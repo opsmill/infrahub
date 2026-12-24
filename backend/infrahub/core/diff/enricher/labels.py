@@ -171,22 +171,22 @@ class DiffLabelsEnricher(DiffEnricherInterface):
                 labels.append(deleted if label is None else label)
 
     def _update_relationship_labels(self, enriched_diff: EnrichedDiffRoot) -> None:
+        # A schema change can remove the kind of a changed node, or its relationship, from one branch or from both.
+        branch_names = dict.fromkeys((enriched_diff.diff_branch_name, enriched_diff.base_branch_name))
         for node in enriched_diff.nodes:
             if not node.relationships:
                 continue
 
-            node_schema = self.db.schema.get(name=node.kind, branch=enriched_diff.diff_branch_name, duplicate=False)
-            alternate_node_schema = None
-            if enriched_diff.diff_branch_name != enriched_diff.base_branch_name and self.db.schema.has(
-                name=node.kind, branch=enriched_diff.base_branch_name
-            ):
-                alternate_node_schema = self.db.schema.get(
-                    name=node.kind, branch=enriched_diff.base_branch_name, duplicate=False
-                )
+            node_schemas = [
+                self.db.schema.get(name=node.kind, branch=branch_name, duplicate=False)
+                for branch_name in branch_names
+                if self.db.schema.has(name=node.kind, branch=branch_name)
+            ]
             for relationship_diff in node.relationships:
-                relationship_schema = node_schema.get_relationship_or_none(name=relationship_diff.name)
-                if not relationship_schema and alternate_node_schema:
-                    relationship_schema = alternate_node_schema.get_relationship_or_none(name=relationship_diff.name)
+                relationship_schemas = (
+                    node_schema.get_relationship_or_none(name=relationship_diff.name) for node_schema in node_schemas
+                )
+                relationship_schema = next((schema for schema in relationship_schemas if schema), None)
                 relationship_diff.label = relationship_schema.label or "" if relationship_schema else ""
 
     async def _get_display_label_map(

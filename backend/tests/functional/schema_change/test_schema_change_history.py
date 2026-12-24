@@ -118,7 +118,7 @@ query {
               position
               direction
               status
-              application { type status branch error }
+              application { type status target_branch error }
               migrations {
                 count
                 edges {
@@ -563,7 +563,7 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                                     "application": {
                                         "type": "LOAD",
                                         "status": "APPLIED",
-                                        "branch": schema_change_dataset.branch_name,
+                                        "target_branch": schema_change_dataset.branch_name,
                                         "error": None,
                                     },
                                 }

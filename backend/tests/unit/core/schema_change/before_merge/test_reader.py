@@ -28,7 +28,7 @@ from tests.unit.core.schema_change.replay.helpers import (
     remove_element,
     set_element_property,
 )
-from tests.unit.core.schema_change.staging.helpers import FixedStagedSchemaChangeReader, SteppingClock
+from tests.unit.core.schema_change.staging.helpers import FixedStagedSchemaChangeReader
 
 from .helpers import (
     FixedFieldDetector,
@@ -47,7 +47,7 @@ DEFAULT_SCOPE = CreatedNodesScope(branches=["main"], created_from=Timestamp(BRAN
 REMOVE_WEIGHT = remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="weight")
 
 
-async def test_records_the_staged_change_and_reads_both_scopes_at_one_time(
+async def test_records_the_staged_change_and_reads_the_plan_and_both_scopes_at_the_time_of_the_reading(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     branch = Branch(name="feature", branched_from=BRANCHED_FROM)
@@ -77,17 +77,17 @@ async def test_records_the_staged_change_and_reads_both_scopes_at_one_time(
     conflicted = frozenset({ConflictedField(node_id="device-1", field_name="serial")})
     data = RecordingConstraints(constraints=constraints, conflicted_fields=conflicted)
     scopes = RecordingMergeScopes(branch_scope=BRANCH_SCOPE, default_scope=DEFAULT_SCOPE)
+    plan_builder = FixedMergeSchemaPlanSource(plan=plan, order=[])
     reader = BeforeMergeReader(
-        plan_builder=FixedMergeSchemaPlanSource(plan=plan, order=[]),
+        plan_builder=plan_builder,
         renamed_field_detector=FixedFieldDetector(refusals=[]),
         renamed_kind_detector=FixedKindDetector(refusals=[]),
         schema_changes=FixedStagedSchemaChangeReader(staged={"feature": staged}),
         constraint_reader=data,
         scope_resolver=scopes,
-        clock=SteppingClock(start=AT, step_seconds=1),
     )
 
-    reading = await reader.read(source_branch=branch, destination_branch=main)
+    reading = await reader.read(branch=branch, default_branch=main, at=AT)
 
     assert (
         reading.refusals
@@ -107,7 +107,7 @@ async def test_records_the_staged_change_and_reads_both_scopes_at_one_time(
         staged_schema_change_id="staged-change",
         resolutions_hash="selection-hash",
     )
-    assert scopes.requests == [(branch, main, AT)]
+    assert plan_builder.requests == scopes.requests == [(branch, main, AT)]
     assert data.plans == [plan.plan]
     assert (reading.constraints, reading.conflicted_fields) == (constraints, conflicted)
     assert (reading.default_on_branch_scope, reading.branch_on_default_scope) == (BRANCH_SCOPE, DEFAULT_SCOPE)
@@ -152,10 +152,9 @@ async def test_refused_plan_keeps_both_rename_counts_and_original_messages_witho
         schema_changes=FixedStagedSchemaChangeReader(staged={}),
         constraint_reader=data,
         scope_resolver=RecordingMergeScopes(branch_scope=BRANCH_SCOPE, default_scope=DEFAULT_SCOPE),
-        clock=SteppingClock(start=AT, step_seconds=1),
     )
 
-    reading = await reader.read(source_branch=Branch(name="feature"), destination_branch=Branch(name="main"))
+    reading = await reader.read(branch=Branch(name="feature"), default_branch=Branch(name="main"), at=AT)
 
     assert reading.refusals == (field.count_message, kind.count_message)
     assert "2 nodes" in reading.refusals[0]

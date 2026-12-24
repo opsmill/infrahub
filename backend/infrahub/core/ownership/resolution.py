@@ -7,7 +7,7 @@ from .models import NODE_HOLDER, OwnerOrigin, ResolvedOwnership
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from .models import HolderKey, StoredNodeOwnership
+    from .models import HolderKey, Owner, StoredNodeOwnership
 
 
 def sort_profiles(profiles: Sequence[tuple[str, int | None]]) -> list[str]:
@@ -31,11 +31,11 @@ def resolve_node_ownership(
     state = lineage[0].get(NODE_HOLDER).state
     for position, node in enumerate(lineage):
         if found := _own_levels(node=node, profiles=profiles):
-            origin, origin_node_id, owner_ids = found
+            origin, origin_node_id, owners = found
             if position:
                 origin, origin_node_id = OwnerOrigin.PARENT, node.node_id
-            return ResolvedOwnership(state=state, owner_ids=owner_ids, origin=origin, origin_node_id=origin_node_id)
-    return ResolvedOwnership(state=state, owner_ids=(), origin=None, origin_node_id=None)
+            return ResolvedOwnership(state=state, owners=owners, origin=origin, origin_node_id=origin_node_id)
+    return ResolvedOwnership(state=state, owners=(), origin=None, origin_node_id=None)
 
 
 def resolve_field_ownership(
@@ -58,12 +58,12 @@ def resolve_field_ownership(
     """
     state = node.get(holder).state
     if found := _own_levels(node=node, profiles=profiles, holder=holder):
-        origin, origin_node_id, owner_ids = found
-        return ResolvedOwnership(state=state, owner_ids=owner_ids, origin=origin, origin_node_id=origin_node_id)
+        origin, origin_node_id, owners = found
+        return ResolvedOwnership(state=state, owners=owners, origin=origin, origin_node_id=origin_node_id)
     if node_ownership.origin is None:
-        return ResolvedOwnership(state=state, owner_ids=(), origin=None, origin_node_id=None)
+        return ResolvedOwnership(state=state, owners=(), origin=None, origin_node_id=None)
     return ResolvedOwnership(
-        state=state, owner_ids=node_ownership.owner_ids, origin=OwnerOrigin.OBJECT, origin_node_id=node.node_id
+        state=state, owners=node_ownership.owners, origin=OwnerOrigin.OBJECT, origin_node_id=node.node_id
     )
 
 
@@ -73,7 +73,7 @@ def resolve_target_ownership(node: StoredNodeOwnership, holder: HolderKey = NODE
     gives = given.owner_ids is not None
     return ResolvedOwnership(
         state=given.state,
-        owner_ids=given.owner_ids or (),
+        owners=node.resolve_owners(given.owner_ids or ()),
         origin=OwnerOrigin.SELF if gives else None,
         origin_node_id=node.node_id if gives else None,
     )
@@ -81,15 +81,19 @@ def resolve_target_ownership(node: StoredNodeOwnership, holder: HolderKey = NODE
 
 def _own_levels(
     node: StoredNodeOwnership, profiles: Mapping[str, StoredNodeOwnership], holder: HolderKey = NODE_HOLDER
-) -> tuple[OwnerOrigin, str, tuple[str, ...]] | None:
+) -> tuple[OwnerOrigin, str, tuple[Owner, ...]] | None:
+    """Return the origin, the origin node and the owners that the node itself gives to a holder."""
     own = node.get(holder)
     if (own_owner_ids := own.own_owner_ids) is not None:
-        return OwnerOrigin.SELF, node.node_id, own_owner_ids
+        return OwnerOrigin.SELF, node.node_id, node.resolve_owners(own_owner_ids)
     for profile_id in sort_profiles(profiles=node.profiles):
-        given = profiles[profile_id].get(holder.given()) if profile_id in profiles else None
-        if given is not None and given.owner_ids is not None:
-            return OwnerOrigin.PROFILE, profile_id, given.owner_ids
+        if profile_id not in profiles:
+            continue
+        profile = profiles[profile_id]
+        given_owner_ids = profile.get(holder.given()).owner_ids
+        if given_owner_ids is not None:
+            return OwnerOrigin.PROFILE, profile_id, profile.resolve_owners(given_owner_ids)
     if (copy := own.template_copy) is not None:
         template_id, copied_owner_ids = copy
-        return OwnerOrigin.TEMPLATE, template_id, copied_owner_ids
+        return OwnerOrigin.TEMPLATE, template_id, node.resolve_owners(copied_owner_ids)
     return None

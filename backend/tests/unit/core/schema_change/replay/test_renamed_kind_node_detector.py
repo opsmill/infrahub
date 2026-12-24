@@ -7,6 +7,7 @@ from infrahub.core.schema_change.factory import build_planned_kind_renames
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import (
+    BranchNodeChange,
     RenamedKindNodeChangeDetector,
     RenamedKindNodeRefusal,
 )
@@ -65,7 +66,11 @@ def build_plan(
 async def detect(
     plan: SchemaReplayPlan, reader: FakeRenamedKindNodeChangeReader, ancestor_schema: SchemaBranch
 ) -> list[RenamedKindNodeRefusal]:
-    detector = RenamedKindNodeChangeDetector(node_change_reader=reader, kind_renames=build_planned_kind_renames())
+    detector = RenamedKindNodeChangeDetector(
+        node_change_reader=reader,
+        kind_renames=build_planned_kind_renames(),
+        branch_changes=frozenset({BranchNodeChange.ADDED_ATTRIBUTE}),
+    )
     return await detector.detect(
         plan=plan, ancestor_schema=ancestor_schema, branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM)
     )

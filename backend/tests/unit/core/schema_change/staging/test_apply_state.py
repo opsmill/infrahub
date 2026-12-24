@@ -20,6 +20,7 @@ OTHER_BRANCH_NAME = "site-codes"
 ACTIVE_WORKER_ID = "task-worker-1"
 STOPPED_WORKER_ID = "task-worker-2"
 GRACE_PERIOD_SECONDS = 60
+OTHER_LOCK_NAMESPACE = "other-operation"
 NOW = Timestamp("2026-03-02T09:10:00.000000Z")
 STARTED_INSIDE_THE_GRACE_PERIOD = Timestamp("2026-03-02T09:09:30.000000Z")
 STARTED_BEFORE_THE_GRACE_PERIOD = Timestamp("2026-03-02T09:05:00.000000Z")
@@ -41,6 +42,7 @@ async def read_state(*, started_at: Timestamp | None, lock_holders: dict[str, st
         cache=cache,
         worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
         grace_period_seconds=GRACE_PERIOD_SECONDS,
+        lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     )
     return await reader.read(branch=BRANCH_NAME, running_apply_started_at=started_at, now=NOW)
 
@@ -124,11 +126,65 @@ async def test_read_of_an_unreadable_lock_token_after_the_grace_period_returns_s
         cache=cache,
         worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
         grace_period_seconds=GRACE_PERIOD_SECONDS,
+        lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     )
 
     state = await reader.read(branch=BRANCH_NAME, running_apply_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
 
     assert state == StagedApplyState.STOPPED_WITHOUT_LOCK
+
+
+@dataclass(frozen=True)
+class LockNamespaceCase:
+    name: str
+    lock_holders: dict[str, str]
+    """The worker that holds the lock of the branch in each namespace named."""
+
+    expected: StagedApplyState
+
+
+LOCK_NAMESPACE_CASES: list[LockNamespaceCase] = [
+    LockNamespaceCase(
+        name="its_lock_held_by_a_stopped_worker_and_the_apply_lock_by_an_active_one",
+        lock_holders={
+            OTHER_LOCK_NAMESPACE: STOPPED_WORKER_ID,
+            SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE: ACTIVE_WORKER_ID,
+        },
+        expected=StagedApplyState.STOPPED,
+    ),
+    LockNamespaceCase(
+        name="its_lock_held_by_an_active_worker_and_the_apply_lock_by_a_stopped_one",
+        lock_holders={
+            OTHER_LOCK_NAMESPACE: ACTIVE_WORKER_ID,
+            SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE: STOPPED_WORKER_ID,
+        },
+        expected=StagedApplyState.RUNNING,
+    ),
+    LockNamespaceCase(
+        name="only_the_apply_lock_held",
+        lock_holders={SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE: ACTIVE_WORKER_ID},
+        expected=StagedApplyState.STOPPED_WITHOUT_LOCK,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in LOCK_NAMESPACE_CASES])
+async def test_read_with_another_lock_namespace_reads_the_lock_of_that_namespace(case: LockNamespaceCase) -> None:
+    cache = MemoryCache()
+    for namespace, worker_id in case.lock_holders.items():
+        await cache.set(
+            key=get_lock_cache_key(name=BRANCH_NAME, namespace=namespace), value=lock_token(worker_id=worker_id)
+        )
+    reader = StagedApplyStateReader(
+        cache=cache,
+        worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
+        grace_period_seconds=GRACE_PERIOD_SECONDS,
+        lock_namespace=OTHER_LOCK_NAMESPACE,
+    )
+
+    state = await reader.read(branch=BRANCH_NAME, running_apply_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
+
+    assert state == case.expected
 
 
 @dataclass(frozen=True)

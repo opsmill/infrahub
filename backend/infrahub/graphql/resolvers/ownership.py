@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from aiodataloader import DataLoader
+from graphql import GraphQLObjectType, get_argument_values, get_named_type
+from graphql.execution.collect_fields import collect_sub_fields
 
 from infrahub.core.manager import NodeManager
 from infrahub.core.ownership.models import (
@@ -127,7 +130,7 @@ class MetadataNodeLoader(DataLoader[str, OwnerReference]):
 class NodePermissionsLoader(DataLoader[tuple[str, str], "ItemPermissions"]):
     """Load what the user of one request can do to the nodes of a page, with one report for the page.
 
-    A key is the ID and the kind of a node.
+    A key is the ID and the kind of a node. All nodes of the page get the report of the same fields.
     """
 
     def __init__(
@@ -136,21 +139,36 @@ class NodePermissionsLoader(DataLoader[tuple[str, str], "ItemPermissions"]):
         branch: Branch,
         permissions: PermissionManager,
         change_check: ChangeCheck,
+        fields: list[str] | None,
         **kwargs: Any,
     ) -> None:
+        """Give in `fields` the attributes and relationships to report, or None for every one of each kind."""
         super().__init__(**kwargs)
         self.db = db
         self.branch = branch
         self.permissions = permissions
         self.change_check = change_check
+        self.fields = fields
 
     async def batch_load_fn(self, keys: list[tuple[str, str]]) -> list[ItemPermissions]:
         async with self.db.start_session(read_only=True) as db:
             reports = await self.change_check.report(
-                db=db, branch=self.branch, permissions=self.permissions, nodes=dict(keys)
+                db=db, branch=self.branch, permissions=self.permissions, nodes=dict(keys), fields=self.fields
             )
         reports_by_node = {report.node_id: report for report in reports}
-        return [reports_by_node[node_id] for node_id, _ in keys]
+        if not self.fields:
+            return [reports_by_node[node_id] for node_id, _ in keys]
+        names_by_kind = {kind: self._reported_names(kind=kind) for kind in {kind for _, kind in keys}}
+        return [
+            replace(report, fields={name: report.fields[name] for name in names_by_kind[kind]})
+            for report, kind in ((reports_by_node[node_id], kind) for node_id, kind in keys)
+        ]
+
+    def _reported_names(self, kind: str) -> list[str]:
+        """Return the asked fields that the kind has, in the order of its schema."""
+        schema = self.db.schema.get(name=kind, branch=self.branch, duplicate=False)
+        asked = set(self.fields or ())
+        return [name for name in (*schema.attribute_names, *schema.relationship_names) if name in asked]
 
 
 def _to_graphql(resolved: ResolvedOwnership) -> dict[str, Any]:
@@ -170,7 +188,7 @@ class OwnershipGraphqlResolver:
         self._field_loaders: dict[tuple[str, str], FieldOwnershipLoader] = {}
         self._stored_loaders: dict[tuple[str, str, bool], StoredOwnershipLoader] = {}
         self._metadata_node_loaders: dict[tuple[str, str], MetadataNodeLoader] = {}
-        self._permission_loaders: dict[tuple[str, str], NodePermissionsLoader] = {}
+        self._permission_loaders: dict[tuple[str, str, frozenset[str] | None], NodePermissionsLoader] = {}
 
     @staticmethod
     def _loader_key(context: GraphqlContext) -> tuple[str, str]:
@@ -331,16 +349,22 @@ class OwnershipGraphqlResolver:
     async def resolve_permissions(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> ItemPermissions | None:
         """Resolve what the user can do to a node from the `{"node_id": ..., "kind": ...}` reference of the parent.
 
+        The report holds only the attributes and the relationships that the query asks for.
         A request without an account session has no permissions, so it gets None.
         """
         reference = parent.get(info.field_name)
         context: GraphqlContext = info.context
         if not reference or context.permissions is None:
             return None
-        key = self._loader_key(context=context)
+        fields = _asked_permission_fields(info=info)
+        key = (*self._loader_key(context=context), None if fields is None else frozenset(fields))
         if key not in self._permission_loaders:
             self._permission_loaders[key] = NodePermissionsLoader(
-                db=context.db, branch=context.branch, permissions=context.permissions, change_check=get_change_check()
+                db=context.db,
+                branch=context.branch,
+                permissions=context.permissions,
+                change_check=get_change_check(),
+                fields=fields,
             )
         return await self._permission_loaders[key].load((reference["node_id"], reference["kind"]))
 
@@ -374,6 +398,32 @@ class OwnershipGraphqlResolver:
                 return reference.is_deleted
             case _:
                 raise ValueError(f"A node that metadata refers to has no field {info.field_name}")
+
+
+def _asked_permission_fields(info: GraphQLResolveInfo) -> list[str] | None:
+    """Return the names in the `fields` selections under a permission report, each name one time.
+
+    Returns:
+        An empty list when the query does not select `fields`, and None when one selection asks for all fields.
+
+    Raises:
+        TypeError: When the field does not return an object type.
+
+    """
+    report_type = get_named_type(info.return_type)
+    if not isinstance(report_type, GraphQLObjectType):
+        raise TypeError(f"{info.field_name} does not return an object type")
+    selected = collect_sub_fields(info.schema, info.fragments, info.variable_values, report_type, info.field_nodes)
+    names: dict[str, None] = {}
+    # A query can select `fields` several times, each time under another alias.
+    for nodes in selected.values():
+        if nodes[0].name.value != "fields":
+            continue
+        asked = get_argument_values(report_type.fields["fields"], nodes[0], info.variable_values).get("fields")
+        if asked is None:
+            return None
+        names.update(dict.fromkeys(asked))
+    return list(names)
 
 
 def _target_field_holders(

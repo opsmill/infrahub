@@ -51,8 +51,8 @@ def build_reading(plan: MergeSchemaPlan) -> BeforeMergeReading:
     branch_scope = BranchDiffNodesScope(diff_branch=branch.name)
     default_scope = CreatedNodesScope(branches=[main.name], created_from=Timestamp(plan.branched_from), created_to=at)
     return BeforeMergeReading(
-        source_branch=branch,
-        destination_branch=main,
+        branch=branch,
+        default_branch=main,
         plan=plan,
         facts=BeforeMergeFacts(
             calculated_at=at,
@@ -305,7 +305,9 @@ class CalculationRecorder:
         self.get_error: Exception | None = None
         self.errors: list[tuple[str, str]] = []
         self.completed: list[tuple[str, BeforeMergeRecords]] = []
-        self.read_at: list[Timestamp | None] = []
+        self.read_at: list[Timestamp] = []
+        self.diff_to_times = [DIFF_TO_TIME]
+        """The end time of the diff that each update returns; the last one is also that of every later update."""
 
     @property
     def calls(self) -> list[str]:
@@ -350,12 +352,13 @@ class CalculationRecorder:
 
     async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> UpdatedDiff:
         self.record_call(f"update {diff_branch.name} on {base_branch.name}")
-        return UpdatedDiff(to_time=DIFF_TO_TIME)
+        to_time, *later_to_times = self.diff_to_times
+        if later_to_times:
+            self.diff_to_times = later_to_times
+        return UpdatedDiff(to_time=to_time)
 
-    async def read(
-        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
-    ) -> BeforeMergeReading:
-        self.record_call(f"read {source_branch.name} on {destination_branch.name}")
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
+        self.record_call(f"read {branch.name} on {default_branch.name}")
         self.read_at.append(at)
         return self.reading
 
