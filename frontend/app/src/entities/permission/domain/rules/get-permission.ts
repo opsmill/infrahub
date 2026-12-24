@@ -61,7 +61,10 @@ function getKindPermission(permission: Array<{ node: PermissionData }>): Permiss
       return { isAllowed: true };
     }
 
-    return getDecision({ action, decision: permission[0]?.node?.[action] });
+    const decision = permission[0]?.node?.[action];
+    if (!decision || decision === "ALLOW") return getDecision({ action, decision });
+
+    return { isAllowed: false, message: getMessage(action, decision), reason: decision };
   };
 
   return {

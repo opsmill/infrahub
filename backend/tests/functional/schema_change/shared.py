@@ -233,7 +233,7 @@ query {{
                 id
                 type
                 status
-                branch
+                target_branch
                 source_branch
                 error
                 final_validations(limit: {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}) {{
@@ -332,7 +332,7 @@ async def read_merge_application(
             assert steps_by_id.setdefault(edge["node"]["id"], edge["node"]) == edge["node"]
     assert len(applications) == 1, f"{len(applications)} merge applications of the branch {source_branch} are listed"
     [application] = applications.values()
-    assert application["branch"] == registry.default_branch
+    assert application["target_branch"] == registry.default_branch
 
     step_nodes = sorted(steps_by_id.values(), key=itemgetter("position"))
     assert [step["position"] for step in step_nodes] == list(range(len(step_nodes)))
@@ -354,7 +354,7 @@ async def read_merge_application(
             edge["node"] for edge in schema_changes[applied_schema_change["id"]]["operations"]["edges"]
         ]
         is_copy_on_default_branch = (
-            step["direction"] == "BRANCH_ON_DEFAULT" and applied_schema_change["branch"] == application["branch"]
+            step["direction"] == "BRANCH_ON_DEFAULT" and applied_schema_change["branch"] == application["target_branch"]
         )
         if not is_copy_on_default_branch:
             stored_operations = [

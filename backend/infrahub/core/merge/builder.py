@@ -43,14 +43,18 @@ from infrahub.core.schema_change.impact.migration_counter import MigrationImpact
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import ValidationError
 from infrahub.git.sync_status import RepositoryBranchSyncStatusReader
 from infrahub.git.writeback.constants import NARROWED_HOLD_MAX_BYTES, NARROWED_HOLD_TTL_SECONDS
 from infrahub.git.writeback.store import WritebackIntentStore
+from infrahub.log import get_logger
 from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.workers.dependencies import get_cache, get_client, get_event_service, get_workflow
 
 from .application_closer import MergeApplicationCloser
+from .gate_validation_recorder import MergeValidationRecorder
 from .graph_merger import GraphMerger
+from .operation_branches import OperationBranches
 from .orchestrator import BranchMergeOrchestrator
 from .post_merge import PostMergeDispatcher
 from .python_target_sources import build_python_target_resolver
@@ -61,16 +65,20 @@ from .regeneration_release import HeldDefinitionResolver, HeldRegenerationReleas
 from .repository_import_guard import RepositoryImportGuard
 from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
-from .schema_gate import MergeSchemaGate
+from .schema_gate import MERGE_REFUSED_BY_VALIDATIONS_ADVICE, MergeSchemaGate
 from .schema_realigner import DestinationSchemaRealigner
 from .schema_step_applier import MergeSchemaStepApplier
 from .schema_vertex_metadata import SchemaVertexMetadataRepository
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
+from .selective_regen.definition_selector.check_selector import CheckSelector
 from .selective_regen.definition_selector.generator_selector import GeneratorSelector
 from .selective_regen.gate import DefinitionGate
 from .selective_regen.generator_output import GeneratorCascadeOutput, GeneratorTrackingGroupDiffCapturer
 from .selective_regen.orchestrator import build_merge_selective_regeneration
 from .start_gate import MergeStartGate
+from .state_restorer import MergeStateRestorer
+from .steps_completion import MergeCompletion
+from .steps_final_check import MergeFinalCheck
 from .stored_schema_reader import DatabaseStoredSchemaReader
 from .write_blocker import MergeWriteBlocker
 
@@ -102,33 +110,36 @@ def build_merge_schema_gate(
     diff_repository: DiffRepository,
     conflict_gate: DataConflictGate,
     before_merge_check: BeforeMergeCheck,
-    source_branch: Branch,
-    destination_branch: Branch,
+    branches: OperationBranches,
 ) -> MergeSchemaGate:
     constraint_validator = build_merge_constraint_validator(
-        db=db, source_branch=source_branch, diff_repository=diff_repository
+        db=db, source_branch=branches.user_branch, diff_repository=diff_repository
     )
     return MergeSchemaGate(
         reader=build_before_merge_reader(
             db=db,
             diff_repository=diff_repository,
             plan_builder=plan_builder,
-            default_branch_name=destination_branch.name,
+            default_branch_name=branches.default_branch.name,
             constraint_reader=constraint_validator,
         ),
         step_validator=build_before_merge_step_validator(
             before_merge_check=before_merge_check, constraint_validator=constraint_validator
         ),
-        node_id_reader=build_before_merge_node_id_reader(db=db, diff_repository=diff_repository),
-        migration_counter=build_before_merge_migration_counter(
-            migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY)
+        validation_recorder=MergeValidationRecorder(
+            node_id_reader=build_before_merge_node_id_reader(db=db, diff_repository=diff_repository),
+            migration_counter=build_before_merge_migration_counter(
+                migration_counter=MigrationImpactCounter(
+                    database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
+                )
+            ),
+            record_builder=BeforeMergeRecordBuilder(),
+            result_store=build_before_merge_result_repository(db=db),
         ),
-        record_builder=BeforeMergeRecordBuilder(),
-        result_store=build_before_merge_result_repository(db=db),
         conflict_gate=conflict_gate,
         records=build_merge_application_repository(db=db),
-        source_branch=source_branch,
-        destination_branch=destination_branch,
+        branches=branches,
+        validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
     )
 
 
@@ -139,20 +150,30 @@ def build_merge_schema_step_applier(
     step_runner: SchemaReplayStepRunner,
     lock_registry: InfrahubLockRegistry,
     schema_manager: SchemaManager,
-    source_branch: Branch,
-    destination_branch: Branch,
+    branches: OperationBranches,
 ) -> MergeSchemaStepApplier:
+    records = build_merge_application_repository(db=db)
     return MergeSchemaStepApplier(
         step_runner=step_runner,
         scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
-        validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
-        records=build_merge_application_repository(db=db),
+        records=records,
         metadata_store=SchemaVertexMetadataRepository(db=db),
-        version_resolver=build_schema_change_version_resolver(db=db, default_branch_name=destination_branch.name),
-        lock_registry=lock_registry,
+        final_check=MergeFinalCheck(
+            validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
+            records=records,
+            schema_manager=schema_manager,
+            target_branch=branches.target,
+        ),
+        completion=MergeCompletion(
+            records=records,
+            version_resolver=build_schema_change_version_resolver(
+                db=db, default_branch_name=branches.default_branch.name
+            ),
+            lock_registry=lock_registry,
+            target_branch=branches.target,
+        ),
         schema_manager=schema_manager,
-        source_branch=source_branch,
-        destination_branch=destination_branch,
+        branches=branches,
         clock=Timestamp,
     )
 
@@ -173,7 +194,15 @@ async def build_branch_merge_orchestrator(
         conflict_gate: Refuses the merge for the conflicts of the diff that the entry point of the merge does not
             accept.
 
+    Raises:
+        ValidationError: When the two branches are the same one.
+        ValueError: When not exactly one of the two branches is the default branch.
+
     """
+    if source_branch.name == destination_branch.name:
+        raise ValidationError(f"Unable to merge the branch '{source_branch.name}' into itself")
+    branches = OperationBranches(source=source_branch, target=destination_branch)
+
     component_registry = get_component_registry()
     workflow = get_workflow()
     event_service = await get_event_service()
@@ -206,8 +235,7 @@ async def build_branch_merge_orchestrator(
             diff_repository=diff_repository,
             conflict_gate=conflict_gate,
             before_merge_check=build_unstored_before_merge_check(),
-            source_branch=source_branch,
-            destination_branch=destination_branch,
+            branches=branches,
         ),
         logger=logger,
     )
@@ -242,18 +270,20 @@ async def build_branch_merge_orchestrator(
         ),
         lock_registry=lock.registry,
         schema_manager=registry.schema,
-        source_branch=source_branch,
-        destination_branch=destination_branch,
+        branches=branches,
     )
     rollback_handler = MergeRollbackHandler(
-        db=db,
-        source_branch=source_branch,
-        destination_branch=destination_branch,
-        diff_merger=diff_merger,
-        merge_write_blocker=merge_write_blocker,
+        target_branch=branches.target,
+        graph_reverter=diff_merger,
         schema_manager=registry.schema,
         schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=schema_reader),
         application_closer=MergeApplicationCloser(merge_applications=merge_applications),
+        state_restorer=MergeStateRestorer(
+            db=db,
+            source_branch=branches.source,
+            merge_write_blocker=merge_write_blocker,
+            logger=logger or get_logger(),
+        ),
         logger=logger,
     )
     post_merge_dispatcher = PostMergeDispatcher(
@@ -377,6 +407,7 @@ async def build_held_regeneration_releaser(
             generator_selector=GeneratorSelector(
                 client=client, gate=gate, impacted_resolver=impacted_resolver, log=log
             ),
+            check_selector=CheckSelector(client=client, gate=gate, impacted_resolver=impacted_resolver, log=log),
             client=client,
             schema_manager=registry.schema,
         ),

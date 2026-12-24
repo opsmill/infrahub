@@ -15,8 +15,11 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
 from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
 from infrahub.core.diff.repository.repository import DiffRepository
+from infrahub.core.merge.operation_branches import OperationBranches
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
+from infrahub.core.merge.steps_completion import MergeCompletion
+from infrahub.core.merge.steps_final_check import MergeFinalCheck
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
 from infrahub.core.migrations.schema.node_scope import (
     BranchDiffNodesScope,
@@ -30,7 +33,9 @@ from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, Schem
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
 from infrahub.core.schema_change.models import SchemaChangeMigration
+from infrahub.core.schema_change.replay.step_migrator import StepMigrator
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, ValidationOutcome
 from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
@@ -285,31 +290,41 @@ def build_harness(
     db = UnusableDatabase()
     diff_repository = DiffRepository(db=db, deserializer=EnrichedDiffDeserializer(parent_adder=DiffParentNodeAdder()))
     source_branch = Branch(name=BRANCH_NAME, branched_from=plan.branched_from)
-    destination_branch = Branch(name=DEFAULT_BRANCH_NAME)
+    destination_branch = Branch(name=DEFAULT_BRANCH_NAME, is_default=True)
     return ApplierHarness(
         applier=MergeSchemaStepApplier(
             step_runner=SchemaReplayStepRunner(
-                candidate_builder=build_schema_candidate_builder(),
-                executor=executor,
-                migration_runner=SchemaUpdateMigrationRunner(
-                    executor=MigrationExecutor.WORKFLOW,
-                    record_store=RecordingMigrationRecordCreator(),
-                    workflow=workflow,
+                schema_saver=SchemaCandidateSaver(
+                    candidate_builder=build_schema_candidate_builder(), executor=executor, schema_manager=schema_manager
+                ),
+                step_migrator=StepMigrator(
+                    migration_runner=SchemaUpdateMigrationRunner(
+                        executor=MigrationExecutor.WORKFLOW,
+                        record_store=RecordingMigrationRecordCreator(),
+                        workflow=workflow,
+                    )
                 ),
                 step_records=step_records,
-                schema_manager=schema_manager,
             ),
             scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
-            validation_runner=StepValidationRunner(migration_validator=validator),
             records=store,
             metadata_store=metadata_store,
-            version_resolver=SchemaChangeVersionResolver(
-                repository=version_reader, default_branch_name=DEFAULT_BRANCH_NAME
+            final_check=MergeFinalCheck(
+                validation_runner=StepValidationRunner(migration_validator=validator),
+                records=store,
+                schema_manager=schema_manager,
+                target_branch=destination_branch,
             ),
-            lock_registry=RecordingLockRegistry(timeline=timeline),
+            completion=MergeCompletion(
+                records=store,
+                version_resolver=SchemaChangeVersionResolver(
+                    repository=version_reader, default_branch_name=DEFAULT_BRANCH_NAME
+                ),
+                lock_registry=RecordingLockRegistry(timeline=timeline),
+                target_branch=destination_branch,
+            ),
             schema_manager=schema_manager,
-            source_branch=source_branch,
-            destination_branch=destination_branch,
+            branches=OperationBranches(source=source_branch, target=destination_branch),
             clock=clock or AdvancingClock(start=Timestamp(MERGE_AT).add(seconds=1), interval_seconds=1),
         ),
         gate_result=MergeSchemaGateResult(

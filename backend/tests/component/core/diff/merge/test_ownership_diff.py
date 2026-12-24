@@ -285,7 +285,7 @@ async def test_owner_changes_on_both_branches_conflict_when_the_lists_differ(
         dataset.owner_list(("dc-emea",)),
         dataset.owner_list(test_case.branch_owners),
     )
-    data_conflicts = await DiffConflictsExtractor(db=db).get_data_conflicts(enriched_diff_root=diff)
+    data_conflicts = await DiffConflictsExtractor().get_data_conflicts(enriched_diff_root=diff)
     assert owners.conflict is not None
     assert (owners.conflict.base_branch_value, owners.conflict.diff_branch_value) == (
         dataset.owner_list(test_case.default_branch_owners),

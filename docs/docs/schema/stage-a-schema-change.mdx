@@ -2,6 +2,9 @@
 title: Stage a schema change
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Stage a schema change
 
 A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation.
@@ -17,9 +20,81 @@ While a schema change is staged on a branch, Infrahub refuses a merge of the bra
 
 ## Stage a schema file
 
-Send the schema files to `POST /api/schema/stage`, with the branch as the `branch` parameter. The body has the same format as the body of a schema load: a `schemas` list with one entry for each [schema file](./create-and-load#schema-file), as JSON.
+Stage one or several [schema files](./create-and-load#schema-file) with `infrahubctl`, the Python SDK, or the REST API.
 
 In this example, the branch `add-serial` has 12 `InfraDevice` objects, and none of them has a serial. The file sets `optional: false` on `serial` and adds an optional `asset_tag` attribute:
+
+```yaml title="device.yml"
+---
+version: "1.0"
+nodes:
+  - name: Device
+    namespace: Infra
+    attributes:
+      - name: serial
+        kind: Text
+        optional: false
+      - name: asset_tag
+        kind: Text
+        optional: true
+```
+
+<Tabs groupId="method" queryString>
+  <TabItem value="infrahubctl" label="infrahubctl" default>
+
+Add `--stage` to `infrahubctl schema load`. To stage several files, pass every file, or their directory, to one command:
+
+```shell
+infrahubctl schema load --stage --branch add-serial device.yml
+```
+
+The command prints the ID of the task that calculates the impact:
+
+```text
+ schema 'device.yml' staged successfully on branch 'add-serial'
+ Infrahub is calculating the impact (task 0c6d1b9e-52a7-4f3e-8d77-2b1f0a4c9e15)
+ Review the staged schema change in Infrahub, then apply or discard it.
+```
+
+When Infrahub refuses the files, the command prints the errors and exits with code 1. With `--force` or `--wait`, which apply to a load, `--stage` exits with code 2 and sends nothing to Infrahub.
+
+  </TabItem>
+  <TabItem value="sdk" label="Python SDK">
+
+Call `client.schema.stage` with the content of every file:
+
+```python
+import asyncio
+from pathlib import Path
+
+import yaml
+from infrahub_sdk import InfrahubClient
+
+
+async def main() -> None:
+    client = InfrahubClient()
+    schema = yaml.safe_load(Path("device.yml").read_text(encoding="utf-8"))
+
+    response = await client.schema.stage(schemas=[schema], branch="add-serial")
+    if response.errors:
+        print(response.errors)
+    elif response.is_schema_staged:
+        print(response.schema_change_id, response.task_id)
+    else:
+        print("The schema file changes nothing on the branch")
+
+
+asyncio.run(main())
+```
+
+When Infrahub refuses the files, `stage` returns the errors in `response.errors` and does not raise an exception. It raises `VersionNotSupportedError` when Infrahub is older than 1.13.0, and `httpx.HTTPStatusError` on a server error. After an HTTP 503, the schema change can be staged without a calculation of its impact: [view the impact](#view-the-impact) to check.
+
+`yaml.safe_load` reads a key with no value, such as `parameters:`, as `None`, and Infrahub then clears the stored value of that field. `infrahubctl` reads such a key as a missing key, and Infrahub keeps the stored value. Remove the keys with no value from a file before you stage it with the Python SDK. See [Schema migration](./migration).
+
+  </TabItem>
+  <TabItem value="rest" label="REST API">
+
+Send the schema files to `POST /api/schema/stage`, with the branch as the `branch` parameter. The body has the same format as the body of a schema load: a `schemas` list with one entry for each schema file, as JSON:
 
 ```json title="stage.json"
 {
@@ -48,7 +123,10 @@ curl -X POST "http://localhost:8000/api/schema/stage?branch=add-serial" \
   -d @stage.json
 ```
 
-Infrahub compares the files with the schema of the branch, stores the differences as the operations of the staged schema change, and starts a task that calculates the impact. It answers with HTTP 202:
+  </TabItem>
+</Tabs>
+
+Infrahub compares the files with the schema of the branch, stores the differences as the operations of the staged schema change, and starts a task that calculates the impact. The REST API answers with HTTP 202:
 
 ```json
 {
@@ -84,9 +162,9 @@ Infrahub compares the files with the schema of the branch, stores the difference
 
 Each time it stores a staged schema change, Infrahub sends the event `infrahub.schema_change.staged` on the branch, with the ID of the staged schema change. See [Schema events](../reference/infrahub-events/schema.mdx).
 
-When the branch already holds a staged schema change, staging again replaces it: Infrahub deletes it with its impact and stores the new one. To add a change to a staged schema change, stage again with the files of every change in one request. The `schemas` list of the request takes several files.
+When the branch already holds a staged schema change, staging again replaces it: Infrahub deletes it with its impact and stores the new one. To add a change to a staged schema change, stage again with the files of every change in one request.
 
-When the files are equal to the schema of the branch, Infrahub stores nothing: both IDs are `null`, and a staged schema change that the branch already holds stays as it is.
+When the files are equal to the schema of the branch, Infrahub stores nothing, and a staged schema change that the branch already holds stays as it is. `infrahubctl` prints that nothing was staged, and both IDs are `null` in the REST API response.
 
 When the files are not valid, Infrahub answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
 
@@ -169,7 +247,7 @@ The query needs an authenticated account. Infrahub refuses it for an anonymous u
 
 `expected_version` is the version that an apply would assign to the staged schema change, at the time Infrahub returns the field.
 
-To read one schema change by its ID, such as the `schema_change_id` that the staging returned, replace `status: [STAGED]` with `ids: ["18a9c2f4-6d0b-7e31-9a52-c51ae276e246"]`. The query returns only the schema changes of the branch with one of these IDs. With both `ids` and `status`, a schema change must match both.
+To read one schema change by its ID, such as the `schema_change_id` that the REST API or the Python SDK returned, replace `status: [STAGED]` with `ids: ["18a9c2f4-6d0b-7e31-9a52-c51ae276e246"]`. The query returns only the schema changes of the branch with one of these IDs. With both `ids` and `status`, a schema change must match both.
 
 ### Wait for the calculation
 

@@ -92,6 +92,50 @@ CALL (n, rel, peer) {
 
 Reproduced on Neo4j 2025.10.1, 2026.05.0, 2026.10.1 and 2026.11.0 Enterprise. `NodeListGetRelationshipsQuery` (`backend/infrahub/core/query/node.py`) sorts on `r.status` after `r.from` for this reason.
 
+## What write subqueries and `Eager` operators cost on the pipelined runtime
+
+When a write query writes under a condition for each row, write with `FOREACH` over a list of one or zero items, not with one `CALL` subquery per condition, and count the `Eager` operators of the plan with `EXPLAIN`. On the pipelined runtime, a write subquery for each row and each `Eager` operator add time that the database hits of a `PROFILE` do not show, and the `CALL` form needs more `Eager` operators for the same clauses.
+
+```cypher
+// ❌ one subquery for each condition
+CALL (r, source, target) {
+    WITH r, source, target
+    WHERE r.branch <> $branch_name
+    CREATE (source)-[:$(type(r)) $rel_props_delete ]->(target)
+}
+CALL (r) {
+    WITH r
+    WHERE r.branch = $branch_name
+    SET r.to = $current_time
+}
+// ✅ the same conditions without a subquery
+FOREACH (_ IN CASE WHEN r.branch <> $branch_name THEN [1] ELSE [] END |
+    CREATE (source)-[:$(type(r)) $rel_props_delete ]->(target)
+)
+FOREACH (_ IN CASE WHEN r.branch = $branch_name THEN [1] ELSE [] END |
+    SET r.to = $current_time
+)
+```
+
+Measured on Neo4j 2026.10.1 Enterprise, with every page in memory. Each query runs five conditional writes for each of 100,000 rows, and each row passes one of the five conditions. The database hits of the four queries are within 10% of each other on the pipelined runtime. The times are relative to the second query:
+
+| Form of the five writes | `Eager` operators | Time, pipelined | Time, slotted |
+|---|---|---|---|
+| `CALL`, with `CREATE` only | 1 | 2.2 | 1.4 |
+| `FOREACH`, with `CREATE` only | 1 | 1 | 1 |
+| `CALL`, with `CREATE` and then a `SET` of properties that the query reads from another edge | 15 | 8.5 | 3.2 |
+| `FOREACH`, with the same `CREATE` and `SET` | 5 | 4.3 | 1.4 |
+
+- The subquery and the `Eager` operators cost time separately. On the pipelined runtime, the `CALL` form took about twice as long as the `FOREACH` form with the same clauses, and the `SET` clauses, which add the `Eager` operators, made either form take about four times as long.
+- The cost of the subqueries grows with their number. With `CREATE` only, one `CALL` took 1.3 times as long as one `FOREACH` on the pipelined runtime, and five took 2.2 times as long.
+- The details of an `Eager` operator in the plan name the read and the write that conflict, such as `read/set conflict for property: branch`.
+- An attribute rename on 20,000 attributes was measured in two forms. The subquery form read the edges in one `CALL` for each attribute and edge type, and wrote with five `CALL` subqueries for each edge. The other form reads them in one pass and writes with `FOREACH`. The subquery form took 4.9 times as long on the pipelined runtime and 1.3 times as long on the slotted runtime. The plans had 18 and 7 `Eager` operators. The database hits of the two forms were within 20% of each other, and so were the totals of the operator times of their profiles.
+- The writes account for most of that difference. With the `FOREACH` writes in both, the one pass, an `ORDER BY` followed by `head(collect())` with the attribute, the edge type and the peer as grouping keys, took up to 20% less time than the read `CALL`. The sort then holds the edges of every attribute at once.
+- `FOREACH` holds write clauses only (`CREATE`, `MERGE`, `SET`, `REMOVE`, `DELETE`). Compute what the write needs before it, such as `startNode(r)` and `endNode(r)`. A write that needs a `MATCH` for each row keeps its `CALL` subquery.
+- No run read a page from disk. Database hits count for more of the time of a query that does.
+
+`AttributeRenameQuery` (`backend/infrahub/core/migrations/query/attribute_rename.py`) writes with `FOREACH` for this reason. To compare two texts of a query yourself, see [Compare two texts of a query](../../guides/backend/writing-benchmarks.md#compare-two-texts-of-a-query).
+
 ## Run tests on the parallel runtime locally
 
 Load a pytest plugin from outside the repository, so that no file of the repository changes. Save it as `/tmp/parallel-runtime-plugin/parallel_runtime.py`:

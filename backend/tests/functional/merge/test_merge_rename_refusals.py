@@ -62,7 +62,7 @@ async def _assert_merge_is_stored_as_refused(
     async with db.start_session() as session:
         saved_branch = await Branch.get_by_name(db=session, name=branch_name)
         application = await build_merge_application_repository(db=session).get_latest_merge_application(
-            source_branch=branch_name
+            branch=branch_name
         )
     assert saved_branch.status == BranchStatus.OPEN
     assert application is not None
