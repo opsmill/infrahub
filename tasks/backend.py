@@ -142,7 +142,8 @@ def test_unit(context: Context, coverage: bool = True) -> Result | None:
     """Run backend unit tests."""
     with context.cd(ESCAPED_REPO_PATH):
         coverage_option = " --cov=infrahub" if coverage else ""
-        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit"
+        # The CI split tooling keeps its tests beside it, out of the tree that Infrahub Enterprise runs.
+        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit utilities/ci_split/tests"
         print(f"{exec_cmd}")
         return execute_command(context=context, command=f"{exec_cmd}")
 

@@ -520,7 +520,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           # A new branch has no previous commit: start from the pushed one.
-          git fetch --no-tags --depth=20 origin "$BASE_SHA" || BASE_SHA="$GITHUB_SHA"
+          if ! git fetch --no-tags --depth=20 origin "$BASE_SHA"; then
+            BASE_SHA="$GITHUB_SHA"
+            git fetch --no-tags --depth=20 origin "$BASE_SHA"
+          fi
           commits=()
           for commit in $(git log --first-parent --max-count=20 --format=%H "$BASE_SHA"); do
             commits+=(--commit "$commit")

@@ -45,7 +45,7 @@ assertions depend on them.
 
 Keep the query plan settings of the test Neo4j container, and keep `refresh_planner_statistics` after a
 test fills a large graph, so that the next queries are planned for that graph. Measure any change to
-how plans are cached on every shard in CI. Keeping cached plans for longer
+how plans are cached on every group in CI. Keeping cached plans for longer
 (`dbms.cypher.min_replan_interval`) made tests that fill a large graph about four times slower in CI,
 most likely because Neo4j reused plans made for a smaller graph. Dropping every cached plan in each
 test class (`db.prepareForReplanning`) makes every query of the class plan again, and a change that
@@ -65,12 +65,14 @@ Compare setup, body, teardown, and total duration under matching conditions. Rep
 the pull request; do not add assertions on host execution speed to the test suite. Where appropriate,
 verify that a deliberately broken implementation still fails the optimized test.
 
-Run the whole shard, because a change to a shared fixture or to the test database can slow
+Run the whole group, because a change to a shared fixture or to the test database can slow
 directories it was not aimed at. Repeat each measurement before you rely on it: identical local runs
-differed by 18%, and the same directory by up to 20% between two CI runs of unchanged code. Compare a
-shard with runs of other pull requests on the same base commit. To tell a slower runner from a slower
-test, compare the directories that do not use the changed fixture or helper; when the change reaches
-every directory, as a change to the test database does, repeat this pull request's run instead.
+differed by 18%, and the same directory by up to 20% between two CI runs of unchanged code. The groups
+are computed on each CI run, so the group with the same number can hold different tests in two runs:
+compare durations per test or per directory, or reuse one `.test_durations` file. To tell a slower
+runner from a slower test, compare the directories that do not use the changed fixture or helper; when
+the change reaches every directory, as a change to the test database does, repeat this pull request's
+run instead.
 
 Run the affected tests repeatedly with assertions enabled and include the preceding tests when
 investigating order dependence. Report executed passes, failures, and skips separately. State whether

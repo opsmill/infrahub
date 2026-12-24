@@ -199,7 +199,8 @@ directory needs no change.
    module outside a class, in one job. It distributes these scopes with the `least_duration` algorithm
    of [`pytest-split`](https://github.com/jerry-git/pytest-split).
 
-When Codecov cannot be read, the durations file is empty and the suite is split by number of tests.
+When Codecov cannot be read, the durations file holds only what was read before the failure. When it
+holds nothing, the suite is split by number of tests. Both cases show a warning on the workflow run.
 
 The number of jobs is the number of entries in the `matrix.group` list of the job in
 `.github/workflows/ci.yml`. To run one group locally, add `--splits <jobs> --group <number>` to
@@ -208,6 +209,9 @@ downloaded from the workflow run.
 
 `junit_duration_report = "total"` in `pyproject.toml` is what makes the recorded durations include the
 fixture setup and teardown.
+
+The tests of these two modules are in `utilities/ci_split/tests/`, and `invoke backend.test-unit` runs
+them.
 
 Infrahub Enterprise imports `utilities/ci_split/`: announce a change to its options to the Infrahub
 Enterprise maintainers.

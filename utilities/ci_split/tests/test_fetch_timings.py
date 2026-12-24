@@ -1,3 +1,4 @@
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Any
 
@@ -58,14 +59,18 @@ def test_collect_durations_takes_the_median_across_the_newest_commits_with_resul
     }
 
 
-def test_collect_durations_keeps_what_was_read_when_codecov_fails(resolver: NodeIdResolver) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [pytest.param(OSError("timed out"), id="unreachable"), pytest.param(IncompleteRead(b""), id="truncated")],
+)
+def test_collect_durations_keeps_what_was_read_when_codecov_fails(resolver: NodeIdResolver, error: Exception) -> None:
     def fetch(commit: str) -> list[dict[str, Any]]:
-        if commit == "unreachable":
-            raise OSError("timed out")
+        if commit == "failing":
+            raise error
         return [_result("tests.component.test_a", "test_one", 3.0)]
 
     durations = collect_durations(
-        commits=["reachable", "unreachable"], fetch=fetch, resolver=resolver, paths=["tests/component"]
+        commits=["reachable", "failing"], fetch=fetch, resolver=resolver, paths=["tests/component"]
     )
 
     assert durations == {"tests/component/test_a.py::test_one": 3.0}

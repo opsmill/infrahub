@@ -158,8 +158,6 @@ asyncio_default_fixture_loop_scope = "session"
 timeout = 300 # 5 minutes
 session_timeout = 1800 # 30 minutes
 testpaths = ["tests"]
-# The unit tests import the CI tooling under utilities/.
-pythonpath = ["."]
 filterwarnings = [
     "ignore:Module already imported so cannot be rewritten",
     "ignore:Deprecated call to",
@@ -711,6 +709,11 @@ allow-dunder-method-names = [
     "S105",     # Possible hardcoded password assigned to variable
     "S404",     # Suspicious use of the subprocess module
     "SLF001",   # Private member accessed
+]
+
+"utilities/ci_split/tests/**.py" = [
+    "PLR2004", # Magic value used in comparison
+    "S101",    # Use of assert detected
 ]
 
 "backend/tests/**.py" = [

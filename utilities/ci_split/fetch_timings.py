@@ -10,6 +10,7 @@ but every test still runs.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import statistics
@@ -31,6 +32,10 @@ COMMITS_WITH_RESULTS = 3
 """Number of commits whose durations are combined, to even out the differences between runners."""
 
 
+FETCH_ERRORS = (OSError, ValueError, http.client.HTTPException)
+"""``HTTPException`` covers a connection that drops while the response is read."""
+
+
 def _read_json(request: urllib.request.Request) -> dict[str, Any]:
     with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # noqa: S310
         return json.load(response)
@@ -40,8 +45,9 @@ def _get_json(url: str) -> dict[str, Any]:
     """Fetch a Codecov API page.
 
     Raises:
-        OSError: If every attempt fails.
+        OSError: If every attempt fails to connect.
         ValueError: If every attempt returns something other than JSON.
+        HTTPException: If every attempt drops before the whole response is read.
 
     """
     headers = {"Accept": "application/json"}
@@ -51,7 +57,7 @@ def _get_json(url: str) -> dict[str, Any]:
     for _ in range(REQUEST_ATTEMPTS - 1):
         try:
             return _read_json(request)
-        except (OSError, ValueError):
+        except FETCH_ERRORS:
             continue
     return _read_json(request)
 
@@ -110,8 +116,9 @@ def collect_durations(
     for commit in commits:
         try:
             results = fetch(commit)
-        except (OSError, ValueError, KeyError) as exc:
-            print(f"warning: could not read the results of {commit} from Codecov: {exc}", file=sys.stderr)
+        except (*FETCH_ERRORS, KeyError) as exc:
+            # ``::warning::`` makes GitHub Actions show the message on the run page.
+            print(f"::warning::Could not read the results of {commit} from Codecov: {exc!r}")
             break
 
         durations: defaultdict[str, list[float]] = defaultdict(list)
@@ -181,7 +188,7 @@ def main() -> None:
 
     args.output.write_text(json.dumps(durations, sort_keys=True, indent=0), encoding="utf-8")
     if not durations:
-        print("warning: no duration found, the tests are split by count", file=sys.stderr)
+        print("::warning::No test duration found, the tests are split by count")
     print(f"Wrote the duration of {len(durations)} tests to {args.output}", file=sys.stderr)
 
 
