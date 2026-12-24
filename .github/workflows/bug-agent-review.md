@@ -17,6 +17,13 @@ engine:
   bare: false
   permission-mode: acceptEdits
 model: opus
+# `opus` follows the newest Opus, which can be released before the pinned firewall lists its price.
+models:
+  default-ai-credits-pricing:
+    input: 4.0
+    output: 20.0
+    cache_read: 0.2
+    cache_write: 5.0
 permissions:
   contents: read
   issues: read
