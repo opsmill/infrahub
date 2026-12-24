@@ -438,7 +438,11 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         return value
 
     async def save(
-        self, db: InfrahubDatabase, user_id: str = SYSTEM_USER_ID, at: Timestamp | None = None
+        self,
+        db: InfrahubDatabase,
+        user_id: str = SYSTEM_USER_ID,
+        at: Timestamp | None = None,
+        current_attr_data: AttributeFromDB | None = None,
     ) -> AttributeChangelog | None:
         """Create or Update the Attribute in the database."""
         save_at = Timestamp(at)
@@ -446,7 +450,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         if not self.id:
             return None
 
-        return await self._update(db=db, user_id=user_id, at=save_at)
+        return await self._update(db=db, user_id=user_id, at=save_at, current_attr_data=current_attr_data)
 
     def get_branch_for_delete(self) -> Branch:
         """Get the appropriate branch for explicit attribute delete operations.
@@ -491,7 +495,11 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         )
 
     async def _update(
-        self, db: InfrahubDatabase, user_id: str, at: Timestamp | None = None
+        self,
+        db: InfrahubDatabase,
+        user_id: str,
+        at: Timestamp | None = None,
+        current_attr_data: AttributeFromDB | None = None,
     ) -> AttributeChangelog | None:
         """Update the attribute in the database.
 
@@ -521,16 +529,17 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             ):
                 self.is_default = False
 
-        query = await NodeListGetAttributeQuery.init(
-            db=db,
-            ids=[self.node.id],
-            fields={self.name: True},
-            branch=self.branch,
-            at=update_at,
-            include_metadata=MetadataOptions.LINKED_NODES,
-        )
-        await query.execute(db=db)
-        current_attr_data, _ = query.get_result_by_id_and_name(self.node.id, self.name)
+        if current_attr_data is None:
+            query = await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=[self.node.id],
+                fields={self.name: True},
+                branch=self.branch,
+                at=update_at,
+                include_metadata=MetadataOptions.LINKED_NODES,
+            )
+            await query.execute(db=db)
+            current_attr_data, _ = query.get_result_by_id_and_name(self.node.id, self.name)
 
         changelog = AttributeChangelog(
             name=self.name,
