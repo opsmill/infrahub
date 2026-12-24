@@ -120,7 +120,8 @@ The read-write kind implements the mapping described below; the read-only kind r
     does not apply the import filters again: for a remote branch with no Infrahub branch in the
     listing, the filter decision is the one the first check made from the registry. It also drops
     the branches whose status rejects a commit. A branch created after that listing is caught when
-    its creation reports that it exists already.
+    its creation reports that it exists already. The listing hides a branch being deleted, whose
+    creation is refused the same way: the sync skips that branch until the deletion ends.
 - The API's commit view calls `infrahub_branch_receives_imports` too. A branch the sync imports
   nothing into lists the repository's trunk, with the trunk commits it does not run marked
   `NOT_ON_BRANCH`, since only a rebase brings them to the branch. A branch that holds no commit

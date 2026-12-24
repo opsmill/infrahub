@@ -10,6 +10,7 @@ from cachetools.keys import hashkey
 from cachetools_async import cached
 from git import PushInfo, RemoteProgress
 from git.exc import BadName, GitCommandError
+from infrahub_sdk.exceptions import BranchNotFoundError as SdkBranchNotFoundError
 from infrahub_sdk.exceptions import GraphQLError
 from infrahub_sdk.protocols import CoreReadOnlyRepository, CoreRepository
 from prefect import task
@@ -725,7 +726,14 @@ class InfrahubRepository(InfrahubRepositoryIntegrator):
             except GraphQLError as exc:
                 if "already exist" not in exc.errors[0]["message"]:
                     raise
-                branch = await self.sdk.branch.get(branch_name=infrahub_branch)
+                try:
+                    branch = await self.sdk.branch.get(branch_name=infrahub_branch)
+                except SdkBranchNotFoundError:
+                    # Reads hide a branch being deleted, whose name stays taken until the deletion ends.
+                    self._report_skipped_imports(
+                        branch_names=[branch_name], reason="their Infrahub branch is being deleted"
+                    )
+                    return
                 # The branch can be created after the listing that drops a branch opting out of imports.
                 if not infrahub_branch_receives_imports(
                     infrahub_branch_name=infrahub_branch,

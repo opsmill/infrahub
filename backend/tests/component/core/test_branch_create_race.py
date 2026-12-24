@@ -11,9 +11,12 @@ from infrahub.components import ComponentType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.creator import BranchCreator
+from infrahub.core.branch.data_deleter import BranchDataDeleter
+from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.initialization import create_branch
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import BranchNotFoundError, ValidationError
 from infrahub.graphql.mutations.models import BranchCreateModel
 from infrahub.services.adapters.event import InfrahubEventService
 from infrahub.services.adapters.workflow import InfrahubWorkflow
@@ -119,3 +122,41 @@ class TestBranchCreateRaceCondition:
 
         created = await Branch.get_by_name(db=db, name=branch_model.name)
         assert created.origin_branch == branch_model.origin_branch
+
+    async def test_name_of_a_branch_being_deleted_is_refused_until_the_deletion_ends(
+        self,
+        db: InfrahubDatabase,
+        context: InfrahubContext,
+        branch_model: BranchCreateModel,
+    ) -> None:
+        """The deletion finds the data to remove by branch name, so the name stays taken until it ends."""
+        event_service = MemoryInfrahubEvent()
+        creator = BranchCreator(
+            db=db,
+            lock_registry=lock.registry,
+            component=InfrahubComponent(
+                cache=MemoryCache(), db=db, message_bus=BusRecorder(), component_type=ComponentType.GIT_AGENT
+            ),
+            event_service=event_service,
+            workflow=WorkflowRecorder(),
+        )
+        deleting_branch = await create_branch(branch_name=branch_model.name, db=db)
+        deleting_branch.status = BranchStatus.DELETING
+        await deleting_branch.save(db=db)
+
+        with pytest.raises(
+            ValidationError,
+            match=rf"^The branch {branch_model.name} already exists and is still being deleted\.",
+        ):
+            await creator.create(model=branch_model, context=context)
+
+        assert event_service.events == []
+        with pytest.raises(BranchNotFoundError):
+            await Branch.get_by_name(db=db, name=branch_model.name)
+
+        await BranchDataDeleter(db=db, batch_size=5).delete(branch=deleting_branch)
+        await creator.create(model=branch_model, context=context)
+
+        created = await Branch.get_by_name(db=db, name=branch_model.name)
+        assert created.status == BranchStatus.OPEN
+        assert created.uuid != deleting_branch.uuid

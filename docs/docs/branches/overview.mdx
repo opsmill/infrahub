@@ -128,7 +128,7 @@ This structured approach ensures that changes are thoroughly validated before re
 
 ### Branch statuses
 
-Infrahub blocks some actions on a branch while a merge is running, after a merge has failed, after the branch has merged, or when the branch needs a rebase. It marks each of these with a branch status:
+Infrahub blocks some actions on a branch while a merge is running, after a merge has failed, after the branch has merged, when the branch needs a rebase, or while the branch is being deleted. It marks each of these with a branch status:
 
 | Status | Set by | Blocks | Cleared by |
 |---|---|---|---|
@@ -138,6 +138,7 @@ Infrahub blocks some actions on a branch while a merge is running, after a merge
 | `MERGING` | The start of a merge | Writes to the branch and to the default branch, and deleting the branch | The end of the merge: `MERGED` when it completes, `OPEN` when it is rolled back, `MERGE_FAILED` when it is interrupted |
 | `MERGE_FAILED` | Infrahub, when the worker running the merge is no longer live | Writes to the branch and to the default branch, and deleting the branch | [`infrahub recover merge`](./merge.mdx#recovering-the-failed-merge) |
 | `MERGED` | A completed merge | Every change to the branch except deleting it | Not cleared: a merged branch stays read-only |
+| `DELETING` | The start of a deletion | Merging the branch, rebasing it, opening a Proposed Change from it, and creating another branch with the same name | The end of the deletion, which removes the branch. If the deletion fails, delete the branch again, for example with `infrahubctl branch delete` |
 
 In the web interface, Infrahub shows a badge on the branch: **Open** for `OPEN` on the branch details page, **Rebase needed** for `NEED_REBASE`, **Rebase needed (upgrade)** for `NEED_UPGRADE_REBASE`, **Deleting** for `DELETING`, and **Merged** for `MERGED`. It shows no badge for `MERGING` or `MERGE_FAILED`, so query the branch's `status` to see those.
 

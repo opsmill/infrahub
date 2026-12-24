@@ -837,6 +837,41 @@ async def test_branch_delete_retries_a_branch_left_deleting(
     assert delete_result.data["BranchDelete"]["ok"] is True
 
 
+async def test_branch_create_refuses_the_name_of_a_branch_left_deleting(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    first_account: Node,
+    session_first_account: AccountSession,
+    local_services: InfrahubServices,
+) -> None:
+    """The refusal is returned by the mutation itself, so a caller that does not wait for the task receives it too."""
+    branch = await _create_branch(branch_name="name-still-deleting", db=db, owner=first_account)
+    branch.status = BranchStatus.DELETING
+    await branch.save(db=db)
+
+    with patch.object(local_services.workflow, "submit_workflow", new=AsyncMock()) as submit_workflow:
+        create_result = await graphql_mutation(
+            query="""
+            mutation {
+                BranchCreate(data: { name: "name-still-deleting" }, wait_until_completion: false) { ok }
+            }
+            """,
+            db=db,
+            branch=default_branch,
+            account_session=session_first_account,
+            service=local_services,
+        )
+
+    submit_workflow.assert_not_awaited()
+    assert create_result.errors is not None
+    assert [error.message for error in create_result.errors] == [
+        "The branch name-still-deleting already exists and is still being deleted. "
+        "Create it again when the deletion has finished. "
+        "If the deletion failed, delete the branch again first, for example with `infrahubctl branch delete`."
+    ]
+
+
 async def test_branch_delete_others_branch_denied(
     db: InfrahubDatabase,
     default_branch: Branch,

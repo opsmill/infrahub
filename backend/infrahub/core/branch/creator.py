@@ -6,6 +6,7 @@ import pydantic
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.events.branch_action import BranchCreatedEvent
 from infrahub.events.models import EventMeta
 from infrahub.exceptions import BranchNotFoundError, ValidationError
@@ -19,6 +20,28 @@ if TYPE_CHECKING:
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
     from infrahub.services.component import InfrahubComponent
+
+
+async def check_branch_name_is_free(db: InfrahubDatabase, name: str) -> None:
+    """Refuse a name that a branch still holds, which includes a branch whose deletion is running or has failed.
+
+    Raises:
+        ValidationError: When a branch holds the name.
+
+    """
+    try:
+        # A deletion removes its data by branch name, so it would also remove the data of a new branch of that name.
+        branch = await Branch.get_by_name(db=db, name=name, ignore_deleting=False)
+    except BranchNotFoundError:
+        return
+
+    if branch.status == BranchStatus.DELETING:
+        raise ValidationError(
+            f"The branch {name} already exists and is still being deleted. "
+            "Create it again when the deletion has finished. "
+            "If the deletion failed, delete the branch again first, for example with `infrahubctl branch delete`."
+        )
+    raise ValidationError(f"The branch {name} already exists")
 
 
 class BranchCreator:
@@ -37,11 +60,7 @@ class BranchCreator:
         self.workflow = workflow
 
     async def create(self, model: BranchCreateModel, context: InfrahubContext) -> None:
-        try:
-            await Branch.get_by_name(db=self.db, name=model.name)
-            raise ValidationError(f"The branch {model.name} already exists")
-        except BranchNotFoundError:
-            pass
+        await check_branch_name_is_free(db=self.db, name=model.name)
 
         data_dict: dict[str, Any] = dict(model)
         data_dict.pop("is_isolated", None)
@@ -55,11 +74,7 @@ class BranchCreator:
         # distributed lock to prevent creating multiple branches with the same name
         async with self.lock_registry.get(name=model.name, namespace="branch_create", local=False):
             # Re-check existence under the lock to prevent TOCTOU race
-            try:
-                await Branch.get_by_name(db=self.db, name=model.name)
-                raise ValidationError(f"The branch {model.name} already exists")
-            except BranchNotFoundError:
-                pass
+            await check_branch_name_is_free(db=self.db, name=model.name)
 
             async with self.lock_registry.local_schema_lock():
                 # Copy the schema from the origin branch and set the hash and the schema_changed_at value

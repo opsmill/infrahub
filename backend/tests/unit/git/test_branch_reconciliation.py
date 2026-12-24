@@ -542,6 +542,37 @@ async def test_a_branch_created_without_sync_with_git_after_the_listing_is_not_i
     assert set(tracked.repository.get_branches_from_local(include_worktree=False)) == {"main"}
 
 
+async def test_a_branch_whose_infrahub_branch_is_being_deleted_does_not_stop_the_import_of_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The graph hides a branch being deleted and refuses its name, so the branch waits for a later cycle."""
+    tracked = await clone_with_tracked_branches(
+        tmp_path=tmp_path, monkeypatch=monkeypatch, branches=(TRACKED, OTHER), local_branches=(OTHER,)
+    )
+    advanced = tracked.remote.commit(branch_name=OTHER, files={"data.txt": "other v2\n"})
+    tracked.client.deleting_branches = frozenset({TRACKED})
+
+    with capture_logs() as records:
+        collected = await tracked.repository.collect_pending_imports(
+            state=build_idle_delivery_state(repository_id=str(tracked.repository.id)),
+            graph_commits=tracked.graph_commits(),
+        )
+
+    assert collected.failed_imports == []
+    assert collected.imports == [
+        queued(
+            commit=advanced,
+            divergence=divergence(
+                tracked.imported_commits[OTHER], advanced, RefClassification.FAST_FORWARD, branch_name=OTHER
+            ),
+            branch_name=OTHER,
+        )
+    ]
+    assert tracked.client.recorded_commits == [(OTHER, advanced)]
+    assert set(tracked.repository.get_branches_from_local(include_worktree=False)) == {"main", OTHER}
+    assert skipped_imports(records) == [([TRACKED], "their Infrahub branch is being deleted")]
+
+
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in IMPORT_FILTERS_CASES])
 async def test_a_branch_that_does_not_sync_with_git_is_not_brought_onto_the_remote_head_in_the_graph(
     case: ImportFiltersCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

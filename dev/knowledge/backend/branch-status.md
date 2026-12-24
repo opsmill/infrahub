@@ -13,7 +13,7 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | `OPEN` | Active, writable | All |
 | `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate` |
 | `NEED_UPGRADE_REBASE` | Schema version behind | `BranchDelete` |
-| `DELETING` | Deletion in progress (internal) | None |
+| `DELETING` | Deletion in progress or failed; hidden from branch reads, and its name stays taken because the deletion finds its data by branch name | `BranchDelete` only, to run a failed deletion again |
 | `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
 | `MERGE_FAILED` | A merge died (worker killed mid-merge); branch and default branch stay write-blocked until recovery | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
