@@ -20,6 +20,7 @@ from infrahub.core.constants import (
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreProposedChange
+from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.schema import NodeSchema
 from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.database import InfrahubDatabase, retry_db_transaction
@@ -201,6 +202,7 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             source_branch = await Branch.get_by_name(db=graphql_context.db, name=obj.source_branch.value)
             if source_branch.status == BranchStatus.NEED_UPGRADE_REBASE:
                 raise ValidationError("The branch must be upgraded and rebased prior to merging the proposed change")
+            RebaseGate.refuse_merge_request(branch=source_branch)
             await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_merge(
                 branch=source_branch.name
             )
@@ -548,6 +550,8 @@ class ProposedChangeMerge(Mutation):
         state = ProposedChangeState(proposed_change.state.value.value)
         if state != ProposedChangeState.OPEN:
             raise ValidationError("Only proposed change in OPEN state can be merged")
+        source_branch = await _get_source_branch(db=graphql_context.db, name=proposed_change.source_branch.value)
+        RebaseGate.refuse_merge_request(branch=source_branch)
         await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_merge(
             branch=proposed_change.source_branch.value
         )

@@ -13,8 +13,11 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import GlobalPermissions, PermissionDecision
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.builder import build_repository_import_guard
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.protocols import CoreProposedChange
+from infrahub.core.rebase.factory import build_rebase_gate
+from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.schema_change.factory import build_staged_apply_gate, build_staged_schema_change_guard
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError, MergeRecoveryRequiredError, ValidationError
@@ -194,6 +197,9 @@ class BranchDelete(Mutation):
             db=graphql_context.db, cache=service.cache, worker_liveness=service.component
         ).refuse_unfinished_apply(branch_name=obj.name)
 
+        # The deletion would remove edges of the branch that a running rebase, or the end of a stopped one, writes.
+        await build_rebase_gate(cache=service.cache, worker_liveness=service.component).refuse_deletion(branch=obj)
+
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         parameters = {
@@ -296,6 +302,13 @@ class BranchRebase(Mutation):
             raise ValidationError(f"Branch '{obj.name}' has been merged and is read-only. Rebase is not allowed.")
         if obj.status == BranchStatus.MERGING:
             raise ValidationError(f"Branch '{obj.name}' is currently being merged. Rebase is not allowed.")
+        service = graphql_context.active_service
+        # The recovery of an apply rolls back the edges that hold the time of the apply, and a rebase moves or deletes those edges.
+        await build_staged_apply_gate(
+            db=graphql_context.db, cache=service.cache, worker_liveness=service.component
+        ).refuse_unfinished_apply(branch_name=obj.name)
+        await build_rebase_gate(cache=service.cache, worker_liveness=service.component).refuse_rebase(branch=obj)
+        await build_repository_import_guard(db=graphql_context.db).refuse_rebase(branch=obj)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
         task: dict | None = None
 
@@ -407,6 +420,7 @@ class BranchMerge(Mutation):
             raise ValidationError(f"Branch '{branch_name}' has already been merged")
         if obj.status == BranchStatus.MERGING:
             raise ValidationError(f"Branch '{branch_name}' is currently being merged")
+        RebaseGate.refuse_merge_request(branch=obj)
         await build_staged_schema_change_guard(db=graphql_context.db).refuse_branch_merge(branch=branch_name)
 
         if wait_until_completion:

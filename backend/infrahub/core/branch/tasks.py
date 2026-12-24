@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from opentelemetry import trace
@@ -27,16 +28,11 @@ from infrahub.core.constants import (
 )
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
-from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlanBuilder
 from infrahub.core.diff.model.path import (
     BranchTrackingId,
-    ConflictLevel,
-    ConflictSelection,
-    EnrichedDiffConflict,
     EnrichedDiffRoot,
 )
 from infrahub.core.diff.models import RequestDiffUpdate
-from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.merge.builder import (
@@ -44,9 +40,7 @@ from infrahub.core.merge.builder import (
     build_default_branch_barrier,
     build_post_merge_regeneration_dispatcher,
 )
-from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate, RefuseUnresolvedConflictGate
-from infrahub.core.merge.constraints import report_validation_error, without_constraints
 from infrahub.core.merge.merge_locker import MergeLocker
 from infrahub.core.merge.python_target_sources import (
     UnavailablePythonTargetResolver,
@@ -60,27 +54,24 @@ from infrahub.core.merge.recompute_coalescing import (
 )
 from infrahub.core.merge.regeneration_dispatcher import submit_blanket_regeneration
 from infrahub.core.merge.repository_merge_dispatcher import list_git_merge_targets
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
-from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.migrations.runner import MigrationRunner
-from infrahub.core.ownership.fields import is_owner_list_path
-from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
-from infrahub.core.rollback import GraphRollbacker
-from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+from infrahub.core.rebase.branch_changes_reader import NoBranchChangesReader, StoredDiffBranchChangesReader
+from infrahub.core.rebase.constants import GLOBAL_LOCKS_OF_A_REBASE, UPGRADE_REBASE_GRACE_PERIOD_SECONDS
+from infrahub.core.rebase.factory import (
+    build_branch_deletion_guard,
+    build_rebase_orchestrator,
+    build_stopped_rebase_ender,
+)
+from infrahub.core.rebase.gate import RebaseGate
+from infrahub.core.rebase.refresh_announcer import MessageBusBranchRefreshAnnouncer, SilentBranchRefreshAnnouncer
+from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema_change.factory import (
-    build_rebase_schema_change_updater,
     build_schema_change_repository,
     build_staged_schema_change_guard,
 )
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.constraint_merge import build_constraint_info_merger
-from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
-from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.branch_action import (
     BranchMigratedEvent,
@@ -89,7 +80,7 @@ from infrahub.events.branch_action import (
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventMeta, InfrahubEvent
 from infrahub.events.node_action import get_node_event
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import BranchNotFoundError, ValidationError
 from infrahub.git.constants import (
     REMOTE_HEADS_DEADLINE_SECONDS,
     REMOTE_HEADS_PARALLEL_READS,
@@ -100,12 +91,14 @@ from infrahub.git.remote_refs import GitRemoteHeadReader
 from infrahub.graphql.mutations.models import BranchCreateModel  # noqa: TC001
 from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.profiles.submission import submit_profile_refresh
+from infrahub.services.component import WorkerHeartbeatReader
 from infrahub.utils import log_exception_guard
 from infrahub.workers.dependencies import (
     get_cache,
     get_component,
     get_database,
     get_event_service,
+    get_message_bus,
     get_workflow,
 )
 from infrahub.workflows.catalogue import (
@@ -121,42 +114,18 @@ if TYPE_CHECKING:
     from logging import Logger, LoggerAdapter
 
     from infrahub.core.changelog.models import NodeChangelog
-    from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
     from infrahub.core.merge.conflict_gate import DataConflictGate
     from infrahub.core.merge.recompute_coalescing import PythonTargetResolver
-    from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
-    from infrahub.core.ownership.models import HolderKey, StoredOwnerState
-    from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
+    from infrahub.core.merge.regeneration_barrier import RegenerationBarrier
+    from infrahub.core.models import SchemaUpdateMigrationInfo
+    from infrahub.core.rebase.orchestrator import RebaseResult
+    from infrahub.core.rebase.protocols import BranchChangesReader, BranchRefreshAnnouncer
     from infrahub.database import InfrahubDatabase
-
-RETIREMENT_BATCH_SIZE = 500
-"""How many deleted-node uuids one retirement query evaluates at a time."""
-
-
-def _rebase_keeps_branch_side(conflict_level: ConflictLevel, conflict: EnrichedDiffConflict) -> bool:
-    """Whether a rebase, which keeps the branch's edges, leaves the branch with its side of the conflict.
-
-    The default branch can disconnect a relationship's vertex, which the branch's edges on that relationship hang
-    from, and an attribute it removed leaves the branch's value edge on nothing.
-    """
-    return conflict_level is ConflictLevel.ATTRIBUTE_PROPERTY and conflict.base_branch_action is not DiffAction.REMOVED
-
-
-def _build_unrebasable_conflicts_message(
-    branch_name: str, conflicts_to_resolve: list[str], conflicts_to_update: list[str]
-) -> str:
-    """Tell the user what each conflict blocking a rebase of the branch needs."""
-    message = f"Branch {branch_name} contains conflicts with the default branch that must be addressed before rebasing."
-    if conflicts_to_resolve:
-        message += (
-            " Resolve these conflicts in favor of the branch, in a proposed change or with the ResolveDiffConflict"
-            " mutation, or update the data so that both branches agree:"
-            f" {', '.join(sorted(conflicts_to_resolve))}."
-        )
-    if conflicts_to_update:
-        message += f" Update the data so that both branches agree on these conflicts: {', '.join(sorted(conflicts_to_update))}."
-    return message
+    from infrahub.dependencies.component.registry import ComponentDependencyRegistry
+    from infrahub.services.adapters.cache import InfrahubCache
+    from infrahub.services.adapters.event import InfrahubEventService
+    from infrahub.services.adapters.workflow import InfrahubWorkflow
+    from infrahub.services.protocols import WorkerLiveness
 
 
 @flow(name="branch-migrate", flow_run_name="Apply migrations to branch {branch}")
@@ -238,280 +207,273 @@ async def _collect_rebase_changelogs(
     return branch_changelogs, default_branch_changelogs
 
 
-async def _validate_rebase_constraints(
-    branch: Branch,
-    candidate_schema: SchemaBranch,
-    constraints: list[SchemaUpdateConstraintInfo],
-    current_data_constraints: list[SchemaUpdateConstraintInfo],
-) -> None:
-    """Check the constraints, reading the default branch's current data for ``current_data_constraints``.
+@dataclass(frozen=True)
+class RebasedBranch:
+    """A branch that a rebase moved and migrated, with what the events of the rebase are built from."""
 
-    Raises:
-        ValidationError: When a node violates one of the constraints, or when the validation of one of them raised.
-
-    """
-    responses: list[SchemaValidatorPathResponseData] = []
-    for batch, is_isolated in ((constraints, True), (current_data_constraints, False)):
-        if batch:
-            responses.extend(
-                await schema_validate_migrations(
-                    message=SchemaValidateMigrationData(
-                        branch=branch, schema_branch=candidate_schema, constraints=batch, is_isolated=is_isolated
-                    )
-                )
-            )
-    error_messages = _rebase_constraint_error_messages(responses=responses)
-    if error_messages:
-        raise ValidationError(",\n".join(error_messages))
-
-
-def _rebase_constraint_error_messages(responses: Sequence[SchemaValidatorPathResponseData]) -> list[str]:
-    """Return one message for each validation that raised, without its error, and for each node that violates a constraint."""
-    error_messages: list[str] = []
-    for response in responses:
-        path = response.schema_path
-        constraint = f"constraint {response.constraint_name} {path.field_name} {path.property_name}"
-        if response.error is not None:
-            error_messages.append(report_validation_error(response=response))
-        error_messages.extend(
-            f"{violation.message} for {constraint} and node {violation.node_id} {violation.node_kind}"
-            for violation in response.violations
-        )
-    return error_messages
+    branch: Branch
+    result: RebaseResult
+    default_branch_diff: EnrichedDiffRoot | None
+    """The changes of the default branch to the kinds whose schema the branch changed; none when no event is sent."""
 
 
 @flow(name="branch-rebase", flow_run_name="Rebase branch {branch}")
-async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool = True) -> None:  # noqa: PLR0915
+async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool = True) -> None:
     workflow = get_workflow()
     database = await get_database()
-    merge_write_blocker = MergeWriteBlocker(cache=await get_cache())
+    cache = await get_cache()
+    worker_liveness = await get_component()
+    component_registry = get_component_registry()
+    refresh_announcer: BranchRefreshAnnouncer = SilentBranchRefreshAnnouncer()
+    if send_events:
+        refresh_announcer = MessageBusBranchRefreshAnnouncer(message_bus=await get_message_bus())
     barrier = await build_default_branch_barrier(db=database)
 
-    medium_context = context.model_copy(update={"priority": WorkflowPriority.MEDIUM})
-    low_context = context.model_copy(update={"priority": WorkflowPriority.LOW})
-    user_id = context.account.account_id or SYSTEM_USER_ID
+    async with database.start_session() as db:
+        await add_tags(branches=[branch])
+        await _refuse_rebase_during_merge(cache=cache)
+        user_branch = await Branch.get_by_name(db=db, name=branch)
+        diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=user_branch)
+        # Only the events of the rebase use the changes of the branch.
+        branch_changes_reader: BranchChangesReader = NoBranchChangesReader()
+        if send_events:
+            branch_changes_reader = StoredDiffBranchChangesReader(diff_repository=diff_repository)
+        rebased_branch = await _rebase_branch(
+            branch=user_branch,
+            context=context,
+            send_events=send_events,
+            db=db,
+            cache=cache,
+            workflow=workflow,
+            component_registry=component_registry,
+            worker_liveness=worker_liveness,
+            grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+            global_locks_to_clear=(),
+            diff_repository=diff_repository,
+            refresh_announcer=refresh_announcer,
+            branch_changes_reader=branch_changes_reader,
+        )
+    await _migrate_rebased_branch(branch=branch, context=context, send_events=send_events, workflow=workflow)
+    if send_events:
+        await _send_rebase_events(
+            rebased_branch=rebased_branch,
+            context=context,
+            database=database,
+            workflow=workflow,
+            event_service=await get_event_service(),
+            barrier=barrier,
+        )
+
+
+@flow(name="branch-rebase-during-upgrade", flow_run_name="Rebase branch {branch} during an upgrade")
+async def rebase_branch_during_upgrade(branch: str, context: InfrahubContext) -> None:
+    """Rebase a branch from a process that has no worker component, and that sends no event and no message.
+
+    The active workers are read from the heartbeats that the workers write in the cache. A rebase of the branch
+    whose lock no active worker holds reads as stopped, whatever its start time, so this rebase first ends it. The
+    global graph lock and the global schema lock are deleted when their holder is not an active worker, and this
+    rebase waits for a lock that an active worker holds.
+
+    Raises:
+        ValidationError: When an active worker runs a rebase of the branch, and for each other refusal of a rebase.
+
+    """
+    workflow = get_workflow()
+    database = await get_database()
+    cache = await get_cache()
+    component_registry = get_component_registry()
 
     async with database.start_session() as db:
-        log = get_run_logger()
         await add_tags(branches=[branch])
-
-        protection = await merge_write_blocker.get()
-        if protection is not None:
-            raise ValidationError("Cannot rebase a branch while a merge is in progress.")
-
+        await _refuse_rebase_during_merge(cache=cache)
         user_branch = await Branch.get_by_name(db=db, name=branch)
-        base_branch = await Branch.get_by_name(db=db, name=registry.default_branch)
-        component_registry = get_component_registry()
-        diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=user_branch)
-        diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=user_branch)
-        diff_coordinator.set_logger(log)
-        initial_from_time = Timestamp(user_branch.get_branched_from())
-        schema_analyzer = MergeSchemaAnalyzer(
-            db=db,
-            source_branch=user_branch,
-            destination_branch=base_branch,
-            diff_repository=diff_repository,
-            schema_manager=registry.schema,
-            cleared_value_resolver=ClearedValueResolver(),
-        )
-        schema_update_coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(
-                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
-                record_store=build_schema_change_repository(db=db),
-                workflow=workflow,
-            ),
-            logger=log,
-        )
-
-        enriched_diff_metadata = await diff_coordinator.update_branch_diff(
-            base_branch=base_branch, diff_branch=user_branch
-        )
-        # A rebase keeps the branch's edges, so it cannot apply a resolution in favor of the default branch.
-        conflicts_to_resolve: list[str] = []
-        conflicts_to_update: list[str] = []
-        has_owner_list_conflicts = False
-        async for conflict_path, conflict_level, conflict in diff_repository.get_all_conflicts_with_level_for_diff(
-            diff_branch_name=enriched_diff_metadata.diff_branch_name, diff_id=enriched_diff_metadata.uuid
-        ):
-            has_owner_list_conflicts = has_owner_list_conflicts or is_owner_list_path(path=conflict_path)
-            if not _rebase_keeps_branch_side(conflict_level=conflict_level, conflict=conflict):
-                conflicts_to_update.append(conflict_path)
-            elif conflict.selected_branch is not ConflictSelection.DIFF_BRANCH:
-                conflicts_to_resolve.append(conflict_path)
-        if conflicts_to_resolve or conflicts_to_update:
-            raise ValidationError(
-                _build_unrebasable_conflicts_message(
-                    branch_name=user_branch.name,
-                    conflicts_to_resolve=conflicts_to_resolve,
-                    conflicts_to_update=conflicts_to_update,
-                )
-            )
-        owner_list_resolutions: list[OwnerDiffResolution] = []
-        if has_owner_list_conflicts:
-            owner_list_resolutions = await _get_owner_list_resolutions(
-                diff_repository=diff_repository,
-                diff_branch_name=enriched_diff_metadata.diff_branch_name,
-                diff_id=enriched_diff_metadata.uuid,
-                branch=user_branch,
-            )
-
-        # rebase to the end time of the diff in case conflicting changes happen on
-        # either branch while rebasing and migrating
-        rebase_at = enriched_diff_metadata.to_time
-        # Only the events sent below read the branch's changes, and a diff update after the rebase replaces this diff.
-        branch_diff: EnrichedDiffRoot | None = None
-        if send_events:
-            branch_diff = await diff_repository.get_one(
-                diff_branch_name=enriched_diff_metadata.diff_branch_name, diff_id=enriched_diff_metadata.uuid
-            )
-        node_diff_field_summaries = await diff_repository.get_node_field_summaries(
-            diff_branch_name=enriched_diff_metadata.diff_branch_name, diff_id=enriched_diff_metadata.uuid
-        )
-
-        candidate_schema = await schema_analyzer.get_candidate_schema()
-        determiner = build_constraint_validator_determiner(db=db, branch=user_branch, at=rebase_at)
-        data_diff_constraints = await determiner.get_constraints(
-            schema_branch=candidate_schema, node_diffs=node_diff_field_summaries
-        )
-
-        # If there are some changes related to the schema between this branch and main, we need to
-        #  - Run all the validations to ensure everything is correct before rebasing the branch
-        #  - Run all the migrations after the rebase
-        schema_diff_constraints: list[SchemaUpdateConstraintInfo] = []
-        source_constraints: list[SchemaUpdateConstraintInfo] = []
-        if user_branch.schema_differs_from_default_branch:
-            schema_diff_constraints = await schema_analyzer.calculate_validations(target_schema=candidate_schema)
-            source_constraints = await schema_analyzer.calculate_source_validations(target_schema=candidate_schema)
-        merger = build_constraint_info_merger()
-        current_data_constraints = merger.merge(candidate_schema, source_constraints)
-        constraints = without_constraints(
-            constraints=merger.merge(candidate_schema, data_diff_constraints, schema_diff_constraints),
-            excluded=current_data_constraints,
-        )
-        await _validate_rebase_constraints(
+        await _rebase_branch(
             branch=user_branch,
-            candidate_schema=candidate_schema,
-            constraints=constraints,
-            current_data_constraints=current_data_constraints,
+            context=context,
+            send_events=False,
+            db=db,
+            cache=cache,
+            workflow=workflow,
+            component_registry=component_registry,
+            worker_liveness=WorkerHeartbeatReader(cache=cache),
+            grace_period_seconds=UPGRADE_REBASE_GRACE_PERIOD_SECONDS,
+            global_locks_to_clear=GLOBAL_LOCKS_OF_A_REBASE,
+            diff_repository=await component_registry.get_component(DiffRepository, db=db, branch=user_branch),
+            refresh_announcer=SilentBranchRefreshAnnouncer(),
+            branch_changes_reader=NoBranchChangesReader(),
+        )
+    await _migrate_rebased_branch(branch=branch, context=context, send_events=False, workflow=workflow)
+
+
+@flow(name="branch-rebase-end-stopped", flow_run_name="End the stopped rebase")
+async def end_stopped_rebase(branch: str) -> None:
+    """End the rebase of a branch whose worker stopped, so that the branch leaves the status `NEED_REBASE`.
+
+    The flow changes nothing when the branch no longer exists, holds no start time of a rebase, or a worker still
+    runs its rebase. An error of the end leaves the branch `NEED_REBASE` with its start time, so a later run ends
+    the rebase. Once the rebase is ended, the other workers are told to read the branches again.
+    """
+    database = await get_database()
+    cache = await get_cache()
+    component = await get_component()
+    refresh_announcer = MessageBusBranchRefreshAnnouncer(message_bus=await get_message_bus())
+    log = get_run_logger()
+    await add_tags(branches=[branch])
+
+    async with database.start_session() as db:
+        stopped_rebase_ender = build_stopped_rebase_ender(
+            db=db,
+            cache=cache,
+            worker_liveness=component,
+            grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+            refresh_announcer=refresh_announcer,
+        )
+        try:
+            stopped_branch = await Branch.get_by_name(db=db, name=branch)
+        except BranchNotFoundError:
+            log.info(f"Branch '{branch}' no longer exists, so it has no rebase to end")
+            return
+        try:
+            outcome = await stopped_rebase_ender.end_if_stopped(branch=stopped_branch, user_id=SYSTEM_USER_ID)
+        # Every error of the end needs the same statement in the log, then the error is raised again.
+        except Exception:
+            log.exception(
+                f"The end of the stopped rebase of branch '{branch}' raised an error. A branch that still has the "
+                "status 'NEED_REBASE' keeps it until a later run of this task or the next rebase of the branch ends "
+                "the stopped rebase"
+            )
+            raise
+        if outcome is StoppedRebaseOutcome.NOTHING_TO_END:
+            log.info(f"Branch '{branch}' holds no rebase that stopped, so nothing is ended")
+            return
+        log.info(
+            f"Ended the stopped rebase of branch '{branch}': {outcome.value}. "
+            f"The branch has the status '{stopped_branch.status.value}'"
         )
 
-        migrations = []
-        async with lock.registry.global_graph_lock():
-            nodes_to_check_query = await NodesToCheckForGlobalEdgesQuery.init(
-                db=db, branch_name=base_branch.name, from_time=initial_from_time, to_time=rebase_at
-            )
-            await nodes_to_check_query.execute(db=db)
-            node_uuids_to_check = nodes_to_check_query.get_node_uuids()
-            # Both baselines are resolved under the lock and before the rebase: the common ancestor
-            # resolves against branched_from, which the rebase advances, and the rollback snapshot
-            # must not predate a schema update that landed while the pre-lock validation ran.
-            migration_baseline_schema: SchemaBranch | None = None
-            pre_rebase_schema: SchemaBranch | None = None
-            if user_branch.schema_differs_from_default_branch:
-                migration_baseline_schema = (await schema_analyzer.get_common_ancestor_schema()).duplicate()
-                pre_rebase_schema = registry.schema.get_schema_branch(name=user_branch.name).duplicate()
 
-            async with db.start_transaction() as dbt:
-                branch_owner_lists = await _read_branch_owner_lists(
-                    db=dbt, branch=user_branch, resolutions=owner_list_resolutions, at=rebase_at
-                )
-                await user_branch.rebase(db=dbt, user_id=user_id, at=rebase_at)
-                log.info("Branch graph rebased")
-                await _write_branch_owner_lists(
-                    db=dbt, branch=user_branch, owner_lists=branch_owner_lists, at=rebase_at, user_id=user_id, log=log
-                )
-                schema_change_updater = build_rebase_schema_change_updater(
-                    db=dbt,
-                    default_branch_name=base_branch.name,
-                    schema_reader=DatabaseStoredSchemaReader(db=dbt, schema_manager=registry.schema),
-                )
-                await schema_change_updater.update(
-                    branch=user_branch,
-                    default_branch=base_branch,
-                    previous_branched_from=initial_from_time,
-                    rebase_at=rebase_at,
-                )
-                await _retire_agnostic_fields_of_base_changes(
-                    db=dbt,
-                    node_uuids=node_uuids_to_check,
-                    at=rebase_at,
-                    user_id=user_id,
-                    log=log,
-                )
+async def _refuse_rebase_during_merge(*, cache: InfrahubCache) -> None:
+    """Refuse a rebase while a merge is in progress.
 
-            # Only update registry after txn commit. Otherwise, branch status and branched_from
-            # could diverge between registry and database during a failed txn commit.
-            # The cache holds this object itself, since the schema update below changes its hash with the cached schema.
-            registry.refresh_cached_branch(user_branch)
+    Raises:
+        ValidationError: When a merge is in progress.
 
-            if migration_baseline_schema is not None and pre_rebase_schema is not None:
-                # A registry refresh also writes this process's schema registry, so it must not run alongside.
-                async with lock.registry.local_schema_lock():
-                    # Update the registry and run migrations after the rebase, with rollback on failure.
-                    # Schema nodes were already written by the rebase, so load that schema and apply only
-                    # the migrations it implies.
-                    log.info("Running migrations")
-                    rebased_schema = await registry.schema.load_schema_from_db(db=db, branch=user_branch)
-                    migrations = await schema_analyzer.calculate_migrations(target_schema=rebased_schema)
-                    # The schema migrations need a unique timestamp so that a rollback on failure will
-                    # not try to erase changes made during the graph rebase and destroy the branch.
-                    migration_at = rebase_at.add(microseconds=1)
-                    await schema_update_coordinator.execute(
-                        branch=user_branch,
-                        origin_schema=migration_baseline_schema,
-                        rollback_schema=pre_rebase_schema,
-                        candidate_schema=rebased_schema,
-                        at=migration_at,
-                        context=context,
-                        migrations=migrations,
-                        update_db=False,
-                        user_id=user_id,
-                        manage_rollback=True,
-                        step_id=None,
-                    )
-                    log.info("Migrations completed")
+    """
+    if await MergeWriteBlocker(cache=cache).get() is not None:
+        raise ValidationError("Cannot rebase a branch while a merge is in progress.")
 
-        # Replay the default branch's changes to the kinds whose schema this branch changed, so their derived values
-        # are computed again with the branch's schema.
-        default_branch_diff: EnrichedDiffRoot | None = None
-        if send_events and user_branch.name in registry.get_altered_schema_branches():
-            branch_schema_kinds = registry.schema.get_schema_branch(
-                name=user_branch.name
-            ).get_object_kinds_different_from(registry.schema.get_schema_branch(name=registry.default_branch))
-            if branch_schema_kinds:
-                default_branch_diff = await diff_coordinator.calculate_arbitrary_timeframe_diff(
-                    base_branch=base_branch,
-                    diff_branch=base_branch,
-                    from_time=initial_from_time,
-                    to_time=rebase_at,
-                    node_kinds=branch_schema_kinds,
-                )
 
-        # -------------------------------------------------------------
-        # Trigger the reconciliation of IPAM data after the rebase
-        # -------------------------------------------------------------
-        diff_parser = await component_registry.get_component(IpamDiffParser, db=db, branch=user_branch)
-        ipam_node_details = await diff_parser.get_changed_ipam_node_details(
-            source_branch_name=user_branch.name,
-            target_branch_name=registry.default_branch,
+async def _rebase_branch(
+    *,
+    branch: Branch,
+    context: InfrahubContext,
+    send_events: bool,
+    db: InfrahubDatabase,
+    cache: InfrahubCache,
+    workflow: InfrahubWorkflow,
+    component_registry: ComponentDependencyRegistry,
+    worker_liveness: WorkerLiveness,
+    grace_period_seconds: int,
+    global_locks_to_clear: Sequence[str],
+    diff_repository: DiffRepository,
+    refresh_announcer: BranchRefreshAnnouncer,
+    branch_changes_reader: BranchChangesReader,
+) -> RebasedBranch:
+    """Rebase a branch, and return what the events of the rebase are built from.
+
+    Args:
+        branch: The branch to rebase, as the database holds it.
+        send_events: Whether the events of the rebase are sent afterwards, which need the changes of the default
+            branch.
+        db: A database session that is not in a transaction.
+
+    Raises:
+        ValidationError: For each refusal of the rebase.
+
+    """
+    medium_context = context.model_copy(update={"priority": WorkflowPriority.MEDIUM})
+    user_id = context.account.account_id or SYSTEM_USER_ID
+    log = get_run_logger()
+
+    base_branch = await Branch.get_by_name(db=db, name=registry.default_branch)
+    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
+    diff_coordinator.set_logger(log)
+    rebase_orchestrator = build_rebase_orchestrator(
+        db=db,
+        branch=branch,
+        default_branch=base_branch,
+        cache=cache,
+        worker_liveness=worker_liveness,
+        grace_period_seconds=grace_period_seconds,
+        global_locks_to_clear=global_locks_to_clear,
+        diff_repository=diff_repository,
+        diff_coordinator=diff_coordinator,
+        refresh_announcer=refresh_announcer,
+        branch_changes_reader=branch_changes_reader,
+        log=log,
+    )
+    rebase_result = await rebase_orchestrator.rebase(context=context, user_id=user_id)
+
+    # Replay the default branch's changes to the kinds whose schema this branch changed, so their derived values
+    # are computed again with the branch's schema.
+    default_branch_diff: EnrichedDiffRoot | None = None
+    if send_events and branch.name in registry.get_altered_schema_branches():
+        branch_schema_kinds = registry.schema.get_schema_branch(name=branch.name).get_object_kinds_different_from(
+            registry.schema.get_schema_branch(name=registry.default_branch)
         )
-        if ipam_node_details:
-            await workflow.submit_workflow(
-                workflow=IPAM_RECONCILIATION,
-                context=medium_context,
-                parameters={"branch": user_branch.name, "ipam_node_details": ipam_node_details},
+        if branch_schema_kinds:
+            default_branch_diff = await diff_coordinator.calculate_arbitrary_timeframe_diff(
+                base_branch=base_branch,
+                diff_branch=base_branch,
+                from_time=rebase_result.previous_branched_from,
+                to_time=rebase_result.rebase_at,
+                node_kinds=branch_schema_kinds,
             )
 
+    # -------------------------------------------------------------
+    # Trigger the reconciliation of IPAM data after the rebase
+    # -------------------------------------------------------------
+    diff_parser = await component_registry.get_component(IpamDiffParser, db=db, branch=branch)
+    ipam_node_details = await diff_parser.get_changed_ipam_node_details(
+        source_branch_name=branch.name,
+        target_branch_name=registry.default_branch,
+    )
+    if ipam_node_details:
+        await workflow.submit_workflow(
+            workflow=IPAM_RECONCILIATION,
+            context=medium_context,
+            parameters={"branch": branch.name, "ipam_node_details": ipam_node_details},
+        )
+    return RebasedBranch(branch=branch, result=rebase_result, default_branch_diff=default_branch_diff)
+
+
+async def _migrate_rebased_branch(
+    *, branch: str, context: InfrahubContext, send_events: bool, workflow: InfrahubWorkflow
+) -> None:
+    """Run the graph migrations of a rebased branch, then submit the refresh of its diffs."""
     await migrate_branch(branch=branch, context=context, send_events=send_events)
     await workflow.submit_workflow(
-        workflow=DIFF_REFRESH_ALL, context=low_context, parameters={"branch_name": user_branch.name}
+        workflow=DIFF_REFRESH_ALL,
+        context=context.model_copy(update={"priority": WorkflowPriority.LOW}),
+        parameters={"branch_name": branch},
     )
 
-    if not send_events:
-        return
+
+async def _send_rebase_events(
+    *,
+    rebased_branch: RebasedBranch,
+    context: InfrahubContext,
+    database: InfrahubDatabase,
+    workflow: InfrahubWorkflow,
+    event_service: InfrahubEventService,
+    barrier: RegenerationBarrier,
+) -> None:
+    """Send the events of a rebase, and submit the recomputes and the profile refreshes that follow its changes."""
+    log = get_run_logger()
+    user_branch = rebased_branch.branch
+    rebase_result = rebased_branch.result
+    default_branch_diff = rebased_branch.default_branch_diff
+    low_context = context.model_copy(update={"priority": WorkflowPriority.LOW})
 
     # -------------------------------------------------------------
     # Generate an event to indicate that a branch has been rebased
@@ -531,9 +493,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             branch_changelogs, default_branch_changelogs = await _collect_rebase_changelogs(
                 db=changelog_db,
                 branch=user_branch,
-                branch_diff=branch_diff,
+                branch_diff=rebase_result.branch_diff,
                 default_branch_diff=default_branch_diff,
-                migrations=migrations,
+                migrations=rebase_result.migrations,
             )
             span.set_attribute("changelog.changelog_count", len(branch_changelogs) + len(default_branch_changelogs))
     for action, node_changelog in [*branch_changelogs, *default_branch_changelogs]:
@@ -563,11 +525,10 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
         if action is not DiffAction.REMOVED and PROFILES_RELATIONSHIP_NAME in node_changelog.relationships
     ]
 
-    event_service = await get_event_service()
     for event in events:
         await event_service.send(event)
 
-    # The rebase session closed further up, and this pass runs queries of its own.
+    # The session of the rebase is closed, and this pass runs queries of its own.
     async with database.start_session() as recompute_db:
         python_resolver: PythonTargetResolver
         try:
@@ -585,7 +546,7 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
         with log_exception_guard(log, "Failed to submit the coalesced post-rebase recompute"):
             coordinator = MergeRecomputeCoordinator(
                 builder=CoalescedRecomputeBuilder(schema_branch=schema_branch, refresh_updated_nodes=True),
-                submitter=CoalescedRecomputeSubmitter(workflow=get_workflow()),
+                submitter=CoalescedRecomputeSubmitter(workflow=workflow),
                 python_resolver=python_resolver,
                 barrier=barrier,
             )
@@ -614,6 +575,8 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
     """Merge the branch into the default branch.
 
     Raises:
+        MergeRefusedError: When the branch holds the start time of a rebase, which a rebase that runs or that stopped
+            leaves; the branch is not changed.
         StagedSchemaChangeRefusedError: When a schema change is staged on the branch; the branch stays open, and the
             text names the proposed change when `proposed_change_id` is given.
 
@@ -637,6 +600,8 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
         async with MergeLocker().acquire_global_lock():
             log.info("Global merge lock acquired")
             source_branch = await Branch.get_by_name(db=db, name=branch)
+            # A rebase can start after the request was accepted, and a skipped merge leaves its proposed change merged.
+            RebaseGate.refuse_merge(branch=source_branch)
             if source_branch.status != BranchStatus.OPEN:
                 log.info(f"Branch '{branch}' is not open (status={source_branch.status}), skipping merge")
                 return
@@ -708,11 +673,20 @@ async def _do_merge_branch(
 async def delete_branch(
     branch: str, context: InfrahubContext, delete_from_git: bool = False, proposed_change_id: str | None = None
 ) -> None:
+    """Delete the branch, under the rebase lock of the branch.
+
+    Raises:
+        BranchNotFoundError: When the database holds no branch of that name.
+        ValidationError: When a rebase of the branch runs, or stopped and was not ended yet; nothing is deleted.
+
+    """
     # No branch tag: deleting the branch purges its settled runs, and a caller can still be waiting on this one.
     await add_tags(nodes=[proposed_change_id] if proposed_change_id else None)
     database = await get_database()
     workflow = get_workflow()
     event_service = await get_event_service()
+    cache = await get_cache()
+    worker_liveness = await get_component()
     async with database.start_session() as db:
         # ignore_deleting=False so that a delete which failed part way through can be run again:
         obj = await Branch.get_by_name(db=db, name=str(branch), ignore_deleting=False)
@@ -736,12 +710,15 @@ async def delete_branch(
             delete_git_branch_after_merge=config.SETTINGS.git.delete_git_branch_after_merge,
         )
         low_context = context.model_copy(update={"priority": WorkflowPriority.LOW})
-        await orchestrator.delete(
-            branch=obj,
-            context=low_context,
-            delete_from_git=delete_from_git,
-            proposed_change_id=proposed_change_id,
-        )
+        deletion_guard = build_branch_deletion_guard(db=db, cache=cache, worker_liveness=worker_liveness)
+        # A rebase can start after the request was accepted, and it writes the edges that the deletion removes.
+        async with deletion_guard.hold(branch=obj):
+            await orchestrator.delete(
+                branch=obj,
+                context=low_context,
+                delete_from_git=delete_from_git,
+                proposed_change_id=proposed_change_id,
+            )
 
 
 @flow(
@@ -787,104 +764,6 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
             branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
         )
         await creator.create(model=model, context=context)
-
-
-async def _get_owner_list_resolutions(
-    diff_repository: DiffRepository, diff_branch_name: str, diff_id: str, branch: Branch
-) -> list[OwnerDiffResolution]:
-    """Return the holders whose conflict on an owner list or a source list is resolved for the branch."""
-    conflicted_diff = await diff_repository.get_one(
-        diff_branch_name=diff_branch_name, diff_id=diff_id, filters=EnrichedDiffQueryFilters(only_conflicted=True)
-    )
-    plan = MergeExclusionPlanBuilder().build(
-        diff=conflicted_diff, schema_branch=registry.schema.get_schema_branch(name=branch.name), excluded_kinds=()
-    )
-    return plan.owner_diff_resolutions
-
-
-async def _read_branch_owner_lists(
-    db: InfrahubDatabase, branch: Branch, resolutions: list[OwnerDiffResolution], at: Timestamp
-) -> list[tuple[str, HolderKey, StoredOwnerState]]:
-    """Return the owner state that the branch stores for each holder, with the mark of a copy from a template."""
-    if not resolutions:
-        return []
-    stored = await OwnershipRepository(db=db, branch=branch, at=at).read(
-        node_ids=sorted({resolution.node_uuid for resolution in resolutions}), attributes=True
-    )
-    return [
-        (resolution.node_uuid, resolution.holder, stored[resolution.node_uuid].get(resolution.holder))
-        for resolution in resolutions
-        if resolution.node_uuid in stored
-    ]
-
-
-async def _write_branch_owner_lists(
-    db: InfrahubDatabase,
-    branch: Branch,
-    owner_lists: list[tuple[str, HolderKey, StoredOwnerState]],
-    at: Timestamp,
-    user_id: str,
-    log: Logger | LoggerAdapter[Logger],
-) -> None:
-    """Write the owner lists of the branch again after the rebase.
-
-    An owner list is a set of edges, so after the rebase the branch also reads the owners that the default branch
-    added. The write hides them on the branch.
-    """
-    if not owner_lists:
-        return
-    log.info(f"Writing again {len(owner_lists)} owner or source lists that the branch keeps")
-    repository = OwnershipRepository(db=db, branch=branch, at=None)
-    for node_id, holder, state in owner_lists:
-        await repository.write(
-            node_id=node_id,
-            holder=holder,
-            state=state,
-            write_branch=branch,
-            at=at,
-            user_id=user_id,
-            skip_inactive=True,
-        )
-
-
-async def _retire_agnostic_fields_of_base_changes(
-    db: InfrahubDatabase,
-    node_uuids: list[str],
-    at: Timestamp,
-    user_id: str,
-    log: Logger | LoggerAdapter[Logger],
-) -> None:
-    """Re-evaluate branch-agnostic retention for the base-branch changes this rebase absorbs.
-
-    Look at every object deleted, or whose pool-reserved attribute lost its owning edge, as part of this
-    rebase and check the global edges of each object's fields, closing them on the global branch if the
-    field is no longer reachable from any branch.
-
-    Must run after the branch has been rebased.
-
-    Args:
-        db: The transaction the rebase itself runs in.
-        node_uuids: The nodes deleted on the base branch within the rebased window, and those whose
-            pool-reserved attribute lost its owning edge there.
-        at: The rebase timestamp; closed edges are stamped with it.
-        user_id: The account the rebase runs as, recorded on the edges the re-evaluation closes.
-        log: The flow's run logger.
-
-    """
-    if not node_uuids:
-        return
-    log.info(f"Re-evaluating branch-agnostic retirement for {len(node_uuids)} nodes changed on the base branch")
-    for batch_start in range(0, len(node_uuids), RETIREMENT_BATCH_SIZE):
-        batch_uuids = node_uuids[batch_start : batch_start + RETIREMENT_BATCH_SIZE]
-        retirement_query = await RetireNodeAgnosticFieldsQuery.init(
-            db=db, node_uuids=batch_uuids, at=at, user_id=user_id
-        )
-        await retirement_query.execute(db=db)
-        retired = retirement_query.get_data()
-        log.info(
-            "Branch-agnostic retirement re-evaluated for base-branch changes: "
-            f"candidates={len(batch_uuids)} edges_closed={retired.edges_closed} at={at.to_string()}"
-        )
 
 
 @flow(

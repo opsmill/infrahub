@@ -29,7 +29,9 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.node.lock_utils import build_object_lock_name
 from infrahub.core.protocols import CoreProposedChange, CoreRepository
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.lock import InfrahubLockRegistry
@@ -1038,6 +1040,75 @@ async def test_merge_proposed_change_with_branch_upgrade_rebase_status(
     assert "The branch must be upgraded and rebased prior to merging the proposed change" in str(
         update_status.errors[0]
     )
+
+
+MERGE_PROPOSED_CHANGE = """
+mutation($proposed_change: String!) {
+    CoreProposedChangeMerge(data: { id: $proposed_change }) {
+        ok
+    }
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("query", "variables"),
+    [
+        pytest.param(UPDATE_PROPOSED_CHANGE, {"state": "merged"}, id="update_to_merged"),
+        pytest.param(MERGE_PROPOSED_CHANGE, {}, id="merge_mutation"),
+    ],
+)
+async def test_merge_proposed_change_is_refused_until_the_rebase_of_the_source_branch_ended(
+    query: str,
+    variables: dict[str, str],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: None,
+) -> None:
+    source_branch = await create_branch(db=db, branch_name="unfinished-rebase")
+    await RebaseBranchStateStore(db=db, branch_registry=registry).start(branch=source_branch, at=Timestamp())
+    started = await Branch.get_by_name(db=db, name="unfinished-rebase")
+    proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+    await proposed_change.new(
+        db=db, name="pc-unfinished-rebase", destination_branch="main", source_branch="unfinished-rebase", state="open"
+    )
+    await proposed_change.save(db=db)
+    workflow = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusSimulator(), workflow=workflow)
+
+    update_status = await graphql_mutation(
+        query=query, db=db, variables={"proposed_change": proposed_change.id, **variables}, service=service
+    )
+
+    assert [error.message for error in update_status.errors or []] == [
+        "A rebase of branch 'unfinished-rebase' is running, or it stopped and Infrahub has not ended it yet. "
+        "Request the merge again once the rebase has ended."
+    ]
+    assert workflow.calls == []
+    stored = await NodeManager.get_one(db=db, id=proposed_change.id, kind=CoreProposedChange, raise_on_error=True)
+    assert stored.state.value.value == ProposedChangeState.OPEN.value
+    assert (await Branch.get_by_name(db=db, name="unfinished-rebase")).model_dump() == started.model_dump()
+
+
+async def test_merge_proposed_change_whose_source_branch_was_deleted_names_the_source_branch_as_the_cause(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: None
+) -> None:
+    proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+    await proposed_change.new(
+        db=db, name="pc-deleted-branch", destination_branch="main", source_branch="deleted-branch", state="open"
+    )
+    await proposed_change.save(db=db)
+    workflow = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusSimulator(), workflow=workflow)
+
+    result = await graphql_mutation(
+        query=MERGE_PROPOSED_CHANGE, db=db, variables={"proposed_change": proposed_change.id}, service=service
+    )
+
+    assert [error.message for error in result.errors or []] == [
+        "The specified source branch for this proposed change was not found."
+    ]
+    assert workflow.calls == []
 
 
 class TestMergeProposedChangePermissionFailure(TestInfrahubApp):

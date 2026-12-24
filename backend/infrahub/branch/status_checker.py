@@ -6,6 +6,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState
+from infrahub.core.rebase.gate import RebaseGate
 from infrahub.exceptions import (
     BranchAlreadyMergedError,
     BranchNeedsRebaseError,
@@ -45,10 +46,12 @@ class BranchStatusChecker:
             )
 
     def check_needs_rebase_status(self, branch: Branch) -> None:
-        if branch.status == BranchStatus.NEED_REBASE:
-            raise BranchNeedsRebaseError(
-                identifier=branch.name, message=f"Branch {branch.name} must be rebased before any updates can be made"
-            )
+        if branch.status != BranchStatus.NEED_REBASE:
+            return
+        RebaseGate.refuse_write(branch=branch)
+        raise BranchNeedsRebaseError(
+            identifier=branch.name, message=f"Branch {branch.name} must be rebased before any updates can be made"
+        )
 
     async def check_merging_status(self, branch: Branch) -> None:
         """Check if writes are blocked by an in-progress or failed merge.

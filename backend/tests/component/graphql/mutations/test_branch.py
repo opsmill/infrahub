@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Generator
 from dataclasses import dataclass
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -13,25 +13,34 @@ from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants import InfrahubKind, RepositoryInternalStatus, RepositorySyncStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
+from infrahub.core.rebase.factory import build_stopped_rebase_ender
+from infrahub.core.rebase.refresh_announcer import SilentBranchRefreshAnnouncer
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
+from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import BranchNotFoundError, MergeRefusedError
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.lock import get_lock_cache_key
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_message_bus
+from infrahub.workflows.catalogue import BRANCH_DELETE, BRANCH_REBASE
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import WorkflowRecorder
 from tests.component.core.schema_change.staging.helpers import seed_stopped_apply
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.grace_period import pinned_grace_period
 from tests.helpers.graphql import graphql, graphql_mutation
 from tests.helpers.test_app import TestInfrahubApp
 from tests.helpers.workflow_override import override_workflow
@@ -549,6 +558,383 @@ async def test_branch_delete_is_refused_while_an_apply_of_its_staged_schema_chan
         "its lock. Run 'infrahub recover apply stopped-apply --force' to roll it back."
     ]
     assert (await Branch.get_by_name(db=db, name=seeded.branch_name)).status == BranchStatus.OPEN
+
+
+REBASE_GRACE_PERIOD_SECONDS = 60
+SECONDS_SINCE_A_REBASE_THAT_STOPPED_STARTED = 3600
+"""Longer than the grace period, so a rebase that started this long ago and holds no lock reads as stopped."""
+
+STOPPED_WORKER_ID = "task-worker-that-stopped"
+
+
+@pytest.fixture
+def rebase_grace_period() -> Generator[None]:
+    with pinned_grace_period(seconds=REBASE_GRACE_PERIOD_SECONDS):
+        yield
+
+
+@pytest.fixture
+async def recording_services(
+    db: InfrahubDatabase, memory_cache: MemoryCache, workflow_recorder: WorkflowRecorder
+) -> InfrahubServices:
+    """Services of an active worker whose workflow service keeps each call and runs nothing."""
+    return await InfrahubServices.new(
+        database=db,
+        message_bus=BusRecorder(),
+        workflow=workflow_recorder,
+        cache=memory_cache,
+        component=await build_worker_component(db=db, cache=memory_cache),
+    )
+
+
+@dataclass(frozen=True)
+class UnfinishedRebaseCase:
+    name: str
+    seconds_since_start: int
+    """How long before the request the rebase of the branch started."""
+
+    lock_holder: str | None
+    """The worker in the token of the rebase lock of the branch, or none when the cache holds no token."""
+
+    expected_message: str
+    """The error of a deletion of the branch, in which `{branch_name}` stands for the name of the branch."""
+
+
+RUNNING_REBASE = UnfinishedRebaseCase(
+    name="running_inside_the_grace_period",
+    seconds_since_start=0,
+    lock_holder=STOPPED_WORKER_ID,
+    expected_message="A rebase of branch '{branch_name}' is running. Wait until the rebase task ends, then retry.",
+)
+STOPPED_REBASE_MESSAGE = (
+    "A rebase of branch '{branch_name}' stopped before it ended. The next rebase of the branch ends the stopped "
+    "rebase, and so does the merge watcher task, which runs each minute. Then retry."
+)
+STOPPED_REBASE = UnfinishedRebaseCase(
+    name="stopped_with_its_lock_held",
+    seconds_since_start=SECONDS_SINCE_A_REBASE_THAT_STOPPED_STARTED,
+    lock_holder=STOPPED_WORKER_ID,
+    expected_message=STOPPED_REBASE_MESSAGE,
+)
+STOPPED_REBASE_WITHOUT_LOCK = UnfinishedRebaseCase(
+    name="stopped_without_a_lock",
+    seconds_since_start=SECONDS_SINCE_A_REBASE_THAT_STOPPED_STARTED,
+    lock_holder=None,
+    expected_message=STOPPED_REBASE_MESSAGE,
+)
+SECONDS_FROM_BRANCHED_FROM_TO_THE_START = 60
+"""How long before the start of its rebase a branch was created, because a rebase starts later than `branched_from`."""
+
+
+async def start_rebase(
+    db: InfrahubDatabase, cache: MemoryCache, branch_name: str, case: UnfinishedRebaseCase
+) -> Branch:
+    """Create the branch of the name given and leave it as a rebase that started and has not ended leaves it."""
+    branch = await create_branch(
+        db=db,
+        branch_name=branch_name,
+        at=Timestamp().subtract(seconds=case.seconds_since_start + SECONDS_FROM_BRANCHED_FROM_TO_THE_START).to_string(),
+    )
+    return await start_rebase_of_branch(db=db, cache=cache, branch=branch, case=case)
+
+
+async def start_rebase_of_branch(
+    db: InfrahubDatabase, cache: MemoryCache, branch: Branch, case: UnfinishedRebaseCase
+) -> Branch:
+    """Leave the branch as a rebase that started and has not ended leaves it, and return it as the database holds it.
+
+    The `branched_from` of the branch must be earlier than the start time of the case.
+    """
+    await RebaseBranchStateStore(db=db, branch_registry=registry).start(
+        branch=branch, at=Timestamp().subtract(seconds=case.seconds_since_start)
+    )
+    if case.lock_holder is not None:
+        await cache.set(
+            key=get_lock_cache_key(name=branch.name, namespace=BRANCH_REBASE_LOCK_NAMESPACE),
+            value=f"{Timestamp().to_string()}::{case.lock_holder}",
+        )
+    return await Branch.get_by_name(db=db, name=branch.name)
+
+
+@dataclass(frozen=True)
+class UnfinishedApplyCase:
+    name: str
+    branch_name: str
+    lock_holder: str
+    """The worker in the token of the apply lock of the branch."""
+
+    expected_message: str
+    """The error of a rebase of the branch."""
+
+
+RUNNING_APPLY = UnfinishedApplyCase(
+    name="running_on_an_active_worker",
+    branch_name="apply-running",
+    lock_holder=WORKER_IDENTITY,
+    expected_message=(
+        "An apply of the schema change staged on branch 'apply-running' is running. "
+        "Wait until the apply task ends, then retry."
+    ),
+)
+STOPPED_APPLY = UnfinishedApplyCase(
+    name="stopped_with_its_lock_held",
+    branch_name="apply-stopped",
+    lock_holder=STOPPED_WORKER_ID,
+    expected_message=(
+        "An apply of the schema change staged on branch 'apply-stopped' stopped before it ended. "
+        "Run 'infrahub recover apply apply-stopped' to roll it back."
+    ),
+)
+
+
+@dataclass(frozen=True)
+class RefusedDeletionCase:
+    name: str
+    branch_name: str
+    rebase: UnfinishedRebaseCase
+
+
+REFUSED_DELETION_CASES = [
+    RefusedDeletionCase(name=RUNNING_REBASE.name, branch_name="deletion-during-a-rebase", rebase=RUNNING_REBASE),
+    RefusedDeletionCase(name=STOPPED_REBASE.name, branch_name="deletion-after-a-stopped-rebase", rebase=STOPPED_REBASE),
+]
+
+
+class TestMutationsOfABranchWhoseRebaseOrApplyHasNotEnded:
+    """The tests share one database, one schema in the registry and one administrator, and each test creates a branch of its own."""
+
+    async def test_branch_rebase_is_refused_while_a_rebase_of_the_branch_runs(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        branch_name = "rebase-during-a-rebase"
+        started = await start_rebase(db=db, cache=memory_cache, branch_name=branch_name, case=RUNNING_REBASE)
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchRebase(data: {{ name: "{branch_name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            RUNNING_REBASE.expected_message.format(branch_name=branch_name)
+        ]
+        assert workflow_recorder.calls == []
+        assert (await Branch.get_by_name(db=db, name=branch_name)).model_dump() == started.model_dump()
+
+    async def test_branch_rebase_is_refused_while_a_repository_is_imported_on_the_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        branch = await create_branch(branch_name="rebase-during-an-import", db=db)
+        repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY, branch=branch)
+        await repository.new(
+            db=db,
+            name="devices",
+            location="https://git.example.com/devices.git",
+            internal_status=RepositoryInternalStatus.ACTIVE.value,
+            sync_status=RepositorySyncStatus.SYNCING.value,
+        )
+        await repository.save(db=db)
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchRebase(data: {{ name: "{branch.name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            "Cannot rebase branch 'rebase-during-an-import', because the import of these repositories has not finished "
+            "on it: 'devices'. Wait for the import, or reimport the current commit if it does not finish. Then retry."
+        ]
+        assert workflow_recorder.calls == []
+        assert (await Branch.get_by_name(db=db, name=branch.name)).status == BranchStatus.OPEN
+
+    async def test_branch_rebase_starts_the_rebase_task_for_a_branch_whose_rebase_stopped(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        branch_name = "rebase-after-a-stopped-rebase"
+        await start_rebase(db=db, cache=memory_cache, branch_name=branch_name, case=STOPPED_REBASE)
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchRebase(data: {{ name: "{branch_name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert result.errors is None
+        assert result.data == {"BranchRebase": {"ok": True}}
+        assert workflow_recorder.calls == [
+            {"kind": "execute", "workflow": BRANCH_REBASE, "parameters": {"branch": branch_name}}
+        ]
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in (RUNNING_APPLY, STOPPED_APPLY)])
+    async def test_branch_rebase_is_refused_until_the_apply_of_the_staged_schema_change_of_the_branch_ended(
+        self,
+        case: UnfinishedApplyCase,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        await seed_stopped_apply(db=db, cache=memory_cache, branch_name=case.branch_name, lock_holder=case.lock_holder)
+        before = await Branch.get_by_name(db=db, name=case.branch_name)
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchRebase(data: {{ name: "{case.branch_name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert [error.message for error in result.errors or []] == [case.expected_message]
+        assert workflow_recorder.calls == []
+        assert (await Branch.get_by_name(db=db, name=case.branch_name)).model_dump() == before.model_dump()
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSED_DELETION_CASES])
+    async def test_branch_delete_is_refused_until_the_rebase_of_the_branch_ended(
+        self,
+        case: RefusedDeletionCase,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        started = await start_rebase(db=db, cache=memory_cache, branch_name=case.branch_name, case=case.rebase)
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchDelete(data: {{ name: "{case.branch_name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            case.rebase.expected_message.format(branch_name=case.branch_name)
+        ]
+        assert workflow_recorder.calls == []
+        assert (await Branch.get_by_name(db=db, name=case.branch_name)).model_dump() == started.model_dump()
+
+    async def test_branch_delete_is_accepted_once_the_stopped_rebase_of_the_branch_was_ended(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        create_test_admin_scope_class: Node,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        """The account of the request created the branch, so the deletion needs no permission."""
+        branch_name = "deletion-after-the-end-of-a-rebase"
+        branch = await _create_branch(branch_name=branch_name, db=db, owner=create_test_admin_scope_class)
+        branch.branched_from = (
+            Timestamp()
+            .subtract(seconds=STOPPED_REBASE.seconds_since_start + SECONDS_FROM_BRANCHED_FROM_TO_THE_START)
+            .to_string()
+        )
+        await branch.save(db=db, user_id=create_test_admin_scope_class.id)
+        stopped = await start_rebase_of_branch(db=db, cache=memory_cache, branch=branch, case=STOPPED_REBASE)
+        stopped_rebase_ender = build_stopped_rebase_ender(
+            db=db,
+            cache=memory_cache,
+            worker_liveness=recording_services.component,
+            grace_period_seconds=REBASE_GRACE_PERIOD_SECONDS,
+            refresh_announcer=SilentBranchRefreshAnnouncer(),
+        )
+        outcome = await stopped_rebase_ender.end_if_stopped(
+            branch=stopped, user_id=session_admin_scope_class.account_id
+        )
+        assert outcome is StoppedRebaseOutcome.STATUS_RESTORED
+        assert (await Branch.get_by_name(db=db, name=branch_name)).rebase_started_at is None
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchDelete(data: {{ name: "{branch_name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert result.errors is None
+        assert result.data == {"BranchDelete": {"ok": True}}
+        assert workflow_recorder.calls == [
+            {
+                "kind": "execute",
+                "workflow": BRANCH_DELETE,
+                "parameters": {"branch": branch_name, "delete_from_git": False},
+            }
+        ]
+
+    async def test_branch_merge_is_refused_until_the_rebase_of_the_branch_ended(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        session_admin_scope_class: AccountSession,
+        rebase_grace_period: None,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_services: InfrahubServices,
+    ) -> None:
+        branch_name = "merge-after-a-stopped-rebase"
+        started = await start_rebase(
+            db=db, cache=memory_cache, branch_name=branch_name, case=STOPPED_REBASE_WITHOUT_LOCK
+        )
+
+        result = await graphql_mutation(
+            query=f'mutation {{ BranchMerge(data: {{ name: "{branch_name}" }}) {{ ok }} }}',
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            service=recording_services,
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            f"A rebase of branch '{branch_name}' is running, or it stopped and Infrahub has not ended it yet. "
+            "Request the merge again once the rebase has ended."
+        ]
+        assert workflow_recorder.calls == []
+        assert (await Branch.get_by_name(db=db, name=branch_name)).model_dump() == started.model_dump()
 
 
 @pytest.mark.parametrize("wait_until_completion", [True, False])
