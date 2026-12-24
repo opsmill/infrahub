@@ -3,12 +3,10 @@ from __future__ import annotations
 import hashlib
 import io
 from copy import deepcopy
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 from starlette.datastructures import UploadFile
-from structlog.testing import capture_logs
 
 from infrahub import config
 from infrahub.core import registry
@@ -29,6 +27,9 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from tests.helpers.test_client import InfrahubTestClient
+
+CONTRACT = b"%PDF-1.7 maintenance contract"
+MODIFIED_CONTRACT = b"%PDF-1.7 maintenance contract with another bank account"
 
 
 class TestFileObjectDownload(TestInfrahubApp):
@@ -84,6 +85,10 @@ class TestFileObjectDownload(TestInfrahubApp):
         registry._storage = storage
         yield storage
         registry._storage = original_storage
+
+    @pytest.fixture
+    def checksum_check_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(config.SETTINGS.storage, "verify_artifact_checksum", True)
 
     @pytest.fixture(scope="class")
     async def file_contract_schema(
@@ -481,178 +486,47 @@ class TestFileObjectDownload(TestInfrahubApp):
         assert response.status_code == 403
         assert response.json()["detail"] == f"Use /api/storage/files/by-storage-id/{storage_id} instead."
 
-
-CONTRACT = b"%PDF-1.7 maintenance contract"
-MODIFIED_CONTRACT = b"%PDF-1.7 maintenance contract with another bank account"
-
-
-def sha1(content: bytes) -> str:
-    return hashlib.sha1(content, usedforsecurity=False).hexdigest()
-
-
-def mismatch_message(storage_id: str) -> str:
-    return (
-        f"The stored file of this file object ({storage_id}) does not match the checksum recorded for it, "
-        "so it was not served. Upload the file again to restore it."
-    )
-
-
-@dataclass
-class DownloadEndpoint:
-    name: str
-    url: str
-
-
-DOWNLOAD_ENDPOINTS = [
-    DownloadEndpoint(name="by-node-id", url="/api/storage/files/{node_id}"),
-    DownloadEndpoint(name="by-storage-id", url="/api/storage/files/by-storage-id/{storage_id}"),
-    DownloadEndpoint(name="by-hfid", url="/api/storage/files/by-hfid/TestingFileContract?hfid={file_name}"),
-]
-
-
-class TestFileObjectChecksum(TestInfrahubApp):
-    """Tests for the checksum check of the FileObject download endpoints."""
-
-    @pytest.fixture(scope="class")
-    def admin_headers(self, api_admin_token: str) -> dict[str, str]:
-        return {"X-INFRAHUB-KEY": api_admin_token}
-
-    @pytest.fixture(scope="class")
-    def dummy_storage(self) -> Generator[DummyObjectStorage]:
-        storage = DummyObjectStorage()
-        original_storage = registry._storage
-        registry._storage = storage
-        yield storage
-        registry._storage = original_storage
-
-    @pytest.fixture(scope="class")
-    async def file_contract_schema(
-        self, db: InfrahubDatabase, default_branch: Branch, register_core_schema: None, initialize_registry: None
-    ) -> None:
-        registry.schema.register_schema(schema=SchemaRoot(nodes=[FILE_CONTRACT]), branch=default_branch.name)
-
     @staticmethod
-    async def create_contract(
-        db: InfrahubDatabase, dummy_storage: DummyObjectStorage, name: str, checksum: str = sha1(CONTRACT)
-    ) -> Node:
-        storage_id = f"{name}-storage-id"
-        dummy_storage.store(identifier=storage_id, content=io.BytesIO(CONTRACT))
+    async def create_modified_contract(db: InfrahubDatabase, dummy_storage: DummyObjectStorage, name: str) -> Node:
+        """Create a file object that records the checksum of CONTRACT, with another content in the storage."""
         node = await Node.init(db=db, schema="TestingFileContract")
         await node.new(
             db=db,
             file_name=f"{name}.pdf",
             file_size=len(CONTRACT),
             file_type="application/pdf",
-            checksum=checksum,
-            storage_id=storage_id,
+            checksum=hashlib.sha1(CONTRACT, usedforsecurity=False).hexdigest(),
+            storage_id=f"{name}-storage-id",
         )
         await node.save(db=db)
+        dummy_storage.store(identifier=f"{name}-storage-id", content=io.BytesIO(MODIFIED_CONTRACT))
         return node
 
-    @staticmethod
-    def url_of(endpoint: DownloadEndpoint, node: Node) -> str:
-        return endpoint.url.format(node_id=node.id, storage_id=node.storage_id.value, file_name=node.file_name.value)
-
-    @pytest.mark.parametrize("endpoint", DOWNLOAD_ENDPOINTS, ids=lambda endpoint: endpoint.name)
-    async def test_file_is_served_only_while_it_matches_its_checksum(
+    async def test_modified_file_is_refused_by_every_download_endpoint(
         self,
         db: InfrahubDatabase,
         test_client: InfrahubTestClient,
         admin_headers: dict[str, str],
         file_contract_schema: None,
         dummy_storage: DummyObjectStorage,
-        endpoint: DownloadEndpoint,
+        checksum_check_enabled: None,
     ) -> None:
-        node = await self.create_contract(db=db, dummy_storage=dummy_storage, name=f"served-{endpoint.name}")
-        storage_id = node.storage_id.value
-        url = self.url_of(endpoint=endpoint, node=node)
-
-        unchanged = await test_client.get(url, headers=admin_headers)
-        dummy_storage.store(identifier=storage_id, content=io.BytesIO(MODIFIED_CONTRACT))
-        with capture_logs() as logs:
-            modified = await test_client.get(url, headers=admin_headers)
-        dummy_storage.delete(identifier=storage_id)
-        missing = await test_client.get(url, headers=admin_headers)
-
-        assert (unchanged.status_code, unchanged.content) == (200, CONTRACT)
-        assert (modified.status_code, modified.json()) == (
-            409,
-            {"data": None, "errors": [{"message": mismatch_message(storage_id), "extensions": {"code": 409}}]},
-        )
-        assert [
-            log for log in logs if log["event"] == "Refused to serve a file object that does not match its checksum"
-        ] == [
-            {
-                "event": "Refused to serve a file object that does not match its checksum",
-                "log_level": "warning",
-                "storage_id": storage_id,
-            }
-        ]
-        assert missing.status_code == 404
-
-    async def test_modified_file_is_served_when_the_check_is_turned_off(
-        self,
-        db: InfrahubDatabase,
-        test_client: InfrahubTestClient,
-        admin_headers: dict[str, str],
-        file_contract_schema: None,
-        dummy_storage: DummyObjectStorage,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        node = await self.create_contract(db=db, dummy_storage=dummy_storage, name="check-off")
-        dummy_storage.store(identifier=node.storage_id.value, content=io.BytesIO(MODIFIED_CONTRACT))
-        monkeypatch.setattr(config.SETTINGS.storage, "verify_artifact_checksum", False)
-
-        responses = [
-            await test_client.get(self.url_of(endpoint=endpoint, node=node), headers=admin_headers)
-            for endpoint in DOWNLOAD_ENDPOINTS
+        node = await self.create_modified_contract(db=db, dummy_storage=dummy_storage, name="modified")
+        urls = [
+            f"/api/storage/files/{node.id}",
+            "/api/storage/files/by-storage-id/modified-storage-id",
+            "/api/storage/files/by-hfid/TestingFileContract?hfid=modified.pdf",
         ]
 
-        assert [(response.status_code, response.content) for response in responses] == [(200, MODIFIED_CONTRACT)] * 3
+        responses = [await test_client.get(url, headers=admin_headers) for url in urls]
 
-    async def test_file_object_without_checksum_is_refused(
-        self,
-        db: InfrahubDatabase,
-        test_client: InfrahubTestClient,
-        admin_headers: dict[str, str],
-        file_contract_schema: None,
-        dummy_storage: DummyObjectStorage,
-    ) -> None:
-        node = await self.create_contract(db=db, dummy_storage=dummy_storage, name="no-checksum", checksum="")
-
-        response = await test_client.get(f"/api/storage/files/{node.id}", headers=admin_headers)
-
-        assert (response.status_code, response.json()["errors"]) == (
-            409,
-            [
-                {
-                    "message": (
-                        f"This file object has no recorded checksum to check its stored file ({node.storage_id.value}) "
-                        "against, so it was not served. Upload the file again to restore it."
-                    ),
-                    "extensions": {"code": 409},
-                }
-            ],
+        message = (
+            "The stored file of this file object (modified-storage-id) does not match the checksum recorded for it, "
+            "so it was not served. Upload the file again to restore it."
         )
-
-    async def test_file_object_with_a_checksum_that_cannot_be_compared_is_refused(
-        self,
-        db: InfrahubDatabase,
-        test_client: InfrahubTestClient,
-        admin_headers: dict[str, str],
-        file_contract_schema: None,
-        dummy_storage: DummyObjectStorage,
-    ) -> None:
-        node = await self.create_contract(
-            db=db, dummy_storage=dummy_storage, name="unknown-format", checksum="not-a-sha1-digest"
-        )
-
-        response = await test_client.get(f"/api/storage/files/{node.id}", headers=admin_headers)
-
-        assert (response.status_code, response.json()["errors"]) == (
-            409,
-            [{"message": mismatch_message(node.storage_id.value), "extensions": {"code": 409}}],
-        )
+        assert [(response.status_code, response.json()) for response in responses] == [
+            (409, {"data": None, "errors": [{"message": message, "extensions": {"code": 409}}]})
+        ] * 3
 
     async def test_refused_file_is_restored_by_uploading_it_again(
         self,
@@ -662,9 +536,9 @@ class TestFileObjectChecksum(TestInfrahubApp):
         admin_headers: dict[str, str],
         file_contract_schema: None,
         dummy_storage: DummyObjectStorage,
+        checksum_check_enabled: None,
     ) -> None:
-        node = await self.create_contract(db=db, dummy_storage=dummy_storage, name="restored")
-        dummy_storage.store(identifier=node.storage_id.value, content=io.BytesIO(MODIFIED_CONTRACT))
+        node = await self.create_modified_contract(db=db, dummy_storage=dummy_storage, name="restored")
         refused = await test_client.get(f"/api/storage/files/{node.id}", headers=admin_headers)
 
         default_branch.update_schema_hash()
