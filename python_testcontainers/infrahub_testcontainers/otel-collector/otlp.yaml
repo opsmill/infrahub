@@ -1,0 +1,36 @@
+---
+# Sends the traces and the logs to an OTLP/gRPC backend, such as an internal tracing backend.
+# Environment variables: INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT, INFRAHUB_TESTING_OTEL_OTLP_INSECURE.
+#
+# The batch processor of each pipeline decouples the receivers from the exporters: when an exporter fails
+# or its queue is full, the receivers still accept data and the other pipelines are not slowed down.
+
+exporters:
+  otlp/destination:
+    endpoint: ${env:INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT}
+    tls:
+      insecure: ${env:INFRAHUB_TESTING_OTEL_OTLP_INSECURE}
+    timeout: 30s
+    sending_queue:
+      enabled: true
+      queue_size: 2000
+      block_on_overflow: false
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+
+processors:
+  batch/destination: {}
+
+service:
+  pipelines:
+    traces/destination:
+      receivers: [otlp]
+      processors: [resourcedetection/env, batch/destination]
+      exporters: [otlp/destination]
+    logs/destination:
+      receivers: [otlp]
+      processors: [resourcedetection/env, batch/destination]
+      exporters: [otlp/destination]

@@ -820,6 +820,25 @@ jobs:
         run: "uv run invoke dev.build"
       - name: "Run tests"
         id: docker_tests
+        # The OpenTelemetry Collector of the tests is off unless the repository variable INTEGRATION_TESTS_OTEL is
+        # "true". It then records a span per test and the traces of the containers, and counts them in the job summary.
+        # Add destinations with more variables, without changing the tests:
+        #   - INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT (HOST:PORT) and INTEGRATION_TESTS_OTEL_OTLP_INSECURE: an OTLP/gRPC backend.
+        #   - INTEGRATION_TESTS_OTEL_CODSPEED="true": a copy to CodSpeed, with the secret CODSPEED_OTEL_TOKEN.
+        # The resource attributes tell CodSpeed which stream and which commit the data belongs to.
+        env:
+          INFRAHUB_TESTING_OTEL: ${{ vars.INTEGRATION_TESTS_OTEL }}
+          INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT: ${{ vars.INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT }}
+          INFRAHUB_TESTING_OTEL_OTLP_INSECURE: ${{ vars.INTEGRATION_TESTS_OTEL_OTLP_INSECURE }}
+          INFRAHUB_TESTING_OTEL_CODSPEED: ${{ vars.INTEGRATION_TESTS_OTEL_CODSPEED }}
+          CODSPEED_OTEL_TOKEN: ${{ vars.INTEGRATION_TESTS_OTEL_CODSPEED == 'true' && secrets.CODSPEED_OTEL_TOKEN || '' }}
+          INFRAHUB_TESTING_OTEL_RESOURCE_ATTRIBUTES: >-
+            deployment.environment.name=infrahub-integration-tests,
+            vcs.repository.url.full=${{ github.server_url }}/${{ github.repository }},
+            vcs.ref.head.revision=${{ github.event.pull_request.head.sha || github.sha }},
+            cicd.pipeline.run.id=${{ github.run_id }},
+            cicd.worker.name=${{ runner.name }},
+            infrahub.test.shard=${{ matrix.shard }}
         # Use tini to properly propagate cancellation signal to pytest, so that containers are properly destroyed
         run: "exec tini -s -g -- uv run pytest backend/tests/integration_docker/ -m shard_${{ matrix.shard }}"
       - name: Upload Docker integration test results
@@ -1241,7 +1260,8 @@ jobs:
         id: e2e_tests
         if: matrix.shard != 'tutorial'
         env:
-          INFRAHUB_TESTING_RESPONSE_DELAY: ${{ needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
+          # Pull requests only: on a push to `develop`, the filter compares it with `stable`, whatever the push changed.
+          INFRAHUB_TESTING_RESPONSE_DELAY: ${{ github.event_name == 'pull_request' && needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e --ignore=tests/e2e/tutorial -m shard_${{ matrix.shard }}
       - name: Run tutorial Playwright tests
         id: tutorial_tests
@@ -1406,7 +1426,7 @@ jobs:
         uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: simulation
+          mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed"
 
       - name: Run non-intensive benchmarks
@@ -1415,5 +1435,5 @@ jobs:
         uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: simulation
+          mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"

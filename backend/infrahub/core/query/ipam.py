@@ -637,6 +637,9 @@ class IPv6PrefixSubnetFetchFree(Query):
         self.params["parent_start_bin"] = convert_ip_to_binary_str(self.obj)
         self.params["parent_end_bin"] = format(int(self.obj.broadcast_address), "0128b")
         self.params["exclude_uuid"] = self.parent_uuid or ""
+        self.params["ones_128"] = "1" * 128
+        self.params["zeros_128"] = "0" * 128
+        self.params["target_ones"] = "1" * self.target_prefixlen
 
         # The resource prefix sits at the parent's own address, so counting it would fill the whole parent.
         allocated_query, allocated_params = _build_allocated_values_query(
@@ -659,7 +662,7 @@ class IPv6PrefixSubnetFetchFree(Query):
                     start_block: left(r.binary, $target_prefixlen),
                     // End block: first target_prefixlen bits of broadcast address
                     // For a prefix, broadcast = network with all host bits set to 1
-                    end_block: left(left(r.binary, r.prefixlen) + reduce(s = "", i IN range(1, 128 - r.prefixlen) | s + "1"), $target_prefixlen)
+                    end_block: left(left(r.binary, r.prefixlen) + left($ones_128, 128 - r.prefixlen), $target_prefixlen)
                 }
             ] AS ranges
         UNWIND CASE WHEN size(ranges) = 0 THEN [{start_block: null, end_block: null}] ELSE ranges END AS r
@@ -671,58 +674,21 @@ class IPv6PrefixSubnetFetchFree(Query):
         // We track cursor as the current candidate block (target_prefixlen bits)
         WITH reduce(acc = {cursor: left($parent_start_bin, $target_prefixlen), found: null}, r IN ranges_sorted |
                 CASE
-                    WHEN acc.found IS NOT NULL THEN acc
+                    WHEN acc.found IS NOT NULL OR acc.cursor IS NULL THEN acc
                     // Range ends before cursor, skip it
                     WHEN r.end_block < acc.cursor THEN acc
                     // Gap found: cursor is before this range starts
                     WHEN acc.cursor < r.start_block THEN {cursor: acc.cursor, found: acc.cursor}
-                    // Cursor overlaps with range: advance cursor past this range
-                    // Binary string increment: add 1 to end_block to get the next block
-                    // Algorithm: process bits right-to-left with carry propagation
-                    // - Start with carry=1 (we're adding 1)
-                    // - For each bit: if carry=0, keep bit unchanged
-                    //   if carry=1 and bit="1", output "0" and carry remains 1
-                    //   if carry=1 and bit="0", output "1" and carry becomes 0
-                    // Note: if all bits are "1", result will be all "0"s with carry=1 (overflow)
-                    // We track the final carry and set cursor to null if overflow occurred
+                    // Cursor overlaps with range: advance cursor past this range by incrementing r.end_block by 1.
+                    // Flipping the rightmost "0" to "1" and zeroing the trailing "1"s avoids bit-by-bit loops.
                     ELSE
                         {
                             cursor: CASE
-                                // Check for overflow: if final carry is 1, return null
-                                WHEN reduce(
-                                    inc = {bits: split(r.end_block, ""), carry: 1, result: []},
-                                    idx IN reverse(range(0, $target_prefixlen - 1)) |
-                                    {
-                                        bits: inc.bits,
-                                        carry: CASE
-                                            WHEN inc.carry = 0 THEN 0
-                                            WHEN inc.bits[idx] = "1" THEN 1
-                                            ELSE 0
-                                        END,
-                                        result: CASE
-                                            WHEN inc.carry = 0 THEN [inc.bits[idx]] + inc.result
-                                            WHEN inc.bits[idx] = "1" THEN ["0"] + inc.result
-                                            ELSE ["1"] + inc.result
-                                        END
-                                    }
-                                ).carry = 1 THEN null
-                                ELSE reduce(s = "", c IN reduce(
-                                    inc = {bits: split(r.end_block, ""), carry: 1, result: []},
-                                    idx IN reverse(range(0, $target_prefixlen - 1)) |
-                                    {
-                                        bits: inc.bits,
-                                        carry: CASE
-                                            WHEN inc.carry = 0 THEN 0
-                                            WHEN inc.bits[idx] = "1" THEN 1
-                                            ELSE 0
-                                        END,
-                                        result: CASE
-                                            WHEN inc.carry = 0 THEN [inc.bits[idx]] + inc.result
-                                            WHEN inc.bits[idx] = "1" THEN ["0"] + inc.result
-                                            ELSE ["1"] + inc.result
-                                        END
-                                    }
-                                ).result | s + c)
+                                WHEN r.end_block = $target_ones THEN null
+                                WHEN right(r.end_block, 1) = "0" THEN left(r.end_block, $target_prefixlen - 1) + "1"
+                                ELSE [k IN [size(last(split(r.end_block, "0")))] |
+                                    left(r.end_block, $target_prefixlen - k - 1) + "1" + left($zeros_128, k)
+                                ][0]
                             END,
                             found: null
                         }
@@ -744,7 +710,7 @@ class IPv6PrefixSubnetFetchFree(Query):
         END AS free_start_partial
         WHERE free_start_partial IS NOT NULL
         // Pad the partial binary to full 128 bits
-        WITH free_start_partial + reduce(s = "", i IN range(1, 128 - $target_prefixlen) | s + "0") AS free_start_bin
+        WITH free_start_partial + left($zeros_128, 128 - $target_prefixlen) AS free_start_bin
         """ % {"allocated_query": allocated_query}
 
         self.add_to_query(query)
