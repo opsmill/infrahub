@@ -7,9 +7,13 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface BreadcrumbSchemaHierarchicalProps {
   schema: ModelSchema;
+  descendantKinds?: Array<string>;
 }
 
-export function BreadcrumbSchemaHierarchy({ schema }: BreadcrumbSchemaHierarchicalProps) {
+export function BreadcrumbSchemaHierarchy({
+  schema,
+  descendantKinds = [],
+}: BreadcrumbSchemaHierarchicalProps) {
   const { schema: parentSchema } = useSchema(
     schema?.relationships?.find((rel) => rel.name === "parent")?.peer
   );
@@ -18,9 +22,15 @@ export function BreadcrumbSchemaHierarchy({ schema }: BreadcrumbSchemaHierarchic
     return null;
   }
 
+  // A kind can be its own parent, directly or through other kinds.
+  const visitedKinds = [...descendantKinds, schema.kind!];
+  const isParentVisited = !!parentSchema && visitedKinds.includes(parentSchema.kind!);
+
   return (
     <>
-      {parentSchema && <BreadcrumbSchemaHierarchy schema={parentSchema} />}
+      {parentSchema && !isParentVisited && (
+        <BreadcrumbSchemaHierarchy schema={parentSchema} descendantKinds={visitedKinds} />
+      )}
       <BreadcrumbItem href={getObjectDetailsUrl(schema.kind!)}>{schema.label}</BreadcrumbItem>
     </>
   );
