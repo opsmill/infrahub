@@ -421,19 +421,25 @@ when the branch was created (run 1). The tests of SC-004 read such nodes.
     status that it had before, which can be `OPEN`, `NEED_REBASE` or `NEED_UPGRADE_REBASE`.
   - A successful rebase sets `OPEN` only after the stored start times are removed from the
     branch's edges, because a merge copies every property of a branch edge to the default branch.
-  - A second rebase is refused while a rebase of the branch runs. A deletion of the branch is
-    refused while a rebase of the branch runs, and after one stopped, until it is ended.
+  - A second rebase is refused while a rebase of the branch runs. A deletion of the branch, a merge
+    of the branch and a merge of a proposed change from the branch are refused while a rebase of the
+    branch runs, and after one stopped, until it is ended.
+  - A rebase is refused while an apply of a staged schema change of the branch runs, and after one
+    stopped, until it is ended.
   - A rebase that stopped leaves the branch `NEED_REBASE`. What ends it depends on its
-    application: `running` is rolled back, `applied` is finished, and with no application only the
-    status is restored.
+    application: `running` is rolled back, and `applied` is finished. With no application, the rebase is
+    finished when `branched_from` had moved. Otherwise the start times of the edges and the status are
+    restored.
+  - A finished rebase that had stopped sets `NEED_UPGRADE_REBASE`, not `OPEN`, on a branch that had that
+    status before, because the update of the branch's graph version has not run.
   - A stopped rebase is ended by the next rebase of the branch, and by the recurring merge watcher
     when no user rebases the branch again (owner, 2026-12-22).
   - The write block reaches each API worker as `NEED_REBASE` does today: through the refresh of
     the branches. An API worker that has not handled the refresh yet accepts a write on the
     branch, and a write later than the rebase time is not migrated by the default branch's steps.
     A block that every worker reads at once is out of scope (owner, 2026-12-22).
-  - Verify: a data write, a schema load, a rebase and a deletion during a paused rebase are each
-    refused; a rebase after a stopped rebase succeeds; the watcher ends a stopped rebase in each
+  - Verify: a data write, a schema load, a rebase, a deletion and a merge during a paused rebase are
+    each refused; a rebase after a stopped rebase succeeds; the watcher ends a stopped rebase in each
     of the three states.
 
 #### A branch that was open at the upgrade
@@ -465,8 +471,8 @@ when the branch was created (run 1). The tests of SC-004 read such nodes.
 - **Schema change built for the default branch at an upgrade rebase** (FR-010): a new variant of
   the schema change record, owned by one application of a rebase. It is not an applied schema
   change of any branch.
-- **Start time of an edge before the rebase**: new. A value that each edge of the branch holds
-  only during a rebase that has steps, so that a rollback can restore the edge.
+- **Start time of an edge before the rebase**: new. A value that each edge that a rebase moved holds
+  only until the rebase ends, so that a rollback can restore the edge.
 - **Branch status `NEED_REBASE`**: existing. Its new use is to refuse writes to a branch while a
   rebase of the branch runs.
 - **Start of a rebase and status before it**: new. Two values that the branch holds from the start
@@ -503,7 +509,8 @@ The step is the smallest unit that is applied, given a timestamp and rolled back
   This includes a branch with no schema change of its own.
 - **SC-008**: A rebase with no schema change on either side creates no application, leaves no
   stored start time on an edge, and succeeds at 400,000 edges on the branch, where today's rebase
-  fails in the test container (run 4). Its time is measured beside today's at the sizes of run 4.
+  fails in the test container (run 4). Its time is measured beside today's at the sizes of run 4
+  ([plan.md](plan.md), "PR 3").
   This criterion said "takes no longer than today" until the owner decided on 2026-12-22 that
   every rebase moves the edges in batches.
 
@@ -816,7 +823,8 @@ uniqueness constraint), where run 2 also left the branch's edge open.
 - Keeping the application of each successful rebase (FR-007).
 - More than two built schema changes for one side of an upgrade rebase.
 - A time limit for a rebase that has steps.
-- Front end, SDK and CLI.
+- Front end and SDK. In the CLI, only the rebase of the branches by `infrahub upgrade` changes: the
+  command writes a heartbeat, so that a running worker keeps its locks.
 
 ## Points that the plan must settle
 
@@ -824,7 +832,7 @@ uniqueness constraint), where run 2 also left the branch's edge open.
 order.
 
 - After the graph rebase, every edge of the branch starts at the rebase time. The rollback must
-  restore the start times before it deletes any edge by timestamp.
+  restore the start times, and its deletion by timestamp must delete none of these edges.
 - How a running rebase is told apart from a stopped one is not decided. The rebase workflow has no
   concurrency limit today.
 - How a step limits the schema differences that it writes to those that its own operations cause
