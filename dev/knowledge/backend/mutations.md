@@ -321,6 +321,23 @@ The helpers are in `graphql/mutations/main.py`:
   a call after the writes, with `start`, `end`, `allocation_weight` and `pool`.
 - A new mutation that writes a node must call the check in the same way, through `run_change_check()`,
   `check_create()` or `check_delete()`.
+- The permission check of such a mutation, before it writes, passes `change_check_gets_every_write=True` to
+  `raise_for_permission()` or `raise_for_permissions()`, so the change check can supply the decision for the kind.
+  A mutation whose input can start work that the change check does not get keeps the default `False`: a wider
+  decision there would let that work through with no check for each node. The values and the nodes that a write
+  derives from the checked changes are not in the change set either way: profile values, computed attributes,
+  template components, and the new parents of IP prefixes and addresses (the IP values and the namespace decide
+  them). See
+  [Permissions](permissions.md#permissionmanager-permissionsmanagerpy).
+- Each mutation class written by hand defines the classmethod `change_check_gets_every_write()`, a subclass of
+  `InfrahubMutation` included, because a subclass can add work that the change check does not get. A unit test
+  (`tests/unit/graphql/mutations/test_main.py`) fails for a class that does not define it. The mutation of a kind,
+  generated from a class, takes the answer of that class. `InfrahubMutation`,
+  `InfrahubIPAddressMutation` and `InfrahubIPPrefixMutation` return `True`, the other classes return `False`.
+  `GraphQLSchemaManager.change_check_gets_every_write()` gives the answer for a mutation name, and `False` for a
+  mutation that is not the mutation of a kind. The `ObjectPermission` checker passes `True` only when every mutation
+  of a kind in the query gives `True`, because the permissions of the kinds that a mutation changes through its peers
+  come from the whole query.
 - `create_node()` without `change_check` runs no check, so a create outside a GraphQL mutation is not checked.
 - These mutations call no check: the updates of a display label and of a human-friendly ID, the allocation from a
   resource pool, and the mutations of an account on its own profile and tokens.
@@ -464,7 +481,8 @@ nested component, a payload that sets the `id`, and a division that holds the ob
 
 | File | What |
 |------|------|
-| `graphql/mutations/main.py` | Mutation dispatcher, create/update/upsert/delete |
+| `graphql/mutations/main.py` | Mutation dispatcher, create/update/upsert/delete, `change_check_gets_every_write()` of each mutation class |
+| `graphql/manager.py` | `GraphQLSchemaManager.change_check_gets_every_write()`, the answer for a mutation name |
 | `graphql/mutations/report.py` | `MutationReporter`, the `action` and `affected_nodes` of a payload |
 | `core/node/__init__.py` | `Node.new()`, `load()`, `from_graphql()`, `_create()`, `_update()`, `save()` |
 | `core/node/create.py` | `create_node()`, `_do_create_node()`, `read_template_components()`, `get_template_pool_lock_names()`, `create_components()` |

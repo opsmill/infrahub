@@ -89,6 +89,8 @@ class MyPermissionChecker(GraphQLQueryPermissionCheckerInterface):
         return CheckerResolution.NEXT_CHECKER
 ```
 
+An enforcement checker keeps the default `change_check_gets_every_write=False` of `raise_for_permission`: it runs before the mutation and does not give the nodes of the mutation to the change check. See [Permissions](../../knowledge/backend/permissions.md#permissionmanager-permissionsmanagerpy).
+
 ### Step 2: Implement the Relevance Check
 
 The checker needs to determine whether the current query touches objects it cares about. Common patterns:

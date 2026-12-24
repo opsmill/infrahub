@@ -4,7 +4,7 @@ The change check is the place in a mutation where Infrahub Enterprise decides if
 
 ## Interface
 
-`permissions/change_check/interface.py::ChangeCheck` has four operations.
+`permissions/change_check/interface.py::ChangeCheck` has five operations.
 
 | Operation | Input | Output | Community implementation |
 |---|---|---|---|
@@ -12,6 +12,7 @@ The change check is the place in a mutation where Infrahub Enterprise decides if
 | `report` | the database handle, the branch, the permissions of the request, node IDs with their kind, optional field names | one `ItemPermissions` for each node | the decision for the kind, as today |
 | `validate_permission` | an object permission or a global permission that a user saves | nothing, or an error | refuses `applies_to` other than `all_objects`, the action for changing owners, and the global permission to manage ownership |
 | `counted_permissions` | the permissions of an account, as loaded | the permissions that count | drops every permission that `validate_permission` refuses and that allows. A refused permission that denies stays, and denies for every node of its kind and action |
+| `decision_before_check` | the branch, the permissions of the request, the namespace and the name of a kind, and the action `create`, `update` or `delete` | the decision for the kind, which a mutation needs before it writes and calls `check`. The caller gives `check` every change that its input asks for | the decision of the permissions of the request, as `raise_for_permissions` uses it |
 
 Decisions of the implementation (tasks T088 to T097):
 
@@ -23,7 +24,7 @@ Decisions of the implementation (tasks T088 to T097):
 
 Decisions of the implementation (tasks T098 to T104):
 
-- `PermissionManager.load_for_account` gets the change check as an argument, because `permissions/manager.py` cannot import `workers/dependencies.py` without an import cycle. The GraphQL context and the REST dependency pass the change check of the process. Without the argument, the Community rules apply.
+- `PermissionManager.load_for_account` gets the change check as an argument, because `permissions/manager.py` cannot import `workers/dependencies.py` without an import cycle. The GraphQL context and the REST dependency pass the change check of the process. The argument is required, so a construction cannot fall back to the Community rules.
 - The node classes `CoreObjectPermission` and `CoreGlobalPermission` call `validate_permission` in `save`. A branch whose schema has no `applies_to` yet reads as `all_objects`.
 - `PermissionResolver` does not match a permission with the `any` action when the requested action is `hand_over`.
 - `node_metadata { permissions }` makes one `report` call for each page and each set of asked fields. The call gets only the fields that the query asks for: none when the query does not select `fields`, the given names, or every field when `fields` has no argument.
