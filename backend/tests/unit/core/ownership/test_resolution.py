@@ -18,6 +18,7 @@ from infrahub.core.ownership.resolution import (
     resolve_node_ownership,
     resolve_target_ownership,
 )
+from tests.helpers.ownership import live_owners, live_owners_by_id
 
 LINEAGE_IDS = ("interface", "device", "site")
 
@@ -36,34 +37,46 @@ NODE_OWNERSHIP_TEST_CASES: list[NodeOwnershipTestCase] = [
         name="own_owners_stop_the_walk",
         owner_ids=(("dc-emea",), ("network-emea",), ("security",)),
         expected=ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=("dc-emea",), origin=OwnerOrigin.SELF, origin_node_id="interface"
+            state=OwnerState.OWNERS,
+            owners=live_owners("dc-emea"),
+            origin=OwnerOrigin.SELF,
+            origin_node_id="interface",
         ),
     ),
     NodeOwnershipTestCase(
         name="owners_of_the_nearest_parent_with_owners_apply",
         owner_ids=(None, None, ("security",)),
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PARENT, origin_node_id="site"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id="site",
         ),
     ),
     NodeOwnershipTestCase(
         name="owners_of_a_parent_stop_the_walk",
         owner_ids=(None, ("network-emea",), ("security",)),
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("network-emea",), origin=OwnerOrigin.PARENT, origin_node_id="device"
+            state=OwnerState.INHERIT,
+            owners=live_owners("network-emea"),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id="device",
         ),
     ),
     NodeOwnershipTestCase(
         name="no_owner_of_a_parent_stops_the_walk",
         owner_ids=(None, (), ("security",)),
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=(), origin=OwnerOrigin.PARENT, origin_node_id="device"
+            state=OwnerState.INHERIT,
+            owners=(),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id="device",
         ),
     ),
     NodeOwnershipTestCase(
         name="parents_without_state_give_nothing",
         owner_ids=(None, None, None),
-        expected=ResolvedOwnership(state=OwnerState.INHERIT, owner_ids=(), origin=None, origin_node_id=None),
+        expected=ResolvedOwnership(state=OwnerState.INHERIT, owners=(), origin=None, origin_node_id=None),
     ),
 ]
 
@@ -75,6 +88,7 @@ def test_resolve_node_ownership(test_case: NodeOwnershipTestCase) -> None:
             node_id=node_id,
             kind="TestNode",
             holders={} if owner_ids is None else {NODE_HOLDER: StoredOwnerState(owner_ids=owner_ids)},
+            owners=live_owners_by_id(*(owner_ids or ())),
         )
         for node_id, owner_ids in zip(LINEAGE_IDS, test_case.owner_ids, strict=False)
     ]
@@ -89,12 +103,20 @@ def _node(
     profiles: tuple[tuple[str, int | None], ...] = (),
 ) -> StoredNodeOwnership:
     holders = {} if owner_ids is None else {NODE_HOLDER: StoredOwnerState(owner_ids=owner_ids, template_id=template_id)}
-    return StoredNodeOwnership(node_id=node_id, kind="TestNode", holders=holders, profiles=profiles)
+    return StoredNodeOwnership(
+        node_id=node_id,
+        kind="TestNode",
+        holders=holders,
+        owners=live_owners_by_id(*(owner_ids or ())),
+        profiles=profiles,
+    )
 
 
 def _profile(node_id: str, given_owner_ids: tuple[str, ...] | None) -> StoredNodeOwnership:
     holders = {} if given_owner_ids is None else {NODE_TARGET_HOLDER: StoredOwnerState(owner_ids=given_owner_ids)}
-    return StoredNodeOwnership(node_id=node_id, kind="ProfileTestNode", holders=holders)
+    return StoredNodeOwnership(
+        node_id=node_id, kind="ProfileTestNode", holders=holders, owners=live_owners_by_id(*(given_owner_ids or ()))
+    )
 
 
 @dataclass
@@ -116,7 +138,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=("security",))],
         expected=ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=("dc-emea",), origin=OwnerOrigin.SELF, origin_node_id="device"
+            state=OwnerState.OWNERS,
+            owners=live_owners("dc-emea"),
+            origin=OwnerOrigin.SELF,
+            origin_node_id="device",
         ),
     ),
     OwnerOrderTestCase(
@@ -127,7 +152,7 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=("security",))],
         expected=ResolvedOwnership(
-            state=OwnerState.NO_OWNER, owner_ids=(), origin=OwnerOrigin.SELF, origin_node_id="device"
+            state=OwnerState.NO_OWNER, owners=(), origin=OwnerOrigin.SELF, origin_node_id="device"
         ),
     ),
     OwnerOrderTestCase(
@@ -138,7 +163,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=("security",))],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-a"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-a",
         ),
     ),
     OwnerOrderTestCase(
@@ -150,7 +178,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
             _profile(node_id="profile-c", given_owner_ids=("network-emea",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-b"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-b",
         ),
     ),
     OwnerOrderTestCase(
@@ -161,7 +192,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
             _profile(node_id="profile-b", given_owner_ids=("security",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-b"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-b",
         ),
     ),
     OwnerOrderTestCase(
@@ -172,7 +206,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
             _profile(node_id="profile-b", given_owner_ids=("security",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("dc-emea",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-a"
+            state=OwnerState.INHERIT,
+            owners=live_owners("dc-emea"),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-a",
         ),
     ),
     OwnerOrderTestCase(
@@ -183,7 +220,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
             _profile(node_id="profile-b", given_owner_ids=("security",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-b"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-b",
         ),
     ),
     OwnerOrderTestCase(
@@ -194,7 +234,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=())],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=(), origin=OwnerOrigin.PROFILE, origin_node_id="profile-a"
+            state=OwnerState.INHERIT,
+            owners=(),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-a",
         ),
     ),
     OwnerOrderTestCase(
@@ -205,7 +248,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=None)],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("dc-emea",), origin=OwnerOrigin.TEMPLATE, origin_node_id="template"
+            state=OwnerState.INHERIT,
+            owners=live_owners("dc-emea"),
+            origin=OwnerOrigin.TEMPLATE,
+            origin_node_id="template",
         ),
     ),
     OwnerOrderTestCase(
@@ -216,7 +262,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=None)],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("network-emea",), origin=OwnerOrigin.PARENT, origin_node_id="rack"
+            state=OwnerState.INHERIT,
+            owners=live_owners("network-emea"),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id="rack",
         ),
     ),
     OwnerOrderTestCase(
@@ -228,7 +277,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[_profile(node_id="profile-a", given_owner_ids=("security",))],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PARENT, origin_node_id="device"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id="device",
         ),
     ),
     OwnerOrderTestCase(
@@ -240,7 +292,10 @@ OWNER_ORDER_TEST_CASES: list[OwnerOrderTestCase] = [
         ],
         profiles=[],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("dc-emea",), origin=OwnerOrigin.PARENT, origin_node_id="device"
+            state=OwnerState.INHERIT,
+            owners=live_owners("dc-emea"),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id="device",
         ),
     ),
 ]
@@ -257,9 +312,12 @@ FIELD = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__ip_addresse
 GIVEN_FIELD = HolderKey(vertex=HolderVertex.TARGET_SET, identifier="device__ip_addresses", direction="bidirectional")
 OTHER_GIVEN_FIELD = HolderKey(vertex=HolderVertex.TARGET_SET, attribute="description")
 NODE_OWNERSHIP = ResolvedOwnership(
-    state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.PARENT, origin_node_id="rack"
+    state=OwnerState.INHERIT,
+    owners=live_owners("server-team"),
+    origin=OwnerOrigin.PARENT,
+    origin_node_id="rack",
 )
-NO_NODE_OWNERSHIP = ResolvedOwnership(state=OwnerState.INHERIT, owner_ids=(), origin=None, origin_node_id=None)
+NO_NODE_OWNERSHIP = ResolvedOwnership(state=OwnerState.INHERIT, owners=(), origin=None, origin_node_id=None)
 
 
 def _server(
@@ -267,12 +325,16 @@ def _server(
 ) -> StoredNodeOwnership:
     """Return a server whose own owners are of no use to its fields: a field takes the owners that apply to the node."""
     holders = {NODE_HOLDER: StoredOwnerState(owner_ids=("unused",))} | ({FIELD: field} if field else {})
-    return StoredNodeOwnership(node_id="server", kind="TestServer", holders=holders, profiles=profiles)
+    owners = live_owners_by_id(*(owner_id for state in holders.values() for owner_id in state.owner_ids or ()))
+    return StoredNodeOwnership(node_id="server", kind="TestServer", holders=holders, owners=owners, profiles=profiles)
 
 
 def _field_profile(node_id: str, holder: HolderKey, owner_ids: tuple[str, ...]) -> StoredNodeOwnership:
     return StoredNodeOwnership(
-        node_id=node_id, kind="ProfileTestServer", holders={holder: StoredOwnerState(owner_ids=owner_ids)}
+        node_id=node_id,
+        kind="ProfileTestServer",
+        holders={holder: StoredOwnerState(owner_ids=owner_ids)},
+        owners=live_owners_by_id(*owner_ids),
     )
 
 
@@ -291,7 +353,10 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
         node=_server(),
         profiles=[],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.OBJECT, origin_node_id="server"
+            state=OwnerState.INHERIT,
+            owners=live_owners("server-team"),
+            origin=OwnerOrigin.OBJECT,
+            origin_node_id="server",
         ),
     ),
     FieldOwnershipTestCase(
@@ -306,7 +371,10 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
         node=_server(field=StoredOwnerState(owner_ids=("network-team",)), profiles=(("profile-a", 10),)),
         profiles=[_field_profile(node_id="profile-a", holder=GIVEN_FIELD, owner_ids=("security",))],
         expected=ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=("network-team",), origin=OwnerOrigin.SELF, origin_node_id="server"
+            state=OwnerState.OWNERS,
+            owners=live_owners("network-team"),
+            origin=OwnerOrigin.SELF,
+            origin_node_id="server",
         ),
     ),
     FieldOwnershipTestCase(
@@ -314,7 +382,7 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
         node=_server(field=StoredOwnerState(owner_ids=()), profiles=(("profile-a", 10),)),
         profiles=[_field_profile(node_id="profile-a", holder=GIVEN_FIELD, owner_ids=("security",))],
         expected=ResolvedOwnership(
-            state=OwnerState.NO_OWNER, owner_ids=(), origin=OwnerOrigin.SELF, origin_node_id="server"
+            state=OwnerState.NO_OWNER, owners=(), origin=OwnerOrigin.SELF, origin_node_id="server"
         ),
     ),
     FieldOwnershipTestCase(
@@ -328,7 +396,10 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
             _field_profile(node_id="profile-b", holder=GIVEN_FIELD, owner_ids=("security",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("security",), origin=OwnerOrigin.PROFILE, origin_node_id="profile-b"
+            state=OwnerState.INHERIT,
+            owners=live_owners("security"),
+            origin=OwnerOrigin.PROFILE,
+            origin_node_id="profile-b",
         ),
     ),
     FieldOwnershipTestCase(
@@ -339,7 +410,10 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
             _field_profile(node_id="profile-b", holder=OTHER_GIVEN_FIELD, owner_ids=("security",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.OBJECT, origin_node_id="server"
+            state=OwnerState.INHERIT,
+            owners=live_owners("server-team"),
+            origin=OwnerOrigin.OBJECT,
+            origin_node_id="server",
         ),
     ),
     FieldOwnershipTestCase(
@@ -348,7 +422,7 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
         profiles=[],
         expected=ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=("network-team",),
+            owners=live_owners("network-team"),
             origin=OwnerOrigin.TEMPLATE,
             origin_node_id="template",
         ),
@@ -371,8 +445,11 @@ def test_resolve_target_ownership_gives_the_owners_that_a_profile_gives_to_one_f
     profile = _field_profile(node_id="profile-a", holder=GIVEN_FIELD, owner_ids=("security",))
 
     assert resolve_target_ownership(node=profile, holder=FIELD) == ResolvedOwnership(
-        state=OwnerState.OWNERS, owner_ids=("security",), origin=OwnerOrigin.SELF, origin_node_id="profile-a"
+        state=OwnerState.OWNERS,
+        owners=live_owners("security"),
+        origin=OwnerOrigin.SELF,
+        origin_node_id="profile-a",
     )
     assert resolve_target_ownership(node=profile) == ResolvedOwnership(
-        state=OwnerState.INHERIT, owner_ids=(), origin=None, origin_node_id=None
+        state=OwnerState.INHERIT, owners=(), origin=None, origin_node_id=None
     )

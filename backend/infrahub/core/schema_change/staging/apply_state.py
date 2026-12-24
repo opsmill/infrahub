@@ -3,7 +3,6 @@ from __future__ import annotations
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.lock import get_lock_cache_key, get_worker_id_from_lock_token
 
 if TYPE_CHECKING:
@@ -58,10 +57,18 @@ def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> s
 class StagedApplyStateReader:
     """Tells whether the apply of the staged schema change of a branch runs, or stopped with its worker."""
 
-    def __init__(self, *, cache: InfrahubCache, worker_liveness: WorkerLiveness, grace_period_seconds: int) -> None:
+    def __init__(
+        self,
+        *,
+        cache: InfrahubCache,
+        worker_liveness: WorkerLiveness,
+        grace_period_seconds: int,
+        lock_namespace: str,
+    ) -> None:
         self.cache = cache
         self.worker_liveness = worker_liveness
         self.grace_period_seconds = grace_period_seconds
+        self.lock_namespace = lock_namespace
 
     async def read(
         self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
@@ -84,9 +91,7 @@ class StagedApplyStateReader:
         if running_apply_started_at.add(seconds=self.grace_period_seconds) >= now:
             return StagedApplyState.RUNNING
         holder_worker_id = get_worker_id_from_lock_token(
-            await self.cache.get(
-                key=get_lock_cache_key(name=branch, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
-            )
+            await self.cache.get(key=get_lock_cache_key(name=branch, namespace=self.lock_namespace))
         )
         if holder_worker_id is None:
             return StagedApplyState.STOPPED_WITHOUT_LOCK

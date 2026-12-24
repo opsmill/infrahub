@@ -544,6 +544,17 @@ class SchemaBranch:
                 attribute.source_attribute_id = source_attribute_ids[attribute.name]
         return linked_schema
 
+    def get_stored_hash(self, schema: MainSchemaTypes) -> str | None:
+        """Return the hash of a schema object that this branch stores, without calculating it again.
+
+        Returns None for every other object, also when its kind is the kind of a stored schema.
+        """
+        for hashes in (self.nodes, self.generics, self.profiles, self.templates):
+            schema_hash = hashes.get(schema.kind)
+            if schema_hash is not None:
+                return schema_hash if self._cache.get(schema_hash) is schema else None
+        return None
+
     def get(self, name: str, duplicate: bool = True) -> MainSchemaTypes:
         """Access a specific NodeSchema or GenericSchema, defined by its kind.
 

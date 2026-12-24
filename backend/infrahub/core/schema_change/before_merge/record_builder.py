@@ -45,7 +45,7 @@ class BeforeMergeRecordBuilder:
         impact = SchemaChangeImpact(
             uuid=str(UUIDT()),
             impact_type=SchemaChangeImpactType.BEFORE_MERGE,
-            branch=result.reading.source_branch.name,
+            branch=result.reading.branch.name,
             status=SchemaChangeImpactStatus.DONE,
             calculated_at=calculated_at,
             calculated_by=user_id,

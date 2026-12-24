@@ -12,6 +12,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import (
     SchemaConflictSelections,
 )
 from infrahub.core.schema_change.repository import AppliedSchemaChanges
+from infrahub.core.timestamp import Timestamp
 from tests.unit.core.merge.helpers import BRANCHED_FROM, FixedMergeSchemaSource, FixedStoredSchemaChangeReader
 from tests.unit.core.schema_change.before_merge.helpers import RecordingSelectionReader
 from tests.unit.core.schema_change.helpers import RecordingStoredSchemaReader, StoredSchemaRead, schema_element_id
@@ -29,7 +30,8 @@ if TYPE_CHECKING:
 DEFAULT_BRANCH_NAME = "main"
 BRANCH_NAME = "branch-1"
 DEVICE = "TestingDevice"
-NO_SCHEMA_CHANGE = AppliedSchemaChanges(schema_changes=(), highest_version=None)
+AT = Timestamp("2026-12-07T10:00:00Z")
+NO_SCHEMA_CHANGE = AppliedSchemaChanges(schema_changes=(), highest_version=None, highest_version_at_or_before=None)
 
 
 def _build_plan_builder(
@@ -84,13 +86,18 @@ async def test_plan_reads_the_stored_schema_of_the_default_branch_at_the_creatio
     builder = _build_plan_builder(
         selection_reader=conflicts,
         base_schema=equivalence_base_schema,
-        branch_changes=AppliedSchemaChanges(schema_changes=tuple(schema_changes), highest_version=BRANCH_FIRST_VERSION),
+        branch_changes=AppliedSchemaChanges(
+            schema_changes=tuple(schema_changes),
+            highest_version=BRANCH_FIRST_VERSION,
+            highest_version_at_or_before=BRANCH_FIRST_VERSION,
+        ),
         schema_reader=schema_reader,
     )
 
     plan = await builder.build(
-        source_branch=branch,
-        destination_branch=Branch(name=DEFAULT_BRANCH_NAME),
+        branch=branch,
+        default_branch=Branch(name=DEFAULT_BRANCH_NAME),
+        at=AT,
     )
 
     assert conflicts.requests == [branch]
@@ -106,7 +113,8 @@ async def test_plan_reads_the_stored_schema_of_the_default_branch_at_the_creatio
     assert plan.schema_hash == schema_after(schema=equivalence_base_schema, schema_changes=schema_changes).get_hash()
     assert plan.default_branch_schema_hash == equivalence_base_schema.get_hash()
     assert schema_reader.reads == [StoredSchemaRead(branch=DEFAULT_BRANCH_NAME, at=BRANCHED_FROM)]
-    assert plan.ancestor_schema is equivalence_base_schema
+    assert plan.ancestor_schema is not None
+    assert plan.ancestor_schema.get_hash() == equivalence_base_schema.get_hash()
     assert [step.schema_change.version for step in plan.plan.branch_on_default] == [BRANCH_FIRST_VERSION]
 
 
@@ -120,8 +128,9 @@ async def test_plan_without_a_schema_change_reads_no_stored_schema(equivalence_b
     )
 
     plan = await builder.build(
-        source_branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM),
-        destination_branch=Branch(name=DEFAULT_BRANCH_NAME),
+        branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM),
+        default_branch=Branch(name=DEFAULT_BRANCH_NAME),
+        at=AT,
     )
 
     assert schema_reader.reads == []

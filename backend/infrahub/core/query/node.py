@@ -975,7 +975,7 @@ CALL (n, a) {
     MATCH (n)-[r:HAS_ATTRIBUTE]-(a:Attribute)
     WHERE %(branch_filter)s
     RETURN r AS r1
-    ORDER BY r.branch_level DESC, r.from DESC
+    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     LIMIT 1
 }
 WITH n, r1, a
@@ -996,7 +996,7 @@ CALL (a) {
     MATCH (a)-[r:HAS_VALUE]-(av:AttributeValue)
     WHERE %(branch_filter)s
     RETURN r as r2, av
-    ORDER BY r.branch_level DESC, r.from DESC
+    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     LIMIT 1
 }
 WITH n, r1, a, r2, av, is_from_profile
