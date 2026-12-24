@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
+import pytest
 from prefect import flow
 
 from infrahub import lock
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME
+from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.recompute_coalescing import (
     COMPUTED_ATTRIBUTE,
@@ -19,19 +24,21 @@ from infrahub.core.merge.recompute_coalescing import (
     RecomputeChainSubmitter,
     max_recompute_chain_depth,
 )
+from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.recompute.bulk_write import (
     AttributeValueWrite,
     BulkRecomputeWriter,
     WrittenNode,
 )
-from infrahub.core.recompute.dispatch import BulkRecomputeDispatcher
+from infrahub.core.recompute.dispatch import BulkRecomputeDispatcher, MergeSourceWriteGuard
 from infrahub.core.registry import registry
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventBranchContext, EventContext
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.workflows.catalogue import COMPUTED_ATTRIBUTE_PROCESS_JINJA2
+from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.python_target_sources import RecordingPythonTargetResolver
 from tests.adapters.workflow import WorkflowRecorder
@@ -46,6 +53,8 @@ from tests.helpers.regeneration_barrier import regeneration_barrier
 from tests.helpers.schema import CASCADE_NODE, CASCADE_SCHEMA, CYCLE_A, CYCLE_B, CYCLE_SCHEMA, load_schema
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from infrahub.core.branch import Branch
     from infrahub.core.merge.regeneration_barrier import RegenerationBarrier
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -74,6 +83,7 @@ def _dispatcher(
     workflow: InfrahubWorkflow,
     schema_branch: SchemaBranch,
     coalesced: bool = True,
+    merge_source_guard: MergeSourceWriteGuard | None = None,
 ) -> BulkRecomputeDispatcher:
     chain = None
     if coalesced:
@@ -87,6 +97,7 @@ def _dispatcher(
         db=db,
         writer=BulkRecomputeWriter(db=db, event_service=event_service),
         chain=chain,
+        merge_source_guard=merge_source_guard,
     )
 
 
@@ -597,3 +608,130 @@ async def test_chain_bound_scales_with_the_schema_so_deep_chains_are_not_truncat
 
     assert submissions
     assert all(submission.family == COMPUTED_ATTRIBUTE for submission in submissions)
+
+
+class _MergeLockOfAnEndingMerge:
+    """A merge lock that a merge holds: the lock is given once the merge ended and lifted its write block."""
+
+    def __init__(
+        self, *, db: InfrahubDatabase, branch: Branch, blocker: MergeWriteBlocker, status_after_merge: BranchStatus
+    ) -> None:
+        self._db = db
+        self._branch = branch
+        self._blocker = blocker
+        self._status_after_merge = status_after_merge
+        self.waits = 0
+
+    @asynccontextmanager
+    async def acquire_global_lock(self) -> AsyncGenerator[None]:
+        self.waits += 1
+        self._branch.status = self._status_after_merge
+        await self._branch.save(db=self._db)
+        await self._blocker.delete()
+        yield
+
+
+@dataclass(frozen=True)
+class MergeSourceWriteCase:
+    name: str
+    merging_branch: str | None
+    state: MergeProtectionState
+    status_after_merge: BranchStatus
+    waits_for_the_merge: bool
+    is_written: bool
+
+
+MERGE_SOURCE_WRITE_CASES = [
+    MergeSourceWriteCase(
+        name="branch-merged-while-the-write-waits",
+        merging_branch="recompute-source",
+        state=MergeProtectionState.MERGING,
+        status_after_merge=BranchStatus.MERGED,
+        waits_for_the_merge=True,
+        is_written=False,
+    ),
+    MergeSourceWriteCase(
+        name="merge-rolled-back-while-the-write-waits",
+        merging_branch="recompute-source",
+        state=MergeProtectionState.MERGING,
+        status_after_merge=BranchStatus.OPEN,
+        waits_for_the_merge=True,
+        is_written=True,
+    ),
+    MergeSourceWriteCase(
+        name="merge-of-the-branch-failed",
+        merging_branch="recompute-source",
+        state=MergeProtectionState.MERGE_FAILED,
+        status_after_merge=BranchStatus.MERGE_FAILED,
+        waits_for_the_merge=False,
+        is_written=False,
+    ),
+    MergeSourceWriteCase(
+        name="another-branch-is-merged",
+        merging_branch="another-branch",
+        state=MergeProtectionState.MERGING,
+        status_after_merge=BranchStatus.OPEN,
+        waits_for_the_merge=False,
+        is_written=True,
+    ),
+    MergeSourceWriteCase(
+        name="no-merge",
+        merging_branch=None,
+        state=MergeProtectionState.MERGING,
+        status_after_merge=BranchStatus.OPEN,
+        waits_for_the_merge=False,
+        is_written=True,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in MERGE_SOURCE_WRITE_CASES])
+async def test_dispatch_waits_for_the_end_of_a_merge_of_its_branch_before_it_writes(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    case: MergeSourceWriteCase,
+) -> None:
+    """A merge copies what its source branch holds, so a recompute does not write on that branch during the merge."""
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    branch = await create_branch(branch_name="recompute-source", db=db)
+
+    blocker = MergeWriteBlocker(cache=MemoryCache())
+    if case.merging_branch is not None:
+        await blocker.set(branch=case.merging_branch, state=case.state)
+    merge_lock = _MergeLockOfAnEndingMerge(
+        db=db, branch=branch, blocker=blocker, status_after_merge=case.status_after_merge
+    )
+
+    event_recorder = MemoryInfrahubEvent()
+    dispatcher = _dispatcher(
+        db=db,
+        event_service=event_recorder,
+        workflow=WorkflowRecorder(),
+        schema_branch=registry.schema.get_schema_branch(name=branch.name),
+        coalesced=False,
+        merge_source_guard=MergeSourceWriteGuard(db=db, merge_write_blocker=blocker, merge_locker=merge_lock),
+    )
+
+    returned: list[WrittenNode] = []
+
+    @flow(name="test-dispatch-merge-source")
+    async def _run() -> None:
+        returned.extend(
+            await dispatcher.dispatch(
+                writes=[AttributeValueWrite(node_id=node.id, field=DISPLAY_LABEL_ATTRIBUTE_NAME, value="recomputed")],
+                branch_name=branch.name,
+                context=_event_context(),
+                recompute_depth=0,
+            )
+        )
+
+    await _run()
+
+    assert merge_lock.waits == (1 if case.waits_for_the_merge else 0)
+    assert [item.node_id for item in returned] == ([node.id] if case.is_written else [])
+    assert len(event_recorder.events) == (1 if case.is_written else 0)
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert reloaded is not None
+    assert (await reloaded.get_display_label(db=db) == "recomputed") is case.is_written
