@@ -11,14 +11,17 @@ from prefect.client.schemas.objects import State, StateType
 from prefect.flow_engine import run_flow_async
 
 from infrahub.core.constants import InfrahubKind, RepositoryInternalStatus, RepositoryOperationalStatus
+from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.git.models import GitRepositoryAdd
 from infrahub.git.tasks import add_git_repository, sync_git_repo_with_origin_and_tag_on_failure
 from infrahub.workflows.constants import WorkflowTag
+from tests.helpers.git import LocalRemote
 from tests.helpers.repository_activity import activity_run
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from uuid import UUID
 
     import pytest
@@ -83,6 +86,24 @@ async def run_add_flow(node: Node, name: str, location: str) -> State:
         internal_status=RepositoryInternalStatus.ACTIVE.value,
     )
     return await run_flow_for_state(add_git_repository, parameters={"model": model})
+
+
+async def connect_repository_with_branch(
+    db: InfrahubDatabase, directory: Path, name: str, trunk: str, branch_name: str
+) -> tuple[LocalRemote, Node]:
+    """Add a repository whose remote is created in `directory`, then create an Infrahub branch synced with Git."""
+    remote = LocalRemote.create(directory=directory, trunk=trunk, branches=[])
+    node = await create_repository_node(
+        db=db,
+        name=name,
+        location=str(remote.directory),
+        default_branch=trunk,
+        operational_status=RepositoryOperationalStatus.ONLINE.value,
+    )
+    state = await run_add_flow(node=node, name=name, location=str(remote.directory))
+    assert state.is_completed()
+    await create_branch(branch_name=branch_name, db=db, sync_with_git=True)
+    return remote, node
 
 
 async def run_sync_flow(

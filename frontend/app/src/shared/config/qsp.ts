@@ -19,4 +19,5 @@ export const QSP = {
   ALLOCATION_SCOPE: "allocation_scope",
   ALLOCATION_SCOPE_SEARCH: "allocation_scope_search",
   ALLOCATION_SCOPE_SORT: "allocation_scope_sort",
+  VALIDATOR: "validator",
 } as const;

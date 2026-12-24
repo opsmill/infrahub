@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.log import suppress_traceback_in_logs
 
@@ -8,12 +9,13 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from infrahub.core.diff.model.diff import SchemaConflict
+    from pydantic import JsonValue
+
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+    from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
-    from infrahub.core.validators.model import SchemaViolation
     from infrahub.git.models import PushRejectionReason
     from infrahub.pools.scope import Division
 
@@ -38,7 +40,7 @@ class Error(Exception):
     DESCRIPTION: str = "Unknown Error"
     message: str = ""
     errors: list | None = None
-    error_extensions: list[dict[str, str]] | None = None
+    error_extensions: list[dict[str, JsonValue]] | None = None
     """Fields added to the REST `extensions` of each entry of `errors`, in the same order."""
 
     def __reduce__(self) -> tuple[Any, ...]:
@@ -423,6 +425,13 @@ class SchemaNamespaceNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaNotValidError(Error):
+    HTTP_CODE = 422
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+
 class SchemaNotFoundError(Error):
     HTTP_CODE: int = 422
 
@@ -593,6 +602,181 @@ class SchemaChangeStepNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaChangeStepNotRunningError(Error):
+    """The migrations of a step of a schema application were stopped, because the step is no longer running."""
+
+    def __init__(self, *, step_id: str) -> None:
+        self.step_id = step_id
+        self.message = (
+            f"The step {step_id} is no longer running or is not stored, so no further migration of the step runs. Its "
+            "update ended or was recovered, or its branch was deleted."
+        )
+        super().__init__(self.message)
+
+
+class SchemaChangeWithoutOperationError(Error):
+    """Schema files change the schema of a branch, but no operation was built from their changes."""
+
+    # Not a 5XX: clients retry those, and the same input always gives the same result.
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema files change the schema of the branch {branch_name}, but their changes gave no operation, so "
+            "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
+        )
+        super().__init__(self.message)
+
+
+class StagedSchemaChangeNotFoundError(Error):
+    """A branch holds no staged schema change."""
+
+    HTTP_CODE: int = 404
+
+    def __init__(self, *, branch_name: str, next_step: str | None = None) -> None:
+        self.branch_name = branch_name
+        self.message = f"No schema change is staged on branch '{branch_name}'."
+        if next_step is not None:
+            self.message = f"{self.message} {next_step}"
+        super().__init__(self.message)
+
+
+STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP = (
+    "Stage schema files on the branch with POST /api/schema/stage, or read the schema without staged=true."
+)
+
+
+STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP = (
+    "Stage the file again against the current schema of the branch, or discard the staged schema change."
+)
+
+
+class StagedSchemaChangeInvalidError(Error):
+    """The schema change staged on a branch no longer fits the schema of the branch, or would produce a schema that is not valid."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(
+        self,
+        *,
+        branch_name: str,
+        invalid_operations: Sequence[StagedOperationProblem] = (),
+        schema_error: str | None = None,
+    ) -> None:
+        """Build the error of the operations that no longer fit, or of the schema error.
+
+        Each operation that no longer fits gives one entry of `errors`, whose extensions hold its position, its reason
+        and the branch's current value.
+
+        Raises:
+            ValueError: When both or neither of `invalid_operations` and `schema_error` are given.
+
+        """
+        if bool(invalid_operations) == (schema_error is not None):
+            raise ValueError("Give either the invalid operations or the schema error of a staged schema change")
+        self.branch_name = branch_name
+        self.invalid_operations = tuple(invalid_operations)
+        self.schema_error = schema_error
+        if schema_error is not None:
+            self.message = (
+                f"The schema change staged on branch '{branch_name}' would produce a schema that is not valid: "
+                f"{schema_error.rstrip('.')}. {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}"
+            )
+        else:
+            problems = [
+                f"The operation at position {problem.position} of the schema change staged on branch '{branch_name}' "
+                f"no longer fits the schema of the branch ({problem.reason.value})."
+                for problem in self.invalid_operations
+            ]
+            # A client can show each entry of `errors` on its own, so each one says what to do next.
+            self.errors = [f"{problem} {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}" for problem in problems]
+            self.error_extensions = [
+                {"position": problem.position, "reason": problem.reason.value, "current_value": problem.current_value}
+                for problem in self.invalid_operations
+            ]
+            self.message = " ".join([*problems, STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP])
+        super().__init__(self.message)
+
+
+class StagedSchemaChangeReplacedError(Error):
+    """A request named a schema change that is not the one staged on its branch, so it would act on a change its user did not review."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str, schema_change_id: str) -> None:
+        self.branch_name = branch_name
+        self.schema_change_id = schema_change_id
+        self.message = (
+            f"The schema change '{schema_change_id}' is not the one staged on branch '{branch_name}'. "
+            "Read the staged schema change of the branch again, and review it before you apply or discard it."
+        )
+        super().__init__(self.message)
+
+
+class UnsubmittedImpactState(StrEnum):
+    """What became of a waiting impact of a staged schema change after the submission of its calculation raised."""
+
+    FAILED = "failed"
+    """The impact was set to failed."""
+    NO_LONGER_WAITING = "no_longer_waiting"
+    """The impact was not waiting any more, so setting it to failed wrote nothing."""
+    LEFT_WAITING = "left_waiting"
+    """Setting the impact to failed raised, so it is still waiting."""
+
+
+def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> str:
+    match impact_state:
+        case UnsubmittedImpactState.FAILED:
+            return "The impact is marked as failed. Try again later."
+        case UnsubmittedImpactState.NO_LONGER_WAITING:
+            return (
+                "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
+                "branch to read its current impact."
+            )
+        case UnsubmittedImpactState.LEFT_WAITING:
+            return (
+                "The impact still shows as waiting, although no calculation was submitted for it. Recalculate the "
+                "impact to replace it."
+            )
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
+class StagedSchemaChangeReplacedDuringRecalculationError(Error):
+    """A staging replaced the schema change staged on a branch while a recalculation of its impact ran, so the recalculation replaced nothing."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema change staged on branch '{branch_name}' was replaced while its impact was being recalculated, "
+            "so no impact was recalculated. Recalculate again to recalculate the impact of the schema change staged now."
+        )
+        super().__init__(self.message)
+
+
+class StagedImpactNotSubmittedError(Error):
+    """The submission of the calculation of a waiting impact of a staged schema change raised."""
+
+    HTTP_CODE: int = 503
+
+    def __init__(self, *, branch_name: str, impact_id: str, impact_state: UnsubmittedImpactState) -> None:
+        self.branch_name = branch_name
+        self.impact_id = impact_id
+        self.impact_state = impact_state
+        self.message = (
+            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"{_unsubmitted_impact_state_sentence(impact_state=impact_state)}"
+        )
+        super().__init__(self.message)
+
+    @property
+    def is_impact_left_waiting(self) -> bool:
+        return self.impact_state is UnsubmittedImpactState.LEFT_WAITING
+
+
 class QueryError(Error):
     def __init__(self, query: str, params: dict, message: str = "Unable to execute the CYPHER query.") -> None:
         self.query = query
@@ -669,6 +853,19 @@ class ValidationError(Error):
 
 class RebaseSchemaChangeRecordsError(ValidationError):
     """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
+
+
+class StagedSchemaChangeRefusedError(ValidationError):
+    """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
+
+
+class StagedSchemaChangeApplyUnfinishedError(ValidationError):
+    """A request on the schema change staged on a branch was refused because an apply of it runs, or stopped with its worker."""
+
+
+@suppress_traceback_in_logs
+class StagedSchemaChangeNotAppliedError(ValidationError):
+    """The apply of the schema change staged on a branch was refused, or failed, before it changed the schema of the branch."""
 
 
 class DiffError(Error):
@@ -837,6 +1034,7 @@ def describe_schema_change(summary: str, version: int | None) -> str:
 
 
 GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
+MERGE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Run the pre-merge checks again."
 
 
 @suppress_traceback_in_logs
@@ -917,10 +1115,13 @@ class MergeFinalCheckFailedError(Error):
 class MergeConstraintsViolatedError(ValidationError):
     """Raised when merging a branch would violate a schema/data constraint on the destination."""
 
-    def __init__(self, violations: list[SchemaViolation], schema_conflicts: list[SchemaConflict]) -> None:
-        self.violations = violations
-        self.schema_conflicts = schema_conflicts
-        super().__init__(",\n".join(violation.message for violation in violations) or "Merge constraints violated")
+    def __init__(self, *, result_stored: bool) -> None:
+        advice = (
+            "See the pre-merge results on the source branch for details you have permission to view."
+            if result_stored
+            else MERGE_DETAILS_NOT_SAVED_ADVICE
+        )
+        super().__init__(f"Cannot merge because data constraints failed. {advice}")
 
 
 @suppress_traceback_in_logs

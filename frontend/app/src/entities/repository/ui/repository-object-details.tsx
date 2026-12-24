@@ -4,7 +4,6 @@ import { Badge } from "@/shared/components/ui/badge";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { ObjectDetailsCard } from "@/entities/nodes/object/ui/object-details/object-details-card";
-import type { Permission } from "@/entities/permission/domain/model/permission";
 import { REPOSITORY_KIND } from "@/entities/repository/domain/model/repository";
 import { isPushStateAttribute } from "@/entities/repository/domain/rules/is-push-state-attribute";
 import {
@@ -21,7 +20,6 @@ import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 interface RepositoryObjectDetailsProps {
   objectSchema: ModelSchema;
   objectData: NodeObjectWithMetadata;
-  permission: Permission;
 }
 
 function hasFields({ attributes, relationships }: FieldSet): boolean {
@@ -44,7 +42,6 @@ function BranchBadge({ name }: BranchBadgeProps) {
 export function RepositoryObjectDetails({
   objectSchema,
   objectData,
-  permission,
 }: RepositoryObjectDetailsProps) {
   const { currentBranch } = useCurrentBranch();
   const { repositoryWide, branchScoped } = partitionFieldsByBranchSupport({
@@ -62,7 +59,6 @@ export function RepositoryObjectDetails({
         <ObjectDetailsCard
           objectSchema={{ ...objectSchema, ...repositoryWide }}
           objectData={objectData}
-          permission={permission}
         />
       )}
 
@@ -76,7 +72,6 @@ export function RepositoryObjectDetails({
           }
           objectSchema={{ ...objectSchema, ...branchScoped }}
           objectData={objectData}
-          permission={permission}
         />
       )}
 

@@ -293,7 +293,7 @@ class MergeFailureRecoverer:
         if branch.merge_started_at is None:
             return None
         return await self.merge_applications.get_merge_application(
-            source_branch=branch.name, merge_at=Timestamp(branch.merge_started_at)
+            branch=branch.name, merge_at=Timestamp(branch.merge_started_at)
         )
 
     async def _rollback(self, merge_started_at: str | None, step_timestamps: Sequence[Timestamp]) -> None:
@@ -386,5 +386,5 @@ class MergeFailureRecoverer:
         if proposed_change is None:
             return
         # The state attribute is enum-backed: reads coerce back to the enum, writes take the raw value.
-        proposed_change.state.value = ProposedChangeState.OPEN.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
+        proposed_change.state.value = ProposedChangeState.OPEN.value  # ty: ignore[invalid-assignment]
         await proposed_change.save(db=self.db)

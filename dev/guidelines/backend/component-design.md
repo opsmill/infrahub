@@ -6,7 +6,7 @@ Applies when creating a new backend component or making significant changes to a
 
 ## Use modular components with dependency injection
 
-New logic lives in components that receive their collaborators through constructor injection rather than instantiating them internally, which keeps them composable, swappable, and testable without patching. A dataclass is data — inputs and outputs of functions; the moment it needs a collaborator to do work, it is a component: make it a plain class with the collaborator injected at construction. Construction is the same boundary in disguise: a `from_*` classmethod that pairs, groups or filters its inputs to build the object is component logic, and it belongs in the component that retrieves those inputs and returns the data object — the dataclass keeps its fields and trivial derived properties. Every collaborator is a **required** parameter — not `collaborator: Collaborator | None = None` with an internal default, and not a defaulted factory (`cache_factory: CacheFactory = build_heartbeat_cache`) whose default reaches into settings: either shape hides that the dependency exists and lets a caller silently skip wiring it.
+New logic lives in components that receive their collaborators through constructor injection rather than instantiating them internally, which keeps them composable, swappable, and testable without patching. A dataclass is data — inputs and outputs of functions; the moment it needs a collaborator to do work, it is a component: make it a plain class with the collaborator injected at construction. Construction is the same boundary in disguise: a `from_*` classmethod that pairs, groups or filters its inputs to build the object is component logic, and it belongs in the component that retrieves those inputs and returns the data object — the dataclass keeps its fields and trivial derived properties; [returned data-backed predicates](#return-data-backed-predicates-as-frozen-dataclasses) may also expose a pure check method. Every collaborator is a **required** parameter — not `collaborator: Collaborator | None = None` with an internal default, and not a defaulted factory (`cache_factory: CacheFactory = build_heartbeat_cache`) whose default reaches into settings: either shape hides that the dependency exists and lets a caller silently skip wiring it.
 
 The single exception is editing existing code where adding a required parameter would force a large change across many call sites. There, an optional parameter is a transitional compromise to keep the change small - not the target shape for new components.
 
@@ -46,7 +46,26 @@ Anything that comes from outside the component's own domain — loaded settings,
 
 ## Single entry point, operating on arguments
 
-A component should generally expose a single entry point method (occasionally more, when justified by cohesive responsibility). That method only accepts the entities being operated on as arguments — it should not require additional dependencies to be passed in alongside the work payload.
+Give a component one entry method unless its responsibility calls for several. Pass data to those methods. Inject collaborators through the constructor and call their named methods to keep control flow explicit.
+
+Do not pass functions, lambdas, bound methods, or objects whose protocol defines only `__call__` as arguments. A [clock](testing.md#time-inject-a-clock-dont-freeze-one) may be a plain callable. Pass a callback when an external interface requires one, for example when registering a GraphQL field resolver.
+
+## Return data-backed predicates as frozen dataclasses
+
+When a component returns a predicate based on stored data for its caller to apply later, use a small frozen dataclass rather than a function. Its check method must be a pure predicate over its fields and method arguments, with no side effects or collaborators. The named type shows the data the check reads. Handlers and clocks injected through `__init__` stay callables.
+
+```python
+# ✅ Good - the caller receives a named type (placeholder names)
+@dataclass(frozen=True)
+class ItemFilter:
+    item_ids: frozenset[str]
+
+    def selects(self, *, item_id: str) -> bool:
+        return not self.item_ids or item_id in self.item_ids
+
+# ❌ Bad - the caller receives a function it cannot inspect
+def build_item_filter(item_ids: list[str]) -> Callable[[str], bool]: ...
+```
 
 ## Constructor vs. method arguments
 
@@ -132,7 +151,7 @@ The other reason to declare a `Protocol` is to invert a dependency direction, an
 There are two acceptable shapes for the interface itself. Both keep the adapter and the logic from importing each other; pick one per interface and be consistent within it.
 
 1. **Implicit — a `Protocol` declared beside the consumer, which the adapter never imports.** Structural typing is what makes this work: the adapter satisfies the protocol by having matching signatures, so nothing in the adapter's module points back at the consumer's. This is the lower-friction option: one new class, no new module, and no coordination with the adapter.
-2. **Explicit — an interface in a module of its own that both sides import.** Put the `Protocol` (or an ABC, if you want subclassing enforced) in a small, dependency-free interface module; the consumer imports it to type its constructor parameter, and the adapter imports it to declare that it implements it — by subclassing the ABC, or by subclassing the `Protocol` / annotating itself against it. Neither side imports the other, so the dependency still points inward at the interface, but the contract is now named at both ends: the adapter states what it implements, `mypy` checks it at the definition rather than only at the wiring call, and a reader of the adapter can find the interface without knowing which component motivated it. Explicit is better than implicit — prefer this one whenever the interface is worth naming as a contract, which is the case as soon as it has more than one implementer or more than one consumer.
+2. **Explicit — an interface in a module of its own that both sides import.** Put the `Protocol` (or an ABC, if you want subclassing enforced) in a small, dependency-free interface module; the consumer imports it to type its constructor parameter, and the adapter imports it to declare that it implements it — by subclassing the ABC, or by subclassing the `Protocol` / annotating itself against it. Neither side imports the other, so the dependency still points inward at the interface, but the contract is now named at both ends: the adapter states what it implements, `ty` checks it at the definition rather than only at the wiring call, and a reader of the adapter can find the interface without knowing which component motivated it. Explicit is better than implicit — prefer this one whenever the interface is worth naming as a contract, which is the case as soon as it has more than one implementer or more than one consumer.
 
 An ABC only works in shape 2 — a subclass must import whatever module the base lives in, so an ABC declared in the consumer's module drags the dependency backwards. Never do that; if you want an ABC, give it its own module.
 

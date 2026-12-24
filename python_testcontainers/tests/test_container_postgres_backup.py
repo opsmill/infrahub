@@ -37,8 +37,8 @@ def fixture_compose_factory(tmp_path: Path) -> Callable[[], InfrahubDockerCompos
 
             _ = service_name
 
-        instance.get_container = _noop_service  # type: ignore[assignment]
-        instance.start_container = _noop_service  # type: ignore[assignment]
+        instance.get_container = _noop_service
+        instance.start_container = _noop_service
         instance.exec_calls = []
 
         def _exec(command: list[str], service_name: str) -> tuple[str, str, int]:
@@ -52,7 +52,7 @@ def fixture_compose_factory(tmp_path: Path) -> Callable[[], InfrahubDockerCompos
                 host_path.write_bytes(b"backup-bytes")
             return "", "", 0
 
-        instance.exec_in_container = _exec  # type: ignore[assignment]
+        instance.exec_in_container = _exec
         return instance
 
     return _factory
@@ -93,13 +93,13 @@ def test_task_manager_db_restore_backup_runs_expected_commands(
         msg = "task-manager-db"
         raise ContainerIsNotRunning(msg)
 
-    compose.get_container = _raise  # type: ignore[assignment]
+    compose.get_container = _raise
     started_services: list[str] = []
 
     def _record_start(service_name: str) -> None:
         started_services.append(service_name)
 
-    compose.start_container = _record_start  # type: ignore[assignment]
+    compose.start_container = _record_start
     recorded_commands: list[list[str]] = []
 
     def _exec(command: list[str], service_name: str) -> tuple[str, str, int]:
@@ -107,7 +107,7 @@ def test_task_manager_db_restore_backup_runs_expected_commands(
         recorded_commands.append(command)
         return "", "", 0
 
-    compose.exec_in_container = _exec  # type: ignore[assignment]
+    compose.exec_in_container = _exec
 
     backup_file = tmp_path / "prefect.dump"
     backup_file.write_bytes(b"backup")

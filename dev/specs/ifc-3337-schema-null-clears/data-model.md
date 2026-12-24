@@ -55,7 +55,7 @@ Validation rules:
 
 ## `SchemaFieldClearer`
 
-Component in `backend/infrahub/core/schema/cleared_fields.py`. Takes no collaborators. `SchemaOperationBuilder` takes it as a required constructor parameter, and `core/schema_change/factory.py::build_schema_candidate_builder` passes it.
+Component in `backend/infrahub/core/schema/cleared_fields.py`. Takes no collaborators. `SchemaCandidateBuilder` takes it as a required constructor parameter, and `core/schema_change/factory.py::build_schema_candidate_builder` passes it. (Before a later change, `SchemaOperationBuilder` took it.)
 
 - `apply(before: SchemaBranch, candidate: SchemaBranch, clears: SchemaFieldClears) -> SchemaFieldClearResult`, in this order:
   1. Sets each cleared field in `candidate` to its never-set value (research Decision 3), including the deprecated top-level fields for `parameters` (FR-005). Skips a path whose element is not in `candidate`, and skips a `parameters` clear on a `NumberPool` attribute with an FR-004 warning.
@@ -80,10 +80,10 @@ The clears travel next to the files, not inside them (research Decision 2):
 
 - `SchemaLoadAPI` keeps the raw payload of its file. The load and check endpoints pass the payloads of the request, in file order, to `SchemaFieldClearsReader.read`.
 - `api/schema.py::build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` take the combined `SchemaFieldClears` as a required parameter.
-- `SchemaCandidateBuilder.from_schema_root` and `SchemaOperationBuilder.build` take the combined clears as a required keyword parameter. A caller without a schema file payload, such as the core schema update, passes an empty `SchemaFieldClears()`.
-- `SchemaOperationBuilder.build` calls `apply` once, after `direct_load_schema.load_schema(schema=schema_root)` and before it keeps the unprocessed copy of each kind, with `before` set to `branch_schema`.
+- `SchemaCandidateBuilder.from_schema_root` takes the combined clears as a required keyword parameter. A caller without a schema file payload, such as the core schema update, passes an empty `SchemaFieldClears()`.
+- `SchemaCandidateBuilder.from_schema_root` calls `apply` once, after it lays the file over a copy of the branch schema with `load_schema` and before `SchemaOperationBuilder.build` keeps the unprocessed copy of each kind, with `before` set to `branch_schema`. It passes the copy and the cleared paths to `build`.
 - The builder counts a path as stated when the file states it or when it is in `cleared`, so it builds an operation that sets the field to `None` (research Decision 3).
-- `SchemaOperationBuildResult` and `SchemaCandidate` get a `warnings: list[SchemaWarning]` field. `from_schema_root` passes the clearer's warnings on both of its returns, including the early return when the diff is empty, and `from_operations` leaves the list empty.
+- `SchemaCandidate` gets a `warnings: list[SchemaWarning]` field. `from_schema_root` passes the clearer's warnings on both of its returns, including the early return when the diff is empty, and `from_operations` leaves the list empty.
 - The load and check endpoints add `candidate.warnings` to the `warnings` list they already build.
 
 `SchemaBranch.load_schema` does not change.

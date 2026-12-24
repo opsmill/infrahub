@@ -20,6 +20,7 @@ from infrahub.core.initialization import (
     create_default_account_groups,
     create_default_branch,
     create_global_branch,
+    create_no_owner_vertex,
     create_root_node,
     initialization,
 )
@@ -70,6 +71,7 @@ class TestInfrahub:
         registry.delete_all()
         await delete_all_nodes(db=db)
         await create_root_node(db=db)
+        await create_no_owner_vertex(db=db)
         branch = await create_default_branch(db=db)
         await create_global_branch(db=db)
         registry.schema = SchemaManager()
@@ -155,8 +157,8 @@ class TestInfrahubAppBase(TestInfrahub):
 
         # Each class gets its own db_class with its own driver, and lifespan shutdown
         # closes that driver. Cached singletons (notably the InfrahubComponent) hold
-        # references to the prior class's driver; drop them so the next lifespan()
-        # rebuilds them against the current db_class.
+        # references to the driver; drop them before and after, so neither this class
+        # nor a later test reuses a closed driver.
         clear_singletons()
 
         with override_dependency(build_database, _db, dependency_provider=dependency_provider):
@@ -169,6 +171,8 @@ class TestInfrahubAppBase(TestInfrahub):
                 if "Event loop is closed" in str(exc):
                     dump_event_loop_closed_diagnostic(getattr(request.node, "nodeid", "<unknown>"), exc)
                 raise
+            finally:
+                clear_singletons()
 
     @pytest.fixture(scope="class")
     async def client(

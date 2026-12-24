@@ -22,6 +22,7 @@ const generateTask = (index: number, overrides: Partial<TaskListItem> = {}): Tas
   branch: "ple-branch",
   state: "COMPLETED",
   workflow: "branch-validate",
+  workflowType: "CORE",
   relatedNodes: [],
   updatedAt: "2026-09-01T10:00:00Z",
   ...overrides,
@@ -50,6 +51,8 @@ const cellText = (container: HTMLElement, rowIndex: number, cellIndex: number) =
 
 const requestedOffsets = () =>
   vi.mocked(getBranchTasks).mock.calls.map(([params]) => params.offset);
+
+const pageInUrl = () => new URL(window.location.href).searchParams.get("tasks_page");
 
 describe("BranchTasksCard", () => {
   let initialUrl: string;
@@ -281,7 +284,7 @@ describe("BranchTasksCard", () => {
 
     // THEN
     await expect.poll(() => bodyRows(component.container)).toHaveLength(10);
-    expect(new URL(window.location.href).searchParams.get("tasks_page")).toBeNull();
+    await expect.poll(pageInUrl).toBeNull();
   });
 
   test("keeps the table height on a short page 2", async () => {
@@ -310,7 +313,7 @@ describe("BranchTasksCard", () => {
 
     // THEN
     await expect.element(component.getByText("Task 11", { exact: true })).toBeVisible();
-    expect(new URL(window.location.href).searchParams.get("tasks_page")).toBe("2");
+    await expect.poll(pageInUrl).toBe("2");
     expect(getBranchTasks).toHaveBeenLastCalledWith(
       { branchName: "feature", offset: 10, limit: 10 },
       { silenceErrors: true }
@@ -338,7 +341,7 @@ describe("BranchTasksCard", () => {
     await expect
       .element(component.getByRole("button", { name: "Page 2" }))
       .toHaveAttribute("aria-current", "page");
-    expect(new URL(window.location.href).searchParams.get("tasks_page")).toBe("2");
+    await expect.poll(pageInUrl).toBe("2");
   });
 
   test("shows page 1 for a page below 1", async () => {

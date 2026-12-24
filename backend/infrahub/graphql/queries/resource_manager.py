@@ -131,7 +131,7 @@ class PoolAllocated(ObjectType):
                 case InfrahubKind.IPADDRESSPOOL:
                     allocated_kinds.append(InfrahubKind.IPADDRESS)
 
-            resources = await pool.resources.get_peers(db=db)  # type: ignore[attr-defined]
+            resources = await pool.resources.get_peers(db=db)
             if resource_id not in resources:
                 raise ValidationError(
                     input_value=f"The selected pool_id={pool_id} doesn't contain the requested resource_id={resource_id}"
@@ -227,7 +227,7 @@ class PoolUtilization(ObjectType):
             resources_map: dict[str, Node] = {}
 
             with contextlib.suppress(SchemaNotFoundError):
-                resources_map = await pool.resources.get_peers(db=db, branch_agnostic=True)  # type: ignore[attr-defined]
+                resources_map = await pool.resources.get_peers(db=db, branch_agnostic=True)
 
             default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
             resources = list(resources_map.values())
@@ -280,7 +280,7 @@ class PoolUtilization(ObjectType):
                         if "display_label" in node_fields:
                             node_response["display_label"] = await resource_node.get_display_label(db=db)
                         if "weight" in node_fields:
-                            node_response["weight"] = await resource_node.get_resource_weight(db=db)  # type: ignore[attr-defined]
+                            node_response["weight"] = await resource_node.get_resource_weight(db=db)
                         if "utilization" in node_fields:
                             node_response["utilization"] = resource_total = await branch_getter.get_use_percentage(
                                 ip_prefixes=[resource_node]
@@ -364,7 +364,7 @@ async def resolve_number_pool_allocation(
             node = {
                 "node": {
                     "id": item.id,
-                    "kind": pool.node.value,  # type: ignore[attr-defined]
+                    "kind": pool.node.value,
                     "branch": item.branch,
                     "display_label": item.value,
                     "identifier": item.identifier,

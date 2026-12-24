@@ -1,8 +1,10 @@
+import gc
 import os
 import shutil
 import subprocess  # noqa: S404
 import sys
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
@@ -49,6 +51,7 @@ from infrahub.core.initialization import (
     create_branch,
     create_default_branch,
     create_global_branch,
+    create_no_owner_vertex,
     create_root_node,
 )
 from infrahub.core.node import Node
@@ -74,8 +77,9 @@ from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.registry import registry as graphql_registry
+from infrahub.license.service import LicenseService
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_cache
+from infrahub.workers.dependencies import build_cache, build_license_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.conftest import TestHelper
@@ -90,7 +94,11 @@ from tests.helpers.git import clone_repository
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
-from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
+from tests.helpers.schema_cache import (
+    build_processed_core_schema_branch,
+    install_processed_core_schema_branch,
+    install_processed_internal_schema_branch,
+)
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import find_available_prefect_port
 from tests.helpers.workflow_override import override_workflow
@@ -139,6 +147,24 @@ def pytest_runtest_makereport(
 @pytest.fixture(scope="module", autouse=True)
 def load_component_dependency_registry() -> None:
     build_component_registry()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def exclude_core_schema_from_garbage_collection(load_settings_before_session: None) -> Generator[None]:
+    """Build the core schema once, then exclude it from every later run of the garbage collector.
+
+    The core schema stays in memory for the whole session, so each run would check all of its objects again
+    without finding anything to free.
+    """
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        # The schema manager looks up the default branch, which no test has created yet.
+        monkeypatch.setattr(registry, "_default_branch", config.SETTINGS.initial.default_branch)
+        build_processed_core_schema_branch()
+
+    gc.collect()
+    gc.freeze()
+    yield
+    gc.unfreeze()
 
 
 @pytest.fixture(scope="session")
@@ -202,6 +228,8 @@ def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[
                 **os.environ,
                 **server_env,
                 **get_current_settings().to_environment_variables(exclude_unset=True),
+                # The export writes an empty vacuum list as an empty string, which Prefect reads as deleting old events.
+                **PREFECT_SERVER_NONESSENTIAL_SERVICE_ENV_VARS,
             },
             stdout=log_file,
             stderr=subprocess.STDOUT,
@@ -2036,9 +2064,7 @@ async def boat_schema(
 
 
 @pytest.fixture
-async def person_schema(
-    db: InfrahubDatabase, default_branch: Branch, generic_vehicule_schema: GenericSchema
-) -> NodeSchema:
+async def person_schema(db: InfrahubDatabase, default_branch: Branch, generic_vehicule_schema: GenericSchema) -> None:
     SCHEMA: dict[str, Any] = {
         "name": "Person",
         "namespace": "Test",
@@ -2421,6 +2447,7 @@ async def delete_all_nodes_in_db(db: InfrahubDatabase) -> None:
 @pytest.fixture
 async def empty_database(db: InfrahubDatabase, delete_all_nodes_in_db: None) -> None:
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture
@@ -3256,6 +3283,21 @@ def paused_branch_list(monkeypatch: pytest.MonkeyPatch) -> PausedBranchList:
 
 
 @pytest.fixture
+def use_license_service(dependency_provider: Provider) -> Generator[Callable[[LicenseService], None]]:
+    """Resolve the license service to the one passed in, from the call until the end of the test."""
+    with ExitStack() as stack:
+
+        def use(service: LicenseService) -> None:
+            stack.enter_context(
+                override_dependency(
+                    original=build_license_service, override=lambda: service, dependency_provider=dependency_provider
+                )
+            )
+
+        yield use
+
+
+@pytest.fixture
 async def generic_car_person_schema(default_branch: Branch, data_schema: None) -> None:
     do_generic_car_person_schema(branch=default_branch)
 
@@ -3462,6 +3504,7 @@ async def repository_branch_status_branches(
     registry.delete_all()
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
     default_branch = await create_default_branch(db=db)
     await create_global_branch(db=db)
 

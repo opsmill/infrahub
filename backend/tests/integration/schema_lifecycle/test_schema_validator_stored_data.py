@@ -358,9 +358,9 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
 
         assert [error["message"] for error in exc.value.errors] == [
             "Schema change 'testinggadget_count_update' (version 1): The validation "
-            f"attribute.parameters.max_value.update of the attribute 'count' of '{GADGET_KIND}' failed for 1 node. "
+            f"attribute.parameters.max_value.update of the attribute 'count' of '{GADGET_KIND}' failed for 1 object. "
             f"Cause: the change of 'parameters.max_value' on the attribute 'count' of '{GADGET_KIND}'.\n"
-            "Fix the nodes that fail these validations, and merge again."
+            "Fix the objects that fail these validations, and merge again."
         ]
 
         assert _number_parameters(_registry_attribute(GADGET_KIND, "count", default_branch.name)).max_value == 10
@@ -414,22 +414,22 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
         assert sorted(exc.value.errors[0]["message"].split("\n")) == sorted(
             [
                 f"{schema_change}: The validation attribute.unique.update of the attribute 'code' of '{BADGE_KIND}'"
-                f" failed for 2 nodes. Cause: the change of 'unique' on the attribute 'code' of '{BADGE_KIND}'.",
+                f" failed for 2 objects. Cause: the change of 'unique' on the attribute 'code' of '{BADGE_KIND}'.",
                 f"{schema_change}: The validation node.uniqueness_constraints.update of the kind '{BADGE_KIND}'"
-                f" failed for 2 nodes. Cause: the change of 'unique' on the attribute 'code' of '{BADGE_KIND}'"
+                f" failed for 2 objects. Cause: the change of 'unique' on the attribute 'code' of '{BADGE_KIND}'"
                 " (derived by schema processing).",
                 f"{schema_change}: The validation attribute.optional.update of the attribute 'text' of '{LABEL_KIND}'"
-                f" failed for 1 node. Cause: the change of 'optional' on the attribute 'text' of '{LABEL_KIND}'.",
+                f" failed for 1 object. Cause: the change of 'optional' on the attribute 'text' of '{LABEL_KIND}'.",
                 f"{schema_change}: The validation node.attribute.add of the attribute 'voltage' of '{PLUG_KIND}'"
-                f" failed for 1 node. Cause: the added attribute 'voltage' of '{PLUG_KIND}'.",
+                f" failed for 1 object. Cause: the added attribute 'voltage' of '{PLUG_KIND}'.",
                 f"{schema_change}: The validation attribute.optional.update of the attribute 'role' of '{PORT_KIND}'"
-                f" failed for 1 node. Cause: the change of 'optional' on the attribute 'role' of '{PORT_KIND}'.",
+                f" failed for 1 object. Cause: the change of 'optional' on the attribute 'role' of '{PORT_KIND}'.",
                 f"{schema_change}: The validation attribute.parameters.regex.update of the attribute 'code' of"
-                f" '{CHIP_KIND}' failed for 1 node. Cause: the change of 'parameters.regex' on the attribute 'code'"
+                f" '{CHIP_KIND}' failed for 1 object. Cause: the change of 'parameters.regex' on the attribute 'code'"
                 f" of '{CHIP_KIND}'.",
                 f"{schema_change}: The validation attribute.enum.update of the attribute 'level' of '{SWITCH_KIND}'"
-                f" failed for 1 node. Cause: the change of 'enum' on the attribute 'level' of '{SWITCH_KIND}'.",
-                "Fix the nodes that fail these validations, and merge again.",
+                f" failed for 1 object. Cause: the change of 'enum' on the attribute 'level' of '{SWITCH_KIND}'.",
+                "Fix the objects that fail these validations, and merge again.",
             ]
         )
         await _assert_branch_open(db=db, branch=branch)

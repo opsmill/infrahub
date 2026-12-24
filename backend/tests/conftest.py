@@ -35,6 +35,7 @@ from infrahub.core.initialization import (
     create_default_branch,
     create_global_branch,
     create_ipam_namespace,
+    create_no_owner_vertex,
     create_root_node,
 )
 from infrahub.core.node import Node
@@ -63,9 +64,10 @@ from infrahub.menu.models import MenuItemDefinition, MenuSection
 from infrahub.message_bus import InfrahubMessage, InfrahubResponse
 from infrahub.message_bus.types import MessageTTL
 from infrahub.permissions import LocalPermissionBackend
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.message_bus import InfrahubMessageBus
-from infrahub.workers.dependencies import build_database, get_database
+from infrahub.workers.dependencies import build_change_check, build_database, get_database
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry, install_recording_lock_registry
 from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder, BusSimulator
@@ -86,6 +88,7 @@ from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import install_redis_loop_diagnostics, register_known_loop
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
+from tests.helpers.planner_statistics import statistics_refreshed_after_core_schema_writes
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.test_client import dummy_async_request
@@ -104,6 +107,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--neo4j", action="store_true", dest="neo4j", default=False, help="enable neo4j tests")
 
 
+# Sets the test log level before pytest-codspeed >= 5.1 lowers the root logger level to the level its telemetry run exports.
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     markexpr = getattr(config.option, "markexpr", "")
 
@@ -152,6 +157,22 @@ def dependency_provider() -> Provider:
 @pytest.fixture(scope="class")
 def dependency_provider_scope_class() -> Provider:
     return provider
+
+
+@pytest.fixture
+def community_change_check(dependency_provider: Provider) -> Generator[ChangeCheckCommunity]:
+    """Use the Community change check in a test that asserts its rules, also in a process that replaces it."""
+    change_check = ChangeCheckCommunity()
+    with override_dependency(build_change_check, lambda: change_check, dependency_provider=dependency_provider):
+        yield change_check
+
+
+@pytest.fixture
+def import_every_remote_branch() -> Generator[None]:
+    original = config.SETTINGS.git.import_sync_branch_names
+    config.SETTINGS.git.import_sync_branch_names = []
+    yield
+    config.SETTINGS.git.import_sync_branch_names = original
 
 
 @pytest.fixture(autouse=True)
@@ -221,6 +242,7 @@ async def empty_database_scope_class(db: InfrahubDatabase) -> None:
 async def do_empty_database(db: InfrahubDatabase) -> None:
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture
@@ -402,10 +424,34 @@ def neo4j_pagecache_size() -> str:
 
 
 @pytest.fixture(scope="session")
+def neo4j_query_planning_settings() -> dict[str, str]:
+    """Settings that make Neo4j keep the plan of a query for the whole session.
+
+    Tests empty and fill the graph many times a minute, so with its defaults Neo4j spends more time on planning
+    the same queries again than on running them.
+    """
+    return {
+        "NEO4J_dbms_cypher_min__replan__interval": "24h",
+        "NEO4J_internal_cypher_expression__recompilation__limit": "0",
+    }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def refresh_statistics_after_core_schema_writes(neo4j_query_planning_settings: dict[str, str]) -> Generator[None]:
+    """Keep a plan made for a nearly empty graph from reading the core schema for minutes later in the session."""
+    if not neo4j_query_planning_settings:
+        yield
+        return
+    with statistics_refreshed_after_core_schema_writes():
+        yield
+
+
+@pytest.fixture(scope="session")
 def neo4j(
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
+    neo4j_query_planning_settings: dict[str, str],
 ) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
         yield None
@@ -419,6 +465,7 @@ def neo4j(
             "NEO4J_server_memory_heap_initial__size": neo4j_heap_size,
             "NEO4J_server_memory_heap_max__size": neo4j_heap_size,
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
+            **neo4j_query_planning_settings,
         },
     )
 
@@ -433,7 +480,8 @@ def neo4j(
 
 @pytest.fixture(scope="session")
 def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
-    if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.broker.driver != config.BrokerDriver.RabbitMQ:
+    # Started only for the tests that request the rabbitmq fixture: the default driver is redis.
+    if not INFRAHUB_USE_TEST_CONTAINERS:
         yield None
         return
 
@@ -460,16 +508,21 @@ def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int
 def rabbitmq(
     rabbitmq_container: dict[int, int] | None, reload_settings_before_each_module: None
 ) -> dict[int, int] | None:
-    if (
-        rabbitmq_container
-        and INFRAHUB_USE_TEST_CONTAINERS
-        and config.SETTINGS.broker.driver == config.BrokerDriver.RabbitMQ
-    ):
+    # The broker settings default to the redis driver and to empty credentials, so a test that needs RabbitMQ
+    # selects the driver and the credentials itself.
+    config.SETTINGS.broker.driver = config.BrokerDriver.RabbitMQ
+    if rabbitmq_container and INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.broker.address = "localhost"
         config.SETTINGS.broker.port = rabbitmq_container[PORT_CLIENT_RABBITMQ]
         config.SETTINGS.broker.rabbitmq_http_port = rabbitmq_container[PORT_HTTP_RABBITMQ]
+        config.SETTINGS.broker.username = "infrahub"
+        config.SETTINGS.broker.password = "infrahub"
         return rabbitmq_container
 
+    # A RabbitMQ that runs outside the tests, such as the one of the development stack, keeps the credentials
+    # that the environment sets, and otherwise gets the user of the development stack.
+    config.SETTINGS.broker.username = config.SETTINGS.broker.username or "infrahub"
+    config.SETTINGS.broker.password = config.SETTINGS.broker.password or "infrahub"
     return None
 
 

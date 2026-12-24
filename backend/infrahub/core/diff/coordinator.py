@@ -531,7 +531,7 @@ class DiffCoordinator:
         tracking_id: TrackingId,
         force_branch_refresh: bool = False,
     ) -> tuple[EnrichedDiffs | EnrichedDiffsMetadata, set[NodeIdentifier]]:
-        quoted = await self._update_diffs_flow(  # type: ignore[call-overload]  # ty: ignore[no-matching-overload]
+        quoted = await self._update_diffs_flow(  # ty: ignore[no-matching-overload]
             base_branch=base_branch,
             diff_branch=diff_branch,
             from_time=from_time,
@@ -539,7 +539,7 @@ class DiffCoordinator:
             tracking_id=tracking_id,
             force_branch_refresh=force_branch_refresh,
         )
-        # mypy types a tuple[T] subclass as a plain tuple, so the payload type is restored by narrowing
+        # type checkers type a tuple[T] subclass as a plain tuple, so the payload type is restored by narrowing
         enriched_diffs, node_identifiers_to_drop = quoted.unquote()
         if not isinstance(enriched_diffs, EnrichedDiffsMetadata) or not isinstance(node_identifiers_to_drop, set):
             raise TypeError(

@@ -115,7 +115,7 @@ def describe_validation_outcome(*, outcome: ValidationOutcome, operations: Seque
     if outcome.error is not None:
         return f"{validation} could not run."
     total = outcome.failing_nodes_total
-    sentence = f"{validation} failed for {total} {'node' if total == 1 else 'nodes'}."
+    sentence = f"{validation} failed for {total} {'object' if total == 1 else 'objects'}."
     causes = [cause for cause in outcome.causes if cause.operation_position < len(operations)]
     if not causes:
         return sentence

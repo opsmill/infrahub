@@ -568,7 +568,7 @@ async def test_the_registry_keeps_a_shared_lock_while_it_is_held_and_drops_it_on
         await _collect_garbage()
 
         assert set(lock_registry.shared_locks) == {"resource_pool.pool-1", "resource_pool.pool-2"}
-        assert lock_registry.get(name="pool-2", namespace="resource_pool").held_by_current_task()
+        assert lock_registry.get(name="pool-2", namespace="resource_pool").is_held_by_current_task()
 
     await _collect_garbage()
 

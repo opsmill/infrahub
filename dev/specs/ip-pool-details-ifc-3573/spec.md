@@ -75,7 +75,7 @@ The engineer scans the resource prefix list on the left. Each resource prefix sh
 
 ### User Story 3 - Review what a resource prefix holds and share a link to it (Priority: P1)
 
-The engineer selects a resource prefix. The main area shows a table of what it holds, with the columns Prefix (or Address on an IP address pool), Identifier, Kind and ID. More rows load as the engineer scrolls. The selected resource prefix is part of the page link, so a colleague who opens the same link sees the same resource prefix.
+The engineer selects a resource prefix. The main area shows a table of what it holds, with the columns Prefix (or Address on an IP address pool), Identifier and Kind. More rows load as the engineer scrolls. The selected resource prefix is part of the page link, so a colleague who opens the same link sees the same resource prefix.
 
 **Why this priority**: This replaces the paged side panel, which is the pain the ticket describes.
 
@@ -133,7 +133,7 @@ The engineer opens the Actions menu in the header. It offers Copy ID, Copy HFID,
 - **FR-009**: The resource prefix list MUST be ordered by allocation weight, highest first, with a missing weight counting as 0, which is the order in which the backend fills resource prefixes. Resource prefixes with the same weight MUST be ordered by prefix: IP version, then address, then prefix length. This tie order is the page's choice, not the backend's. A resource prefix whose label is not a prefix MUST come after every prefix.
 - **FR-010**: Selecting a resource prefix MUST change the page link so that it names the resource prefix, and opening such a link MUST select that resource prefix.
 - **FR-011**: When the link names no resource prefix, no resource prefix MUST be selected, and the main area MUST ask the engineer to select one, because the backend lists allocations only for one resource prefix at a time.
-- **FR-012**: The allocated table MUST show the columns Prefix (Address on an IP address pool), Identifier, Kind and ID, and MUST load more rows as the engineer scrolls to the end. When loading more rows fails, the table MUST keep the rows already loaded, stop requesting more rows and offer a Retry button.
+- **FR-012**: The allocated table MUST show the columns Prefix (Address on an IP address pool), Identifier and Kind, each the same width, and MUST load more rows as the engineer scrolls to the end. When loading more rows fails, the table MUST keep the rows already loaded, stop requesting more rows and offer a Retry button.
 - **FR-013**: The allocated table header MUST show the number of allocations and the selected resource prefix, which MUST link to the resource prefix's IPAM details page.
 - **FR-014**: Each prefix or address in the table MUST link to its IPAM details page on the branch the engineer is viewing.
 - **FR-015**: The Kind column MUST show the schema label of the kind when the schema is loaded, and the kind name otherwise.

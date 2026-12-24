@@ -33,7 +33,7 @@ from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, MutableMapping
+    from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Generator, Iterator, MutableMapping
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
@@ -55,7 +55,7 @@ def _clone_request(repository: CoreRepository, initiator: str) -> messages.Refre
 
 
 @contextmanager
-def _without_local_copy(repos_dir: Path, repository_id: str) -> Iterator[None]:
+def _without_local_copy(repos_dir: Path, repository_id: str) -> Generator[None]:
     """Leave this worker without a local copy, as a worker scaled up after the repository was added."""
     shutil.rmtree(repos_dir / repository_id, ignore_errors=True)
     # The initialized repository is memoized per process, and would otherwise stand in for the deleted copy.
@@ -67,7 +67,7 @@ def _without_local_copy(repos_dir: Path, repository_id: str) -> Iterator[None]:
 
 
 @contextmanager
-def _unreachable(upstream: Path) -> Iterator[None]:
+def _unreachable(upstream: Path) -> Generator[None]:
     """Move the remote away so every fetch from it fails, and put it back afterwards."""
     moved = upstream.with_name(f"{upstream.name}-unreachable")
     upstream.rename(moved)
@@ -80,7 +80,7 @@ def _unreachable(upstream: Path) -> Iterator[None]:
 @asynccontextmanager
 async def _with_imported_commit(
     db: InfrahubDatabase, repository: CoreRepository | CoreReadOnlyRepository, commit: str | None
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     imported = repository.commit.value
     repository.commit.value = commit
     await repository.save(db=db)

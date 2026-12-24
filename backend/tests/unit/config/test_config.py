@@ -22,7 +22,6 @@ from infrahub.config import (
     SecurityOIDCProvider1,
     SecurityOIDCProvider2,
     SecurityOIDCSettings,
-    SecuritySettings,
     Settings,
     StorageSettings,
     UserInfoMethod,
@@ -274,42 +273,6 @@ def test_oidc_default_signature_verification_is_silent(caplog: pytest.LogCapture
 
     assert provider.id_token_verify_signature is True
     assert not [record for record in caplog.records if "OIDC id_token verification is disabled" in record.message]
-
-
-SSO_ACCOUNT_NAME_FALLBACK_WARNING = (
-    "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
-    "a first SSO login can claim an existing "
-    "unlinked account whose name matches the display name sent by the identity provider. "
-    "This setting is deprecated and will be removed in Infrahub 1.13."
-)
-
-
-def test_sso_account_name_fallback_enabled_warns(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", raising=False)
-    with capture_logs() as records:
-        SecuritySettings(sso_account_name_fallback=True)
-
-    assert records == [{"event": SSO_ACCOUNT_NAME_FALLBACK_WARNING, "log_level": "warning"}]
-
-
-def test_sso_account_name_fallback_default_is_silent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", raising=False)
-    with capture_logs() as records:
-        SecuritySettings()
-
-    assert records == []
-
-
-def test_sso_account_name_fallback_enabled_in_env_warns_when_settings_load(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", "true")
-    with capture_logs() as records:
-        settings = load(config_data={"main": {}})
-
-    assert settings.security.sso_account_name_fallback is True
-    # pydantic-settings validates the factory-built default again, which reruns the after-validator.
-    assert {(record["event"], record["log_level"]) for record in records} == {
-        (SSO_ACCOUNT_NAME_FALLBACK_WARNING, "warning")
-    }
 
 
 def _build_oauth2_provider(groups_claim: str = "groups") -> SecurityOAuth2Provider1:
@@ -652,7 +615,17 @@ def test_broker_url_requires_the_redis_driver() -> None:
         match=r"Value error, INFRAHUB_BROKER_URL is set but INFRAHUB_BROKER_DRIVER is rabbitmq, and only the redis "
         r"driver reads the URL\.",
     ):
-        BrokerSettings(url=SecretStr("redis://cache:6379/0"))
+        BrokerSettings(driver=BrokerDriver.RabbitMQ, url=SecretStr("redis://cache:6379/0"))
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_defaults_to_the_redis_driver_without_credentials() -> None:
+    settings = BrokerSettings()
+
+    assert settings.driver == BrokerDriver.Redis
+    assert not settings.username
+    assert not settings.password
+    assert settings.service_port == 6379
 
 
 @pytest.mark.usefixtures("without_broker_environment")

@@ -850,7 +850,7 @@ mutation CreateDeviceFromPool($name: String!, $site_id: String!, $pool_id: Strin
         name: { value: $name }
         role: { value: "leaf" }
         tags: { value: ["red"] }
-        site: { id: $site_id }
+        site: { peer: { id: $site_id } }
         vlan_id: { from_pool: { id: $pool_id } }
     }) {
         ok

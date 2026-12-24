@@ -10,7 +10,7 @@ on:
       - release-*
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stable') && github.run_id || 'latest' }}
   cancel-in-progress: true
 
 env:
@@ -25,7 +25,6 @@ env:
   VMAGENT_PORT: 0
   PYTEST_XDIST_WORKER_COUNT: 4
   INFRAHUB_USE_TEST_CONTAINERS: 1
-  INFRAHUB_TESTING_BROKER_DRIVER: "redis"
   GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
   METRICS_ENDPOINT: ${{ secrets.METRICS_ENDPOINT }}
 
@@ -84,7 +83,7 @@ jobs:
         with:
           submodules: true
       - name: Run prek hooks
-        uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           # Keep in sync with the prek version locked in uv.lock
           prek-version: "0.4.1"
@@ -340,9 +339,6 @@ jobs:
     needs:
       - files-changed
       - prepare-environment
-    # mypy is single-threaded, so extra cores do not help it; only a faster core
-    # does. The arm64 runners have a higher per-core throughput than the x64
-    # ones and are free for public repositories.
     runs-on: "ubuntu-24.04-arm"
     timeout-minutes: 15
     steps:
@@ -364,8 +360,6 @@ jobs:
         run: "uv sync --all-groups"
       - name: "Linting: ty check"
         run: "uv run ty check ."
-      - name: "Linting: mypy"
-        run: "uv run invoke backend.mypy"
       # Collection only, so it belongs with the cheap checks rather than on the
       # huge-runner shard it used to delay.
       - name: "Validate component test shards"
@@ -433,7 +427,6 @@ jobs:
     strategy:
       matrix:
         python-version:
-          - "3.10"
           - "3.11"
           - "3.12"
           - "3.13"
@@ -463,7 +456,7 @@ jobs:
         run: "uv run pytest --rootdir=. -c pyproject.toml -vs tests --junitxml=pytest-junit.xml"
       - name: Upload testcontainers test results
         if: ${{ !cancelled() && steps.testcontainers_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -527,7 +520,7 @@ jobs:
           fi
       - name: Upload backend unit coverage
         if: ${{ !cancelled() && env.MEASURE_COVERAGE == 'true' && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -536,7 +529,7 @@ jobs:
           flags: backend-unit-python-${{ matrix.python-version }}
       - name: Upload backend unit test results
         if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -589,10 +582,25 @@ jobs:
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         env:
           NEEDS: ${{ toJSON(needs) }}
+          # These jobs pull images from Docker Hub without signing in, so a pull refused by Docker Hub must not skip
+          # the huge-runner jobs; each still reports its own check.
+          NON_BLOCKING_JOBS: '["backend-tests-grafana-mcp", "backend-testcontainers-unit"]'
         run: |
-          echo "Skipping the huge-runner jobs, these checks did not pass:"
-          jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "  \(.key): \(.value.result)"' <<< "$NEEDS"
-          exit 1
+          blocking=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
+            | select(.value.result != "success" and .value.result != "skipped")
+            | select(.key as $job | any($ignored[]; . == $job) | not) | "  \(.key): \(.value.result)"' <<< "$NEEDS")
+          ignored=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
+            | select(.value.result != "success" and .value.result != "skipped")
+            | select(.key as $job | any($ignored[]; . == $job)) | "  \(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$ignored" ]; then
+            echo "These checks did not pass, but they do not stop the huge-runner jobs:"
+            echo "$ignored"
+          fi
+          if [ -n "$blocking" ]; then
+            echo "Skipping the huge-runner jobs, these checks did not pass:"
+            echo "$blocking"
+            exit 1
+          fi
       - name: Debounce push events
         if: github.event_name == 'push'
         run: sleep "$PUSH_DEBOUNCE_SECONDS"
@@ -609,6 +617,7 @@ jobs:
         shard:
           - "graphql"
           - "core-diff"
+          - "core-migrations"
           - "core-schema"
           - "resource-manager-git"
           - "other"
@@ -646,7 +655,7 @@ jobs:
         run: "uv run invoke backend.test-component --shard ${{ matrix.shard }}"
       - name: Upload component coverage
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -655,7 +664,7 @@ jobs:
           flags: backend-component-${{ matrix.shard }}
       - name: Upload component test results
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -687,7 +696,7 @@ jobs:
         shard: [a, b]
     runs-on:
       group: "huge-runners"
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       INFRAHUB_DB_TYPE: neo4j
     steps:
@@ -721,7 +730,7 @@ jobs:
         run: "uv run invoke backend.test-integration --shard ${{ matrix.shard }}"
       - name: Upload integration coverage
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -730,7 +739,7 @@ jobs:
           flags: backend-integration-${{ matrix.shard }}
       - name: Upload integration test results
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -778,7 +787,7 @@ jobs:
         run: "uv run invoke backend.test-functional"
       - name: Upload functional coverage
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -787,7 +796,7 @@ jobs:
           flags: backend-functional
       - name: Upload functional test results
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -862,11 +871,30 @@ jobs:
         run: "uv run invoke dev.build"
       - name: "Run tests"
         id: docker_tests
+        # The OpenTelemetry Collector of the tests is off unless the repository variable INTEGRATION_TESTS_OTEL is
+        # "true". It then records a span per test and the traces of the containers, and counts them in the job summary.
+        # Add destinations with more variables, without changing the tests:
+        #   - INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT (HOST:PORT) and INTEGRATION_TESTS_OTEL_OTLP_INSECURE: an OTLP/gRPC backend.
+        #   - INTEGRATION_TESTS_OTEL_CODSPEED="true": a copy to CodSpeed, with the secret CODSPEED_OTEL_TOKEN.
+        # The resource attributes tell CodSpeed which stream and which commit the data belongs to.
+        env:
+          INFRAHUB_TESTING_OTEL: ${{ vars.INTEGRATION_TESTS_OTEL }}
+          INFRAHUB_TESTING_OTEL_OTLP_ENDPOINT: ${{ vars.INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT }}
+          INFRAHUB_TESTING_OTEL_OTLP_INSECURE: ${{ vars.INTEGRATION_TESTS_OTEL_OTLP_INSECURE }}
+          INFRAHUB_TESTING_OTEL_CODSPEED: ${{ vars.INTEGRATION_TESTS_OTEL_CODSPEED }}
+          CODSPEED_OTEL_TOKEN: ${{ vars.INTEGRATION_TESTS_OTEL_CODSPEED == 'true' && secrets.CODSPEED_OTEL_TOKEN || '' }}
+          INFRAHUB_TESTING_OTEL_RESOURCE_ATTRIBUTES: >-
+            deployment.environment.name=infrahub-integration-tests,
+            vcs.repository.url.full=${{ github.server_url }}/${{ github.repository }},
+            vcs.ref.head.revision=${{ github.event.pull_request.head.sha || github.sha }},
+            cicd.pipeline.run.id=${{ github.run_id }},
+            cicd.worker.name=${{ runner.name }},
+            infrahub.test.shard=${{ matrix.shard }}
         # Use tini to properly propagate cancellation signal to pytest, so that containers are properly destroyed
         run: "exec tini -s -g -- uv run pytest backend/tests/integration_docker/ -m shard_${{ matrix.shard }}"
       - name: Upload Docker integration test results
         if: ${{ !cancelled() && steps.docker_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -988,7 +1016,7 @@ jobs:
         run: "pnpm test:coverage --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload frontend coverage
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -997,7 +1025,7 @@ jobs:
           flags: frontend-unit
       - name: Upload frontend test results
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1011,7 +1039,7 @@ jobs:
         run: "pnpm test --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload graph test results
         if: ${{ !cancelled() && steps.graph_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1283,7 +1311,8 @@ jobs:
         id: e2e_tests
         if: matrix.shard != 'tutorial'
         env:
-          INFRAHUB_TESTING_RESPONSE_DELAY: ${{ needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
+          # Pull requests only: on a push to `develop`, the filter compares it with `stable`, whatever the push changed.
+          INFRAHUB_TESTING_RESPONSE_DELAY: ${{ github.event_name == 'pull_request' && needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e --ignore=tests/e2e/tutorial -m shard_${{ matrix.shard }}
       - name: Run tutorial Playwright tests
         id: tutorial_tests
@@ -1291,7 +1320,7 @@ jobs:
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e/tutorial
       - name: Upload E2E test results
         if: ${{ !cancelled() && (steps.e2e_tests.outcome != 'skipped' || steps.tutorial_tests.outcome != 'skipped') }}
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1326,6 +1355,10 @@ jobs:
       needs.files-changed.outputs.e2e == 'true'
     runs-on:
       group: huge-runners
+    env:
+      # The job runs the latest released image, which has no Redis message bus driver yet. Remove this once a
+      # release contains the driver: the development stack then runs the message bus on Redis.
+      INFRAHUB_BROKER_DRIVER: rabbitmq
     steps:
       - name: Check out repository code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1445,17 +1478,17 @@ jobs:
 
       - name: Run all benchmarks
         if: contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: simulation
+          mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed"
 
       - name: Run non-intensive benchmarks
         if: |
           !contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: simulation
+          mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"

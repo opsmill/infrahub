@@ -79,11 +79,12 @@ const actOnQuery = async (update: () => void) => {
 };
 
 function BranchProbe({ switchTo }: { switchTo?: BranchListItem }) {
-  const { currentBranch, setCurrentBranch } = useCurrentBranch();
+  const { currentBranch, setCurrentBranch, mergeProtection } = useCurrentBranch();
 
   return (
     <>
       <p>Current branch: {currentBranch.name}</p>
+      {mergeProtection && <p>Protected: {mergeProtection}</p>}
 
       {switchTo && (
         <button type="button" onClick={() => setCurrentBranch(switchTo)}>
@@ -113,6 +114,46 @@ function StatefulBranchProbe() {
 describe("BranchesProvider", () => {
   beforeEach(() => {
     window.history.replaceState(null, "", window.location.pathname);
+  });
+
+  test("the default branch follows the merge source through failure and recovery", async () => {
+    const snapshot = (status: BranchListItem["status"]): BranchesQueryState => ({
+      data: [defaultBranch, { ...featureBranch, status }],
+      isPending: false,
+      error: null,
+    });
+    const { advanceList } = mockBranchesQuery(
+      snapshot("MERGING"),
+      snapshot("MERGE_FAILED"),
+      snapshot("MERGED")
+    );
+    const component = await render(
+      <BranchesProvider>
+        <BranchProbe />
+      </BranchesProvider>
+    );
+    await expect.element(component.getByText("Protected: MERGING")).toBeVisible();
+    await actOnQuery(advanceList);
+    await expect.element(component.getByText("Protected: MERGE_FAILED")).toBeVisible();
+    await actOnQuery(advanceList);
+    await expect.element(component.getByText(/Protected:/)).not.toBeInTheDocument();
+    await expect.element(component.getByText("Current branch: primary")).toBeVisible();
+  });
+
+  test("another branch stays writable during a merge", async () => {
+    seedBranchInUrl(featureBranch.name);
+    mockBranchesQuery({
+      data: [defaultBranch, featureBranch, generateBranch({ name: "source", status: "MERGING" })],
+      isPending: false,
+      error: null,
+    });
+    const component = await render(
+      <BranchesProvider>
+        <BranchProbe />
+      </BranchesProvider>
+    );
+    await expect.element(component.getByText("Current branch: feature-1")).toBeVisible();
+    expect(component.getByText(/Protected:/).query()).toBeNull();
   });
 
   test("resolves the default branch when the URL has no branch", async () => {

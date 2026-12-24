@@ -198,6 +198,10 @@ export const router = createBrowserRouter([
                 lazy: () => import("@/pages/global-preferences"),
               },
               {
+                path: "/license",
+                lazy: () => import("@/pages/license"),
+              },
+              {
                 path: SEARCH_RESULTS_PATH,
                 lazy: () => import("@/pages/search"),
               },
@@ -275,8 +279,17 @@ export const router = createBrowserRouter([
                 path: "/tasks",
                 children: [
                   {
-                    index: true,
-                    lazy: () => import("@/pages/tasks"),
+                    lazy: () => import("@/pages/tasks/layout"),
+                    children: [
+                      {
+                        index: true,
+                        lazy: () => import("@/pages/tasks"),
+                      },
+                      {
+                        path: "scheduled",
+                        lazy: () => import("@/pages/tasks/scheduled"),
+                      },
+                    ],
                   },
                   {
                     path: ":taskId",

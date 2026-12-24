@@ -133,6 +133,7 @@ class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
         )
 
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,
@@ -235,6 +236,7 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
         )
         gear = await create_and_save(db=db, branch=default_branch, schema=WIDGET_KIND, name="gear", vendor="initech")
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=vendor_branch,
             default_branch=default_branch,
@@ -255,6 +257,7 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
         )
         pinion = await create_and_save(db=db, branch=default_branch, schema=WIDGET_KIND, name="pinion", model="X6")
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=model_branch,
             default_branch=default_branch,

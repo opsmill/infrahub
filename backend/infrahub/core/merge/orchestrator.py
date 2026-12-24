@@ -19,7 +19,6 @@ from infrahub.exceptions import (
     MergeFinalCheckFailedError,
     MergeRecoveryRequiredError,
     MergeRefusedError,
-    MergeSchemaChangesRefusedError,
     MergeSchemaStepFailedError,
 )
 from infrahub.log import get_logger
@@ -44,6 +43,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.core.schema_change.protocols import MergeApplicationStore
+    from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
 
@@ -90,10 +90,10 @@ class _GraphMergeResult:
     schema_hash: str | None
     """The schema hash of the destination after the steps, or none when they changed nothing."""
 
+    merge_at: Timestamp
+    """The time of the graph merge."""
 
-REFUSED_AFTER_SCHEMA_CHECKS_ERROR = (
-    "The merge was refused before its first write, after the checks of its schema changes passed."
-)
+
 MERGE_REFUSAL_ERRORS = (MergeRefusedError, MergeConflictsUnresolvedError, MergeConstraintsViolatedError)
 ROLLED_BACK_ADVICE = "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
 NOT_ROLLED_BACK_ADVICE = (
@@ -129,26 +129,21 @@ class ChangelogCollector(Protocol):
 class ChangelogCollectorFactory(Protocol):
     """Builds a changelog collector for a diff, reading the graph through the given database and branch."""
 
-    def __call__(self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch) -> ChangelogCollector: ...
+    def __call__(
+        self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch, merge_at: Timestamp
+    ) -> ChangelogCollector: ...
 
 
 def build_failed_merge_application(
-    *, application: MergeApplicationRecord, error: BaseException, branch_name: str, refused_before_first_write: bool
+    *, application: MergeApplicationRecord, error: BaseException, branch_name: str, graph_merged: bool
 ) -> FailedMergeApplication:
-    """Return the application of a failed merge with the status and the errors that close it after the rollback.
-
-    A refusal of the schema changes keeps its own text, which holds no value of a node; any other refusal before the
-    first write gets a fixed text.
-    """
-    if refused_before_first_write:
-        refusal_text = (
-            error.message if isinstance(error, MergeSchemaChangesRefusedError) else REFUSED_AFTER_SCHEMA_CHECKS_ERROR
-        )
+    """Keep the refusal message before the first write and report the rollback outcome for other failures."""
+    if not graph_merged and isinstance(error, MERGE_REFUSAL_ERRORS):
         return FailedMergeApplication(
             record=application,
             reverted_status=SchemaChangeApplicationStatus.REFUSED,
-            reverted_error=refusal_text,
-            failed_error=refusal_text,
+            reverted_error=error.message,
+            failed_error=error.message,
         )
     return FailedMergeApplication(
         record=application,
@@ -174,6 +169,7 @@ class BranchMergeOrchestrator:
         post_merge_dispatcher: PostMergeDispatcher,
         merge_write_blocker: MergeWriteBlocker,
         merge_start_gate: MergeStartGate,
+        staged_change_guard: StagedSchemaChangeGuard,
         ipam_diff_parser: IpamDiffParser,
         diff_repository: DiffRepository,
         diff_serializer: DiffSummarySerializer,
@@ -192,6 +188,7 @@ class BranchMergeOrchestrator:
         self.post_merge_dispatcher = post_merge_dispatcher
         self.merge_write_blocker = merge_write_blocker
         self.merge_start_gate = merge_start_gate
+        self.staged_change_guard = staged_change_guard
         self.ipam_diff_parser = ipam_diff_parser
         self.diff_repository = diff_repository
         self.diff_serializer = diff_serializer
@@ -205,6 +202,8 @@ class BranchMergeOrchestrator:
         A refusal before the first write to the destination branch is raised as it is.
 
         Raises:
+            StagedSchemaChangeRefusedError: When a schema change is staged on the source branch once the merge holds the
+                global graph lock; nothing was written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run; the error that
                 caused the failure is its cause.
 
@@ -228,7 +227,9 @@ class BranchMergeOrchestrator:
             raise
         try:
             self.log.info("Global graph lock acquired for merge")
-            merged = await self._merge_under_graph_lock(context=context, user_id=user_id)
+            merged = await self._merge_under_graph_lock(
+                context=context, user_id=user_id, proposed_change_id=proposed_change_id
+            )
         finally:
             await graph_lock.release()
 
@@ -256,15 +257,19 @@ class BranchMergeOrchestrator:
             branch_diff=merged.branch_diff,
             schema_diff=merged.schema_diff,
             schema_hash=merged.schema_hash,
+            merge_at=merged.merge_at,
         )
 
-    async def _merge_under_graph_lock(self, *, context: InfrahubContext, user_id: str) -> _GraphMergeResult:
+    async def _merge_under_graph_lock(
+        self, *, context: InfrahubContext, user_id: str, proposed_change_id: str | None
+    ) -> _GraphMergeResult:
         """Merge the graph and apply the schema steps, and roll the merge back when it fails, while the caller holds the global graph lock.
 
         The steps save the schema of the destination one at a time, so a schema load or a rebase that ran between two
         of them, or between a failure and its rollback, would read a schema that the rollback then removes.
 
         Raises:
+            StagedSchemaChangeRefusedError: When a schema change is staged on the source branch; nothing was written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run.
 
         """
@@ -274,6 +279,11 @@ class BranchMergeOrchestrator:
         pre_merge_state: PreMergeState | None = None
 
         try:
+            # A staging holds the schema lock from its check of the write block to its write, so under the graph lock
+            # every staging either wrote already or is refused.
+            await self.staged_change_guard.refuse_merge(
+                branch=self.source_branch.name, proposed_change_id=proposed_change_id
+            )
             # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
             # before this capture and the merge start.
             pre_merge_state = await self._capture_pre_merge_state()
@@ -329,6 +339,7 @@ class BranchMergeOrchestrator:
             ipam_node_details=ipam_node_details,
             schema_diff=schema_diff,
             schema_hash=schema_updated_hash,
+            merge_at=merge_at,
         )
 
     async def _roll_back(
@@ -361,7 +372,7 @@ class BranchMergeOrchestrator:
 
         try:
             application = await self.merge_applications.get_merge_application(
-                source_branch=self.source_branch.name, merge_at=pre_merge_state.captured_at
+                branch=self.source_branch.name, merge_at=pre_merge_state.captured_at
             )
         # The read runs while the failure of the merge is handled, and must not replace it with an error of the database.
         except Exception:
@@ -383,7 +394,7 @@ class BranchMergeOrchestrator:
                 application=application,
                 error=error,
                 branch_name=self.source_branch.name,
-                refused_before_first_write=not graph_merged and isinstance(error, MERGE_REFUSAL_ERRORS),
+                graph_merged=graph_merged,
             ),
             user_id=user_id,
         )
@@ -430,13 +441,14 @@ class BranchMergeOrchestrator:
         branch_diff: EnrichedDiffRoot,
         schema_diff: SchemaDiff | None,
         schema_hash: str | None,
+        merge_at: Timestamp,
     ) -> None:
         """Run the follow-ups and dispatch the events of a merge that is committed and unprotected."""
         # Persisted only past the point of no return, so a rolled-back merge leaves no entry behind.
         merge_diff_cache_key = await self._cache_diff_summary(branch_diff=branch_diff)
 
         # Collect changelogs only after write protection is lifted.
-        node_events = await self._collect_node_events(branch_diff=branch_diff)
+        node_events = await self._collect_node_events(branch_diff=branch_diff, merge_at=merge_at)
 
         await self.post_merge_dispatcher.run_follow_ups(
             branch=self.source_branch,
@@ -455,11 +467,13 @@ class BranchMergeOrchestrator:
             schema_hash=schema_hash,
         )
 
-    async def _collect_node_events(self, branch_diff: EnrichedDiffRoot) -> Sequence[tuple[DiffAction, NodeChangelog]]:
+    async def _collect_node_events(
+        self, branch_diff: EnrichedDiffRoot, merge_at: Timestamp
+    ) -> Sequence[tuple[DiffAction, NodeChangelog]]:
         """Collect the node changelogs from the merged branch's enriched diff."""
         # The merged branch sees the destination only as of its branch point, so changelogs are read on the destination.
         changelog_collector = self.changelog_collector_factory(
-            diff=branch_diff, db=self.db, branch=self.destination_branch
+            diff=branch_diff, db=self.db, branch=self.destination_branch, merge_at=merge_at
         )
         with trace.get_tracer(__name__).start_as_current_span("merge.collect_changelogs") as span:
             node_events = await changelog_collector.collect_changelogs()
@@ -478,7 +492,7 @@ class BranchMergeOrchestrator:
         if db_hash is None or (cached_hash is not None and db_hash.main == cached_hash.main):
             return PreMergeState(
                 captured_at=Timestamp(),
-                destination_schema_changed_at=self.destination_branch.schema_changed_at,
+                target_schema_changed_at=self.destination_branch.schema_changed_at,
                 source_branched_from=self.source_branch.branched_from,
             )
 
@@ -492,7 +506,7 @@ class BranchMergeOrchestrator:
 
         return PreMergeState(
             captured_at=Timestamp(),
-            destination_schema_changed_at=db_branch.schema_changed_at,
+            target_schema_changed_at=db_branch.schema_changed_at,
             source_branched_from=self.source_branch.branched_from,
         )
 

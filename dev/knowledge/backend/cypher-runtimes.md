@@ -48,6 +48,94 @@ WITH n, r ORDER BY r.branch_level DESC, r.from DESC
 WITH n, head(collect(r)) AS latest_edge
 ```
 
+## What the pipelined runtime can fail after a write in the same transaction
+
+Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not let a `LIMIT` end a read that sorts on one indexed property alone, or that reads the value of an indexed property without sorting. Sort on a second key that no index holds together with the first, or keep the first row with `head(collect())`: Neo4j then reads every row. On the pipelined runtime, Neo4j fails the query with `Index cursor cannot have transaction state with values and without values simultaneously` when all of these hold:
+
+- the transaction holds uncommitted writes that an index covers
+- Neo4j reads the rows from that index and takes the values of the property from it, to give the order of an `ORDER BY` on that property or because the query reads the property, and the `LIMIT` ends the read before it reaches every uncommitted entry
+- a later step of the same query seeks an exact value in an index of the same kind, node or relationship
+
+```cypher
+// ❌ can fail: the LIMIT ends a read of IS_RELATED(from), and the next MATCH can seek IS_RELATED(branch)
+CALL (n, rel, peer) {
+    MATCH (n)-[r:IS_RELATED]->(rel)
+    WHERE %(branch_filter)s
+    WITH n, rel, peer, r
+    ORDER BY r.from DESC
+    LIMIT 1
+    WITH n, rel, peer, r AS r1
+    MATCH (rel)<-[r:IS_RELATED]-(peer)
+    WHERE %(branch_filter)s
+    RETURN r1, r AS r2
+}
+// ✅ with a second sort key, the read reaches every row before the LIMIT
+CALL (n, rel, peer) {
+    MATCH (n)-[r:IS_RELATED]->(rel)
+    WHERE %(branch_filter)s
+    WITH n, rel, peer, r
+    ORDER BY r.from DESC, r.status ASC
+    LIMIT 1
+    WITH n, rel, peer, r AS r1
+    MATCH (rel)<-[r:IS_RELATED]-(peer)
+    WHERE %(branch_filter)s
+    RETURN r1, r AS r2
+}
+```
+
+- A second sort key has no measurable cost: the query ran in 0.86 to 1.11 times the time of the one-key order. In a profile on Neo4j 2026.05.0, the index read returns one row to a `LIMIT 1` that follows a one-key order, and every row when the order has a second key.
+- A second sort key protects the read only while no index gives the order of both keys. With a composite index on `(from, status)`, `ORDER BY r.from DESC, r.status DESC LIMIT 1` fails again. A single-property index on the second key does not have this effect, and neither does that composite index when the two keys sort in opposite directions. Before you rely on a second key, look for a composite index on the two keys in `node_indexes` and `rel_indexes` (`backend/infrahub/core/graph/index.py`), and read the plan with `EXPLAIN` and an index hint on the sorted read: `PartialTop` or `Top` above the index read means that Neo4j reads every row, and `Limit` means that the query can fail.
+- An order whose first key has no index is not affected either, such as the election `ORDER BY r.branch_level DESC, r.from DESC, r.status ASC` of [Query Pattern](query-pattern.md#branch-aware-edge-resolution).
+- `head(collect())` after the `ORDER BY` also reads every row, and ran 1.03 to 1.34 times as long as `LIMIT 1` in a read of the relationships of 500 to 20,000 nodes. Keep a grouping key in its `WITH`, such as `n, rel, peer`: without one, it returns one row with `NULL` when no row matches, where `LIMIT 1` returns no row.
+- A passing test does not show that a query is safe. The planner reads an index only with some statistics, and Neo4j samples index statistics in the background: the query fails when they describe an earlier state of the database, such as the empty database that a test starts from.
+- The slotted runtime runs the same query without the error. Neo4j Community does not have the pipelined runtime.
+
+Reproduced on Neo4j 2025.10.1, 2026.05.0, 2026.10.1 and 2026.11.0 Enterprise. `NodeListGetRelationshipsQuery` (`backend/infrahub/core/query/node.py`) sorts on `r.status` after `r.from` for this reason.
+
+## What write subqueries and `Eager` operators cost on the pipelined runtime
+
+When a write query writes under a condition for each row, write with `FOREACH` over a list of one or zero items, not with one `CALL` subquery per condition, and count the `Eager` operators of the plan with `EXPLAIN`. On the pipelined runtime, a write subquery for each row and each `Eager` operator add time that the database hits of a `PROFILE` do not show, and the `CALL` form needs more `Eager` operators for the same clauses.
+
+```cypher
+// ❌ one subquery for each condition
+CALL (r, source, target) {
+    WITH r, source, target
+    WHERE r.branch <> $branch_name
+    CREATE (source)-[:$(type(r)) $rel_props_delete ]->(target)
+}
+CALL (r) {
+    WITH r
+    WHERE r.branch = $branch_name
+    SET r.to = $current_time
+}
+// ✅ the same conditions without a subquery
+FOREACH (_ IN CASE WHEN r.branch <> $branch_name THEN [1] ELSE [] END |
+    CREATE (source)-[:$(type(r)) $rel_props_delete ]->(target)
+)
+FOREACH (_ IN CASE WHEN r.branch = $branch_name THEN [1] ELSE [] END |
+    SET r.to = $current_time
+)
+```
+
+Measured on Neo4j 2026.10.1 Enterprise, with every page in memory. Each query runs five conditional writes for each of 100,000 rows, and each row passes one of the five conditions. The database hits of the four queries are within 10% of each other on the pipelined runtime. The times are relative to the second query:
+
+| Form of the five writes | `Eager` operators | Time, pipelined | Time, slotted |
+|---|---|---|---|
+| `CALL`, with `CREATE` only | 1 | 2.2 | 1.4 |
+| `FOREACH`, with `CREATE` only | 1 | 1 | 1 |
+| `CALL`, with `CREATE` and then a `SET` of properties that the query reads from another edge | 15 | 8.5 | 3.2 |
+| `FOREACH`, with the same `CREATE` and `SET` | 5 | 4.3 | 1.4 |
+
+- The subquery and the `Eager` operators cost time separately. On the pipelined runtime, the `CALL` form took about twice as long as the `FOREACH` form with the same clauses, and the `SET` clauses, which add the `Eager` operators, made either form take about four times as long.
+- The cost of the subqueries grows with their number. With `CREATE` only, one `CALL` took 1.3 times as long as one `FOREACH` on the pipelined runtime, and five took 2.2 times as long.
+- The details of an `Eager` operator in the plan name the read and the write that conflict, such as `read/set conflict for property: branch`.
+- An attribute rename on 20,000 attributes was measured in two forms. The subquery form read the edges in one `CALL` for each attribute and edge type, and wrote with five `CALL` subqueries for each edge. The other form reads them in one pass and writes with `FOREACH`. The subquery form took 4.9 times as long on the pipelined runtime and 1.3 times as long on the slotted runtime. The plans had 18 and 7 `Eager` operators. The database hits of the two forms were within 20% of each other, and so were the totals of the operator times of their profiles.
+- The writes account for most of that difference. With the `FOREACH` writes in both, the one pass, an `ORDER BY` followed by `head(collect())` with the attribute, the edge type and the peer as grouping keys, took up to 20% less time than the read `CALL`. The sort then holds the edges of every attribute at once.
+- `FOREACH` holds write clauses only (`CREATE`, `MERGE`, `SET`, `REMOVE`, `DELETE`). Compute what the write needs before it, such as `startNode(r)` and `endNode(r)`. A write that needs a `MATCH` for each row keeps its `CALL` subquery.
+- No run read a page from disk. Database hits count for more of the time of a query that does.
+
+`AttributeRenameQuery` (`backend/infrahub/core/migrations/query/attribute_rename.py`) writes with `FOREACH` for this reason. To compare two texts of a query yourself, see [Compare two texts of a query](../../guides/backend/writing-benchmarks.md#compare-two-texts-of-a-query).
+
 ## Run tests on the parallel runtime locally
 
 Load a pytest plugin from outside the repository, so that no file of the repository changes. Save it as `/tmp/parallel-runtime-plugin/parallel_runtime.py`:

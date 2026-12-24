@@ -13,7 +13,7 @@ When a branch needs narrowing, prefer `isinstance` over `getattr`, as the rest o
 When a field or argument accepts only a fixed set of values, don't type it as a bare `str` — a bare `str` lets a typo through silently and hides the valid set from readers and from the schema. Use one of:
 
 - **`Literal["a", "b"]`** — the lighter option for a small closed set used in a **single file**. Still type-checked, no class to declare.
-- **An enum** — when the set is shared across modules, needs a name, round-trips through the database, or is exposed over GraphQL. Subclass `str` so the value round-trips as text — `StrEnum` on the backend (Python 3.11+); use `class X(str, Enum)` for code shared with `python_testcontainers` (which targets 3.10).
+- **An enum** — when the set is shared across modules, needs a name, round-trips through the database, or is exposed over GraphQL. Subclass `str` so the value round-trips as text: use `StrEnum`. In `python_testcontainers`, keep `class X(str, Enum)` for a public enum: `StrEnum` changes what `str()` and f-strings return for its members.
 
 A value that also leaves the process as an external label — a metric label, a response field, a log key — is shared by definition, so it gets the enum even if only one module reads it today. Note that second role in the enum's docstring, and pass the member itself at the emit site rather than a parallel string literal, so the exported set and the branched-on set cannot drift apart.
 
@@ -102,14 +102,14 @@ if not isinstance(connection, InfrahubServices):
 return connection
 ```
 
-Elimination is also what made the `cast()` look necessary: mypy does not subtract a generic class
+Elimination is also what made the `cast()` look necessary: the type checker did not subtract a generic class
 such as `redis.Redis` from a union on the negative branch, so the leftover never narrows. A `cast()`
 that "only records" what a check above established is still a `cast()` — make the check return the value.
 
 Three signs that you are reaching for the escape hatch instead of the fix:
 
 - **The real check trips the checker in files you did not touch.** An import added for a runtime
-  `isinstance` can change the order in which mypy resolves an import cycle; errors that appear
+  `isinstance` can change the order in which the type checker resolves an import cycle; errors that appear
   elsewhere are a second defect to root-cause, usually an ambiguous import, not a reason to fall back.
 - **The real check needs an import that closes a cycle.** The type lives in a layer above the
   module, and neither a function-local import nor `cast()` fixes that: depend on the narrower
@@ -191,51 +191,44 @@ in a wrapper whose properties raise, as `infrahub/config.py::ConfiguredSettings`
 
 ## A change that makes a type real retires its suppressions
 
-`pyproject.toml` sets `warn_unused_ignores = true`, so `uv run mypy backend` fails on a
-`# type: ignore[code]` that no longer suppresses anything, including in files a change does not
-otherwise touch. Delete each ignore it reports. ty checks only the ignores it reads (a bare
-`# type: ignore`, a `ty:` code, a `# ty: ignore`), and counts only the rules enabled for the file, so
-a rule that a `[[tool.ty.overrides]]` block turns off does not keep an ignore in use. Then run
-`uv run ty check .`: a deleted bare ignore, or one that carried a `ty:` code, can have suppressed a ty
-error, so when ty fails on that line, add a `# ty: ignore[rule]` for the rule ty reports instead of
-restoring the mypy ignore.
+ty reports an unused `# ty: ignore[rule]` as a warning (`unused-ignore-comment`), and counts only the
+rules enabled for the file, so a rule that a `[[tool.ty.overrides]]` block turns off does not keep an
+ignore in use. When a change makes a type real, run `uv run ty check .` and delete each ignore it
+reports as unused, including in files the change does not otherwise touch.
 
-## Name the mypy error code in every `# type: ignore`
+## Suppress with `# ty: ignore[rule]`, never with a bare or coded `# type: ignore`
 
-Never write a bare `# type: ignore`: ty reads it as its own blanket ignore, so it also hides every ty
-error on that line. ty skips a `# type: ignore[code]` whose codes have no `ty:` prefix, so the coded
-form acts on mypy only. A line that needs both checkers silenced takes a separate `# ty: ignore[rule]`
-comment, placed after the mypy one: mypy reads `# type: ignore` only when it is the first comment on
-the line. mypy reports a `ty:` code inside its own brackets as an unused ignore.
+ty is the only type checker in this repository. Suppress a violation with `# ty: ignore[rule]`, and name
+the rule that ty reports.
+
+- A bare `# type: ignore` is a blanket ignore for ty and hides every ty error on the line. Ruff rule `PGH003` rejects it.
+- A coded `# type: ignore[code]` (a mypy error code) suppresses nothing in ty. Do not add one.
 
 ```python
-# ❌ Bad - hides every mypy and ty error on the line
+# ❌ Bad - hides every ty error on the line
 result = build()  # type: ignore
 
-# ❌ Bad - mypy reports ty:missing-argument as an unused ignore code
-result = build()  # type: ignore[call-arg, ty:missing-argument]
+# ❌ Bad - a mypy error code that ty does not read
+result = build()  # type: ignore[call-arg]
 
-# ❌ Bad - mypy skips a type: ignore that follows another comment and reports call-arg
-result = build()  # ty: ignore[missing-argument]  # type: ignore[call-arg]
-
-# ✅ Good - each checker reads only its own comment
-result = build()  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+# ✅ Good - names the rule ty reports
+result = build()  # ty: ignore[missing-argument]
 ```
 
 ## Don't write "one or many" unions — take the plural form and let callers wrap
 
 A parameter typed `T | Sequence[T]` forces runtime `isinstance` dispatch on every consumer, and when `T` includes `str` the dispatch is a trap: a bare string satisfies `Sequence[str]`, so it falls into the "many" branch and gets iterated character-by-character. Declare the plural form only — `list[str]` or `tuple[str]` — and have callers pass `[value]`.
-Prefer a concrete container over `Sequence[str]` when the element type is or includes `str`: mypy
-rejects a bare `str` for `list[str]`, but accepts it for `Sequence[str]`, so the annotation alone
+Prefer a concrete container over `Sequence[str]` when the element type is or includes `str`: a type
+checker rejects a bare `str` for `list[str]`, but accepts it for `Sequence[str]`, so the annotation alone
 still lets the character-iteration bug through. Reserve `Sequence[T]` for a parameter that
 deliberately accepts any sequence of a non-string `T`. In existing code that already carries such a union, exclude `str` before the `Sequence` check (`if isinstance(data, str) or not isinstance(data, Sequence): data = [data]`), and whenever an annotation widens, widen the runtime check in step and test with a bare `str` and a `tuple`.
 
 ## When a wrong-type bug slips through
 
-`mypy` and `ty` both gate CI, but modules opt out of checks — mypy via per-module `disable_error_code` in `pyproject.toml`, ty via `[[tool.ty.overrides]]` blocks whose `include` globs scope each ignore to a directory, a submodule, or an exact file list. There is no tree-wide switch: `invalid-argument-type`, for example, is ignored in some blocks and enforced everywhere else. These suppressions hide real bugs.
+`ty` gates CI, but modules opt out of checks through `[[tool.ty.overrides]]` blocks whose `include` globs scope each ignore to a directory, a submodule, or an exact file list. There is no tree-wide switch: `invalid-argument-type`, for example, is ignored in some blocks and enforced everywhere else. These suppressions hide real bugs.
 
 So when a bug is caused by a **wrong type being passed** (e.g. a class where a `str` was expected), the checker should have caught it — treat it as a gap to close, not just a runtime fix:
 
-1. Find why it was missed — usually `arg-type` / `invalid-argument-type` is suppressed for that module.
-2. Re-enable the rule for that module and fix the whole typing chain it surfaces. A scoped `# type: ignore[code]  # reason` may grandfather a **pre-existing** violation that is unrelated to the fix and too wide to take on now — the rule turns on today and the debt stays visible line by line, which beats leaving the rule off. It never covers a violation your change introduces, and `cast()` is never the alternative.
-3. Fix the source. Never widen a parameter's type to silence the checker when the real contract is narrower — that entrenches the defect. mypy enforces argument types by default (modules opt out), so fix there; re-enabling ty's `invalid-argument-type` means removing the module's entry from the `include` list of the `[[tool.ty.overrides]]` block that ignores it, then clearing every violation that surfaces — a per-block effort, not a per-file exception.
+1. Find why it was missed — usually `invalid-argument-type` is suppressed for that module.
+2. Re-enable the rule for that module and fix the whole typing chain it surfaces. A scoped `# ty: ignore[rule]  # reason` may grandfather a **pre-existing** violation that is unrelated to the fix and too wide to take on now — the rule turns on today and the debt stays visible line by line, which beats leaving the rule off. It never covers a violation your change introduces, and `cast()` is never the alternative.
+3. Fix the source. Never widen a parameter's type to silence the checker when the real contract is narrower — that entrenches the defect. Re-enabling `invalid-argument-type` means removing the module's entry from the `include` list of the `[[tool.ty.overrides]]` block that ignores it, then clearing every violation that surfaces — a per-block effort, not a per-file exception.

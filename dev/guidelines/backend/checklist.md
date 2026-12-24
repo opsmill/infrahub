@@ -47,6 +47,7 @@ Design the feature to ensure:
 - **Relationship cardinality** is enforced (e.g., required relationships exist)
 - **Unique constraints** are respected
 - **Data consistency** is maintained across branches
+- **Lock order** - a write statement locks the vertices that another write statement also writes in the same order, so the two cannot deadlock — see [Write Lock Order](../../knowledge/backend/write-lock-order.md)
 
 ## Performance & Scalability
 
@@ -61,7 +62,9 @@ Plan for query efficiency and data volume by considering:
 - **Memory footprint** - consider how much data will be held in memory during processing
 - **Pagination and streaming** - plan to process large result sets incrementally when appropriate
 - **Scalability testing** - consider how the feature behaves with 10, 100, 1000+ nodes
-- **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance
+- **Benchmarks** - when the feature adds or alters a query, or changes how much work a request does, plan for a CodSpeed benchmark that covers it, added in the same change when none does — see [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
+- **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance; when choosing between two texts of a query, compare their elapsed time and not only their database hits — see [Compare two texts of a query](../../guides/backend/writing-benchmarks.md#compare-two-texts-of-a-query)
+- **Conditional writes for each row** - plan to write them with `FOREACH`, not with one `CALL` subquery per condition, and to count the `Eager` operators of the plan — see [What write subqueries and `Eager` operators cost on the pipelined runtime](../../knowledge/backend/cypher-runtimes.md#what-write-subqueries-and-eager-operators-cost-on-the-pipelined-runtime)
 - **Indexes** - when a new or modified query selects vertices or edges by a property, check that an index on that property exists for every label or edge type it reads, and declare the missing index in the same change; adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md)
 
 ## Security & Access Control

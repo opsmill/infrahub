@@ -91,6 +91,7 @@ class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
         )
 
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,
@@ -167,6 +168,7 @@ class TestMergeOfARenameOnAGenericToAKindThatOnlyTheDefaultBranchAdded:
         data_slot = await create_and_save(db=db, branch=default_branch, schema=DATA_SLOT, name="data-1", serial="S3")
 
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,
@@ -233,7 +235,12 @@ async def test_human_friendly_id_that_names_an_attribute_added_on_both_branches_
     )
 
     await merge_with_the_components_of_a_merge(
-        db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider, user_id=USER_ID
+        compare_before_merge=True,
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=USER_ID,
     )
 
     merged_device = registry.schema.get_schema_branch(name=default_branch.name).get(name=DEVICE, duplicate=False)

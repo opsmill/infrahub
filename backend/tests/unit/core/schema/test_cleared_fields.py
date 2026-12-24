@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -125,6 +126,22 @@ NULL_RECORD_CASES: list[NullRecordCase] = [
             _attribute_path("rack_unit", "parameters.min_value"),
             _relationship_path("members", "common_parent"),
         ),
+    ),
+    NullRecordCase(
+        name="null_on_migrate_of_a_node_extension_field_is_ignored",
+        payload={
+            "version": "1.0",
+            "extensions": {
+                "nodes": [
+                    {
+                        "kind": DEVICE_KIND,
+                        "attributes": [{"name": "rack_unit", "kind": "Number", "migrate": None}],
+                        "relationships": [{"name": "members", "peer": INTERFACE_KIND, "migrate": None}],
+                    }
+                ]
+            },
+        },
+        ignored=(_attribute_path("rack_unit", "migrate"), _relationship_path("members", "migrate")),
     ),
     NullRecordCase(
         name="null_on_an_attribute_field_off_the_list_is_ignored",
@@ -474,3 +491,87 @@ def test_read_of_two_files_keeps_the_last_optional_key_that_a_file_states() -> N
         (DEVICE_KIND, "label", None),
         (DEVICE_KIND, "role", None),
     )
+
+
+def _generic_file(**generic_fields: Any) -> dict[str, Any]:
+    return {"version": "1.0", "generics": [{"name": "Endpoint", "namespace": "Infra", **generic_fields}]}
+
+
+@dataclass(frozen=True)
+class MigrateHolderCase:
+    name: str
+    file_with_migrate: Callable[..., dict[str, Any]]
+    path: SchemaPath
+    entries: list[dict[str, str]]
+
+
+MIGRATE_HOLDER_CASES: list[MigrateHolderCase] = [
+    MigrateHolderCase(
+        name="node",
+        file_with_migrate=_device_file,
+        path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=DEVICE_KIND, property_name="migrate"),
+        entries=[{"name": "Router"}],
+    ),
+    MigrateHolderCase(
+        name="generic",
+        file_with_migrate=_generic_file,
+        path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind="InfraEndpoint", property_name="migrate"),
+        entries=[{"namespace": "Dcim"}],
+    ),
+    MigrateHolderCase(
+        name="attribute",
+        file_with_migrate=lambda **migrate: _device_file(attributes=[{"name": "hostname", "kind": "Text", **migrate}]),
+        path=_attribute_path("hostname", "migrate"),
+        entries=[{"name": "name"}],
+    ),
+    MigrateHolderCase(
+        name="relationship",
+        file_with_migrate=lambda **migrate: _device_file(
+            relationships=[{"name": "members", "peer": INTERFACE_KIND, **migrate}]
+        ),
+        path=_relationship_path("members", "migrate"),
+        entries=[{"name": "interfaces"}],
+    ),
+]
+
+
+@pytest.mark.parametrize("value", [pytest.param(None, id="null"), pytest.param([], id="empty_list")])
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATE_HOLDER_CASES])
+def test_read_records_an_empty_migrate_as_a_clear(test_case: MigrateHolderCase, value: list[Any] | None) -> None:
+    clears = _read(test_case.file_with_migrate(migrate=value))
+
+    assert clears.clears == (test_case.path,)
+    assert test_case.path not in clears.values_set
+    assert clears.ignored == ()
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATE_HOLDER_CASES])
+def test_read_records_a_migrate_list_as_a_value(test_case: MigrateHolderCase) -> None:
+    clears = _read(test_case.file_with_migrate(migrate=test_case.entries))
+
+    assert test_case.path in clears.values_set
+    assert clears.clears == ()
+    assert clears.ignored == ()
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATE_HOLDER_CASES])
+def test_read_records_nothing_for_an_absent_migrate(test_case: MigrateHolderCase) -> None:
+    clears = _read(test_case.file_with_migrate())
+
+    assert test_case.path not in clears.values_set
+    assert clears.clears == ()
+    assert clears.ignored == ()
+
+
+def test_read_files_keeps_a_null_of_one_file_that_a_later_file_overrides_with_a_list() -> None:
+    migrate_path = _attribute_path("hostname", "migrate")
+    earlier = _device_file(attributes=[{"name": "hostname", "kind": "Text", "migrate": None}])
+    later = _device_file(attributes=[{"name": "hostname", "kind": "Text", "migrate": [{"name": "name"}]}])
+
+    per_file = SchemaFieldClearsReader().read_files(payloads=[earlier, later])
+
+    assert [(file_clears.clears, file_clears.values_set) for file_clears in per_file] == [
+        ((migrate_path,), frozenset()),
+        ((), frozenset({migrate_path})),
+    ]
+    assert _read(earlier, later).clears == ()

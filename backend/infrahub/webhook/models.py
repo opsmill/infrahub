@@ -318,7 +318,7 @@ class Webhook(BaseModel):
         sensitive |= SENSITIVE_HEADER_NAMES
         return {key: (MASKED_HEADER_VALUE if key.lower() in sensitive else value) for key, value in headers.items()}
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def webhook_type(self) -> str:
         return self.__class__.__name__
@@ -421,7 +421,7 @@ class TransformWebhook(Webhook):
             convert_query_response=self.convert_query_response,
             data=quote({"data": {"data": data, **context.model_dump()}}),
             client=client,
-        )  # type: ignore[call-overload]
+        )
 
     @classmethod
     def from_object(

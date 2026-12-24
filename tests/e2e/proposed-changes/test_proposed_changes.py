@@ -24,13 +24,16 @@ they are preserved here as skipped. The active create/edit parts are ported.
 from __future__ import annotations
 
 import contextlib
+import re
 from typing import TYPE_CHECKING
 
 import pytest
-from helpers import generate_random_branch_name, save_screenshot_for_docs
+from helpers import Deadline, generate_random_branch_name, save_screenshot_for_docs
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
+
+ALL_CHECKS_PASSED = re.compile(r"^All (\S+ )?checks? passed$")
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -169,14 +172,14 @@ class TestProposedChangesCreateEditMerge:
 
         # ensure the checks are fine
         await expect(admin_page.get_by_test_id("checks-tab").get_by_test_id("Loading...")).to_be_hidden()
-        await admin_page.get_by_text("Checks").click()
+        await admin_page.get_by_label("Tabs").get_by_text("CI Pipeline").click()
 
         # Reload page until we have successful checks
-        while (
-            await admin_page.get_by_text("Retry all").is_visible()
-            and await admin_page.get_by_test_id("validator-success").is_hidden()
-        ):
+        deadline = Deadline("every check of the proposed change to pass")
+        while not await admin_page.get_by_test_id("checks-summary").get_by_text(ALL_CHECKS_PASSED).is_visible():
+            await deadline.tick()
             await admin_page.reload()
+            await expect(admin_page.get_by_test_id("checks-summary")).to_be_visible()
 
         # merge proposed change and update UI
         await admin_page.get_by_test_id("proposed-change-action-button-select").click()

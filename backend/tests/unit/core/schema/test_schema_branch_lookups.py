@@ -84,6 +84,27 @@ def test_has_node_or_generic_is_false_for_a_profile() -> None:
     assert not branch.has_node_or_generic(name="ProfileTestingCar")
 
 
+@pytest.mark.parametrize("kind", ["TestingCar", "TestingInterface", "ProfileTestingCar", "TemplateInterface"])
+def test_get_stored_hash(kind: str) -> None:
+    branch = _schema_branch()
+    branch.manage_profile_schemas()
+    schema = branch.get(name=kind, duplicate=False)
+
+    assert branch.get_stored_hash(schema=schema) == schema.get_hash()
+
+
+def test_get_stored_hash_is_none_for_another_object_of_a_stored_kind() -> None:
+    branch = _schema_branch()
+    other_car = branch.get(name="TestingCar")
+    other_car.description = "Another description"
+
+    assert branch.get_stored_hash(schema=other_car) is None
+
+
+def test_get_stored_hash_is_none_for_a_kind_that_is_not_stored() -> None:
+    assert SchemaBranch(cache={}, name="test").get_stored_hash(schema=CAR) is None
+
+
 @dataclass(frozen=True, kw_only=True)
 class KindByIdCase:
     name: str

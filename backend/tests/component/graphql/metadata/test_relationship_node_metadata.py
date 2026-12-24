@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from operator import itemgetter
 
 import pytest
 
@@ -159,6 +160,53 @@ class TestHierarchyNodeMetadata:
         for edge in ancestors + descendants:
             assert edge["node_metadata"]["created_at"] is not None
             assert edge["node_metadata"] == metadata_by_id[edge["node"]["id"]]
+
+    async def test_children_node_metadata_without_node(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        hierarchical_location_data_scope_class: dict[str, Node],
+    ) -> None:
+        query = """
+        query {
+            LocationSite(name__value: "paris") {
+                edges {
+                    node {
+                        children {
+                            edges {
+                                node_metadata {
+                                    created_at
+                                    updated_at
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            LocationGeneric {
+                edges {
+                    node {
+                        id
+                    }
+                    node_metadata {
+                        created_at
+                        updated_at
+                    }
+                }
+            }
+        }
+        """
+        result = await graphql_query(query=query, db=db, branch=default_branch_scope_class)
+
+        assert result.errors is None
+        assert result.data
+        metadata_by_id = {edge["node"]["id"]: edge["node_metadata"] for edge in result.data["LocationGeneric"]["edges"]}
+        children = result.data["LocationSite"]["edges"][0]["node"]["children"]["edges"]
+        by_time = itemgetter("created_at", "updated_at")
+        assert sorted((edge["node_metadata"] for edge in children), key=by_time) == sorted(
+            (metadata_by_id[hierarchical_location_data_scope_class[name].id] for name in ("paris-r1", "paris-r2")),
+            key=by_time,
+        )
 
 
 @pytest.fixture(scope="class")

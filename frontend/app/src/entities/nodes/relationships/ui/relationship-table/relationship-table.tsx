@@ -12,7 +12,7 @@ import { useColumnVisibility } from "@/entities/nodes/columns/ui/hooks/use-colum
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { ObjectTableEmpty } from "@/entities/nodes/object/ui/object-table/object-table-empty";
 import { getObjectTableColumns } from "@/entities/nodes/object/ui/object-table/utils/get-object-table-columns";
-import { canDissociateRelationship } from "@/entities/nodes/relationships/domain/rules/can-dissociate-relationship";
+import { isDissociableRelationship } from "@/entities/nodes/relationships/domain/rules/is-dissociable-relationship";
 import {
   type UseObjectRelationshipsParams,
   useObjectRelationships,
@@ -38,7 +38,10 @@ export function RelationshipTable({
   ...props
 }: RelationshipTableProps) {
   const { schema: parentSchema } = useSchema(parentKind);
-  const { data: permission } = useGetObjectPermissions(parentKind);
+  const { data: permission } = useGetObjectPermissions({
+    objectKind: parentKind,
+    objectId: parentId,
+  });
   const [filters] = useFilters();
   // The surface is named here rather than read from `ObjectTableContext`: two of the three hosts
   // render this table without a provider, and the one that does provide it carries the object
@@ -91,22 +94,23 @@ export function RelationshipTable({
   ];
   const isLoading = isPending || isFetchingNextPage;
 
-  const isDissociateAllowed =
+  const isDissociable =
     parentSchema &&
-    canDissociateRelationship({
+    isDissociableRelationship({
       parentSchema,
       relationshipName,
       relationshipsCount: flatData.length,
     });
 
   return (
-    <Col className="gap-0">
+    <Col className="min-h-0 gap-0">
       <RelationshipTableToolbar schema={relationshipSchema} actions={toolbarEndActions} />
 
       <InfiniteScroll
         scrollX
         className="bg-table-frame"
         hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
         onLoadMore={fetchNextPage}
       >
         <DataTable
@@ -117,7 +121,7 @@ export function RelationshipTable({
           isLoading={isLoading}
           renderEmpty={() => <ObjectTableEmpty schema={relationshipSchema} />}
           toolbarActions={
-            isDissociateAllowed
+            isDissociable
               ? ({ selectedRows }) => {
                   return (
                     <ToolbarDissociateAction

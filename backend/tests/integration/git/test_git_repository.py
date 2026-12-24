@@ -175,14 +175,14 @@ class TestInfrahubClient:
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
 
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
 
         queries = await client.all(kind=CoreGraphQLQuery)
         assert len(queries) == 10
 
         # Validate if the function is idempotent, another import just after the first one shouldn't change anything
         nbr_relationships_before = await count_relationships(db=db)
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
         assert await count_relationships(db=db) == nbr_relationships_before
 
         # 1. Modify an object to validate if its being properly updated
@@ -200,7 +200,7 @@ class TestInfrahubClient:
         )
         await obj.save(db=db)
 
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
 
         modified_query = await client.get(kind=CoreGraphQLQuery, id=queries[0].id)
         assert modified_query.query.value == value_before_change
@@ -215,8 +215,8 @@ class TestInfrahubClient:
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
 
-        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         check_definitions = await client.all(kind=CoreCheckDefinition)
         assert len(check_definitions) >= 1
@@ -226,8 +226,8 @@ class TestInfrahubClient:
 
         # Validate if the function is idempotent, another import just after the first one shouldn't change anything
         nbr_relationships_before = await count_relationships(db=db)
-        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)
         assert await count_relationships(db=db) == nbr_relationships_before
 
         # 1. Modify an object to validate if its being properly updated
@@ -269,8 +269,8 @@ class TestInfrahubClient:
         )
         await obj2.save(db=db)
 
-        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_python_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         modified_check0 = await client.get(kind=CoreCheckDefinition, id=check_definitions[0].id)
         assert modified_check0.timeout.value == check_timeout_value_before_change
@@ -294,14 +294,14 @@ class TestInfrahubClient:
         commit = repo.get_commit_value(branch_name="main")
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         rfiles = await client.all(kind=CoreTransformJinja2)
         assert len(rfiles) == 2
 
         # Validate if the function is idempotent, another import just after the first one shouldn't change anything
         nbr_relationships_before = await count_relationships(db=db)
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
         assert await count_relationships(db=db) == nbr_relationships_before
 
         # 1. Modify an object to validate if its being properly updated
@@ -322,7 +322,7 @@ class TestInfrahubClient:
         )
         await obj.save(db=db)
 
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         modified_rfile = await client.get(kind=CoreTransformJinja2, id=rfiles[0].id)
         assert modified_rfile.template_path.value == rfile_template_path_value_before_change
@@ -375,7 +375,7 @@ class TestInfrahubClient:
         config_file.check_definitions = []
 
         # The import completes; the delete cascades to the pinning validator.
-        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_python_check_definitions(branch_name="main", commit=commit, config_file=config_file)
 
         with pytest.raises(NodeNotFoundError):
             await client.get(kind=CoreCheckDefinition, id=check.id)
@@ -419,7 +419,7 @@ class TestInfrahubClient:
         empty graph the objects have to be reconciled around the definitions for the action and
         the trigger rule that references it to resolve.
         """
-        await repo_trigger_rule.import_objects_from_files(infrahub_branch_name="main")  # type: ignore[call-overload]
+        await repo_trigger_rule.import_objects_from_files(infrahub_branch_name="main")
 
         generator_definition = await client.get(kind=CoreGeneratorDefinition, name__value="tags_generator")
         action = await client.get(kind=CoreGeneratorAction, name__value="run-tags-generator")

@@ -1104,8 +1104,10 @@ async def test_add_generic_related_node_with_hfid(
         TestPersonUpdate(data: {
             id: "%s",
             car: {
-                hfid: ["testing-car", "blue"],
-                kind: "TestElectricCar"
+                peer: {
+                    hfid: ["testing-car", "blue"],
+                    kind: "TestElectricCar"
+                }
               }
         }) {
             ok

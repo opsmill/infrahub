@@ -11,6 +11,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.state_restorer import MergeStateRestorer
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
@@ -18,6 +19,7 @@ from infrahub.core.schema_change.factory import build_merge_application_reposito
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import GLOBAL_SCHEMA_LOCK
 from tests.adapters.cache import MemoryCache
+from tests.adapters.log import FakeLogger
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
 from tests.helpers.schema_load import load_schema_on_branch
 
@@ -32,18 +34,18 @@ if TYPE_CHECKING:
 class _RecordingDiffMerger(DiffMerger):
     """A diff merger whose graph writes, if any, are already reverted; it records the locks its rollback runs under."""
 
-    def __init__(self, merge_started: bool) -> None:
-        self._started = merge_started
+    def __init__(self, has_started: bool) -> None:
+        self._started = has_started
         self.schema_lock_held_during_rollback: bool | None = None
 
     @property
-    def merge_started(self) -> bool:
+    def has_started(self) -> bool:
         """Whether the merge is reported as having begun writing, as set by the test."""
         return self._started
 
-    async def rollback(self, merge_started_at: Timestamp, step_timestamps: Sequence[Timestamp] = ()) -> None:
+    async def revert(self, *, started_at: Timestamp, step_timestamps: Sequence[Timestamp]) -> None:
         """Record whether the global schema lock is held, without reverting anything."""
-        self.schema_lock_held_during_rollback = lock.registry.get(name=GLOBAL_SCHEMA_LOCK).held_by_current_task()
+        self.schema_lock_held_during_rollback = lock.registry.get(name=GLOBAL_SCHEMA_LOCK).is_held_by_current_task()
 
 
 @dataclass
@@ -70,7 +72,7 @@ class TestRollbackAfterASchemaLoad:
         cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
         pre_merge_state = PreMergeState(
             captured_at=Timestamp(),
-            destination_schema_changed_at=cached_main.schema_changed_at,
+            target_schema_changed_at=cached_main.schema_changed_at,
             source_branched_from=source_branch.branched_from,
         )
         assert cached_main.active_schema_hash.main != hash_before_load.main
@@ -94,20 +96,23 @@ class TestRollbackAfterASchemaLoad:
         registry.schema.set_schema_branch(name=default_branch.name, schema=captured.schema_before_load)
 
     def _handler(
-        self, db: InfrahubDatabase, source_branch: Branch, destination_branch: Branch, diff_merger: DiffMerger
+        self, db: InfrahubDatabase, source_branch: Branch, target_branch: Branch, diff_merger: DiffMerger
     ) -> MergeRollbackHandler:
         """Build a rollback handler on the test's registry, with a write protection kept in memory."""
         return MergeRollbackHandler(
-            db=db,
-            source_branch=source_branch,
-            destination_branch=destination_branch,
-            diff_merger=diff_merger,
-            merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
+            target_branch=target_branch,
+            graph_reverter=diff_merger,
             schema_manager=registry.schema,
             schema_realigner=DestinationSchemaRealigner(
                 db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
             ),
             application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
+            state_restorer=MergeStateRestorer(
+                db=db,
+                source_branch=source_branch,
+                merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
+                logger=FakeLogger(),
+            ),
         )
 
     async def test_refused_before_writing_leaves_the_schema_state_alone(
@@ -120,12 +125,12 @@ class TestRollbackAfterASchemaLoad:
         captured = await self._commit_a_schema_load_then_capture(db=db, default_branch=default_branch)
         stored_before = await Branch.get_by_name(db=db, name=default_branch.name)
         registry_schema_before = registry.schema.get_schema_branch(name=default_branch.name)
-        diff_merger = _RecordingDiffMerger(merge_started=False)
+        diff_merger = _RecordingDiffMerger(has_started=False)
 
         restored = await self._handler(
             db=db,
             source_branch=captured.source_branch,
-            destination_branch=captured.cached_main,
+            target_branch=captured.cached_main,
             diff_merger=diff_merger,
         ).rollback(step_timestamps=[], pre_merge_state=captured.pre_merge_state, application=None, user_id="")
 
@@ -146,13 +151,13 @@ class TestRollbackAfterASchemaLoad:
         captured = await self._commit_a_schema_load_then_capture(db=db, default_branch=default_branch)
         await self._write_a_merge_schema_update(db=db, default_branch=default_branch, captured=captured)
         merge_written = await Branch.get_by_name(db=db, name=default_branch.name)
-        assert merge_written.schema_changed_at != captured.pre_merge_state.destination_schema_changed_at
-        diff_merger = _RecordingDiffMerger(merge_started=True)
+        assert merge_written.schema_changed_at != captured.pre_merge_state.target_schema_changed_at
+        diff_merger = _RecordingDiffMerger(has_started=True)
 
         restored = await self._handler(
             db=db,
             source_branch=captured.source_branch,
-            destination_branch=captured.cached_main,
+            target_branch=captured.cached_main,
             diff_merger=diff_merger,
         ).rollback(step_timestamps=[], pre_merge_state=captured.pre_merge_state, application=None, user_id="")
 
@@ -160,12 +165,12 @@ class TestRollbackAfterASchemaLoad:
         assert diff_merger.schema_lock_held_during_rollback is True
         stored_main = await Branch.get_by_name(db=db, name=default_branch.name)
         assert stored_main.active_schema_hash.main == captured.hash_after_load
-        assert stored_main.schema_changed_at == captured.pre_merge_state.destination_schema_changed_at
+        assert stored_main.schema_changed_at == captured.pre_merge_state.target_schema_changed_at
         main_schema = registry.schema.get_schema_branch(name=default_branch.name)
         assert sorted(main_schema.get_node(name="TestCar").attribute_names) == ["name", "wheel_count"]
         assert registry.branch[default_branch.name].active_schema_hash.main == captured.hash_after_load
         assert captured.cached_main.active_schema_hash.main == captured.hash_after_load
-        assert captured.cached_main.schema_changed_at == captured.pre_merge_state.destination_schema_changed_at
+        assert captured.cached_main.schema_changed_at == captured.pre_merge_state.target_schema_changed_at
 
 
 class _WriteBlockerFailingToLift(MergeWriteBlocker):
@@ -188,23 +193,23 @@ async def test_branch_is_open_and_the_rollback_complete_when_the_lift_of_the_wri
     merge_write_blocker = _WriteBlockerFailingToLift(cache=cache)
     await merge_write_blocker.set(branch=source_branch.name, state=MergeProtectionState.MERGING)
     handler = MergeRollbackHandler(
-        db=db,
-        source_branch=source_branch,
-        destination_branch=default_branch,
-        diff_merger=_RecordingDiffMerger(merge_started=False),
-        merge_write_blocker=merge_write_blocker,
+        target_branch=default_branch,
+        graph_reverter=_RecordingDiffMerger(has_started=False),
         schema_manager=registry.schema,
         schema_realigner=DestinationSchemaRealigner(
             db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
         ),
         application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
+        state_restorer=MergeStateRestorer(
+            db=db, source_branch=source_branch, merge_write_blocker=merge_write_blocker, logger=FakeLogger()
+        ),
     )
 
     restored = await handler.rollback(
         step_timestamps=[],
         pre_merge_state=PreMergeState(
             captured_at=Timestamp(),
-            destination_schema_changed_at=default_branch.schema_changed_at,
+            target_schema_changed_at=default_branch.schema_changed_at,
             source_branched_from=source_branch.branched_from,
         ),
         application=None,

@@ -363,6 +363,23 @@ async def changed_node_ids(db: InfrahubDatabase, kinds: list[str], at: Timestamp
     return {result["kind"]: set(result["ids"]) for result in results}
 
 
+DELETED_ITEM_EDGE_TYPES = {"active_node": "IS_PART_OF", "active_attr": "HAS_ATTRIBUTE", "rel": "IS_RELATED"}
+
+
+async def deleted_item_counts(db: InfrahubDatabase, kinds: list[str], at: Timestamp, edge_type: str) -> dict[str, int]:
+    """Return, per kind, the number of items that the nodes of `kinds` lost at `at` over their `edge_type` edges.
+
+    An item is the vertex at the other end of the edge, or the node itself when that vertex is the root.
+    """
+    query = """
+    MATCH (n:Node)-[e:$($edge_type)]-(item)
+    WHERE n.kind IN $kinds AND ((e.status = "deleted" AND e.from = $at) OR e.to = $at)
+    RETURN n.kind AS kind, count(DISTINCT CASE WHEN item:Root THEN n ELSE item END) AS nbr
+    """
+    results = await db.execute_query(query=query, params={"kinds": kinds, "at": at.to_string(), "edge_type": edge_type})
+    return {result["kind"]: result["nbr"] for result in results}
+
+
 async def assert_count_matches_write(
     db: InfrahubDatabase,
     queries: list[type[MigrationSelectionQuery]],
@@ -372,20 +389,26 @@ async def assert_count_matches_write(
     population: list[str],
     check_remaining: bool = True,
     expected_ids: dict[str, set[str]] | None = None,
+    expected_deleted: dict[str, int] | None = None,
 ) -> None:
     """Count with the last query, run every query in order, then check the count against the changes.
 
     The changes are read for every kind in `population`, so a kind the write changes but the count misses
     fails the check. With `check_remaining`, a count taken after the write must find nothing left to change.
     With `expected_ids`, the IDs of the nodes the write changed must equal it, per kind.
+
+    The deleted count of each kind must equal the number of items the write deleted, and 0 when the last query
+    deletes nothing. With `expected_deleted`, the deleted counts above 0 must also equal it, per kind.
     """
     at = Timestamp()
     instances = [await query_cls.init(db=db, branch=branch, at=at, **init_kwargs) for query_cls in queries]
 
-    counted = await instances[-1].count_changes(db=db)
+    kind_counts = await instances[-1].count_changes(db=db)
     for instance in instances:
         await instance.execute(db=db)
 
+    assert [kind_count.kind for kind_count in kind_counts] == sorted(expected)
+    counted = {kind_count.kind: kind_count.node_count for kind_count in kind_counts}
     assert counted == expected, f"counted {counted}, expected {expected}"
     changed_ids = await changed_node_ids(db=db, kinds=population, at=at)
     changed = {kind: len(ids) for kind, ids in changed_ids.items()}
@@ -393,8 +416,21 @@ async def assert_count_matches_write(
     if expected_ids is not None:
         assert changed_ids == expected_ids, f"the write changed {changed_ids}, expected {expected_ids}"
 
+    counted_deleted = {
+        kind_count.kind: kind_count.deleted_count for kind_count in kind_counts if kind_count.deleted_count
+    }
+    deleted_item = queries[-1].deleted_item
+    deleted: dict[str, int] = {}
+    if deleted_item is not None:
+        deleted = await deleted_item_counts(
+            db=db, kinds=population, at=at, edge_type=DELETED_ITEM_EDGE_TYPES[deleted_item]
+        )
+    assert counted_deleted == deleted, f"counted {counted_deleted} deleted, the write deleted {deleted}"
+    if expected_deleted is not None:
+        assert counted_deleted == expected_deleted, f"counted {counted_deleted} deleted, expected {expected_deleted}"
+
     if not check_remaining:
         return
     recount = await queries[-1].init(db=db, branch=branch, at=Timestamp(), **init_kwargs)
     remaining = await recount.count_changes(db=db)
-    assert remaining == {}, f"counted {remaining} after the write"
+    assert remaining == (), f"counted {remaining} after the write"

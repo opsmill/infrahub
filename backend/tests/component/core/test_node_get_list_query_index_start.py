@@ -9,6 +9,7 @@ import pytest
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.constants import OWNERS_IDS_FILTER, OWNERS_ISNULL_FILTER, SOURCES_IDS_FILTER
 from infrahub.core.query.index_start import build_index_start, get_index_starts
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
@@ -495,6 +496,19 @@ BUILD_QUERY_COUNT_TEST_CASES: list[BuildQueryCountTestCase] = [
 ]
 
 
+@dataclass
+class OwnershipFilterTestCase:
+    name: str
+    filters: dict[str, Any]
+
+
+OWNERSHIP_FILTER_TEST_CASES: list[OwnershipFilterTestCase] = [
+    OwnershipFilterTestCase(name="owners", filters={OWNERS_IDS_FILTER: ["group-1"], "name__value": "car-0"}),
+    OwnershipFilterTestCase(name="no_owner", filters={OWNERS_ISNULL_FILTER: True, "name__value": "car-0"}),
+    OwnershipFilterTestCase(name="sources", filters={SOURCES_IDS_FILTER: ["group-1"], "name__value": "car-0"}),
+]
+
+
 class TestNodeGetListQueryIndexStart:
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LIST_RESULT_TEST_CASES])
     async def test_list_and_count(
@@ -638,4 +652,18 @@ class TestNodeGetListQueryIndexStart:
                 schema=schema,
                 filters={"ids": [index_start_data.car_ids["car-0"]], "name__value": "car-0"},
                 index_start=index_starts[0],
+            )
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in OWNERSHIP_FILTER_TEST_CASES])
+    async def test_index_start_with_an_ownership_filter(
+        self, db: InfrahubDatabase, index_start_data: IndexStartData, test_case: OwnershipFilterTestCase
+    ) -> None:
+        schema = db.schema.get_node_schema(name="TestCar", branch=index_start_data.main)
+        index_starts = get_index_starts(schema=schema, filters={"name__value": "car-0"}, partial_match=False)
+
+        with pytest.raises(
+            ValueError, match=r"^A list query filtered on owners or on sources cannot start from an index$"
+        ):
+            NodeGetListQuery(
+                branch=index_start_data.main, schema=schema, filters=test_case.filters, index_start=index_starts[0]
             )

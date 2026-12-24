@@ -78,7 +78,7 @@ def _make_existing_transform(
             "__typename": "NestedEdgedCoreRepository",
         },
     }
-    return InfrahubNode(client=client, schema=TRANSFORM_PYTHON_SCHEMA, data=data)  # ty: ignore[invalid-return-type]
+    return InfrahubNode(client=client, schema=TRANSFORM_PYTHON_SCHEMA, data=data)  # ty: ignore[invalid-explicit-return]
 
 
 def _make_local_transform(
@@ -166,7 +166,7 @@ class TestGetPythonTransforms:
         an absolute one when that resolution fails, so the two sides would silently disagree.
         """
         module = types.ModuleType("transforms.test")
-        module.TestTransform = _StubTransform  # type: ignore[attr-defined]
+        module.TestTransform = _StubTransform
 
         transforms = await _make_repository().get_python_transforms(
             module=module,

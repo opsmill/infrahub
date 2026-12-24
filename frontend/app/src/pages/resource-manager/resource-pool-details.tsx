@@ -51,7 +51,7 @@ function ResourcePoolDetailsPage({
   if (!schema) return <NoDataFound />;
 
   return (
-    <RequireObjectPermissions objectKind={schema.kind}>
+    <RequireObjectPermissions objectKind={schema.kind} objectId={resourcePoolId}>
       {({ permission }) => {
         switch (schema.kind) {
           case NUMBER_POOL_KIND:

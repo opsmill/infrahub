@@ -211,10 +211,17 @@ export type AnyAttribute = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -257,6 +264,7 @@ export type ArtifactEvent = EventNodeInterface & {
 
 export type AttributeInterface = {
   is_default: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
   updated_at: Maybe<Scalars['DateTime']['output']>;
 };
@@ -600,6 +608,8 @@ export type BuiltinIpAddressSubscriber_Of_GroupsArgs = {
 /** IPv4 or IPv6 address */
 export type BuiltinIpAddressUpdate = {
   __typename: 'BuiltinIPAddressUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -610,10 +620,11 @@ export type BuiltinIpAddressUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A generic container for IP prefixes and IP addresses */
@@ -810,6 +821,8 @@ export type BuiltinIpNamespaceSubscriber_Of_GroupsArgs = {
 /** A generic container for IP prefixes and IP addresses */
 export type BuiltinIpNamespaceUpdate = {
   __typename: 'BuiltinIPNamespaceUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinIpNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -818,12 +831,13 @@ export type BuiltinIpNamespaceUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network */
@@ -1183,6 +1197,8 @@ export type BuiltinIpPrefixSubscriber_Of_GroupsArgs = {
 /** IPv4 or IPv6 prefix also referred as network */
 export type BuiltinIpPrefixUpdate = {
   __typename: 'BuiltinIPPrefixUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1191,16 +1207,17 @@ export type BuiltinIpPrefixUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The IP prefix in CIDR notation */
   prefix?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -1312,6 +1329,8 @@ export type BuiltinTagSubscriber_Of_GroupsArgs = {
 /** Standard Tag object to attach to other objects to provide some context. */
 export type BuiltinTagCreate = {
   __typename: 'BuiltinTagCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1319,21 +1338,25 @@ export type BuiltinTagCreate = {
 export type BuiltinTagCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
 export type BuiltinTagDelete = {
   __typename: 'BuiltinTagDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
 export type BuiltinTagUpdate = {
   __typename: 'BuiltinTagUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1342,15 +1365,18 @@ export type BuiltinTagUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
 export type BuiltinTagUpsert = {
   __typename: 'BuiltinTagUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1359,10 +1385,24 @@ export type BuiltinTagUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+};
+
+export type CheckDefinitionRequestRun = {
+  __typename: 'CheckDefinitionRequestRun';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
+export type CheckDefinitionRequestRunInput = {
+  /** ID or name of the check definition to run */
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** IDs of the members of the target group to run. Empty or omitted runs every member. IDs that are not members are ignored. Ignored for a global check. */
+  nodes?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 /** An enumeration. */
@@ -1384,10 +1424,17 @@ export type CheckboxAttribute = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -1395,17 +1442,31 @@ export type CheckboxAttribute = AttributeInterface & {
 };
 
 export type CheckboxAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 export type CheckboxAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -1542,6 +1603,8 @@ export type CoreAccountSubscriber_Of_GroupsArgs = {
 /** User Account for Infrahub */
 export type CoreAccountCreate = {
   __typename: 'CoreAccountCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1552,16 +1615,18 @@ export type CoreAccountCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeCreate>;
   status?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
 export type CoreAccountDelete = {
   __typename: 'CoreAccountDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -1732,72 +1797,82 @@ export type CoreAccountGroupSubscribersArgs = {
 /** A group of users to manage common permissions */
 export type CoreAccountGroupCreate = {
   __typename: 'CoreAccountGroupCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreAccountGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group of users to manage common permissions */
 export type CoreAccountGroupDelete = {
   __typename: 'CoreAccountGroupDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A group of users to manage common permissions */
 export type CoreAccountGroupUpdate = {
   __typename: 'CoreAccountGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreAccountGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group of users to manage common permissions */
 export type CoreAccountGroupUpsert = {
   __typename: 'CoreAccountGroupUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreAccountGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -1943,62 +2018,74 @@ export type CoreAccountRoleSubscriber_Of_GroupsArgs = {
 /** A role defines a set of permissions to grant to a group of accounts */
 export type CoreAccountRoleCreate = {
   __typename: 'CoreAccountRoleCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountRole>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreAccountRoleCreateInput = {
-  groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  groups?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  permissions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  permissions?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
 export type CoreAccountRoleDelete = {
   __typename: 'CoreAccountRoleDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
 export type CoreAccountRoleUpdate = {
   __typename: 'CoreAccountRoleUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountRole>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreAccountRoleUpdateInput = {
-  groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  groups?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  permissions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  permissions?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
 export type CoreAccountRoleUpsert = {
   __typename: 'CoreAccountRoleUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountRole>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreAccountRoleUpsertInput = {
-  groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  groups?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  permissions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  permissions?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
 export type CoreAccountUpdate = {
   __typename: 'CoreAccountUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2010,16 +2097,19 @@ export type CoreAccountUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
 export type CoreAccountUpsert = {
   __typename: 'CoreAccountUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2031,11 +2121,12 @@ export type CoreAccountUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that can be executed by a trigger */
@@ -2156,6 +2247,8 @@ export type CoreActionTriggersArgs = {
 /** An action that can be executed by a trigger */
 export type CoreActionUpdate = {
   __typename: 'CoreActionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2165,12 +2258,13 @@ export type CoreActionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -2373,6 +2467,8 @@ export type CoreArtifactCheckSubscriber_Of_GroupsArgs = {
 /** A check related to an artifact */
 export type CoreArtifactCheckCreate = {
   __typename: 'CoreArtifactCheckCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2394,29 +2490,33 @@ export type CoreArtifactCheckCreateInput = {
   label?: InputMaybe<TextAttributeCreate>;
   /** Line number reference for artifact issues */
   line_number?: InputMaybe<NumberAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to an artifact */
 export type CoreArtifactCheckDelete = {
   __typename: 'CoreArtifactCheckDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A check related to an artifact */
 export type CoreArtifactCheckUpdate = {
   __typename: 'CoreArtifactCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2439,23 +2539,26 @@ export type CoreArtifactCheckUpdateInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number reference for artifact issues */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to an artifact */
 export type CoreArtifactCheckUpsert = {
   __typename: 'CoreArtifactCheckUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2478,23 +2581,26 @@ export type CoreArtifactCheckUpsertInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number reference for artifact issues */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
 export type CoreArtifactCreate = {
   __typename: 'CoreArtifactCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifact>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2504,17 +2610,18 @@ export type CoreArtifactCreateInput = {
   checksum?: InputMaybe<TextAttributeCreate>;
   /** MIME type of the artifact content */
   content_type?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  object?: InputMaybe<RelatedNodeInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Input parameters used to generate this artifact */
   parameters?: InputMaybe<JsonAttributeCreate>;
   status?: InputMaybe<TextAttributeCreate>;
   /** ID of the file in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -2700,6 +2807,8 @@ export type CoreArtifactDefinitionValidatorsArgs = {
 /** Defines how artifacts are generated from a transformation for a group of targets */
 export type CoreArtifactDefinitionCreate = {
   __typename: 'CoreArtifactDefinitionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2707,32 +2816,36 @@ export type CoreArtifactDefinitionCreate = {
 export type CoreArtifactDefinitionCreateInput = {
   /** Name template for generated artifacts */
   artifact_name?: InputMaybe<TextAttributeCreate>;
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the transformation */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  transformation?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
 export type CoreArtifactDefinitionDelete = {
   __typename: 'CoreArtifactDefinitionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
 export type CoreArtifactDefinitionUpdate = {
   __typename: 'CoreArtifactDefinitionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2740,7 +2853,7 @@ export type CoreArtifactDefinitionUpdate = {
 export type CoreArtifactDefinitionUpdateInput = {
   /** Name template for generated artifacts */
   artifact_name?: InputMaybe<TextAttributeUpdate>;
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -2748,19 +2861,22 @@ export type CoreArtifactDefinitionUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the transformation */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  transformation?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
 export type CoreArtifactDefinitionUpsert = {
   __typename: 'CoreArtifactDefinitionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2768,7 +2884,7 @@ export type CoreArtifactDefinitionUpsert = {
 export type CoreArtifactDefinitionUpsertInput = {
   /** Name template for generated artifacts */
   artifact_name?: InputMaybe<TextAttributeUpdate>;
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -2776,19 +2892,21 @@ export type CoreArtifactDefinitionUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the transformation */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  transformation?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
 export type CoreArtifactDelete = {
   __typename: 'CoreArtifactDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -2921,16 +3039,19 @@ export type CoreArtifactTargetSubscriber_Of_GroupsArgs = {
 /** Extend a node to be associated with artifacts */
 export type CoreArtifactTargetUpdate = {
   __typename: 'CoreArtifactTargetUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactTarget>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreArtifactTargetUpdateInput = {
-  artifacts?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifacts?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -3043,6 +3164,8 @@ export type CoreArtifactThreadSubscriber_Of_GroupsArgs = {
 /** A thread related to an artifact on a proposed change */
 export type CoreArtifactThreadCreate = {
   __typename: 'CoreArtifactThreadCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3050,29 +3173,33 @@ export type CoreArtifactThreadCreate = {
 export type CoreArtifactThreadCreateInput = {
   /** Unique identifier of the artifact being discussed */
   artifact_id?: InputMaybe<TextAttributeCreate>;
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
   /** Line number in the artifact being discussed */
   line_number?: InputMaybe<NumberAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an artifact on a proposed change */
 export type CoreArtifactThreadDelete = {
   __typename: 'CoreArtifactThreadDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A thread related to an artifact on a proposed change */
 export type CoreArtifactThreadUpdate = {
   __typename: 'CoreArtifactThreadUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3080,24 +3207,27 @@ export type CoreArtifactThreadUpdate = {
 export type CoreArtifactThreadUpdateInput = {
   /** Unique identifier of the artifact being discussed */
   artifact_id?: InputMaybe<TextAttributeUpdate>;
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the artifact being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an artifact on a proposed change */
 export type CoreArtifactThreadUpsert = {
   __typename: 'CoreArtifactThreadUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3105,24 +3235,27 @@ export type CoreArtifactThreadUpsert = {
 export type CoreArtifactThreadUpsertInput = {
   /** Unique identifier of the artifact being discussed */
   artifact_id?: InputMaybe<TextAttributeUpdate>;
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the artifact being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
 export type CoreArtifactUpdate = {
   __typename: 'CoreArtifactUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifact>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3132,23 +3265,26 @@ export type CoreArtifactUpdateInput = {
   checksum?: InputMaybe<TextAttributeUpdate>;
   /** MIME type of the artifact content */
   content_type?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  object?: InputMaybe<RelatedNodeInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Input parameters used to generate this artifact */
   parameters?: InputMaybe<JsonAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
   /** ID of the file in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
 export type CoreArtifactUpsert = {
   __typename: 'CoreArtifactUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifact>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3158,18 +3294,19 @@ export type CoreArtifactUpsertInput = {
   checksum?: InputMaybe<TextAttributeUpdate>;
   /** MIME type of the artifact content */
   content_type?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  object?: InputMaybe<RelatedNodeInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   /** Input parameters used to generate this artifact */
   parameters?: InputMaybe<JsonAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
   /** ID of the file in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to the artifacts */
@@ -3319,84 +3456,94 @@ export type CoreArtifactValidatorSubscriber_Of_GroupsArgs = {
 /** A validator related to the artifacts */
 export type CoreArtifactValidatorCreate = {
   __typename: 'CoreArtifactValidatorCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreArtifactValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to the artifacts */
 export type CoreArtifactValidatorDelete = {
   __typename: 'CoreArtifactValidatorDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A validator related to the artifacts */
 export type CoreArtifactValidatorUpdate = {
   __typename: 'CoreArtifactValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreArtifactValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to the artifacts */
 export type CoreArtifactValidatorUpsert = {
   __typename: 'CoreArtifactValidatorUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreArtifactValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission grants right to an account */
@@ -3501,6 +3648,8 @@ export type CoreBasePermissionSubscriber_Of_GroupsArgs = {
 /** A permission grants right to an account */
 export type CoreBasePermissionUpdate = {
   __typename: 'CoreBasePermissionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreBasePermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3509,9 +3658,10 @@ export type CoreBasePermissionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A comment on proposed change */
@@ -3598,15 +3748,18 @@ export type CoreChangeCommentSubscriber_Of_GroupsArgs = {
 /** A comment on proposed change */
 export type CoreChangeCommentCreate = {
   __typename: 'CoreChangeCommentCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreChangeCommentCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
+  change?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeCreate>;
 };
@@ -3614,22 +3767,26 @@ export type CoreChangeCommentCreateInput = {
 /** A comment on proposed change */
 export type CoreChangeCommentDelete = {
   __typename: 'CoreChangeCommentDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A comment on proposed change */
 export type CoreChangeCommentUpdate = {
   __typename: 'CoreChangeCommentUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreChangeCommentUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
+  change?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
 };
@@ -3637,16 +3794,19 @@ export type CoreChangeCommentUpdateInput = {
 /** A comment on proposed change */
 export type CoreChangeCommentUpsert = {
   __typename: 'CoreChangeCommentUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreChangeCommentUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
+  change?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
 };
@@ -3755,63 +3915,73 @@ export type CoreChangeThreadSubscriber_Of_GroupsArgs = {
 /** A thread on proposed change */
 export type CoreChangeThreadCreate = {
   __typename: 'CoreChangeThreadCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreChangeThreadCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread on proposed change */
 export type CoreChangeThreadDelete = {
   __typename: 'CoreChangeThreadDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A thread on proposed change */
 export type CoreChangeThreadUpdate = {
   __typename: 'CoreChangeThreadUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreChangeThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread on proposed change */
 export type CoreChangeThreadUpsert = {
   __typename: 'CoreChangeThreadUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreChangeThreadUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -3911,15 +4081,22 @@ export type CoreCheckDefinition = CoreNode & CoreTaskTarget & {
   __typename: 'CoreCheckDefinition';
   /** Name of the Python class implementing the check (required) */
   class_name: Maybe<TextAttribute>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies: Maybe<ListAttribute>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete: Maybe<CheckboxAttribute>;
   /** None */
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
   /** Path to the Python file containing the check class (required) */
   file_path: Maybe<TextAttribute>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
   id: Scalars['String']['output'];
+  instances: NestedPaginatedCoreCheckInstance;
   member_of_groups: NestedPaginatedCoreGroup;
   /** None (required) */
   name: Maybe<TextAttribute>;
@@ -3933,6 +4110,44 @@ export type CoreCheckDefinition = CoreNode & CoreTaskTarget & {
   /** Maximum execution time in seconds before the check times out */
   timeout: Maybe<NumberAttribute>;
   validators: NestedPaginatedCoreUserValidator;
+};
+
+
+/** Defines a user-defined check that validates data in a proposed change */
+export type CoreCheckDefinitionInstancesArgs = {
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_run_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  message__value?: InputMaybe<Scalars['String']['input']>;
+  message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__value?: InputMaybe<Scalars['String']['input']>;
+  severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
 };
 
 
@@ -4065,6 +4280,8 @@ export type CoreCheckDefinitionValidatorsArgs = {
 /** Defines a user-defined check that validates data in a proposed change */
 export type CoreCheckDefinitionCreate = {
   __typename: 'CoreCheckDefinitionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheckDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4072,33 +4289,44 @@ export type CoreCheckDefinitionCreate = {
 export type CoreCheckDefinitionCreateInput = {
   /** Name of the Python class implementing the check */
   class_name?: InputMaybe<TextAttributeCreate>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies?: InputMaybe<ListAttributeCreate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Path to the Python file containing the check class */
   file_path?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Additional parameters to pass to the check */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeCreate>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
 export type CoreCheckDefinitionDelete = {
   __typename: 'CoreCheckDefinitionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
 export type CoreCheckDefinitionUpdate = {
   __typename: 'CoreCheckDefinitionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheckDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4106,28 +4334,38 @@ export type CoreCheckDefinitionUpdate = {
 export type CoreCheckDefinitionUpdateInput = {
   /** Name of the Python class implementing the check */
   class_name?: InputMaybe<TextAttributeUpdate>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies?: InputMaybe<ListAttributeUpdate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Path to the Python file containing the check class */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Additional parameters to pass to the check */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeUpdate>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
 export type CoreCheckDefinitionUpsert = {
   __typename: 'CoreCheckDefinitionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheckDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4135,28 +4373,218 @@ export type CoreCheckDefinitionUpsert = {
 export type CoreCheckDefinitionUpsertInput = {
   /** Name of the Python class implementing the check */
   class_name?: InputMaybe<TextAttributeUpdate>;
+  /** Canonical repository paths the check depends on: its Python file and the files under watch */
+  dependencies?: InputMaybe<ListAttributeUpdate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Path to the Python file containing the check class */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Additional parameters to pass to the check */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
   /** Maximum execution time in seconds before the check times out */
   timeout?: InputMaybe<NumberAttributeUpdate>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  validators?: InputMaybe<RelationshipManyInput>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstance = CoreNode & CoreTaskTarget & {
+  __typename: 'CoreCheckInstance';
+  /** Outcome of the last run */
+  conclusion: Maybe<TextAttribute>;
+  definition: NestedEdgedCoreCheckDefinition;
+  display_label: Maybe<Scalars['String']['output']>;
+  /** Human friendly identifier */
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  /** Unique identifier */
+  id: Scalars['String']['output'];
+  /** Time the last run finished */
+  last_run_at: Maybe<TextAttribute>;
+  member_of_groups: NestedPaginatedCoreGroup;
+  /** Message of the last run */
+  message: Maybe<TextAttribute>;
+  /** None (required) */
+  name: Maybe<TextAttribute>;
+  object: NestedEdgedCoreNode;
+  /** Severity of the last run */
+  severity: Maybe<TextAttribute>;
+  subscriber_of_groups: NestedPaginatedCoreGroup;
+};
+
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceMember_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceSubscriber_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceCreate = {
+  __typename: 'CoreCheckInstanceCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
+  object: Maybe<CoreCheckInstance>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreCheckInstanceCreateInput = {
+  /** Outcome of the last run */
+  conclusion?: InputMaybe<TextAttributeCreate>;
+  definition?: InputMaybe<RelationshipOneInput>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Time the last run finished */
+  last_run_at?: InputMaybe<TextAttributeCreate>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  /** Message of the last run */
+  message?: InputMaybe<TextAttributeCreate>;
+  name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
+  /** Severity of the last run */
+  severity?: InputMaybe<TextAttributeCreate>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceDelete = {
+  __typename: 'CoreCheckInstanceDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceUpdate = {
+  __typename: 'CoreCheckInstanceUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
+  object: Maybe<CoreCheckInstance>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreCheckInstanceUpdateInput = {
+  /** Outcome of the last run */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  definition?: InputMaybe<RelationshipOneInput>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Time the last run finished */
+  last_run_at?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  /** Message of the last run */
+  message?: InputMaybe<TextAttributeUpdate>;
+  name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
+  /** Severity of the last run */
+  severity?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type CoreCheckInstanceUpsert = {
+  __typename: 'CoreCheckInstanceUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
+  object: Maybe<CoreCheckInstance>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreCheckInstanceUpsertInput = {
+  /** Outcome of the last run */
+  conclusion?: InputMaybe<TextAttributeUpdate>;
+  definition?: InputMaybe<RelationshipOneInput>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** Time the last run finished */
+  last_run_at?: InputMaybe<TextAttributeUpdate>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  /** Message of the last run */
+  message?: InputMaybe<TextAttributeUpdate>;
+  name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
+  /** Severity of the last run */
+  severity?: InputMaybe<TextAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
 export type CoreCheckUpdate = {
   __typename: 'CoreCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4171,16 +4599,17 @@ export type CoreCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A comment on a Proposed Change */
@@ -4265,6 +4694,8 @@ export type CoreCommentSubscriber_Of_GroupsArgs = {
 /** A comment on a Proposed Change */
 export type CoreCommentUpdate = {
   __typename: 'CoreCommentUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4272,8 +4703,9 @@ export type CoreCommentUpdate = {
 export type CoreCommentUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
 };
@@ -4361,6 +4793,8 @@ export type CoreCredentialSubscriber_Of_GroupsArgs = {
 /** A credential that could be referenced to access external services. */
 export type CoreCredentialUpdate = {
   __typename: 'CoreCredentialUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4370,9 +4804,10 @@ export type CoreCredentialUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A webhook that connects to an external integration */
@@ -4507,6 +4942,8 @@ export type CoreCustomWebhookSubscriber_Of_GroupsArgs = {
 /** A webhook that connects to an external integration */
 export type CoreCustomWebhookCreate = {
   __typename: 'CoreCustomWebhookCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCustomWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4520,16 +4957,17 @@ export type CoreCustomWebhookCreateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeCreate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformation?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeCreate>;
   /** Whether to validate SSL/TLS certificates */
@@ -4539,12 +4977,15 @@ export type CoreCustomWebhookCreateInput = {
 /** A webhook that connects to an external integration */
 export type CoreCustomWebhookDelete = {
   __typename: 'CoreCustomWebhookDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A webhook that connects to an external integration */
 export type CoreCustomWebhookUpdate = {
   __typename: 'CoreCustomWebhookUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCustomWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4558,17 +4999,18 @@ export type CoreCustomWebhookUpdateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformation?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -4578,6 +5020,8 @@ export type CoreCustomWebhookUpdateInput = {
 /** A webhook that connects to an external integration */
 export type CoreCustomWebhookUpsert = {
   __typename: 'CoreCustomWebhookUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCustomWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4591,17 +5035,18 @@ export type CoreCustomWebhookUpsertInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformation?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  transformation?: InputMaybe<RelationshipOneInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -4710,6 +5155,8 @@ export type CoreDataCheckSubscriber_Of_GroupsArgs = {
 /** A check related to some Data */
 export type CoreDataCheckCreate = {
   __typename: 'CoreDataCheckCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4729,27 +5176,31 @@ export type CoreDataCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to some Data */
 export type CoreDataCheckDelete = {
   __typename: 'CoreDataCheckDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A check related to some Data */
 export type CoreDataCheckUpdate = {
   __typename: 'CoreDataCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4770,21 +5221,24 @@ export type CoreDataCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to some Data */
 export type CoreDataCheckUpsert = {
   __typename: 'CoreDataCheckUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4805,16 +5259,17 @@ export type CoreDataCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -4963,42 +5418,48 @@ export type CoreDataValidatorSubscriber_Of_GroupsArgs = {
 /** A check to validate the data integrity between two branches */
 export type CoreDataValidatorCreate = {
   __typename: 'CoreDataValidatorCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreDataValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check to validate the data integrity between two branches */
 export type CoreDataValidatorDelete = {
   __typename: 'CoreDataValidatorDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A check to validate the data integrity between two branches */
 export type CoreDataValidatorUpdate = {
   __typename: 'CoreDataValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreDataValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -5006,24 +5467,27 @@ export type CoreDataValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check to validate the data integrity between two branches */
 export type CoreDataValidatorUpsert = {
   __typename: 'CoreDataValidatorUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreDataValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -5031,13 +5495,14 @@ export type CoreDataValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
@@ -5129,6 +5594,8 @@ export type CoreEnvKeyValueSubscriber_Of_GroupsArgs = {
 /** A key-value pair whose value is resolved from an environment variable at send time */
 export type CoreEnvKeyValueCreate = {
   __typename: 'CoreEnvKeyValueCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreEnvKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5139,10 +5606,11 @@ export type CoreEnvKeyValueCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeCreate>;
 };
@@ -5150,12 +5618,15 @@ export type CoreEnvKeyValueCreateInput = {
 /** A key-value pair whose value is resolved from an environment variable at send time */
 export type CoreEnvKeyValueDelete = {
   __typename: 'CoreEnvKeyValueDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
 export type CoreEnvKeyValueUpdate = {
   __typename: 'CoreEnvKeyValueUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreEnvKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5167,10 +5638,11 @@ export type CoreEnvKeyValueUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -5178,6 +5650,8 @@ export type CoreEnvKeyValueUpdateInput = {
 /** A key-value pair whose value is resolved from an environment variable at send time */
 export type CoreEnvKeyValueUpsert = {
   __typename: 'CoreEnvKeyValueUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreEnvKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5189,10 +5663,11 @@ export type CoreEnvKeyValueUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -5297,6 +5772,8 @@ export type CoreFileCheckSubscriber_Of_GroupsArgs = {
 /** A check related to a file in a Git Repository */
 export type CoreFileCheckCreate = {
   __typename: 'CoreFileCheckCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5314,27 +5791,31 @@ export type CoreFileCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a file in a Git Repository */
 export type CoreFileCheckDelete = {
   __typename: 'CoreFileCheckDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A check related to a file in a Git Repository */
 export type CoreFileCheckUpdate = {
   __typename: 'CoreFileCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5353,21 +5834,24 @@ export type CoreFileCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a file in a Git Repository */
 export type CoreFileCheckUpsert = {
   __typename: 'CoreFileCheckUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5386,16 +5870,17 @@ export type CoreFileCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A file object for storing and managing file attachments */
@@ -5488,6 +5973,8 @@ export type CoreFileObjectSubscriber_Of_GroupsArgs = {
 /** A file object for storing and managing file attachments */
 export type CoreFileObjectUpdate = {
   __typename: 'CoreFileObjectUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileObject>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5495,8 +5982,9 @@ export type CoreFileObjectUpdate = {
 export type CoreFileObjectUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -5610,13 +6098,15 @@ export type CoreFileThreadSubscriber_Of_GroupsArgs = {
 /** A thread related to a file on a proposed change */
 export type CoreFileThreadCreate = {
   __typename: 'CoreFileThreadCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreFileThreadCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   /** Git commit hash the thread refers to */
   commit?: InputMaybe<TextAttributeCreate>;
   /** Path to the file being discussed */
@@ -5625,29 +6115,33 @@ export type CoreFileThreadCreateInput = {
   label?: InputMaybe<TextAttributeCreate>;
   /** Line number in the file being discussed */
   line_number?: InputMaybe<NumberAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to a file on a proposed change */
 export type CoreFileThreadDelete = {
   __typename: 'CoreFileThreadDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A thread related to a file on a proposed change */
 export type CoreFileThreadUpdate = {
   __typename: 'CoreFileThreadUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreFileThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   /** Git commit hash the thread refers to */
   commit?: InputMaybe<TextAttributeUpdate>;
   /** Path to the file being discussed */
@@ -5657,23 +6151,26 @@ export type CoreFileThreadUpdateInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the file being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to a file on a proposed change */
 export type CoreFileThreadUpsert = {
   __typename: 'CoreFileThreadUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreFileThreadUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   /** Git commit hash the thread refers to */
   commit?: InputMaybe<TextAttributeUpdate>;
   /** Path to the file being discussed */
@@ -5683,11 +6180,12 @@ export type CoreFileThreadUpsertInput = {
   label?: InputMaybe<TextAttributeUpdate>;
   /** Line number in the file being discussed */
   line_number?: InputMaybe<NumberAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -5810,6 +6308,8 @@ export type CoreGeneratorActionTriggersArgs = {
 /** An action that runs a generator definition once triggered */
 export type CoreGeneratorActionCreate = {
   __typename: 'CoreGeneratorActionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5818,25 +6318,29 @@ export type CoreGeneratorActionCreateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeCreate>;
   /** The generator definition to execute once this action gets triggered */
-  generator?: InputMaybe<RelatedNodeInput>;
+  generator?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that runs a generator definition once triggered */
 export type CoreGeneratorActionDelete = {
   __typename: 'CoreGeneratorActionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** An action that runs a generator definition once triggered */
 export type CoreGeneratorActionUpdate = {
   __typename: 'CoreGeneratorActionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5845,20 +6349,23 @@ export type CoreGeneratorActionUpdateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The generator definition to execute once this action gets triggered */
-  generator?: InputMaybe<RelatedNodeInput>;
+  generator?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An action that runs a generator definition once triggered */
 export type CoreGeneratorActionUpsert = {
   __typename: 'CoreGeneratorActionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5867,15 +6374,16 @@ export type CoreGeneratorActionUpsertInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The generator definition to execute once this action gets triggered */
-  generator?: InputMaybe<RelatedNodeInput>;
+  generator?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -6023,69 +6531,79 @@ export type CoreGeneratorAwareGroupSubscribersArgs = {
 /** Group of nodes that are created by a generator. (Aware) */
 export type CoreGeneratorAwareGroupCreate = {
   __typename: 'CoreGeneratorAwareGroupCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAwareGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorAwareGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
 export type CoreGeneratorAwareGroupDelete = {
   __typename: 'CoreGeneratorAwareGroupDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
 export type CoreGeneratorAwareGroupUpdate = {
   __typename: 'CoreGeneratorAwareGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAwareGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorAwareGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
 export type CoreGeneratorAwareGroupUpsert = {
   __typename: 'CoreGeneratorAwareGroupUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAwareGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorAwareGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A check related to a Generator instance */
@@ -6186,6 +6704,8 @@ export type CoreGeneratorCheckSubscriber_Of_GroupsArgs = {
 /** A check related to a Generator instance */
 export type CoreGeneratorCheckCreate = {
   __typename: 'CoreGeneratorCheckCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6201,27 +6721,31 @@ export type CoreGeneratorCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a Generator instance */
 export type CoreGeneratorCheckDelete = {
   __typename: 'CoreGeneratorCheckDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A check related to a Generator instance */
 export type CoreGeneratorCheckUpdate = {
   __typename: 'CoreGeneratorCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6238,21 +6762,24 @@ export type CoreGeneratorCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A check related to a Generator instance */
 export type CoreGeneratorCheckUpsert = {
   __typename: 'CoreGeneratorCheckUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6269,16 +6796,17 @@ export type CoreGeneratorCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -6450,6 +6978,8 @@ export type CoreGeneratorDefinitionValidatorsArgs = {
 /** Defines a generator that creates or updates objects based on a GraphQL query */
 export type CoreGeneratorDefinitionCreate = {
   __typename: 'CoreGeneratorDefinitionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6473,27 +7003,31 @@ export type CoreGeneratorDefinitionCreateInput = {
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the generator */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
 export type CoreGeneratorDefinitionDelete = {
   __typename: 'CoreGeneratorDefinitionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
 export type CoreGeneratorDefinitionUpdate = {
   __typename: 'CoreGeneratorDefinitionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6518,21 +7052,24 @@ export type CoreGeneratorDefinitionUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the generator */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
 export type CoreGeneratorDefinitionUpsert = {
   __typename: 'CoreGeneratorDefinitionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6557,16 +7094,17 @@ export type CoreGeneratorDefinitionUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  instances?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the generator */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  targets?: InputMaybe<RelatedNodeInput>;
-  validators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  targets?: InputMaybe<RelationshipOneInput>;
+  validators?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -6714,69 +7252,79 @@ export type CoreGeneratorGroupSubscribersArgs = {
 /** Group of nodes that are created by a generator. (local) */
 export type CoreGeneratorGroupCreate = {
   __typename: 'CoreGeneratorGroupCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
 export type CoreGeneratorGroupDelete = {
   __typename: 'CoreGeneratorGroupDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
 export type CoreGeneratorGroupUpdate = {
   __typename: 'CoreGeneratorGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
 export type CoreGeneratorGroupUpsert = {
   __typename: 'CoreGeneratorGroupUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -6866,60 +7414,70 @@ export type CoreGeneratorInstanceSubscriber_Of_GroupsArgs = {
 /** An instance of a generator execution for a specific object */
 export type CoreGeneratorInstanceCreate = {
   __typename: 'CoreGeneratorInstanceCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorInstance>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorInstanceCreateInput = {
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  object?: InputMaybe<RelatedNodeInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   status?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An instance of a generator execution for a specific object */
 export type CoreGeneratorInstanceDelete = {
   __typename: 'CoreGeneratorInstanceDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** An instance of a generator execution for a specific object */
 export type CoreGeneratorInstanceUpdate = {
   __typename: 'CoreGeneratorInstanceUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorInstance>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorInstanceUpdateInput = {
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  object?: InputMaybe<RelatedNodeInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** An instance of a generator execution for a specific object */
 export type CoreGeneratorInstanceUpsert = {
   __typename: 'CoreGeneratorInstanceUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorInstance>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorInstanceUpsertInput = {
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  object?: InputMaybe<RelatedNodeInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  object?: InputMaybe<RelationshipOneInput>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to generators */
@@ -7069,84 +7627,94 @@ export type CoreGeneratorValidatorSubscriber_Of_GroupsArgs = {
 /** A validator related to generators */
 export type CoreGeneratorValidatorCreate = {
   __typename: 'CoreGeneratorValidatorCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to generators */
 export type CoreGeneratorValidatorDelete = {
   __typename: 'CoreGeneratorValidatorDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A validator related to generators */
 export type CoreGeneratorValidatorUpdate = {
   __typename: 'CoreGeneratorValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator related to generators */
 export type CoreGeneratorValidatorUpsert = {
   __typename: 'CoreGeneratorValidatorUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGeneratorValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeUpdate>;
-  definition?: InputMaybe<RelatedNodeInput>;
+  definition?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** User Account for Infrahub */
@@ -7238,6 +7806,8 @@ export type CoreGenericAccountSubscriber_Of_GroupsArgs = {
 /** User Account for Infrahub */
 export type CoreGenericAccountUpdate = {
   __typename: 'CoreGenericAccountUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGenericAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7249,11 +7819,12 @@ export type CoreGenericAccountUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
   status?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -7304,6 +7875,16 @@ export type CoreGenericRepositoryChecksArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -7317,6 +7898,11 @@ export type CoreGenericRepositoryChecksArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -7643,19 +8229,21 @@ export type CoreGenericRepositoryTransformationsArgs = {
 /** A Git Repository integrated with Infrahub */
 export type CoreGenericRepositoryUpdate = {
   __typename: 'CoreGenericRepositoryUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGenericRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGenericRepositoryUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -7668,19 +8256,20 @@ export type CoreGenericRepositoryUpdateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -7790,6 +8379,8 @@ export type CoreGlobalPermissionSubscriber_Of_GroupsArgs = {
 /** A permission that grants global rights to perform actions in Infrahub */
 export type CoreGlobalPermissionCreate = {
   __typename: 'CoreGlobalPermissionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGlobalPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7801,20 +8392,24 @@ export type CoreGlobalPermissionCreateInput = {
   decision?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
 export type CoreGlobalPermissionDelete = {
   __typename: 'CoreGlobalPermissionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
 export type CoreGlobalPermissionUpdate = {
   __typename: 'CoreGlobalPermissionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGlobalPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7827,14 +8422,17 @@ export type CoreGlobalPermissionUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
 export type CoreGlobalPermissionUpsert = {
   __typename: 'CoreGlobalPermissionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGlobalPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7847,9 +8445,10 @@ export type CoreGlobalPermissionUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -8015,6 +8614,8 @@ export type CoreGraphQlQueryTagsArgs = {
 /** A pre-defined GraphQL Query */
 export type CoreGraphQlQueryCreate = {
   __typename: 'CoreGraphQLQueryCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQuery>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8024,19 +8625,21 @@ export type CoreGraphQlQueryCreateInput = {
   /** Content hash of the definition's inputs, recomputed on each import */
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The GraphQL query string */
   query?: InputMaybe<TextAttributeCreate>;
-  query_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query_groups?: InputMaybe<RelationshipManyInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
 export type CoreGraphQlQueryDelete = {
   __typename: 'CoreGraphQLQueryDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -8188,83 +8791,95 @@ export type CoreGraphQlQueryGroupSubscribersArgs = {
 /** Group of nodes associated with a given GraphQLQuery. */
 export type CoreGraphQlQueryGroupCreate = {
   __typename: 'CoreGraphQLQueryGroupCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQueryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGraphQlQueryGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the group */
   parameters?: InputMaybe<JsonAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
 export type CoreGraphQlQueryGroupDelete = {
   __typename: 'CoreGraphQLQueryGroupDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
 export type CoreGraphQlQueryGroupUpdate = {
   __typename: 'CoreGraphQLQueryGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQueryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGraphQlQueryGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the group */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
 export type CoreGraphQlQueryGroupUpsert = {
   __typename: 'CoreGraphQLQueryGroupUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQueryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGraphQlQueryGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** GraphQL query parameters for the group */
   parameters?: InputMaybe<JsonAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  query?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
 export type CoreGraphQlQueryUpdate = {
   __typename: 'CoreGraphQLQueryUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQuery>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8275,19 +8890,22 @@ export type CoreGraphQlQueryUpdateInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The GraphQL query string */
   query?: InputMaybe<TextAttributeUpdate>;
-  query_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query_groups?: InputMaybe<RelationshipManyInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pre-defined GraphQL Query */
 export type CoreGraphQlQueryUpsert = {
   __typename: 'CoreGraphQLQueryUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQuery>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8298,14 +8916,15 @@ export type CoreGraphQlQueryUpsertInput = {
   fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The GraphQL query string */
   query?: InputMaybe<TextAttributeUpdate>;
-  query_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  query_groups?: InputMaybe<RelationshipManyInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Generic Group Object. */
@@ -8571,6 +9190,8 @@ export type CoreGroupActionTriggersArgs = {
 /** A group action that adds or removes members from a group once triggered */
 export type CoreGroupActionCreate = {
   __typename: 'CoreGroupActionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8579,27 +9200,31 @@ export type CoreGroupActionCreateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeCreate>;
   /** The target group of this action */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Defines if the action should add or remove members from a group when triggered */
   member_action?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
 export type CoreGroupActionDelete = {
   __typename: 'CoreGroupActionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
 export type CoreGroupActionUpdate = {
   __typename: 'CoreGroupActionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8608,22 +9233,25 @@ export type CoreGroupActionUpdateInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The target group of this action */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Defines if the action should add or remove members from a group when triggered */
   member_action?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
 export type CoreGroupActionUpsert = {
   __typename: 'CoreGroupActionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8632,17 +9260,18 @@ export type CoreGroupActionUpsertInput = {
   /** A detailed description of the action */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The target group of this action */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Defines if the action should add or remove members from a group when triggered */
   member_action?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Short descriptive name */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The triggers that would execute this action once the triggering condition is met */
-  triggers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  triggers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -8738,13 +9367,15 @@ export type CoreGroupTriggerRuleSubscriber_Of_GroupsArgs = {
 /** A trigger rule that matches against updates to memberships within groups */
 export type CoreGroupTriggerRuleCreate = {
   __typename: 'CoreGroupTriggerRuleCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGroupTriggerRuleCreateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeCreate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -8752,32 +9383,36 @@ export type CoreGroupTriggerRuleCreateInput = {
   /** A longer description to define the purpose of this trigger */
   description?: InputMaybe<TextAttributeCreate>;
   /** The group to match against */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicate if the match should be for when members are added or removed */
   member_update?: InputMaybe<TextAttributeCreate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
 export type CoreGroupTriggerRuleDelete = {
   __typename: 'CoreGroupTriggerRuleDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
 export type CoreGroupTriggerRuleUpdate = {
   __typename: 'CoreGroupTriggerRuleUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGroupTriggerRuleUpdateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -8785,27 +9420,30 @@ export type CoreGroupTriggerRuleUpdateInput = {
   /** A longer description to define the purpose of this trigger */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The group to match against */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicate if the match should be for when members are added or removed */
   member_update?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
 export type CoreGroupTriggerRuleUpsert = {
   __typename: 'CoreGroupTriggerRuleUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGroupTriggerRuleUpsertInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -8813,36 +9451,40 @@ export type CoreGroupTriggerRuleUpsertInput = {
   /** A longer description to define the purpose of this trigger */
   description?: InputMaybe<TextAttributeUpdate>;
   /** The group to match against */
-  group?: InputMaybe<RelatedNodeInput>;
+  group?: InputMaybe<RelationshipOneInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicate if the match should be for when members are added or removed */
   member_update?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Generic Group Object. */
 export type CoreGroupUpdate = {
   __typename: 'CoreGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP address resources */
@@ -8997,6 +9639,8 @@ export type CoreIpAddressPoolSubscriber_Of_GroupsArgs = {
 /** A pool of IP address resources */
 export type CoreIpAddressPoolCreate = {
   __typename: 'CoreIPAddressPoolCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpAddressPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9008,22 +9652,26 @@ export type CoreIpAddressPoolCreateInput = {
   default_prefix_length?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP address resources */
 export type CoreIpAddressPoolDelete = {
   __typename: 'CoreIPAddressPoolDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A pool of IP address resources */
 export type CoreIpAddressPoolUpdate = {
   __typename: 'CoreIPAddressPoolUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpAddressPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9036,16 +9684,19 @@ export type CoreIpAddressPoolUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP address resources */
 export type CoreIpAddressPoolUpsert = {
   __typename: 'CoreIPAddressPoolUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpAddressPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9058,11 +9709,12 @@ export type CoreIpAddressPoolUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP resources (prefixes or addresses). */
@@ -9145,6 +9797,8 @@ export type CoreIpPoolSubscriber_Of_GroupsArgs = {
 /** A pool of IP resources (prefixes or addresses). */
 export type CoreIpPoolUpdate = {
   __typename: 'CoreIPPoolUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9152,8 +9806,9 @@ export type CoreIpPoolUpdate = {
 export type CoreIpPoolUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP prefix resources */
@@ -9310,6 +9965,8 @@ export type CoreIpPrefixPoolSubscriber_Of_GroupsArgs = {
 /** A pool of IP prefix resources */
 export type CoreIpPrefixPoolCreate = {
   __typename: 'CoreIPPrefixPoolCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPrefixPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9323,22 +9980,26 @@ export type CoreIpPrefixPoolCreateInput = {
   default_prefix_type?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP prefix resources */
 export type CoreIpPrefixPoolDelete = {
   __typename: 'CoreIPPrefixPoolDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A pool of IP prefix resources */
 export type CoreIpPrefixPoolUpdate = {
   __typename: 'CoreIPPrefixPoolUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPrefixPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9353,16 +10014,19 @@ export type CoreIpPrefixPoolUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of IP prefix resources */
 export type CoreIpPrefixPoolUpsert = {
   __typename: 'CoreIPPrefixPoolUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPrefixPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9377,11 +10041,12 @@ export type CoreIpPrefixPoolUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  resources?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  resources?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A reusable key-value pair for associating named values with other objects */
@@ -9472,6 +10137,8 @@ export type CoreKeyValueSubscriber_Of_GroupsArgs = {
 /** A reusable key-value pair for associating named values with other objects */
 export type CoreKeyValueUpdate = {
   __typename: 'CoreKeyValueUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9483,10 +10150,11 @@ export type CoreKeyValueUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -10141,12 +10809,14 @@ export type CoreMenuItemSubscriber_Of_GroupsArgs = {
 /** Menu Item */
 export type CoreMenuItemCreate = {
   __typename: 'CoreMenuItemCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenuItem>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreMenuItemCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
@@ -10156,37 +10826,41 @@ export type CoreMenuItemCreateInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeCreate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeCreate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Menu Item */
 export type CoreMenuItemDelete = {
   __typename: 'CoreMenuItemDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Menu Item */
 export type CoreMenuItemUpdate = {
   __typename: 'CoreMenuItemUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenuItem>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreMenuItemUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -10197,31 +10871,34 @@ export type CoreMenuItemUpdateInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeUpdate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeUpdate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Menu Item */
 export type CoreMenuItemUpsert = {
   __typename: 'CoreMenuItemUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenuItem>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreMenuItemUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -10232,31 +10909,34 @@ export type CoreMenuItemUpsertInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeUpdate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeUpdate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Element of the Menu */
 export type CoreMenuUpdate = {
   __typename: 'CoreMenuUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenu>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreMenuUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Whether the menu item starts collapsed when it is a nested group in the object menu */
   collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -10267,20 +10947,21 @@ export type CoreMenuUpdateInput = {
   /** Kind of object this menu item links to */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace for the menu item */
   namespace?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Ordering weight for menu item placement */
   order_weight?: InputMaybe<NumberAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
   /** URL path for the menu item */
   path?: InputMaybe<TextAttributeUpdate>;
   /** List of permissions required to view this menu item */
   required_permissions?: InputMaybe<ListAttributeUpdate>;
   /** Section where the menu item appears */
   section?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Base Node in Infrahub. */
@@ -10450,6 +11131,8 @@ export type CoreNodeTriggerAttributeMatchSubscriber_Of_GroupsArgs = {
 /** A trigger match that matches against attribute changes on a node */
 export type CoreNodeTriggerAttributeMatchCreate = {
   __typename: 'CoreNodeTriggerAttributeMatchCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerAttributeMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10458,10 +11141,11 @@ export type CoreNodeTriggerAttributeMatchCreateInput = {
   /** The attribue to match against */
   attribute_name?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
   /** The value the attribute is updated to */
   value?: InputMaybe<TextAttributeCreate>;
   /** The value_match defines how the update will be evaluated, if it has to match the new value, the previous value or both */
@@ -10473,12 +11157,15 @@ export type CoreNodeTriggerAttributeMatchCreateInput = {
 /** A trigger match that matches against attribute changes on a node */
 export type CoreNodeTriggerAttributeMatchDelete = {
   __typename: 'CoreNodeTriggerAttributeMatchDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A trigger match that matches against attribute changes on a node */
 export type CoreNodeTriggerAttributeMatchUpdate = {
   __typename: 'CoreNodeTriggerAttributeMatchUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerAttributeMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10488,10 +11175,11 @@ export type CoreNodeTriggerAttributeMatchUpdateInput = {
   attribute_name?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
   /** The value the attribute is updated to */
   value?: InputMaybe<TextAttributeUpdate>;
   /** The value_match defines how the update will be evaluated, if it has to match the new value, the previous value or both */
@@ -10503,6 +11191,8 @@ export type CoreNodeTriggerAttributeMatchUpdateInput = {
 /** A trigger match that matches against attribute changes on a node */
 export type CoreNodeTriggerAttributeMatchUpsert = {
   __typename: 'CoreNodeTriggerAttributeMatchUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerAttributeMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10512,10 +11202,11 @@ export type CoreNodeTriggerAttributeMatchUpsertInput = {
   attribute_name?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
   /** The value the attribute is updated to */
   value?: InputMaybe<TextAttributeUpdate>;
   /** The value_match defines how the update will be evaluated, if it has to match the new value, the previous value or both */
@@ -10605,6 +11296,8 @@ export type CoreNodeTriggerMatchSubscriber_Of_GroupsArgs = {
 /** A trigger match condition related to changes to nodes within the Infrahub database */
 export type CoreNodeTriggerMatchUpdate = {
   __typename: 'CoreNodeTriggerMatchUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10612,10 +11305,11 @@ export type CoreNodeTriggerMatchUpdate = {
 export type CoreNodeTriggerMatchUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -10706,33 +11400,39 @@ export type CoreNodeTriggerRelationshipMatchSubscriber_Of_GroupsArgs = {
 /** A trigger match that matches against relationship changes on a node */
 export type CoreNodeTriggerRelationshipMatchCreate = {
   __typename: 'CoreNodeTriggerRelationshipMatchCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRelationshipMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreNodeTriggerRelationshipMatchCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicates if the relationship was added or removed or just updated in any way */
   modification_type?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The node_id of the relationship peer to match against */
   peer?: InputMaybe<TextAttributeCreate>;
   /** The name of the relationship to match against */
   relationship_name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
 export type CoreNodeTriggerRelationshipMatchDelete = {
   __typename: 'CoreNodeTriggerRelationshipMatchDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
 export type CoreNodeTriggerRelationshipMatchUpdate = {
   __typename: 'CoreNodeTriggerRelationshipMatchUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRelationshipMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10740,21 +11440,24 @@ export type CoreNodeTriggerRelationshipMatchUpdate = {
 export type CoreNodeTriggerRelationshipMatchUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicates if the relationship was added or removed or just updated in any way */
   modification_type?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The node_id of the relationship peer to match against */
   peer?: InputMaybe<TextAttributeUpdate>;
   /** The name of the relationship to match against */
   relationship_name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
 export type CoreNodeTriggerRelationshipMatchUpsert = {
   __typename: 'CoreNodeTriggerRelationshipMatchUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRelationshipMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10762,16 +11465,17 @@ export type CoreNodeTriggerRelationshipMatchUpsert = {
 export type CoreNodeTriggerRelationshipMatchUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Indicates if the relationship was added or removed or just updated in any way */
   modification_type?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The node_id of the relationship peer to match against */
   peer?: InputMaybe<TextAttributeUpdate>;
   /** The name of the relationship to match against */
   relationship_name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The node trigger that this match is connected to */
-  trigger?: InputMaybe<RelatedNodeInput>;
+  trigger?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -10879,13 +11583,15 @@ export type CoreNodeTriggerRuleSubscriber_Of_GroupsArgs = {
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
 export type CoreNodeTriggerRuleCreate = {
   __typename: 'CoreNodeTriggerRuleCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreNodeTriggerRuleCreateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeCreate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -10894,33 +11600,37 @@ export type CoreNodeTriggerRuleCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Use matches to configure the match condition for the selected node kind */
-  matches?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  matches?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The type of modification to match against */
   mutation_action?: InputMaybe<TextAttributeCreate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeCreate>;
   /** The kind of node to match against */
   node_kind?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
 export type CoreNodeTriggerRuleDelete = {
   __typename: 'CoreNodeTriggerRuleDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
 export type CoreNodeTriggerRuleUpdate = {
   __typename: 'CoreNodeTriggerRuleUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreNodeTriggerRuleUpdateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -10930,27 +11640,30 @@ export type CoreNodeTriggerRuleUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Use matches to configure the match condition for the selected node kind */
-  matches?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  matches?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The type of modification to match against */
   mutation_action?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
   /** The kind of node to match against */
   node_kind?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
 export type CoreNodeTriggerRuleUpsert = {
   __typename: 'CoreNodeTriggerRuleUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreNodeTriggerRuleUpsertInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -10960,20 +11673,23 @@ export type CoreNodeTriggerRuleUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Use matches to configure the match condition for the selected node kind */
-  matches?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  matches?: InputMaybe<RelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The type of modification to match against */
   mutation_action?: InputMaybe<TextAttributeUpdate>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
   /** The kind of node to match against */
   node_kind?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Base Node in Infrahub. */
 export type CoreNodeUpdate = {
   __typename: 'CoreNodeUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10981,8 +11697,9 @@ export type CoreNodeUpdate = {
 export type CoreNodeUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
@@ -11115,6 +11832,8 @@ export type CoreNumberPoolSubscriber_Of_GroupsArgs = {
 /** A pool of number resources */
 export type CoreNumberPoolCreate = {
   __typename: 'CoreNumberPoolCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11129,24 +11848,26 @@ export type CoreNumberPoolCreateInput = {
    */
   end_range?: InputMaybe<NumberAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** The model of the object that requires integers to be allocated */
   node?: InputMaybe<TextAttributeCreate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeCreate>;
-  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  ranges?: InputMaybe<NumberPoolRangesInput>;
   /**
    * The start of the pool's single range. Null unless the pool holds exactly one range.
    * @deprecated start_range is deprecated, use ranges instead
    */
   start_range?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
 export type CoreNumberPoolDelete = {
   __typename: 'CoreNumberPoolDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -11238,6 +11959,8 @@ export type CoreNumberPoolRangeSubscriber_Of_GroupsArgs = {
 /** A range of numbers a number pool allocates from */
 export type CoreNumberPoolRangeCreate = {
   __typename: 'CoreNumberPoolRangeCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPoolRange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11248,22 +11971,26 @@ export type CoreNumberPoolRangeCreateInput = {
   /** The last number of the range, included */
   end?: InputMaybe<NumberAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  pool?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  pool?: InputMaybe<RelationshipOneInput>;
   /** The first number of the range, included */
   start?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A range of numbers a number pool allocates from */
 export type CoreNumberPoolRangeDelete = {
   __typename: 'CoreNumberPoolRangeDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A range of numbers a number pool allocates from */
 export type CoreNumberPoolRangeUpdate = {
   __typename: 'CoreNumberPoolRangeUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPoolRange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11275,16 +12002,19 @@ export type CoreNumberPoolRangeUpdateInput = {
   end?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  pool?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  pool?: InputMaybe<RelationshipOneInput>;
   /** The first number of the range, included */
   start?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A range of numbers a number pool allocates from */
 export type CoreNumberPoolRangeUpsert = {
   __typename: 'CoreNumberPoolRangeUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPoolRange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11296,16 +12026,19 @@ export type CoreNumberPoolRangeUpsertInput = {
   end?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  pool?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  pool?: InputMaybe<RelationshipOneInput>;
   /** The first number of the range, included */
   start?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
 export type CoreNumberPoolUpdate = {
   __typename: 'CoreNumberPoolUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11321,24 +12054,27 @@ export type CoreNumberPoolUpdateInput = {
   end_range?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** The model of the object that requires integers to be allocated */
   node?: InputMaybe<TextAttributeUpdate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeUpdate>;
-  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  ranges?: InputMaybe<NumberPoolRangesInput>;
   /**
    * The start of the pool's single range. Null unless the pool holds exactly one range.
    * @deprecated start_range is deprecated, use ranges instead
    */
   start_range?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A pool of number resources */
 export type CoreNumberPoolUpsert = {
   __typename: 'CoreNumberPoolUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11354,19 +12090,20 @@ export type CoreNumberPoolUpsertInput = {
   end_range?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** The model of the object that requires integers to be allocated */
   node?: InputMaybe<TextAttributeUpdate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeUpdate>;
-  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  ranges?: InputMaybe<NumberPoolRangesInput>;
   /**
    * The start of the pool's single range. Null unless the pool holds exactly one range.
    * @deprecated start_range is deprecated, use ranges instead
    */
   start_range?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Component template to create pre-shaped objects. */
@@ -11451,6 +12188,8 @@ export type CoreObjectComponentTemplateSubscriber_Of_GroupsArgs = {
 /** Component template to create pre-shaped objects. */
 export type CoreObjectComponentTemplateUpdate = {
   __typename: 'CoreObjectComponentTemplateUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectComponentTemplate>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11458,8 +12197,9 @@ export type CoreObjectComponentTemplateUpdate = {
 export type CoreObjectComponentTemplateUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Name identifier for the component template */
   template_name?: InputMaybe<TextAttributeUpdate>;
 };
@@ -11469,6 +12209,8 @@ export type CoreObjectPermission = CoreBasePermission & CoreNode & {
   __typename: 'CoreObjectPermission';
   /** The action this permission grants or denies */
   action: Maybe<TextAttribute>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to: Maybe<TextAttribute>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision: Maybe<NumberAttribute>;
   description: Maybe<TextAttribute>;
@@ -11575,6 +12317,8 @@ export type CoreObjectPermissionSubscriber_Of_GroupsArgs = {
 /** A permission that grants rights to perform actions on objects */
 export type CoreObjectPermissionCreate = {
   __typename: 'CoreObjectPermissionCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11582,27 +12326,33 @@ export type CoreObjectPermissionCreate = {
 export type CoreObjectPermissionCreateInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeCreate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeCreate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Namespace of the object type this permission applies to */
   namespace?: InputMaybe<TextAttributeCreate>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants rights to perform actions on objects */
 export type CoreObjectPermissionDelete = {
   __typename: 'CoreObjectPermissionDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A permission that grants rights to perform actions on objects */
 export type CoreObjectPermissionUpdate = {
   __typename: 'CoreObjectPermissionUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11610,22 +12360,27 @@ export type CoreObjectPermissionUpdate = {
 export type CoreObjectPermissionUpdateInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeUpdate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeUpdate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace of the object type this permission applies to */
   namespace?: InputMaybe<TextAttributeUpdate>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A permission that grants rights to perform actions on objects */
 export type CoreObjectPermissionUpsert = {
   __typename: 'CoreObjectPermissionUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11633,17 +12388,20 @@ export type CoreObjectPermissionUpsert = {
 export type CoreObjectPermissionUpsertInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeUpdate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeUpdate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Namespace of the object type this permission applies to */
   namespace?: InputMaybe<TextAttributeUpdate>;
-  roles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  roles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Template to create pre-shaped objects. */
@@ -11728,6 +12486,8 @@ export type CoreObjectTemplateSubscriber_Of_GroupsArgs = {
 /** Template to create pre-shaped objects. */
 export type CoreObjectTemplateUpdate = {
   __typename: 'CoreObjectTemplateUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectTemplate>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11735,8 +12495,9 @@ export type CoreObjectTemplateUpdate = {
 export type CoreObjectTemplateUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the template */
   template_name?: InputMaybe<TextAttributeUpdate>;
 };
@@ -11847,69 +12608,79 @@ export type CoreObjectThreadSubscriber_Of_GroupsArgs = {
 /** A thread related to an object on a proposed change */
 export type CoreObjectThreadCreate = {
   __typename: 'CoreObjectThreadCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreObjectThreadCreateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Path to the object being discussed */
   object_path?: InputMaybe<TextAttributeCreate>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an object on a proposed change */
 export type CoreObjectThreadDelete = {
   __typename: 'CoreObjectThreadDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A thread related to an object on a proposed change */
 export type CoreObjectThreadUpdate = {
   __typename: 'CoreObjectThreadUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreObjectThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Path to the object being discussed */
   object_path?: InputMaybe<TextAttributeUpdate>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread related to an object on a proposed change */
 export type CoreObjectThreadUpsert = {
   __typename: 'CoreObjectThreadUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreObjectThreadUpsertInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Path to the object being discussed */
   object_path?: InputMaybe<TextAttributeUpdate>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Username/Password based credential */
@@ -12000,6 +12771,8 @@ export type CorePasswordCredentialSubscriber_Of_GroupsArgs = {
 /** Username/Password based credential */
 export type CorePasswordCredentialCreate = {
   __typename: 'CorePasswordCredentialCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CorePasswordCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12008,22 +12781,26 @@ export type CorePasswordCredentialCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   username?: InputMaybe<TextAttributeCreate>;
 };
 
 /** Username/Password based credential */
 export type CorePasswordCredentialDelete = {
   __typename: 'CorePasswordCredentialDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Username/Password based credential */
 export type CorePasswordCredentialUpdate = {
   __typename: 'CorePasswordCredentialUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CorePasswordCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12033,16 +12810,19 @@ export type CorePasswordCredentialUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   username?: InputMaybe<TextAttributeUpdate>;
 };
 
 /** Username/Password based credential */
 export type CorePasswordCredentialUpsert = {
   __typename: 'CorePasswordCredentialUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CorePasswordCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12052,10 +12832,11 @@ export type CorePasswordCredentialUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   password?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   username?: InputMaybe<TextAttributeUpdate>;
 };
 
@@ -12143,6 +12924,8 @@ export type CoreProfileSubscriber_Of_GroupsArgs = {
 /** Base Profile in Infrahub. */
 export type CoreProfileUpdate = {
   __typename: 'CoreProfileUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProfile>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12150,12 +12933,13 @@ export type CoreProfileUpdate = {
 export type CoreProfileUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Metadata related to a proposed change */
@@ -12464,45 +13248,51 @@ export type CoreProposedChangeValidationsArgs = {
 /** Metadata related to a proposed change */
 export type CoreProposedChangeCreate = {
   __typename: 'CoreProposedChangeCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProposedChange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreProposedChangeCreateInput = {
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  comments?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Name of the branch to merge changes into */
   destination_branch?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Whether the proposed change is still a draft */
   is_draft?: InputMaybe<CheckboxAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  reviewers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  reviewers?: InputMaybe<RelationshipManyInput>;
   /** Name of the branch containing the changes */
   source_branch?: InputMaybe<TextAttributeCreate>;
   /** Current state of the proposed change */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  threads?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  threads?: InputMaybe<RelationshipManyInput>;
+  validations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Metadata related to a proposed change */
 export type CoreProposedChangeDelete = {
   __typename: 'CoreProposedChangeDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Metadata related to a proposed change */
 export type CoreProposedChangeUpdate = {
   __typename: 'CoreProposedChangeUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProposedChange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreProposedChangeUpdateInput = {
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  comments?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Name of the branch to merge changes into */
   destination_branch?: InputMaybe<TextAttributeUpdate>;
@@ -12510,27 +13300,30 @@ export type CoreProposedChangeUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Whether the proposed change is still a draft */
   is_draft?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  reviewers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  reviewers?: InputMaybe<RelationshipManyInput>;
   /** Name of the branch containing the changes */
   source_branch?: InputMaybe<TextAttributeUpdate>;
   /** Current state of the proposed change */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  threads?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  threads?: InputMaybe<RelationshipManyInput>;
+  validations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Metadata related to a proposed change */
 export type CoreProposedChangeUpsert = {
   __typename: 'CoreProposedChangeUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProposedChange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreProposedChangeUpsertInput = {
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  comments?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Name of the branch to merge changes into */
   destination_branch?: InputMaybe<TextAttributeUpdate>;
@@ -12538,16 +13331,17 @@ export type CoreProposedChangeUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Whether the proposed change is still a draft */
   is_draft?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  reviewers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  reviewers?: InputMaybe<RelationshipManyInput>;
   /** Name of the branch containing the changes */
   source_branch?: InputMaybe<TextAttributeUpdate>;
   /** Current state of the proposed change */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  threads?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  threads?: InputMaybe<RelationshipManyInput>;
+  validations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -12601,6 +13395,16 @@ export type CoreReadOnlyRepositoryChecksArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -12614,6 +13418,11 @@ export type CoreReadOnlyRepositoryChecksArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -12940,19 +13749,21 @@ export type CoreReadOnlyRepositoryTransformationsArgs = {
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
 export type CoreReadOnlyRepositoryCreate = {
   __typename: 'CoreReadOnlyRepositoryCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreReadOnlyRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreReadOnlyRepositoryCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeCreate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeCreate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeCreate>;
@@ -12964,45 +13775,49 @@ export type CoreReadOnlyRepositoryCreateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeCreate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeCreate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeCreate>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeCreate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
 export type CoreReadOnlyRepositoryDelete = {
   __typename: 'CoreReadOnlyRepositoryDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
 export type CoreReadOnlyRepositoryUpdate = {
   __typename: 'CoreReadOnlyRepositoryUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreReadOnlyRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreReadOnlyRepositoryUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -13015,39 +13830,42 @@ export type CoreReadOnlyRepositoryUpdateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeUpdate>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
 export type CoreReadOnlyRepositoryUpsert = {
   __typename: 'CoreReadOnlyRepositoryUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreReadOnlyRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreReadOnlyRepositoryUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -13060,21 +13878,22 @@ export type CoreReadOnlyRepositoryUpsertInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeUpdate>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -13146,6 +13965,16 @@ export type CoreRepositoryChecksArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -13159,6 +13988,11 @@ export type CoreRepositoryChecksArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -13485,21 +14319,23 @@ export type CoreRepositoryTransformationsArgs = {
 /** A Git Repository integrated with Infrahub */
 export type CoreRepositoryCreate = {
   __typename: 'CoreRepositoryCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeCreate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeCreate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeCreate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeCreate>;
@@ -13511,24 +14347,26 @@ export type CoreRepositoryCreateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeCreate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeCreate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeCreate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
 export type CoreRepositoryDelete = {
   __typename: 'CoreRepositoryDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -13680,12 +14518,14 @@ export type CoreRepositoryGroupSubscribersArgs = {
 /** Group of nodes associated with a given repository. */
 export type CoreRepositoryGroupCreate = {
   __typename: 'CoreRepositoryGroupCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Type of data to load, can be either `object` or `menu` */
   content?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
@@ -13693,28 +14533,32 @@ export type CoreRepositoryGroupCreateInput = {
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given repository. */
 export type CoreRepositoryGroupDelete = {
   __typename: 'CoreRepositoryGroupDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Group of nodes associated with a given repository. */
 export type CoreRepositoryGroupUpdate = {
   __typename: 'CoreRepositoryGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Type of data to load, can be either `object` or `menu` */
   content?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -13723,22 +14567,25 @@ export type CoreRepositoryGroupUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes associated with a given repository. */
 export type CoreRepositoryGroupUpsert = {
   __typename: 'CoreRepositoryGroupUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   /** Type of data to load, can be either `object` or `menu` */
   content?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -13747,31 +14594,34 @@ export type CoreRepositoryGroupUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
 export type CoreRepositoryUpdate = {
   __typename: 'CoreRepositoryUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeUpdate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -13784,39 +14634,42 @@ export type CoreRepositoryUpdateInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Git Repository integrated with Infrahub */
 export type CoreRepositoryUpsert = {
   __typename: 'CoreRepositoryUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
-  credential?: InputMaybe<RelatedNodeInput>;
+  credential?: InputMaybe<RelationshipOneInput>;
   /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeUpdate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
-  generators?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  groups_objects?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  generators?: InputMaybe<RelationshipManyInput>;
+  groups_objects?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
@@ -13829,19 +14682,20 @@ export type CoreRepositoryUpsertInput = {
   last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifier for the repository */
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
-  queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  queries?: InputMaybe<RelationshipManyInput>;
   /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
   rewrite_count?: InputMaybe<NumberAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  transformations?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  tags?: InputMaybe<RelationshipManyInput>;
+  transformations?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a specific repository */
@@ -13991,43 +14845,49 @@ export type CoreRepositoryValidatorSubscriber_Of_GroupsArgs = {
 /** A Validator related to a specific repository */
 export type CoreRepositoryValidatorCreate = {
   __typename: 'CoreRepositoryValidatorCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a specific repository */
 export type CoreRepositoryValidatorDelete = {
   __typename: 'CoreRepositoryValidatorDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A Validator related to a specific repository */
 export type CoreRepositoryValidatorUpdate = {
   __typename: 'CoreRepositoryValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -14035,25 +14895,28 @@ export type CoreRepositoryValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a specific repository */
 export type CoreRepositoryValidatorUpsert = {
   __typename: 'CoreRepositoryValidatorUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreRepositoryValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -14061,14 +14924,15 @@ export type CoreRepositoryValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** The resource manager contains pools of resources to allow for automatic assignments. */
@@ -14153,6 +15017,8 @@ export type CoreResourcePoolSubscriber_Of_GroupsArgs = {
 /** The resource manager contains pools of resources to allow for automatic assignments. */
 export type CoreResourcePoolUpdate = {
   __typename: 'CoreResourcePoolUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreResourcePool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14161,12 +15027,13 @@ export type CoreResourcePoolUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheck = CoreCheck & CoreNode & {
   __typename: 'CoreSchemaCheck';
   /** Outcome of the check */
@@ -14198,7 +15065,7 @@ export type CoreSchemaCheck = CoreCheck & CoreNode & {
 };
 
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckMember_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14231,7 +15098,7 @@ export type CoreSchemaCheckMember_Of_GroupsArgs = {
 };
 
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckSubscriber_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14263,9 +15130,11 @@ export type CoreSchemaCheckSubscriber_Of_GroupsArgs = {
   order?: InputMaybe<OrderInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckCreate = {
   __typename: 'CoreSchemaCheckCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14283,27 +15152,31 @@ export type CoreSchemaCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckDelete = {
   __typename: 'CoreSchemaCheckDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckUpdate = {
   __typename: 'CoreSchemaCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14322,21 +15195,24 @@ export type CoreSchemaCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaCheckUpsert = {
   __typename: 'CoreSchemaCheckUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14355,19 +15231,20 @@ export type CoreSchemaCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidator = CoreNode & CoreValidator & {
   __typename: 'CoreSchemaValidator';
   checks: NestedPaginatedCoreCheck;
@@ -14391,7 +15268,7 @@ export type CoreSchemaValidator = CoreNode & CoreValidator & {
 };
 
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorChecksArgs = {
   conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14445,7 +15322,7 @@ export type CoreSchemaValidatorChecksArgs = {
 };
 
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorMember_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14478,7 +15355,7 @@ export type CoreSchemaValidatorMember_Of_GroupsArgs = {
 };
 
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorSubscriber_Of_GroupsArgs = {
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -14510,45 +15387,51 @@ export type CoreSchemaValidatorSubscriber_Of_GroupsArgs = {
   order?: InputMaybe<OrderInput>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorCreate = {
   __typename: 'CoreSchemaValidatorCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreSchemaValidatorCreateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorDelete = {
   __typename: 'CoreSchemaValidatorDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorUpdate = {
   __typename: 'CoreSchemaValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreSchemaValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -14556,24 +15439,27 @@ export type CoreSchemaValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type CoreSchemaValidatorUpsert = {
   __typename: 'CoreSchemaValidatorUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreSchemaValidatorUpsertInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -14581,18 +15467,21 @@ export type CoreSchemaValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A standard check */
 export type CoreStandardCheck = CoreCheck & CoreNode & {
   __typename: 'CoreStandardCheck';
+  /** ID of the check instance this result belongs to */
+  check_instance_id: Maybe<TextAttribute>;
   /** Outcome of the check */
   conclusion: Maybe<TextAttribute>;
   /** Timestamp when the check was created */
@@ -14686,11 +15575,15 @@ export type CoreStandardCheckSubscriber_Of_GroupsArgs = {
 /** A standard check */
 export type CoreStandardCheckCreate = {
   __typename: 'CoreStandardCheckCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreStandardCheckCreateInput = {
+  /** ID of the check instance this result belongs to */
+  check_instance_id?: InputMaybe<TextAttributeCreate>;
   /** Outcome of the check */
   conclusion?: InputMaybe<TextAttributeCreate>;
   /** Timestamp when the check was created */
@@ -14699,32 +15592,38 @@ export type CoreStandardCheckCreateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeCreate>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeCreate>;
   name?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeCreate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A standard check */
 export type CoreStandardCheckDelete = {
   __typename: 'CoreStandardCheckDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A standard check */
 export type CoreStandardCheckUpdate = {
   __typename: 'CoreStandardCheckUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreStandardCheckUpdateInput = {
+  /** ID of the check instance this result belongs to */
+  check_instance_id?: InputMaybe<TextAttributeUpdate>;
   /** Outcome of the check */
   conclusion?: InputMaybe<TextAttributeUpdate>;
   /** Timestamp when the check was created */
@@ -14734,26 +15633,31 @@ export type CoreStandardCheckUpdateInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A standard check */
 export type CoreStandardCheckUpsert = {
   __typename: 'CoreStandardCheckUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreStandardCheckUpsertInput = {
+  /** ID of the check instance this result belongs to */
+  check_instance_id?: InputMaybe<TextAttributeUpdate>;
   /** Outcome of the check */
   conclusion?: InputMaybe<TextAttributeUpdate>;
   /** Timestamp when the check was created */
@@ -14763,16 +15667,17 @@ export type CoreStandardCheckUpsertInput = {
   /** Type of check being performed */
   kind?: InputMaybe<TextAttributeUpdate>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Detailed message about the check result */
   message?: InputMaybe<TextAttributeUpdate>;
   name?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Source that created this check */
   origin?: InputMaybe<TextAttributeUpdate>;
   /** Severity level of any issues found */
   severity?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  validator?: InputMaybe<RelatedNodeInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  validator?: InputMaybe<RelationshipOneInput>;
 };
 
 /** Group of nodes of any kind. */
@@ -14920,69 +15825,79 @@ export type CoreStandardGroupSubscribersArgs = {
 /** Group of nodes of any kind. */
 export type CoreStandardGroupCreate = {
   __typename: 'CoreStandardGroupCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreStandardGroupCreateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes of any kind. */
 export type CoreStandardGroupDelete = {
   __typename: 'CoreStandardGroupDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Group of nodes of any kind. */
 export type CoreStandardGroupUpdate = {
   __typename: 'CoreStandardGroupUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreStandardGroupUpdateInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Group of nodes of any kind. */
 export type CoreStandardGroupUpsert = {
   __typename: 'CoreStandardGroupUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreStandardGroupUpsertInput = {
-  children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  children?: InputMaybe<RelationshipManyInput>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Type of group (default or internal) */
   group_type?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  members?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  members?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  parent?: InputMaybe<RelatedNodeInput>;
-  subscribers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  parent?: InputMaybe<RelationshipOneInput>;
+  subscribers?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A webhook that connects to an external integration */
@@ -15116,6 +16031,8 @@ export type CoreStandardWebhookSubscriber_Of_GroupsArgs = {
 /** A webhook that connects to an external integration */
 export type CoreStandardWebhookCreate = {
   __typename: 'CoreStandardWebhookCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15129,15 +16046,16 @@ export type CoreStandardWebhookCreateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeCreate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeCreate>;
   /** Whether to validate SSL/TLS certificates */
@@ -15147,12 +16065,15 @@ export type CoreStandardWebhookCreateInput = {
 /** A webhook that connects to an external integration */
 export type CoreStandardWebhookDelete = {
   __typename: 'CoreStandardWebhookDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A webhook that connects to an external integration */
 export type CoreStandardWebhookUpdate = {
   __typename: 'CoreStandardWebhookUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15166,16 +16087,17 @@ export type CoreStandardWebhookUpdateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -15185,6 +16107,8 @@ export type CoreStandardWebhookUpdateInput = {
 /** A webhook that connects to an external integration */
 export type CoreStandardWebhookUpsert = {
   __typename: 'CoreStandardWebhookUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15198,16 +16122,17 @@ export type CoreStandardWebhookUpsertInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Shared secret key for webhook authentication */
   shared_key?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -15303,6 +16228,8 @@ export type CoreStaticKeyValueSubscriber_Of_GroupsArgs = {
 /** A key-value pair with a plain-text value */
 export type CoreStaticKeyValueCreate = {
   __typename: 'CoreStaticKeyValueCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStaticKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15313,10 +16240,11 @@ export type CoreStaticKeyValueCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeCreate>;
 };
@@ -15324,12 +16252,15 @@ export type CoreStaticKeyValueCreateInput = {
 /** A key-value pair with a plain-text value */
 export type CoreStaticKeyValueDelete = {
   __typename: 'CoreStaticKeyValueDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A key-value pair with a plain-text value */
 export type CoreStaticKeyValueUpdate = {
   __typename: 'CoreStaticKeyValueUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStaticKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15341,10 +16272,11 @@ export type CoreStaticKeyValueUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -15352,6 +16284,8 @@ export type CoreStaticKeyValueUpdateInput = {
 /** A key-value pair with a plain-text value */
 export type CoreStaticKeyValueUpsert = {
   __typename: 'CoreStaticKeyValueUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStaticKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15363,10 +16297,11 @@ export type CoreStaticKeyValueUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** The key portion of the key-value pair */
   key?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Unique name identifying this key-value pair */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The value portion of the key-value pair */
   value?: InputMaybe<TextAttributeUpdate>;
 };
@@ -15451,6 +16386,8 @@ export type CoreTaskTargetSubscriber_Of_GroupsArgs = {
 /** Extend a node to be associated with tasks */
 export type CoreTaskTargetUpdate = {
   __typename: 'CoreTaskTargetUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTaskTarget>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15458,8 +16395,9 @@ export type CoreTaskTargetUpdate = {
 export type CoreTaskTargetUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A thread on a Proposed Change */
@@ -15646,28 +16584,34 @@ export type CoreThreadCommentSubscriber_Of_GroupsArgs = {
 /** A comment on thread within a Proposed Change */
 export type CoreThreadCommentCreate = {
   __typename: 'CoreThreadCommentCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThreadComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreThreadCommentCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeCreate>;
-  thread?: InputMaybe<RelatedNodeInput>;
+  thread?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A comment on thread within a Proposed Change */
 export type CoreThreadCommentDelete = {
   __typename: 'CoreThreadCommentDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A comment on thread within a Proposed Change */
 export type CoreThreadCommentUpdate = {
   __typename: 'CoreThreadCommentUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThreadComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15675,16 +16619,19 @@ export type CoreThreadCommentUpdate = {
 export type CoreThreadCommentUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
-  thread?: InputMaybe<RelatedNodeInput>;
+  thread?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A comment on thread within a Proposed Change */
 export type CoreThreadCommentUpsert = {
   __typename: 'CoreThreadCommentUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThreadComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15692,30 +16639,34 @@ export type CoreThreadCommentUpsert = {
 export type CoreThreadCommentUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Content of the comment */
   text?: InputMaybe<TextAttributeUpdate>;
-  thread?: InputMaybe<RelatedNodeInput>;
+  thread?: InputMaybe<RelationshipOneInput>;
 };
 
 /** A thread on a Proposed Change */
 export type CoreThreadUpdate = {
   __typename: 'CoreThreadUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreThreadUpdateInput = {
-  change?: InputMaybe<RelatedNodeInput>;
-  comments?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  change?: InputMaybe<RelationshipOneInput>;
+  comments?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Whether the thread has been marked as resolved */
   resolved?: InputMaybe<CheckboxAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A file rendered from a Jinja2 template */
@@ -15882,12 +16833,14 @@ export type CoreTransformJinja2TagsArgs = {
 /** A file rendered from a Jinja2 template */
 export type CoreTransformJinja2Create = {
   __typename: 'CoreTransformJinja2Create';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformJinja2>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformJinja2CreateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeCreate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -15897,12 +16850,13 @@ export type CoreTransformJinja2CreateInput = {
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Path to the Jinja2 template file in the repository */
   template_path?: InputMaybe<TextAttributeCreate>;
   /** Maximum execution time in seconds */
@@ -15912,18 +16866,21 @@ export type CoreTransformJinja2CreateInput = {
 /** A file rendered from a Jinja2 template */
 export type CoreTransformJinja2Delete = {
   __typename: 'CoreTransformJinja2Delete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A file rendered from a Jinja2 template */
 export type CoreTransformJinja2Update = {
   __typename: 'CoreTransformJinja2Update';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformJinja2>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformJinja2UpdateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeUpdate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -15934,12 +16891,13 @@ export type CoreTransformJinja2UpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Path to the Jinja2 template file in the repository */
   template_path?: InputMaybe<TextAttributeUpdate>;
   /** Maximum execution time in seconds */
@@ -15949,12 +16907,14 @@ export type CoreTransformJinja2UpdateInput = {
 /** A file rendered from a Jinja2 template */
 export type CoreTransformJinja2Upsert = {
   __typename: 'CoreTransformJinja2Upsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformJinja2>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformJinja2UpsertInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeUpdate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -15965,12 +16925,13 @@ export type CoreTransformJinja2UpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Path to the Jinja2 template file in the repository */
   template_path?: InputMaybe<TextAttributeUpdate>;
   /** Maximum execution time in seconds */
@@ -16145,12 +17106,14 @@ export type CoreTransformPythonTagsArgs = {
 /** A transform function written in Python */
 export type CoreTransformPythonCreate = {
   __typename: 'CoreTransformPythonCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformPython>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformPythonCreateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Name of the Python class implementing the transformation */
   class_name?: InputMaybe<TextAttributeCreate>;
   /** Whether to convert the GraphQL response to SDK objects */
@@ -16166,12 +17129,13 @@ export type CoreTransformPythonCreateInput = {
   fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeCreate>;
 };
@@ -16179,18 +17143,21 @@ export type CoreTransformPythonCreateInput = {
 /** A transform function written in Python */
 export type CoreTransformPythonDelete = {
   __typename: 'CoreTransformPythonDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A transform function written in Python */
 export type CoreTransformPythonUpdate = {
   __typename: 'CoreTransformPythonUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformPython>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformPythonUpdateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Name of the Python class implementing the transformation */
   class_name?: InputMaybe<TextAttributeUpdate>;
   /** Whether to convert the GraphQL response to SDK objects */
@@ -16207,12 +17174,13 @@ export type CoreTransformPythonUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeUpdate>;
 };
@@ -16220,12 +17188,14 @@ export type CoreTransformPythonUpdateInput = {
 /** A transform function written in Python */
 export type CoreTransformPythonUpsert = {
   __typename: 'CoreTransformPythonUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformPython>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformPythonUpsertInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Name of the Python class implementing the transformation */
   class_name?: InputMaybe<TextAttributeUpdate>;
   /** Whether to convert the GraphQL response to SDK objects */
@@ -16242,12 +17212,13 @@ export type CoreTransformPythonUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeUpdate>;
 };
@@ -16413,12 +17384,14 @@ export type CoreTransformationTagsArgs = {
 /** Generic Transformation Object. */
 export type CoreTransformationUpdate = {
   __typename: 'CoreTransformationUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformation>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTransformationUpdateInput = {
-  artifact_definitions?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  artifact_definitions?: InputMaybe<RelationshipManyInput>;
   /** Canonical repo-relative paths feeding this transform's output. Null falls back to legacy file gate. */
   dependencies?: InputMaybe<ListAttributeUpdate>;
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
@@ -16429,12 +17402,13 @@ export type CoreTransformationUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  query?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  tags?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  query?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
+  tags?: InputMaybe<RelationshipManyInput>;
   /** Maximum execution time in seconds */
   timeout?: InputMaybe<NumberAttributeUpdate>;
 };
@@ -16528,13 +17502,15 @@ export type CoreTriggerRuleSubscriber_Of_GroupsArgs = {
 /** A rule that allows you to define a trigger and map it to an action that runs once the trigger condition is met. */
 export type CoreTriggerRuleUpdate = {
   __typename: 'CoreTriggerRuleUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreTriggerRuleUpdateInput = {
   /** The action to execute once the trigger conditions has been met */
-  action?: InputMaybe<RelatedNodeInput>;
+  action?: InputMaybe<RelationshipOneInput>;
   /** Indicates if this trigger is enabled or if it's just prepared, could be useful as you are setting up a trigger */
   active?: InputMaybe<CheckboxAttributeUpdate>;
   /** Limits the scope with regards to what kind of branches to match against */
@@ -16543,10 +17519,11 @@ export type CoreTriggerRuleUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** The name of the trigger rule */
   name?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -16697,45 +17674,51 @@ export type CoreUserValidatorSubscriber_Of_GroupsArgs = {
 /** A Validator related to a user defined checks in a repository */
 export type CoreUserValidatorCreate = {
   __typename: 'CoreUserValidatorCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreUserValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreUserValidatorCreateInput = {
-  check_definition?: InputMaybe<RelatedNodeInput>;
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  check_definition?: InputMaybe<RelationshipOneInput>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeCreate>;
   /** Final outcome of the validation */
   conclusion?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeCreate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeCreate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a user defined checks in a repository */
 export type CoreUserValidatorDelete = {
   __typename: 'CoreUserValidatorDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A Validator related to a user defined checks in a repository */
 export type CoreUserValidatorUpdate = {
   __typename: 'CoreUserValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreUserValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreUserValidatorUpdateInput = {
-  check_definition?: InputMaybe<RelatedNodeInput>;
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  check_definition?: InputMaybe<RelationshipOneInput>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -16743,26 +17726,29 @@ export type CoreUserValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A Validator related to a user defined checks in a repository */
 export type CoreUserValidatorUpsert = {
   __typename: 'CoreUserValidatorUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreUserValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreUserValidatorUpsertInput = {
-  check_definition?: InputMaybe<RelatedNodeInput>;
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  check_definition?: InputMaybe<RelationshipOneInput>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -16770,14 +17756,15 @@ export type CoreUserValidatorUpsertInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
-  repository?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
+  repository?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A validator that runs checks against a proposed change */
@@ -16925,12 +17912,14 @@ export type CoreValidatorSubscriber_Of_GroupsArgs = {
 /** A validator that runs checks against a proposed change */
 export type CoreValidatorUpdate = {
   __typename: 'CoreValidatorUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type CoreValidatorUpdateInput = {
-  checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  checks?: InputMaybe<RelationshipManyInput>;
   /** Timestamp when the validator finished */
   completed_at?: InputMaybe<TextAttributeUpdate>;
   /** Final outcome of the validation */
@@ -16938,13 +17927,14 @@ export type CoreValidatorUpdateInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  proposed_change?: InputMaybe<RelatedNodeInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  proposed_change?: InputMaybe<RelationshipOneInput>;
   /** Timestamp when the validator started */
   started_at?: InputMaybe<TextAttributeUpdate>;
   /** Current execution state of the validator */
   state?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A webhook that connects to an external integration */
@@ -17075,6 +18065,8 @@ export type CoreWebhookSubscriber_Of_GroupsArgs = {
 /** A webhook that connects to an external integration */
 export type CoreWebhookUpdate = {
   __typename: 'CoreWebhookUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17088,14 +18080,15 @@ export type CoreWebhookUpdateInput = {
   /** The event type that triggers the webhook */
   event_type?: InputMaybe<TextAttributeUpdate>;
   /** Custom HTTP headers sent with webhook requests */
-  headers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  headers?: InputMaybe<RelationshipManyInput>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
   /** Only send node mutation events for nodes of this kind */
   node_kind?: InputMaybe<TextAttributeUpdate>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Target URL to send webhook requests to */
   url?: InputMaybe<TextAttributeUpdate>;
   /** Whether to validate SSL/TLS certificates */
@@ -17184,6 +18177,8 @@ export type CoreWeightedPoolResourceSubscriber_Of_GroupsArgs = {
 /** Resource to be used in a pool, its weight is used to determine its priority on allocation. */
 export type CoreWeightedPoolResourceUpdate = {
   __typename: 'CoreWeightedPoolResourceUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreWeightedPoolResource>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17193,8 +18188,9 @@ export type CoreWeightedPoolResourceUpdateInput = {
   allocation_weight?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Semantic date-format keys. The stored date_format is one of these keys (not a rendering pattern); each client maps the key to its own formatter. Single source of truth for the value on Preference.date_format. */
@@ -17368,11 +18364,18 @@ export type Dropdown = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
   label: Maybe<Scalars['String']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -17517,6 +18520,13 @@ export type EdgedCoreCheck = {
 export type EdgedCoreCheckDefinition = {
   __typename: 'EdgedCoreCheckDefinition';
   node: Maybe<CoreCheckDefinition>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type EdgedCoreCheckInstance = {
+  __typename: 'EdgedCoreCheckInstance';
+  node: Maybe<CoreCheckInstance>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
@@ -17863,14 +18873,14 @@ export type EdgedCoreResourcePool = {
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type EdgedCoreSchemaCheck = {
   __typename: 'EdgedCoreSchemaCheck';
   node: Maybe<CoreSchemaCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type EdgedCoreSchemaValidator = {
   __typename: 'EdgedCoreSchemaValidator';
   node: Maybe<CoreSchemaValidator>;
@@ -18149,6 +19159,20 @@ export type Events = {
   edges: Array<EventNodes>;
 };
 
+export type FieldOwnersInput = {
+  /** Name of an attribute or a relationship */
+  field: Scalars['String']['input'];
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
+export type FieldSourcesInput = {
+  /** Name of an attribute or a relationship that the profile or the object template sets */
+  field: Scalars['String']['input'];
+  /** Left out: no change. null or []: gives no source. List: the given sources */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 export type FieldsMapping = {
   __typename: 'FieldsMapping';
   mapping: Scalars['GenericScalar']['output'];
@@ -18358,10 +19382,17 @@ export type IpAddress = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -18403,6 +19434,16 @@ export type IpAddressPoolInput = {
   prefixlen?: InputMaybe<Scalars['Int']['input']>;
 };
 
+/** A relationship of cardinality many to IP addresses: its peers, its owners and its sources. */
+export type IpAddressRelationshipManyInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 /** Attribute of type IPHost */
 export type IpHost = AttributeInterface & {
   __typename: 'IPHost';
@@ -18411,12 +19452,19 @@ export type IpHost = AttributeInterface & {
   ip: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
   netmask: Maybe<Scalars['String']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   prefixlen: Maybe<Scalars['Int']['output']>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -18434,13 +19482,20 @@ export type IpNetwork = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
   netmask: Maybe<Scalars['String']['output']>;
   num_addresses: Maybe<Scalars['Int']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   prefixlen: Maybe<Scalars['Int']['output']>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -18503,6 +19558,16 @@ export type IpPrefixPoolInput = {
   member_type?: InputMaybe<Scalars['String']['input']>;
   prefix_type?: InputMaybe<Scalars['String']['input']>;
   size?: InputMaybe<Scalars['Int']['input']>;
+};
+
+/** A relationship of cardinality many to IP prefixes: its peers, its owners and its sources. */
+export type IpPrefixRelationshipManyInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
 export type IpPrefixUtilizationEdge = {
@@ -18572,6 +19637,16 @@ export type InfrahubAccountUpdateSelfInput = {
   password?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** A node that a mutation created, updated or deleted. */
+export type InfrahubAffectedNode = {
+  __typename: 'InfrahubAffectedNode';
+  action: InfrahubNodeMutationAction;
+  display_label: Maybe<Scalars['String']['output']>;
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  id: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+};
+
 /** InfrahubBranch */
 export type InfrahubBranch = {
   __typename: 'InfrahubBranch';
@@ -18629,10 +19704,38 @@ export type InfrahubDisplayLabelUpdateInput = {
   value: Scalars['String']['input'];
 };
 
+export type InfrahubFieldOwnership = {
+  __typename: 'InfrahubFieldOwnership';
+  field: Scalars['String']['output'];
+  ownership: InfrahubOwnership;
+};
+
+export type InfrahubFieldPermission = {
+  __typename: 'InfrahubFieldPermission';
+  field: Scalars['String']['output'];
+  update: BranchRelativePermissionDecision;
+};
+
+export type InfrahubFieldSources = {
+  __typename: 'InfrahubFieldSources';
+  field: Scalars['String']['output'];
+  sources: Array<InfrahubMetadataNode>;
+};
+
 export type InfrahubHfidUpdateInput = {
   id: Scalars['String']['input'];
   kind: Scalars['String']['input'];
   value: Array<Scalars['String']['input']>;
+};
+
+/** A node that metadata refers to: an owner, a source, or the origin of owners. */
+export type InfrahubMetadataNode = {
+  __typename: 'InfrahubMetadataNode';
+  display_label: Maybe<Scalars['String']['output']>;
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  id: Scalars['String']['output'];
+  is_deleted: Scalars['Boolean']['output'];
+  kind: Maybe<Scalars['String']['output']>;
 };
 
 export type InfrahubMutatedAttribute = {
@@ -18656,8 +19759,34 @@ export type InfrahubNodeMetadata = {
   __typename: 'InfrahubNodeMetadata';
   created_at: Maybe<Scalars['DateTime']['output']>;
   created_by: Maybe<CoreGenericAccount>;
+  /** Owners of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
+  /** What the user of the request can do to the node and to its attributes and relationships */
+  permissions: Maybe<InfrahubNodePermissions>;
+  /** Sources of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
+  /** Profiles and object templates only: the owners given to fields of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused */
+  target_field_ownership: Maybe<Array<InfrahubFieldOwnership>>;
+  /** Profiles and object templates only: the sources given to attributes and relationships of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused */
+  target_field_sources: Maybe<Array<InfrahubFieldSources>>;
+  /** Profiles and object templates only: the owners given to their nodes */
+  target_ownership: Maybe<InfrahubOwnership>;
+  /** Profiles and object templates only: the sources given to their nodes */
+  target_sources: Array<InfrahubMetadataNode>;
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
+};
+
+
+/** Defines node metadata information */
+export type InfrahubNodeMetadataTarget_Field_OwnershipArgs = {
+  fields?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
+
+/** Defines node metadata information */
+export type InfrahubNodeMetadataTarget_Field_SourcesArgs = {
+  fields?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 export type InfrahubNodeMetadataOrder = {
@@ -18665,6 +19794,45 @@ export type InfrahubNodeMetadataOrder = {
   created_at?: InputMaybe<OrderDirection>;
   /** Order by updated timestamp */
   updated_at?: InputMaybe<OrderDirection>;
+};
+
+/** What a mutation did to a node, as the GraphQL payload reports it. */
+export const InfrahubNodeMutationAction = {
+  CREATED: 'CREATED',
+  DELETED: 'DELETED',
+  UNCHANGED: 'UNCHANGED',
+  UPDATED: 'UPDATED'
+} as const;
+
+export type InfrahubNodeMutationAction = typeof InfrahubNodeMutationAction[keyof typeof InfrahubNodeMutationAction];
+/** What the user of the request can do to a node and to its attributes and relationships. */
+export type InfrahubNodePermissions = {
+  __typename: 'InfrahubNodePermissions';
+  delete: BranchRelativePermissionDecision;
+  /** Without `fields`, all attributes and relationships of the node. A name in `fields` that the node does not have gives no entry */
+  fields: Array<InfrahubFieldPermission>;
+  /** The action for changing owners */
+  hand_over: BranchRelativePermissionDecision;
+  update: BranchRelativePermissionDecision;
+};
+
+
+/** What the user of the request can do to a node and to its attributes and relationships. */
+export type InfrahubNodePermissionsFieldsArgs = {
+  fields?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
+/** Owner state of a node or a field, and the owners that apply to it. */
+export type InfrahubOwnership = {
+  __typename: 'InfrahubOwnership';
+  /** Where the owners that apply come from. Null when nothing applies */
+  origin: Maybe<OwnerOrigin>;
+  /** The profile, template, parent or node that holds the owners */
+  origin_node: Maybe<InfrahubMetadataNode>;
+  /** Owners that apply, own or inherited. A deleted owner has is_deleted: true */
+  owners: Array<InfrahubMetadataNode>;
+  /** What a user set on the item itself. A copy from an object template is INHERIT */
+  state: OwnerState;
 };
 
 export type InfrahubProfilesRefresh = {
@@ -18720,14 +19888,12 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
-  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. */
+  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
   at: Scalars['DateTime']['output'];
-  /** Branch that the schema changes were applied to. For a merge: the default branch. */
-  branch: Scalars['String']['output'];
-  /** The `branched_from` of the branch before a rebase. Null for a load and a merge. */
+  /** The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply. */
   branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
   /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
@@ -18735,23 +19901,25 @@ export type InfrahubSchemaChangeApplication = {
   /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
   final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
-  /** Branch that was merged. Null for a load and a rebase. */
+  /** Branch that was merged. Null for a load, a rebase and an apply. */
   source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
   steps: InfrahubSchemaChangeSteps;
+  /** Branch that the schema changes were applied to. For a merge: the default branch. */
+  target_branch: Scalars['String']['output'];
   type: SchemaChangeApplicationType;
   updated_at: Scalars['DateTime']['output'];
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** A schema change application or merge attempt. A refused merge can have no steps. */
 export type InfrahubSchemaChangeApplicationStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -18791,6 +19959,62 @@ export type InfrahubSchemaChangeFailingNodes = {
   total: Scalars['Int']['output'];
 };
 
+/** What one or more schema changes would run on a branch, calculated without applying them. */
+export type InfrahubSchemaChangeImpact = {
+  __typename: 'InfrahubSchemaChangeImpact';
+  /** The time the calculation started reading the branch, or the time it was requested while it runs. For a completed BEFORE_MERGE result, the time up to which its diff holds the changes of both branches. */
+  calculated_at: Scalars['DateTime']['output'];
+  calculated_by: Scalars['String']['output'];
+  /** Whether data changed after the calculation. For a staged impact, true when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. For BEFORE_MERGE, true when branch-aware data of any kind was created, changed or deleted on this branch or on the default branch. Branch-agnostic and branch-local data is not read, and a schema change counts, because it also changes objects. Null while the calculation waits or runs, or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read is such a change and more changes were made after the calculation. */
+  data_changed: Maybe<Scalars['Boolean']['output']>;
+  /** For BEFORE_MERGE, the validations of constraints raised by data changes on the branch that belong to no schema change. The result is refused when any validation did not pass. Empty for a staged impact. */
+  data_validations: InfrahubSchemaChangeValidations;
+  /** Why the calculation failed. When it names a stage, the log of the task task_id holds the details. */
+  error: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  impact_type: SchemaChangeImpactType;
+  /** The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty. */
+  invalid_operations: Array<InfrahubSchemaChangeInvalidOperation>;
+  /** For BEFORE_MERGE, the latest stored merge application of the branch. A refused merge can have no steps. Null when no application is stored or the impact is of another type. */
+  merge_application: Maybe<InfrahubSchemaChangeApplication>;
+  /** True after a schema change on the branch or a rebase of the branch. For BEFORE_MERGE, also true after a schema change on the default branch, staging or discarding a schema change on the branch, or changing the selected branch of a conflict on a schema vertex. A data change does not set it. Null while the calculation runs or when it failed. */
+  out_of_date: Maybe<Scalars['Boolean']['output']>;
+  /** For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step. The result is refused when the list is not empty, so read it before the steps. The refusals of one step are on that step. A refusal names a number of nodes and no node ID. Empty for a staged impact. */
+  refusals: Array<Scalars['String']['output']>;
+  /** When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set. */
+  schema_error: Maybe<Scalars['String']['output']>;
+  /** What a running calculation is doing, for example "Updating the diff of the branch". Null when the calculation is not running. */
+  stage: Maybe<Scalars['String']['output']>;
+  /** WAITING, RUNNING, DONE or FAILED. A calculation is WAITING until a worker starts it, however long that takes. For BEFORE_MERGE, a calculation that stopped returns FAILED. A request returns a calculation that is still WAITING when it is made at most main.merge_failure_grace_period_seconds seconds after the request of that calculation, and replaces it when it is made later. A staged impact RUNNING for longer than 30 minutes can still be running. A staged impact stays RUNNING when its worker stopped before it could store its result, and stays WAITING when its calculation could not be submitted and the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
+  status: SchemaChangeImpactStatus;
+  steps: InfrahubSchemaChangeSteps;
+  /** The ID of the task that calculates this impact. Its log holds the details of a failed calculation. */
+  task_id: Maybe<Scalars['String']['output']>;
+};
+
+
+/** What one or more schema changes would run on a branch, calculated without applying them. */
+export type InfrahubSchemaChangeImpactData_ValidationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+/** What one or more schema changes would run on a branch, calculated without applying them. */
+export type InfrahubSchemaChangeImpactStepsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type InfrahubSchemaChangeInvalidOperation = {
+  __typename: 'InfrahubSchemaChangeInvalidOperation';
+  /** The branch's current value, as JSON. Null for ELEMENT_REMOVED; the definition of the element on the branch for ELEMENT_EXISTS. */
+  current_value: Maybe<Scalars['GenericScalar']['output']>;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
+  reason: SchemaChangeInvalidOperationReason;
+};
+
 /** One operation of a schema change that a step did not apply. */
 export type InfrahubSchemaChangeLeftOutOperation = {
   __typename: 'InfrahubSchemaChangeLeftOutOperation';
@@ -18802,9 +20026,15 @@ export type InfrahubSchemaChangeLeftOutOperation = {
 /** One migration that a step runs on the data of a branch. */
 export type InfrahubSchemaChangeMigration = {
   __typename: 'InfrahubSchemaChangeMigration';
+  /** The operations of the schema change of the step that caused the migration, in the order of their position. Empty when no cause is recorded. */
+  causes: Array<InfrahubSchemaChangeMigrationCause>;
   errors: Array<Scalars['String']['output']>;
   field_name: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  /** For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is unknown, with the reason in kind_counts_unknown_reason. For BEFORE_MERGE, the count covers the nodes the merge would migrate at calculated_at. It excludes nodes created or changed after the calculation. */
+  kind_counts: Maybe<Array<InfrahubSchemaChangeMigrationKindCount>>;
+  /** Why the impact does not count this planned migration. Null when kind_counts is set. */
+  kind_counts_unknown_reason: Maybe<SchemaChangeMigrationCountUnknownReason>;
   /** For example "node.attribute.add". */
   migration_name: Scalars['String']['output'];
   /** Text form of the schema path, for example "schema/DcimCloudDevice/serial". */
@@ -18819,9 +20049,26 @@ export type InfrahubSchemaChangeMigration = {
   updated_at: Scalars['DateTime']['output'];
 };
 
+/** One operation that caused a migration. */
+export type InfrahubSchemaChangeMigrationCause = {
+  __typename: 'InfrahubSchemaChangeMigrationCause';
+  cause: SchemaChangeMigrationCause;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
+};
+
 export type InfrahubSchemaChangeMigrationEdge = {
   __typename: 'InfrahubSchemaChangeMigrationEdge';
   node: InfrahubSchemaChangeMigration;
+};
+
+export type InfrahubSchemaChangeMigrationKindCount = {
+  __typename: 'InfrahubSchemaChangeMigrationKindCount';
+  /** The number of values that the migration would delete on these objects: objects, attribute values, or peers. */
+  deleted_count: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+  /** The number of objects of this kind that the migration would change. */
+  node_count: Scalars['Int']['output'];
 };
 
 /** One page of the migration records of a step, in the order of `position`. */
@@ -18839,7 +20086,11 @@ export type InfrahubSchemaChangeNode = {
   applied_at: Maybe<Scalars['DateTime']['output']>;
   branch: Scalars['String']['output'];
   created_at: Scalars['DateTime']['output'];
+  /** The version an apply would assign when this field is read. Null when the schema change is not staged. */
+  expected_version: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
+  /** The impact of this schema change, or null when it has none. Only a staged schema change has an impact. */
+  impact: Maybe<InfrahubSchemaChangeImpact>;
   /** "<version, five digits>_<summary>", or the summary when there is no version. */
   name: Scalars['String']['output'];
   operations: InfrahubSchemaChangeOperations;
@@ -18847,7 +20098,7 @@ export type InfrahubSchemaChangeNode = {
   parent: Maybe<InfrahubSchemaChangeParent>;
   source: SchemaChangeSource;
   status: SchemaChangeStatus;
-  /** The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
+  /** The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
   steps: InfrahubSchemaChangeSteps;
   summary: Scalars['String']['output'];
   /** Time of the last change of the record. */
@@ -18876,7 +20127,7 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
-  /** Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out. */
+  /** Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
   migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
@@ -18940,12 +20191,12 @@ export type InfrahubSchemaChangeParent = {
 /** One schema change inside an application or an impact. */
 export type InfrahubSchemaChangeStep = {
   __typename: 'InfrahubSchemaChangeStep';
-  /** The load, merge or rebase that holds the step. */
-  application: InfrahubSchemaChangeApplication;
+  /** The load, merge, rebase or apply that holds the step. Null for a step of an impact. */
+  application: Maybe<InfrahubSchemaChangeApplication>;
   /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
   at: Maybe<Scalars['DateTime']['output']>;
   direction: SchemaChangeStepDirection;
-  /** The error of a FAILED step. */
+  /** The refusal reason of a CONFLICT step, or the error of a FAILED step. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   /** The operations of the schema change that the step did not apply, each with its reason. */
@@ -18958,6 +20209,8 @@ export type InfrahubSchemaChangeStep = {
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
+  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a staged impact. */
+  target_version: Maybe<Scalars['Int']['output']>;
   /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
   validations: InfrahubSchemaChangeValidations;
 };
@@ -18972,6 +20225,7 @@ export type InfrahubSchemaChangeStepMigrationsArgs = {
 
 /** One schema change inside an application or an impact. */
 export type InfrahubSchemaChangeStepValidationsArgs = {
+  constraint_name?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -19002,9 +20256,11 @@ export type InfrahubSchemaChangeSteps = {
 /** One constraint validation on one schema path. */
 export type InfrahubSchemaChangeValidation = {
   __typename: 'InfrahubSchemaChangeValidation';
+  /** The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, including for data validations and the final check of a merge. */
+  causes: Array<InfrahubSchemaChangeValidationCause>;
   /** Name of the constraint, for example "attribute.optional.update". */
   constraint_name: Scalars['String']['output'];
-  /** Set when the result is ERROR. */
+  /** The reason for an ERROR, when available. Pre-merge checks omit checker errors. */
   error: Maybe<Scalars['String']['output']>;
   failing_nodes: InfrahubSchemaChangeFailingNodes;
   field_name: Maybe<Scalars['String']['output']>;
@@ -19012,7 +20268,7 @@ export type InfrahubSchemaChangeValidation = {
   /** Text form of the schema path, for example "schema/DcimDevice/serial/optional". */
   path: Scalars['String']['output'];
   path_type: SchemaPathType;
-  /** Order in the list of validations of its step or application, from 0. */
+  /** Order in the list of validations of its step, impact or application, from 0. */
   position: Scalars['Int']['output'];
   property_name: Maybe<Scalars['String']['output']>;
   result: SchemaChangeValidationResult;
@@ -19026,12 +20282,20 @@ export type InfrahubSchemaChangeValidationFailing_NodesArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
+/** One operation that caused a validation. */
+export type InfrahubSchemaChangeValidationCause = {
+  __typename: 'InfrahubSchemaChangeValidationCause';
+  cause: SchemaChangeValidationCause;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
+};
+
 export type InfrahubSchemaChangeValidationEdge = {
   __typename: 'InfrahubSchemaChangeValidationEdge';
   node: InfrahubSchemaChangeValidation;
 };
 
-/** One page of the validation records of a step or of the final check of a merge, in the order of `position`. */
+/** One page of the validation records of a step, an impact or an application, in the order of `position`. */
 export type InfrahubSchemaChangeValidations = {
   __typename: 'InfrahubSchemaChangeValidations';
   /** Number of validation records, on all pages. */
@@ -20006,6 +21270,8 @@ export type IpamNamespaceSubscriber_Of_GroupsArgs = {
 /** A namespace that segments IPAM */
 export type IpamNamespaceCreate = {
   __typename: 'IpamNamespaceCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<IpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -20013,23 +21279,27 @@ export type IpamNamespaceCreate = {
 export type IpamNamespaceCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeCreate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A namespace that segments IPAM */
 export type IpamNamespaceDelete = {
   __typename: 'IpamNamespaceDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** A namespace that segments IPAM */
 export type IpamNamespaceUpdate = {
   __typename: 'IpamNamespaceUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<IpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -20038,17 +21308,20 @@ export type IpamNamespaceUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** A namespace that segments IPAM */
 export type IpamNamespaceUpsert = {
   __typename: 'IpamNamespaceUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<IpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -20057,12 +21330,13 @@ export type IpamNamespaceUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   name?: InputMaybe<TextAttributeUpdate>;
-  profiles?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
+  profiles?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Attribute of type JSON */
@@ -20071,10 +21345,17 @@ export type JsonAttribute = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -20082,17 +21363,31 @@ export type JsonAttribute = AttributeInterface & {
 };
 
 export type JsonAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
 export type JsonAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
@@ -20120,10 +21415,17 @@ export type ListAttribute = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -20131,17 +21433,31 @@ export type ListAttribute = AttributeInterface & {
 };
 
 export type ListAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
 export type ListAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
@@ -20159,13 +21475,20 @@ export type MacAddress = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
   oui: Maybe<Scalars['String']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   /** Format used by UNIX based systems */
   semicolon_notation: Maybe<Scalars['String']['output']>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Format used by PostgreSQL */
   split_notation: Maybe<Scalars['String']['output']>;
   /** Date/Time when the attribute was last modified by a user or a system task */
@@ -20173,6 +21496,13 @@ export type MacAddress = AttributeInterface & {
   updated_by: Maybe<CoreGenericAccount>;
   value: Maybe<Scalars['String']['output']>;
   version: Maybe<Scalars['Int']['output']>;
+};
+
+/** An owner or a source. Give `id`, or `hfid` with `kind`. */
+export type MetadataNodeInput = {
+  hfid?: InputMaybe<Array<Scalars['String']['input']>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  kind?: InputMaybe<Scalars['String']['input']>;
 };
 
 /**
@@ -20300,10 +21630,19 @@ export type Mutation = {
   CoreCheckDefinitionCreate: Maybe<CoreCheckDefinitionCreate>;
   /** Defines a user-defined check that validates data in a proposed change */
   CoreCheckDefinitionDelete: Maybe<CoreCheckDefinitionDelete>;
+  CoreCheckDefinitionRun: Maybe<CheckDefinitionRequestRun>;
   /** Defines a user-defined check that validates data in a proposed change */
   CoreCheckDefinitionUpdate: Maybe<CoreCheckDefinitionUpdate>;
   /** Defines a user-defined check that validates data in a proposed change */
   CoreCheckDefinitionUpsert: Maybe<CoreCheckDefinitionUpsert>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceCreate: Maybe<CoreCheckInstanceCreate>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceDelete: Maybe<CoreCheckInstanceDelete>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceUpdate: Maybe<CoreCheckInstanceUpdate>;
+  /** The last result of a check definition for one object, or for a global check, on one branch */
+  CoreCheckInstanceUpsert: Maybe<CoreCheckInstanceUpsert>;
   /** A check result within a validator that reports on specific validation outcomes */
   CoreCheckUpdate: Maybe<CoreCheckUpdate>;
   /** A comment on a Proposed Change */
@@ -20613,21 +21952,21 @@ export type Mutation = {
   CoreRepositoryValidatorUpsert: Maybe<CoreRepositoryValidatorUpsert>;
   /** The resource manager contains pools of resources to allow for automatic assignments. */
   CoreResourcePoolUpdate: Maybe<CoreResourcePoolUpdate>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckCreate: Maybe<CoreSchemaCheckCreate>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckDelete: Maybe<CoreSchemaCheckDelete>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckUpdate: Maybe<CoreSchemaCheckUpdate>;
-  /** A check related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaCheckUpsert: Maybe<CoreSchemaCheckUpsert>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorCreate: Maybe<CoreSchemaValidatorCreate>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorDelete: Maybe<CoreSchemaValidatorDelete>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorUpdate: Maybe<CoreSchemaValidatorUpdate>;
-  /** A validator related to the schema */
+  /** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
   CoreSchemaValidatorUpsert: Maybe<CoreSchemaValidatorUpsert>;
   /** A standard check */
   CoreStandardCheckCreate: Maybe<CoreStandardCheckCreate>;
@@ -20786,6 +22125,14 @@ export type Mutation = {
   RelationshipAdd: Maybe<RelationshipAdd>;
   RelationshipRemove: Maybe<RelationshipRemove>;
   ResolveDiffConflict: Maybe<ResolveDiffConflict>;
+  /** Calculate and store the before-merge result for the branch of the request. Requires an authenticated account and a non-default branch. Changes neither branch. */
+  SchemaChangeBeforeMergeResultCalculate: Maybe<SchemaChangeBeforeMergeResultCalculate>;
+  /** Apply the staged schema change of the branch of the request. Returns the task of the apply. */
+  SchemaChangeStagedApply: Maybe<SchemaChangeStagedTaskResult>;
+  /** Delete the staged schema change of the branch of the request and its impact. */
+  SchemaChangeStagedDiscard: Maybe<SchemaChangeStagedDiscardResult>;
+  /** Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation. */
+  SchemaChangeStagedImpactCalculate: Maybe<SchemaChangeStagedTaskResult>;
   SchemaDropdownAdd: Maybe<SchemaDropdownAdd>;
   SchemaDropdownRemove: Maybe<SchemaDropdownRemove>;
   SchemaEnumAdd: Maybe<SchemaEnumAdd>;
@@ -21152,6 +22499,13 @@ export type MutationCoreCheckDefinitionDeleteArgs = {
 };
 
 
+export type MutationCoreCheckDefinitionRunArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CheckDefinitionRequestRunInput;
+  wait_until_completion?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
 export type MutationCoreCheckDefinitionUpdateArgs = {
   context?: InputMaybe<ContextInput>;
   data: CoreCheckDefinitionUpdateInput;
@@ -21161,6 +22515,30 @@ export type MutationCoreCheckDefinitionUpdateArgs = {
 export type MutationCoreCheckDefinitionUpsertArgs = {
   context?: InputMaybe<ContextInput>;
   data: CoreCheckDefinitionUpsertInput;
+};
+
+
+export type MutationCoreCheckInstanceCreateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreCheckInstanceCreateInput;
+};
+
+
+export type MutationCoreCheckInstanceDeleteArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: DeleteInput;
+};
+
+
+export type MutationCoreCheckInstanceUpdateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreCheckInstanceUpdateInput;
+};
+
+
+export type MutationCoreCheckInstanceUpsertArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreCheckInstanceUpsertInput;
 };
 
 
@@ -22635,27 +24013,48 @@ export type MutationResolveDiffConflictArgs = {
 };
 
 
+export type MutationSchemaChangeStagedApplyArgs = {
+  context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
+};
+
+
+export type MutationSchemaChangeStagedDiscardArgs = {
+  context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
+};
+
+
+export type MutationSchemaChangeStagedImpactCalculateArgs = {
+  context?: InputMaybe<ContextInput>;
+};
+
+
 export type MutationSchemaDropdownAddArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaDropdownAddInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaDropdownRemoveArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaDropdownRemoveInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaEnumAddArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaEnumInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaEnumRemoveArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaEnumInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 /** IPv4 or IPv6 address */
@@ -22663,8 +24062,12 @@ export type NestedEdgedBuiltinIpAddress = {
   __typename: 'NestedEdgedBuiltinIPAddress';
   node: Maybe<BuiltinIpAddress>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A generic container for IP prefixes and IP addresses */
@@ -22672,8 +24075,12 @@ export type NestedEdgedBuiltinIpNamespace = {
   __typename: 'NestedEdgedBuiltinIPNamespace';
   node: Maybe<BuiltinIpNamespace>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network */
@@ -22681,8 +24088,12 @@ export type NestedEdgedBuiltinIpPrefix = {
   __typename: 'NestedEdgedBuiltinIPPrefix';
   node: Maybe<BuiltinIpPrefix>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -22690,8 +24101,12 @@ export type NestedEdgedBuiltinTag = {
   __typename: 'NestedEdgedBuiltinTag';
   node: Maybe<BuiltinTag>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -22699,8 +24114,12 @@ export type NestedEdgedCoreAccount = {
   __typename: 'NestedEdgedCoreAccount';
   node: Maybe<CoreAccount>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group of users to manage common permissions */
@@ -22708,8 +24127,12 @@ export type NestedEdgedCoreAccountGroup = {
   __typename: 'NestedEdgedCoreAccountGroup';
   node: Maybe<CoreAccountGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -22717,8 +24140,12 @@ export type NestedEdgedCoreAccountRole = {
   __typename: 'NestedEdgedCoreAccountRole';
   node: Maybe<CoreAccountRole>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that can be executed by a trigger */
@@ -22726,8 +24153,12 @@ export type NestedEdgedCoreAction = {
   __typename: 'NestedEdgedCoreAction';
   node: Maybe<CoreAction>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -22735,8 +24166,12 @@ export type NestedEdgedCoreArtifact = {
   __typename: 'NestedEdgedCoreArtifact';
   node: Maybe<CoreArtifact>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to an artifact */
@@ -22744,8 +24179,12 @@ export type NestedEdgedCoreArtifactCheck = {
   __typename: 'NestedEdgedCoreArtifactCheck';
   node: Maybe<CoreArtifactCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -22753,8 +24192,12 @@ export type NestedEdgedCoreArtifactDefinition = {
   __typename: 'NestedEdgedCoreArtifactDefinition';
   node: Maybe<CoreArtifactDefinition>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with artifacts */
@@ -22762,8 +24205,12 @@ export type NestedEdgedCoreArtifactTarget = {
   __typename: 'NestedEdgedCoreArtifactTarget';
   node: Maybe<CoreArtifactTarget>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -22771,8 +24218,12 @@ export type NestedEdgedCoreArtifactThread = {
   __typename: 'NestedEdgedCoreArtifactThread';
   node: Maybe<CoreArtifactThread>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to the artifacts */
@@ -22780,8 +24231,12 @@ export type NestedEdgedCoreArtifactValidator = {
   __typename: 'NestedEdgedCoreArtifactValidator';
   node: Maybe<CoreArtifactValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission grants right to an account */
@@ -22789,8 +24244,12 @@ export type NestedEdgedCoreBasePermission = {
   __typename: 'NestedEdgedCoreBasePermission';
   node: Maybe<CoreBasePermission>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on proposed change */
@@ -22798,8 +24257,12 @@ export type NestedEdgedCoreChangeComment = {
   __typename: 'NestedEdgedCoreChangeComment';
   node: Maybe<CoreChangeComment>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on proposed change */
@@ -22807,8 +24270,12 @@ export type NestedEdgedCoreChangeThread = {
   __typename: 'NestedEdgedCoreChangeThread';
   node: Maybe<CoreChangeThread>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -22816,8 +24283,12 @@ export type NestedEdgedCoreCheck = {
   __typename: 'NestedEdgedCoreCheck';
   node: Maybe<CoreCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
@@ -22825,8 +24296,25 @@ export type NestedEdgedCoreCheckDefinition = {
   __typename: 'NestedEdgedCoreCheckDefinition';
   node: Maybe<CoreCheckDefinition>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type NestedEdgedCoreCheckInstance = {
+  __typename: 'NestedEdgedCoreCheckInstance';
+  node: Maybe<CoreCheckInstance>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  properties: Maybe<RelationshipProperty>;
+  relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on a Proposed Change */
@@ -22834,8 +24322,12 @@ export type NestedEdgedCoreComment = {
   __typename: 'NestedEdgedCoreComment';
   node: Maybe<CoreComment>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A credential that could be referenced to access external services. */
@@ -22843,8 +24335,12 @@ export type NestedEdgedCoreCredential = {
   __typename: 'NestedEdgedCoreCredential';
   node: Maybe<CoreCredential>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -22852,8 +24348,12 @@ export type NestedEdgedCoreCustomWebhook = {
   __typename: 'NestedEdgedCoreCustomWebhook';
   node: Maybe<CoreCustomWebhook>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to some Data */
@@ -22861,8 +24361,12 @@ export type NestedEdgedCoreDataCheck = {
   __typename: 'NestedEdgedCoreDataCheck';
   node: Maybe<CoreDataCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -22870,8 +24374,12 @@ export type NestedEdgedCoreDataValidator = {
   __typename: 'NestedEdgedCoreDataValidator';
   node: Maybe<CoreDataValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
@@ -22879,8 +24387,12 @@ export type NestedEdgedCoreEnvKeyValue = {
   __typename: 'NestedEdgedCoreEnvKeyValue';
   node: Maybe<CoreEnvKeyValue>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a file in a Git Repository */
@@ -22888,8 +24400,12 @@ export type NestedEdgedCoreFileCheck = {
   __typename: 'NestedEdgedCoreFileCheck';
   node: Maybe<CoreFileCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file object for storing and managing file attachments */
@@ -22897,8 +24413,12 @@ export type NestedEdgedCoreFileObject = {
   __typename: 'NestedEdgedCoreFileObject';
   node: Maybe<CoreFileObject>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -22906,8 +24426,12 @@ export type NestedEdgedCoreFileThread = {
   __typename: 'NestedEdgedCoreFileThread';
   node: Maybe<CoreFileThread>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -22915,8 +24439,12 @@ export type NestedEdgedCoreGeneratorAction = {
   __typename: 'NestedEdgedCoreGeneratorAction';
   node: Maybe<CoreGeneratorAction>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -22924,8 +24452,12 @@ export type NestedEdgedCoreGeneratorAwareGroup = {
   __typename: 'NestedEdgedCoreGeneratorAwareGroup';
   node: Maybe<CoreGeneratorAwareGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a Generator instance */
@@ -22933,8 +24465,12 @@ export type NestedEdgedCoreGeneratorCheck = {
   __typename: 'NestedEdgedCoreGeneratorCheck';
   node: Maybe<CoreGeneratorCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -22942,8 +24478,12 @@ export type NestedEdgedCoreGeneratorDefinition = {
   __typename: 'NestedEdgedCoreGeneratorDefinition';
   node: Maybe<CoreGeneratorDefinition>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -22951,8 +24491,12 @@ export type NestedEdgedCoreGeneratorGroup = {
   __typename: 'NestedEdgedCoreGeneratorGroup';
   node: Maybe<CoreGeneratorGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -22960,8 +24504,12 @@ export type NestedEdgedCoreGeneratorInstance = {
   __typename: 'NestedEdgedCoreGeneratorInstance';
   node: Maybe<CoreGeneratorInstance>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to generators */
@@ -22969,8 +24517,12 @@ export type NestedEdgedCoreGeneratorValidator = {
   __typename: 'NestedEdgedCoreGeneratorValidator';
   node: Maybe<CoreGeneratorValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -22978,8 +24530,12 @@ export type NestedEdgedCoreGenericAccount = {
   __typename: 'NestedEdgedCoreGenericAccount';
   node: Maybe<CoreGenericAccount>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -22987,8 +24543,12 @@ export type NestedEdgedCoreGenericRepository = {
   __typename: 'NestedEdgedCoreGenericRepository';
   node: Maybe<CoreGenericRepository>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -22996,8 +24556,12 @@ export type NestedEdgedCoreGlobalPermission = {
   __typename: 'NestedEdgedCoreGlobalPermission';
   node: Maybe<CoreGlobalPermission>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -23005,8 +24569,12 @@ export type NestedEdgedCoreGraphQlQuery = {
   __typename: 'NestedEdgedCoreGraphQLQuery';
   node: Maybe<CoreGraphQlQuery>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
@@ -23014,8 +24582,12 @@ export type NestedEdgedCoreGraphQlQueryGroup = {
   __typename: 'NestedEdgedCoreGraphQLQueryGroup';
   node: Maybe<CoreGraphQlQueryGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Group Object. */
@@ -23023,8 +24595,12 @@ export type NestedEdgedCoreGroup = {
   __typename: 'NestedEdgedCoreGroup';
   node: Maybe<CoreGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
@@ -23032,8 +24608,12 @@ export type NestedEdgedCoreGroupAction = {
   __typename: 'NestedEdgedCoreGroupAction';
   node: Maybe<CoreGroupAction>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -23041,8 +24621,12 @@ export type NestedEdgedCoreGroupTriggerRule = {
   __typename: 'NestedEdgedCoreGroupTriggerRule';
   node: Maybe<CoreGroupTriggerRule>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP address resources */
@@ -23050,8 +24634,12 @@ export type NestedEdgedCoreIpAddressPool = {
   __typename: 'NestedEdgedCoreIPAddressPool';
   node: Maybe<CoreIpAddressPool>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP resources (prefixes or addresses). */
@@ -23059,8 +24647,12 @@ export type NestedEdgedCoreIpPool = {
   __typename: 'NestedEdgedCoreIPPool';
   node: Maybe<CoreIpPool>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP prefix resources */
@@ -23068,8 +24660,12 @@ export type NestedEdgedCoreIpPrefixPool = {
   __typename: 'NestedEdgedCoreIPPrefixPool';
   node: Maybe<CoreIpPrefixPool>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A reusable key-value pair for associating named values with other objects */
@@ -23077,8 +24673,12 @@ export type NestedEdgedCoreKeyValue = {
   __typename: 'NestedEdgedCoreKeyValue';
   node: Maybe<CoreKeyValue>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Element of the Menu */
@@ -23086,8 +24686,12 @@ export type NestedEdgedCoreMenu = {
   __typename: 'NestedEdgedCoreMenu';
   node: Maybe<CoreMenu>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Menu Item */
@@ -23095,8 +24699,12 @@ export type NestedEdgedCoreMenuItem = {
   __typename: 'NestedEdgedCoreMenuItem';
   node: Maybe<CoreMenuItem>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Node in Infrahub. */
@@ -23104,8 +24712,12 @@ export type NestedEdgedCoreNode = {
   __typename: 'NestedEdgedCoreNode';
   node: Maybe<CoreNode>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against attribute changes on a node */
@@ -23113,8 +24725,12 @@ export type NestedEdgedCoreNodeTriggerAttributeMatch = {
   __typename: 'NestedEdgedCoreNodeTriggerAttributeMatch';
   node: Maybe<CoreNodeTriggerAttributeMatch>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match condition related to changes to nodes within the Infrahub database */
@@ -23122,8 +24738,12 @@ export type NestedEdgedCoreNodeTriggerMatch = {
   __typename: 'NestedEdgedCoreNodeTriggerMatch';
   node: Maybe<CoreNodeTriggerMatch>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -23131,8 +24751,12 @@ export type NestedEdgedCoreNodeTriggerRelationshipMatch = {
   __typename: 'NestedEdgedCoreNodeTriggerRelationshipMatch';
   node: Maybe<CoreNodeTriggerRelationshipMatch>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -23140,8 +24764,12 @@ export type NestedEdgedCoreNodeTriggerRule = {
   __typename: 'NestedEdgedCoreNodeTriggerRule';
   node: Maybe<CoreNodeTriggerRule>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of number resources */
@@ -23149,8 +24777,12 @@ export type NestedEdgedCoreNumberPool = {
   __typename: 'NestedEdgedCoreNumberPool';
   node: Maybe<CoreNumberPool>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A range of numbers a number pool allocates from */
@@ -23158,8 +24790,12 @@ export type NestedEdgedCoreNumberPoolRange = {
   __typename: 'NestedEdgedCoreNumberPoolRange';
   node: Maybe<CoreNumberPoolRange>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Component template to create pre-shaped objects. */
@@ -23167,8 +24803,12 @@ export type NestedEdgedCoreObjectComponentTemplate = {
   __typename: 'NestedEdgedCoreObjectComponentTemplate';
   node: Maybe<CoreObjectComponentTemplate>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants rights to perform actions on objects */
@@ -23176,8 +24816,12 @@ export type NestedEdgedCoreObjectPermission = {
   __typename: 'NestedEdgedCoreObjectPermission';
   node: Maybe<CoreObjectPermission>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Template to create pre-shaped objects. */
@@ -23185,8 +24829,12 @@ export type NestedEdgedCoreObjectTemplate = {
   __typename: 'NestedEdgedCoreObjectTemplate';
   node: Maybe<CoreObjectTemplate>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an object on a proposed change */
@@ -23194,8 +24842,12 @@ export type NestedEdgedCoreObjectThread = {
   __typename: 'NestedEdgedCoreObjectThread';
   node: Maybe<CoreObjectThread>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Username/Password based credential */
@@ -23203,8 +24855,12 @@ export type NestedEdgedCorePasswordCredential = {
   __typename: 'NestedEdgedCorePasswordCredential';
   node: Maybe<CorePasswordCredential>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Profile in Infrahub. */
@@ -23212,8 +24868,12 @@ export type NestedEdgedCoreProfile = {
   __typename: 'NestedEdgedCoreProfile';
   node: Maybe<CoreProfile>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Metadata related to a proposed change */
@@ -23221,8 +24881,12 @@ export type NestedEdgedCoreProposedChange = {
   __typename: 'NestedEdgedCoreProposedChange';
   node: Maybe<CoreProposedChange>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -23230,8 +24894,12 @@ export type NestedEdgedCoreReadOnlyRepository = {
   __typename: 'NestedEdgedCoreReadOnlyRepository';
   node: Maybe<CoreReadOnlyRepository>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -23239,8 +24907,12 @@ export type NestedEdgedCoreRepository = {
   __typename: 'NestedEdgedCoreRepository';
   node: Maybe<CoreRepository>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given repository. */
@@ -23248,8 +24920,12 @@ export type NestedEdgedCoreRepositoryGroup = {
   __typename: 'NestedEdgedCoreRepositoryGroup';
   node: Maybe<CoreRepositoryGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a specific repository */
@@ -23257,8 +24933,12 @@ export type NestedEdgedCoreRepositoryValidator = {
   __typename: 'NestedEdgedCoreRepositoryValidator';
   node: Maybe<CoreRepositoryValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** The resource manager contains pools of resources to allow for automatic assignments. */
@@ -23266,26 +24946,38 @@ export type NestedEdgedCoreResourcePool = {
   __typename: 'NestedEdgedCoreResourcePool';
   node: Maybe<CoreResourcePool>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedEdgedCoreSchemaCheck = {
   __typename: 'NestedEdgedCoreSchemaCheck';
   node: Maybe<CoreSchemaCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedEdgedCoreSchemaValidator = {
   __typename: 'NestedEdgedCoreSchemaValidator';
   node: Maybe<CoreSchemaValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A standard check */
@@ -23293,8 +24985,12 @@ export type NestedEdgedCoreStandardCheck = {
   __typename: 'NestedEdgedCoreStandardCheck';
   node: Maybe<CoreStandardCheck>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes of any kind. */
@@ -23302,8 +24998,12 @@ export type NestedEdgedCoreStandardGroup = {
   __typename: 'NestedEdgedCoreStandardGroup';
   node: Maybe<CoreStandardGroup>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -23311,8 +25011,12 @@ export type NestedEdgedCoreStandardWebhook = {
   __typename: 'NestedEdgedCoreStandardWebhook';
   node: Maybe<CoreStandardWebhook>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair with a plain-text value */
@@ -23320,8 +25024,12 @@ export type NestedEdgedCoreStaticKeyValue = {
   __typename: 'NestedEdgedCoreStaticKeyValue';
   node: Maybe<CoreStaticKeyValue>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with tasks */
@@ -23329,8 +25037,12 @@ export type NestedEdgedCoreTaskTarget = {
   __typename: 'NestedEdgedCoreTaskTarget';
   node: Maybe<CoreTaskTarget>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on a Proposed Change */
@@ -23338,8 +25050,12 @@ export type NestedEdgedCoreThread = {
   __typename: 'NestedEdgedCoreThread';
   node: Maybe<CoreThread>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on thread within a Proposed Change */
@@ -23347,8 +25063,12 @@ export type NestedEdgedCoreThreadComment = {
   __typename: 'NestedEdgedCoreThreadComment';
   node: Maybe<CoreThreadComment>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file rendered from a Jinja2 template */
@@ -23356,8 +25076,12 @@ export type NestedEdgedCoreTransformJinja2 = {
   __typename: 'NestedEdgedCoreTransformJinja2';
   node: Maybe<CoreTransformJinja2>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A transform function written in Python */
@@ -23365,8 +25089,12 @@ export type NestedEdgedCoreTransformPython = {
   __typename: 'NestedEdgedCoreTransformPython';
   node: Maybe<CoreTransformPython>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Transformation Object. */
@@ -23374,8 +25102,12 @@ export type NestedEdgedCoreTransformation = {
   __typename: 'NestedEdgedCoreTransformation';
   node: Maybe<CoreTransformation>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A rule that allows you to define a trigger and map it to an action that runs once the trigger condition is met. */
@@ -23383,8 +25115,12 @@ export type NestedEdgedCoreTriggerRule = {
   __typename: 'NestedEdgedCoreTriggerRule';
   node: Maybe<CoreTriggerRule>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -23392,8 +25128,12 @@ export type NestedEdgedCoreUserValidator = {
   __typename: 'NestedEdgedCoreUserValidator';
   node: Maybe<CoreUserValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator that runs checks against a proposed change */
@@ -23401,8 +25141,12 @@ export type NestedEdgedCoreValidator = {
   __typename: 'NestedEdgedCoreValidator';
   node: Maybe<CoreValidator>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -23410,8 +25154,12 @@ export type NestedEdgedCoreWebhook = {
   __typename: 'NestedEdgedCoreWebhook';
   node: Maybe<CoreWebhook>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Resource to be used in a pool, its weight is used to determine its priority on allocation. */
@@ -23419,8 +25167,12 @@ export type NestedEdgedCoreWeightedPoolResource = {
   __typename: 'NestedEdgedCoreWeightedPoolResource';
   node: Maybe<CoreWeightedPoolResource>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Token for User Account */
@@ -23428,8 +25180,12 @@ export type NestedEdgedInternalAccountToken = {
   __typename: 'NestedEdgedInternalAccountToken';
   node: Maybe<InternalAccountToken>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** External authentication provider identity linked to an account */
@@ -23437,8 +25193,12 @@ export type NestedEdgedInternalExternalIdentity = {
   __typename: 'NestedEdgedInternalExternalIdentity';
   node: Maybe<InternalExternalIdentity>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network which has not been allocated yet */
@@ -23446,8 +25206,12 @@ export type NestedEdgedInternalIpPrefixAvailable = {
   __typename: 'NestedEdgedInternalIPPrefixAvailable';
   node: Maybe<InternalIpPrefixAvailable>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Range of IPv4 or IPv6 addresses which has not been allocated yet */
@@ -23455,8 +25219,12 @@ export type NestedEdgedInternalIpRangeAvailable = {
   __typename: 'NestedEdgedInternalIPRangeAvailable';
   node: Maybe<InternalIpRangeAvailable>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Refresh Token */
@@ -23464,8 +25232,12 @@ export type NestedEdgedInternalRefreshToken = {
   __typename: 'NestedEdgedInternalRefreshToken';
   node: Maybe<InternalRefreshToken>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A namespace that segments IPAM */
@@ -23473,8 +25245,12 @@ export type NestedEdgedIpamNamespace = {
   __typename: 'NestedEdgedIpamNamespace';
   node: Maybe<IpamNamespace>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that is responsible for some data. */
@@ -23482,8 +25258,12 @@ export type NestedEdgedLineageOwner = {
   __typename: 'NestedEdgedLineageOwner';
   node: Maybe<LineageOwner>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that stores or produces data. */
@@ -23491,8 +25271,12 @@ export type NestedEdgedLineageSource = {
   __typename: 'NestedEdgedLineageSource';
   node: Maybe<LineageSource>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPAddress */
@@ -23500,8 +25284,12 @@ export type NestedEdgedProfileBuiltinIpAddress = {
   __typename: 'NestedEdgedProfileBuiltinIPAddress';
   node: Maybe<ProfileBuiltinIpAddress>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -23509,8 +25297,12 @@ export type NestedEdgedProfileBuiltinIpPrefix = {
   __typename: 'NestedEdgedProfileBuiltinIPPrefix';
   node: Maybe<ProfileBuiltinIpPrefix>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinTag */
@@ -23518,8 +25310,12 @@ export type NestedEdgedProfileBuiltinTag = {
   __typename: 'NestedEdgedProfileBuiltinTag';
   node: Maybe<ProfileBuiltinTag>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for IpamNamespace */
@@ -23527,8 +25323,12 @@ export type NestedEdgedProfileIpamNamespace = {
   __typename: 'NestedEdgedProfileIpamNamespace';
   node: Maybe<ProfileIpamNamespace>;
   node_metadata: Maybe<InfrahubNodeMetadata>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 address */
@@ -23536,6 +25336,10 @@ export type NestedPaginatedBuiltinIpAddress = {
   __typename: 'NestedPaginatedBuiltinIPAddress';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedBuiltinIpAddress>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A generic container for IP prefixes and IP addresses */
@@ -23543,6 +25347,10 @@ export type NestedPaginatedBuiltinIpNamespace = {
   __typename: 'NestedPaginatedBuiltinIPNamespace';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedBuiltinIpNamespace>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network */
@@ -23550,6 +25358,10 @@ export type NestedPaginatedBuiltinIpPrefix = {
   __typename: 'NestedPaginatedBuiltinIPPrefix';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedBuiltinIpPrefix>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -23557,7 +25369,11 @@ export type NestedPaginatedBuiltinTag = {
   __typename: 'NestedPaginatedBuiltinTag';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedBuiltinTag>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -23565,7 +25381,11 @@ export type NestedPaginatedCoreAccount = {
   __typename: 'NestedPaginatedCoreAccount';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreAccount>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group of users to manage common permissions */
@@ -23573,7 +25393,11 @@ export type NestedPaginatedCoreAccountGroup = {
   __typename: 'NestedPaginatedCoreAccountGroup';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreAccountGroup>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -23581,7 +25405,11 @@ export type NestedPaginatedCoreAccountRole = {
   __typename: 'NestedPaginatedCoreAccountRole';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreAccountRole>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that can be executed by a trigger */
@@ -23589,6 +25417,10 @@ export type NestedPaginatedCoreAction = {
   __typename: 'NestedPaginatedCoreAction';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreAction>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -23596,7 +25428,11 @@ export type NestedPaginatedCoreArtifact = {
   __typename: 'NestedPaginatedCoreArtifact';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreArtifact>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to an artifact */
@@ -23604,7 +25440,11 @@ export type NestedPaginatedCoreArtifactCheck = {
   __typename: 'NestedPaginatedCoreArtifactCheck';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreArtifactCheck>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -23612,7 +25452,11 @@ export type NestedPaginatedCoreArtifactDefinition = {
   __typename: 'NestedPaginatedCoreArtifactDefinition';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreArtifactDefinition>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with artifacts */
@@ -23620,6 +25464,10 @@ export type NestedPaginatedCoreArtifactTarget = {
   __typename: 'NestedPaginatedCoreArtifactTarget';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreArtifactTarget>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -23627,7 +25475,11 @@ export type NestedPaginatedCoreArtifactThread = {
   __typename: 'NestedPaginatedCoreArtifactThread';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreArtifactThread>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to the artifacts */
@@ -23635,7 +25487,11 @@ export type NestedPaginatedCoreArtifactValidator = {
   __typename: 'NestedPaginatedCoreArtifactValidator';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreArtifactValidator>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission grants right to an account */
@@ -23643,6 +25499,10 @@ export type NestedPaginatedCoreBasePermission = {
   __typename: 'NestedPaginatedCoreBasePermission';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreBasePermission>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on proposed change */
@@ -23650,7 +25510,11 @@ export type NestedPaginatedCoreChangeComment = {
   __typename: 'NestedPaginatedCoreChangeComment';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreChangeComment>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on proposed change */
@@ -23658,7 +25522,11 @@ export type NestedPaginatedCoreChangeThread = {
   __typename: 'NestedPaginatedCoreChangeThread';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreChangeThread>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -23666,6 +25534,10 @@ export type NestedPaginatedCoreCheck = {
   __typename: 'NestedPaginatedCoreCheck';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreCheck>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
@@ -23673,7 +25545,23 @@ export type NestedPaginatedCoreCheckDefinition = {
   __typename: 'NestedPaginatedCoreCheckDefinition';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreCheckDefinition>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type NestedPaginatedCoreCheckInstance = {
+  __typename: 'NestedPaginatedCoreCheckInstance';
+  count: Scalars['Int']['output'];
+  edges: Array<NestedEdgedCoreCheckInstance>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on a Proposed Change */
@@ -23681,6 +25569,10 @@ export type NestedPaginatedCoreComment = {
   __typename: 'NestedPaginatedCoreComment';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreComment>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A credential that could be referenced to access external services. */
@@ -23688,6 +25580,10 @@ export type NestedPaginatedCoreCredential = {
   __typename: 'NestedPaginatedCoreCredential';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreCredential>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -23695,7 +25591,11 @@ export type NestedPaginatedCoreCustomWebhook = {
   __typename: 'NestedPaginatedCoreCustomWebhook';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreCustomWebhook>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to some Data */
@@ -23703,7 +25603,11 @@ export type NestedPaginatedCoreDataCheck = {
   __typename: 'NestedPaginatedCoreDataCheck';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreDataCheck>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -23711,7 +25615,11 @@ export type NestedPaginatedCoreDataValidator = {
   __typename: 'NestedPaginatedCoreDataValidator';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreDataValidator>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
@@ -23719,7 +25627,11 @@ export type NestedPaginatedCoreEnvKeyValue = {
   __typename: 'NestedPaginatedCoreEnvKeyValue';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreEnvKeyValue>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a file in a Git Repository */
@@ -23727,7 +25639,11 @@ export type NestedPaginatedCoreFileCheck = {
   __typename: 'NestedPaginatedCoreFileCheck';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreFileCheck>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file object for storing and managing file attachments */
@@ -23735,6 +25651,10 @@ export type NestedPaginatedCoreFileObject = {
   __typename: 'NestedPaginatedCoreFileObject';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreFileObject>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -23742,7 +25662,11 @@ export type NestedPaginatedCoreFileThread = {
   __typename: 'NestedPaginatedCoreFileThread';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreFileThread>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -23750,7 +25674,11 @@ export type NestedPaginatedCoreGeneratorAction = {
   __typename: 'NestedPaginatedCoreGeneratorAction';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorAction>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -23758,7 +25686,11 @@ export type NestedPaginatedCoreGeneratorAwareGroup = {
   __typename: 'NestedPaginatedCoreGeneratorAwareGroup';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorAwareGroup>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a Generator instance */
@@ -23766,7 +25698,11 @@ export type NestedPaginatedCoreGeneratorCheck = {
   __typename: 'NestedPaginatedCoreGeneratorCheck';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorCheck>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -23774,7 +25710,11 @@ export type NestedPaginatedCoreGeneratorDefinition = {
   __typename: 'NestedPaginatedCoreGeneratorDefinition';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorDefinition>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -23782,7 +25722,11 @@ export type NestedPaginatedCoreGeneratorGroup = {
   __typename: 'NestedPaginatedCoreGeneratorGroup';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorGroup>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -23790,7 +25734,11 @@ export type NestedPaginatedCoreGeneratorInstance = {
   __typename: 'NestedPaginatedCoreGeneratorInstance';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorInstance>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to generators */
@@ -23798,7 +25746,11 @@ export type NestedPaginatedCoreGeneratorValidator = {
   __typename: 'NestedPaginatedCoreGeneratorValidator';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGeneratorValidator>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -23806,6 +25758,10 @@ export type NestedPaginatedCoreGenericAccount = {
   __typename: 'NestedPaginatedCoreGenericAccount';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreGenericAccount>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -23813,6 +25769,10 @@ export type NestedPaginatedCoreGenericRepository = {
   __typename: 'NestedPaginatedCoreGenericRepository';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreGenericRepository>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -23820,7 +25780,11 @@ export type NestedPaginatedCoreGlobalPermission = {
   __typename: 'NestedPaginatedCoreGlobalPermission';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGlobalPermission>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -23828,7 +25792,11 @@ export type NestedPaginatedCoreGraphQlQuery = {
   __typename: 'NestedPaginatedCoreGraphQLQuery';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGraphQlQuery>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
@@ -23836,7 +25804,11 @@ export type NestedPaginatedCoreGraphQlQueryGroup = {
   __typename: 'NestedPaginatedCoreGraphQLQueryGroup';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGraphQlQueryGroup>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Group Object. */
@@ -23844,6 +25816,10 @@ export type NestedPaginatedCoreGroup = {
   __typename: 'NestedPaginatedCoreGroup';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreGroup>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
@@ -23851,7 +25827,11 @@ export type NestedPaginatedCoreGroupAction = {
   __typename: 'NestedPaginatedCoreGroupAction';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGroupAction>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -23859,7 +25839,11 @@ export type NestedPaginatedCoreGroupTriggerRule = {
   __typename: 'NestedPaginatedCoreGroupTriggerRule';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreGroupTriggerRule>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP address resources */
@@ -23867,7 +25851,11 @@ export type NestedPaginatedCoreIpAddressPool = {
   __typename: 'NestedPaginatedCoreIPAddressPool';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreIpAddressPool>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP resources (prefixes or addresses). */
@@ -23875,6 +25863,10 @@ export type NestedPaginatedCoreIpPool = {
   __typename: 'NestedPaginatedCoreIPPool';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreIpPool>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP prefix resources */
@@ -23882,7 +25874,11 @@ export type NestedPaginatedCoreIpPrefixPool = {
   __typename: 'NestedPaginatedCoreIPPrefixPool';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreIpPrefixPool>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A reusable key-value pair for associating named values with other objects */
@@ -23890,6 +25886,10 @@ export type NestedPaginatedCoreKeyValue = {
   __typename: 'NestedPaginatedCoreKeyValue';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreKeyValue>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Element of the Menu */
@@ -23897,6 +25897,10 @@ export type NestedPaginatedCoreMenu = {
   __typename: 'NestedPaginatedCoreMenu';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreMenu>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Menu Item */
@@ -23904,7 +25908,11 @@ export type NestedPaginatedCoreMenuItem = {
   __typename: 'NestedPaginatedCoreMenuItem';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreMenuItem>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Node in Infrahub. */
@@ -23912,6 +25920,10 @@ export type NestedPaginatedCoreNode = {
   __typename: 'NestedPaginatedCoreNode';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreNode>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against attribute changes on a node */
@@ -23919,7 +25931,11 @@ export type NestedPaginatedCoreNodeTriggerAttributeMatch = {
   __typename: 'NestedPaginatedCoreNodeTriggerAttributeMatch';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreNodeTriggerAttributeMatch>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match condition related to changes to nodes within the Infrahub database */
@@ -23927,6 +25943,10 @@ export type NestedPaginatedCoreNodeTriggerMatch = {
   __typename: 'NestedPaginatedCoreNodeTriggerMatch';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreNodeTriggerMatch>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -23934,7 +25954,11 @@ export type NestedPaginatedCoreNodeTriggerRelationshipMatch = {
   __typename: 'NestedPaginatedCoreNodeTriggerRelationshipMatch';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreNodeTriggerRelationshipMatch>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -23942,7 +25966,11 @@ export type NestedPaginatedCoreNodeTriggerRule = {
   __typename: 'NestedPaginatedCoreNodeTriggerRule';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreNodeTriggerRule>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of number resources */
@@ -23950,7 +25978,11 @@ export type NestedPaginatedCoreNumberPool = {
   __typename: 'NestedPaginatedCoreNumberPool';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreNumberPool>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A range of numbers a number pool allocates from */
@@ -23958,7 +25990,11 @@ export type NestedPaginatedCoreNumberPoolRange = {
   __typename: 'NestedPaginatedCoreNumberPoolRange';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreNumberPoolRange>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Component template to create pre-shaped objects. */
@@ -23966,6 +26002,10 @@ export type NestedPaginatedCoreObjectComponentTemplate = {
   __typename: 'NestedPaginatedCoreObjectComponentTemplate';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreObjectComponentTemplate>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants rights to perform actions on objects */
@@ -23973,7 +26013,11 @@ export type NestedPaginatedCoreObjectPermission = {
   __typename: 'NestedPaginatedCoreObjectPermission';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreObjectPermission>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Template to create pre-shaped objects. */
@@ -23981,6 +26025,10 @@ export type NestedPaginatedCoreObjectTemplate = {
   __typename: 'NestedPaginatedCoreObjectTemplate';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreObjectTemplate>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an object on a proposed change */
@@ -23988,7 +26036,11 @@ export type NestedPaginatedCoreObjectThread = {
   __typename: 'NestedPaginatedCoreObjectThread';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreObjectThread>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Username/Password based credential */
@@ -23996,7 +26048,11 @@ export type NestedPaginatedCorePasswordCredential = {
   __typename: 'NestedPaginatedCorePasswordCredential';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCorePasswordCredential>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Profile in Infrahub. */
@@ -24004,6 +26060,10 @@ export type NestedPaginatedCoreProfile = {
   __typename: 'NestedPaginatedCoreProfile';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreProfile>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Metadata related to a proposed change */
@@ -24011,7 +26071,11 @@ export type NestedPaginatedCoreProposedChange = {
   __typename: 'NestedPaginatedCoreProposedChange';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreProposedChange>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -24019,7 +26083,11 @@ export type NestedPaginatedCoreReadOnlyRepository = {
   __typename: 'NestedPaginatedCoreReadOnlyRepository';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreReadOnlyRepository>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -24027,7 +26095,11 @@ export type NestedPaginatedCoreRepository = {
   __typename: 'NestedPaginatedCoreRepository';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreRepository>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given repository. */
@@ -24035,7 +26107,11 @@ export type NestedPaginatedCoreRepositoryGroup = {
   __typename: 'NestedPaginatedCoreRepositoryGroup';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreRepositoryGroup>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a specific repository */
@@ -24043,7 +26119,11 @@ export type NestedPaginatedCoreRepositoryValidator = {
   __typename: 'NestedPaginatedCoreRepositoryValidator';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreRepositoryValidator>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** The resource manager contains pools of resources to allow for automatic assignments. */
@@ -24051,22 +26131,34 @@ export type NestedPaginatedCoreResourcePool = {
   __typename: 'NestedPaginatedCoreResourcePool';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreResourcePool>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedPaginatedCoreSchemaCheck = {
   __typename: 'NestedPaginatedCoreSchemaCheck';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreSchemaCheck>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type NestedPaginatedCoreSchemaValidator = {
   __typename: 'NestedPaginatedCoreSchemaValidator';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreSchemaValidator>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A standard check */
@@ -24074,7 +26166,11 @@ export type NestedPaginatedCoreStandardCheck = {
   __typename: 'NestedPaginatedCoreStandardCheck';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreStandardCheck>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes of any kind. */
@@ -24082,7 +26178,11 @@ export type NestedPaginatedCoreStandardGroup = {
   __typename: 'NestedPaginatedCoreStandardGroup';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreStandardGroup>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -24090,7 +26190,11 @@ export type NestedPaginatedCoreStandardWebhook = {
   __typename: 'NestedPaginatedCoreStandardWebhook';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreStandardWebhook>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair with a plain-text value */
@@ -24098,7 +26202,11 @@ export type NestedPaginatedCoreStaticKeyValue = {
   __typename: 'NestedPaginatedCoreStaticKeyValue';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreStaticKeyValue>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with tasks */
@@ -24106,6 +26214,10 @@ export type NestedPaginatedCoreTaskTarget = {
   __typename: 'NestedPaginatedCoreTaskTarget';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreTaskTarget>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on a Proposed Change */
@@ -24113,6 +26225,10 @@ export type NestedPaginatedCoreThread = {
   __typename: 'NestedPaginatedCoreThread';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreThread>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on thread within a Proposed Change */
@@ -24120,7 +26236,11 @@ export type NestedPaginatedCoreThreadComment = {
   __typename: 'NestedPaginatedCoreThreadComment';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreThreadComment>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file rendered from a Jinja2 template */
@@ -24128,7 +26248,11 @@ export type NestedPaginatedCoreTransformJinja2 = {
   __typename: 'NestedPaginatedCoreTransformJinja2';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreTransformJinja2>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A transform function written in Python */
@@ -24136,7 +26260,11 @@ export type NestedPaginatedCoreTransformPython = {
   __typename: 'NestedPaginatedCoreTransformPython';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreTransformPython>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Transformation Object. */
@@ -24144,6 +26272,10 @@ export type NestedPaginatedCoreTransformation = {
   __typename: 'NestedPaginatedCoreTransformation';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreTransformation>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A rule that allows you to define a trigger and map it to an action that runs once the trigger condition is met. */
@@ -24151,6 +26283,10 @@ export type NestedPaginatedCoreTriggerRule = {
   __typename: 'NestedPaginatedCoreTriggerRule';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreTriggerRule>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -24158,7 +26294,11 @@ export type NestedPaginatedCoreUserValidator = {
   __typename: 'NestedPaginatedCoreUserValidator';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedCoreUserValidator>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator that runs checks against a proposed change */
@@ -24166,6 +26306,10 @@ export type NestedPaginatedCoreValidator = {
   __typename: 'NestedPaginatedCoreValidator';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreValidator>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -24173,6 +26317,10 @@ export type NestedPaginatedCoreWebhook = {
   __typename: 'NestedPaginatedCoreWebhook';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreWebhook>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Resource to be used in a pool, its weight is used to determine its priority on allocation. */
@@ -24180,6 +26328,10 @@ export type NestedPaginatedCoreWeightedPoolResource = {
   __typename: 'NestedPaginatedCoreWeightedPoolResource';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedCoreWeightedPoolResource>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Token for User Account */
@@ -24187,7 +26339,11 @@ export type NestedPaginatedInternalAccountToken = {
   __typename: 'NestedPaginatedInternalAccountToken';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedInternalAccountToken>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** External authentication provider identity linked to an account */
@@ -24195,7 +26351,11 @@ export type NestedPaginatedInternalExternalIdentity = {
   __typename: 'NestedPaginatedInternalExternalIdentity';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedInternalExternalIdentity>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network which has not been allocated yet */
@@ -24203,7 +26363,11 @@ export type NestedPaginatedInternalIpPrefixAvailable = {
   __typename: 'NestedPaginatedInternalIPPrefixAvailable';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedInternalIpPrefixAvailable>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Range of IPv4 or IPv6 addresses which has not been allocated yet */
@@ -24211,7 +26375,11 @@ export type NestedPaginatedInternalIpRangeAvailable = {
   __typename: 'NestedPaginatedInternalIPRangeAvailable';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedInternalIpRangeAvailable>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Refresh Token */
@@ -24219,7 +26387,11 @@ export type NestedPaginatedInternalRefreshToken = {
   __typename: 'NestedPaginatedInternalRefreshToken';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedInternalRefreshToken>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A namespace that segments IPAM */
@@ -24227,7 +26399,11 @@ export type NestedPaginatedIpamNamespace = {
   __typename: 'NestedPaginatedIpamNamespace';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedIpamNamespace>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that is responsible for some data. */
@@ -24235,6 +26411,10 @@ export type NestedPaginatedLineageOwner = {
   __typename: 'NestedPaginatedLineageOwner';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedLineageOwner>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that stores or produces data. */
@@ -24242,6 +26422,10 @@ export type NestedPaginatedLineageSource = {
   __typename: 'NestedPaginatedLineageSource';
   count: Scalars['Int']['output'];
   edges: Maybe<Array<NestedEdgedLineageSource>>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPAddress */
@@ -24249,7 +26433,11 @@ export type NestedPaginatedProfileBuiltinIpAddress = {
   __typename: 'NestedPaginatedProfileBuiltinIPAddress';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedProfileBuiltinIpAddress>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -24257,7 +26445,11 @@ export type NestedPaginatedProfileBuiltinIpPrefix = {
   __typename: 'NestedPaginatedProfileBuiltinIPPrefix';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedProfileBuiltinIpPrefix>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinTag */
@@ -24265,7 +26457,11 @@ export type NestedPaginatedProfileBuiltinTag = {
   __typename: 'NestedPaginatedProfileBuiltinTag';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedProfileBuiltinTag>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for IpamNamespace */
@@ -24273,7 +26469,11 @@ export type NestedPaginatedProfileIpamNamespace = {
   __typename: 'NestedPaginatedProfileIpamNamespace';
   count: Scalars['Int']['output'];
   edges: Array<NestedEdgedProfileIpamNamespace>;
+  /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 export type Node = {
@@ -24293,6 +26493,21 @@ export type NodeEdges = {
   count: Scalars['Int']['output'];
   edges: Array<NodeEdge>;
   parent_prefixes: Maybe<Array<NodeEdge>>;
+};
+
+export type NodeMetadataInput = {
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. null or []: no sources */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Profiles and object templates only: the owners given to one field of their nodes */
+  target_field_owners?: InputMaybe<Array<FieldOwnersInput>>;
+  /** Profiles and object templates only: the sources given to one attribute or relationship of their nodes */
+  target_field_sources?: InputMaybe<Array<FieldSourcesInput>>;
+  /** Profiles and object templates only: the owners given to their nodes. null: gives nothing */
+  target_owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Profiles and object templates only: the sources given to their nodes. null or []: gives no source */
+  target_sources?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
 export type NodeMutatedEvent = EventNodeInterface & {
@@ -24343,10 +26558,17 @@ export type NumberAttribute = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -24355,18 +26577,32 @@ export type NumberAttribute = AttributeInterface & {
 
 export type NumberAttributeCreate = {
   from_pool?: InputMaybe<GenericPoolInput>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['BigInt']['input']>;
 };
 
 export type NumberAttributeUpdate = {
   from_pool?: InputMaybe<GenericPoolInput>;
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['BigInt']['input']>;
 };
 
@@ -24484,6 +26720,16 @@ export type NumberPoolRangeUtilization = {
   weight: Scalars['BigInt']['output'];
 };
 
+/** The ranges of a number pool, with the owners and the sources of the relationship. */
+export type NumberPoolRangesInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<NumberPoolRangeInput>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 /** One attribute or relationship of a pool's allocation scope. */
 export type NumberPoolScopeElement = {
   __typename: 'NumberPoolScopeElement';
@@ -24571,6 +26817,24 @@ export type OrderInput = {
   node_metadata?: InputMaybe<InfrahubNodeMetadataOrder>;
 };
 
+/** An enumeration. */
+export const OwnerOrigin = {
+  OBJECT: 'OBJECT',
+  PARENT: 'PARENT',
+  PROFILE: 'PROFILE',
+  SELF: 'SELF',
+  TEMPLATE: 'TEMPLATE'
+} as const;
+
+export type OwnerOrigin = typeof OwnerOrigin[keyof typeof OwnerOrigin];
+/** An enumeration. */
+export const OwnerState = {
+  INHERIT: 'INHERIT',
+  NO_OWNER: 'NO_OWNER',
+  OWNERS: 'OWNERS'
+} as const;
+
+export type OwnerState = typeof OwnerState[keyof typeof OwnerState];
 /** IPv4 or IPv6 address */
 export type PaginatedBuiltinIpAddress = {
   __typename: 'PaginatedBuiltinIPAddress';
@@ -24720,6 +26984,14 @@ export type PaginatedCoreCheckDefinition = {
   __typename: 'PaginatedCoreCheckDefinition';
   count: Scalars['Int']['output'];
   edges: Array<EdgedCoreCheckDefinition>;
+  permissions: PaginatedObjectPermission;
+};
+
+/** The last result of a check definition for one object, or for a global check, on one branch */
+export type PaginatedCoreCheckInstance = {
+  __typename: 'PaginatedCoreCheckInstance';
+  count: Scalars['Int']['output'];
+  edges: Array<EdgedCoreCheckInstance>;
   permissions: PaginatedObjectPermission;
 };
 
@@ -25115,7 +27387,7 @@ export type PaginatedCoreResourcePool = {
   permissions: PaginatedObjectPermission;
 };
 
-/** A check related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type PaginatedCoreSchemaCheck = {
   __typename: 'PaginatedCoreSchemaCheck';
   count: Scalars['Int']['output'];
@@ -25123,7 +27395,7 @@ export type PaginatedCoreSchemaCheck = {
   permissions: PaginatedObjectPermission;
 };
 
-/** A validator related to the schema */
+/** Deprecated. Use InfrahubSchemaChangeBeforeMergeResult for pre-merge schema checks. */
 export type PaginatedCoreSchemaValidator = {
   __typename: 'PaginatedCoreSchemaValidator';
   count: Scalars['Int']['output'];
@@ -25625,6 +27897,8 @@ export type ProfileBuiltinIpAddressSubscriber_Of_GroupsArgs = {
 /** Profile for BuiltinIPAddress */
 export type ProfileBuiltinIpAddressCreate = {
   __typename: 'ProfileBuiltinIPAddressCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -25634,25 +27908,29 @@ export type ProfileBuiltinIpAddressCreateInput = {
   address?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpAddressRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPAddress */
 export type ProfileBuiltinIpAddressDelete = {
   __typename: 'ProfileBuiltinIPAddressDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Profile for BuiltinIPAddress */
 export type ProfileBuiltinIpAddressUpdate = {
   __typename: 'ProfileBuiltinIPAddressUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -25663,19 +27941,22 @@ export type ProfileBuiltinIpAddressUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpAddressRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPAddress */
 export type ProfileBuiltinIpAddressUpsert = {
   __typename: 'ProfileBuiltinIPAddressUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -25686,14 +27967,15 @@ export type ProfileBuiltinIpAddressUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpAddressRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -25854,6 +28136,8 @@ export type ProfileBuiltinIpPrefixSubscriber_Of_GroupsArgs = {
 /** Profile for BuiltinIPPrefix */
 export type ProfileBuiltinIpPrefixCreate = {
   __typename: 'ProfileBuiltinIPPrefixCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -25861,31 +28145,35 @@ export type ProfileBuiltinIpPrefixCreate = {
 export type ProfileBuiltinIpPrefixCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeCreate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeCreate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The IP prefix in CIDR notation */
   prefix?: InputMaybe<TextAttributeCreate>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPPrefix */
 export type ProfileBuiltinIpPrefixDelete = {
   __typename: 'ProfileBuiltinIPPrefixDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Profile for BuiltinIPPrefix */
 export type ProfileBuiltinIpPrefixUpdate = {
   __typename: 'ProfileBuiltinIPPrefixUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -25894,25 +28182,28 @@ export type ProfileBuiltinIpPrefixUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The IP prefix in CIDR notation */
   prefix?: InputMaybe<TextAttributeUpdate>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinIPPrefix */
 export type ProfileBuiltinIpPrefixUpsert = {
   __typename: 'ProfileBuiltinIPPrefixUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -25921,20 +28212,21 @@ export type ProfileBuiltinIpPrefixUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_namespace?: InputMaybe<RelatedNodeInput>;
+  ip_namespace?: InputMaybe<RelationshipOneInput>;
   /** All IP addresses within this prefix are considered usable */
   is_pool?: InputMaybe<CheckboxAttributeUpdate>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
   /** Whether this prefix contains other prefixes or IP addresses */
   member_type?: InputMaybe<TextAttributeUpdate>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** The IP prefix in CIDR notation */
   prefix?: InputMaybe<TextAttributeUpdate>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinTag */
@@ -26048,6 +28340,8 @@ export type ProfileBuiltinTagSubscriber_Of_GroupsArgs = {
 /** Profile for BuiltinTag */
 export type ProfileBuiltinTagCreate = {
   __typename: 'ProfileBuiltinTagCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -26055,24 +28349,28 @@ export type ProfileBuiltinTagCreate = {
 export type ProfileBuiltinTagCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinTag */
 export type ProfileBuiltinTagDelete = {
   __typename: 'ProfileBuiltinTagDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Profile for BuiltinTag */
 export type ProfileBuiltinTagUpdate = {
   __typename: 'ProfileBuiltinTagUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -26081,18 +28379,21 @@ export type ProfileBuiltinTagUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for BuiltinTag */
 export type ProfileBuiltinTagUpsert = {
   __typename: 'ProfileBuiltinTagUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -26101,13 +28402,14 @@ export type ProfileBuiltinTagUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for IpamNamespace */
@@ -26314,6 +28616,8 @@ export type ProfileIpamNamespaceSubscriber_Of_GroupsArgs = {
 /** Profile for IpamNamespace */
 export type ProfileIpamNamespaceCreate = {
   __typename: 'ProfileIpamNamespaceCreate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileIpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -26321,26 +28625,30 @@ export type ProfileIpamNamespaceCreate = {
 export type ProfileIpamNamespaceCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeCreate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeCreate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for IpamNamespace */
 export type ProfileIpamNamespaceDelete = {
   __typename: 'ProfileIpamNamespaceDelete';
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** Profile for IpamNamespace */
 export type ProfileIpamNamespaceUpdate = {
   __typename: 'ProfileIpamNamespaceUpdate';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileIpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -26349,20 +28657,23 @@ export type ProfileIpamNamespaceUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 /** Profile for IpamNamespace */
 export type ProfileIpamNamespaceUpsert = {
   __typename: 'ProfileIpamNamespaceUpsert';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileIpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -26371,15 +28682,16 @@ export type ProfileIpamNamespaceUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
-  ip_addresses?: InputMaybe<Array<InputMaybe<RelatedIpAddressNodeInput>>>;
-  ip_prefixes?: InputMaybe<Array<InputMaybe<RelatedIpPrefixNodeInput>>>;
-  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  ip_addresses?: InputMaybe<IpAddressRelationshipManyInput>;
+  ip_prefixes?: InputMaybe<IpPrefixRelationshipManyInput>;
+  member_of_groups?: InputMaybe<RelationshipManyInput>;
+  node_metadata?: InputMaybe<NodeMetadataInput>;
   /** Unique name identifier for the profile */
   profile_name?: InputMaybe<TextAttributeUpdate>;
   /** Priority level for profile application (lower numbers have higher priority) */
   profile_priority?: InputMaybe<NumberAttributeUpdate>;
-  related_nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
-  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  related_nodes?: InputMaybe<RelationshipManyInput>;
+  subscriber_of_groups?: InputMaybe<RelationshipManyInput>;
 };
 
 export type ProfilesRefreshInput = {
@@ -26636,6 +28948,7 @@ export type Query = {
   CoreChangeThread: PaginatedCoreChangeThread;
   CoreCheck: PaginatedCoreCheck;
   CoreCheckDefinition: PaginatedCoreCheckDefinition;
+  CoreCheckInstance: PaginatedCoreCheckInstance;
   CoreComment: PaginatedCoreComment;
   CoreCredential: PaginatedCoreCredential;
   CoreCustomWebhook: PaginatedCoreCustomWebhook;
@@ -26739,8 +29052,10 @@ export type Query = {
   InfrahubResourcePoolAllocated: PoolAllocated;
   /** Utilization of one resource pool and of each of its resources. For a number pool, the figures cover the whole pool and ignore its allocation scope; read InfrahubNumberPoolUtilization and InfrahubNumberPoolDivisions instead. */
   InfrahubResourcePoolUtilization: PoolUtilization;
-  /** Retrieve the schema changes of the branch of the request, the most recently created first. */
+  /** Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change that is not applied is placed at the time it was created. */
   InfrahubSchemaChange: InfrahubSchemaChanges;
+  /** Retrieve the stored before-merge result of the branch of the request. Null for the default branch or when none is stored. Requires an authenticated account. Even when the result is not refused, it does not cover data conflicts, which the Data check of the proposed change lists. No validator of a proposed change holds the outcome of the schema checks. If the previous result was complete when you requested the pipeline, wait for a different result ID. The pipeline can reuse a running calculation. */
+  InfrahubSchemaChangeBeforeMergeResult: Maybe<InfrahubSchemaChangeImpact>;
   /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
   InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
@@ -26749,6 +29064,8 @@ export type Query = {
   InfrahubTask: Tasks;
   /** Return the list of all pending or running tasks that can modify the data, for a given branch */
   InfrahubTaskBranchStatus: Tasks;
+  /** Return one summary for each scheduled workflow, covering the last 24 hours. */
+  InfrahubTaskScheduledWorkflows: ScheduledWorkflows;
   InfrahubUserPreferences: RawPreferencesType;
   IpamNamespace: PaginatedIpamNamespace;
   LineageOwner: PaginatedLineageOwner;
@@ -26880,6 +29197,9 @@ export type QueryBuiltinIpAddressArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27031,6 +29351,9 @@ export type QueryBuiltinIpNamespaceArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27234,6 +29557,9 @@ export type QueryBuiltinIpPrefixArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27384,6 +29710,9 @@ export type QueryBuiltinTagArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27477,6 +29806,9 @@ export type QueryCoreAccountArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27581,6 +29913,9 @@ export type QueryCoreAccountGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27701,6 +30036,9 @@ export type QueryCoreAccountRoleArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27779,6 +30117,9 @@ export type QueryCoreActionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -27916,6 +30257,9 @@ export type QueryCoreArtifactArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28049,6 +30393,9 @@ export type QueryCoreArtifactCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28221,6 +30568,9 @@ export type QueryCoreArtifactDefinitionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28412,6 +30762,9 @@ export type QueryCoreArtifactTargetArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28530,6 +30883,9 @@ export type QueryCoreArtifactThreadArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28693,6 +31049,9 @@ export type QueryCoreArtifactValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28807,6 +31166,9 @@ export type QueryCoreBasePermissionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -28910,6 +31272,9 @@ export type QueryCoreChangeCommentArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29022,6 +31387,9 @@ export type QueryCoreChangeThreadArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29117,6 +31485,9 @@ export type QueryCoreCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29195,6 +31566,18 @@ export type QueryCoreCheckDefinitionArgs = {
   class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   class_name__value?: InputMaybe<Scalars['String']['input']>;
   class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29210,8 +31593,44 @@ export type QueryCoreCheckDefinitionArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  instances__conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  instances__conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  instances__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  instances__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__last_run_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__last_run_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__last_run_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__last_run_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  instances__last_run_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  instances__message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__message__value?: InputMaybe<Scalars['String']['input']>;
+  instances__message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__name__value?: InputMaybe<Scalars['String']['input']>;
+  instances__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  instances__severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  instances__severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  instances__severity__value?: InputMaybe<Scalars['String']['input']>;
+  instances__severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
@@ -29237,6 +31656,9 @@ export type QueryCoreCheckDefinitionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29453,6 +31875,144 @@ export type QueryCoreCheckDefinitionArgs = {
 };
 
 
+export type QueryCoreCheckInstanceArgs = {
+  any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  any__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  any__source__id?: InputMaybe<Scalars['ID']['input']>;
+  any__value?: InputMaybe<Scalars['String']['input']>;
+  any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__source__id?: InputMaybe<Scalars['ID']['input']>;
+  conclusion__value?: InputMaybe<Scalars['String']['input']>;
+  conclusion__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__class_name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__class_name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__class_name__value?: InputMaybe<Scalars['String']['input']>;
+  definition__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  definition__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  definition__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  definition__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__description__value?: InputMaybe<Scalars['String']['input']>;
+  definition__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  definition__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__file_path__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__file_path__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__file_path__value?: InputMaybe<Scalars['String']['input']>;
+  definition__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__name__value?: InputMaybe<Scalars['String']['input']>;
+  definition__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__parameters__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__parameters__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__parameters__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__parameters__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  definition__parameters__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  definition__timeout__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__timeout__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__timeout__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__timeout__value?: InputMaybe<Scalars['BigInt']['input']>;
+  definition__timeout__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  last_run_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_run_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_run_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_run_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  member_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  message__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  message__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  message__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  message__source__id?: InputMaybe<Scalars['ID']['input']>;
+  message__value?: InputMaybe<Scalars['String']['input']>;
+  message__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  node_metadata__created_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__updated_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  object__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  object__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  severity__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__source__id?: InputMaybe<Scalars['ID']['input']>;
+  severity__value?: InputMaybe<Scalars['String']['input']>;
+  severity__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  subscriber_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
 export type QueryCoreCommentArgs = {
   any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   any__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29482,6 +32042,9 @@ export type QueryCoreCommentArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29560,6 +32123,9 @@ export type QueryCoreCredentialArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29675,6 +32241,9 @@ export type QueryCoreCustomWebhookArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -29855,6 +32424,9 @@ export type QueryCoreDataCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30013,6 +32585,9 @@ export type QueryCoreDataValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30137,6 +32712,9 @@ export type QueryCoreEnvKeyValueArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30244,6 +32822,9 @@ export type QueryCoreFileCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30360,6 +32941,9 @@ export type QueryCoreFileObjectArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30490,6 +33074,9 @@ export type QueryCoreFileThreadArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30732,6 +33319,9 @@ export type QueryCoreGeneratorActionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30849,6 +33439,9 @@ export type QueryCoreGeneratorAwareGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -30958,6 +33551,9 @@ export type QueryCoreGeneratorCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -31129,6 +33725,9 @@ export type QueryCoreGeneratorDefinitionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -31392,6 +33991,9 @@ export type QueryCoreGeneratorGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -31525,6 +34127,9 @@ export type QueryCoreGeneratorInstanceArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -31709,6 +34314,9 @@ export type QueryCoreGeneratorValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -31839,6 +34447,9 @@ export type QueryCoreGenericAccountArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -31886,6 +34497,16 @@ export type QueryCoreGenericRepositoryArgs = {
   checks__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__class_name__value?: InputMaybe<Scalars['String']['input']>;
   checks__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  checks__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  checks__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   checks__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   checks__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   checks__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -31899,6 +34520,11 @@ export type QueryCoreGenericRepositoryArgs = {
   checks__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__file_path__value?: InputMaybe<Scalars['String']['input']>;
   checks__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  checks__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -32098,6 +34724,9 @@ export type QueryCoreGenericRepositoryArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -32299,6 +34928,9 @@ export type QueryCoreGlobalPermissionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -32399,6 +35031,9 @@ export type QueryCoreGraphQlQueryArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -32614,6 +35249,9 @@ export type QueryCoreGraphQlQueryGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -32776,6 +35414,9 @@ export type QueryCoreGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -32887,6 +35528,9 @@ export type QueryCoreGroupActionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33036,6 +35680,9 @@ export type QueryCoreGroupTriggerRuleArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33129,6 +35776,9 @@ export type QueryCoreIpAddressPoolArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33234,6 +35884,9 @@ export type QueryCoreIpPoolArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33333,6 +35986,9 @@ export type QueryCoreIpPrefixPoolArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33460,6 +36116,9 @@ export type QueryCoreKeyValueArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33627,6 +36286,9 @@ export type QueryCoreMenuArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -33883,6 +36545,9 @@ export type QueryCoreMenuItemArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34028,6 +36693,9 @@ export type QueryCoreNodeArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34088,6 +36756,9 @@ export type QueryCoreNodeTriggerAttributeMatchArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34191,6 +36862,9 @@ export type QueryCoreNodeTriggerMatchArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34286,6 +36960,9 @@ export type QueryCoreNodeTriggerRelationshipMatchArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34440,6 +37117,9 @@ export type QueryCoreNodeTriggerRuleArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34530,6 +37210,9 @@ export type QueryCoreNumberPoolArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34627,6 +37310,9 @@ export type QueryCoreNumberPoolRangeArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34731,6 +37417,9 @@ export type QueryCoreObjectComponentTemplateArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34773,6 +37462,12 @@ export type QueryCoreObjectPermissionArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  applies_to__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  applies_to__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  applies_to__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  applies_to__source__id?: InputMaybe<Scalars['ID']['input']>;
+  applies_to__value?: InputMaybe<Scalars['String']['input']>;
+  applies_to__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   decision__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   decision__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   decision__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34827,6 +37522,9 @@ export type QueryCoreObjectPermissionArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -34891,6 +37589,9 @@ export type QueryCoreObjectTemplateArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -35003,6 +37704,9 @@ export type QueryCoreObjectThreadArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -35087,6 +37791,9 @@ export type QueryCorePasswordCredentialArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -35153,6 +37860,9 @@ export type QueryCoreProfileArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -35287,6 +37997,9 @@ export type QueryCoreProposedChangeArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -35457,6 +38170,16 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   checks__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__class_name__value?: InputMaybe<Scalars['String']['input']>;
   checks__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  checks__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  checks__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   checks__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   checks__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   checks__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35470,6 +38193,11 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   checks__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__file_path__value?: InputMaybe<Scalars['String']['input']>;
   checks__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  checks__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -35669,6 +38397,9 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -35833,6 +38564,16 @@ export type QueryCoreRepositoryArgs = {
   checks__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__class_name__value?: InputMaybe<Scalars['String']['input']>;
   checks__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  checks__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  checks__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   checks__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   checks__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   checks__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35846,6 +38587,11 @@ export type QueryCoreRepositoryArgs = {
   checks__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__file_path__value?: InputMaybe<Scalars['String']['input']>;
   checks__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  checks__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  checks__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  checks__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  checks__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   checks__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   checks__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   checks__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -36105,6 +38851,9 @@ export type QueryCoreRepositoryArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -36326,6 +39075,9 @@ export type QueryCoreRepositoryGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -36516,6 +39268,9 @@ export type QueryCoreRepositoryValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -36694,6 +39449,9 @@ export type QueryCoreResourcePoolArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -36795,6 +39553,9 @@ export type QueryCoreSchemaCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -36953,6 +39714,9 @@ export type QueryCoreSchemaValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37035,6 +39799,12 @@ export type QueryCoreStandardCheckArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  check_instance_id__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_instance_id__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  check_instance_id__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_instance_id__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_instance_id__value?: InputMaybe<Scalars['String']['input']>;
+  check_instance_id__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   conclusion__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   conclusion__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   conclusion__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -37094,6 +39864,9 @@ export type QueryCoreStandardCheckArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37228,6 +40001,9 @@ export type QueryCoreStandardGroupArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37357,6 +40133,9 @@ export type QueryCoreStandardWebhookArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37447,6 +40226,9 @@ export type QueryCoreStaticKeyValueArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37503,6 +40285,9 @@ export type QueryCoreTaskTargetArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37609,6 +40394,9 @@ export type QueryCoreThreadArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37668,6 +40456,9 @@ export type QueryCoreThreadCommentArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -37811,6 +40602,9 @@ export type QueryCoreTransformJinja2Args = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -38091,6 +40885,9 @@ export type QueryCoreTransformPythonArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -38347,6 +41144,9 @@ export type QueryCoreTransformationArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -38571,6 +41371,9 @@ export type QueryCoreTriggerRuleArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -38606,6 +41409,16 @@ export type QueryCoreUserValidatorArgs = {
   check_definition__class_name__source__id?: InputMaybe<Scalars['ID']['input']>;
   check_definition__class_name__value?: InputMaybe<Scalars['String']['input']>;
   check_definition__class_name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  check_definition__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  check_definition__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  check_definition__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   check_definition__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   check_definition__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   check_definition__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -38619,6 +41432,11 @@ export type QueryCoreUserValidatorArgs = {
   check_definition__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   check_definition__file_path__value?: InputMaybe<Scalars['String']['input']>;
   check_definition__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  check_definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  check_definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  check_definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  check_definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   check_definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   check_definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   check_definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -38722,6 +41540,9 @@ export type QueryCoreUserValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -38950,6 +41771,9 @@ export type QueryCoreValidatorArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39117,6 +41941,9 @@ export type QueryCoreWebhookArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39185,6 +42012,9 @@ export type QueryCoreWeightedPoolResourceArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39371,6 +42201,7 @@ export type QueryInfrahubResourcePoolUtilizationArgs = {
 
 
 export type QueryInfrahubSchemaChangeArgs = {
+  ids?: InputMaybe<Array<Scalars['String']['input']>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   status?: InputMaybe<Array<SchemaChangeStatus>>;
@@ -39393,6 +42224,8 @@ export type QueryInfrahubSearchAnywhereArgs = {
 
 export type QueryInfrahubTaskArgs = {
   branch?: InputMaybe<Scalars['String']['input']>;
+  expected_start_after?: InputMaybe<Scalars['DateTime']['input']>;
+  expected_start_before?: InputMaybe<Scalars['DateTime']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   log_limit?: InputMaybe<Scalars['Int']['input']>;
@@ -39402,6 +42235,7 @@ export type QueryInfrahubTaskArgs = {
   related_node__ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   state?: InputMaybe<Array<InputMaybe<StateType>>>;
   workflow?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  workflow_type?: InputMaybe<Array<InputMaybe<WorkflowType>>>;
 };
 
 
@@ -39528,6 +42362,9 @@ export type QueryIpamNamespaceArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39580,6 +42417,9 @@ export type QueryLineageOwnerArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39604,6 +42444,9 @@ export type QueryLineageSourceArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39672,6 +42515,9 @@ export type QueryProfileBuiltinIpAddressArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39786,6 +42632,9 @@ export type QueryProfileBuiltinIpPrefixArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -39919,6 +42768,9 @@ export type QueryProfileBuiltinTagArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -40076,6 +42928,9 @@ export type QueryProfileIpamNamespaceArgs = {
   node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
   node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__owners__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  node_metadata__sources__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
   node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
@@ -40204,7 +43059,9 @@ export type RecomputeComputedAttribute = {
 };
 
 export type RelatedIpAddressNodeInput = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpAddressPoolInput>;
@@ -40213,7 +43070,9 @@ export type RelatedIpAddressNodeInput = {
 };
 
 export type RelatedIpPrefixNodeInput = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpPrefixPoolInput>;
@@ -40230,7 +43089,9 @@ export type RelatedNode = {
 };
 
 export type RelatedNodeInput = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Links have no owners, so a value is not stored. A create, an update or an upsert of a node refuses it. Use `owners` on the relationship input to set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<GenericPoolInput>;
@@ -40252,6 +43113,8 @@ export type Relationship = {
 
 export type RelationshipAdd = {
   __typename: 'RelationshipAdd';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -40262,6 +43125,16 @@ export const RelationshipCardinality = {
 } as const;
 
 export type RelationshipCardinality = typeof RelationshipCardinality[keyof typeof RelationshipCardinality];
+/** A relationship of cardinality many: its peers, its owners and its sources. A null input is refused. */
+export type RelationshipManyInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. []: removes all peers. null is refused */
+  peers?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 export type RelationshipNode = {
   __typename: 'RelationshipNode';
   node: Relationship;
@@ -40276,6 +43149,16 @@ export type RelationshipNodesInput = {
   nodes?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
+/** A relationship of cardinality one: its peer, its owners and its sources. A null input is refused. */
+export type RelationshipOneInput = {
+  /** The owners of the relationship, also without peers. Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Left out: no change. null: removes the peer */
+  peer?: InputMaybe<RelatedNodeInput>;
+  /** The sources of the relationship, also without peers. Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 export type RelationshipPeer = {
   __typename: 'RelationshipPeer';
   id: Maybe<Scalars['String']['output']>;
@@ -40285,7 +43168,9 @@ export type RelationshipPeer = {
 /** Defines properties for relationships */
 export type RelationshipProperty = {
   __typename: 'RelationshipProperty';
+  /** @deprecated Owners replace `is_protected`. Use `ownership` on the relationship to read its owners. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Links have no owners, so `owner` is always null. Use `ownership` on the relationship to read its owners. */
   owner: Maybe<LineageOwner>;
   source: Maybe<LineageSource>;
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -40293,6 +43178,8 @@ export type RelationshipProperty = {
 
 export type RelationshipRemove = {
   __typename: 'RelationshipRemove';
+  action: Maybe<InfrahubNodeMutationAction>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -40569,6 +43456,39 @@ export type ResolveDiffConflictInput = {
   selected_branch?: InputMaybe<ConflictSelection>;
 };
 
+export type ScheduledWorkflow = {
+  __typename: 'ScheduledWorkflow';
+  /** Cancelled runs expected to start in the window */
+  cancelled_count: Scalars['Int']['output'];
+  /** Failed or crashed runs expected to start in the window */
+  failed_count: Scalars['Int']['output'];
+  latest_run: Maybe<ScheduledWorkflowRun>;
+  name: Scalars['String']['output'];
+  paused: Scalars['Boolean']['output'];
+  /** Cron expressions of the active schedules */
+  schedules: Array<Scalars['String']['output']>;
+  /** End of the period the counts cover */
+  window_end: Scalars['DateTime']['output'];
+  /** Start of the period the counts cover */
+  window_start: Scalars['DateTime']['output'];
+  workflow_type: WorkflowType;
+};
+
+export type ScheduledWorkflowRun = {
+  __typename: 'ScheduledWorkflowRun';
+  expected_start_time: Maybe<Scalars['DateTime']['output']>;
+  id: Scalars['String']['output'];
+  start_time: Maybe<Scalars['DateTime']['output']>;
+  /** Null when the task manager returns the run without a state */
+  state: Maybe<StateType>;
+};
+
+export type ScheduledWorkflows = {
+  __typename: 'ScheduledWorkflows';
+  count: Scalars['Int']['output'];
+  edges: Array<ScheduledWorkflow>;
+};
+
 /** Status of one load, merge or rebase that applied schema changes to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
@@ -40584,6 +43504,8 @@ export const SchemaChangeApplicationStatus = {
 export type SchemaChangeApplicationStatus = typeof SchemaChangeApplicationStatus[keyof typeof SchemaChangeApplicationStatus];
 /** What produced an application. */
 export const SchemaChangeApplicationType = {
+  /** An apply of a staged schema change. */
+  APPLY: 'APPLY',
   /** A schema load, a dropdown or enum mutation, or the core schema update. */
   LOAD: 'LOAD',
   MERGE: 'MERGE',
@@ -40592,6 +43514,71 @@ export const SchemaChangeApplicationType = {
 } as const;
 
 export type SchemaChangeApplicationType = typeof SchemaChangeApplicationType[keyof typeof SchemaChangeApplicationType];
+export type SchemaChangeBeforeMergeResultCalculate = {
+  __typename: 'SchemaChangeBeforeMergeResultCalculate';
+  ok: Scalars['Boolean']['output'];
+  /** True when this request started a calculation. False when a calculation was already scheduled or running for the branch, or when the branch is merging. */
+  started: Scalars['Boolean']['output'];
+  /** The calculation or merge task. Null when its ID is unavailable, including during submission. */
+  task: Maybe<TaskInfo>;
+};
+
+/** An event of a schema change: staged, discarded or applied. Holds no operation and no impact. */
+export type SchemaChangeEvent = EventNodeInterface & {
+  __typename: 'SchemaChangeEvent';
+  /** The account ID that triggered the event. */
+  account_id: Maybe<Scalars['String']['output']>;
+  /** The branch where the event occurred. */
+  branch: Maybe<Scalars['String']['output']>;
+  /** The name of the event. */
+  event: Scalars['String']['output'];
+  /** Indicates if the event is expected to have child events under it */
+  has_children: Scalars['Boolean']['output'];
+  /** The ID of the event. */
+  id: Scalars['String']['output'];
+  /** The level of the event 0 is a root level event, the child events will have 1 and grand children 2. */
+  level: Scalars['Int']['output'];
+  /** The timestamp when the event occurred. */
+  occurred_at: Scalars['DateTime']['output'];
+  /** The event ID of the direct parent to this event. */
+  parent_id: Maybe<Scalars['String']['output']>;
+  /** The primary Infrahub node this event is associated with. */
+  primary_node: Maybe<RelatedNode>;
+  /** Related Infrahub nodes this event is associated with. */
+  related_nodes: Array<RelatedNode>;
+  /** The ID of the schema change. */
+  schema_change_id: Scalars['String']['output'];
+};
+
+/** Whether the calculation is waiting, running, completed or failed. A calculation is WAITING from its request until a worker starts it. An interrupted staged impact can remain RUNNING. A before-merge calculation that stopped returns FAILED. */
+export const SchemaChangeImpactStatus = {
+  DONE: 'DONE',
+  FAILED: 'FAILED',
+  RUNNING: 'RUNNING',
+  WAITING: 'WAITING'
+} as const;
+
+export type SchemaChangeImpactStatus = typeof SchemaChangeImpactStatus[keyof typeof SchemaChangeImpactStatus];
+/** What an impact describes. */
+export const SchemaChangeImpactType = {
+  /** What a merge of the branch would run on the default branch. Returned by InfrahubSchemaChangeBeforeMergeResult. */
+  BEFORE_MERGE: 'BEFORE_MERGE',
+  /** The impact of the staged schema change of a branch on that branch's data. */
+  STAGED: 'STAGED'
+} as const;
+
+export type SchemaChangeImpactType = typeof SchemaChangeImpactType[keyof typeof SchemaChangeImpactType];
+/** Why an operation of a staged schema change no longer fits the branch's current schema. */
+export const SchemaChangeInvalidOperationReason = {
+  /** The branch's current schema already has the kind, attribute or relationship that the operation adds, or the name that it renames a kind to. */
+  ELEMENT_EXISTS: 'ELEMENT_EXISTS',
+  /** The branch's current schema no longer has the kind, attribute or relationship that the operation changes, or the property that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed. */
+  ELEMENT_REMOVED: 'ELEMENT_REMOVED',
+  /** The current value of the property differs from the previous value stored in the operation. */
+  VALUE_CHANGED: 'VALUE_CHANGED'
+} as const;
+
+export type SchemaChangeInvalidOperationReason = typeof SchemaChangeInvalidOperationReason[keyof typeof SchemaChangeInvalidOperationReason];
 /** Why a step did not apply an operation of its schema change. */
 export const SchemaChangeLeftOutReason = {
   /** The branch adds the element and removes it in a later schema change. */
@@ -40620,6 +43607,21 @@ export const SchemaChangeMigrationCause = {
 } as const;
 
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
+/** Why the impact cannot count a planned migration. It selects objects by what an earlier migration writes, and the impact counts every migration before any of them runs. */
+export const SchemaChangeMigrationCountUnknownReason = {
+  /** An earlier step adds or removes an attribute that this migration selects by name. */
+  ATTRIBUTE_ADDED_OR_REMOVED: 'ATTRIBUTE_ADDED_OR_REMOVED',
+  /** An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole. */
+  ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
+  /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates. */
+  INHERITANCE_CHANGED: 'INHERITANCE_CHANGED',
+  /** An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship. */
+  KIND_REMOVED: 'KIND_REMOVED',
+  /** An earlier migration renames the kind that this migration selects, or a kind that inherits from the generic that this migration selects. */
+  KIND_RENAMED: 'KIND_RENAMED'
+} as const;
+
+export type SchemaChangeMigrationCountUnknownReason = typeof SchemaChangeMigrationCountUnknownReason[keyof typeof SchemaChangeMigrationCountUnknownReason];
 /** Status of one migration that a step runs on the data of a branch. */
 export const SchemaChangeMigrationStatus = {
   APPLIED: 'APPLIED',
@@ -40642,6 +43644,17 @@ export const SchemaChangeSource = {
 } as const;
 
 export type SchemaChangeSource = typeof SchemaChangeSource[keyof typeof SchemaChangeSource];
+export type SchemaChangeStagedDiscardResult = {
+  __typename: 'SchemaChangeStagedDiscardResult';
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type SchemaChangeStagedTaskResult = {
+  __typename: 'SchemaChangeStagedTaskResult';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
 /** Status of a schema change of a branch. */
 export const SchemaChangeStatus = {
   APPLIED: 'APPLIED',
@@ -40662,24 +43675,41 @@ export const SchemaChangeStepDirection = {
 } as const;
 
 export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof typeof SchemaChangeStepDirection];
-/** Status of a step of an application. */
+/** Status of a step of an application or of an impact. */
 export const SchemaChangeStepStatus = {
   APPLIED: 'APPLIED',
+  /** A step of a before-merge result that the merge would refuse. `error` holds the reason. */
+  CONFLICT: 'CONFLICT',
   FAILED: 'FAILED',
+  /** A step of a before-merge result after a step that the merge would refuse. */
+  NOT_CHECKED: 'NOT_CHECKED',
   /** The merge was refused, or failed before this step started. */
   NOT_REACHED: 'NOT_REACHED',
+  /** A step of an impact whose validations all passed. */
+  PASSES: 'PASSES',
   /** The step was applied, and a later step of the same merge failed. */
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING',
   /** Every operation of the step was left out. */
   SKIPPED: 'SKIPPED',
-  WAITING: 'WAITING'
+  WAITING: 'WAITING',
+  /** A step of an impact with a validation that failed or could not run. */
+  WOULD_FAIL: 'WOULD_FAIL'
 } as const;
 
 export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];
+/** How an operation of a schema change caused a validation. */
+export const SchemaChangeValidationCause = {
+  /** Schema processing calculated the value that the validation checks from the value that the operation changes, and the operation does not change that value itself. */
+  DERIVED: 'DERIVED',
+  /** The operation changes the value that the validation checks, including when schema processing also calculated that value from a value that the operation changes. */
+  STATED: 'STATED'
+} as const;
+
+export type SchemaChangeValidationCause = typeof SchemaChangeValidationCause[keyof typeof SchemaChangeValidationCause];
 /** Result of one constraint validation on one schema path. */
 export const SchemaChangeValidationResult = {
-  /** The validation could not run. `error` holds the reason. */
+  /** The validation could not run. */
   ERROR: 'ERROR',
   FAILED: 'FAILED',
   PASSED: 'PASSED'
@@ -40920,6 +43950,7 @@ export type TaskNode = TaskNodeInterface & {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
 
 /** Fields shared by every task run; concrete types are discriminated by the run's workflow name. */
@@ -40945,6 +43976,7 @@ export type TaskNodeInterface = {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
 
 export type TaskNodes = {
@@ -40970,10 +44002,17 @@ export type TextAttribute = AttributeInterface & {
   id: Maybe<Scalars['String']['output']>;
   is_default: Maybe<Scalars['Boolean']['output']>;
   is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Owners replace `is_protected`. Use `ownership` to read the owners of the attribute. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner: Maybe<LineageOwner>;
+  /** Owners of this field of the node, own or inherited */
+  ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -40981,32 +44020,49 @@ export type TextAttribute = AttributeInterface & {
 };
 
 export type TextAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type TextAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. null: inherit. []: no owner. List: own owners */
+  owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type UpdateComputedAttribute = {
   __typename: 'UpdateComputedAttribute';
+  action: Maybe<InfrahubNodeMutationAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type UpdateDisplayLabel = {
   __typename: 'UpdateDisplayLabel';
+  action: Maybe<InfrahubNodeMutationAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type UpdateHfid = {
   __typename: 'UpdateHFID';
+  action: Maybe<InfrahubNodeMutationAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -41046,4 +44102,14 @@ export type WebhookDeliveryTask = TaskNodeInterface & {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
+
+/** An enumeration. */
+export const WorkflowType = {
+  CORE: 'CORE',
+  INTERNAL: 'INTERNAL',
+  USER: 'USER'
+} as const;
+
+export type WorkflowType = typeof WorkflowType[keyof typeof WorkflowType];

@@ -1,7 +1,7 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
-import type { QueryConfig } from "@/shared/api/types";
-import usePagination from "@/shared/hooks/usePagination";
+import type { PaginationParams } from "@/shared/api/types";
+import { DEFAULT_PAGE_SIZE } from "@/shared/utils/pagination";
 
 import {
   type GetTaskListParams,
@@ -9,21 +9,22 @@ import {
 } from "@/entities/tasks/domain/use-cases/get-task-list";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
-export function getTaskListQueryOptions(params: GetTaskListParams) {
-  return queryOptions({
+type GetTaskListInfiniteQueryParams = Omit<GetTaskListParams, keyof PaginationParams>;
+
+function getTaskListInfiniteQueryOptions(params: GetTaskListInfiniteQueryParams) {
+  return infiniteQueryOptions({
     queryKey: tasksQueryKeys.list(params),
-    queryFn: () => getTaskList(params),
+    queryFn: ({ pageParam }) =>
+      getTaskList(
+        { ...params, offset: pageParam, limit: DEFAULT_PAGE_SIZE },
+        { silenceErrors: true }
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _, lastPageParam) =>
+      lastPage.length < DEFAULT_PAGE_SIZE ? undefined : lastPageParam + DEFAULT_PAGE_SIZE,
   });
 }
 
-export function useGetTaskList(
-  params?: GetTaskListParams,
-  config?: QueryConfig<typeof getTaskListQueryOptions>
-) {
-  const [{ offset, limit }] = usePagination();
-
-  return useQuery({
-    ...getTaskListQueryOptions({ ...params, offset, limit }),
-    ...config,
-  });
+export function useGetTaskList(params: GetTaskListInfiniteQueryParams) {
+  return useInfiniteQuery(getTaskListInfiniteQueryOptions(params));
 }

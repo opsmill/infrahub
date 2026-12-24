@@ -2,8 +2,10 @@
 
 > Part of: `dev/knowledge/backend/` | Related: [query-pattern.md](query-pattern.md), [diff-conflicts.md](diff-conflicts.md), [schema-change-merge.md](schema-change-merge.md)
 
-How merge, the merge of a proposed change, and rebase check schema changes against stored data, and which
-data each check reads.
+The [pre-merge schema checks](schema-change-merge.md#the-before-merge-result) and a merge share
+the step and data validators. The merge skips validation when the plan, a rename, or a diff
+conflict [refuses the merge](schema-change-merge.md#the-checks-before-the-first-write).
+A rebase calculates its own candidate schema.
 
 ## Two views of the default branch
 
@@ -55,18 +57,18 @@ validation.
     schema of the default branch after the steps before it, without the constraints that a later step
     of the same direction replaces. It reads the merge view (`is_isolated=False`) with no node list, so
     every node of the kind, and runs at most `SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY` steps at a
-    time. A validation that fails or raises refuses the merge with `MergeSchemaChangesRefusedError`.
+    time. A failed validation refuses the merge with `MergeSchemaChangesRefusedError`.
     The schema changes of the default branch are not validated here.
-  - `MergeConstraintValidator` validates the constraints that the data diff raises, with their node
-    lists, against the schema that the plan ends with, in the branch view (`is_isolated=True`). The
-    data diff names a kind as the branch does, so the check first gives each kind that the default
-    branch renamed its name in that schema (`PlannedKindRenames`). It
-    leaves out the diff nodes of `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and
+  - When the plan has a final schema, `MergeConstraintValidator` checks the constraints that the
+    data diff raises, with their node lists, against that schema in the branch view
+    (`is_isolated=True`). The data diff uses the branch's kind names. For a kind the default branch
+    renamed, the check uses its name in the final schema (`PlannedKindRenames`). It leaves out the
+    diff nodes of `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and
     `SchemaRelationship`, and skips a violation on a field that has a diff conflict. A violation
-    refuses the merge with `MergeConstraintsViolatedError`.
-- **After the last step**, the final check validates the difference between the schema of the default
-  branch at `branched_from` and its schema after the last step, which holds the schema changes of both
-  branches, on every node of the default branch, with no node list. A failure rolls the merge back.
+    raises `MergeConstraintsViolatedError` only if no step validation already refused the merge.
+- **After the last step**, the final check validates the difference between the default branch
+  schema at `branched_from` and its schema after the steps. It checks every node on the default
+  branch without a node list. Failure rolls back the merge. A plan with no steps skips this check.
 
 ## Which constraints a rebase runs in which view
 
@@ -102,18 +104,9 @@ default branch's schema at the creation of the branch for this only when the sch
   can refuse a rebase that combining both changes would allow.
 - Rebase: a dropdown choice removed on the branch is not checked against the default branch's current data:
   `SchemaBranch.update` merges lists of choices and keeps a choice that only the default branch still holds.
-- Rebase and the Schema Integrity check of a proposed change: a value cleared on the branch keeps the default
-  branch's value in the candidate when the default branch changed the same field since the branch was created; for
-  `parameters`, a change to any parameter counts. The diff reports the conflict.
-- When the schema at the creation of the branch cannot be loaded, the candidate of the Schema Integrity check keeps
-  the default branch's value of each field the branch cleared, and a warning names the branch.
-- The Schema Integrity check of a proposed change keeps the combined calculation: it validates the candidate of
-  `MergeSchemaAnalyzer.get_candidate_schema_for_check` and the constraints of the data diff, without the diff nodes of the four schema kinds, in
-  the branch view. It therefore can fail while the `BranchMerge` mutation accepts the merge, and pass while the
-  merge is refused. One-time runs of the merge cases of the ordered steps found no case that failed the check. The
-  check passed in two cases that the merge refuses: both branches add the same attribute with the same
-  definition, and the branch changes an attribute that the default branch removed, where the Data Integrity check
-  reports a conflict on the `SchemaAttribute` vertex. Its result on other data is not known.
+- During a rebase, a field cleared on the branch keeps the default branch's value in the candidate
+  when the default branch changed that field since the branch was created. For `parameters`, a
+  change to any parameter counts. The diff reports the conflict.
 - A merge in which one side renamed an attribute or a relationship and the other side changed its value is refused
   before any write (`RenamedFieldChangeDetector`): when the default branch renamed it and the branch changed its
   value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
@@ -125,13 +118,3 @@ default branch's schema at the creation of the branch for this only when the sch
   attribute duplicates the value of a node of the default branch fails the final check, which validates the uniqueness
   constraint of the kind that the rename changes on every node, and the merge is rolled back instead of refused. Which other constraints of a renamed field the
   final check validates is not known.
-
-## Schema Integrity result after a refused merge
-
-A merge of a proposed change refused by a constraint of the data diff (`MergeConstraintsViolatedError`) records its
-violations as a failure of the Schema Integrity validator. A merge refused by its schema changes or by a validation
-of a schema change (`MergeSchemaChangesRefusedError`), and a merge that fails after its first write, record nothing
-on the validator: the proposed change merge returns their message as its failed state. When a later pipeline or
-Schema Integrity check finds nothing to check, `ObjectConflictValidatorRecorder.clear_failure` replaces a recorded
-failure with a passing result. It replaces only a failure the validator completed before that run started, so a
-merge refused while the run was in progress keeps its failure.

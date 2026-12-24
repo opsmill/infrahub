@@ -121,7 +121,7 @@ def build_broker_connection_string(broker: BrokerSettings) -> str:
 
     A configured ``broker.url`` is returned as written, verifying against ``broker.tls_ca_file`` unless it
     names CA certificates itself; otherwise the scalar settings are assembled into a single-node URL on
-    database 0, leaving out a username or password still at its RabbitMQ default.
+    database 0, sending the username and password only when they are set.
     """
     url = broker.url
     if url is not None:
@@ -131,8 +131,8 @@ def build_broker_connection_string(broker: BrokerSettings) -> str:
         address=broker.address,
         port=broker.service_port,
         database=0,
-        username=broker.redis_username,
-        password=broker.redis_password,
+        username=broker.username,
+        password=broker.password,
         tls_enabled=broker.tls_enabled,
         tls_insecure=broker.tls_insecure,
         tls_ca_file=broker.tls_ca_file,
@@ -158,7 +158,7 @@ def _redis_from_url(url: str, max_connections: int | None = None) -> redis.Redis
     client = redis_from_url(url, asynchronous=True, **options)
     pool = client.connection_pool
     if isinstance(pool, SentinelConnectionPool):
-        # prefect-redis 0.3.0 passes only the socket_* and ssl_* options to the Sentinel daemon clients, so their
+        # prefect-redis 0.5.0 passes only the socket_* and ssl_* options to the Sentinel daemon clients, so their
         # pools would keep redis-py 8's 100 connections while every new data connection asks a daemon for the master.
         for daemon in pool.sentinel_manager.sentinels:
             daemon.connection_pool.max_connections = pool.max_connections

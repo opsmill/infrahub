@@ -458,7 +458,7 @@ class TestRecovery:
         assert report.outcome == RecoveryOutcome.RECOVERED
         assert report.proposed_change == proposed_change.id
         reloaded_pc = await NodeManager.get_one(db=db, id=proposed_change.id, raise_on_error=True)
-        assert reloaded_pc.state.value.value == "open"  # type: ignore[attr-defined]
+        assert reloaded_pc.state.value.value == "open"
 
     async def test_named_branch_is_targeted(
         self,

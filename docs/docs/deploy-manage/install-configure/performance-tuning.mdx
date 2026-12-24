@@ -92,7 +92,7 @@ INFRAHUB_DB_MAX_DEPTH_SEARCH_HIERARCHY=5
 
 ## Task list on a long task history
 
-Infrahub counts task runs to paginate the task list. Counts at or above `INFRAHUB_WORKFLOW_FLOW_RUN_COUNT_CACHE_THRESHOLD` are cached for one minute; counts below it are recomputed on every request. On a busy instance the count is expensive to compute, and with the default threshold of `100000` most counts fall below it and are never cached.
+Infrahub counts task runs to show the number of tasks in the Tasks view, on the **Tasks** tabs of objects and Proposed Changes and on the Tasks card of a branch, and it also counts them each time a task list loads more tasks. Counts at or above `INFRAHUB_WORKFLOW_FLOW_RUN_COUNT_CACHE_THRESHOLD` are cached for one minute; counts below it are recomputed on every request. On a busy instance the count is expensive to compute, and with the default threshold of `100000` most counts fall below it and are never cached.
 
 Set it to `0` to cache every count:
 

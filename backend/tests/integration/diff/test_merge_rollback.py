@@ -106,8 +106,8 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         user_id: str,
     ) -> bool:
         type(self).edge_count_before_rollback = await count_branch_edges_at(
-            db=self.db,
-            branch_name=self.destination_branch.name,
+            db=self.schema_realigner.db,
+            branch_name=self.target_branch.name,
             at=pre_merge_state.captured_at.to_string(),
         )
         return await super().rollback(
@@ -231,7 +231,6 @@ class TestBranchMergeRollback(TestInfrahubApp):
             with pytest.raises(GraphQLError) as exc:
                 await client.execute_graphql(query=BRANCH_MERGE, variables={"branch": branch1.name})
 
-            assert exc
             assert f"Failed to merge branch '{branch1.name}'" in exc.value.message
 
         # check that the changes on the branch have all been rolled back

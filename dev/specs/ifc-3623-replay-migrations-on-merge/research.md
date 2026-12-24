@@ -1440,7 +1440,7 @@ next `infrahub upgrade` marks the branches.
 The refusal of items 1 and 3 raises a new error, `MergeSchemaChangesRefusedError`, whose text
 lists each refused step, and each failing validation as a sentence with its schema change, its
 constraint, the element that it checks, its total and its causes, then a last line with the
-advice "Fix the nodes that fail these validations, and merge again." (owner, 2026-12-08,
+advice "Fix the objects that fail these validations, and merge again." (owner, 2026-12-08,
 T108; the first text, "Fix the nodes that the merge application lists", named a list that a
 refused application does not store, so the owner changed it the same day: commit `189a802170`).
 The failing nodes of a refused merge are stored with the before-merge result (T095a, Phase 8). Example: "Schema change 'testingwidget_name_update_and_1_more' (version 2): The validation
@@ -1469,7 +1469,7 @@ no value.". Two checkers report under the same constraint name for different rea
 breaks) both report `attribute.optional.update`, and the outcome does not say which one failed,
 nor whether the attribute became required or optional. The sentence therefore names the
 validation, the element and the total: "The validation attribute.optional.update of the attribute
-'serial' of 'InfraDevice' failed for 12 nodes.", and the causes say what changed.
+'serial' of 'InfraDevice' failed for 12 objects.", and the causes say what changed.
 
 **The merge of a proposed change** (owner, 2026-12-04): `MergeSchemaChangesRefusedError` is a
 `MergeRefusedError`. `proposed_change/tasks.py::_merge_branch_for_proposed_change` already returns

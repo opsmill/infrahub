@@ -213,8 +213,8 @@ async def configure_action_rules(
     service: InfrahubServices,
 ) -> None:
     async with service.database.start_session(read_only=True) as db:
-        await setup_triggers_specific(
-            gatherer=gather_trigger_action_rules,  # type: ignore[arg-type]
+        await setup_triggers_specific(  # ty: ignore[no-matching-overload]
+            gatherer=gather_trigger_action_rules,
             trigger_type=TriggerType.ACTION_TRIGGER_RULE,
             db=db,
         )

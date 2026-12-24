@@ -90,6 +90,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
 
         with pytest.raises(MergeSchemaChangesRefusedError, match=f"^{re.escape(expected)}$"):
             await merge_with_the_components_of_a_merge(
+                compare_before_merge=True,
                 db=db,
                 branch=branch,
                 default_branch=default_branch,
@@ -124,6 +125,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
         )
 
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,

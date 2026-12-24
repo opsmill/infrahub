@@ -1,0 +1,38 @@
+# Upgrade to automatic task history cleanup
+
+If you upgrade from a version that kept task history indefinitely, decide how much history to keep **before you upgrade**. By default, Infrahub deletes runs that finished more than 30 days ago, with their logs and artifacts. You cannot undo the deletion.
+
+To keep 90 days of history, for example, set `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=90d` on the task manager and any [separate background services](../../deploy-manage/run-observe/tasks.mdx#background-services-in-their-own-container). Check the [retention settings](../../deploy-manage/run-observe/tasks.mdx#set-the-retention) for overrides. If you run `infrahub tasks flush flow-runs` from a script, remove `--days-to-keep` and `--batch-size`. The command now uses the task manager's retention.
+
+## Defer cleanup
+
+If the task manager reports at least 100,000 expired runs and allows deletion, the last step of `infrahub upgrade` performs the same cleanup as `infrahub tasks flush flow-runs --rewrite` by default. On PostgreSQL, this also attempts to reclaim disk space from task history and activity log tables that are more than half empty.
+
+- **Docker Compose**. Cleanup adds to downtime while the instance is stopped. In tests on PostgreSQL 18 with 25.8 GB of task history, the cleanup step took 14 to 16 minutes with the instance running. Allow for differences in hardware and workload. To defer the work until after restart, run `docker compose run infrahub-server infrahub upgrade --no-task-history-cleanup`.
+- **Helm**. If you run the upgrade manually, wait for the new task manager with `kubectl rollout status deployment/prefect-server` first. A pre-upgrade hook runs before Helm replaces the task manager. An older task manager may lack the cleanup API, so check the upgrade output even if the hook succeeds.
+
+Deferring cleanup only changes the upgrade. The background services still delete expired runs hourly when `flow_runs` cleanup is enabled.
+
+## Check the upgrade result
+
+On PostgreSQL, look for the task history size and expired run count in `Step 5/7: Task manager`. SQLite does not report the size, so the upgrade omits this line. Check `Step 7/7: Task history cleanup` even if the upgrade succeeds.
+
+- If cleanup finished, review the summary for tables that Infrahub skipped or could not rewrite.
+- If cleanup failed, the upgrade continues and any runs already deleted stay deleted. Correct the reported error before retrying.
+- If cleanup was skipped, the output gives the reason. For a small backlog, you can leave expired runs to the hourly cleanup. If `flow_runs` cleanup is disabled, the task manager also refuses manual cleanup.
+
+## Clean up after the upgrade
+
+If you deferred cleanup, used a hook that skipped it, or still have a large backlog, run the command once the instance is running. On PostgreSQL, allow free disk space for a copy of each table and its indexes. The task manager rewrites one table at a time. Tasks that use that table may pause for up to 60 seconds.
+
+```bash title="Docker Compose"
+docker compose exec infrahub-server infrahub tasks flush flow-runs --rewrite
+```
+
+With Helm, replace `<server-pod>` with the name of your Infrahub server pod.
+
+```bash title="Helm"
+kubectl exec <server-pod> -- infrahub tasks flush flow-runs --rewrite
+```
+
+Check the summary for the number of deleted runs and the tables rewritten. If a table stays locked or exceeds the time limit, [check the cleanup results](../../deploy-manage/run-observe/tasks.mdx#delete-old-task-runs-and-get-disk-space-back) before retrying.

@@ -12,10 +12,20 @@ from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
+from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
+from infrahub.core.diff.repository.repository import DiffRepository
+from infrahub.core.merge.operation_branches import OperationBranches
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
+from infrahub.core.merge.steps_completion import MergeCompletion
+from infrahub.core.merge.steps_final_check import MergeFinalCheck
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
-from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
+from infrahub.core.migrations.schema.node_scope import (
+    BranchDiffNodesScope,
+    CreatedNodesScope,
+    MigrationNodeScopeResolver,
+)
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
@@ -23,7 +33,9 @@ from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, Schem
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
 from infrahub.core.schema_change.models import SchemaChangeMigration
+from infrahub.core.schema_change.replay.step_migrator import StepMigrator
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, ValidationOutcome
 from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
@@ -39,6 +51,7 @@ from infrahub.exceptions import (
 )
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.adapters.migration_recorder import RecordingMigrationRecordCreator
 from tests.adapters.workflow import ExecutionRecordingWorkflow
 from tests.helpers.log import find_logged_events
 from tests.helpers.merge_application_doubles import (
@@ -48,6 +61,7 @@ from tests.helpers.merge_application_doubles import (
     GET_FAILED_MIGRATION,
     RecordingMergeApplicationStore,
 )
+from tests.helpers.unusable_database import UnusableDatabase
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     EXECUTE_SCHEMA_UPDATE,
@@ -128,7 +142,7 @@ MIGRATION_FAILURE = "Neo.ClientError.Statement.SyntaxError near part_number='PN-
 SAVE_FAILURE = "Unable to connect to bolt://database:7687"
 DUPLICATES_FINAL_CHECK_FAILURE = (
     "the final check failed. The validation attribute.unique.update of the attribute 'part_number' of "
-    "'TestingDevice' failed for 2 nodes."
+    "'TestingDevice' failed for 2 objects."
 )
 
 
@@ -273,31 +287,50 @@ def build_harness(
     store.completion_stored = behaviour.completion_stored
     store.completion_error = behaviour.completion_error
     version_reader = CheckpointingVersionReader(timeline=timeline, highest_version=behaviour.highest_version)
-    source_branch = Branch(name=BRANCH_NAME)
-    destination_branch = Branch(name=DEFAULT_BRANCH_NAME)
+    db = UnusableDatabase()
+    diff_repository = DiffRepository(db=db, deserializer=EnrichedDiffDeserializer(parent_adder=DiffParentNodeAdder()))
+    source_branch = Branch(name=BRANCH_NAME, branched_from=plan.branched_from)
+    destination_branch = Branch(name=DEFAULT_BRANCH_NAME, is_default=True)
     return ApplierHarness(
         applier=MergeSchemaStepApplier(
             step_runner=SchemaReplayStepRunner(
-                candidate_builder=build_schema_candidate_builder(),
-                executor=executor,
-                migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
+                schema_saver=SchemaCandidateSaver(
+                    candidate_builder=build_schema_candidate_builder(), executor=executor, schema_manager=schema_manager
+                ),
+                step_migrator=StepMigrator(
+                    migration_runner=SchemaUpdateMigrationRunner(
+                        executor=MigrationExecutor.WORKFLOW,
+                        record_store=RecordingMigrationRecordCreator(),
+                        workflow=workflow,
+                    )
+                ),
                 step_records=step_records,
-                schema_manager=schema_manager,
             ),
-            validation_runner=StepValidationRunner(migration_validator=validator),
+            scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
             records=store,
             metadata_store=metadata_store,
-            version_resolver=SchemaChangeVersionResolver(
-                repository=version_reader, default_branch_name=DEFAULT_BRANCH_NAME
+            final_check=MergeFinalCheck(
+                validation_runner=StepValidationRunner(migration_validator=validator),
+                records=store,
+                schema_manager=schema_manager,
+                target_branch=destination_branch,
             ),
-            lock_registry=RecordingLockRegistry(timeline=timeline),
+            completion=MergeCompletion(
+                records=store,
+                version_resolver=SchemaChangeVersionResolver(
+                    repository=version_reader, default_branch_name=DEFAULT_BRANCH_NAME
+                ),
+                lock_registry=RecordingLockRegistry(timeline=timeline),
+                target_branch=destination_branch,
+            ),
             schema_manager=schema_manager,
-            source_branch=source_branch,
-            destination_branch=destination_branch,
+            branches=OperationBranches(source=source_branch, target=destination_branch),
             clock=clock or AdvancingClock(start=Timestamp(MERGE_AT).add(seconds=1), interval_seconds=1),
         ),
         gate_result=MergeSchemaGateResult(
-            plan=plan, application_id=application_id, step_ids=step_ids_of(plan) if application_id else ()
+            plan=plan,
+            application_id=application_id,
+            step_ids=step_ids_of(plan) if application_id else (),
         ),
         order=order,
         store=store,

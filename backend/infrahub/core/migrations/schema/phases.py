@@ -15,3 +15,7 @@ class MigrationPhase(InfrahubStringEnum):
     ATTRIBUTE_ADD = "attribute_add"
     PROPERTY_UPDATE = "property_update"
     """Adds or removes an attribute on the profile and template nodes whose support of it the change decides."""
+
+
+MIGRATION_PHASE_RANKS: dict[MigrationPhase, int] = {phase: rank for rank, phase in enumerate(MigrationPhase)}
+"""The position of each phase in the order the phases run."""

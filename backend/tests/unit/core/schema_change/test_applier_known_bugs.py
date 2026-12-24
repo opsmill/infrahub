@@ -7,10 +7,8 @@ from infrahub.core.constants import HashableModelState, RelationshipDeleteBehavi
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot, internal_schema
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters
 from infrahub.core.schema.attribute_schema import NumberAttributeSchema
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
-from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.equivalence_cases import (
@@ -25,6 +23,7 @@ from tests.unit.core.schema_change.helpers import (
     SchemaLoadResult,
     base_generic_definition,
     build_direct_load_result,
+    build_operations,
     schema_element_id,
     summarize_load_result,
     validate_candidate_schema,
@@ -38,11 +37,8 @@ EXAMPLE_DEVICE_KIND = f"{EXAMPLE_NAMESPACE}Device"
 
 
 def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaLoadResult:
-    build_result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
-        branch_schema=branch_schema,
-        schema_root=schema_root,
-        default_branch_schema=branch_schema,
-        clears=SchemaFieldClears(),
+    build_result = build_operations(
+        branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
     )
     applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=branch_schema, operations=build_result.operations, default_branch_schema=branch_schema

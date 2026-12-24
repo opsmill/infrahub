@@ -26,7 +26,7 @@ from .models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
     from datetime import datetime
 
     from infrahub.services.adapters.cache import InfrahubCache
@@ -217,7 +217,7 @@ class RepositoryActivity:
         self._cleanups: set[asyncio.Task[None]] = set()
 
     @asynccontextmanager
-    async def track(self, repository_id: str, operation: RepositoryActivityOperation) -> AsyncIterator[ActivityRun]:
+    async def track(self, repository_id: str, operation: RepositoryActivityOperation) -> AsyncGenerator[ActivityRun]:
         """Keep a run record in the cache while the body runs, and replace it with the last run when the body ends.
 
         The record is removed however the body ends, including on failure and cancellation. The cleanup runs to

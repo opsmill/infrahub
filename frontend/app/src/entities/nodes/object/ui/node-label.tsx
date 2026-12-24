@@ -9,11 +9,26 @@ type NodeLabelProps = {
   id?: string | null;
   kind?: string;
   branch?: string | null;
+  atDate?: Date | null;
+  fallbackAtDate?: Date | null;
   className?: string;
 };
 
-export const NodeLabel = ({ id, kind = NODE_OBJECT, branch, className }: NodeLabelProps) => {
-  const { isPending, error, data } = useNodeLabel({ objectId: id, kind, enabled: !!id, branch });
+export const NodeLabel = ({
+  id,
+  kind = NODE_OBJECT,
+  branch,
+  atDate,
+  fallbackAtDate,
+  className,
+}: NodeLabelProps) => {
+  const { isPending, error, data } = useNodeLabel({
+    objectId: id,
+    kind,
+    enabled: !!id,
+    branch,
+    atDate,
+  });
 
   if (isPending) {
     return <Skeleton className="h-3 w-14" />;
@@ -21,6 +36,19 @@ export const NodeLabel = ({ id, kind = NODE_OBJECT, branch, className }: NodeLab
 
   if (!id) {
     return <div className="italic">No id provided</div>;
+  }
+
+  if (!error && !data && fallbackAtDate) {
+    // A node deleted since still has its label in the history at a time it existed.
+    return (
+      <NodeLabel
+        id={id}
+        kind={kind}
+        branch={branch}
+        atDate={fallbackAtDate}
+        className={className}
+      />
+    );
   }
 
   if (error || !data) {

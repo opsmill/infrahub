@@ -7,7 +7,6 @@ from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, Sch
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.timestamp import Timestamp
 from tests.unit.core.schema_change.helpers import TransientFailingDatabase
 
 STEP_ID = "7b4e2d19-5a6c-4f08-b3d7-91c2e8a05f63"
@@ -38,17 +37,6 @@ def _recording_database() -> TransientFailingDatabase:
     return TransientFailingDatabase(failing_query_name="", nbr_failures=0)
 
 
-async def test_create_merge_application_without_a_step_raises_before_any_query() -> None:
-    db = _recording_database()
-
-    with pytest.raises(ValueError, match=r"^The application of a merge needs at least one step$"):
-        await build_merge_application_repository(db=db).create_merge_application(
-            branch="main", source_branch="branch-1", at=Timestamp(), steps=[], user_id=SYSTEM_USER_ID
-        )
-
-    assert db.write_names == []
-
-
 @pytest.mark.parametrize(
     "status",
     [
@@ -70,3 +58,20 @@ async def test_close_merge_application_refuses_a_status_that_does_not_close_a_me
         )
 
     assert db.write_names == []
+
+
+@pytest.mark.usefixtures("fast_record_write_retries")
+async def test_delete_unapplied_merge_applications_runs_again_after_a_transient_error() -> None:
+    db = TransientFailingDatabase(
+        failing_query_name="schema-change-merge-application-delete-unapplied", nbr_failures=1, row={"nbr_deleted": 2}
+    )
+
+    nbr_deleted = await build_merge_application_repository(db=db).delete_unapplied_merge_applications(
+        branch="branch-1", batch_size=100
+    )
+
+    assert nbr_deleted == 2
+    assert db.write_names == [
+        "schema-change-merge-application-delete-unapplied",
+        "schema-change-merge-application-delete-unapplied",
+    ]

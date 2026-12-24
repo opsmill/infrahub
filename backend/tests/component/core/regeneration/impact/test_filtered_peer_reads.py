@@ -13,7 +13,7 @@ from infrahub.core.regeneration.impact import FieldLevelImpactResolver
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from tests.constants import TestKind
 from tests.helpers.diff_summary import node_diff, node_diff_element
-from tests.helpers.schema import CAR_SCHEMA, load_schema
+from tests.helpers.schema import CAR_SCHEMA, save_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 from .helpers import SUBSCRIBER_KIND, query_report
@@ -150,7 +150,7 @@ class TestFilteredPeerReadImpact(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def dataset(self, db: InfrahubDatabase, default_branch: Branch, client: InfrahubClient) -> dict[str, Any]:
-        await load_schema(db=db, schema=CAR_SCHEMA, update_db=True)
+        await save_schema(db=db, schema=CAR_SCHEMA)
 
         maker = await Node.init(db=db, schema=TestKind.MANUFACTURER)
         await maker.new(db=db, name="maker")
@@ -391,7 +391,7 @@ class TestFilteredPeerReadImpactOnAComputedDiff(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def dataset(self, db: InfrahubDatabase, default_branch: Branch, client: InfrahubClient) -> dict[str, Any]:
-        await load_schema(db=db, schema=CAR_SCHEMA, update_db=True)
+        await save_schema(db=db, schema=CAR_SCHEMA)
 
         maker = await Node.init(db=db, schema=TestKind.MANUFACTURER)
         await maker.new(db=db, name="maker")
@@ -554,8 +554,12 @@ class TestFilteredPeerReadImpactOnPeersMissingFromTheDiff(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def dataset(self, db: InfrahubDatabase, default_branch: Branch, client: InfrahubClient) -> dict[str, Any]:
-        await load_schema(db=db, schema=CAR_SCHEMA, update_db=True)
-        await load_schema(db=db, schema=MIXED_VEHICLE_SCHEMA, update_db=True)
+        await save_schema(
+            db=db,
+            schema=SchemaRoot(
+                generics=MIXED_VEHICLE_SCHEMA.generics, nodes=[*CAR_SCHEMA.nodes, *MIXED_VEHICLE_SCHEMA.nodes]
+            ),
+        )
 
         makers: dict[str, str] = {}
         for name in ("maker-1", "maker-2"):

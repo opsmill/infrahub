@@ -114,16 +114,12 @@ class AttributeSupportsGeneratedSchemaMigration(AttributeSchemaMigration):
     name: str = "attribute.supports_generated_schema.update"
     queries: Sequence[type[MigrationBaseQuery]] = []
 
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,  # noqa: ARG002
-    ) -> MigrationResult:
+    def get_queries_to_run(self, migration_input: MigrationInput) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries for the profiles and templates whose support of the attribute changed, or none."""
         # the attribute is new, so there cannot be existing profiles/templates to update
         previous_attribute_schema = self.previous_version_of_new_attribute_schema
         if previous_attribute_schema is None or previous_attribute_schema.id is None:
-            return MigrationResult()
+            return []
 
         all_queries: list[type[AttributeMigrationQuery]] = []
 
@@ -155,6 +151,15 @@ class AttributeSupportsGeneratedSchemaMigration(AttributeSchemaMigration):
             else:
                 all_queries.append(TemplatesAttributeRemoveMigrationQuery)
 
+        return all_queries
+
+    async def execute(
+        self,
+        migration_input: MigrationInput,
+        branch: Branch,
+        queries: Sequence[type[MigrationBaseQuery]] | None = None,  # noqa: ARG002
+    ) -> MigrationResult:
+        all_queries = self.get_queries_to_run(migration_input=migration_input)
         if not all_queries:
             return MigrationResult()
 

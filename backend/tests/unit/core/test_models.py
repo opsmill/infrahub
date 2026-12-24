@@ -5,10 +5,17 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
+from infrahub.core.models import (
+    HashableModelDiff,
+    SchemaDiff,
+    SchemaUpdateConstraintInfo,
+    SchemaUpdateMigrationInfo,
+)
 from infrahub.core.path import SchemaPath
 
 CAR_KIND = "TestingCar"
+SLOT_KIND = "TestingSlot"
+POWER_SLOT_KIND = "TestingPowerSlot"
 
 
 @dataclass(frozen=True)
@@ -47,3 +54,39 @@ def test_target_path_of_a_validation_names_the_value_it_acts_on(test_case: Targe
     constraint = SchemaUpdateConstraintInfo(constraint_name=test_case.item_name, path=test_case.path)
 
     assert constraint.target_path == test_case.expected
+
+
+def test_sum_of_schema_diffs_keeps_the_kinds_that_either_diff_removed() -> None:
+    first = SchemaDiff(removed={SLOT_KIND: None})
+    second = SchemaDiff(
+        changed={CAR_KIND: HashableModelDiff(changed={"description": None})}, removed={POWER_SLOT_KIND: None}
+    )
+
+    total = first + second
+
+    assert total == SchemaDiff(
+        changed={CAR_KIND: HashableModelDiff(changed={"description": None})},
+        removed={SLOT_KIND: None, POWER_SLOT_KIND: None},
+    )
+
+
+def test_schema_diff_with_a_removed_kind_is_read_back_from_its_json() -> None:
+    diff = SchemaDiff(removed={SLOT_KIND: None, POWER_SLOT_KIND: HashableModelDiff()})
+
+    assert SchemaDiff.model_validate_json(diff.model_dump_json()) == diff
+
+
+def test_schema_diff_prints_a_removed_kind_without_elements(capsys: pytest.CaptureFixture[str]) -> None:
+    diff = SchemaDiff(
+        changed={CAR_KIND: HashableModelDiff(changed={"attributes": HashableModelDiff(changed={"color": None})})},
+        removed={SLOT_KIND: None},
+    )
+
+    diff.print()
+
+    assert capsys.readouterr().out == (
+        "TestingCar                       | Changed\n"
+        "    attributes                   | Changed\n"
+        "        color                    | Changed\n"
+        "TestingSlot                      | Removed\n"
+    )

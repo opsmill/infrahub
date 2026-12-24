@@ -59,9 +59,9 @@ INFRAHUB_TESTING_IMAGE_VER=e2e-pytest INFRAHUB_TESTING_DOCKER_PULL=false \
 
 CI builds and uses its own `local-<runner>-<sha>` tag.
 
-On every branch, CI runs the stack on the experimental Redis message bus
-driver. Add `INFRAHUB_TESTING_BROKER_DRIVER=redis` to reproduce a CI run;
-without it the stack uses the default RabbitMQ driver.
+The stack runs the message bus on its Valkey `cache` service and has no
+RabbitMQ, so it needs an Infrahub image that contains the Redis message bus
+driver.
 
 ### Response-delay mode
 
@@ -130,6 +130,7 @@ slices in `tests/e2e/data/`.
 | `data_rbac` / `data_locations` / `data_org_registry` / `data_profiles_groups` / `data_ipam_pools` / `data_patch_template` / `data_sites` / `data_topology` / `data_scenario_branches` | session | — | The individual dataset slices (each returns a typed handle, see `data/handles.py`); tests can depend on just the slice they need. |
 | `infrastructure_data_monolith` | session | — | The legacy `infrahubctl run models/infrastructure_edge.py` loader, kept ONLY as the reference for the parity dump (`INFRAHUB_E2E_PARITY=monolith`). |
 | `demo_edge_repo` | session | `invoke dev.infra-git-import dev.infra-git-create` | Registers + syncs the `demo-edge` repo via the SDK `GitRepo` helper. |
+| `check_device_instances` | session | — | Waits until the `demo-edge` import has run the `check_device` check definition on `main` for every member of its `core_router` target group, so a branch cut afterwards starts with a check instance for each member. Depends on `demo_edge_repo`. |
 | `demo_edge_copy_location` | session | — | Location of an unregistered copy of the `demo-edge` fixture repository, for specs that register a repository through the UI. Falls back to the public GitHub repository against an externally provisioned stack. |
 | `branch_api` | function | `tests/e2e/utils/graphql.ts` | Create/merge/delete throwaway branches via the API. |
 | `page` | function | anonymous Playwright page | Unauthenticated; base URL points at the stack. |

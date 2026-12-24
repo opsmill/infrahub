@@ -32,7 +32,7 @@ class BuiltinIPPrefix(Node):
         if fields:
             for read_only_attr in ["netmask", "hostmask", "network_address", "broadcast_address"]:
                 if read_only_attr in fields:
-                    response[read_only_attr] = {"value": getattr(self.prefix, read_only_attr)}  # type: ignore[attr-defined]
+                    response[read_only_attr] = {"value": getattr(self.prefix, read_only_attr)}
 
         return response
 

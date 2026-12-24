@@ -29,6 +29,7 @@ from infrahub.core.merge.application_closer import FailedMergeApplication, Merge
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
 from infrahub.core.merge.failure_recoverer import RecoveryOutcome
+from infrahub.core.merge.gate_validation_recorder import MergeValidationRecorder
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.post_merge import PostMergeDispatcher
@@ -36,6 +37,7 @@ from infrahub.core.merge.repository_import_guard import RepositoryImportGuard
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.start_gate import MergeStartGate
+from infrahub.core.merge.state_restorer import MergeStateRestorer
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.models import HashableModelDiff, SchemaDiff
@@ -49,10 +51,10 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
 from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeStep
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.model import SchemaViolation
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.node_action import NodeMutatedEvent
 from infrahub.events.schema_action import SchemaUpdatedEvent
@@ -65,9 +67,14 @@ from infrahub.exceptions import (
 )
 from infrahub.lock import GLOBAL_SCHEMA_LOCK
 from infrahub.services.component import InfrahubComponent
+from infrahub.workers.dependencies import build_component, build_event_service
 from tests.adapters.cache import MemoryCache
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder
 from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.component import build_worker_component
+from tests.helpers.dependency_override import override_dependency
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
@@ -76,8 +83,10 @@ from tests.helpers.merge_application_doubles import (
     MergeStoreCall,
     RecordingMergeApplicationStore,
 )
+from tests.helpers.ownership import OWNERS_FIELD, load_owner_dataset, set_owners
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
 from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema, widget_file
+from tests.unit.core.merge.helpers import RecordingBeforeMergeResultStore
 
 from .conftest import build_recovery
 from .helpers import (
@@ -87,6 +96,7 @@ from .helpers import (
     components_of_a_merge,
     delete_branch,
     gate_result_without_a_step,
+    latest_merge_application,
     orchestrator_with,
 )
 
@@ -305,7 +315,7 @@ class _RecordingCollectorFactory:
         self.branch: Branch | None = None
 
     def __call__(
-        self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch
+        self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch, merge_at: Timestamp
     ) -> _ProbingChangelogCollector | _RaisingChangelogCollector:
         self.diff = diff
         self.branch = branch
@@ -384,6 +394,7 @@ class _Harness:
                 repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
                 lock_registry=lock.registry,
             ),
+            staged_change_guard=build_staged_schema_change_guard(db=db),
             ipam_diff_parser=ipam_diff_parser or _EmptyIpamDiffParser(),
             diff_repository=_StaticDiffRepository(diff=self.diff),
             diff_serializer=serializer,
@@ -582,7 +593,7 @@ class TestMergeAfterAConcurrentSchemaLoad:
         }
         assert len(harness.rollback_handler.pre_merge_states) == 1
         pre_merge_state = harness.rollback_handler.pre_merge_states[0]
-        assert pre_merge_state.destination_schema_changed_at == main_after_load.schema_changed_at
+        assert pre_merge_state.target_schema_changed_at == main_after_load.schema_changed_at
         assert cached_main.schema_changed_at == main_after_load.schema_changed_at
         stored_source = await Branch.get_by_name(db=db, name=source_branch.name)
         assert stored_source.pre_merge_destination_schema_changed_at == main_after_load.schema_changed_at
@@ -657,12 +668,10 @@ MERGE_FAILED_NOT_ROLLED_BACK_TEXT = (
     "`infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover."
 )
 CONSTRAINT_REFUSAL_TEXT = (
-    f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'."
+    "Cannot merge because data constraints failed. "
+    "See the pre-merge results on the source branch for details you have permission to view."
 )
 SCHEMA_CHANGE_REFUSAL_TEXT = "Schema change 'testcar_color_add' (version 2): refused"
-REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT = (
-    "The merge was refused before its first write, after the checks of its schema changes passed."
-)
 
 
 def _stored_application(
@@ -672,7 +681,7 @@ def _stored_application(
     return MergeApplicationRecord(
         application=SchemaChangeApplication(
             uuid=APPLICATION_ID,
-            branch="main",
+            target_branch="main",
             application_type=SchemaChangeApplicationType.MERGE,
             status=status,
             at=RECORD_AT,
@@ -715,18 +724,7 @@ def _graph_merge_failure() -> MergeFailedError:
 
 
 def _constraint_refusal() -> MergeConstraintsViolatedError:
-    return MergeConstraintsViolatedError(
-        violations=[
-            SchemaViolation(
-                node_id="car-1",
-                node_kind="TestCar",
-                display_label="volt",
-                full_display_label="volt",
-                message=CONSTRAINT_REFUSAL_TEXT,
-            )
-        ],
-        schema_conflicts=[],
-    )
+    return MergeConstraintsViolatedError(result_stored=True)
 
 
 @dataclass(frozen=True)
@@ -797,14 +795,14 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
         expected_record_writes=[_close(SchemaChangeApplicationStatus.ROLLED_BACK, GRAPH_MERGE_FAILED_TEXT)],
     ),
     FailedMergeRecordsCase(
-        name="refusal_after_the_checks_of_the_schema_changes_stores_no_value_of_a_node",
+        name="constraint_refusal_stores_the_error_on_the_application",
         raised_as_it_is=True,
         expected_message=CONSTRAINT_REFUSAL_TEXT,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(None,),
         graph_merge_error=_constraint_refusal,
         expected_step_timestamps=[],
-        expected_record_writes=[_close(SchemaChangeApplicationStatus.REFUSED, REFUSED_AFTER_THE_SCHEMA_CHECKS_TEXT)],
+        expected_record_writes=[_close(SchemaChangeApplicationStatus.REFUSED, CONSTRAINT_REFUSAL_TEXT)],
     ),
     FailedMergeRecordsCase(
         name="error_that_is_not_a_refusal_after_the_checks_of_the_schema_changes_closes_the_application_as_rolled_back",
@@ -992,7 +990,7 @@ class TestRecordsOfAFailedMerge:
         ] == [case.expected_step_timestamps]
         merge_at = harness.rollback_handler.pre_merge_states[0].captured_at
         assert merge_applications.calls == [
-            MergeStoreCall(method=GET_MERGE_APPLICATION, arguments={"source_branch": "feature", "merge_at": merge_at}),
+            MergeStoreCall(method=GET_MERGE_APPLICATION, arguments={"branch": "feature", "merge_at": merge_at}),
             *case.expected_record_writes,
         ]
         for write in case.expected_record_writes:
@@ -1067,16 +1065,19 @@ class TestRecordsOfAFailedMerge:
         orchestrator = orchestrator_with(
             harness.orchestrator,
             rollback_handler=MergeRollbackHandler(
-                db=db,
-                source_branch=source_branch,
-                destination_branch=default_branch_scope_class,
-                diff_merger=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
-                merge_write_blocker=harness.merge_write_blocker,
+                target_branch=default_branch_scope_class,
+                graph_reverter=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
                 schema_manager=registry.schema,
                 schema_realigner=DestinationSchemaRealigner(
                     db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
                 ),
                 application_closer=MergeApplicationCloser(merge_applications=merge_applications),
+                state_restorer=MergeStateRestorer(
+                    db=db,
+                    source_branch=source_branch,
+                    merge_write_blocker=harness.merge_write_blocker,
+                    logger=FakeLogger(),
+                ),
             ),
         )
 
@@ -1213,16 +1214,16 @@ class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
             merge_applications=merge_applications,
         )
         rollback_handler = MergeRollbackHandler(
-            db=db,
-            source_branch=source_branch,
-            destination_branch=default_branch,
-            diff_merger=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
-            merge_write_blocker=merge_write_blocker,
+            target_branch=default_branch,
+            graph_reverter=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
             schema_manager=registry.schema,
             schema_realigner=DestinationSchemaRealigner(
                 db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
             ),
             application_closer=MergeApplicationCloser(merge_applications=merge_applications),
+            state_restorer=MergeStateRestorer(
+                db=db, source_branch=source_branch, merge_write_blocker=merge_write_blocker, logger=FakeLogger()
+            ),
         )
         return _MergeFailingAfterTheGraphMerge(
             orchestrator=orchestrator_with(harness.orchestrator, rollback_handler=rollback_handler),
@@ -1498,3 +1499,89 @@ class TestMergeOfABranchWithASchemaChange:
         )
         assert schema_events[0].changed_elements is not None
         assert schema_events[0].changed_elements.changed_fields == {WIDGET_KIND: ["color"]}
+
+    async def test_unexpected_error_of_the_storage_of_the_validations_rolls_the_application_back(
+        self, db: InfrahubDatabase, merged: MergedSchemaChange, dependency_provider_scope_class: Provider
+    ) -> None:
+        default_branch = merged.default_branch
+        branch = await create_branch(branch_name="widget-size", db=db)
+        await load_schema_file(
+            db=db, branch=branch, schema_file=widget_file([WIDGET_NAME, WIDGET_COLOR, {**WIDGET_COLOR, "name": "size"}])
+        )
+        for branch_of_the_widget in (default_branch, branch):
+            widget = await Node.init(db=db, schema=WIDGET_KIND, branch=branch_of_the_widget)
+            await widget.new(db=db, name="cog")
+            await widget.save(db=db)
+
+        failure = ValueError("The storage of the validations failed")
+        diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
+        async with components_of_a_merge(
+            db=db, dependency_provider=dependency_provider_scope_class
+        ) as merge_components:
+            orchestrator = await build_branch_merge_orchestrator(
+                db=db,
+                source_branch=await Branch.get_by_name(db=db, name=branch.name),
+                destination_branch=default_branch,
+                conflict_gate=RefuseEveryConflictGate(diff_reader=diff_repository),
+            )
+            recorder = orchestrator.graph_merger.schema_gate.validation_recorder
+            assert isinstance(recorder, MergeValidationRecorder)
+            recorder.result_store = RecordingBeforeMergeResultStore(order=[], error=failure)
+            with pytest.raises(ValueError, match=r"^The storage of the validations failed$") as raised:
+                await orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
+
+        assert raised.value is failure
+        application = await latest_merge_application(db=db, branch_name=branch.name)
+        assert application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK
+        assert application.application.error == (
+            "Failed to merge branch 'widget-size'. The merge was rolled back and the default branch is unchanged. Fix "
+            "the cause and merge again."
+        )
+        assert [step.status for step in application.steps] == [SchemaChangeStepStatus.NOT_REACHED]
+        assert (await Branch.get_by_name(db=db, name=branch.name)).status is BranchStatus.OPEN
+        assert await MergeWriteBlocker(cache=merge_components.cache).get() is None
+
+
+class TestMergeChangelogOfOwners:
+    """The node events of a merge record only the owner changes that the merge writes on the default branch."""
+
+    @pytest.mark.usefixtures("workflow_recorder", "register_core_models_schema")
+    async def test_events_leave_out_the_owners_that_the_default_branch_already_held(
+        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
+    ) -> None:
+        dataset = await load_owner_dataset(db=db, default_branch=default_branch)
+        tenant_id, rack_id = dataset.ids["tenant-a"], dataset.ids["rack-a"]
+        for node_id in (tenant_id, rack_id):
+            await set_owners(db=db, branch=default_branch, node_id=node_id, owner_ids=dataset.owners(("dc-emea",)))
+        source_branch = await create_branch(db=db, branch_name="owner-events")
+        for write_branch in (default_branch, source_branch):
+            await set_owners(
+                db=db,
+                branch=write_branch,
+                node_id=tenant_id,
+                owner_ids=dataset.owners(("dc-emea", "network-emea")),
+            )
+        await set_owners(db=db, branch=source_branch, node_id=rack_id, owner_ids=dataset.owners(("security",)))
+
+        event_service = MemoryInfrahubEvent()
+        component = await build_worker_component(db=db, cache=memory_cache)
+        with (
+            override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
+            override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
+        ):
+            diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
+            orchestrator = await build_branch_merge_orchestrator(
+                db=db,
+                source_branch=source_branch,
+                destination_branch=default_branch,
+                conflict_gate=RefuseEveryConflictGate(diff_reader=diff_repository),
+            )
+            await orchestrator.merge(context=_context(default_branch))
+
+        owner_changes = {
+            event.node_id: (attribute.value_previous, attribute.value)
+            for event in event_service.events
+            if isinstance(event, NodeMutatedEvent)
+            and (attribute := event.changelog.attributes.get(OWNERS_FIELD)) is not None
+        }
+        assert owner_changes == {rack_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("security",)))}

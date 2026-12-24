@@ -22,6 +22,7 @@ from infrahub.workflows.catalogue import (
     TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES,
 )
 from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
+from tests.helpers.task_wait import wait_for_all_tasks_to_be_completed
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -43,14 +44,6 @@ DEVICE_NAME_FLOW = "Process computed attribute for InfraDevice.name"
 # shared instance number would collide on that constraint rather than fail an assertion.
 MERGE_DEVICE_INSTANCES = (11, 12, 13, 14)
 REBASE_DEVICE_INSTANCES = (21, 22, 23, 24)
-
-
-async def wait_for_all_tasks_to_be_completed(client: InfrahubClient) -> None:
-    while (  # noqa: ASYNC110
-        await client.task.count(filters=TaskFilter(state=[TaskState.PENDING, TaskState.RUNNING, TaskState.SCHEDULED]))
-        > 0
-    ):
-        await sleep(1)
 
 
 async def load_schema_and_wait(client: InfrahubClient, schema: dict, *, branch: str | None = None) -> None:

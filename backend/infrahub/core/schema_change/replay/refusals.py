@@ -33,6 +33,17 @@ UNAPPLICABLE_OPERATIONS_ERRORS = (
 """What applying operations and processing the schema they build raise for operations that the schema cannot take."""
 
 
+def describe_changed_nodes(*, total: int, node_ids: tuple[str, ...] | None, qualifier: str = "") -> str:
+    """Describe the total and include the listed node IDs only when supplied."""
+    nodes = "1 node" if total == 1 else f"{total} nodes"
+    if qualifier:
+        nodes = f"{nodes} {qualifier}"
+    if node_ids is None:
+        return nodes
+    first = f"the first {len(node_ids)}: " if len(node_ids) < total else ""
+    return f"{nodes} ({first}{', '.join(node_ids)})"
+
+
 class ReplayRefusalWriter:
     """Writes the refusals of a replay that more than one rule gives."""
 

@@ -1,0 +1,501 @@
+# Internal interfaces: Ordered schema changes at rebase
+
+**Date**: 2026-12-22, revised after the owner's review of the same day | **Plan**:
+[../plan.md](../plan.md) | **Research**: [../research.md](../research.md) | **Data model**:
+[../data-model.md](../data-model.md)
+
+A rebase and a merge run the same sequence: read a plan, refuse before any write, record an
+application, run one step for each schema change, check the result, complete the records, and roll
+back on a failure. This document keeps one class for each part of that sequence. Where a rebase
+and a merge differ, the class takes a collaborator, and the merge and the rebase each pass their
+own.
+
+A signature is a proposal for the tasks; the names of new classes and methods can change in
+review. Existing symbols are named as they are in the code.
+
+Rules that every component follows (`dev/guidelines/backend/component-design.md`):
+
+- collaborators come through `__init__` as required parameters;
+- the factory builds the whole graph of components before the work starts, and resolves the
+  settings and the lock registry there;
+- a step that some callers skip is an implementation that does nothing, not `None`;
+- persistence is behind a repository and `Query` classes that return a typed result.
+
+Rule of the owner for this work (2026-12-22): the name of a Boolean argument or attribute starts
+with a verb, such as `is_`, `has_`, `do_` or `add_`, so that a call shows that the value is a
+Boolean. This document adds one Boolean, `has_started` on the graph reverter. Where a merge and
+a rebase differ, a class takes an implementation or a set of values, not a Boolean.
+
+## Classes that the merge and the rebase share
+
+For each class: what it does today, what differs for a rebase, and the collaborator or value that
+carries the difference. The merge passes the collaborator that holds today's behaviour, moved out
+of the class with no change. The merge tests keep their assertions, except those on the order of
+the writes of a refused merge (`MergeSchemaGate`) and on the
+names of the renamed fields.
+
+### The two branches of an operation
+
+A merge class uses `source_branch` and `destination_branch` today for two things that are the same
+in a merge and differ in a rebase (owner, 2026-12-23):
+
+- the direction: the branch whose changes the operation brings in, and the branch that it writes;
+- the role: the branch of the user, which has a `branched_from` and a diff, and the default branch.
+
+One value holds both. It is a new file, `core/merge/operation_branches.py`:
+
+```python
+@dataclass(frozen=True)
+class OperationBranches:
+    source: Branch    # the branch whose changes the operation brings in
+    target: Branch    # the branch that the operation writes
+
+    # raises ValueError unless exactly one of the two is the default branch (`Branch.is_default`)
+    @property
+    def user_branch(self) -> Branch: ...
+    @property
+    def default_branch(self) -> Branch: ...
+```
+
+- A merge builds it with the branch of the user as `source` and the default branch as `target`. A
+  rebase builds it the other way round. The two roles are the same for both.
+- The gate and the step applier take it. They use `source` and `target` to store and to write, and
+  the roles to read.
+- A class that only writes takes the target branch. A class that only reads takes `branch` (the
+  branch of the user) and `default_branch`, and needs no direction: a merge and a rebase plan the
+  same steps, in both directions of `SchemaChangeStep.direction`.
+- `is_default` is read in this class only.
+- A merge of the default branch into itself raises a `ValidationError` today. The builder of the
+  merge raises the same error before it builds the value.
+
+### `core/schema_change/replay/planner.py::SchemaReplayPlanner`
+
+No change. The rebase calls `plan` with the same inputs as a merge, and the steps of the branch
+are marked as saving the schema for both.
+
+### `core/schema_change/before_merge/reader.py::BeforeMergeReader`
+
+- **The time of the reading.** `read(branch, default_branch, at)`: `at` becomes a
+  required argument, and the reader gives it to its plan builder. Today `at` is optional, the
+  reader uses the current time without it, and the plan builder gets no time.
+- **The names of the branches.** `source_branch` and `destination_branch` become `branch` and
+  `default_branch`, in the reader and in `BeforeMergeReading`, because the reader starts from the
+  branch of the user for both operations.
+- **A staged schema change.** The reader adds a refusal when the branch has one. The rebase gives
+  it an implementation of `core/schema_change/protocols.py::StagedSchemaChangeReader` that returns
+  nothing.
+- **The node sets.** The rebase gives it an implementation of
+  `core/schema_change/before_merge/protocols.py::MergeScopeResolver` that returns the two sets of
+  FR-006.
+
+### `core/merge/schema_plan_builder.py::MergeSchemaPlanBuilder`
+
+`build(branch, default_branch, at)`: `at` is a new required argument, and the two branches are
+renamed as in the reader. The protocol
+`core/schema_change/protocols.py::MergeSchemaPlanSource` gets it as well.
+
+The owner's rule (2026-12-22): a merge, a rebase and an apply each read at a stated time, so that
+none includes data that was not validated. A write to a branch during the operation is blocked,
+but the block is not complete.
+
+- Every caller gives its time: the gate gives the merge time or the rebase time, and the
+  pre-merge calculation gives the end time of its diff.
+- The builder reads the schema changes of each branch that were applied at or before `at`. Today
+  it reads every schema change applied after `branched_from`.
+- The builder reads the schema of each branch at `at`. Proposed: the current schema
+  (`current_schemas.read_schema`, as today) when no schema change of that branch was applied
+  after `at`, and the stored schema at `at` (`schema_reader.load_schema`, which the builder
+  already uses for the schema at `branched_from`) otherwise.
+- This changes what a merge and a pre-merge calculation read when a schema change is applied
+  between their time and the read. With no such schema change they read what they read today.
+
+### `core/merge/schema_gate.py::MergeSchemaGate`
+
+The sequence of `check` does not change. The rebase calls it with the rebase time as `merge_at`.
+
+- The gate takes `OperationBranches`. It gives the two roles to the reader and the branch of the
+  user to the conflict gate (`DataConflictGate.check(branch)`), and it creates the application with
+  `source` and `target`.
+- `check` gives `merge_at` to the reader as the time of the reading. Today it gives no time.
+- `conflict_gate` (exists, `core/merge/conflict_gate.py::DataConflictGate`): the rebase passes the
+  rule of FR-003.
+- `records` (exists, `MergeApplicationStore`): the rebase passes the repository built for the
+  type `rebase`.
+- New value: the advice that ends a refusal by validations. Today it is the constant
+  `MERGE_REFUSED_BY_VALIDATIONS_ADVICE`. `build_refusal_text` takes it as an argument.
+- One collaborator records the validation of the steps, with one implementation for the merge
+  and one for the rebase (owner's review, 2026-12-22):
+
+  ```python
+  class GateValidationRecorder(Protocol):
+      async def record(self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation,
+                       application: CreatedMergeApplication | None, user_id: str) -> bool:
+          """Record the validation, and return whether its details are stored."""
+  ```
+
+  - Today the gate stores a failing validation itself, in `_store_result`, through four
+    collaborators: `node_id_reader`, `migration_counter`, `record_builder` and `result_store`.
+    They leave the gate and become the collaborators of the merge's implementation.
+  - The merge's implementation holds the body of `_store_result`: it stores the pre-merge result
+    of the branch when the validation refuses the merge, and stores nothing otherwise.
+  - The rebase's implementation writes the validation records on the steps of the application,
+    for an accepted plan and for a refused one. It never writes the pre-merge result of the
+    branch.
+  - The value that it returns is the `stored` of today, which adds
+    `MERGE_DETAILS_NOT_SAVED_ADVICE` to the refusal text when false.
+- One change of order follows. The rebase's implementation needs the IDs of the steps, so the
+  gate calls the recorder after it created the application. Today a refused merge stores its
+  result first and creates its application second. When the application cannot be created, the
+  gate still calls the recorder, with no application, so a merge stores its result as today.
+
+### `core/schema_change/merge_application_repository.py::MergeApplicationRepository`
+
+One repository class and one set of queries serve both types. No query is copied.
+
+- The property `branch` of an application is renamed to `target_branch` in every query and in
+  the model, as a first change with no change of behaviour ([../research.md](../research.md),
+  R14).
+- New constructor value, an application scope: the application type, and the property that names
+  the branch of the user (`source_branch` for a merge, `target_branch` for a rebase).
+- Three places use the scope: the creation of an application, for the type,
+  `MergeApplicationQuery`, and `MergeApplicationDeleteUnappliedQuery`. The other queries select by the ID of an application or
+  of a step and do not change.
+- `MergeApplicationDeleteUnappliedQuery` selects by `source_branch` alone today, which only a
+  merge of that branch holds. It gets a filter on the application type, because the loads of a
+  branch hold the same `target_branch` as its rebase application.
+- `create_merge_application` takes `source_branch` and `target_branch` and stores what it is given.
+  The gate gives the source and the target of the operation, so a merge stores the branch of the
+  user in `source_branch`, and a rebase stores the default branch there.
+- The methods that find or delete an application of a branch take `branch`, the branch of the user,
+  in place of `source_branch`. The scope names the property that they compare it with.
+- The creation also stores `branched_from` for a rebase.
+- One new method: delete the application of the scope for a branch whatever its status. It is
+  `MergeApplicationDeleteUnappliedQuery` without its status filter, so the query takes the
+  statuses to delete as a parameter.
+- The methods of `core/schema_change/protocols.py::MergeApplicationStore` keep their names in
+  this work.
+
+### `core/schema_change/replay/step_runner.py::SchemaReplayStepRunner`
+
+The runner stores a step as running, runs it, and stores it as applied. It runs a step in one of
+two ways, which are private methods today:
+
+- a step that saves the schema (`_save_and_migrate`): the runner builds a candidate from the
+  registry schema of the target branch and the operations of the step, and the schema update
+  executor saves the candidate and runs its migrations in one call;
+- any other step (`_migrate`): the runner runs the migrations of the planned schemas of the step.
+
+The first way is how a merge writes the schema of the default branch. A rebase cannot use it: the
+stored schema of the rebased branch already holds the branch's operations, so that candidate has
+no difference and no migration. Both ways become collaborators, and the runner keeps the status
+writes:
+
+```python
+class StepSchemaSaver(Protocol):
+    async def save_and_migrate(self, *, step_id: str, step: PlannedStep, target_branch: Branch, at: Timestamp,
+                               node_scope: MigrationNodeScope, operation_ats: Sequence[Timestamp],
+                               context: InfrahubContext, user_id: str) -> None: ...
+```
+
+- The merge's implementation holds the body of `_save_and_migrate`, with its collaborators
+  (`candidate_builder`, `executor`, `schema_manager`).
+- The rebase's implementation writes the schema differences of the step against the stored
+  schema of the branch ([../research.md](../research.md), Point 3), then runs the migrations of
+  the planned schemas of the step.
+- `_migrate` moves to a class of its own, a step migrator, which holds `migration_runner`. The
+  runner uses it for a step that does not save the schema, and the rebase's saver uses it after
+  its write.
+
+### `core/merge/schema_step_applier.py::MergeSchemaStepApplier`
+
+This class runs the steps of both directions, copies the metadata of the schema vertices before
+the first step that saves the schema, builds the error of a failed step, runs the final check and
+completes the application. The rebase uses it. The first version of this document gave the rebase
+its own applier and moved the loop to a third class; neither is needed.
+
+What differs, and what carries it:
+
+- **The branch that the steps write to.** Today `destination_branch`. The applier takes
+  `OperationBranches` and writes to its target: the default branch for a merge, the rebased branch
+  for a rebase.
+- **The node sets.** `scope_resolver` is a collaborator already, and it gets the two roles. The applier asks it for the
+  scopes when it runs the steps, which is after the move. The resolver of the rebase resolves
+  both sets to node IDs before the move and returns the resolved sets.
+- **The copy of the metadata of the schema vertices.** The applier runs it before the first step
+  that saves the schema, through `metadata_store`. It keeps the `updated_at` and `updated_by` of
+  every schema vertex for a rollback. Whether a rebase needs it is not verified: the first task
+  of PR 4 reads whether a schema save on a branch other than the default branch changes these
+  values, and the rebase passes the store of the merge or one that copies nothing.
+- **The part named in the error of a failed step.** The applier names the save of the schema for
+  a step that saves it, and the migrations otherwise. This is right for a rebase with no change.
+- **The value that `apply` returns.** It is the difference between the registry schema of the
+  target branch before the steps and after them, and `apply` reads the schema after the steps
+  before the final check. The read moves after the final check, because the final check of a
+  rebase loads the stored schema of the branch into the registry. A merge returns the same
+  value.
+- **The final check.** Today `_run_final_check` validates on every node the difference between
+  the schema at `branched_from` and the schema after the last step. It moves to a collaborator:
+
+  ```python
+  class StepsFinalCheck(Protocol):
+      async def check(self, *, application_id: str, gate_result: MergeSchemaGateResult,
+                      step_timestamps: Sequence[Timestamp]) -> None: ...
+  ```
+
+  The rebase passes a check that reads the stored schema of the branch with validation and
+  compares it with the final schema of the plan.
+- **The completion.** Today `_complete` writes one schema change on the default branch for each
+  step of the branch. It moves to a collaborator:
+
+  ```python
+  class StepsCompletion(Protocol):
+      async def complete(self, *, application_id: str, gate_result: MergeSchemaGateResult,
+                         step_timestamps: Sequence[Timestamp], user_id: str) -> None: ...
+  ```
+
+  The rebase passes a completion that runs
+  `core/schema_change/rebase_updater.py::RebaseSchemaChangeUpdater` and sets the application to
+  `applied`, in one transaction.
+
+The class and its errors (`MergeSchemaStepFailedError`, `MergeFinalCheckFailedError`) keep their
+names in this work. A rename to names that fit both operations is a separate change with no
+change of behaviour.
+
+### `core/merge/rollback_handler.py::MergeRollbackHandler`
+
+Today it reverts the graph of the default branch, realigns the stored schema hash and the registry
+schema of the default branch, closes the application as reverted or as failed, restores the source
+branch and lifts the write block. It never raises, and it returns whether the rollback completed.
+The rebase uses it, so that the order, the locks and the handling of a pass that fails are written
+once.
+
+What differs, and what carries it:
+
+- **The graph revert.** Today `diff_merger.rollback` and `diff_merger.merge_started`. New
+  collaborator:
+
+  ```python
+  class GraphReverter(Protocol):
+      has_started: bool    # whether the operation began to write the graph
+      async def revert(self, *, started_at: Timestamp, step_timestamps: Sequence[Timestamp]) -> None: ...
+  ```
+
+  The merge passes the diff merger, which has both already; its attribute `merge_started`
+  is renamed to `has_started`. The rebase passes a reverter that
+  runs the restore pass, then `core/rollback.py::GraphRollbacker` at the step timestamps on the
+  branch and the global branch, then at the rebase time on the global branch only
+  ([../research.md](../research.md), R7).
+- **The branch whose schema is realigned.** Today `destination_branch`. It becomes the target
+  branch, as in the step applier.
+- **The state that is restored last.** Today the source branch gets its `branched_from` and
+  `OPEN`, and the write block is lifted. New collaborator:
+
+  ```python
+  class OperationStateRestorer(Protocol):
+      async def restore(self, *, pre_state: PreMergeState, user_id: str) -> None: ...
+  ```
+
+  The merge passes today's code. The rebase restores `branched_from`, the status from
+  `status_before_rebase`, and clears the two properties of the branch.
+- `PreMergeState` holds what both need: the time of the capture, the `schema_changed_at` of the
+  target branch and the `branched_from` of the source branch.
+
+### `core/schema_change/staging/apply_state.py::StagedApplyStateReader`
+
+Its `read(branch, running_apply_started_at, now)` decides from three inputs: when the work
+started, the grace period, and whether the worker named in the token of a lock is active. Only the
+lock namespace is fixed in the class.
+
+- The lock namespace becomes a constructor value. The staged apply passes its namespace, and the
+  rebase passes its own.
+- The rebase calls it with `rebase_started_at` of the branch.
+- The states `NONE`, `RUNNING`, `STOPPED` and `STOPPED_WITHOUT_LOCK` apply to a rebase as they
+  are. A rebase never reads `LEFT_RUNNING`, which the reader does not return. The texts of
+  `describe_unfinished_apply` stay with the staged apply.
+
+### `core/rollback.py::GraphRollbacker`, `core/merge/application_closer.py::MergeApplicationCloser`, `core/merge/schema_realigner.py::DestinationSchemaRealigner`
+
+No change. `MergeApplicationCloser` works on the records of the repository, which is built for
+the type `rebase`.
+
+### `core/schema_change/replay/renamed_kind_node_detector.py::RenamedKindNodeChangeDetector`
+
+The detector refuses a change to a node of a renamed kind when nothing carries that change to
+the new vertex of the node. The rule is the same for a merge and a rebase; what is carried
+differs ([../research.md](../research.md), R4).
+
+- The branch renamed the kind: no change for either. The detector counts the nodes that the
+  default branch deleted, gave an attribute or gave a peer.
+- The default branch renamed the kind: the detector counts only the nodes to which the branch
+  added an attribute, because the graph merge carries the branch's other changes to the new
+  vertex. A rebase has no graph merge.
+- New constructor value: the changes of the branch that count for a kind that the default branch
+  renamed, as a set of change types. The merge passes the added attribute. The rebase passes the
+  added attribute and the changed peer. The value selects the read and the words of the refusal
+  text.
+- `core/schema_change/kind_node_change_repository.py::KindNodeChangeRepository` gets the read of
+  the nodes for which the branch holds a relationship edge.
+
+### `core/schema_change/queries/branch_deletion.py::SchemaChangeDeleteByBranchQuery`
+
+- Also deletes the application of the type `rebase` whose `target_branch` is the deleted
+  branch, with its steps, their records and the schema changes that it owns.
+
+## Components that only a rebase has, in `backend/infrahub/core/rebase/`
+
+Each one is either the order of the operation, a query of the graph rebase, or the rebase's
+implementation of a collaborator named above.
+
+### `RebaseOrchestrator` (`orchestrator.py`)
+
+Runs steps 1 to 11 of the plan for one branch, with one order for a rebase with steps and a
+rebase with none: an empty plan runs no step, no final check and no first closing transaction. A rebase and a merge share their parts and not
+their order: a merge blocks writes on two branches and runs the graph merge, and a rebase moves
+the edges of one branch.
+
+```python
+class RebaseOrchestrator:
+    async def rebase(self, *, branch: Branch, context: InfrahubContext, user_id: str) -> RebaseResult: ...
+```
+
+- `RebaseResult` holds the rebase time, the application ID or none, and what the rebase changed
+  in the schema of the branch, which the flow needs for its events.
+- Collaborators: the rebase lock, the state reader, the ender of stopped rebases, the branch
+  state store, the diff updater, the gate, the graph rebaser, the step applier, the rollback
+  handler.
+
+### `BranchGraphRebaser` (`graph_rebaser.py`) and its queries (`core/query/branch.py`)
+
+- Every rebase runs four passes, each in batches that commit on their own
+  ([../research.md](../research.md), Point 8). They replace `RebaseBranchQuery`, which is removed.
+  Proposed queries, each anchored on the index of the `branch` property of each edge type, as
+  `RebaseBranchQuery` is:
+  - `RebaseMoveEdgesQuery`: for each edge of the branch that is open at the rebase time, starts
+    before it and holds no stored start time, store `from` in `rebase_previous_from` and set
+    `from` to the rebase time;
+  - `RebaseStartTimesRestoreQuery`: for each edge that holds the property, set `from` back and
+    remove the property;
+  - `RebaseClosedEdgesDeleteQuery`: delete each edge of the branch whose `to` is before the
+    rebase time, and each vertex that this leaves with no edge, with the exception that
+    `RebaseBranchQuery` has for the `NoOwner` vertex;
+  - `RebaseStartTimesRemoveQuery`: remove the property.
+- After the last batch of the move, one transaction sets `branched_from` of the branch, saves the
+  branch and runs the retirement of the agnostic fields. `Branch.rebase` and `Branch.rebase_graph`
+  are removed: the passes are in `BranchGraphRebaser`, and the status is written by
+  `RebaseBranchStateStore`.
+- Each pass selects what is left to do, so a pass that stopped can run again.
+
+### Rebase implementations of the shared collaborators
+
+- `RebaseConflictGate` (`DataConflictGate`): the rule of FR-003, moved from
+  `core/branch/tasks.py::_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message`,
+  with the same texts.
+- `RebaseScopeResolver` (`MergeScopeResolver`): the two node sets of FR-006.
+- `RebaseValidationRecorder` (`GateValidationRecorder`).
+- `SchemaDifferenceSaver` (`StepSchemaSaver`).
+- `RebaseFinalCheck` (`StepsFinalCheck`).
+- `RebaseCompletion` (`StepsCompletion`).
+- `RebaseGraphReverter` (`GraphReverter`).
+- `RebaseStateRestorer` (`OperationStateRestorer`).
+- One implementation that returns nothing, of `StagedSchemaChangeReader`.
+
+### `RebaseBranchStateStore` (`state_store.py`)
+
+The writes of the status and the two properties of the branch, each in one transaction.
+
+```python
+class RebaseBranchStateStore:
+    async def start(self, *, branch: Branch, at: Timestamp) -> None: ...            # NEED_REBASE and both properties
+    async def restore(self, *, branch: Branch, user_id: str) -> None: ...           # status from before, properties cleared
+    async def open(self, *, branch: Branch, schema_hash: SchemaHash, user_id: str) -> None: ...  # OPEN, new hash, properties cleared
+    async def list_started(self) -> list[Branch]: ...                               # branches whose rebase_started_at is set
+```
+
+### `StoppedRebaseEnder` (`stopped_rebase_ender.py`)
+
+```python
+class StoppedRebaseEnder:
+    async def end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome: ...
+```
+
+- `StoppedRebaseOutcome`: rolled back, finished, status restored, or nothing to end.
+- It reads the application of the stopped rebase and the timestamps of its steps, then calls:
+  - the shared rollback handler, for an application that is `running` or `failed`;
+  - the deletion pass, the removal pass and `RebaseBranchStateStore.open`, for an application
+    that is `applied`;
+  - the restore pass and `RebaseBranchStateStore.restore`, when the stopped rebase has no
+    application and the `branched_from` of the branch is not later than `rebase_started_at`;
+  - the deletion pass, the removal pass and `RebaseBranchStateStore.open`, when it has no
+    application and `branched_from` is later than `rebase_started_at`: a rebase with no step
+    whose move ended.
+- The orchestrator and the watcher call it for the states `STOPPED` and `STOPPED_WITHOUT_LOCK`
+  ([../research.md](../research.md), R8).
+
+## Entry points
+
+### `core/branch/tasks.py::rebase_branch` (existing flow)
+
+- Keeps its parameters: the branch name, the context and `send_events`.
+- Resolves the singletons at its top, builds the orchestrator through `core/rebase/factory.py`
+  and calls it.
+- Keeps what follows a successful rebase: the events, `migrate_branch` and the refresh of the
+  diffs.
+- Raises `ValidationError` for a refusal, as today. `cli/db.py::trigger_rebase_branches` catches
+  `ValidationError` and `MigrationFailureError`; a rebase that rolled back raises
+  `MigrationFailureError` with the text of the failed step.
+- Loses: the three-way calculation (`MergeSchemaAnalyzer` and `_validate_rebase_constraints`),
+  the conflict rule (moved to `RebaseConflictGate`), and the inline transaction.
+
+### `tasks/merge_watcher.py` (existing flow)
+
+- After its scan of failed merges, it reads the branches whose `rebase_started_at` is set, and
+  submits one task for each one whose rebase reads `STOPPED` or `STOPPED_WITHOUT_LOCK`.
+- A new workflow, `BRANCH_REBASE_END_STOPPED` (proposed name) in `workflows/catalogue.py`, takes
+  a branch name, takes the rebase lock and calls the ender.
+
+### `graphql/mutations/branch.py`
+
+- `BranchRebase.mutate`: also refuses when the state of the branch reads `RUNNING`. A stopped
+  rebase does not refuse: the flow ends it first.
+- `BranchDelete.mutate`: also refuses when `rebase_started_at` of the branch, read from the
+  database, is set.
+
+### `graphql/queries/schema_change.py`
+
+- The field `branch` of `InfrahubSchemaChangeApplication` becomes `target_branch`
+  (`graphql/types/schema_change.py`).
+- `InfrahubSchemaChangeRebaseApplication`, with a resolver beside
+  `infrahub_schema_change_merge_application_resolver`. Both call one reader function, which takes
+  the application type and the branch
+  (`graphql/resolvers/schema_change.py::get_latest_merge_application_node` today).
+
+## Defect fixes
+
+Each is one query or one method, in a module that no later pull request of this work edits.
+
+- `core/query/node.py::NodeListGetAttributeQuery`: both orders get `status ASC` as their third
+  key (FR-015).
+- `core/migrations/query/attribute_rename.py::AttributeRenameQuery` (FR-016):
+  - An attribute holds one value and one protected flag. For `HAS_VALUE` and `IS_PROTECTED`, the
+    query copies the latest edge of the type, not the latest edge to each peer. A change of
+    either one on a branch writes no `deleted` edge for the inherited edge, so the latest edge to
+    each peer also copies the inherited one.
+  - An attribute can hold several owners and several sources
+    (`dev/knowledge/backend/ownership.md`). For `HAS_OWNER`, `HAS_SOURCE` and every other edge
+    type, the query keeps the latest edge to each peer, as today. A change of the owners or of
+    the sources on a branch writes a `deleted` edge for each inherited edge that it removes, so
+    the query does not copy those.
+  - The edges of the old attribute end as they do today, also those that are not copied.
+  - "Latest" uses the full edge order, with the status, so that the choice is also right on a
+    rebased branch, where every edge of the branch starts at the same time. Today's rebase
+    produces such a branch, so the tests of this fix cover it before any other pull request
+    exists.
+- `core/diff/enricher/labels.py::DiffLabelsEnricher`: a relationship of a node whose kind the
+  schema does not hold gets no label.
+
+## Errors
+
+- A refusal of the gate reaches the user as a `ValidationError` whose text is the refusal text.
+- A rebase that rolled back raises `MigrationFailureError` with the failed step and its error.
+- A rebase refused because one runs raises `ValidationError`.
+- No new error type is added to the GraphQL error catalogue.

@@ -71,7 +71,7 @@ class TestMergeFinalCheck(TestInfrahubApp):
 
         error = (
             "Failed to merge branch 'asset-tag-unique': the final check failed. The validation "
-            "node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 3 nodes. The merge was rolled "
+            "node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 3 objects. The merge was rolled "
             "back and the default branch is unchanged. Fix the cause and merge again."
         )
         assert messages == [error]

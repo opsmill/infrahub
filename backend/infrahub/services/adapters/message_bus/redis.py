@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from collections.abc import Awaitable, Callable, Iterable, Iterator, MutableMapping
+from collections.abc import Awaitable, Callable, Generator, Iterable, MutableMapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -755,7 +755,7 @@ class RedisMessageBus(InfrahubMessageBus):
         return decoded
 
     @contextlib.contextmanager
-    def _traced_message(self, entry: StreamEntry, span_name: str) -> Iterator[tuple[dict, dict]]:
+    def _traced_message(self, entry: StreamEntry, span_name: str) -> Generator[tuple[dict, dict]]:
         """Decode a stream entry and handle it in a consumer span that continues the trace of its publisher.
 
         Yields the decoded entry data and its parsed headers; the propagated trace context is detached again on exit.
@@ -1014,7 +1014,7 @@ class RedisMessageBus(InfrahubMessageBus):
 
     @staticmethod
     @contextlib.contextmanager
-    def _producer_span(span_name: str, stream: str, routing_key: str, message: InfrahubMessage) -> Iterator[Span]:
+    def _producer_span(span_name: str, stream: str, routing_key: str, message: InfrahubMessage) -> Generator[Span]:
         """Open the producer span of a message bound for `stream`; headers built inside it make its readers children."""
         attributes = {
             MESSAGING_SYSTEM: MESSAGING_SYSTEM_REDIS,

@@ -34,11 +34,10 @@ def format_all(context: Context) -> None:
 
 @task(name="lint")
 def lint_all(context: Context) -> None:
-    """Run yamllint, ruff on every Python file except the python_sdk submodule and the spec-kit scripts, and the type checkers."""
+    """Run yamllint, ruff on every Python file except the python_sdk submodule and the spec-kit scripts, and ty."""
     yamllint(context)
     main.lint(context)
     backend.ty(context)
-    backend.mypy(context)
 
 
 @task

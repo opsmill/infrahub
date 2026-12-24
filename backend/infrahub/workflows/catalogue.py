@@ -68,6 +68,28 @@ SCHEMA_APPLY_MIGRATION = WorkflowDefinition(
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE = WorkflowDefinition(
+    name="schema-change-before-merge-result-calculate",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.before_merge.tasks",
+    function="calculate_before_merge_result",
+)
+
+SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE = WorkflowDefinition(
+    name="schema-change-staged-impact-calculate",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.staging.tasks",
+    function="calculate_staged_impact",
+)
+
+SCHEMA_CHANGE_STAGED_APPLY = WorkflowDefinition(
+    name="schema-change-staged-apply",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.staging.tasks",
+    function="apply_staged_schema_change",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
+
 SCHEMA_VALIDATE_MIGRATION = WorkflowDefinition(
     name="schema_validate_migrations",
     type=WorkflowType.CORE,
@@ -118,6 +140,22 @@ RUN_GENERATOR_AS_CHECK = WorkflowDefinition(
     type=WorkflowType.USER,
     module="infrahub.proposed_change.tasks",
     function="run_generator_as_check",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
+
+REQUEST_CHECK_DEFINITION_RUN = WorkflowDefinition(
+    name="request-check-definition-run",
+    type=WorkflowType.CORE,
+    module="infrahub.checks.tasks",
+    function="request_check_definition_run",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
+
+TRIGGER_CHECK_DEFINITION_RUN = WorkflowDefinition(
+    name="trigger-check-definition-run",
+    type=WorkflowType.CORE,
+    module="infrahub.checks.tasks",
+    function="run_check_definitions",
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
@@ -474,13 +512,6 @@ REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY = WorkflowDefinition(
     function="run_proposed_change_data_integrity_check",
 )
 
-REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY = WorkflowDefinition(
-    name="proposed-changed-schema-integrity",
-    type=WorkflowType.CORE,
-    module="infrahub.proposed_change.tasks",
-    function="run_proposed_change_schema_integrity_check",
-)
-
 REQUEST_PROPOSED_CHANGE_USER_TESTS = WorkflowDefinition(
     name="proposed-changed-user-tests",
     type=WorkflowType.USER,
@@ -558,6 +589,20 @@ REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS = WorkflowDefinition(
     function="repository_checks",
 )
 
+REQUEST_PROPOSED_CHANGE_USER_CHECKS = WorkflowDefinition(
+    name="proposed-changed-user-checks",
+    type=WorkflowType.INTERNAL,
+    module="infrahub.proposed_change.tasks",
+    function="request_proposed_change_user_checks",
+)
+
+REQUEST_USER_CHECK_DEFINITION_CHECK = WorkflowDefinition(
+    name="user-check-definition-validation",
+    type=WorkflowType.INTERNAL,
+    module="infrahub.proposed_change.tasks",
+    function="validate_user_check_definition",
+)
+
 REQUEST_ARTIFACT_DEFINITION_CHECK = WorkflowDefinition(
     name="artifacts-generation-validation",
     type=WorkflowType.INTERNAL,
@@ -603,25 +648,11 @@ GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE = WorkflowDefinition(
     function="create",
 )
 
-GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER = WorkflowDefinition(
-    name="git-repository-user-checks-definition-trigger",
-    type=WorkflowType.USER,
-    module="infrahub.git.tasks",
-    function="trigger_repository_user_checks_definitions",
-)
-
 GIT_REPOSITORY_USER_CHECK_RUN = WorkflowDefinition(
     name="git-repository-run-user-check",
     type=WorkflowType.USER,
     module="infrahub.git.tasks",
     function="run_user_check",
-)
-
-GIT_REPOSITORY_USER_CHECKS_TRIGGER = WorkflowDefinition(
-    name="git-repository-trigger-user-checks",
-    type=WorkflowType.USER,
-    module="infrahub.git.tasks",
-    function="trigger_user_checks",
 )
 
 GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN = WorkflowDefinition(
@@ -785,8 +816,6 @@ WORKFLOWS = [
     GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN,
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
     GIT_REPOSITORY_MERGE_CONFLICTS_CHECKS_RUN,
-    GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
-    GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     GIT_REPOSITORY_USER_CHECK_RUN,
     GIT_REPOSITORY_WARM_UP,
     GRAPHQL_QUERY_GROUP_UPDATE,
@@ -804,6 +833,7 @@ WORKFLOWS = [
     REQUEST_ARTIFACT_DEFINITION_CHECK,
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
     REQUEST_ARTIFACT_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_CHECK,
     REQUEST_GENERATOR_DEFINITION_RUN,
     REQUEST_GENERATOR_RUN,
@@ -812,15 +842,20 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-    REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
+    REQUEST_PROPOSED_CHANGE_USER_CHECKS,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
+    REQUEST_USER_CHECK_DEFINITION_CHECK,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
+    SCHEMA_CHANGE_STAGED_APPLY,
+    SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
     SCHEMA_UPDATED,
     SCHEMA_VALIDATE_MIGRATION,
     TRANSFORM_JINJA2_RENDER,
     TRANSFORM_PYTHON_RENDER,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_CONFIGURE_ALL,
     TRIGGER_GENERATOR_DEFINITION_RUN,
     TRIGGER_UPDATE_DISPLAY_LABELS,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from infrahub.core.constants import LINK_PROPERTY_PREFIX
+
 from .attribute import (
     AnyAttributeType,
     AttributeInterface,
@@ -80,10 +82,7 @@ __all__ = [
 
 
 RELATIONS_PROPERTY_MAP: dict[str, str] = {
-    "is_protected": "_relation__is_protected",
-    "owner": "_relation__owner",
-    "source": "_relation__source",
-    "updated_at": "_relation__updated_at",
+    **{name: f"{LINK_PROPERTY_PREFIX}{name}" for name in ("is_protected", "owner", "source", "updated_at")},
     "__typename": "__typename",
 }
 

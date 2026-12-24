@@ -189,14 +189,14 @@ async def test_fetch_account_groups_and_roles(
     group1 = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
     await group1.new(db=db, name="readers", roles=[role1])
     await group1.save(db=db)
-    await group1.members.add(db=db, data={"id": account.id})  # type: ignore[union-attr]
-    await group1.members.save(db=db)  # type: ignore[union-attr]
+    await group1.members.add(db=db, data={"id": account.id})
+    await group1.members.save(db=db)
 
     group2 = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
     await group2.new(db=db, name="admins", roles=[role2])
     await group2.save(db=db)
-    await group2.members.add(db=db, data={"id": account.id})  # type: ignore[union-attr]
-    await group2.members.save(db=db)  # type: ignore[union-attr]
+    await group2.members.add(db=db, data={"id": account.id})
+    await group2.members.save(db=db)
 
     groups, roles = await fetch_account_groups_and_roles(db=db, account_id=account.id)
 

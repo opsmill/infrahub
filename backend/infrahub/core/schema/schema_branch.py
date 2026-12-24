@@ -162,6 +162,13 @@ def _removed_inherited_element_sources(
     )
 
 
+def _removed_generic_still_inherited_error(generic_kind: str, kind: str) -> str:
+    return (
+        f"'{generic_kind}' has been removed but is still referenced in '{kind}.inherit_from'; keep it or remove the "
+        "inherit_from reference"
+    )
+
+
 class SchemaBranchDict(TypedDict):
     name: str
     nodes: dict[str, NodeSchema]
@@ -432,10 +439,7 @@ class SchemaBranch:
             if isinstance(node, (NodeSchema, ProfileSchema, TemplateSchema)):
                 for generic_kind in node.inherit_from or []:
                     if generic_kind in removed_schema_names:
-                        raise ValueError(
-                            f"'{generic_kind}' has been removed but is still referenced in '{name}.inherit_from'; keep it or remove the "
-                            "inherit_from reference"
-                        )
+                        raise ValueError(_removed_generic_still_inherited_error(generic_kind=generic_kind, kind=name))
 
     def validate_update(
         self, other: SchemaBranch, diff: SchemaDiff, enforce_update_support: bool = True
@@ -469,6 +473,17 @@ class SchemaBranch:
             hfids=self.hfids.duplicate(),
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
+
+    def purge_unused_cache_entries(self) -> None:
+        """Delete from the node cache every node schema that no kind of this schema uses.
+
+        Only for a schema whose node cache no other schema shares, because a shared cache also holds the node schemas
+        of other branches.
+        """
+        used_hashes = {*self.nodes.values(), *self.generics.values(), *self.profiles.values(), *self.templates.values()}
+        for schema_hash in list(self._cache):
+            if schema_hash not in used_hashes:
+                del self._cache[schema_hash]
 
     def set(self, name: str, schema: MainSchemaTypes) -> str:
         """Store a NodeSchema or GenericSchema associated with a specific name.
@@ -528,6 +543,17 @@ class SchemaBranch:
             if attribute.inherited and attribute.name in unlinked_attribute_names:
                 attribute.source_attribute_id = source_attribute_ids[attribute.name]
         return linked_schema
+
+    def get_stored_hash(self, schema: MainSchemaTypes) -> str | None:
+        """Return the hash of a schema object that this branch stores, without calculating it again.
+
+        Returns None for every other object, also when its kind is the kind of a stored schema.
+        """
+        for hashes in (self.nodes, self.generics, self.profiles, self.templates):
+            schema_hash = hashes.get(schema.kind)
+            if schema_hash is not None:
+                return schema_hash if self._cache.get(schema_hash) is schema else None
+        return None
 
     def get(self, name: str, duplicate: bool = True) -> MainSchemaTypes:
         """Access a specific NodeSchema or GenericSchema, defined by its kind.
@@ -1615,10 +1641,15 @@ class SchemaBranch:
 
             for generic_kind in node.inherit_from:
                 if self.has(name=generic_kind):
-                    if not isinstance(self.get(name=generic_kind, duplicate=False), GenericSchema):
+                    generic = self.get(name=generic_kind, duplicate=False)
+                    if not isinstance(generic, GenericSchema):
                         raise ValueError(
                             f"{node.kind}: Only generic model can be used as part of inherit_from, {generic_kind!r} is not a valid entry."
                         ) from None
+                    if generic.state == HashableModelState.ABSENT and node.state != HashableModelState.ABSENT:
+                        raise ValueError(
+                            _removed_generic_still_inherited_error(generic_kind=generic_kind, kind=node.kind)
+                        )
                 else:
                     raise ValueError(
                         f"{node.kind}: {generic_kind!r} is not a invalid Generic to inherit from"
@@ -2678,10 +2709,11 @@ class SchemaBranch:
             if updated_node:
                 self.set(name=name, schema=updated_node)
 
-    def process_nodes_state(self) -> None:
+    def process_nodes_state(self, include_stored: bool = False) -> None:
+        """Delete the kinds marked absent; a stored kind stays unless `include_stored` is set, because saving the schema deletes it."""
         for name in self.node_names + self.generic_names_without_templates:
             node = self.get(name=name, duplicate=False)
-            if not node.id and node.state == HashableModelState.ABSENT:
+            if node.state == HashableModelState.ABSENT and (include_stored or not node.id):
                 self.delete(name=name)
 
     def _generate_weight_generics(self) -> None:

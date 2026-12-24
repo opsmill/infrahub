@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CopyIcon, GroupIcon, PencilLineIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, GroupIcon, PencilLineIcon, PlayIcon, Trash2Icon } from "lucide-react";
 import React from "react";
 
 import { Autocomplete } from "../autocomplete/autocomplete";
@@ -226,4 +226,34 @@ function PickerWithSubmenuRender() {
 
 export const PickerWithSubmenu: Story = {
   render: () => <PickerWithSubmenuRender />,
+};
+
+export const EnabledItemWithTooltip: Story = {
+  render: () => (
+    <div className="space-y-1">
+      <MenuSurface>
+        <Menu aria-label="Node actions">
+          <MenuItem>
+            <PencilLineIcon />
+            <span>Edit</span>
+          </MenuItem>
+          <MenuItem tooltip="Runs for Fabric-E only" showTooltipWhenEnabled>
+            <PlayIcon />
+            <span>Run fabric_generator</span>
+          </MenuItem>
+          <MenuItem
+            isDisabled
+            tooltip="Fabric-E is not a member of the target group fabrics"
+            showTooltipWhenEnabled
+          >
+            <PlayIcon />
+            <span>Run fabric_check</span>
+          </MenuItem>
+        </Menu>
+      </MenuSurface>
+      <p className="text-subtle-muted text-xxs">
+        Hover an item, or move to it with the arrow keys, to see its tooltip.
+      </p>
+    </div>
+  ),
 };

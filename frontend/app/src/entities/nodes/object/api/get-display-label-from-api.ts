@@ -14,6 +14,8 @@ const getNodeLabelQuery = ({ hasObjectId, kind }: { hasObjectId: boolean; kind: 
         },
         edges: {
           node: {
+            id: true,
+            hfid: true,
             display_label: true,
           },
         },

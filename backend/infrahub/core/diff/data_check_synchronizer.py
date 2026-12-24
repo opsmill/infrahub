@@ -66,7 +66,7 @@ class DiffDataCheckSynchronizer:
                 return []
 
         # we need to get the conflicts for this diff from the database b/c `enriched_diff` might not include all nodes
-        if not enriched_diff_all_conflicts:
+        if not enriched_diff_all_conflicts:  # ty: ignore[redundant-condition]
             retrieved_diff_conflicts_only = await self.diff_repository.get_one(
                 diff_branch_name=enriched_diff.diff_branch_name,
                 diff_id=enriched_diff.uuid,
@@ -85,7 +85,7 @@ class DiffDataCheckSynchronizer:
             proposed_change_id=pc.get_id(), conflicts=data_conflicts
         )
         all_data_checks.extend(core_data_checks)
-        core_data_checks_by_id = {cdc.enriched_conflict_id.value: cdc for cdc in core_data_checks}  # type: ignore[attr-defined]
+        core_data_checks_by_id = {cdc.enriched_conflict_id.value: cdc for cdc in core_data_checks}
         enriched_conflicts_by_id = {ec.uuid: ec for ec in enriched_conflicts_map.values()}
         for conflict_id, core_data_check in core_data_checks_by_id.items():
             enriched_conflict = enriched_conflicts_by_id.get(conflict_id)
@@ -95,8 +95,8 @@ class DiffDataCheckSynchronizer:
             expected_keep_branch_value = (
                 expected_keep_branch.value if isinstance(expected_keep_branch, Enum) else expected_keep_branch
             )
-            if core_data_check.keep_branch.value != expected_keep_branch_value:  # type: ignore[attr-defined]
-                core_data_check.keep_branch.value = expected_keep_branch_value  # type: ignore[attr-defined]
+            if core_data_check.keep_branch.value != expected_keep_branch_value:
+                core_data_check.keep_branch.value = expected_keep_branch_value
                 await core_data_check.save(db=self.db)
         return all_data_checks
 

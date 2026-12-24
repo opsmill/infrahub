@@ -19,7 +19,7 @@ from infrahub.graphql.api.endpoints import router
 from infrahub.graphql.app import subscription_tasks
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from starlette.types import Message, Scope
 
@@ -54,7 +54,7 @@ class SubscriptionCase:
 @asynccontextmanager
 async def _websocket_messages(
     db: InfrahubDatabase, headers: list[tuple[bytes, bytes]], interval: int = 10
-) -> AsyncIterator[asyncio.Queue[Message]]:
+) -> AsyncGenerator[asyncio.Queue[Message]]:
     app = Starlette(routes=router.routes)
     app.state.db = db
     app.state.service = None
@@ -230,6 +230,25 @@ async def test_saved_query_subscription_permissions(
             payload = json.loads(message["text"])["payload"]
             assert "data" not in payload
             assert payload["errors"][0]["message"] == "Authentication is required to perform this operation"
+
+
+async def test_subscribe_to_a_saved_query_that_is_a_subscription(
+    db: InfrahubDatabase, create_test_admin: Node, default_permission_backend: None
+) -> None:
+    saved_query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
+    await saved_query.new(db=db, name="saved_query", query='subscription { query(name: "another_query") }')
+    await saved_query.save(db=db)
+
+    async with _websocket_messages(db=db, headers=[(b"x-infrahub-key", b"admin-security")]) as outgoing:
+        assert (await outgoing.get())["type"] == "websocket.accept"
+        error = json.loads((await outgoing.get())["text"])
+        end = json.loads((await outgoing.get())["text"])
+
+    assert "data" not in error["payload"]
+    assert error["payload"]["errors"][0]["message"] == (
+        "Unable to subscribe to the saved query 'saved_query' because it is itself a subscription"
+    )
+    assert end == {"type": "complete", "id": "1"}
 
 
 @pytest.mark.parametrize("revocation", ["secret_key_rotated", "account_deactivated"])

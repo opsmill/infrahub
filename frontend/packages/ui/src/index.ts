@@ -61,6 +61,12 @@ export {
   PopoverTrigger,
 } from "./components/popover/popover";
 export {
+  RadioCard,
+  RadioCardGroup,
+  type RadioCardGroupProps,
+  type RadioCardProps,
+} from "./components/radio-card/radio-card";
+export {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,

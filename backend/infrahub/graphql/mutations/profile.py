@@ -10,6 +10,7 @@ from infrahub.core.constants import MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.relationship.constraints.profiles_removal import RelationshipProfileRemovalConstraint
 from infrahub.core.schema import ProfileSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.types.context import ContextInput
@@ -22,7 +23,7 @@ from infrahub.utils import log_exception_guard
 from .main import InfrahubMutationMixin, InfrahubMutationOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from graphql import GraphQLResolveInfo
 
@@ -66,7 +67,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
             ValidationError: If any relationship data contains from_pool.
 
         """
-        schema: ProfileSchema = cls._meta.active_schema  # type: ignore[assignment]
+        schema: ProfileSchema = cls._meta.active_schema
         for rel_schema in schema.relationships:
             rel_name = rel_schema.name
             if rel_name not in data:
@@ -99,7 +100,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
     ) -> None:
         if not node_ids:
             # A copy, so that the templates do not join the peers held by the manager.
-            related_nodes = list(await obj.related_nodes.get_relationships(db=db))  # type: ignore[attr-defined]
+            related_nodes = list(await obj.related_nodes.get_relationships(db=db))
             if hasattr(obj, "related_templates"):
                 related_nodes.extend(await obj.related_templates.get_relationships(db=db))
             node_ids = [rel.peer_id for rel in related_nodes]
@@ -162,6 +163,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         cls._validate_no_resource_pools_in_data(data)
 
@@ -171,7 +173,13 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         original_related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj, rel_names=rel_names)
 
         obj, mutation = await super()._call_mutate_update(
-            info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+            info=info,
+            data=data,
+            branch=branch,
+            db=db,
+            obj=obj,
+            skip_uniqueness_check=skip_uniqueness_check,
+            sent_fields=sent_fields,
         )
 
         updated_related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj, rel_names=rel_names)
@@ -198,7 +206,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         workflow_service = graphql_context.active_service.workflow
         related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj)
 
-        profile_schema: ProfileSchema = obj.get_schema()  # type: ignore[assignment]
+        profile_schema: ProfileSchema = obj.get_schema()
         component_registry = get_component_registry()
         constraint = await component_registry.get_component(RelationshipProfileRemovalConstraint, db=db, branch=branch)
         await constraint.validate_profile_deletion(profile=obj, profile_schema=profile_schema)
@@ -248,8 +256,10 @@ class InfrahubProfilesRefresh(Mutation):
         node_profiles_applier = NodeProfilesApplier(
             db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
         )
-        updated_fields = await node_profiles_applier.apply_profiles(node=obj)
+        updated_fields = await node_profiles_applier.apply_profiles(node=obj, profiles_changed=True)
         if updated_fields:
-            await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id)
+            at = Timestamp()
+            await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id, at=at)
+            await node_profiles_applier.store_sources(node=obj, user_id=graphql_context.assigned_user_id, at=at)
 
         return cls(ok=True)

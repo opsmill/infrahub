@@ -4,8 +4,8 @@ import type { NodeMutatedEvent } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { NODE_EVENTS_MAPPING } from "@/entities/events/ui/node-events/constants";
-import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
@@ -35,13 +35,13 @@ const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMut
 export const NodeEventTitle = (props: NodeMutatedEvent) => {
   const schemaLabels = useAtomValue(schemaKindLabelState);
 
-  const { event, account_id, payload } = props;
+  const { event, account_id, occurred_at, payload } = props;
 
   return (
     <div className="flex w-full min-w-0 items-center gap-1 overflow-hidden text-sm">
       {account_id ? (
         <span className="max-w-50 shrink-0 truncate">
-          <NodeLabel id={account_id} kind="CoreAccount" />
+          <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
         </span>
       ) : (
         "-"

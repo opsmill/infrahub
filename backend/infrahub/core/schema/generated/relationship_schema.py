@@ -15,6 +15,7 @@ from infrahub.core.constants import (
     SchemaAttributeDisplay,
 )
 from infrahub.core.models import HashableModel
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry  # noqa: TC001
 
 
 class GeneratedRelationshipSchema(HashableModel):
@@ -143,5 +144,10 @@ class GeneratedRelationshipSchema(HashableModel):
     display: SchemaAttributeDisplay = Field(
         default=SchemaAttributeDisplay.DEFAULT,
         description="Controls where the relationship is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+        json_schema_extra={"update": "allowed"},
+    )
+    migrate: list[ElementMigrateEntry] | None = Field(
+        default=None,
+        description="Previous names; a schema load renames the matching stored relationship to the relationship that lists them.",
         json_schema_extra={"update": "allowed"},
     )

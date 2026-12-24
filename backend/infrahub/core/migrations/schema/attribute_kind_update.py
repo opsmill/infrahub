@@ -167,7 +167,6 @@ class AttributeKindUpdateMigrationQuery(AttributeMigrationQuery):
     """
 
     name = "migration_attribute_kind"
-    insert_return = False
     selected_node = "n"
 
     def __init__(self, value_keys: dict[str, str], **kwargs: Any) -> None:
@@ -250,6 +249,11 @@ CALL (n, attr) {
                 "lookup": VALUE_LOOKUP % {"value": "av_value"},
             }
         )
+        self.return_labels = ["count(DISTINCT n) AS node_count"]
+
+    def get_nbr_migrations_executed(self) -> int:
+        result = self.get_result()
+        return result.get_as_type("node_count", int) if result is not None else 0
 
 
 class AttributeKindUpdateMigration(AttributeSchemaMigration):
@@ -291,18 +295,32 @@ class AttributeKindUpdateMigration(AttributeSchemaMigration):
             value_keys=value_keys,
         )
 
-    async def execute(
+    def get_queries_to_run(
         self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,
-    ) -> MigrationResult:
+        migration_input: MigrationInput,  # noqa: ARG002
+    ) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries of the migration, or none when the previous and the new kind store values the same way.
+
+        Raises:
+            ValueError: When the previous version of the attribute is not found.
+
+        """
         previous_attribute_schema = self.previous_version_of_new_attribute_schema
         if previous_attribute_schema is None:
             raise ValueError(f"Unable to find the previous version of the attribute {self.new_attribute_schema.name}")
         is_indexed_previous = is_large_attribute_type(previous_attribute_schema.kind)
         is_indexed_new = is_large_attribute_type(self.new_attribute_schema.kind)
         if is_indexed_previous is is_indexed_new:
+            return []
+        return self.queries
+
+    async def execute(
+        self,
+        migration_input: MigrationInput,
+        branch: Branch,
+        queries: Sequence[type[MigrationBaseQuery]] | None = None,
+    ) -> MigrationResult:
+        if not self.get_queries_to_run(migration_input=migration_input):
             return MigrationResult()
 
         return await super().execute(migration_input=migration_input, branch=branch, queries=queries)

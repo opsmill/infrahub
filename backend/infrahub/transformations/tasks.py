@@ -35,7 +35,7 @@ async def transform_python(message: TransformPythonData) -> Any:
         location=message.transform_location,
         data=quote(message.data),
         convert_query_response=message.convert_query_response,
-    )  # type: ignore[call-overload]
+    )
 
 
 @flow(name="transform_render_jinja2_template", flow_run_name="Render transform Jinja2", persist_result=True)
@@ -55,4 +55,4 @@ async def transform_render_jinja2_template(message: TransformJinjaTemplateData) 
 
     return await repo.render_jinja2_template.with_options(timeout_seconds=message.timeout)(
         commit=message.commit, location=message.template_location, data=quote({"data": message.data})
-    )  # type: ignore[call-overload]
+    )

@@ -1,25 +1,32 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
+from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
+    SchemaChangeImpactStatus,
+    SchemaChangeImpactType,
+)
 from infrahub.core.schema_change.failing_node_filter import FailingNodeScope
-from infrahub.core.schema_change.models import SchemaChangeApplication
+from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeImpact
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
-from infrahub.graphql.resolvers.schema_change import build_schema_change_application_node
+from infrahub.graphql.resolvers.schema_change import (
+    build_schema_change_application_node,
+    build_schema_change_impact_node,
+)
+from tests.helpers.unusable_database import UnusableDatabase
 
 if TYPE_CHECKING:
-    from infrahub.database import InfrahubDatabase
+    from infrahub.graphql.resolvers.schema_change import SchemaChangeImpactNodeValue
 
 DEFAULT_BRANCH = "trunk"
 AT = "2026-12-07T10:00:00.000000Z"
-
-
-def _open_no_session(read_only: bool = True) -> InfrahubDatabase:
-    raise AssertionError(f"No session is opened to build the scope of failing nodes (read_only={read_only})")
+IMPACT_BRANCH = "branch-1"
 
 
 @dataclass(frozen=True)
@@ -65,7 +72,7 @@ async def test_failing_nodes_of_an_application_are_checked_on_the_default_branch
     application = build_schema_change_application_node(
         application=SchemaChangeApplication(
             uuid="18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d",
-            branch=case.branch,
+            target_branch=case.branch,
             application_type=case.application_type,
             status=SchemaChangeApplicationStatus.ROLLED_BACK,
             at=AT,
@@ -75,8 +82,37 @@ async def test_failing_nodes_of_an_application_are_checked_on_the_default_branch
             updated_by="system",
             source_branch=case.source_branch,
         ),
-        loaders=SchemaChangeLoaders(open_session=_open_no_session),
+        loaders=SchemaChangeLoaders(db=UnusableDatabase()),
         default_branch=DEFAULT_BRANCH,
     )
 
     assert application.failing_node_scope == case.expected
+
+
+def _impact_node() -> SchemaChangeImpactNodeValue:
+    return build_schema_change_impact_node(
+        default_branch=DEFAULT_BRANCH,
+        impact=SchemaChangeImpact(
+            uuid="18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d",
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch=IMPACT_BRANCH,
+            status=SchemaChangeImpactStatus.DONE,
+            calculated_at=AT,
+            calculated_by="system",
+            resolutions_hash="",
+            refusals=(),
+            branched_from="2026-12-01T08:00:00.000000Z",
+            schema_hash="8f2c1d4e6a7b9c0d1e2f3a4b5c6d7e8f",
+        ),
+        loaders=SchemaChangeLoaders(db=UnusableDatabase()),
+    )
+
+
+async def test_failing_nodes_of_a_staged_impact_are_read_and_checked_on_the_branch_of_the_impact_only() -> None:
+    assert _impact_node().failing_node_scope == FailingNodeScope(
+        branch=IMPACT_BRANCH, permission_branches=(IMPACT_BRANCH,)
+    )
+
+
+async def test_calculated_at_of_an_impact_is_the_stored_time_as_a_date_and_time() -> None:
+    assert _impact_node().calculated_at == datetime(2026, 12, 7, 10, 0, tzinfo=UTC)

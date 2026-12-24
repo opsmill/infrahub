@@ -144,7 +144,7 @@ async def _transform_value_for_node(
         location=f"{file_path}::{class_name}",
         data=quote(data),
         convert_query_response=convert_query_response,
-    )  # type: ignore[call-overload]
+    )
 
     return AttributeValueWrite(node_id=object_id, field=attribute_name, value=value)
 

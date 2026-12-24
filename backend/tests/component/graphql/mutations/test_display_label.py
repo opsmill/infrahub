@@ -235,7 +235,7 @@ async def test_create_nodes_with_display_labels(
         {
             name: { value: $name},
             status: { value: "NEW"},
-            container: {id: $container_id, hfid: $container_hfid}
+            container: {peer: {id: $container_id, hfid: $container_hfid}}
         }) {
             ok
             object {

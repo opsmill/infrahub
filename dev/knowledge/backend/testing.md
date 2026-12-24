@@ -11,7 +11,7 @@ Overview of the backend testing infrastructure, test types, and patterns. Choose
 Infrahub uses pytest with TestContainers to provide reproducible, isolated tests. The testing approach balances:
 
 - **Speed**: Module-scoped containers minimize startup overhead
-- **Realism**: Tests run against real Neo4j/Redis/RabbitMQ when needed
+- **Realism**: Tests run against real Neo4j/Valkey/RabbitMQ when needed
 - **Debuggability**: Functional tests run in a single process for breakpoint debugging
 - **Isolation**: Each test module gets a fresh database state
 
@@ -36,7 +36,7 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **Characteristics:**
 
-- Uses TestContainers for Neo4j, Redis, etc.
+- Uses TestContainers for Neo4j, Valkey, etc.
 - Module-scoped containers for faster execution
 - Tests individual components with database interaction
 - Fast feedback loop
@@ -99,6 +99,14 @@ class TestComputedAttributes(TestInfrahubDockerClient):
         ...
 ```
 
+**Spans and traces of the tests:** the `infrahub-testcontainers` plugin can start an OpenTelemetry Collector for the
+session (`--otel`, or `INFRAHUB_TESTING_OTEL=true`). It records a span per test, with its outcome, and every trace of
+the containers, whose spans belong to the test span through the `traceparent` header of the SDK requests. The terminal
+summary and the job summary count what each destination received. The CI job is off unless the repository variable
+`INTEGRATION_TESTS_OTEL` is `true`. `INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT` adds an OTLP/gRPC backend and
+`INTEGRATION_TESTS_OTEL_CODSPEED` adds a copy to CodSpeed (the secret `CODSPEED_OTEL_TOKEN`). A test can time a step with
+`measure` of `infrahub_testcontainers.otel`. See `python_testcontainers/README.md`.
+
 ### Benchmark Tests (`backend/tests/benchmark/`)
 
 Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks performance over time.
@@ -108,9 +116,17 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 - Uses CodSpeed benchmark fixtures
 - Special `aio_benchmark` fixture for async functions
 - Results tracked in CodSpeed CI
+- A second, unmeasured CI run in the CodSpeed telemetry mode exports the spans and logs of each
+  benchmark to CodSpeed. The span of each measured call comes from `measure` of
+  `infrahub_testcontainers.otel`, the helper that the other test suites use for their spans
 
-See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
+See `backend/tests/benchmark/README.md` for local execution and the telemetry run. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.
+
+A change that adds or alters a database query, or changes how much work a request does, comes with
+a benchmark that covers it, added in the same change when none does. A change that only renames,
+moves or reformats a query is excluded. [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
+says when one is needed, where it goes and how to write it.
 
 **The benchmark's input must actually exercise what it claims to measure.** When a performance
 change is conditional on a specific input shape (a particular field selection, a branch of an
@@ -187,6 +203,16 @@ Two consequences worth remembering:
   releases — scopes are sorted largest-first, so which modules run concurrently can change on an
   upgrade. Tests must not depend on what else is or is not running.
 
+Within a class, pytest runs methods in definition order and `--dist loadscope` keeps the class
+on one worker. This lets methods share state, as in the sequential `test_stepNN` tests in
+`backend/tests/integration/` and the component migration suites. Different classes can run on
+different workers even when they share a module.
+
+Each component test worker builds the core schema before its first test and calls `gc.freeze()`, so
+that Python's garbage collector does not check the schema again on each run. `gc.get_objects()` and
+`gc.get_referrers()` then leave out everything loaded before that point. Call `gc.unfreeze()` before
+you use them to look for a memory leak.
+
 ### One process, several Prefect servers
 
 A test process does not keep one Prefect server. The session-scoped `prefect_test_fixture` starts
@@ -210,12 +236,6 @@ and `prefect_test_harness` ends the session in `drain_workers()`, which blocks w
 change of server: on the way in while the old URL still resolves, so queued items reach the server
 they were meant for, and on the way out before the new container is stopped. Anything else that
 re-points `PREFECT_API_URL` must go through it rather than calling `temporary_settings` directly.
-
-Within a single module or class, however, pytest runs tests in definition order and
-`--dist loadscope` keeps the whole scope on one worker — so the sequential, stateful `test_stepNN`
-pattern used across `backend/tests/integration/` (and in component migration suites) is deliberate
-and safe. Do not rewrite step tests to be order-independent; the rule above is about dependence
-*across* modules, not within one.
 
 ### Base Test Classes
 

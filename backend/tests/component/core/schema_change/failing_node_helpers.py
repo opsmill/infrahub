@@ -12,13 +12,18 @@ from tests.helpers.permissions import define_permissions
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.core.account import GlobalPermission
     from infrahub.core.branch import Branch
     from infrahub.core.constants import PermissionDecision
     from infrahub.database import InfrahubDatabase
 
 
 async def create_viewer(
-    db: InfrahubDatabase, name: str, viewable: Sequence[tuple[str, str, PermissionDecision]]
+    db: InfrahubDatabase,
+    name: str,
+    viewable: Sequence[tuple[str, str, PermissionDecision]],
+    *,
+    global_permissions: list[GlobalPermission] | None = None,
 ) -> AccountSession:
     """Create an account that holds the view permission on each namespace and name given, with its decision."""
     account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
@@ -27,6 +32,7 @@ async def create_viewer(
     await define_permissions(
         account=account,
         db=db,
+        global_permissions=global_permissions,
         object_permissions=[
             ObjectPermission(
                 namespace=namespace, name=kind_name, action=PermissionAction.VIEW.value, decision=decision.value

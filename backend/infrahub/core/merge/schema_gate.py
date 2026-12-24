@@ -1,32 +1,43 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never, Protocol
 
+from infrahub.core.schema_change.before_merge.models import BeforeMergeValidation
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
-from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeValidationResult
-from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
-from infrahub.exceptions import MergeSchemaChangesRefusedError, describe_schema_change
+from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
+    SchemaChangeValidationResult,
+)
+from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
+from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS
+from infrahub.exceptions import (
+    MERGE_DETAILS_NOT_SAVED_ADVICE,
+    MergeConflictsUnresolvedError,
+    MergeConstraintsViolatedError,
+    MergeRefusedError,
+    MergeSchemaChangesRefusedError,
+    describe_schema_change,
+)
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from infrahub.core.branch import Branch
-    from infrahub.core.merge.before_merge_check import BeforeMergeCheck
     from infrahub.core.merge.conflict_gate import DataConflictGate
+    from infrahub.core.merge.operation_branches import OperationBranches
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.schema_change.before_merge.models import BeforeMergeReading
+    from infrahub.core.schema_change.before_merge.protocols import BeforeMergeReadingSource, BeforeMergeValidator
     from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
-    from infrahub.core.schema_change.protocols import MergeApplicationStore, MergeSchemaPlanSource
+    from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.core.schema_change.replay.planner import PlannedStep
-    from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
-    from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
 
 log = get_logger()
 
-MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
 
 
 def build_refusal_text(
@@ -34,17 +45,19 @@ def build_refusal_text(
     steps: Sequence[PlannedStep],
     refusals: Sequence[str],
     validations: Mapping[str, Sequence[ValidationOutcome]],
+    validations_advice: str,
 ) -> str:
     """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
 
     Each line names its schema change, and lines with the same text are listed once. A validation is described by
-    what the schema change did, the total of failing nodes and the causes, and a last line tells the user to fix
-    the nodes. The text holds no value of a node and no error of a validation.
+    what the schema change did, the total of failing objects and the causes, and a last line gives the advice. The
+    text holds no value of an object and no error of a validation.
 
     Args:
         steps: The planned steps in their order; a step is listed when it holds a refusal.
         refusals: The refusals that belong to no step.
         validations: The outcomes of the validations of each schema change, by the ID of the schema change.
+        validations_advice: What the user does about a validation that did not pass.
 
     """
     lines = [f"Schema change {_describe_step(step=step)}: {step.refusal}" for step in steps if step.refusal is not None]
@@ -56,7 +69,7 @@ def build_refusal_text(
         if outcome.result != SchemaChangeValidationResult.PASSED
     ]
     if validation_lines:
-        lines.extend([*validation_lines, MERGE_REFUSED_BY_VALIDATIONS_ADVICE])
+        lines.extend([*validation_lines, validations_advice])
     return "\n".join(dict.fromkeys(lines))
 
 
@@ -70,10 +83,31 @@ class MergeSchemaGateResult:
 
     plan: MergeSchemaPlan
     application_id: str | None
-    """The application of the merge; `None` when the plan has no step, so nothing is stored."""
+    """The application of the merge, absent when the plan has no step."""
 
     step_ids: tuple[str, ...]
     """The ID of each stored step: those applied to the branch first, then those applied to the default branch."""
+
+
+class GateValidationRecorder(Protocol):
+    """Records what the validations of an operation found before its first write."""
+
+    async def record(
+        self,
+        *,
+        reading: BeforeMergeReading,
+        validation: BeforeMergeValidation,
+        application: CreatedMergeApplication | None,
+        user_id: str,
+    ) -> bool:
+        """Record the validation, and return whether its details are stored.
+
+        Args:
+            application: The application of the operation, or none when the plan has no step or the application could
+                not be created.
+
+        """
+        ...
 
 
 class MergeSchemaGate:
@@ -81,122 +115,177 @@ class MergeSchemaGate:
 
     def __init__(
         self,
-        plan_builder: MergeSchemaPlanSource,
-        renamed_field_detector: RenamedFieldChangeDetector,
-        renamed_kind_detector: RenamedKindNodeChangeDetector,
+        reader: BeforeMergeReadingSource,
+        step_validator: BeforeMergeValidator,
+        validation_recorder: GateValidationRecorder,
         conflict_gate: DataConflictGate,
-        before_merge_check: BeforeMergeCheck,
         records: MergeApplicationStore,
-        source_branch: Branch,
-        destination_branch: Branch,
+        branches: OperationBranches,
+        validations_advice: str,
     ) -> None:
-        self.plan_builder = plan_builder
-        self.renamed_field_detector = renamed_field_detector
-        self.renamed_kind_detector = renamed_kind_detector
+        self.reader = reader
+        self.step_validator = step_validator
+        self.validation_recorder = validation_recorder
         self.conflict_gate = conflict_gate
-        self.before_merge_check = before_merge_check
         self.records = records
-        self.source_branch = source_branch
-        self.destination_branch = destination_branch
+        self.branches = branches
+        self.validations_advice = validations_advice
 
     async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
-        """Refuse the merge for its schema changes or its data conflicts, or store its application and return its plan.
+        """Stop at the first refusal and record it in the application of the merge.
 
-        The checks run in this order: the plan of the steps, a value changed on a field that the other side renamed
-        together with a node changed whose kind the other side renamed, the data conflicts, then the validations of
-        each schema change of the branch. The application of the previous
-        merge of the branch is deleted first, unless it is applied. A plan with no step stores nothing.
-
-        Args:
-            merge_at: The timestamp of the merge, which the application takes.
+        A refused step or a change to a renamed field or kind comes first, then a data conflict, then a failed step
+        validation, then a violation of a data constraint. An accepted merge gets an application only when its plan
+        has steps.
 
         Raises:
-            MergeSchemaChangesRefusedError: When a step is refused, a value changed on a renamed field, a node of a
-                renamed kind changed, or a validation did not pass; the application is stored as refused with the text of the error.
-            Exception: The refusal of the data conflict gate, as it is; no application is stored.
+            MergeSchemaChangesRefusedError: When a step, a rename or a step validation refuses the merge.
+            MergeRefusedError: When the diff holds a conflict that the entry point of the merge does not accept.
+            MergeConflictsUnresolvedError: When a conflict of the diff is not resolved.
+            MergeConstraintsViolatedError: When the data changes violate a constraint and no step validation failed.
+            ImpactValidationError: When a validation could not run and no step validation had failed.
+            ValueError: When an accepted plan has no final schema for the data constraints.
 
         """
         await self.records.delete_unapplied_merge_applications(
-            source_branch=self.source_branch.name, batch_size=SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
+            branch=self.branches.user_branch.name, batch_size=SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
         )
-        plan = await self.plan_builder.build(
-            source_branch=self.source_branch, destination_branch=self.destination_branch
+        reading = await self.reader.read(
+            branch=self.branches.user_branch, default_branch=self.branches.default_branch, at=merge_at
         )
-        steps = (*plan.plan.default_on_branch, *plan.plan.branch_on_default)
-
-        if plan.plan.refusals:
-            await self._refuse(steps=steps, refusals=[], validations={}, merge_at=merge_at, user_id=user_id)
-        renamed_field_refusals = await self.renamed_field_detector.detect(plan=plan.plan, branch=self.source_branch)
-        renamed_kind_refusals = await self.renamed_kind_detector.detect(
-            plan=plan.plan, ancestor_schema=plan.ancestor_schema, branch=self.source_branch
-        )
-        if renamed_field_refusals or renamed_kind_refusals:
-            await self._refuse(
+        plan = reading.plan.plan
+        steps = (*plan.default_on_branch, *plan.branch_on_default)
+        if plan.refusals or reading.merge_refusals:
+            text = build_refusal_text(
                 steps=steps,
-                refusals=[
-                    *(refusal.message for refusal in renamed_field_refusals),
-                    *(refusal.message for refusal in renamed_kind_refusals),
-                ],
+                refusals=reading.merge_refusals,
                 validations={},
-                merge_at=merge_at,
-                user_id=user_id,
+                validations_advice=self.validations_advice,
+            )
+            await self._refuse(
+                refusal=MergeSchemaChangesRefusedError(text), steps=steps, merge_at=merge_at, user_id=user_id
             )
 
-        await self.conflict_gate.check(source_branch=self.source_branch)
-        if not steps:
-            return MergeSchemaGateResult(plan=plan, application_id=None, step_ids=())
+        try:
+            await self.conflict_gate.check(branch=self.branches.user_branch)
+        except (MergeRefusedError, MergeConflictsUnresolvedError) as exc:
+            await self._refuse(refusal=exc, steps=steps, merge_at=merge_at, user_id=user_id)
 
-        outcomes = await self.before_merge_check.outcomes(
-            branch=self.source_branch, default_branch=self.destination_branch, plan=plan, user_id=user_id
+        validation = await self._validate(reading=reading, user_id=user_id)
+        if validation.refuses_merge:
+            await self._refuse_by_validations(
+                reading=reading, validation=validation, steps=steps, merge_at=merge_at, user_id=user_id
+            )
+
+        application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id) if steps else None
+        await self.validation_recorder.record(
+            reading=reading, validation=validation, application=application, user_id=user_id
         )
-        if any(
-            outcome.result != SchemaChangeValidationResult.PASSED
-            for step_outcomes in outcomes.values()
-            for outcome in step_outcomes
-        ):
-            await self._refuse(steps=steps, refusals=[], validations=outcomes, merge_at=merge_at, user_id=user_id)
-
-        application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
         return MergeSchemaGateResult(
-            plan=plan, application_id=application.application_id, step_ids=application.step_ids
+            plan=reading.plan,
+            application_id=application.application_id if application else None,
+            step_ids=application.step_ids if application else (),
         )
+
+    async def _validate(self, *, reading: BeforeMergeReading, user_id: str) -> BeforeMergeValidation:
+        """Validate the steps, then the data.
+
+        Returns:
+            The outcomes, with no constraint result when the data validation raised after a step failed.
+
+        Raises:
+            ImpactValidationError: When a validation could not run and no step validation had failed.
+            ValueError: When the plan has no final schema for the data constraints.
+
+        """
+        checked = await self.step_validator.validate_steps(reading=reading, user_id=user_id)
+        try:
+            constraints = await self.step_validator.validate_data(reading=reading)
+        except ImpactValidationError:
+            validation = BeforeMergeValidation(steps=checked, constraint_result=None)
+            if not validation.has_failed_step:
+                raise
+            log.exception("merge.schema_gate.data_validation_failed", **self._branch_names())
+            return validation
+        if constraints is None:
+            raise ValueError("The plan of a merge that its checks accepted holds no schema for the default branch")
+        return BeforeMergeValidation(steps=checked, constraint_result=constraints)
+
+    async def _refuse_by_validations(
+        self,
+        *,
+        reading: BeforeMergeReading,
+        validation: BeforeMergeValidation,
+        steps: Sequence[PlannedStep],
+        merge_at: Timestamp,
+        user_id: str,
+    ) -> Never:
+        """Record the validation once the application exists, then raise the refusal, which says whether its details are stored."""
+        application = await self._create_refused_application(steps=steps, merge_at=merge_at, user_id=user_id)
+        has_stored_details = validation.constraint_result is not None and await self.validation_recorder.record(
+            reading=reading, validation=validation, application=application, user_id=user_id
+        )
+        refusal = self._validation_refusal(steps=steps, validation=validation, has_stored_details=has_stored_details)
+        await self._raise_refusal(refusal=refusal, application=application, user_id=user_id)
+
+    def _validation_refusal(
+        self, *, steps: Sequence[PlannedStep], validation: BeforeMergeValidation, has_stored_details: bool
+    ) -> MergeSchemaChangesRefusedError | MergeConstraintsViolatedError:
+        if not validation.has_failed_step:
+            return MergeConstraintsViolatedError(result_stored=has_stored_details)
+        text = build_refusal_text(
+            steps=steps,
+            refusals=(),
+            validations=validation.validations_by_schema_change,
+            validations_advice=self.validations_advice,
+        )
+        if not has_stored_details:
+            text = f"{text}\n{MERGE_DETAILS_NOT_SAVED_ADVICE}"
+        return MergeSchemaChangesRefusedError(text)
+
+    async def _refuse(
+        self,
+        *,
+        refusal: MergeRefusedError | MergeConflictsUnresolvedError,
+        steps: Sequence[PlannedStep],
+        merge_at: Timestamp,
+        user_id: str,
+    ) -> Never:
+        application = await self._create_refused_application(steps=steps, merge_at=merge_at, user_id=user_id)
+        await self._raise_refusal(refusal=refusal, application=application, user_id=user_id)
 
     async def _create_application(
         self, *, steps: Sequence[PlannedStep], merge_at: Timestamp, user_id: str
     ) -> CreatedMergeApplication:
         return await self.records.create_merge_application(
-            branch=self.destination_branch.name,
-            source_branch=self.source_branch.name,
+            target_branch=self.branches.target.name,
+            source_branch=self.branches.source.name,
             at=merge_at,
             steps=steps,
             user_id=user_id,
         )
 
-    async def _refuse(
-        self,
-        *,
-        steps: Sequence[PlannedStep],
-        refusals: Sequence[str],
-        validations: Mapping[str, Sequence[ValidationOutcome]],
-        merge_at: Timestamp,
-        user_id: str,
-    ) -> None:
-        """Store the application of the merge as refused, then raise the refusal.
-
-        Raises:
-            MergeSchemaChangesRefusedError: Always, with the text that the application stores as its error; a
-                database error while storing the application is logged and does not replace it.
-
-        """
-        refusal = MergeSchemaChangesRefusedError(
-            build_refusal_text(steps=steps, refusals=refusals, validations=validations)
-        )
+    async def _create_refused_application(
+        self, *, steps: Sequence[PlannedStep], merge_at: Timestamp, user_id: str
+    ) -> CreatedMergeApplication | None:
+        """Create the application of a merge that is being refused, or return none after logging why it could not be created."""
         # The user can only act on the refusal, so a failure to store the record of it must not replace it.
         try:
-            application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
-        except RECORD_WRITE_ERRORS:
+            return await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
+        except MERGE_RECORD_ERRORS:
             log.exception("merge.schema_gate.refused_application_not_created", **self._branch_names())
-            raise refusal from None
+            return None
+
+    async def _raise_refusal(
+        self,
+        *,
+        refusal: MergeRefusedError | MergeConflictsUnresolvedError | MergeConstraintsViolatedError,
+        application: CreatedMergeApplication | None,
+        user_id: str,
+    ) -> Never:
+        """Close the application, when there is one, with the text of the refusal, then raise the refusal."""
+        if application is None:
+            raise refusal
         try:
             await self.records.close_merge_application(
                 application_id=application.application_id,
@@ -204,7 +293,7 @@ class MergeSchemaGate:
                 error=refusal.message,
                 user_id=user_id,
             )
-        except RECORD_WRITE_ERRORS:
+        except MERGE_RECORD_ERRORS:
             log.exception(
                 "merge.schema_gate.refused_application_not_closed",
                 application_id=application.application_id,
@@ -213,4 +302,4 @@ class MergeSchemaGate:
         raise refusal
 
     def _branch_names(self) -> dict[str, str]:
-        return {"source_branch": self.source_branch.name, "destination_branch": self.destination_branch.name}
+        return {"source_branch": self.branches.source.name, "destination_branch": self.branches.target.name}

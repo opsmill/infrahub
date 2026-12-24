@@ -41,6 +41,12 @@ RESERVED_BRANCH_NAMES = [GLOBAL_BRANCH_NAME]
 
 NODE_METADATA_PREFIX = "node_metadata"
 
+LINK_PROPERTY_PREFIX = "_relation__"
+"""The prefix of the name of a link property in the input and the output of a relationship peer."""
+
+LINK_OWNER_KEY = f"{LINK_PROPERTY_PREFIX}{NodeProperty.OWNER.value}"
+LINK_SOURCE_KEY = f"{LINK_PROPERTY_PREFIX}{NodeProperty.SOURCE.value}"
+
 RESERVED_ATTR_REL_NAMES = [
     "any",
     "attribute",
@@ -79,6 +85,9 @@ class EventType(InfrahubStringEnum):
     BRANCH_REBASED = f"{EVENT_NAMESPACE}.branch.rebased"
 
     SCHEMA_UPDATED = f"{EVENT_NAMESPACE}.schema.updated"
+    SCHEMA_CHANGE_STAGED = f"{EVENT_NAMESPACE}.schema_change.staged"
+    SCHEMA_CHANGE_DISCARDED = f"{EVENT_NAMESPACE}.schema_change.discarded"
+    SCHEMA_CHANGE_APPLIED = f"{EVENT_NAMESPACE}.schema_change.applied"
 
     NODE_CREATED = f"{EVENT_NAMESPACE}.node.created"
     NODE_UPDATED = f"{EVENT_NAMESPACE}.node.updated"
@@ -133,6 +142,7 @@ class GlobalPermissions(InfrahubStringEnum):
     MANAGE_SCHEMA = "manage_schema"
     MANAGE_ACCOUNTS = "manage_accounts"
     MANAGE_GLOBAL_PREFERENCES = "manage_global_preferences"
+    MANAGE_OWNERSHIP = "manage_ownership"
     MANAGE_PERMISSIONS = "manage_permissions"
     MANAGE_REPOSITORIES = "manage_repositories"
     OVERRIDE_CONTEXT = "override_context"
@@ -146,6 +156,16 @@ class PermissionAction(InfrahubStringEnum):
     UPDATE = "update"
     DELETE = "delete"
     VIEW = "view"
+    HAND_OVER = "hand_over"
+    """Change the owners of a node. The `any` action does not include it."""
+
+
+class PermissionAppliesTo(InfrahubStringEnum):
+    """The nodes of its kind that an object permission applies to, by their owners."""
+
+    ALL_OBJECTS = "all_objects"
+    OWNED_OBJECTS = "owned_objects"
+    OBJECTS_WITHOUT_OWNERS = "objects_without_owners"
 
 
 class PermissionDecision(InfrahubNumberEnum):
@@ -417,6 +437,12 @@ class RelationshipKind(InfrahubStringEnum):
     HIERARCHY = "Hierarchy"
     PROFILE = "Profile"
     TEMPLATE = "Template"
+
+
+TEMPLATE_COPIED_RELATIONSHIP_KINDS = frozenset(
+    {RelationshipKind.ATTRIBUTE, RelationshipKind.GENERIC, RelationshipKind.PROFILE}
+)
+"""The kinds of the relationships whose peers an object template copies to its nodes."""
 
 
 class RelationshipStatus(InfrahubStringEnum):

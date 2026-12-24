@@ -3,10 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import CheckType, InfrahubKind
 from infrahub.core.protocols import CoreProposedChange
-from infrahub.exceptions import BranchNotFoundError, ValidationError
+from infrahub.exceptions import BranchNotFoundError, MergeRecoveryRequiredError, ValidationError
 from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.proposed_change.models import RequestProposedChangePipeline
 
@@ -57,6 +59,7 @@ class CheckRunRequestBuilder:
         Raises:
             ValidationError: When the selection of checks is inconsistent, the proposed change is not open, or
                 the selected validator or checks do not belong to it.
+            MergeRecoveryRequiredError: When the merge of the source branch failed and has not been recovered.
 
         """
         check_ids = self._validate_selection(request=request)
@@ -73,6 +76,13 @@ class CheckRunRequestBuilder:
             )
 
         source_branch = await get_source_branch(db=self.db, name=proposed_change.source_branch.value)
+        # The branch of the request can be any branch, so the write block of a failed merge does not cover this case.
+        if source_branch.status == BranchStatus.MERGE_FAILED:
+            raise MergeRecoveryRequiredError(
+                identifier=source_branch.name,
+                message=MERGE_RECOVERY_REQUIRED_MESSAGE,
+                merging_branch=source_branch.name,
+            )
         return RequestProposedChangePipeline(
             proposed_change=proposed_change.id,
             source_branch=source_branch.name,

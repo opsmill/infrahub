@@ -109,9 +109,9 @@ own, which the task imports once.
 
 Import a singleton from the module that defines it, not from a package `__init__.py` that re-exports
 it under the same name as its submodule. `from infrahub.core import registry` names two things — the
-`infrahub.core.registry` module and the object it re-exports — and mypy binds whichever it resolves
-first. That order shifts when an import cycle elsewhere changes, so the errors (`Name "registry"
-already defined`, `Module has no attribute "schema"`) appear in files the change never touched
+`infrahub.core.registry` module and the object it re-exports — and a type checker binds whichever it resolves
+first. That order shifts when an import cycle elsewhere changes, so the type errors appear in files
+the change never touched
 (see [Package `__init__.py` files](../../knowledge/backend/package-init-files.md)):
 
 ```python
@@ -131,9 +131,11 @@ Fix the import where the checker flags it, not across existing call sites, and a
 
 Use the appropriate data structure based on context. Do not use Pydantic everywhere.
 
-### Pydantic Models (External APIs)
+### Pydantic Models (Validated Input)
 
-Use Pydantic for data structures that cross system boundaries (REST/GraphQL APIs, configuration files, external integrations):
+Use Pydantic for data whose values must be checked when it is built: REST/GraphQL input and output,
+configuration files, external integrations, and values that a replaceable component, such as a service an
+edition overrides, hands to Infrahub:
 
 ```python
 # ✅ Good - API input/output models
@@ -149,15 +151,34 @@ class BranchResponse(BaseModel):
     is_default: bool
 ```
 
-Pydantic is appropriate when you need:
-
-- Input validation and serialization
-- OpenAPI/JSON schema generation
-- Data coming from or going to external systems
-
 ### Dataclasses (Internal Structures)
 
-Use dataclasses for internal data structures that don't require validation or serialization.
+Use dataclasses for internal structures whose field types the type checker already guarantees. A
+dataclass's `__post_init__` checks only how its fields relate to each other, such as an end before its
+start. When a field's own type has to be checked at runtime, the value comes from code the type checker
+does not cover, so use a Pydantic model instead, with `strict=True` when a value of another type must fail
+rather than be converted:
+
+```python
+from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict
+
+# ❌ Bad - a dataclass re-implementing type validation
+@dataclass(frozen=True)
+class ServiceReport:
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.label is not None and not isinstance(self.label, str):
+            raise ValueError(f"'label' must be text or None, got {self.label!r}")
+
+# ✅ Good - Pydantic checks the type
+class ServiceReport(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    label: str | None = None
+```
 
 **Prefer frozen dataclasses** (`frozen=True`) when instances don't need to be mutated after creation. Frozen dataclasses are immutable, memory efficient, hashable, and make code easier to reason about:
 
@@ -221,14 +242,6 @@ class RelationshipPeerData:
     source_id: UUID
     peer_id: UUID
 ```
-
-Dataclasses are appropriate when you need:
-
-- Simple internal data containers
-- Lightweight objects without validation overhead
-- Data passed between internal functions/classes
-
-Use `frozen=True` unless you have a specific reason to mutate instances (e.g., builder pattern, accumulating results during iteration).
 
 ### Avoid Plain Dictionaries
 
@@ -362,6 +375,8 @@ async def create_branch(db: InfrahubDatabase, name: str, description: str | None
 - **Constants:** `UPPER_SNAKE_CASE`
 - **Test files:** `test_<module>.py`
 
+Rules for choosing what a name says: [Naming](naming.md).
+
 ## Query Pattern
 
 Database reads and writes go through the `Query` class pattern — the lifecycle, Cypher
@@ -405,11 +420,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.13+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
-
-### Version-specific features
-
-The backend targets modern Python, but code shared with `python_testcontainers` must run on 3.10: there, avoid `datetime.UTC` (use `datetime.now(timezone.utc)`), and import `Self` from `typing_extensions`.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 

@@ -1,0 +1,1 @@
+`infrahub-testcontainers` now passes `INFRAHUB_TESTING_LICENSE_AGREEMENT` to the API servers and task workers as `INFRAHUB_LICENSE_AGREEMENT`. Creating an Infrahub Enterprise test stack, with `INFRAHUB_TESTING_ENTERPRISE` set, raises an error when `INFRAHUB_TESTING_LICENSE_AGREEMENT` is not set.

@@ -36,9 +36,7 @@ if TYPE_CHECKING:
         MainSchemaTypes,
         NodeExtensionSchema,
         SchemaRoot,
-        SchemaWarning,
     )
-    from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 ORDER_WEIGHT_KEY = "order_weight"
@@ -53,6 +51,30 @@ SECTION_PATH_TYPES = {
 
 
 @dataclass(frozen=True)
+class LaidOverSchema:
+    """A schema file laid over a copy of a branch schema, before processing."""
+
+    branch_schema: SchemaBranch
+    """The schema before the load, which is never changed."""
+
+    schema_root: SchemaRoot
+    """The schema file laid over the copy."""
+
+    schema: SchemaBranch
+    """The copy of `branch_schema` with `schema_root` laid over it, which has not been processed."""
+
+    @classmethod
+    def lay_over(cls, *, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> LaidOverSchema:
+        """Lay `schema_root` over a copy of `branch_schema`; build every instance with this method so the file and the copy match.
+
+        Raises the errors that laying a schema file over a schema raises.
+        """
+        schema = branch_schema.duplicate()
+        schema.load_schema(schema=schema_root)
+        return cls(branch_schema=branch_schema, schema_root=schema_root, schema=schema)
+
+
+@dataclass(frozen=True)
 class SchemaOperationBuildResult:
     operations: list[SchemaOperation]
     direct_load_schema: SchemaBranch
@@ -60,9 +82,6 @@ class SchemaOperationBuildResult:
 
     diff: SchemaDiff
     """The diff from the branch schema to `direct_load_schema`, which the operations are built from."""
-
-    warnings: list[SchemaWarning]
-    """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
 
 
 @dataclass
@@ -107,26 +126,24 @@ class _StatedKind:
 class SchemaOperationBuilder:
     """Builds the operations of a schema load: the paths of the processed diff that the schema file states."""
 
-    def __init__(self, clearer: SchemaFieldClearer) -> None:
-        self.clearer = clearer
-
     def build(
         self,
         *,
-        branch_schema: SchemaBranch,
-        schema_root: SchemaRoot,
+        laid_over: LaidOverSchema,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears,
+        cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:
-        """Lay the schema file over a copy of the branch schema, clear the fields it sets to null, and return the operations it makes.
+        """Process the laid-over schema and return the operations of the schema file.
 
-        A field that the file sets to null counts as stated, so its operation sets it to its unset value. Raises the errors
-        that laying a schema file over a schema and processing it raise, and never changes `branch_schema`.
+        `laid_over.schema` must not have been processed yet: the operations are read from the kinds before processing,
+        and a processed schema holds values that the file does not state, such as the attributes a kind inherits from
+        a generic. Each path in `cleared` counts as stated, so its operation sets the field to its unset value.
+        Processing changes `laid_over.schema` in place, and the result returns it as `direct_load_schema`; the branch
+        schema is unchanged. Raises the errors that processing a schema raises.
         """
-        direct_load_schema = branch_schema.duplicate()
-        direct_load_schema.load_schema(schema=schema_root)
-        clear_result = self.clearer.apply(before=branch_schema, candidate=direct_load_schema, clears=clears)
-        cleared, warnings = clear_result.cleared, clear_result.warnings
+        branch_schema = laid_over.branch_schema
+        schema_root = laid_over.schema_root
+        direct_load_schema = laid_over.schema
         stated_kinds = self._stated_kinds(schema_root=schema_root)
         unprocessed = {
             kind: direct_load_schema.get(name=kind) for kind in stated_kinds if direct_load_schema.has(name=kind)
@@ -171,9 +188,7 @@ class SchemaOperationBuilder:
             for kind in sorted(added_kinds, key=lambda kind: (not isinstance(unprocessed[kind], GenericSchema), kind))
         )
 
-        return SchemaOperationBuildResult(
-            operations=operations, direct_load_schema=direct_load_schema, diff=diff, warnings=warnings
-        )
+        return SchemaOperationBuildResult(operations=operations, direct_load_schema=direct_load_schema, diff=diff)
 
     def _stated_kinds(self, schema_root: SchemaRoot) -> dict[str, _StatedKind]:
         stated_kinds: dict[str, _StatedKind] = {}
@@ -326,7 +341,11 @@ class SchemaOperationBuilder:
             ):
                 continue
             for path in self._property_paths(property_name=property_name, property_diff=property_diff):
-                if not any(self._states_property(holder=item, path=path) for item in stated_kind.definitions):
+                if not any(
+                    self._states_property(holder=item, path=path) for item in stated_kind.definitions
+                ) and not self._is_cleared(
+                    cleared=cleared, path_type=SchemaPathType.NODE, kind=kind, element_name=None, path=path
+                ):
                     continue
                 changed_values = self._changed_values(
                     path=path, new_holder=unprocessed_node, previous_holder=branch_node
@@ -501,7 +520,11 @@ class SchemaOperationBuilder:
                     if not any(
                         self._states_property(holder=item, path=path) for item in file_elements
                     ) and not self._is_cleared(
-                        cleared=cleared, kind=kind, section=section, element_name=element_name, path=path
+                        cleared=cleared,
+                        path_type=SECTION_PATH_TYPES[section],
+                        kind=kind,
+                        element_name=element_name,
+                        path=path,
                     ):
                         continue
                     changed_values = self._changed_values(path=path, new_holder=element, previous_holder=element_before)
@@ -525,18 +548,13 @@ class SchemaOperationBuilder:
     def _is_cleared(
         self,
         cleared: frozenset[SchemaPath],
+        path_type: SchemaPathType,
         kind: str,
-        section: SchemaOperationSection,
-        element_name: str,
+        element_name: str | None,
         path: str,
     ) -> bool:
         # The cleared paths name the kind and the element as the file does, and carry no schema ID.
-        return (
-            SchemaPath(
-                path_type=SECTION_PATH_TYPES[section], schema_kind=kind, field_name=element_name, property_name=path
-            )
-            in cleared
-        )
+        return SchemaPath(path_type=path_type, schema_kind=kind, field_name=element_name, property_name=path) in cleared
 
     def _stated_element(
         self,

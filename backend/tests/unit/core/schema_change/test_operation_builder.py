@@ -1,32 +1,33 @@
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
 from pydantic import JsonValue
 
-from infrahub.core.constants import HashableModelState
+from infrahub.core.constants import HashableModelState, RelationshipCardinality, RelationshipKind
 from infrahub.core.schema import (
     AttributeSchema,
     GenericSchema,
     NodeSchema,
     RelationshipSchema,
     SchemaRoot,
-    SchemaWarning,
-    SchemaWarningKind,
-    SchemaWarningType,
 )
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
+from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
-from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.operation_builder import (
+    LaidOverSchema,
+    SchemaOperationBuilder,
+    SchemaOperationBuildResult,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
-    BOUNDS_POOL_ATTRIBUTE,
-    COUNTER_KIND,
     SERIAL_NUMBER_REGEX,
     VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
     EquivalenceCase,
@@ -35,6 +36,7 @@ from tests.unit.core.schema_change.helpers import (
     base_node_definition,
     build_base_schema_root,
     build_direct_load_result,
+    build_operations,
     describe_operation,
     node_file_payload,
     schema_element_id,
@@ -63,12 +65,7 @@ OperationTarget = tuple[
 
 
 def _build(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaOperationBuildResult:
-    return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
-        branch_schema=branch_schema,
-        schema_root=schema_root,
-        default_branch_schema=branch_schema,
-        clears=SchemaFieldClears(),
-    )
+    return build_operations(branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema)
 
 
 def _target(operation: SchemaOperation) -> OperationTarget:
@@ -168,6 +165,26 @@ def test_an_attribute_added_to_a_generic_gives_one_operation_on_the_generic_only
     added = result.operations[0].value
     assert isinstance(added, dict)
     assert (added["name"], added["kind"], added["optional"]) == ("mtu", "Number", True)
+
+
+def test_building_the_operations_processes_the_laid_over_copy_and_leaves_the_branch_schema_unchanged(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    branch_hash = equivalence_base_schema.get_hash()
+    laid_over = LaidOverSchema.lay_over(
+        branch_schema=equivalence_base_schema, schema_root=_add_attribute_to_generic(equivalence_base_schema)
+    )
+
+    result = SchemaOperationBuilder().build(
+        laid_over=laid_over, default_branch_schema=equivalence_base_schema, cleared=frozenset()
+    )
+
+    assert result.direct_load_schema is laid_over.schema
+    assert laid_over.schema.get(name=TestKind.INTERFACE, duplicate=False).get_attribute_or_none(name="mtu") is not None
+    assert (
+        equivalence_base_schema.get(name=TestKind.INTERFACE, duplicate=False).get_attribute_or_none(name="mtu") is None
+    )
+    assert equivalence_base_schema.get_hash() == branch_hash
 
 
 def test_turning_on_generate_profile_gives_no_operation_on_a_profile_kind(
@@ -507,7 +524,7 @@ class TestOperationsOfAFileWithEveryOperationType:
 
 def _build_with_nulls(*, branch_schema: SchemaBranch, payload: dict[str, Any]) -> SchemaOperationBuildResult:
     schema_root, clears = schema_file_with_nulls(payload)
-    return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+    return build_operations(
         branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema, clears=clears
     )
 
@@ -707,7 +724,7 @@ def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
         TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text", "optional": False}]
     )
 
-    result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+    result = build_operations(
         branch_schema=clearable_values_schema,
         schema_root=SchemaRoot.model_validate(parsed_payload),
         default_branch_schema=clearable_values_schema,
@@ -717,42 +734,162 @@ def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
     assert result.operations == []
 
 
-def test_the_build_result_holds_the_warnings_of_the_nulls(clearable_values_schema: SchemaBranch) -> None:
-    payload = node_file_payload(
-        COUNTER_KIND,
-        attributes=[{"name": BOUNDS_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": None}],
+STORED_DEVICE_MIGRATE = [KindMigrateEntry(name="Router")]
+STORED_INTERFACE_MIGRATE = [KindMigrateEntry(namespace="Dcim")]
+STORED_NAME_MIGRATE = [ElementMigrateEntry(name="hostname")]
+STORED_MEMBERS_MIGRATE = [ElementMigrateEntry(name="interfaces")]
+
+
+@pytest.fixture(scope="module")
+def migrate_entries_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with previous names stored on a node, a generic, an attribute and a relationship.
+
+    Built once for the module, so no test may change it.
+    """
+    interface = base_generic_definition(TestKind.INTERFACE)
+    interface.migrate = list(STORED_INTERFACE_MIGRATE)
+    device = base_node_definition(TestKind.DEVICE)
+    device.migrate = list(STORED_DEVICE_MIGRATE)
+    device.get_attribute(name="name").migrate = list(STORED_NAME_MIGRATE)
+    virtual_interface = base_node_definition(TestKind.VIRTUAL_INTERFACE)
+    virtual_interface.relationships.append(
+        RelationshipSchema(
+            name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+            peer=TestKind.PHYSICAL_INTERFACE,
+            kind=RelationshipKind.COMPONENT,
+            cardinality=RelationshipCardinality.MANY,
+            optional=True,
+            migrate=list(STORED_MEMBERS_MIGRATE),
+        )
     )
-    payload["nodes"].extend(
-        node_file_payload(TestKind.DEVICE, human_friendly_id=None, attributes=[{"name": "height", "kind": "Number"}])[
-            "nodes"
-        ]
+    schema = equivalence_base_schema.duplicate()
+    schema.load_schema(schema=SchemaRoot(generics=[interface], nodes=[device, virtual_interface]))
+    schema.process()
+    return schema
+
+
+def _generic_file_payload(kind: str, **fields: Any) -> dict[str, Any]:
+    generic: dict[str, Any] = base_generic_definition(kind).model_dump(
+        mode="json", exclude_unset=True, exclude={"attributes", "relationships"}
+    )
+    generic.update(fields)
+    generic["attributes"] = []
+    generic["relationships"] = []
+    return {"version": "1.0", "generics": [generic]}
+
+
+def _members_payload(migrate: JsonValue) -> dict[str, Any]:
+    return node_file_payload(
+        TestKind.VIRTUAL_INTERFACE,
+        relationships=[
+            {
+                "name": VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                "peer": TestKind.PHYSICAL_INTERFACE,
+                "kind": "Component",
+                "cardinality": "many",
+                "migrate": migrate,
+            }
+        ],
     )
 
-    result = _build_with_nulls(branch_schema=clearable_values_schema, payload=payload)
 
-    assert result.warnings == [
-        SchemaWarning(
-            type=SchemaWarningType.IGNORED_VALUE,
-            kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=BOUNDS_POOL_ATTRIBUTE)],
-            message=(
-                f"The parameters of the NumberPool attribute '{BOUNDS_POOL_ATTRIBUTE}' cannot be cleared, "
-                "the submitted value is ignored"
-            ),
+@dataclass(frozen=True)
+class MigrateOperationCase:
+    name: str
+    payload: Callable[[JsonValue], dict[str, Any]]
+    expected: SchemaOperation
+    entries: JsonValue
+    """A list that differs from the stored list."""
+
+    changed_value: JsonValue
+    """The stored value of `entries`."""
+
+
+MIGRATE_CLEAR_CASES = [
+    MigrateOperationCase(
+        name="node",
+        payload=lambda migrate: node_file_payload(TestKind.DEVICE, migrate=migrate),
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind=TestKind.DEVICE,
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": "Router", "namespace": None}],
         ),
-        SchemaWarning(
-            type=SchemaWarningType.IGNORED_VALUE,
-            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field=None)],
-            message="'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
+        entries=[{"name": "Legacy"}],
+        changed_value=[{"name": "Legacy", "namespace": None}],
+    ),
+    MigrateOperationCase(
+        name="generic",
+        payload=lambda migrate: _generic_file_payload(TestKind.INTERFACE, migrate=migrate),
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind=TestKind.INTERFACE,
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": None, "namespace": "Dcim"}],
         ),
-        SchemaWarning(
-            type=SchemaWarningType.KEPT_VALUE,
-            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field="height")],
-            message="'default_value' is not in the file and keeps its stored value, set it to null to remove it",
+        entries=[{"name": "Legacy"}],
+        changed_value=[{"name": "Legacy", "namespace": None}],
+    ),
+    MigrateOperationCase(
+        name="attribute",
+        payload=lambda migrate: node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "name", "kind": "Text", "unique": True, "migrate": migrate}]
         ),
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=TestKind.DEVICE,
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="name",
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": "hostname"}],
+        ),
+        entries=[{"name": "legacy"}],
+        changed_value=[{"name": "legacy"}],
+    ),
+    MigrateOperationCase(
+        name="relationship",
+        payload=_members_payload,
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=TestKind.VIRTUAL_INTERFACE,
+            section=SchemaOperationSection.RELATIONSHIPS,
+            element_name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": "interfaces"}],
+        ),
+        entries=[{"name": "legacy"}],
+        changed_value=[{"name": "legacy"}],
+    ),
+]
+
+
+@pytest.mark.parametrize("migrate", [pytest.param(None, id="null"), pytest.param([], id="empty_list")])
+@pytest.mark.parametrize("test_case", MIGRATE_CLEAR_CASES, ids=lambda case: case.name)
+def test_a_cleared_migrate_gives_one_operation_that_sets_it_to_none(
+    migrate_entries_schema: SchemaBranch, test_case: MigrateOperationCase, migrate: JsonValue
+) -> None:
+    result = _build_with_nulls(branch_schema=migrate_entries_schema, payload=test_case.payload(migrate))
+
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(test_case.expected)
     ]
 
 
-def test_the_build_result_has_no_warnings_without_nulls(equivalence_base_schema: SchemaBranch) -> None:
-    result = _build(branch_schema=equivalence_base_schema, schema_root=build_base_schema_root())
+@pytest.mark.parametrize("test_case", MIGRATE_CLEAR_CASES, ids=lambda case: case.name)
+def test_a_changed_migrate_list_gives_one_operation_and_no_migration_or_constraint_check(
+    migrate_entries_schema: SchemaBranch, test_case: MigrateOperationCase
+) -> None:
+    result = _build_with_nulls(branch_schema=migrate_entries_schema, payload=test_case.payload(test_case.entries))
 
-    assert result.warnings == []
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(test_case.expected.model_copy(update={"value": test_case.changed_value}))
+    ]
+    validation = validate_candidate_schema(
+        branch_schema=migrate_entries_schema, candidate_schema=result.direct_load_schema
+    ).validation
+    assert validation.migrations == []
+    assert validation.constraints == []

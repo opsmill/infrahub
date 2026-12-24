@@ -50,6 +50,18 @@ class AppliedSchema:
         return [*self.rewrite_derivations, *self.processing_derivations]
 
 
+@dataclass
+class PartialSchemaApplication:
+    """A copy of a schema that operations are applied to one at a time, which is not processed yet.
+
+    Applying an operation changes `schema` and `field_name_changes` in place.
+    """
+
+    schema: SchemaBranch
+    field_name_changes: dict[str, FieldNameChanges]
+    """What the operations applied so far renamed, removed or set, by the kind as it is named now."""
+
+
 class SchemaChangeApplier:
     """Applies schema operations to a copy of a schema and processes the result."""
 
@@ -73,23 +85,76 @@ class SchemaChangeApplier:
                 attributes or relationships of a kind with the same name after the last operation.
 
         """
-        schema = target_schema.duplicate()
-        field_name_changes = self._apply_operations(schema=schema, operations=operations)
-        rewrite_derivations = self._rewrite_path_properties(schema=schema, field_name_changes=field_name_changes)
-        processing_derivations = self.processor.process(schema=schema, default_branch_schema=default_branch_schema)
-        return AppliedSchema(
-            schema=schema, rewrite_derivations=rewrite_derivations, processing_derivations=processing_derivations
+        application = self.start(target_schema=target_schema)
+        for position, operation in enumerate(operations):
+            self.apply_operation(application=application, position=position, operation=operation)
+        return self.finish(application=application, default_branch_schema=default_branch_schema)
+
+    def start(self, *, target_schema: SchemaBranch) -> PartialSchemaApplication:
+        """Return a copy of `target_schema` with no operation applied; `target_schema` is unchanged."""
+        return PartialSchemaApplication(schema=target_schema.duplicate(), field_name_changes={})
+
+    def apply_operation(
+        self, *, application: PartialSchemaApplication, position: int, operation: SchemaOperation
+    ) -> None:
+        """Apply one operation to the schema of `application`, which stays as it was when the operation is refused.
+
+        Raises:
+            SchemaOperationTargetNotFoundError: When the operation names a kind, attribute or relationship that the
+                schema does not have.
+            SchemaOperationTargetExistsError: When the operation adds a kind, or an attribute or relationship of a
+                kind, or renames a kind to one that the schema already has.
+
+        """
+        self._apply_operation(
+            schema=application.schema,
+            position=position,
+            operation=operation,
+            field_name_changes=application.field_name_changes,
         )
 
-    def _apply_operations(
-        self, schema: SchemaBranch, operations: Sequence[SchemaOperation]
-    ) -> dict[str, FieldNameChanges]:
-        field_name_changes: dict[str, FieldNameChanges] = {}
-        for position, operation in enumerate(operations):
-            self._apply_operation(
-                schema=schema, position=position, operation=operation, field_name_changes=field_name_changes
-            )
-        return field_name_changes
+    def get_target(
+        self, *, application: PartialSchemaApplication, position: int, operation: SchemaOperation
+    ) -> NodeSchema | GenericSchema | AttributeSchema | RelationshipSchema:
+        """Return what the operation would change: the attribute or relationship that it names, or else its kind.
+
+        Raises:
+            SchemaOperationTargetNotFoundError: When the schema of `application` does not have it.
+
+        """
+        node = self._get_kind(schema=application.schema, position=position, operation=operation)
+        if operation.section is None or operation.element_name is None:
+            return node
+        return self._get_element(
+            node=node,
+            position=position,
+            operation=operation,
+            changes=application.field_name_changes.get(operation.kind),
+        )
+
+    def finish(self, *, application: PartialSchemaApplication, default_branch_schema: SchemaBranch) -> AppliedSchema:
+        """Process the schema of `application` after its last operation, and return it.
+
+        Raises:
+            SchemaOperationTargetExistsError: When a rename leaves two attributes or relationships of a kind with
+                the same name.
+            ValueError: When the schema that the operations produce is not valid.
+            ValidationError: When the schema that the operations produce breaks a rule that is checked with this
+                error, for example a number pool attribute that is optional.
+            SchemaNotFoundError: When the schema that the operations produce names a kind that it does not have.
+
+        """
+        rewrite_derivations = self._rewrite_path_properties(
+            schema=application.schema, field_name_changes=application.field_name_changes
+        )
+        processing_derivations = self.processor.process(
+            schema=application.schema, default_branch_schema=default_branch_schema
+        )
+        return AppliedSchema(
+            schema=application.schema,
+            rewrite_derivations=rewrite_derivations,
+            processing_derivations=processing_derivations,
+        )
 
     def _rewrite_path_properties(
         self, schema: SchemaBranch, field_name_changes: dict[str, FieldNameChanges]

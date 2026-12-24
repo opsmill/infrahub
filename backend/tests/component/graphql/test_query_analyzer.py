@@ -475,7 +475,7 @@ async def test_query_report(
                 name: { value: "Accord" }
                 nbr_seats: { value: 5 }
                 is_electric: { value: true }
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }
         ) {
             ok
@@ -503,7 +503,7 @@ async def test_query_report(
         "name": {"value": "Accord"},
         "nbr_seats": {"value": 5},
         "is_electric": {"value": True},
-        "owner": {"id": "John"},
+        "owner": {"peer": {"id": "John"}},
     }
     assert argument.fields == ["is_electric", "name", "nbr_seats", "owner"]
 
@@ -514,7 +514,7 @@ async def test_query_report(
                 name: { value: $car_name }
                 nbr_seats: { value: 5 }
                 is_electric: { value: true }
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }
         ) {
             ok
@@ -569,7 +569,7 @@ async def test_query_report(
         "name": {"value": "$car_name"},
         "nbr_seats": {"value": 5},
         "is_electric": {"value": True},
-        "owner": {"id": "John"},
+        "owner": {"peer": {"id": "John"}},
     }
     assert argument.fields == ["is_electric", "name", "nbr_seats", "owner"]
 
@@ -580,7 +580,7 @@ async def test_query_report(
                 name: { value: "Accord" }
                 nbr_seats: { value: 5 }
                 is_electric: { value: true }
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }
         ) {
             ok

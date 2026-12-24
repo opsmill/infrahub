@@ -28,7 +28,8 @@ A poll changes nothing on the server: a run stays `SCHEDULED` until a worker cla
 
 Claiming and starting one run takes eight sequential calls to the Prefect API in seven steps (step 3
 makes two). All of them except the `Running` report in step 6 go through the worker's own Prefect
-client, which holds 16 connections for the whole worker:
+client, which holds 16 connections for the whole worker; the deployment and flow reads are mostly
+answered from memory (see [Deployment and flow reads](#deployment-and-flow-reads)):
 
 1. read the deployment, to check that it still exists;
 2. propose `Pending` — this is the claim, and the server rejects it if another worker got there first;
@@ -40,6 +41,37 @@ client, which holds 16 connections for the whole worker:
 
 A run that has been claimed (`Pending` or later) belongs to one worker and is never reordered: queue
 precedence orders runs only while they are still `SCHEDULED` on the server.
+
+## Deployment and flow reads
+
+Serve the deployment and flow reads of a claim from memory: the worker keeps each flow it reads,
+and each deployment saved by its own Infrahub version, until it restarts
+(`backend/infrahub/workers/infrahub_async.py::cache_definition_reads`,
+`backend/infrahub/workers/read_cache.py::ModelReadCache`). Prefect issues those three reads for every
+claimed run, through the worker's client and with no way to hand them in; under a backlog they made
+up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads of a
+missing entry share one request and its result or error, and the next read after a failed one, or
+after one that returned a deployment of another version, asks the server again. The two
+replacements must take the same parameters as the client methods they replace; a unit test fails
+when a Prefect upgrade changes those parameters.
+
+Infrahub saves each deployment with the Infrahub version that saved it, when the task manager is set
+up and when `infrahub upgrade` runs; it never changes a flow, and deletes neither. A deployment's
+content comes from the code, so it changes only with an upgrade:
+
+- a worker of the new version can start before `infrahub upgrade` saves the new deployments: the
+  documented Helm procedure runs `helm upgrade`, which starts the new task worker pods, before
+  `infrahub upgrade` (see the
+  [upgrade guide](../../../docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx)). Such a
+  worker keeps none of the old deployments, so it uses the new ones as soon as `infrahub upgrade`
+  has saved them. Until then it fails every run of a workflow whose module or function changed,
+  because it loads the flow function from the old entrypoint;
+- a worker compares the version string only, so a deployment saved again with other content under
+  the same version, such as from a rebuilt image, stays in its memory until it restarts;
+- when an operator deletes a deployment, its scheduled runs go with it, so a worker still holding
+  one of them from a poll fails to claim it. A run the deletion leaves scheduled, such as one
+  awaiting a retry, still starts on a worker that read the deployment before, instead of being
+  cancelled, until that worker restarts.
 
 ## Bounded submission
 
@@ -111,8 +143,48 @@ The reservation must outlive a claim. With unbounded claiming a claim took longe
 expiry under load, the reservation lapsed while the first worker was still claiming, and the second
 worker claimed the same run.
 
+## Health check
+
+Probe a worker's readiness on `GET /health`, which `prefect worker start --with-healthcheck` serves on
+port 8080: the port opens when the process starts. Once the worker exists, it answers 503 until its
+startup has finished, so a worker that fails its startup does not pass. Before the worker exists,
+Prefect answers 200 (see [Known gaps](#known-gaps)). Once started, the worker answers 503 when it has
+not polled for 30 polling intervals.
+
+## No suspension observer per flow run
+
+The worker keeps Prefect from watching each flow run it starts for a suspension request
+(`workers/suspension.py`). For every flow run that has a deployment, the Prefect flow engine starts a
+suspension observer: a thread with its own event loop, Prefect client and events subscription, which
+waits for a `Suspended` state of that run set from outside the process. The worker runs all its flow
+runs in its own process, so that is one thread and one connection to the task manager for each flow
+run in progress. Since Prefect 3.9.0, each observer also reconnects its events subscription after an
+outage, and in a dataset load through two task workers this observer accounted for the rise in the
+peak memory of each worker over Prefect 3.8.6. Which allocation stays in memory is not known.
+
+Infrahub never suspends or pauses a flow run. Cancellation does not use this observer: the worker
+watches the `Cancelling` events of its work pool through one observer for all its runs, and the worker
+cancels only a run that has not started.
+
+The worker registers, for each run it starts, an observer that is already ready and watches nothing,
+in the registry of prestarted observers of `prefect._flow_run_suspension`. The engine adopts a
+prestarted observer instead of starting its own; it is the mechanism Prefect uses when it starts the
+observer before it loads the flow. The registry, its lock and the observer types are private to
+Prefect, so a Prefect upgrade can rename them or stop consulting the registry:
+
+- `backend/tests/unit/workers/test_suspension.py` fails when the names move;
+- `backend/tests/integration/workers/test_infrahubasync.py::TestWorker::test_flow_run_starts_no_suspension_observer`
+  fails when a flow run started by the worker starts an observer again.
+
+The limit: suspending a flow run that a task worker runs, from the task manager UI or API, no longer
+stops the flow. Remove the workaround once Prefect lets a worker turn the observer off or shares one
+observer between the flow runs of a process.
+
 ## Known gaps
 
+- Before the worker exists, while `prefect worker start` checks the work pool, Prefect answers 200 on
+  `/health` for up to 30 polling intervals, so a readiness check passes while the Prefect API does not
+  answer those checks.
 - A worker that dies between claiming a run and starting its flow leaves the run `Pending` for good.
   Zombie detection only watches the heartbeats of running flows (see
   [Liveness and zombie detection](async-tasks.md#liveness-and-zombie-detection)), and nothing returns

@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronsUpDownIcon } from "lucide-react";
 import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
@@ -16,7 +16,7 @@ import { Popover, type PopoverProps } from "../popover/popover";
 
 export const selectTriggerVariants = tv({
   base: [
-    "flex w-full items-center gap-2 rounded-lg border border-border-strong outline-none",
+    "flex w-full items-center gap-2 rounded-xl border border-input-border shadow-input outline-none",
     "bg-input text-sm placeholder:text-subtle-muted",
     "disabled:cursor-not-allowed disabled:opacity-60",
     focusVisibleStyle,
@@ -44,7 +44,7 @@ export function SelectTrigger({ className, size, ...props }: SelectTriggerProps)
       {...props}
     >
       <AriaSelectValue className="truncate data-placeholder:text-subtle-muted" />
-      <ChevronDownIcon className="ml-auto size-4" />
+      <ChevronsUpDownIcon className="ml-auto size-3.5 shrink-0 text-subtle-muted" />
     </AriaButton>
   );
 }

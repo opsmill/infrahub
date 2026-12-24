@@ -112,7 +112,8 @@ class SchemaDiff(BaseModel):
     model_config = ConfigDict(extra="forbid")
     added: dict[str, HashableModelDiff] = Field(default_factory=dict)
     changed: dict[str, HashableModelDiff] = Field(default_factory=dict)
-    removed: dict[str, HashableModelDiff] = Field(default_factory=dict)
+    removed: dict[str, HashableModelDiff | None] = Field(default_factory=dict)
+    """The removed kinds; a kind that the other schema still holds with the state `absent` has `None`."""
 
     @property
     def all(self) -> list[str]:
@@ -130,6 +131,8 @@ class SchemaDiff(BaseModel):
         for node_action, node_info in data.items():
             for node_name, elements in node_info.items():
                 print(f"{str(node_name).ljust(column_size)} | {str(node_action).title()}")
+                if elements is None:
+                    continue
                 for element_action, element_info in elements.items():
                     for element_name, element_children in element_info.items():
                         print(
@@ -312,7 +315,7 @@ class SchemaUpdateValidationResult(BaseModel):
                     continue
 
                 field_info = field.__class__.model_fields[prop_name]
-                field_update = str(field_info.json_schema_extra.get("update"))  # type: ignore[union-attr]
+                field_update = str(field_info.json_schema_extra.get("update"))
 
                 if isinstance(prop_diff, HashableModelDiff):
                     for param_field_name in prop_diff.changed:
@@ -351,7 +354,7 @@ class SchemaUpdateValidationResult(BaseModel):
 
     def _process_node_attributes(self, schema: MainSchemaTypes, node_field_name: str) -> None:
         field_info = schema.__class__.model_fields[node_field_name]
-        field_update = str(field_info.json_schema_extra.get("update"))  # type: ignore[union-attr]
+        field_update = str(field_info.json_schema_extra.get("update"))
 
         # No need to execute a migration for generic nodes attributes because they are not stored in the database
         if schema.is_generic_schema and node_field_name in GENERIC_ATTRIBUTES_TO_IGNORE:

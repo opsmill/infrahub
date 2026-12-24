@@ -2,32 +2,24 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub.core.constants import GLOBAL_BRANCH_NAME
-from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema_change.enums import SchemaChangeValidationResult
-from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
-from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaStepFailedError, SchemaChangeStepNotFoundError
+from infrahub.exceptions import MergeSchemaStepFailedError, SchemaChangeStepNotFoundError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
+    from infrahub.core.merge.operation_branches import OperationBranches
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver
     from infrahub.core.models import SchemaDiff
     from infrahub.core.schema.manager import SchemaManager
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
-    from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
-    from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
-    from infrahub.lock import InfrahubLockRegistry
+    from infrahub.core.timestamp import Timestamp
 
 log = get_logger()
 
@@ -35,8 +27,6 @@ SCHEMA_SAVE_FAILED_PART = "the save of the schema"
 STEP_STATUS_WRITE_FAILED_PART = "the write of its status"
 STEP_MIGRATIONS_FAILED_PART = "its migrations"
 METADATA_COPY_FAILED_PART = "the copy of the metadata of the schema"
-FINAL_CHECK_FAILED_PART = "the final check"
-COMPLETION_FAILED_PART = "the write of the schema changes of the default branch"
 
 
 class SchemaVertexMetadataStore(Protocol):
@@ -47,8 +37,50 @@ class SchemaVertexMetadataStore(Protocol):
         ...
 
 
+class StepsFinalCheck(Protocol):
+    """Checks the schema and the data that the steps of an operation leave on the target branch."""
+
+    async def check(
+        self, *, application_id: str, gate_result: MergeSchemaGateResult, step_timestamps: Sequence[Timestamp]
+    ) -> None:
+        """Check the target branch after the last step.
+
+        Args:
+            step_timestamps: The timestamp of each step that ran, which each error that the check raises holds.
+
+        Raises:
+            MergeSchemaStepFailedError: When the check could not run or its outcome could not be stored.
+            MergeFinalCheckFailedError: When the check did not pass.
+
+        """
+        ...
+
+
+class StepsCompletion(Protocol):
+    """Writes the schema changes that the steps of an operation applied, and sets its application to applied."""
+
+    async def complete(
+        self,
+        *,
+        application_id: str,
+        gate_result: MergeSchemaGateResult,
+        step_timestamps: Sequence[Timestamp],
+        user_id: str,
+    ) -> None:
+        """Complete the application.
+
+        Args:
+            step_timestamps: The timestamp of each step that ran, which each error that the completion raises holds.
+
+        Raises:
+            MergeSchemaStepFailedError: When the completion fails, or the application is not stored.
+
+        """
+        ...
+
+
 class MergeSchemaStepApplier:
-    """Runs the planned steps of one merge after its graph merge, then validates the result and writes the schema changes of the default branch.
+    """Runs the planned steps of one merge after its graph merge, then its final check and its completion.
 
     It never rolls back: each error that it raises holds the timestamp of each step that started, which the rollback
     of the merge needs.
@@ -57,25 +89,23 @@ class MergeSchemaStepApplier:
     def __init__(
         self,
         step_runner: SchemaReplayStepRunner,
-        validation_runner: StepValidationRunner,
+        scope_resolver: MigrationNodeScopeResolver,
         records: MergeApplicationStore,
         metadata_store: SchemaVertexMetadataStore,
-        version_resolver: SchemaChangeVersionResolver,
-        lock_registry: InfrahubLockRegistry,
+        final_check: StepsFinalCheck,
+        completion: StepsCompletion,
         schema_manager: SchemaManager,
-        source_branch: Branch,
-        destination_branch: Branch,
+        branches: OperationBranches,
         clock: Callable[[], Timestamp],
     ) -> None:
         self.step_runner = step_runner
-        self.validation_runner = validation_runner
+        self.scope_resolver = scope_resolver
         self.records = records
         self.metadata_store = metadata_store
-        self.version_resolver = version_resolver
-        self.lock_registry = lock_registry
+        self.final_check = final_check
+        self.completion = completion
         self.schema_manager = schema_manager
-        self.source_branch = source_branch
-        self.destination_branch = destination_branch
+        self.branches = branches
         self.clock = clock
 
     async def apply(
@@ -101,24 +131,20 @@ class MergeSchemaStepApplier:
         """
         if gate_result.application_id is None:
             return None
-        ancestor_schema = gate_result.plan.ancestor_schema
-        if ancestor_schema is None:
+        if gate_result.plan.ancestor_schema is None:
             raise ValueError(
                 "The plan of a merge with steps needs the schema of the default branch at the time the branch was created"
             )
-        schema_before = self.schema_manager.get_schema_branch(name=self.destination_branch.name).duplicate()
+        schema_before = self.schema_manager.get_schema_branch(name=self.branches.target.name).duplicate()
 
         step_timestamps = await self._run_steps(
             gate_result=gate_result, merge_at=merge_at, context=context, user_id=user_id
         )
-        schema_after = self.schema_manager.get_schema_branch(name=self.destination_branch.name)
-        await self._run_final_check(
-            application_id=gate_result.application_id,
-            ancestor_schema=ancestor_schema,
-            final_schema=schema_after,
-            step_timestamps=step_timestamps,
+        await self.final_check.check(
+            application_id=gate_result.application_id, gate_result=gate_result, step_timestamps=step_timestamps
         )
-        await self._complete(
+        schema_after = self.schema_manager.get_schema_branch(name=self.branches.target.name)
+        await self.completion.complete(
             application_id=gate_result.application_id,
             gate_result=gate_result,
             step_timestamps=step_timestamps,
@@ -136,11 +162,8 @@ class MergeSchemaStepApplier:
 
         """
         plan = gate_result.plan
-        branch_nodes: MigrationNodeScope = BranchDiffNodesScope(diff_branch=self.source_branch.name)
-        nodes_created_on_default_branch: MigrationNodeScope = CreatedNodesScope(
-            branches=[self.destination_branch.name, GLOBAL_BRANCH_NAME],
-            created_from=Timestamp(plan.branched_from).add(microseconds=1),
-            created_to=merge_at,
+        branch_nodes, nodes_created_on_default_branch = self.scope_resolver.merge_scopes(
+            branch=self.branches.user_branch, default_branch=self.branches.default_branch, at=merge_at
         )
         scoped_steps = [
             *((step, branch_nodes) for step in plan.plan.default_on_branch),
@@ -162,7 +185,7 @@ class MergeSchemaStepApplier:
                 await self.step_runner.run(
                     step_id=step_id,
                     step=step,
-                    target_branch=self.destination_branch,
+                    target_branch=self.branches.target,
                     at=at,
                     node_scope=node_scope,
                     operation_ats=operation_ats,
@@ -228,95 +251,3 @@ class MergeSchemaStepApplier:
         except Exception:
             log.exception("Could not read the failed migration of a step of a merge", step_id=step_id)
             return None
-
-    async def _run_final_check(
-        self,
-        *,
-        application_id: str,
-        ancestor_schema: SchemaBranch,
-        final_schema: SchemaBranch,
-        step_timestamps: Sequence[Timestamp],
-    ) -> None:
-        """Validate every constraint that the schema changes of both sides bring, on every node, and store the outcomes.
-
-        Raises:
-            MergeSchemaStepFailedError: When the validations could not run or their outcomes could not be stored.
-            MergeFinalCheckFailedError: When a validation did not pass, after its outcome was stored.
-
-        """
-        try:
-            validation = ancestor_schema.validate_update(
-                other=final_schema, diff=ancestor_schema.diff(other=final_schema), enforce_update_support=False
-            )
-            outcomes = await self.validation_runner.run(
-                branch=self.destination_branch,
-                schema=final_schema,
-                validation=validation,
-                skip=frozenset(),
-                is_isolated=True,
-            )
-            await self.records.create_final_validation_records(application_id=application_id, validations=outcomes)
-        # The validations run in a workflow and their outcomes are written to the database, so no narrower type covers both.
-        except Exception as exc:
-            raise MergeSchemaStepFailedError(
-                schema_change_summary=None,
-                version=None,
-                failed_part=FINAL_CHECK_FAILED_PART,
-                schema_path=None,
-                step_timestamps=step_timestamps,
-            ) from exc
-        failed = [outcome for outcome in outcomes if outcome.result != SchemaChangeValidationResult.PASSED]
-        if failed:
-            raise MergeFinalCheckFailedError(outcomes=failed, step_timestamps=step_timestamps)
-
-    async def _complete(
-        self,
-        *,
-        application_id: str,
-        gate_result: MergeSchemaGateResult,
-        step_timestamps: Sequence[Timestamp],
-        user_id: str,
-    ) -> None:
-        """Write one schema change on the default branch for each step that applied a schema change of the branch.
-
-        Raises:
-            MergeSchemaStepFailedError: When the write fails, or the application is not stored.
-
-        """
-        steps_on_default_branch = zip(
-            gate_result.step_ids[len(gate_result.plan.plan.default_on_branch) :],
-            gate_result.plan.plan.branch_on_default,
-            strict=True,
-        )
-        applied = [(step_id, step) for step_id, step in steps_on_default_branch if step.operations]
-        failure = MergeSchemaStepFailedError(
-            schema_change_summary=None,
-            version=None,
-            failed_part=COMPLETION_FAILED_PART,
-            schema_path=None,
-            step_timestamps=step_timestamps,
-        )
-        try:
-            # The versions of the copies follow the last one of the default branch, which a schema load could take otherwise.
-            async with self.lock_registry.global_schema_lock():
-                next_version = await self.version_resolver.resolve_next(branch=self.destination_branch)
-                completed = await self.records.complete_merge_application(
-                    application_id=application_id,
-                    default_branch=self.destination_branch.name,
-                    copies=[
-                        SchemaChangeCopy(
-                            step_id=step_id,
-                            version=next_version.version + index,
-                            operations=step.operations,
-                            operation_positions=step.operation_positions,
-                        )
-                        for index, (step_id, step) in enumerate(applied)
-                    ],
-                    parent_id=next_version.parent_id,
-                    user_id=user_id,
-                )
-        # The lock, the read of the version and the write each raise errors of their own, so no narrower type covers them.
-        except Exception as exc:
-            raise failure from exc
-        if not completed:
-            raise failure

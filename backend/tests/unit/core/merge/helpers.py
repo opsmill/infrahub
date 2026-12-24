@@ -12,11 +12,18 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRootMetadata
 from infrahub.core.merge.before_merge_check import BeforeMergeCheck
 from infrahub.core.merge.conflict_gate import DataConflictGate
-from infrahub.core.merge.constraints import MergeConstraintValidator
-from infrahub.core.merge.schema_gate import MergeSchemaGate
+from infrahub.core.merge.schema_gate import GateValidationRecorder, MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource, StoredSchemaChangeReader
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.before_merge.models import BeforeMergeMigrationCounts, BeforeMergeNodeIds
+from infrahub.core.schema_change.before_merge.protocols import (
+    BeforeMergeCounter,
+    BeforeMergeNodeIdSource,
+    BeforeMergeReadingSource,
+    BeforeMergeResultStore,
+)
+from infrahub.core.schema_change.before_merge.step_validator import BeforeMergeStepValidator
 from infrahub.core.schema_change.enums import (
     SchemaChangeSource,
     SchemaChangeStepDirection,
@@ -48,8 +55,15 @@ if TYPE_CHECKING:
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.models import (
+        BeforeMergeReading,
+        BeforeMergeStepValidation,
+        BeforeMergeValidation,
+    )
+    from infrahub.core.schema_change.before_merge.protocols import DataConstraintValidator
+    from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecords
+    from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
     from infrahub.core.schema_change.repository import (
         AppliedSchemaChangeRange,
         AppliedSchemaChanges,
@@ -70,6 +84,12 @@ READ_HIGHEST_VERSION = "read_highest_version"
 BUILD_PLAN = "build_plan"
 CHECK_DATA_CONFLICTS = "check_data_conflicts"
 READ_VALIDATION_OUTCOMES = "read_validation_outcomes"
+READ_BEFORE_MERGE = "read_before_merge"
+VALIDATE_STEPS = "validate_steps"
+VALIDATE_DATA = "validate_data"
+READ_NODE_IDS = "read_node_ids"
+COUNT_MIGRATIONS = "count_migrations"
+STORE_BEFORE_MERGE = "store_before_merge"
 NODE_VALUE = "SN-48213"
 DATABASE_MESSAGE = "Neo.ClientError.Statement.SyntaxError at bolt://database:7687"
 SERIAL_OPTIONAL_PATH = SchemaPath(
@@ -124,6 +144,9 @@ def build_merge_plan(
             base_schema=base_schema, default_branch_changes=on_default_branch, branch_changes=on_branch
         ),
         resolutions=SchemaConflictResolutions(),
+        schema_hash="branch-hash",
+        default_branch_schema_hash="default-hash",
+        resolutions_hash="selection-hash",
         ancestor_schema=base_schema,
         branch_version=on_branch[-1].version if on_branch else None,
         default_branch_version=on_default_branch[-1].version if on_default_branch else None,
@@ -152,18 +175,18 @@ def step_ids_of(plan: MergeSchemaPlan) -> tuple[str, ...]:
 
 
 class FixedMergeSchemaPlanSource(MergeSchemaPlanSource):
-    """Returns the plan it was built with, and keeps the branches of each request."""
+    """Returns the plan it was built with, and keeps the branches and the time of each request."""
 
     def __init__(self, plan: MergeSchemaPlan, order: list[str]) -> None:
         self.plan = plan
         self.order = order
-        self.requests: list[tuple[Branch, Branch]] = []
-        """The source branch and the destination branch of each request."""
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
+        """The branch, the default branch and the time of each request."""
 
     @override
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan:
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
         self.order.append(BUILD_PLAN)
-        self.requests.append((source_branch, destination_branch))
+        self.requests.append((branch, default_branch, at))
         return self.plan
 
 
@@ -176,9 +199,9 @@ class RecordingDataConflictGate(DataConflictGate):
         self.checked: list[Branch] = []
 
     @override
-    async def check(self, *, source_branch: Branch) -> None:
+    async def check(self, *, branch: Branch) -> None:
         self.order.append(CHECK_DATA_CONFLICTS)
-        self.checked.append(source_branch)
+        self.checked.append(branch)
         if self.error is not None:
             raise self.error
 
@@ -200,6 +223,7 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
             schema_change_id: list(step_outcomes) for schema_change_id, step_outcomes in outcomes.items()
         }
         self.requests: list[BeforeMergeCheckRequest] = []
+        self.error: Exception | None = None
 
     @override
     async def outcomes(
@@ -209,7 +233,123 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
         self.requests.append(
             BeforeMergeCheckRequest(branch=branch, default_branch=default_branch, plan=plan, user_id=user_id)
         )
+        if self.error is not None:
+            raise self.error
         return self.outcomes_by_schema_change
+
+
+class FixedBeforeMergeReader(BeforeMergeReadingSource):
+    """Return one reading and keep the branches and the time the merge asked for."""
+
+    def __init__(self, *, order: list[str], reading: BeforeMergeReading) -> None:
+        self.order = order
+        self.reading = reading
+        self.requests: list[tuple[Branch, Branch, Timestamp]] = []
+
+    @override
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
+        self.order.append(READ_BEFORE_MERGE)
+        self.requests.append((branch, default_branch, at))
+        return self.reading
+
+
+class RecordingBeforeMergeStepValidator(BeforeMergeStepValidator):
+    """Validate with supplied outcomes and record when the merge requested them."""
+
+    def __init__(
+        self, *, order: list[str], before_merge_check: BeforeMergeCheck, constraint_validator: DataConstraintValidator
+    ) -> None:
+        super().__init__(before_merge_check=before_merge_check, constraint_validator=constraint_validator)
+        self.order = order
+
+    @override
+    async def validate_steps(
+        self, *, reading: BeforeMergeReading, user_id: str
+    ) -> tuple[BeforeMergeStepValidation, ...]:
+        self.order.append(VALIDATE_STEPS)
+        return await super().validate_steps(reading=reading, user_id=user_id)
+
+    @override
+    async def validate_data(self, *, reading: BeforeMergeReading) -> MergeConstraintValidationResult | None:
+        self.order.append(VALIDATE_DATA)
+        return await super().validate_data(reading=reading)
+
+
+class RecordingBeforeMergeNodeIdReader(BeforeMergeNodeIdSource):
+    def __init__(self, *, order: list[str]) -> None:
+        self.order = order
+        self.error: BaseException | None = None
+        self.node_ids = BeforeMergeNodeIds(default_on_branch=("branch-node",), branch_on_default=("main-node",))
+
+    @override
+    async def read(self, *, reading: BeforeMergeReading) -> BeforeMergeNodeIds:
+        self.order.append(READ_NODE_IDS)
+        if self.error is not None:
+            raise self.error
+        return self.node_ids
+
+
+class RecordingBeforeMergeMigrationCounter(BeforeMergeCounter):
+    def __init__(self, *, order: list[str]) -> None:
+        self.order = order
+        self.error: BaseException | None = None
+        self.counts: BeforeMergeMigrationCounts | None = None
+        self.node_ids: list[BeforeMergeNodeIds] = []
+
+    @override
+    async def count(
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation, node_ids: BeforeMergeNodeIds
+    ) -> BeforeMergeMigrationCounts:
+        self.order.append(COUNT_MIGRATIONS)
+        self.node_ids.append(node_ids)
+        if self.error is not None:
+            raise self.error
+        return self.counts or BeforeMergeMigrationCounts(by_step=tuple(() for _ in validation.steps))
+
+
+class RecordingBeforeMergeResultStore(BeforeMergeResultStore):
+    """Keep the completed records of each merge, or fail the write with the given error."""
+
+    def __init__(self, *, order: list[str], error: Exception | None = None) -> None:
+        self.order = order
+        self.error = error
+        self.writes: list[tuple[str, BeforeMergeRecords]] = []
+
+    @override
+    async def store_done(self, *, branch: str, records: BeforeMergeRecords) -> None:
+        self.order.append(STORE_BEFORE_MERGE)
+        if self.error is not None:
+            raise self.error
+        self.writes.append((branch, records))
+
+
+@dataclass(frozen=True)
+class RecordedGateValidation:
+    reading: BeforeMergeReading
+    validation: BeforeMergeValidation
+    application: CreatedMergeApplication | None
+    user_id: str
+
+
+class RecordingGateValidationRecorder(GateValidationRecorder):
+    """Keeps what each call gave it, and reports the details as stored."""
+
+    def __init__(self) -> None:
+        self.records: list[RecordedGateValidation] = []
+
+    @override
+    async def record(
+        self,
+        *,
+        reading: BeforeMergeReading,
+        validation: BeforeMergeValidation,
+        application: CreatedMergeApplication | None,
+        user_id: str,
+    ) -> bool:
+        self.records.append(
+            RecordedGateValidation(reading=reading, validation=validation, application=application, user_id=user_id)
+        )
+        return True
 
 
 class RecordingSchemaVertexMetadataStore(SchemaVertexMetadataStore):
@@ -296,7 +436,6 @@ class RecordingConstraintDeterminer(ConstraintValidatorDeterminer):
 
 UPDATE_BRANCH_DIFF = "update_branch_diff"
 CHECK_SCHEMA_CHANGES = "check_schema_changes"
-VALIDATE_DATA_DIFF = "validate_data_diff"
 MERGE_GRAPH = "merge_graph"
 
 
@@ -357,23 +496,6 @@ class FixedMergeSchemaGate(MergeSchemaGate):
         self.checks.append(SchemaGateCheck(merge_at=merge_at, user_id=user_id))
         if self.error is not None:
             raise self.error
-        return self.result
-
-
-class FixedMergeConstraintValidator(MergeConstraintValidator):
-    """Returns the result it was built with, and keeps the plan of each validation; it reads nothing."""
-
-    def __init__(self, order: list[str], timeline: LockTimeline, result: MergeConstraintValidationResult) -> None:
-        self.order = order
-        self.timeline = timeline
-        self.result = result
-        self.plans: list[SchemaReplayPlan] = []
-
-    @override
-    async def validate(self, plan: SchemaReplayPlan) -> MergeConstraintValidationResult:
-        self.order.append(VALIDATE_DATA_DIFF)
-        self.timeline.checkpoint(VALIDATE_DATA_DIFF)
-        self.plans.append(plan)
         return self.result
 
 

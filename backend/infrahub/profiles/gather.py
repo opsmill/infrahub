@@ -6,6 +6,7 @@ from prefect import task
 from prefect.cache_policies import NONE
 
 from infrahub.core.constants import RelationshipKind
+from infrahub.core.ownership.fields import FIELD_TARGET_SOURCES_SUFFIX, NODE_TARGET_SOURCES_FIELD
 from infrahub.core.registry import registry
 from infrahub.database import InfrahubDatabase  # noqa: TC001  needed for prefect flow
 from infrahub.workflows.catalogue import PROFILE_REFRESH_PROCESS
@@ -17,14 +18,21 @@ if TYPE_CHECKING:
 
 
 def get_profile_trigger_fields(profile_schema: ProfileSchema) -> list[str]:
-    """Return the fields of a profile whose change refreshes the nodes and templates linked to it."""
+    """Return the fields of a profile whose change refreshes the nodes and templates linked to it.
+
+    The fields include the reserved names of the sources that the profile gives, because a node takes them with the
+    value or the peers.
+    """
     trigger_attr = [attr.name for attr in profile_schema.attributes if attr.name != "profile_name"]
     trigger_rels = [
         rel.name
         for rel in profile_schema.relationships
         if rel.kind in {RelationshipKind.GENERIC, RelationshipKind.ATTRIBUTE} and rel.name != "related_nodes"
     ]
-    return sorted(trigger_attr + trigger_rels)
+    given_sources = [
+        f"{name}{FIELD_TARGET_SOURCES_SUFFIX}" for name in trigger_attr + trigger_rels if name != "profile_priority"
+    ]
+    return sorted([*trigger_attr, *trigger_rels, *given_sources, NODE_TARGET_SOURCES_FIELD])
 
 
 @task(name="gather-trigger-profile-refresh", cache_policy=NONE)

@@ -68,9 +68,9 @@ or expand a focused change into a repository-wide refactor.
 
 Before finishing, check the diff for the same requirement implemented in several places. A
 future change to that shared behavior should have one implementation to update. For example,
-`FieldMetadataPopover` owns the metadata mapping and reveal styles for attribute and relationship
-rows, while callers supply the popover title and edit action and mark the element whose hover
-reveals the icon.
+attribute and relationship rows of either cardinality share `FieldEditLock` for the lock icon and
+`FieldMetadata` for the popover and its inline edit form. See
+[Object field metadata](../../knowledge/frontend/shared-components.md#object-field-metadata).
 
 ## Early Return Style
 
@@ -213,6 +213,20 @@ Always pass the boolean to `isOpen`. Don't conditionally render the overlay — 
 ```
 
 Applies to all react-aria overlays in `src/shared/components/aria/` (`Sheet`, `Modal`, `Popover`, `Tooltip`).
+
+## Mutations started from a menu item
+
+Selecting a `MenuItem` closes the menu and unmounts the item before its request returns. A
+`useMutation` inside the item loses its state with it: callbacks passed to `mutate` never run, and
+`isPending` is `false` again when the menu reopens, so the user can send the same request twice.
+Pass the callbacks as hook options, give the mutation a `mutationKey` that names what it runs (the
+definition, the node and the branch), and read the pending state from the mutation cache:
+
+```tsx
+const mutationKey = checksMutationKeys.runForNode({ checkDefinitionId, nodeId, branchName });
+const { mutate } = useRunCheckDefinitionMutation({ mutationKey, onSuccess, onError });
+const isPending = useIsMutating({ mutationKey }) > 0;
+```
 
 ## Comments
 

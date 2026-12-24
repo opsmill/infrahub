@@ -9,7 +9,11 @@ import pytest
 from infrahub_sdk.exceptions import GraphQLError
 
 from infrahub.core.branch import Branch
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
 from infrahub.core.manager import NodeManager
+from infrahub.core.migrations import MIGRATION_MAP
+from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
+from infrahub.core.migrations.shared import MigrationResult
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, SchemaRoot
 from infrahub.core.schema_change.constants import (
@@ -27,11 +31,13 @@ from tests.helpers.schema_load import SCHEMA_FILE_VERSION, build_schema_file
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from infrahub_sdk import InfrahubClient
 
     from infrahub.core.branch.enums import BranchStatus
+    from infrahub.core.migrations.query import MigrationBaseQuery
+    from infrahub.core.migrations.shared import MigrationInput
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryPage, SchemaOperationPage
     from infrahub.database import InfrahubDatabase
 
@@ -127,11 +133,20 @@ def without_attribute(definition: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 async def load_kinds(
-    client: InfrahubClient, *nodes: dict[str, Any], branch_name: str, generics: Sequence[dict[str, Any]] = ()
+    client: InfrahubClient,
+    *nodes: dict[str, Any],
+    branch_name: str,
+    generics: Sequence[dict[str, Any]] = (),
+    force: bool = False,
 ) -> None:
-    """Load one schema file that holds these definitions on a branch, which must change the schema of the branch."""
+    """Load one schema file that holds these definitions on a branch, which must change the schema of the branch.
+
+    Args:
+        force: Load the file although a schema change is staged on the branch.
+
+    """
     schema_file = {"version": SCHEMA_FILE_VERSION, "generics": deepcopy(list(generics)), "nodes": deepcopy(list(nodes))}
-    response = await client.schema.load(schemas=[schema_file], branch=branch_name)
+    response = await client.schema.load(schemas=[schema_file], branch=branch_name, force=force)
     assert response.errors == {}, response.errors
     assert response.schema_updated
 
@@ -218,7 +233,7 @@ query {{
                 id
                 type
                 status
-                branch
+                target_branch
                 source_branch
                 error
                 final_validations(limit: {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}) {{
@@ -317,7 +332,7 @@ async def read_merge_application(
             assert steps_by_id.setdefault(edge["node"]["id"], edge["node"]) == edge["node"]
     assert len(applications) == 1, f"{len(applications)} merge applications of the branch {source_branch} are listed"
     [application] = applications.values()
-    assert application["branch"] == registry.default_branch
+    assert application["target_branch"] == registry.default_branch
 
     step_nodes = sorted(steps_by_id.values(), key=itemgetter("position"))
     assert [step["position"] for step in step_nodes] == list(range(len(step_nodes)))
@@ -325,9 +340,9 @@ async def read_merge_application(
         step_ids=[step["id"] for step in step_nodes], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
     )
     nbr_nodes_by_migration = {
-        migration.uuid: migration.nbr_migrations_executed
+        caused.migration.uuid: caused.migration.nbr_migrations_executed
         for page in migration_pages.values()
-        for migration in page.migrations
+        for caused in page.migrations
     }
 
     steps: list[MergeStep] = []
@@ -339,7 +354,7 @@ async def read_merge_application(
             edge["node"] for edge in schema_changes[applied_schema_change["id"]]["operations"]["edges"]
         ]
         is_copy_on_default_branch = (
-            step["direction"] == "BRANCH_ON_DEFAULT" and applied_schema_change["branch"] == application["branch"]
+            step["direction"] == "BRANCH_ON_DEFAULT" and applied_schema_change["branch"] == application["target_branch"]
         )
         if not is_copy_on_default_branch:
             stored_operations = [
@@ -386,8 +401,50 @@ async def read_merge_application(
     )
 
 
+@dataclass(frozen=True)
+class AttributeAddFailure:
+    """The error that the migration adding an attribute reports on one kind, before or after it writes the nodes."""
+
+    kind: str
+    error: str
+    after_writes: bool = False
+
+
+def attribute_add_migration_that_fails(failure: AttributeAddFailure) -> type[NodeAttributeAddMigration]:
+    """Return a migration that adds an attribute as usual, and reports the error of the failure on its kind."""
+
+    class AttributeAddMigrationThatFails(NodeAttributeAddMigration):
+        async def execute(
+            self,
+            migration_input: MigrationInput,
+            branch: Branch,
+            queries: Sequence[type[MigrationBaseQuery]] | None = None,
+        ) -> MigrationResult:
+            if self.schema_path.schema_kind != failure.kind:
+                return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
+            if failure.after_writes:
+                await super().execute(migration_input=migration_input, branch=branch, queries=queries)
+            return MigrationResult(errors=[failure.error])
+
+    return AttributeAddMigrationThatFails
+
+
 class TestSchemaChangeBase(TestInfrahubApp):
     """Loads the rack schema on main, creates two power slots with a card each in a rack, then creates a branch."""
+
+    @pytest.fixture
+    def fail_attribute_add_migration(self) -> Iterator[Callable[[AttributeAddFailure], None]]:
+        """Replaces the migration that adds an attribute with one that fails as the test asks, until the test ends."""
+        original_map = MIGRATION_MAP.copy()
+
+        def replace(failure: AttributeAddFailure) -> None:
+            MIGRATION_MAP[SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD] = attribute_add_migration_that_fails(failure)
+
+        try:
+            yield replace
+        finally:
+            MIGRATION_MAP.clear()
+            MIGRATION_MAP.update(original_map)
 
     @pytest.fixture(scope="class")
     def schema_base(self) -> dict[str, Any]:

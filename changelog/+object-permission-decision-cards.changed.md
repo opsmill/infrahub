@@ -1,0 +1,1 @@
+Changed the Decision field of the object permission form from a dropdown to four cards, each with a short description of what it allows; a new permission now starts on "Allow in all branches", and editing a permission whose decision is stored as the default now shows that decision instead of an empty field.

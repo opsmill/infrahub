@@ -861,6 +861,30 @@ class TestLoadSchemaAPI(TestInfrahubApp):
         assert inherited_attributes == {"name"}
         assert {attr["name"] for attr in dog["attributes"]} == {"name", "breed"}
 
+    async def test_schema_read_from_the_api_loads_back(
+        self,
+        initial_dataset: str,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+    ) -> None:
+        """A generic and a node read from the API, with an id and a null `migrate` on every element, load back."""
+        headers = {"X-INFRAHUB-KEY": api_admin_token}
+        response = await test_client.get("/api/schema", headers=headers)
+        assert response.status_code == 200
+        schema = response.json()
+        generic = next(item for item in schema["generics"] if item["kind"] == "TestAnimal")
+        node = next(item for item in schema["nodes"] if item["kind"] == "TestDog")
+        inherited = next(attribute for attribute in node["attributes"] if attribute["inherited"])
+        assert (node["id"] is not None, node["migrate"], inherited["migrate"]) == (True, None, None)
+
+        response = await test_client.post(
+            "/api/schema/load",
+            json={"schemas": [{"version": "1.0", "generics": [generic], "nodes": [node]}]},
+            headers=headers,
+        )
+
+        assert response.status_code == 200, response.text
+
     async def test_schema_load_id_cannot_bypass_authorization(
         self,
         initial_dataset: str,
