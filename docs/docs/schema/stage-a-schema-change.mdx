@@ -462,8 +462,8 @@ mutation {
 
 Infrahub returns the task that runs the apply. View its status in the [task list](../deploy-manage/run-observe/tasks) like any other task. While the apply runs:
 
-- Infrahub refuses to stage, recalculate, discard, or apply on the branch, and to delete the branch, with the error `An apply of the schema change staged on branch '<branch>' is running. Wait until the apply task ends, then retry.`
-- These actions wait until the apply ends, on any branch: every schema load, including the schema import of a linked repository, every staging, every dropdown or enum change, the creation of a number pool with a scope, every rebase, and every merge into the default branch.
+- Infrahub refuses to stage, recalculate, discard, or apply on the branch, to rebase the branch, and to delete the branch, with the error `An apply of the schema change staged on branch '<branch>' is running. Wait until the apply task ends, then retry.`
+- These actions wait until the apply ends, on any branch: every schema load, including the schema import of a linked repository, every staging, every dropdown or enum change, the creation of a number pool with a scope, every rebase of another branch, and every merge into the default branch.
 - While a merge into the default branch waits, Infrahub refuses writes to the default branch and to the branch being merged.
 
 When the worker that runs the apply stops, these actions wait until about 15 minutes after the apply started, as [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped) describes.
@@ -534,9 +534,13 @@ When a migration or the update of the schema raises an error, the step and its a
 
 ## Recover an apply whose worker stopped
 
-When the task worker that runs an apply stops before the apply ends, for example because its container restarts, the application of the apply stays `RUNNING`. Infrahub then refuses to stage, recalculate, discard, or apply on the branch, and to delete the branch. Once the recovery sets the apply to `FAILED`, you can delete the branch.
+When the task worker that runs an apply stops before the apply ends, for example because its container restarts, the application of the apply stays `RUNNING`. Infrahub then refuses to stage, recalculate, discard, or apply on the branch, to rebase the branch, and to delete the branch. Once the recovery sets the apply to `FAILED`, you can rebase or delete the branch.
 
 The stopped apply also holds the lock that the actions listed in [Apply the staged schema change](#apply-the-staged-schema-change) wait for. The `Clean up deadlocks` task deletes that lock, and the lock of the apply, once they are older than [`INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS`](../reference/configuration.mdx#cache) (15 minutes by default). The waiting actions then go ahead, although the branch still holds the writes of the stopped apply, and the error names `infrahub recover apply <branch> --force`, as [Other cases that need `--force`](#other-cases-that-need---force) describes.
+
+Infrahub can delete the lock that the listed actions wait for before that task does: when it ends [a rebase that stopped](../branches/rebase.mdx#a-rebase-that-stopped) on another branch, or when `infrahub upgrade --rebase-branches` rebases another branch, and the worker of the stopped apply is no longer active. It keeps the lock of the apply. The waiting actions then go ahead, although the branch of the stopped apply still holds the writes of that apply.
+
+Infrahub refuses a rebase of the branch of the stopped apply, with the errors below, and that rebase deletes no lock and changes nothing on the branch. Recover the stopped apply, then rebase the branch. `infrahub upgrade --rebase-branches` reports such a branch as `FAILED` and continues with the next branch.
 
 Until the time set by [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main) (180 seconds by default) has passed since the apply started, Infrahub reports the apply as running. The error names no command:
 

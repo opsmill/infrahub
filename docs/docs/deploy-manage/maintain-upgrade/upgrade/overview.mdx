@@ -108,9 +108,43 @@ When applying the update fails, for example in a data migration, Step 3/7 prints
 - the database prerequisite check before Step 1/7 fails;
 - a database migration fails in Step 1/7;
 - the core schema update fails in Step 3/7;
+- with `--rebase-branches`, the command cannot write in the cache that it runs before it rebases the branches in Step 6/7, as [The rebase of the branches while a task worker runs](#the-rebase-of-the-branches-while-a-task-worker-runs) describes;
 - any other error stops the command, including a rebase error other than the failures described below.
 
-With `--rebase-branches`, when the rebase of a branch fails a validation or a migration in Step 6/7, the command prints `Rebased branch '<name>' (ID: ...) FAILED`, continues with the next branch, prints `Upgrade complete SUCCESS` and exits with code 0.
+With `--rebase-branches`, when the rebase of a branch fails a validation or a migration in Step 6/7, the command prints `Rebased branch '<name>' (ID: ...) FAILED`, continues with the next branch, prints `Upgrade complete SUCCESS` and exits with code 0. The command prints the same line for a branch whose staged schema change has an apply that has not ended: recover the apply as [Recover an apply whose worker stopped](../../../schema/stage-a-schema-change.mdx#recover-an-apply-whose-worker-stopped) describes, then rebase the branch. It also prints the same line for each branch that it reaches while a merge runs or a failed merge waits for recovery, as [The rebase of the branches while a task worker runs](#the-rebase-of-the-branches-while-a-task-worker-runs) describes.
+
+### The rebase of the branches while a task worker runs
+
+You can run `infrahub upgrade --rebase-branches` while the API servers and the task workers run, when no task worker runs Infrahub 1.12 or earlier and no user changes a branch that the command rebases: see [The rebase of the branches while an API server runs](#the-rebase-of-the-branches-while-an-api-server-runs). The [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) say which steps stop the instance before the command.
+
+While the command rebases the branches in Step 6/7, it writes in the cache every 5 seconds that it runs. The entry expires 15 seconds after the command last wrote it. A task worker and an API server of this release read that entry, so they handle a rebase of the command as a rebase that runs:
+
+- The merge watcher task, which runs each minute on a task worker, does not end a rebase that the command runs.
+- A rebase that a task worker starts on another branch waits for the lock that the command holds while it changes the branch that it rebases, and does not delete that lock.
+- Infrahub refuses a request to rebase the branch that the command rebases, until the command has ended that rebase.
+
+In Step 6/7, the command reads which task workers run before it rebases each branch. While a task worker runs:
+
+- The command waits for a lock that the task worker holds for a rebase or a schema change, and does not delete that lock.
+- While a merge runs, or a failed merge waits for recovery, the command prints `Rebased branch '<name>' (ID: ...) FAILED` for each branch that it reaches and does not rebase that branch, which keeps the status `NEED_UPGRADE_REBASE`. The command continues with the next branch and, as after a rebase that fails a validation, exits with code 0. Run the command again after the merge has ended, or after an administrator has run [`infrahub recover merge`](../../../branches/merge.mdx#recovering-the-failed-merge).
+- The command prints `Rebased branch '<name>' (ID: ...) FAILED` for a branch whose rebase the task worker runs, changes nothing on that branch, and continues with the next branch. Once that rebase has ended, rebase the branch when it still has the status `NEED_UPGRADE_REBASE`.
+
+The command counts a task worker as running for up to 15 seconds after the worker stopped. When the command reaches, within that time, a branch whose rebase the worker was running when it stopped, the command prints `FAILED` for that branch. Run the command again after that time, or rebase the branch after the instance has started: [A rebase that stopped](../../../branches/rebase.mdx#a-rebase-that-stopped) describes what Infrahub does with the stopped rebase.
+
+In the same way, a task worker counts the command as running for up to 15 seconds after the command stopped. When the command stops before it has ended a rebase, for example because its pod is deleted, Infrahub ends that rebase as [A rebase that stopped](../../../branches/rebase.mdx#a-rebase-that-stopped) describes. Wait 15 seconds before you run the command again: within that time, the new command counts the stopped command as running, so it prints `FAILED` for the branch that the stopped command was rebasing, and it waits for a lock that the stopped command still holds.
+
+Before the command, stop each task worker that runs Infrahub 1.12 or earlier, for example in a pod that a Helm rollout has not replaced yet. Such a task worker does not read the entry of the command. Its lock cleanup task, which runs each minute, deletes a lock that the command has held for longer than [`INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS`](../../../reference/configuration.mdx#cache) (15 minutes by default). A rebase or a merge that a task worker runs can then take that lock while the command still rebases a branch, and the command stops with an error when it releases the lock.
+
+When the command cannot write its entry in the cache within 15 seconds, it rebases no branch, because a task worker would handle a rebase of the command as a rebase that stopped. The command prints `No branch was rebased, because this command did not write its heartbeat in the cache within 15 seconds. Run 'infrahub upgrade --rebase-branches' again once the cache answers. FAILED` and exits with code 1. It does not run Step 7/7 and does not print `Upgrade complete`. Each branch that needs a rebase keeps the status `NEED_UPGRADE_REBASE`. Steps 1/7 to 5/7 are complete at that time, so run `infrahub upgrade --rebase-branches` again once the cache answers: the command then rebases the branches and runs Step 7/7.
+
+### The rebase of the branches while an API server runs
+
+`infrahub upgrade --rebase-branches` sends no message to the API servers when it rebases a branch. An API server reads the status and the `branched_from` of each branch from the database when it starts, and again at its next refresh of the branches, which it runs at least every 15 minutes. Until an API server has read them again:
+
+- It can accept a change on a branch while the command rebases that branch, although Infrahub refuses a write to a branch during a rebase that a task worker runs. The rebase does not check a change that the branch receives after the rebase refreshed the diff of the branch, and the schema migrations of the rebase do not migrate a change that the branch receives after they ran.
+- After the command has rebased a branch, the API server answers queries on that branch with the `branched_from` from before the rebase.
+
+From the start of the command until you have restarted the API servers, keep users from changing the branches that the command rebases, or stop the API servers before the command. The [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) restart the API servers after the command.
 
 ### What `--verbose` does
 

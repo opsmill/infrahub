@@ -12,18 +12,19 @@ Infrahub implements a **"latest-value wins"** merge strategy that optimizes for 
 
 When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff and checks the current state of both branches. Data can change after the Proposed Change ran its checks.
 
-Infrahub checks for a staged schema change first. It then reports schema changes it cannot apply together with any changes to renamed fields or kinds that it found. Only a merge that passes these checks proceeds to data conflicts and then validation.
+Infrahub checks for a rebase of the branch that has not ended, then for a staged schema change. It then reports schema changes it cannot apply together with any changes to renamed fields or kinds that it found. Only a merge that passes these checks proceeds to data conflicts and then validation.
 
 A merge changes the default branch only when all of the following conditions hold. Infrahub checks them in this order.
 
-1. The branch holds no [staged schema change](../schema/stage-a-schema-change.mdx); see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch). Infrahub also checks this when it receives the merge request, before the merge starts.
-2. Each schema change made on the branch or on the default branch since the branch was created or last rebased can be applied to the schema of the other branch; see [Schema changes that a merge refuses](#schema-changes-that-a-merge-refuses).
-3. Neither branch changed a value of an attribute or a relationship that the other branch renamed; see [Values changed on a renamed attribute or relationship](#values-changed-on-a-renamed-attribute-or-relationship). Neither branch changed an object of a kind that the other branch renamed in a way that the merge cannot apply to the renamed kind; see [Objects changed of a renamed kind](#objects-changed-of-a-renamed-kind).
-4. No conflict blocks the merge. For a Proposed Change, a conflict blocks it when no branch is selected for it, or when it is a delete-versus-modify conflict, which no choice of side can clear. For a direct merge, every conflict blocks it.
-5. The objects that the merge would produce comply with each schema change made on the branch; see [Objects that do not comply with a schema change of the branch](#objects-that-do-not-comply-with-a-schema-change-of-the-branch).
-6. The data changes of the branch comply with the constraints of the schema, for example no duplicate value in a unique attribute.
+1. No rebase of the branch has started and not ended yet; see [While a rebase runs](./rebase.mdx#while-a-rebase-runs). Infrahub also checks this when it receives the merge request, before the merge starts. A merge that Infrahub refuses for this reason leaves the branch with the status `NEED_REBASE`.
+2. The branch holds no [staged schema change](../schema/stage-a-schema-change.mdx); see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch). Infrahub also checks this when it receives the merge request, before the merge starts.
+3. Each schema change made on the branch or on the default branch since the branch was created or last rebased can be applied to the schema of the other branch; see [Schema changes that a merge refuses](#schema-changes-that-a-merge-refuses).
+4. Neither branch changed a value of an attribute or a relationship that the other branch renamed; see [Values changed on a renamed attribute or relationship](#values-changed-on-a-renamed-attribute-or-relationship). Neither branch changed an object of a kind that the other branch renamed in a way that the merge cannot apply to the renamed kind; see [Objects changed of a renamed kind](#objects-changed-of-a-renamed-kind).
+5. No conflict blocks the merge. For a Proposed Change, a conflict blocks it when no branch is selected for it, or when it is a delete-versus-modify conflict, which no choice of side can clear. For a direct merge, every conflict blocks it.
+6. The objects that the merge would produce comply with each schema change made on the branch; see [Objects that do not comply with a schema change of the branch](#objects-that-do-not-comply-with-a-schema-change-of-the-branch).
+7. The data changes of the branch comply with the constraints of the schema, for example no duplicate value in a unique attribute.
 
-A refused merge leaves the branch open and the schema and data of both branches unchanged. A staged schema change stops the merge before Infrahub creates a [merge application](#view-what-a-merge-ran).
+A refused merge leaves the branch open and the schema and data of both branches unchanged. A rebase that has not ended or a staged schema change stops the merge before Infrahub creates a [merge application](#view-what-a-merge-ran).
 
 Infrahub checks data constraints even if a step validation fails. When validation finishes and blocks the merge, Infrahub counts the planned migrations and saves a complete [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. If Infrahub cannot save the details, the refusal tells you to run the checks again. A merge that passes validation or stops before validation leaves the result from the checks unchanged.
 

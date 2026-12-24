@@ -284,9 +284,9 @@ it is rebased. The import check therefore only counts a value the source branch 
 (`git/sync_status.py::RepositoryBranchSyncStatusReader`), recognised by the attribute's `updated_at`
 being at or after `branched_from`; an inherited value is older and passes.
 
-The comparison must be `>=`, not `>`. A rebase (`RebaseBranchQuery`) sets `from` on every live edge
-of the branch to the rebase time and moves `branched_from` to that same time, so a value the branch
-wrote before the rebase ends up with `updated_at == branched_from`.
+The comparison must be `>=`, not `>`. A rebase (`RebaseMoveEdgesQuery`) sets `from` on every edge of
+the branch that is open at the rebase time to that time and moves `branched_from` to that same time,
+so a value the branch wrote before the rebase ends up with `updated_at == branched_from`.
 
 AGNOSTIC buys conflict-freedom but **not** invisibility: agnostic nodes do reach the diff, forced
 to `DiffAction.UPDATED` because a globally-stored node has no created/deleted distinction on a branch

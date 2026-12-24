@@ -72,9 +72,9 @@ validation.
 
 ## Which constraints a rebase runs in which view
 
-Rebase (`core/branch/tasks.py`) splits the constraints into two batches, keyed by constraint name and
-schema path. It computes the schema constraints only when `Branch.schema_differs_from_default_branch` is
-true:
+Rebase (`CombinedSchemaRebaser.validate_constraints` in `core/rebase/combined_schema.py`) splits the
+constraints into two batches, keyed by constraint name and schema path. It computes the schema constraints only when
+`Branch.schema_differs_from_default_branch` is true:
 
 - **Merge view**: the constraints of the branch's own schema changes since it was created or last
   rebased, with the validators their migrations need (`MergeSchemaAnalyzer.calculate_source_validations`).

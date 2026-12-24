@@ -38,6 +38,10 @@ If you run [separate background services](../../run-observe/tasks.mdx#background
 
 ## Upgrading to Infrahub Enterprise 1.2 and after
 
+:::warning Task workers of Infrahub 1.12 or earlier and an upgrade that rebases the branches
+Before you run `infrahub upgrade --rebase-branches`, stop each task worker that runs Infrahub 1.12 or earlier. Such a task worker does not read that the command runs, and it can delete a lock that the command holds while it changes a branch. A task worker of this release can run: it waits for the locks that the command holds, and the command waits for the locks that the worker holds for a rebase or a schema change. The command reports as `FAILED` a branch whose rebase the worker runs, and each branch that it reaches while a merge runs or a failed merge waits for recovery: run the command again after the merge has ended or has been recovered. [The rebase of the branches while a task worker runs](./overview.mdx#the-rebase-of-the-branches-while-a-task-worker-runs) gives the details. The Docker steps below stop the instance before the command. The Helm steps do not.
+:::
+
 <Tabs groupId="deployment" queryString>
 <TabItem value="docker" label="Docker" default>
 
@@ -69,6 +73,10 @@ You can do this with: `docker image prune -a`
 <TabItem value="helm" label="Helm">
 
 If a Helm pre-upgrade hook runs `infrahub upgrade`, skip the manual upgrade command below. After the rollout, [check whether task history cleanup ran](../../../release-notes/deprecation-guides/task-history-retention.mdx#check-the-upgrade-result).
+
+:::warning
+The steps below run `infrahub upgrade` while the API server and the task workers run. `infrahub upgrade --rebase-branches` requires that no task worker pod of Infrahub 1.12 or earlier still runs: such a task worker can delete a lock that the command holds while it changes a branch. [The rebase of the branches while a task worker runs](./overview.mdx#the-rebase-of-the-branches-while-a-task-worker-runs) gives the details. The command sends no message to the API server when it rebases a branch, so the API server can accept a change on a branch while the command rebases it, and the rebase can leave that change without its checks and its schema migrations. From the start of `infrahub upgrade --rebase-branches` until the API server pods have restarted, keep users from changing the branches that the command rebases: see [The rebase of the branches while an API server runs](./overview.mdx#the-rebase-of-the-branches-while-an-api-server-runs). Without the option, the command reports the branches that need a rebase, and you can [rebase them](../../../branches/rebase.mdx) after the pods have restarted.
+:::
 
 ```bash
 # Upgrade the Helm release

@@ -236,6 +236,8 @@ Workflows can specify concurrency limits:
 
 Example: `GIT_REPOSITORIES_SYNC` uses `concurrency_limit=1` with `CANCEL_NEW` to prevent overlapping sync operations.
 
+A recurring flow that finds work on several branches submits one run for each branch instead of doing the work: `MERGE_WATCHER` flags the failed merges, then submits `BRANCH_REBASE_END_STOPPED` for each branch whose rebase stopped. `BRANCH_REBASE` and `BRANCH_REBASE_END_STOPPED` have no concurrency limit. Each run reads whether a rebase of its branch runs and takes the rebase lock of the branch, so a second run for the same branch ends or rebases nothing while the first one runs: see [Branch Status](branch-status.md#status-during-a-rebase).
+
 ## Priority Lanes
 
 Every workflow runs in one of three priority lanes, each backed by a Prefect work queue on the shared worker pool:
@@ -441,14 +443,28 @@ liveness key, `workers:active:{component}:worker:{worker_id}`, with a 15-second 
 every 5 seconds (`WorkerHeartbeatWriter` in `services/component.py`). The workers holding a live
 key form the active-worker set (`WorkerHeartbeatReader.list_active_worker_ids` in
 `services/component.py`, which needs the cache only; `InfrahubComponent.list_active_worker_ids`
-calls it), and four things read it: the deadlock cleanup (`locks/tasks.py`) deletes any lock older than
+calls it), and these read
+it: the deadlock cleanup (`locks/tasks.py`) deletes any lock older than
 `clean_up_deadlocks_interval_mins` whose holder has left the set; the merge failure identifier flags
-a `MERGING` branch whose lock holder left the set, after its grace period; the stale lock cleaner in
-merge recovery; and `wait_for_schema_to_converge`, which waits only for active workers to report the
-new schema hash.
+a `MERGING` branch whose lock holder left the set, after its grace period; `StagedApplyStateReader`
+reports the apply of a staged schema change or the rebase of a branch as stopped when the holder of
+its lock left the set, after the same grace period; the stale lock cleaner (`StaleLockCleaner`) in
+the recovery of a merge, in the recovery of an apply and in a rebase, the rebase of
+`infrahub upgrade --rebase-branches` included; and
+`wait_for_schema_to_converge`, which waits only for active workers to report the new schema hash.
+
+`infrahub upgrade --rebase-branches` is not a worker and holds locks while it rebases the branches,
+so it publishes another key, `workers:command:active:{worker_id}`, with the same expiry and the same
+thread (`CommandHeartbeatWriter` in `services/component.py`). `list_active_worker_ids` returns the
+ID of that process with the IDs of the workers, so every reader above that asks whether the holder
+of a lock is active reads the command as active. `list_workers` and `list_workers_with_schema_hash`
+do not return it, so
+`wait_for_schema_to_converge`, the `InfrahubStatus` query and the telemetry of the workers leave the
+command out: see [The rebase of an upgrade](branch-status.md#the-rebase-of-an-upgrade).
 
 The refresh runs on a dedicated thread with its own event loop and its own cache connection
-(`WorkerHeartbeat` in `services/heartbeat.py`, started and stopped by `InfrahubScheduler`), not as an
+(`WorkerHeartbeat` in `services/heartbeat.py`, started and stopped by `InfrahubScheduler`, and by
+`trigger_rebase_branches` for the upgrade command), not as an
 asyncio schedule on the main loop. Flows run on the worker's main loop, and a CPU-bound stretch with
 no `await` starves every other task on that loop, the heartbeat included. This is not theoretical: a
 rebase of a 38k-node branch spent 93 seconds in pure-Python conflict merging, the key expired, the
