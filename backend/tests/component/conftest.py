@@ -1,3 +1,4 @@
+import gc
 import os
 import shutil
 import subprocess  # noqa: S404
@@ -93,7 +94,11 @@ from tests.helpers.git import clone_repository
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
-from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
+from tests.helpers.schema_cache import (
+    build_processed_core_schema_branch,
+    install_processed_core_schema_branch,
+    install_processed_internal_schema_branch,
+)
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import find_available_prefect_port
 from tests.helpers.workflow_override import override_workflow
@@ -142,6 +147,24 @@ def pytest_runtest_makereport(
 @pytest.fixture(scope="module", autouse=True)
 def load_component_dependency_registry() -> None:
     build_component_registry()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def exclude_core_schema_from_garbage_collection(load_settings_before_session: None) -> Generator[None]:
+    """Build the core schema once, then exclude it from every later run of the garbage collector.
+
+    The core schema stays in memory for the whole session, so each run would check all of its objects again
+    without finding anything to free.
+    """
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        # The schema manager looks up the default branch, which no test has created yet.
+        monkeypatch.setattr(registry, "_default_branch", config.SETTINGS.initial.default_branch)
+        build_processed_core_schema_branch()
+
+    gc.collect()
+    gc.freeze()
+    yield
+    gc.unfreeze()
 
 
 @pytest.fixture(scope="session")
