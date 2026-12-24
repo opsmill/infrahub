@@ -1,0 +1,19 @@
+backend/infrahub/core/branch/tasks.py
+  s_d3791fa7e348a3::t_6026a3fc214b09 223,231-255,280-281,283-304,354-364,367,370,376,378,381,384-387,390,395,397-422,424-430,433-453,456-458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "baec1217b5cbe191308579f8b9886150c65323e2",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
