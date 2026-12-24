@@ -299,6 +299,13 @@ BRANCH_REBASE = WorkflowDefinition(
     function="rebase_branch",
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
+BRANCH_REBASE_END_STOPPED = WorkflowDefinition(
+    name="branch-rebase-end-stopped",
+    type=WorkflowType.CORE,
+    module="infrahub.core.branch.tasks",
+    function="end_stopped_rebase",
+    tags=[WorkflowTag.DATABASE_CHANGE],
+)
 BRANCH_MIGRATE = WorkflowDefinition(
     name="branch-migrate",
     type=WorkflowType.CORE,
@@ -784,6 +791,7 @@ WORKFLOWS = [
     BRANCH_MIGRATE,
     BRANCH_PURGE_TASKS,
     BRANCH_REBASE,
+    BRANCH_REBASE_END_STOPPED,
     BRANCH_VALIDATE,
     CLEAN_UP_DEADLOCKS,
     COMPUTED_ATTRIBUTE_PROCESS_JINJA2,
