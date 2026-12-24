@@ -1,35 +1,33 @@
 import { deleteBranchFromApi } from "@/entities/branches/api/delete-branch-from-api";
-import type { FailedBranchDeletion } from "@/entities/branches/domain/model/branch-deletion";
+import type { BranchDeletionAnswers } from "@/entities/branches/domain/model/branch-deletion";
 
 export type DeleteBranchesFromApiParams = {
   names: string[];
   deleteFromGit?: boolean;
 };
 
-export type DeleteBranchesFromApiResult = {
-  deleted: string[];
-  failed: FailedBranchDeletion[];
-};
-
 export async function deleteBranchesFromApi(
   params: DeleteBranchesFromApiParams
-): Promise<DeleteBranchesFromApiResult> {
+): Promise<BranchDeletionAnswers> {
   const results = await Promise.allSettled(
     params.names.map((name) => deleteBranchFromApi({ name, deleteFromGit: params.deleteFromGit }))
   );
 
-  return params.names.reduce<DeleteBranchesFromApiResult>(
-    (acc, name, index) => {
+  return params.names.reduce<BranchDeletionAnswers>(
+    (answers, name, index) => {
       const result = results[index];
-      const isSuccess = result?.status === "fulfilled" && result.value.data?.BranchDelete?.ok;
-      if (isSuccess) return { ...acc, deleted: [...acc.deleted, name] };
+      const deletion = result?.status === "fulfilled" ? result.value.data?.BranchDelete : null;
+      if (deletion?.ok) {
+        const taskId = deletion.task?.id ?? null;
+        return { ...answers, accepted: [...answers.accepted, { name, taskId }] };
+      }
 
       const reason =
         result?.status === "rejected" && result.reason instanceof Error
           ? result.reason.message
           : null;
-      return { ...acc, failed: [...acc.failed, { name, reason }] };
+      return { ...answers, refused: [...answers.refused, { name, reason }] };
     },
-    { deleted: [], failed: [] }
+    { accepted: [], refused: [] }
   );
 }

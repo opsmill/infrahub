@@ -26,15 +26,8 @@ export function confirmsBranchIsGone(
  * omitting a branch is not proof of deletion, since a live branch can be absent from one response.
  * A null branchName is the default branch; its confirmed absence is reported as
  * `isDefaultBranchGone` so the caller can render an error instead of redirecting in a loop.
- * While `isPaused`, a branch missing from the list is neither confirmed nor reported.
  */
-export function useConfirmBranchIsGone({
-  branchName,
-  isPaused = false,
-}: {
-  branchName: string | null;
-  isPaused?: boolean;
-}) {
+export function useConfirmBranchIsGone({ branchName }: { branchName: string | null }) {
   const { data: branches, refetch, dataUpdatedAt } = useGetBranches();
 
   const [confirmedGone, setConfirmedGone] = React.useState<{
@@ -47,7 +40,7 @@ export function useConfirmBranchIsGone({
     setConfirmedGone(null);
   }
 
-  const isMissingFromList = !isPaused && !!branches && !findSelectedBranch(branches, branchName);
+  const isMissingFromList = !!branches && !findSelectedBranch(branches, branchName);
   const isConfirmedGone =
     isMissingFromList && !!confirmedGone && confirmedGone.branchName === branchName;
 

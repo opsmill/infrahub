@@ -121,21 +121,6 @@ describe("useConfirmBranchIsGone", () => {
     await expect.poll(() => result.current.goneBranchName).toBe("feature-1");
   });
 
-  test("asks the server nothing and reports nothing while paused", async () => {
-    // GIVEN
-    const { refetch } = mockBranchesQuery(withoutFeature, { data: withoutFeature });
-
-    // WHEN
-    const { result } = await renderHook(() =>
-      useConfirmBranchIsGone({ branchName: "feature-1", isPaused: true })
-    );
-
-    // THEN
-    await settle();
-    expect(refetch).not.toHaveBeenCalled();
-    expect(result.current.goneBranchName).toBeNull();
-  });
-
   test("reports nothing when the branch is back in the freshly fetched list", async () => {
     // GIVEN
     const { refetch } = mockBranchesQuery(withoutFeature, { data: withFeature });

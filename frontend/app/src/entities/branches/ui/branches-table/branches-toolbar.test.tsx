@@ -66,11 +66,11 @@ describe("BranchesToolbar", () => {
     expect(currentUrl()).toBe("/branches?branch=feature");
   });
 
-  test("clears the selected branch once the server deleted it", async () => {
+  test("clears the selected branch once the server accepts the deletion", async () => {
     // GIVEN
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => Response.json({ data: { BranchDelete: { ok: true } } }))
+      vi.fn(async () => Response.json({ data: { BranchDelete: { ok: true, task: null } } }))
     );
     const component = await render(
       <BranchesToolbar

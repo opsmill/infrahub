@@ -1,5 +1,5 @@
 import type { NavigateFunction, NavigateOptions } from "react-router";
-import { useNavigate } from "react-router";
+import { matchPath, useNavigate } from "react-router";
 
 import { constructPath, getCurrentQsp } from "@/shared/api/rest/fetch";
 import { QSP } from "@/shared/config/qsp";
@@ -30,10 +30,9 @@ export function buildClearBranchIfCurrent(navigate: NavigateFunction) {
 }
 
 function isBranchPageOpen(branchName: string) {
-  const [branchPagePath] = getBranchDetailsUrl(branchName).split("?");
-  const { pathname } = window.location;
+  const [path = ""] = getBranchDetailsUrl(branchName).split("?");
 
-  return pathname === branchPagePath || pathname.startsWith(`${branchPagePath}/`);
+  return matchPath({ path, end: false, caseSensitive: true }, window.location.pathname) !== null;
 }
 
 export function buildLeaveDeletedBranch(navigate: NavigateFunction) {

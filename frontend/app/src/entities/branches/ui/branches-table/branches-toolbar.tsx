@@ -6,10 +6,8 @@ import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { useNavigateAfterBranchRemoval } from "@/entities/branches/ui/hooks/use-navigate-after-branch-removal";
 import { DELETE_BRANCH_SCOPE, ModalDeleteBranch } from "@/entities/branches/ui/modal-delete-branch";
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
-import { toastDeletionFailures } from "@/entities/branches/ui/toast-deletion-failures";
 import { ToolbarDivider } from "@/entities/nodes/object/ui/object-table/toolbar/toolbar-divider";
 
 export interface BranchesToolbarProps {
@@ -19,20 +17,14 @@ export interface BranchesToolbarProps {
 
 export function BranchesToolbar({ selectedBranches, onClose }: BranchesToolbarProps) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const { leaveDeletedBranch } = useNavigateAfterBranchRemoval();
-  const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation({
-    leaveDeletedBranch,
-  });
+  const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation();
 
   const deletableBranches = selectedBranches.filter((branch) => !branch.is_default);
 
   const handleDelete = async (deleteFromGit: boolean) => {
     const branchNames = deletableBranches.map((branch) => branch.name);
 
-    await deleteBranches({ names: branchNames, deleteFromGit }).then(
-      ({ failed }) => toastDeletionFailures(failed),
-      () => toastDeletionFailures(branchNames.map((name) => ({ name, reason: null })))
-    );
+    await deleteBranches({ names: branchNames, deleteFromGit });
 
     setShowDeleteModal(false);
     onClose();
