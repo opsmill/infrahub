@@ -84,17 +84,29 @@ Also name:
   (`head(collect())` after `ORDER BY`, a `LIMIT` that keeps the first rows), the `ORDER BY` is
   directly before the clause that uses the order. A test or fixture that sets the parallel runtime
   is Important.
+- **Kept rows**: a list that is cut to a maximum or stored for paging is sorted first, in Python as
+  well as in Cypher.
+- **Query cost**: a query that starts from a value many namespaces or branches share, or an index
+  hint next to a label that lets Neo4j scan every vertex of that label.
 - **Queries per item** (`dev/guidelines/backend/checklist.md`, "N+1 query patterns"): the same
   query made once per item in a loop, when one set-based query would do. Important when the loop
   is unbounded.
 - **Exceptions** (`dev/guidelines/backend/exceptions.md`): a bare `except:` or a broad
   `except Exception` without a comment that says why no narrower type works; an exception
   silenced with `pass`; `asyncio.CancelledError` counted as a success.
+- **Failed runs** (`dev/knowledge/backend/async-tasks.md`): a caller that waits on a run receives its
+  final state or its error, and nothing deletes the run first.
 - **Settings** (`backend/AGENTS.md`): a new `INFRAHUB_*` setting is missing from the
   `environment:` block of `development/docker-compose.yml`. CI checks the root
   `docker-compose.yml`.
 - **Permissions** (`dev/knowledge/backend/permissions.md`): a new mutation, query or endpoint that
   reads or changes data without the permission check its neighbors have. Important.
+
+## Changes to several implementations
+
+A new parameter, kind or fix reaches every implementation and caller of the same interface. Name a
+missed one by `file:line`, even outside the diff. Important when this pull request creates the gap
+and the gap breaks behavior.
 
 ## Tests
 
@@ -124,6 +136,15 @@ For a change users can see in the UI, the API, the CLI or the documentation, als
 - User: an empty state, error message or permission denial that does not tell the user what happened
   and what to do next.
 
+## Frontend checks
+
+- A control shown on hover also works by touch and by keyboard, and an overlay does not block the
+  link under it.
+- Loading, error, signed-out and empty states are distinct. A refetch in progress keeps the
+  loaded data on screen, and scrolling requests each page of results once.
+- Typing or scrolling does not re-render every row of a list that has no size limit.
+- A message states only what the response confirms, and appears where the user can see it.
+
 ## Repeated UI blocks
 
 In a frontend change, look for a UI block that now exists in more than one place:
@@ -145,6 +166,8 @@ For a change to `docs/` or to behavior a user can see, check the docs against th
 links. Skip the checklist items about the writing workflow, such as the checks file, the gates and
 the "Rules read" line. Check factual claims against the code of the branch the pull request
 targets, with this pull request's changes applied.
+
+Check the factual claims in `dev/knowledge/`, `dev/guides/` and `dev/guidelines/` in the same way.
 
 Give each docs finding a suggested correction, and give a missing docs update the path of the page
 to change. A missing docs update and a language problem are Nit at most and share the five-Nit cap.

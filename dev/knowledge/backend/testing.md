@@ -99,6 +99,14 @@ class TestComputedAttributes(TestInfrahubDockerClient):
         ...
 ```
 
+**Spans and traces of the tests:** the `infrahub-testcontainers` plugin can start an OpenTelemetry Collector for the
+session (`--otel`, or `INFRAHUB_TESTING_OTEL=true`). It records a span per test, with its outcome, and every trace of
+the containers, whose spans belong to the test span through the `traceparent` header of the SDK requests. The terminal
+summary and the job summary count what each destination received. The CI job is off unless the repository variable
+`INTEGRATION_TESTS_OTEL` is `true`. `INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT` adds an OTLP/gRPC backend and
+`INTEGRATION_TESTS_OTEL_CODSPEED` adds a copy to CodSpeed (the secret `CODSPEED_OTEL_TOKEN`). A test can time a step with
+`measure` of `infrahub_testcontainers.otel`. See `python_testcontainers/README.md`.
+
 ### Benchmark Tests (`backend/tests/benchmark/`)
 
 Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks performance over time.
@@ -108,8 +116,11 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 - Uses CodSpeed benchmark fixtures
 - Special `aio_benchmark` fixture for async functions
 - Results tracked in CodSpeed CI
+- A second, unmeasured CI run in the CodSpeed telemetry mode exports the spans and logs of each
+  benchmark to CodSpeed. The span of each measured call comes from `measure` of
+  `infrahub_testcontainers.otel`, the helper that the other test suites use for their spans
 
-See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
+See `backend/tests/benchmark/README.md` for local execution and the telemetry run. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.
 
 A change that adds or alters a database query, or changes how much work a request does, comes with

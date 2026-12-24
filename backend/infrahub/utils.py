@@ -52,7 +52,8 @@ def get_models_dir() -> Path:
 
 
 def find_first_file_in_directory(directory: Path) -> Path | None:
-    return next((f.resolve() for f in directory.iterdir() if f.is_file()), None)
+    """Return the first file by name, leaving out the `.git` file that a Git worktree has in place of a directory."""
+    return next((f.resolve() for f in sorted(directory.iterdir()) if f.is_file() and f.name != ".git"), None)
 
 
 def extract_camelcase_words(camel_case: str) -> list[str]:

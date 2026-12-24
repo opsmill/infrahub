@@ -13,9 +13,12 @@ from prefect.client.orchestration import PrefectClient
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from .otel_collector import OtelCollector
+
 from infrahub_testcontainers import __version__ as infrahub_version
 
 from .container import PROJECT_ENV_VARIABLES, InfrahubDockerCompose
+from .otel_collector import OTEL_COLLECTOR
 
 
 class TestInfrahubDocker:
@@ -78,23 +81,34 @@ class TestInfrahubDocker:
     def default_branch(self) -> str:
         return "main"
 
+    @pytest.fixture(scope="session")
+    def otel_collector(self, request: pytest.FixtureRequest) -> OtelCollector | None:
+        """The OpenTelemetry Collector of the session, or None when the session did not turn it on.
+
+        The session starts it before the first test (see otel_session.py), so that the spans of every
+        test, fixtures included, have a destination.
+        """
+        return request.config.stash.get(OTEL_COLLECTOR, None)
+
     @pytest.fixture(scope="class")
     def deployment_type(self, request: pytest.FixtureRequest) -> str | None:
         return request.config.getoption(name="infrahub_deployment_type", default=None)
 
     @pytest.fixture(scope="class")
-    def infrahub_compose(
+    def infrahub_compose(  # noqa: PLR0913, PLR0917 (the arguments are fixtures)
         self,
         tmp_directory: Path,
         remote_repos_dir: Path,  # initialize repository before running docker compose to fix permissions issues # noqa: ARG002
         remote_backups_dir: Path,  # noqa: ARG002
         infrahub_version: str,
         deployment_type: str | None,
+        otel_collector: OtelCollector | None,
     ) -> InfrahubDockerCompose:
         return InfrahubDockerCompose.init(
             directory=tmp_directory,
             version=infrahub_version,
             deployment_type=deployment_type,
+            otel_collector=otel_collector,
         )
 
     @pytest.fixture(scope="class")
