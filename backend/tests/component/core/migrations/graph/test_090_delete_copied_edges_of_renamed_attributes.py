@@ -387,6 +387,60 @@ async def test_the_default_branch_reads_the_value_and_flag_of_a_merged_branch_af
     ]
 
 
+async def test_the_default_branch_keeps_two_values_that_it_both_held_under_the_previous_name(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    """The default branch renamed `color` to `paint` and set green, then a branch set red again and renamed `paint`.
+
+    The vertex of `paint` held both values on the default branch, so its edges do not tell which value the merge
+    kept.
+    """
+    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
+    node_id = node_ids["copied"]
+    await _rename_color(db=db, branch=default_branch, names=("paint",), shape=SHAPE)
+    on_default_branch = await NodeManager.get_one(db=db, id=node_id, branch=default_branch, raise_on_error=True)
+    on_default_branch.get_attribute("paint").value = "green"
+    await on_default_branch.save(db=db)
+    branch = await create_branch(branch_name=BRANCH_NAME, db=db)
+    on_branch = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
+    on_branch.get_attribute("paint").value = "red"
+    on_branch.get_attribute("paint").is_protected = True
+    await on_branch.save(db=db)
+    await _rename_color(db=db, branch=branch, names=("tint",), shape=SHAPE, from_name="paint")
+    await _copy_inherited_edges(db=db, branch=branch, node_id=node_id, attribute="tint", values=("green",))
+    await merge_branch(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=TEST_ACTOR_ID,
+    )
+    assert await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="tint") == (
+        BOTH_VALUES_AND_FLAGS
+    )
+
+    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+    # The copied value and flag of the merged branch, then the flag of the default branch.
+    assert (result.errors, result.nbr_migrations_executed) == ([], 3)
+    assert await _active_edges(db=db, branch=branch, node_id=node_id, attribute="tint") == {
+        VALUE: ["red"],
+        FLAG: [True],
+    }
+    assert await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="tint") == {
+        VALUE: ["green", "red"],
+        FLAG: [True],
+    }
+    assert await _tied_edges(db=db) == [
+        TiedAttributeEdges(
+            branch=default_branch.name, node_kind=WIDGET_KIND, attribute_name="tint", edge_type=VALUE, nb_attributes=1
+        )
+    ]
+
+
 async def test_a_branch_created_after_the_merge_reads_the_value_and_flag_of_the_merged_branch_after_the_upgrade(
     db: InfrahubDatabase,
     default_branch: Branch,

@@ -504,8 +504,12 @@ the row of that branch, and a peer that another branch added shows in it too.
   this case as an expected failure.
 - A branch that changed the owner of an attribute and then renamed the attribute before the upgrade has two open
   owner edges of the branch on the new attribute vertex, because the rename of the release before copies the latest
-  edge to each owner. Step 1 of `m087` hides only an owner of a parent branch, so after the upgrade the branch reads both
-  owners, and a merge copies both. The release before reads one of the two.
+  edge to each owner. Step 1 of `m087` hides only an owner of a parent branch. The graph migration `m090`
+  (`core/migrations/graph/m090_delete_copied_edges_of_renamed_attributes.py`) then deletes the edge to the owner
+  that the branch replaced, and does the same for the source, on the branch and on the default branch after a
+  merge. It leaves both edges when they do not tell which owner the branch wrote, and the output of the upgrade
+  counts the attribute. When the owner that the branch wrote is a repository, `m087` closes that edge before `m090`
+  runs, so `m090` finds one open edge and the branch reads the owner that it replaced.
 
 ## Key Files
 
