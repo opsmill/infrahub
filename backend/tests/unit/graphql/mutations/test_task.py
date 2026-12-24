@@ -8,6 +8,7 @@ from prefect.client.schemas.objects import StateType
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core.account import ObjectPermission
+from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
 from infrahub.exceptions import PermissionDeniedError, ValidationError
 from infrahub.graphql.mutations.task import DeliveryActionAuthorizer, DeliveryRun, resolve_delivery_branch_name
@@ -17,6 +18,7 @@ from infrahub.graphql.queries.task_actions import (
     TaskActionGenerator,
     TaskActionType,
 )
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.manager import PermissionManager
 from infrahub.permissions.resolver import PermissionResolver
 from infrahub.permissions.types import AssignedPermissions
@@ -34,6 +36,8 @@ def build_permission_manager(granted: list[ObjectPermission]) -> PermissionManag
             default_branch_name=DEFAULT_BRANCH,
         ),
         loaded_permissions=AssignedPermissions(global_permissions=[], object_permissions=granted),
+        branch=Branch(name=DEFAULT_BRANCH),
+        change_check=ChangeCheckCommunity(),
     )
 
 
