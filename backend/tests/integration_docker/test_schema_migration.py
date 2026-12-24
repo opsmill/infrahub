@@ -17,8 +17,6 @@ from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 
-pytestmark = pytest.mark.shard_b
-
 
 class TestSchemaMigrations(TestInfrahubSharedStack, SchemaCarPerson):
     @pytest.fixture(scope="class")

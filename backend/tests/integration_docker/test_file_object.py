@@ -17,8 +17,6 @@ if TYPE_CHECKING:
 
 CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 
-pytestmark = pytest.mark.shard_b
-
 QUERY_DISPLAY_LABELS = """
 query {
     TestingColor {

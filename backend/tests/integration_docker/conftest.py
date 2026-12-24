@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import os
+import warnings
 from pathlib import Path
+from subprocess import CalledProcessError  # noqa: S404
 from typing import TYPE_CHECKING
 
 import pytest
+from infrahub_testcontainers.container import PROJECT_ENV_VARIABLES, InfrahubDockerCompose
+from infrahub_testcontainers.otel_collector import OTEL_COLLECTOR
 
-from tests.integration_docker.shared_stack import SharedStack, TestInfrahubSharedStack, create_compose
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -17,7 +21,8 @@ CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 # Every test file declares its shard with a module-level `pytestmark`; the shards
 # are balanced by measured per-class runtimes, so pick the lighter one for a new
 # file (or rebalance) rather than defaulting to a fixed shard.
-# The classes on the shared stack stay in one shard, because each shard starts its own.
+# The classes that extend `TestInfrahubSharedStack` are the exception: it sets one
+# shard for all of them, because each shard starts its own stack.
 # Keep this set in sync with the backend-docker-integration `shard:` matrix in
 # .github/workflows/ci.yml — a marker without a matrix entry never runs in CI.
 _SHARD_MARKERS = {"shard_a", "shard_b"}
@@ -52,7 +57,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         details = "\n".join(f"  {path}: {reason}" for path, reason in sorted(offenders.items()))
         raise pytest.UsageError(
             "Every integration_docker test file must declare exactly one CI shard via a\n"
-            f"module-level `pytestmark = pytest.mark.shard_<name>`:\n{details}"
+            "module-level `pytestmark = pytest.mark.shard_<name>`, or none when its class\n"
+            f"extends `TestInfrahubSharedStack`, which sets the shard:\n{details}"
         )
 
     # The shared stack runs until the session ends, so its classes go last to never run beside another stack.
@@ -64,15 +70,41 @@ def uses_shared_stack(item: pytest.Item) -> bool:
 
 
 @pytest.fixture(scope="session")
-def shared_stack(tmp_path_factory: pytest.TempPathFactory, pytestconfig: pytest.Config) -> Iterator[SharedStack]:
-    deployment_type = pytestconfig.getoption(name="infrahub_deployment_type", default=None)
-    stack = SharedStack(
-        create_compose=lambda: create_compose(
-            directory=tmp_path_factory.mktemp("shared_stack"), deployment_type=deployment_type
-        )
+def shared_compose(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[InfrahubDockerCompose]:
+    """Start one stack for every class that shares it, and stop it when the session ends.
+
+    Raises:
+        RuntimeError: When the containers do not start, with their logs.
+
+    """
+    directory = tmp_path_factory.mktemp("shared_stack")
+    # Docker creates a missing mount directory as root, and the tests could not write to it.
+    for name in ("INFRAHUB_TESTING_LOCAL_REMOTE_GIT_DIRECTORY", "INFRAHUB_TESTING_LOCAL_DB_BACKUP_DIRECTORY"):
+        (directory / PROJECT_ENV_VARIABLES[name]).mkdir()
+
+    compose = InfrahubDockerCompose.init(
+        directory=directory,
+        version="local",
+        deployment_type=request.config.getoption(name="infrahub_deployment_type", default=None),
+        otel_collector=request.config.stash.get(OTEL_COLLECTOR, None),
     )
-    yield stack
-    stack.discard()
+    failed_before = request.session.testsfailed
+    try:
+        try:
+            compose.start()
+        except CalledProcessError as exc:
+            stdout, stderr = compose.get_logs()
+            raise RuntimeError(f"Failed to start the shared stack:\nStdout:\n{stdout}\nStderr:\n{stderr}") from exc
+
+        yield compose
+
+        if request.session.testsfailed > failed_before:
+            stdout, stderr = compose.get_logs("infrahub-server", "task-worker")
+            warnings.warn(f"Container logs of the shared stack:\nStdout:\n{stdout}\nStderr:\n{stderr}", stacklevel=2)
+    finally:
+        compose.stop()
 
 
 @pytest.fixture(scope="session", autouse=True)

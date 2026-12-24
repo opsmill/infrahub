@@ -18,8 +18,6 @@ from infrahub.core.constants import RepositoryOperationalStatus
 from tests.helpers.fixtures import get_fixtures_dir
 from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
-pytestmark = pytest.mark.shard_b
-
 OPERATIONAL_STATUS_POLL_INTERVAL_SECONDS = 1
 OPERATIONAL_STATUS_POLL_ATTEMPTS = 30
 
