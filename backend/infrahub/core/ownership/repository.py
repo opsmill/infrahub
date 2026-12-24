@@ -6,7 +6,7 @@ from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.node import NodeGetByHFIDQuery, NodeUpdateMetadataQuery
 
 from .constants import NO_OWNER_VERTEX_UUID
-from .models import NODE_HOLDER, HolderKey, HolderList, StoredNodeOwnership, StoredOwnerState
+from .models import NODE_HOLDER, HolderKey, HolderList, Owner, StoredNodeOwnership, StoredOwnerState
 from .queries import (
     NodeLabelsReadQuery,
     NodeOwnerEdgesCloseQuery,
@@ -54,7 +54,7 @@ class OwnershipRepository:
         self._parent_by_kind: dict[str, dict[str, str]] | None = None
 
     async def read(
-        self, node_ids: list[str], attributes: bool = False, lineage: bool = False
+        self, node_ids: list[str], attributes: bool = False, lineage: bool = False, liveness: bool = False
     ) -> dict[str, StoredNodeOwnership]:
         """Return the stored owner states, the sources, the parent and the profiles of each active node.
 
@@ -65,6 +65,7 @@ class OwnershipRepository:
             attributes: True to read the owner states and the sources of the attributes of each node also.
             lineage: True to return also the parents above each node and the profiles that give them owners, as far
                 as the query finds them.
+            liveness: True to tell also which owners are active nodes. Without it, the owners have no liveness.
 
         """
         if not node_ids:
@@ -80,6 +81,7 @@ class OwnershipRepository:
             parent_by_kind=self._parent_by_kind,
             attributes=attributes,
             lineage=lineage,
+            liveness=liveness,
         )
         await query.execute(db=self.db)
         stored: dict[str, StoredNodeOwnership] = {}
@@ -93,7 +95,17 @@ class OwnershipRepository:
                 if any(edge_type != DatabaseEdgeType.HAS_OWNER_SOURCE.value for edge_type, _ in owner_held):
                     holders[holder] = _stored_state(held=tuple(owner_held), known=holders.get(holder))
             stored[row.node_id] = StoredNodeOwnership(
-                node_id=row.node_id, kind=row.kind, holders=holders, parent_id=row.parent_id, profiles=row.profiles
+                node_id=row.node_id,
+                kind=row.kind,
+                holders=holders,
+                owners={
+                    owner_id: Owner(id=owner_id, liveness=owner_id in row.live_owner_ids if liveness else None)
+                    for holder, state in holders.items()
+                    if holder.holds == HolderList.OWNERS
+                    for owner_id in state.owner_ids or ()
+                },
+                parent_id=row.parent_id,
+                profiles=row.profiles,
             )
         return stored
 

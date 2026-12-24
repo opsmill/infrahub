@@ -7,7 +7,6 @@ import {
   canRetry,
   categoryOf,
   checkTypeOf,
-  checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
   hasFailedToRun,
@@ -100,7 +99,7 @@ describe("check rules", () => {
     expect(ordered.map((v) => v.id)).toEqual(["failed", "running", "passed"]);
   });
 
-  test("asks for the user-defined checks only, since they also run the repository checks", () => {
+  test("asks for the user-defined and the repository checks separately, once each", () => {
     // GIVEN
     const requested: CheckType[] = ["REPOSITORY", "USER", "USER", "DATA"];
 
@@ -108,7 +107,7 @@ describe("check rules", () => {
     const checkTypes = checkTypesToRun(requested);
 
     // THEN
-    expect(checkTypes).toEqual(["USER", "DATA"]);
+    expect(checkTypes).toEqual(["REPOSITORY", "USER", "DATA"]);
   });
 
   test("runs the repository tests with their own check type, not with the repository checks", () => {
@@ -127,17 +126,6 @@ describe("check rules", () => {
 
     // THEN
     expect(checkTypes).toEqual(["TEST", "REPOSITORY"]);
-  });
-
-  test("counts the user-defined checks among what a repository request runs, since both run together", () => {
-    // GIVEN
-    const checkType = "REPOSITORY";
-
-    // WHEN
-    const checkTypes = checkTypesRunBy(checkType);
-
-    // THEN
-    expect(checkTypes).toEqual(["USER", "REPOSITORY"]);
   });
 
   test("puts a validator of a type this page does not know under System checks", () => {

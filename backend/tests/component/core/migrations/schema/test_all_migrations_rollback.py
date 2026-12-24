@@ -246,7 +246,7 @@ async def test_merge_then_rollback_with_all_migrations(
     assert await branch_metadata_fingerprint(db=db, branch_name=default_branch.name) != pre_merge_metadata
 
     # Roll the merge back on the default branch.
-    await diff_merger.rollback(merge_started_at=merge_at)
+    await diff_merger.revert(started_at=merge_at, step_timestamps=[])
 
     await verify_graph(db=db)
 

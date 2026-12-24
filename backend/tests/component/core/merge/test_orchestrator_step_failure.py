@@ -232,7 +232,7 @@ class TestMergeThatFailsAtEachPoint:
         assert merging_branch.merge_started_at is not None
 
         application = await build_merge_application_repository(db=db).get_merge_application(
-            source_branch=BRANCH_NAME, merge_at=Timestamp(merging_branch.merge_started_at)
+            branch=BRANCH_NAME, merge_at=Timestamp(merging_branch.merge_started_at)
         )
 
         assert application is not None
@@ -271,7 +271,7 @@ class TestMergeThatFailsAtEachPoint:
         assert len(applications) == 1
         assert applications[0] not in applications_before
         application = await build_merge_application_repository(db=db).get_merge_application(
-            source_branch=BRANCH_NAME, merge_at=merge.merge_at
+            branch=BRANCH_NAME, merge_at=merge.merge_at
         )
         assert application is not None
         assert application.application.uuid == applications[0]

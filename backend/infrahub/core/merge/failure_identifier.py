@@ -137,7 +137,7 @@ class MergeFailureIdentifier:
         if branch.merge_started_at is None:
             return
         application = await self.merge_applications.get_merge_application(
-            source_branch=branch.name, merge_at=Timestamp(branch.merge_started_at)
+            branch=branch.name, merge_at=Timestamp(branch.merge_started_at)
         )
         if application is None:
             return

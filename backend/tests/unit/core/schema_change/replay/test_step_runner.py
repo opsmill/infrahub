@@ -22,7 +22,9 @@ from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeSt
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_replay_planner
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.step_migrator import StepMigrator
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner, StepRun
+from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import DatabaseError, MigrationError, SchemaChangeStepNotFoundError, ValidationError
@@ -152,19 +154,25 @@ def build_harness(
     schema_manager.set_schema_branch(name=DEFAULT_BRANCH_NAME, schema=registry_schema)
     return StepRunnerHarness(
         runner=SchemaReplayStepRunner(
-            candidate_builder=SchemaCandidateBuilder(
-                clearer=SchemaFieldClearer(),
-                operation_builder=SchemaOperationBuilder(),
-                applier=applier,
-                comparer=SchemaCandidateComparer(),
-                linker=SchemaCauseLinker(),
+            schema_saver=SchemaCandidateSaver(
+                candidate_builder=SchemaCandidateBuilder(
+                    clearer=SchemaFieldClearer(),
+                    operation_builder=SchemaOperationBuilder(),
+                    applier=applier,
+                    comparer=SchemaCandidateComparer(),
+                    linker=SchemaCauseLinker(),
+                ),
+                executor=executor,
+                schema_manager=schema_manager,
             ),
-            executor=executor,
-            migration_runner=SchemaUpdateMigrationRunner(
-                executor=MigrationExecutor.WORKFLOW, record_store=RecordingMigrationRecordCreator(), workflow=workflow
+            step_migrator=StepMigrator(
+                migration_runner=SchemaUpdateMigrationRunner(
+                    executor=MigrationExecutor.WORKFLOW,
+                    record_store=RecordingMigrationRecordCreator(),
+                    workflow=workflow,
+                )
             ),
             step_records=step_records,
-            schema_manager=schema_manager,
         ),
         order=order,
         step_records=step_records,
@@ -322,15 +330,17 @@ async def test_step_that_saves_the_schema_compares_its_candidate_with_the_schema
         order=[], schema_manager=schema_manager, write=RegistryWrite.CHANGED_KINDS
     )
     runner = SchemaReplayStepRunner(
-        candidate_builder=build_schema_candidate_builder(),
-        executor=executor,
-        migration_runner=SchemaUpdateMigrationRunner(
-            executor=MigrationExecutor.WORKFLOW,
-            record_store=RecordingMigrationRecordCreator(),
-            workflow=ExecutionRecordingWorkflow(),
+        schema_saver=SchemaCandidateSaver(
+            candidate_builder=build_schema_candidate_builder(), executor=executor, schema_manager=schema_manager
+        ),
+        step_migrator=StepMigrator(
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.WORKFLOW,
+                record_store=RecordingMigrationRecordCreator(),
+                workflow=ExecutionRecordingWorkflow(),
+            )
         ),
         step_records=RecordingStepRecordStore(order=[]),
-        schema_manager=schema_manager,
     )
 
     await runner.run(
