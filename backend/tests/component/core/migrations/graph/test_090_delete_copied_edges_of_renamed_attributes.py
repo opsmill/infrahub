@@ -1,9 +1,8 @@
-"""The upgrade of attributes to which an earlier release copied the inherited value or protected flag at a rename."""
+"""The upgrade of attributes to which an earlier release copied an inherited value, flag, owner or source at a rename."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum, auto
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -24,21 +23,28 @@ from infrahub.core.migrations.graph.m090_delete_copied_edges_of_renamed_attribut
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.ownership.models import HolderKey, HolderVertex
 from infrahub.core.timestamp import Timestamp
+from infrahub.database.validation import verify_graph
 from tests.component.core.agnostic_retirement.support import rebase_branch
 from tests.component.core.merge.helpers import merge_branch
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.agnostic_edges import TEST_ACTOR_ID
 from tests.helpers.ownership import add_node, create_groups, read_owners
-from tests.helpers.schema_load import renamed_attribute, store_default_branch_schema, widget_file
+from tests.helpers.schema_load import renamed_attribute, schema_file, store_default_branch_schema
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from fast_depends import Provider
 
     from infrahub.core.branch import Branch
+    from infrahub.core.migrations.shared import MigrationResult
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
+NAMESPACE = "Testing"
 WIDGET_KIND = "TestingWidget"
+GADGET_KIND = "TestingGadget"
+GIZMO_KIND = "TestingGizmo"
 BRANCH_NAME = "renamed-attributes"
 LATER_BRANCH_NAME = "created-after-the-merge"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
@@ -102,35 +108,68 @@ RETURN type(edge) AS edge_type, collect(peer.value) AS values
 """
 
 
-class RebaseTime(Enum):
-    NEVER = auto()
-    BEFORE_THE_UPGRADE = auto()
-    AFTER_THE_UPGRADE = auto()
-
-
 @dataclass(frozen=True)
 class RenamedOnBranchCase:
     name: str
+    """The name of the case, which is also the name of its branch."""
+
     names_on_branch: tuple[str, ...]
     """The names that the branch gave to `color`, in the order of its renames."""
 
-    rebase: RebaseTime = RebaseTime.NEVER
+    is_shape_renamed: bool = False
+    is_rebased_before_the_upgrade: bool = False
+    has_replaced_owner: bool = False
+
+    @property
+    def attribute(self) -> str:
+        return self.names_on_branch[-1]
 
 
+RENAMED_ONCE = RenamedOnBranchCase(name="renamed-once", names_on_branch=("paint",), has_replaced_owner=True)
+REBASED_AFTER_THE_UPGRADE = RenamedOnBranchCase(name="rebased-after-the-upgrade", names_on_branch=("paint",))
 RENAMED_ON_BRANCH_CASES: list[RenamedOnBranchCase] = [
-    RenamedOnBranchCase(name="renamed-once", names_on_branch=("paint",)),
+    RENAMED_ONCE,
     RenamedOnBranchCase(name="renamed-twice", names_on_branch=("paint", "tint")),
     RenamedOnBranchCase(
-        name="renamed-once-rebased-before-the-upgrade",
-        names_on_branch=("paint",),
-        rebase=RebaseTime.BEFORE_THE_UPGRADE,
+        name="rebased-before-the-upgrade", names_on_branch=("paint",), is_rebased_before_the_upgrade=True
     ),
-    RenamedOnBranchCase(
-        name="renamed-once-rebased-after-the-upgrade",
-        names_on_branch=("paint",),
-        rebase=RebaseTime.AFTER_THE_UPGRADE,
-    ),
+    REBASED_AFTER_THE_UPGRADE,
+    # The inherited value of `shape` is the value that the branch gave to `color`.
+    RenamedOnBranchCase(name="renamed-with-shape", names_on_branch=("paint",), is_shape_renamed=True),
 ]
+
+
+@dataclass(frozen=True)
+class MergedBranches:
+    """Nodes of three kinds whose `color` a branch renamed before a merge, and the branches that renamed it.
+
+    - Widget: the branch renamed `color` to `paint`. The default branch held the value of the branch on `converged`
+      at an earlier time, and the branch replaced the owner and the source of `copied`.
+    - Gadget: the branch renamed `color` to `paint`, then the later branch gave `paint` another value and renamed it
+      to `tint`, when the default branch held two values.
+    - Gizmo: the default branch renamed `color` to `paint` and set green, then the branch set red again and renamed
+      `paint` to `tint`, so the vertex of `paint` held both values on the default branch.
+    """
+
+    default_branch: Branch
+    branch: Branch
+    later_branch: Branch
+    widget_ids: dict[str, str]
+    gadget_id: str
+    gizmo_id: str
+    group_ids: dict[str, str]
+
+
+def _kind_file(kind: str, attributes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return a schema file that holds the kind with these attributes."""
+    return schema_file(
+        {
+            "name": kind.removeprefix(NAMESPACE),
+            "namespace": NAMESPACE,
+            "include_in_menu": False,
+            "attributes": attributes,
+        }
+    )
 
 
 async def _active_edges(db: InfrahubDatabase, branch: Branch, node_id: str, attribute: str) -> dict[str, list[Any]]:
@@ -147,36 +186,44 @@ async def _read(db: InfrahubDatabase, branch: Branch, node_id: str, attribute: s
     return read.value, read.is_protected
 
 
-async def _load_widgets(db: InfrahubDatabase, default_branch: Branch, names: tuple[str, ...]) -> dict[str, str]:
-    """Create widgets with a red color and a green shape on the default branch, and return their IDs by name."""
-    await store_default_branch_schema(db=db, default_branch=default_branch)
-    await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR, SHAPE]))
-    return {name: (await add_node(db=db, kind=WIDGET_KIND, name=name, color="red", shape="green")).id for name in names}
+async def _add_nodes(db: InfrahubDatabase, default_branch: Branch, kind: str, names: tuple[str, ...]) -> dict[str, str]:
+    """Load the kind, create nodes with a red color and a green shape, and return their IDs by name."""
+    await load_schema_file(db=db, branch=default_branch, schema_file=_kind_file(kind, [NAME, COLOR, SHAPE]))
+    return {name: (await add_node(db=db, kind=kind, name=name, color="red", shape="green")).id for name in names}
 
 
-async def _recolor_on_a_new_branch(db: InfrahubDatabase, node_ids: dict[str, str]) -> Branch:
-    """Create a branch that gives every widget a green protected color."""
-    branch = await create_branch(branch_name=BRANCH_NAME, db=db)
-    for node_id in node_ids.values():
-        on_branch = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
-        on_branch.get_attribute("color").value = "green"
-        on_branch.get_attribute("color").is_protected = True
-        await on_branch.save(db=db)
-    return branch
+async def _set_value(
+    db: InfrahubDatabase, branch: Branch, node_ids: Iterable[str], attribute: str, value: str, is_protected: bool
+) -> None:
+    for node_id in node_ids:
+        node = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
+        node.get_attribute(attribute).value = value
+        node.get_attribute(attribute).is_protected = is_protected
+        await node.save(db=db)
 
 
 async def _rename_color(
-    db: InfrahubDatabase, branch: Branch, names: tuple[str, ...], shape: dict[str, Any], from_name: str = "color"
+    db: InfrahubDatabase,
+    branch: Branch,
+    kind: str,
+    names: tuple[str, ...],
+    from_name: str = "color",
+    is_shape_renamed: bool = False,
 ) -> None:
     """Rename `color` on the branch to each name in turn, with one schema load for each rename.
 
-    `from_name` is the name that an earlier rename gave to `color` on this branch.
+    `from_name` is the name that an earlier rename gave to `color`. The first load also renames `shape` to `outline`
+    when `is_shape_renamed` is set.
     """
+    shape = SHAPE
+    if is_shape_renamed:
+        shape = renamed_attribute(branch=branch, kind=kind, attribute=SHAPE, new_name="outline")
     current = {**COLOR, "name": from_name}
     for new_name in names:
-        renamed = renamed_attribute(branch=branch, kind=WIDGET_KIND, attribute=current, new_name=new_name)
-        await load_schema_file(db=db, branch=branch, schema_file=widget_file([NAME, renamed, shape]))
+        renamed = renamed_attribute(branch=branch, kind=kind, attribute=current, new_name=new_name)
+        await load_schema_file(db=db, branch=branch, schema_file=_kind_file(kind, [NAME, renamed, shape]))
         current = {**COLOR, "name": new_name}
+        shape = {**SHAPE, "name": shape["name"]}
 
 
 async def _copy_inherited_edges(
@@ -242,369 +289,375 @@ async def _tied_edges(db: InfrahubDatabase) -> list[TiedAttributeEdges]:
     return query.get_tied_edges()
 
 
-async def test_the_search_covers_the_kinds_and_the_names_of_the_renamed_attributes(
-    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
-) -> None:
-    """A profile or a template of any kind can hold the attribute, so the search covers all of them."""
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("widget",))
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    assert await _renamed_attributes(db=db) == RenamedAttributes(node_labels=(), name_groups=())
-    result_without_a_rename = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    await _rename_color(db=db, branch=branch, names=("paint", "tint"), shape=SHAPE)
-
-    assert (result_without_a_rename.errors, result_without_a_rename.nbr_migrations_executed) == ([], 0)
-    assert await _renamed_attributes(db=db) == RenamedAttributes(
-        node_labels=(
-            InfrahubKind.OBJECTCOMPONENTTEMPLATE,
-            InfrahubKind.OBJECTTEMPLATE,
-            InfrahubKind.PROFILE,
-            WIDGET_KIND,
-        ),
-        name_groups=(("color", "paint", "tint"),),
-    )
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in RENAMED_ON_BRANCH_CASES])
-async def test_a_branch_reads_its_own_value_and_flag_after_the_upgrade(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    dependency_provider: Provider,
-    case: RenamedOnBranchCase,
-) -> None:
-    """The attribute of `copied` also holds the inherited value and flag; `control` holds what the rename writes now."""
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied", "control"))
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    await _rename_color(db=db, branch=branch, names=case.names_on_branch, shape=SHAPE)
-    attribute = case.names_on_branch[-1]
-    await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute=attribute)
-    if case.rebase is RebaseTime.BEFORE_THE_UPGRADE:
-        branch = await rebase_branch(
-            db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
-        )
-    assert await _active_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute=attribute) == (
-        BOTH_VALUES_AND_FLAGS
-    )
-
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-    second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
-    if case.rebase is RebaseTime.AFTER_THE_UPGRADE:
-        branch = await rebase_branch(
-            db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
-        )
-
-    assert (result.errors, result.nbr_migrations_executed) == ([], 2)
-    assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
-    assert {
-        name: await _active_edges(db=db, branch=branch, node_id=node_id, attribute=attribute)
-        for name, node_id in node_ids.items()
-    } == {"copied": VALUE_AND_FLAG_OF_THE_BRANCH, "control": VALUE_AND_FLAG_OF_THE_BRANCH}
-    assert {
-        name: await _read(db=db, branch=branch, node_id=node_id, attribute=attribute)
-        for name, node_id in node_ids.items()
-    } == {"copied": ("green", True), "control": ("green", True)}
-    assert await _tied_edges(db=db) == []
-
-
-async def test_a_branch_reads_its_own_value_when_another_renamed_attribute_hides_that_value(
-    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
-) -> None:
-    """The branch also renamed `shape`, whose inherited value is the value that the branch gave to `color`."""
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    outline = renamed_attribute(branch=branch, kind=WIDGET_KIND, attribute=SHAPE, new_name="outline")
-    await _rename_color(db=db, branch=branch, names=("paint",), shape=outline)
-    await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint")
-
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    assert (result.errors, result.nbr_migrations_executed) == ([], 2)
-    assert await _active_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint") == (
-        VALUE_AND_FLAG_OF_THE_BRANCH
-    )
-    assert await _tied_edges(db=db) == []
-
-
-async def test_the_default_branch_reads_the_value_and_flag_of_a_merged_branch_after_the_upgrade(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    dependency_provider: Provider,
-) -> None:
-    """The default branch held the value of the branch on `converged` at an earlier time, so its two values stay."""
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied", "control", "converged"))
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
-    for name in ("copied", "converged"):
-        await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids[name], attribute="paint")
-    await db.execute_query(
-        query=ADD_ENDED_DEFAULT_BRANCH_VALUE,
-        params={
-            "node_id": node_ids["converged"],
-            "attribute": "color",
-            "branch": default_branch.name,
-            "value": "green",
-        },
-    )
-    await merge_branch(
-        db=db,
-        branch=branch,
-        default_branch=default_branch,
-        dependency_provider=dependency_provider,
-        user_id=TEST_ACTOR_ID,
-    )
-    assert await _active_edges(db=db, branch=default_branch, node_id=node_ids["copied"], attribute="paint") == (
-        BOTH_VALUES_AND_FLAGS
-    )
-
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-    second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    # Every copied edge of the merged branch, and on the default branch every one but the value of `converged`.
-    assert (result.errors, result.nbr_migrations_executed) == ([], 7)
-    assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
-    assert {
-        name: await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="paint")
-        for name, node_id in node_ids.items()
-    } == {
-        "copied": VALUE_AND_FLAG_OF_THE_BRANCH,
-        "control": VALUE_AND_FLAG_OF_THE_BRANCH,
-        "converged": {VALUE: ["green", "red"], FLAG: [True]},
-    }
-    assert {
-        name: await _read(db=db, branch=default_branch, node_id=node_ids[name], attribute="paint")
-        for name in ("copied", "control")
-    } == {"copied": ("green", True), "control": ("green", True)}
-    assert await _tied_edges(db=db) == [
-        TiedAttributeEdges(
-            branch=default_branch.name,
-            node_kind=WIDGET_KIND,
-            attribute_name="paint",
-            edge_type=VALUE,
-            nb_attributes=1,
-        )
-    ]
-
-
-async def test_the_default_branch_keeps_two_values_that_it_both_held_under_the_previous_name(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    dependency_provider: Provider,
-) -> None:
-    """The default branch renamed `color` to `paint` and set green, then a branch set red again and renamed `paint`.
-
-    The vertex of `paint` held both values on the default branch, so its edges do not tell which value the merge
-    kept.
-    """
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
-    node_id = node_ids["copied"]
-    await _rename_color(db=db, branch=default_branch, names=("paint",), shape=SHAPE)
-    on_default_branch = await NodeManager.get_one(db=db, id=node_id, branch=default_branch, raise_on_error=True)
-    on_default_branch.get_attribute("paint").value = "green"
-    await on_default_branch.save(db=db)
-    branch = await create_branch(branch_name=BRANCH_NAME, db=db)
-    on_branch = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
-    on_branch.get_attribute("paint").value = "red"
-    on_branch.get_attribute("paint").is_protected = True
-    await on_branch.save(db=db)
-    await _rename_color(db=db, branch=branch, names=("tint",), shape=SHAPE, from_name="paint")
-    await _copy_inherited_edges(db=db, branch=branch, node_id=node_id, attribute="tint", values=("green",))
-    await merge_branch(
-        db=db,
-        branch=branch,
-        default_branch=default_branch,
-        dependency_provider=dependency_provider,
-        user_id=TEST_ACTOR_ID,
-    )
-    assert await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="tint") == (
-        BOTH_VALUES_AND_FLAGS
-    )
-
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    # The copied value and flag of the merged branch, then the flag of the default branch.
-    assert (result.errors, result.nbr_migrations_executed) == ([], 3)
-    assert await _active_edges(db=db, branch=branch, node_id=node_id, attribute="tint") == {
-        VALUE: ["red"],
-        FLAG: [True],
-    }
-    assert await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="tint") == {
-        VALUE: ["green", "red"],
-        FLAG: [True],
-    }
-    assert await _tied_edges(db=db) == [
-        TiedAttributeEdges(
-            branch=default_branch.name, node_kind=WIDGET_KIND, attribute_name="tint", edge_type=VALUE, nb_attributes=1
-        )
-    ]
-
-
-async def test_a_branch_created_after_the_merge_reads_the_value_and_flag_of_the_merged_branch_after_the_upgrade(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    dependency_provider: Provider,
-) -> None:
-    """The later branch reads the default branch at the time of its start, which is before the upgrade."""
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied", "control"))
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
-    await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint")
-    await merge_branch(
-        db=db,
-        branch=branch,
-        default_branch=default_branch,
-        dependency_provider=dependency_provider,
-        user_id=TEST_ACTOR_ID,
-    )
-    later_branch = await create_branch(branch_name=LATER_BRANCH_NAME, db=db)
-    assert await _active_edges(db=db, branch=default_branch, node_id=node_ids["copied"], attribute="paint") == (
-        BOTH_VALUES_AND_FLAGS
-    )
-
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    assert result.errors == []
-    assert {
-        name: await _read(db=db, branch=later_branch, node_id=node_id, attribute="paint")
-        for name, node_id in node_ids.items()
-    } == {"copied": ("green", True), "control": ("green", True)}
-    assert await _tied_edges(db=db) == []
-
-
-async def test_the_default_branch_reads_the_value_of_a_later_branch_that_renamed_the_attribute_again(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    dependency_provider: Provider,
-) -> None:
-    """The default branch holds two values when the later branch starts, so the second rename copied both."""
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
-    node_id = node_ids["copied"]
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
-    await _copy_inherited_edges(db=db, branch=branch, node_id=node_id, attribute="paint", flags=())
-    await merge_branch(
-        db=db,
-        branch=branch,
-        default_branch=default_branch,
-        dependency_provider=dependency_provider,
-        user_id=TEST_ACTOR_ID,
-    )
-    later_branch = await create_branch(branch_name=LATER_BRANCH_NAME, db=db)
-    on_later_branch = await NodeManager.get_one(db=db, id=node_id, branch=later_branch, raise_on_error=True)
-    on_later_branch.get_attribute("paint").value = "blue"
-    await on_later_branch.save(db=db)
-    await _rename_color(db=db, branch=later_branch, names=("tint",), shape=SHAPE, from_name="paint")
-    await _copy_inherited_edges(
-        db=db, branch=later_branch, node_id=node_id, attribute="tint", values=("green", "red"), flags=()
-    )
-    await merge_branch(
-        db=db,
-        branch=later_branch,
-        default_branch=default_branch,
-        dependency_provider=dependency_provider,
-        user_id=TEST_ACTOR_ID,
-    )
-    three_values = {VALUE: ["blue", "green", "red"], FLAG: [True]}
-    assert {
-        name: await _active_edges(db=db, branch=tied_branch, node_id=node_id, attribute="tint")
-        for name, tied_branch in (("later", later_branch), ("default", default_branch))
-    } == {"later": three_values, "default": three_values}
-
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    # One value of `paint` on the first branch, then two values of `tint` on the later branch and on the default branch.
-    assert (result.errors, result.nbr_migrations_executed) == ([], 5)
-    assert {
-        name: await _active_edges(db=db, branch=tied_branch, node_id=node_id, attribute="tint")
-        for name, tied_branch in (("later", later_branch), ("default", default_branch))
-    } == {"later": {VALUE: ["blue"], FLAG: [True]}, "default": {VALUE: ["blue"], FLAG: [True]}}
-    assert await _read(db=db, branch=default_branch, node_id=node_id, attribute="tint") == ("blue", True)
-    assert await _tied_edges(db=db) == []
-
-
-async def test_a_branch_reads_its_own_owner_and_source_after_the_upgrade(
-    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
-) -> None:
-    """The branch replaced the owner and the source of `color` before the rename, and the rename copied both.
-
-    It also replaced those of `shape`, which is not renamed and whose inherited owner is the one it gave to `color`.
-    """
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
-    node_id = node_ids["copied"]
-    groups = await create_groups(db=db, names=("inherited", "of-the-branch", "other"))
-    await _add_owner_and_source(
-        db=db, branch=default_branch, node_id=node_id, attribute="color", peer_id=groups["inherited"]
-    )
-    await _add_owner_and_source(
-        db=db, branch=default_branch, node_id=node_id, attribute="shape", peer_id=groups["of-the-branch"]
-    )
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    await _add_owner_and_source(
-        db=db, branch=branch, node_id=node_id, attribute="color", peer_id=groups["of-the-branch"]
-    )
-    await _add_owner_and_source(db=db, branch=branch, node_id=node_id, attribute="shape", peer_id=groups["other"])
-    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
-    both = tuple(sorted((groups["inherited"], groups["of-the-branch"])))
-    assert await _owners_and_sources(db=db, branch=branch, node_id=node_id, attribute="paint") == {
-        "owners": both,
-        "sources": both,
-    }
-
+async def _upgrade(db: InfrahubDatabase) -> MigrationResult:
+    """Run the migration after the migration of the owners and the sources, in the order of an upgrade."""
     await Migration087().execute(migration_input=MigrationInput(db=db))
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
-    second_result = await Migration090().execute(migration_input=MigrationInput(db=db))
-
-    assert (result.errors, result.nbr_migrations_executed) == ([], 2)
-    assert (second_result.errors, second_result.nbr_migrations_executed) == ([], 0)
-    assert await _owners_and_sources(db=db, branch=branch, node_id=node_id, attribute="paint") == {
-        "owners": (groups["of-the-branch"],),
-        "sources": (groups["of-the-branch"],),
-    }
-    assert await _read(db=db, branch=branch, node_id=node_id, attribute="paint") == ("green", True)
-    assert await _tied_edges(db=db) == []
+    return await Migration090().execute(migration_input=MigrationInput(db=db))
 
 
-async def test_the_default_branch_reads_the_owner_and_source_of_a_merged_branch_after_the_upgrade(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    dependency_provider: Provider,
-) -> None:
-    node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("copied",))
-    node_id = node_ids["copied"]
-    groups = await create_groups(db=db, names=("inherited", "of-the-branch"))
-    await _add_owner_and_source(
-        db=db, branch=default_branch, node_id=node_id, attribute="color", peer_id=groups["inherited"]
-    )
-    branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    await _add_owner_and_source(
-        db=db, branch=branch, node_id=node_id, attribute="color", peer_id=groups["of-the-branch"]
-    )
-    await _rename_color(db=db, branch=branch, names=("paint",), shape=SHAPE)
-    await merge_branch(
-        db=db,
-        branch=branch,
-        default_branch=default_branch,
-        dependency_provider=dependency_provider,
-        user_id=TEST_ACTOR_ID,
-    )
-    both = tuple(sorted((groups["inherited"], groups["of-the-branch"])))
-    assert await _owners_and_sources(db=db, branch=default_branch, node_id=node_id, attribute="paint") == {
-        "owners": both,
-        "sources": both,
-    }
+class TestRenamedAttributesOfBranches:
+    """Branches that renamed `color` before the upgrade and are not merged.
 
-    await Migration087().execute(migration_input=MigrationInput(db=db))
-    result = await Migration090().execute(migration_input=MigrationInput(db=db))
+    The methods run in order: the state before the upgrade, the upgrade, a second run, then a rebase.
+    """
 
-    # The owner and the source of `paint` on the merged branch, then on the default branch.
-    assert (result.errors, result.nbr_migrations_executed) == ([], 4)
-    assert await _owners_and_sources(db=db, branch=default_branch, node_id=node_id, attribute="paint") == {
-        "owners": (groups["of-the-branch"],),
-        "sources": (groups["of-the-branch"],),
-    }
-    assert await _tied_edges(db=db) == []
+    @pytest.fixture(scope="class")
+    async def node_ids(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> dict[str, str]:
+        """`copied` will hold the inherited edges on each branch; `control` holds what the rename writes now."""
+        await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
+        return await _add_nodes(
+            db=db, default_branch=default_branch_scope_class, kind=WIDGET_KIND, names=("copied", "control")
+        )
+
+    @pytest.fixture(scope="class")
+    async def group_ids(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, node_ids: dict[str, str]
+    ) -> dict[str, str]:
+        """The owner of `shape` on the default branch is the owner that a branch will give to `color`."""
+        group_ids = await create_groups(db=db, names=("inherited", "of-the-branch", "other"))
+        for attribute, group in (("color", "inherited"), ("shape", "of-the-branch")):
+            await _add_owner_and_source(
+                db=db,
+                branch=default_branch_scope_class,
+                node_id=node_ids["copied"],
+                attribute=attribute,
+                peer_id=group_ids[group],
+            )
+        return group_ids
+
+    @pytest.fixture(scope="class")
+    async def branches(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dependency_provider_scope_class: Provider,
+        node_ids: dict[str, str],
+        group_ids: dict[str, str],
+    ) -> dict[str, Branch]:
+        """One branch for each case, by the name of the case."""
+        branches: dict[str, Branch] = {}
+        for case in RENAMED_ON_BRANCH_CASES:
+            branch = await create_branch(branch_name=case.name, db=db)
+            await _set_value(
+                db=db, branch=branch, node_ids=node_ids.values(), attribute="color", value="green", is_protected=True
+            )
+            if case.has_replaced_owner:
+                for attribute, group in (("color", "of-the-branch"), ("shape", "other")):
+                    await _add_owner_and_source(
+                        db=db, branch=branch, node_id=node_ids["copied"], attribute=attribute, peer_id=group_ids[group]
+                    )
+            await _rename_color(
+                db=db,
+                branch=branch,
+                kind=WIDGET_KIND,
+                names=case.names_on_branch,
+                is_shape_renamed=case.is_shape_renamed,
+            )
+            await _copy_inherited_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute=case.attribute)
+            if case.is_rebased_before_the_upgrade:
+                branch = await rebase_branch(
+                    db=db,
+                    default_branch=default_branch_scope_class,
+                    branch=branch,
+                    dependency_provider=dependency_provider_scope_class,
+                )
+            branches[case.name] = branch
+        return branches
+
+    @staticmethod
+    async def _read_branches(
+        db: InfrahubDatabase, node_ids: dict[str, str], branches: dict[str, Branch]
+    ) -> dict[str, dict[str, Any]]:
+        """Return, for each case, the open active edges and the read of the renamed attribute of each node."""
+        return {
+            case.name: {
+                name: (
+                    await _active_edges(db=db, branch=branches[case.name], node_id=node_id, attribute=case.attribute),
+                    await _read(db=db, branch=branches[case.name], node_id=node_id, attribute=case.attribute),
+                )
+                for name, node_id in node_ids.items()
+            }
+            for case in RENAMED_ON_BRANCH_CASES
+        }
+
+    async def _assert_upgraded(
+        self, db: InfrahubDatabase, node_ids: dict[str, str], group_ids: dict[str, str], branches: dict[str, Branch]
+    ) -> None:
+        own_edges_and_read = (VALUE_AND_FLAG_OF_THE_BRANCH, ("green", True))
+        assert await self._read_branches(db=db, node_ids=node_ids, branches=branches) == {
+            case.name: {"copied": own_edges_and_read, "control": own_edges_and_read} for case in RENAMED_ON_BRANCH_CASES
+        }
+        assert await _owners_and_sources(
+            db=db, branch=branches[RENAMED_ONCE.name], node_id=node_ids["copied"], attribute="paint"
+        ) == {"owners": (group_ids["of-the-branch"],), "sources": (group_ids["of-the-branch"],)}
+        assert await _tied_edges(db=db) == []
+
+    async def test_no_edge_is_deleted_before_a_rename(self, db: InfrahubDatabase, node_ids: dict[str, str]) -> None:
+        result = await Migration090().execute(migration_input=MigrationInput(db=db))
+
+        assert (result.errors, result.nbr_migrations_executed) == ([], 0)
+        assert await _renamed_attributes(db=db) == RenamedAttributes(node_labels=(), name_groups=())
+
+    async def test_the_search_covers_the_kinds_and_the_names_of_the_renamed_attributes(
+        self, db: InfrahubDatabase, branches: dict[str, Branch]
+    ) -> None:
+        """A profile or a template of any kind can hold the attribute, so the search covers all of them."""
+        assert await _renamed_attributes(db=db) == RenamedAttributes(
+            node_labels=(
+                InfrahubKind.OBJECTCOMPONENTTEMPLATE,
+                InfrahubKind.OBJECTTEMPLATE,
+                InfrahubKind.PROFILE,
+                WIDGET_KIND,
+            ),
+            name_groups=(("color", "paint", "tint"), ("outline", "shape")),
+        )
+
+    async def test_a_renamed_attribute_holds_the_inherited_edges_before_the_upgrade(
+        self, db: InfrahubDatabase, node_ids: dict[str, str], group_ids: dict[str, str], branches: dict[str, Branch]
+    ) -> None:
+        assert {
+            case.name: await _active_edges(
+                db=db, branch=branches[case.name], node_id=node_ids["copied"], attribute=case.attribute
+            )
+            for case in RENAMED_ON_BRANCH_CASES
+        } == {case.name: BOTH_VALUES_AND_FLAGS for case in RENAMED_ON_BRANCH_CASES}
+        both = tuple(sorted((group_ids["inherited"], group_ids["of-the-branch"])))
+        assert await _owners_and_sources(
+            db=db, branch=branches[RENAMED_ONCE.name], node_id=node_ids["copied"], attribute="paint"
+        ) == {"owners": both, "sources": both}
+
+    async def test_the_upgrade_deletes_the_inherited_edges_of_each_branch(
+        self, db: InfrahubDatabase, node_ids: dict[str, str], group_ids: dict[str, str], branches: dict[str, Branch]
+    ) -> None:
+        result = await _upgrade(db=db)
+
+        # The value and the flag of `copied` on each branch, then its owner and its source on one branch.
+        assert (result.errors, result.nbr_migrations_executed) == ([], 2 * len(RENAMED_ON_BRANCH_CASES) + 2)
+        await self._assert_upgraded(db=db, node_ids=node_ids, group_ids=group_ids, branches=branches)
+        await verify_graph(db=db, kinds=[WIDGET_KIND])
+
+    async def test_a_second_run_deletes_nothing(
+        self, db: InfrahubDatabase, node_ids: dict[str, str], group_ids: dict[str, str], branches: dict[str, Branch]
+    ) -> None:
+        result = await _upgrade(db=db)
+
+        assert (result.errors, result.nbr_migrations_executed) == ([], 0)
+        await self._assert_upgraded(db=db, node_ids=node_ids, group_ids=group_ids, branches=branches)
+
+    async def test_a_rebase_after_the_upgrade_keeps_the_value_and_the_flag_of_the_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dependency_provider: Provider,
+        node_ids: dict[str, str],
+        branches: dict[str, Branch],
+    ) -> None:
+        branch = await rebase_branch(
+            db=db,
+            default_branch=default_branch_scope_class,
+            branch=branches[REBASED_AFTER_THE_UPGRADE.name],
+            dependency_provider=dependency_provider,
+        )
+
+        assert {
+            name: (
+                await _active_edges(db=db, branch=branch, node_id=node_id, attribute="paint"),
+                await _read(db=db, branch=branch, node_id=node_id, attribute="paint"),
+            )
+            for name, node_id in node_ids.items()
+        } == {
+            "copied": (VALUE_AND_FLAG_OF_THE_BRANCH, ("green", True)),
+            "control": (VALUE_AND_FLAG_OF_THE_BRANCH, ("green", True)),
+        }
+
+
+class TestRenamedAttributesOfMergedBranches:
+    """Branches that renamed `color` and were merged before the upgrade.
+
+    The methods run in order: the state before the upgrade, the upgrade, then a second run.
+    """
+
+    @pytest.fixture(scope="class")
+    async def merged(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        dependency_provider_scope_class: Provider,
+    ) -> MergedBranches:
+        default_branch = default_branch_scope_class
+        await store_default_branch_schema(db=db, default_branch=default_branch)
+        widget_ids = await _add_nodes(
+            db=db, default_branch=default_branch, kind=WIDGET_KIND, names=("copied", "control", "converged")
+        )
+        gadget_id = (await _add_nodes(db=db, default_branch=default_branch, kind=GADGET_KIND, names=("copied",)))[
+            "copied"
+        ]
+        gizmo_id = (await _add_nodes(db=db, default_branch=default_branch, kind=GIZMO_KIND, names=("copied",)))[
+            "copied"
+        ]
+        group_ids = await create_groups(db=db, names=("inherited", "of-the-branch"))
+        await _add_owner_and_source(
+            db=db,
+            branch=default_branch,
+            node_id=widget_ids["copied"],
+            attribute="color",
+            peer_id=group_ids["inherited"],
+        )
+        await _rename_color(db=db, branch=default_branch, kind=GIZMO_KIND, names=("paint",))
+        await _set_value(
+            db=db, branch=default_branch, node_ids=[gizmo_id], attribute="paint", value="green", is_protected=False
+        )
+
+        branch = await create_branch(branch_name=BRANCH_NAME, db=db)
+        await _set_value(
+            db=db,
+            branch=branch,
+            node_ids=[*widget_ids.values(), gadget_id],
+            attribute="color",
+            value="green",
+            is_protected=True,
+        )
+        await _set_value(db=db, branch=branch, node_ids=[gizmo_id], attribute="paint", value="red", is_protected=True)
+        await _add_owner_and_source(
+            db=db, branch=branch, node_id=widget_ids["copied"], attribute="color", peer_id=group_ids["of-the-branch"]
+        )
+        await _rename_color(db=db, branch=branch, kind=WIDGET_KIND, names=("paint",))
+        await _rename_color(db=db, branch=branch, kind=GADGET_KIND, names=("paint",))
+        await _rename_color(db=db, branch=branch, kind=GIZMO_KIND, names=("tint",), from_name="paint")
+        for name in ("copied", "converged"):
+            await _copy_inherited_edges(db=db, branch=branch, node_id=widget_ids[name], attribute="paint")
+        await _copy_inherited_edges(db=db, branch=branch, node_id=gadget_id, attribute="paint", flags=())
+        await _copy_inherited_edges(db=db, branch=branch, node_id=gizmo_id, attribute="tint", values=("green",))
+        await db.execute_query(
+            query=ADD_ENDED_DEFAULT_BRANCH_VALUE,
+            params={
+                "node_id": widget_ids["converged"],
+                "attribute": "color",
+                "branch": default_branch.name,
+                "value": "green",
+            },
+        )
+        await merge_branch(
+            db=db,
+            branch=branch,
+            default_branch=default_branch,
+            dependency_provider=dependency_provider_scope_class,
+            user_id=TEST_ACTOR_ID,
+        )
+
+        later_branch = await create_branch(branch_name=LATER_BRANCH_NAME, db=db)
+        await _set_value(
+            db=db, branch=later_branch, node_ids=[gadget_id], attribute="paint", value="blue", is_protected=True
+        )
+        await _rename_color(db=db, branch=later_branch, kind=GADGET_KIND, names=("tint",), from_name="paint")
+        await _copy_inherited_edges(
+            db=db, branch=later_branch, node_id=gadget_id, attribute="tint", values=("green", "red"), flags=()
+        )
+        await merge_branch(
+            db=db,
+            branch=later_branch,
+            default_branch=default_branch,
+            dependency_provider=dependency_provider_scope_class,
+            user_id=TEST_ACTOR_ID,
+        )
+        return MergedBranches(
+            default_branch=default_branch,
+            branch=branch,
+            later_branch=later_branch,
+            widget_ids=widget_ids,
+            gadget_id=gadget_id,
+            gizmo_id=gizmo_id,
+            group_ids=group_ids,
+        )
+
+    @staticmethod
+    async def _assert_upgraded(db: InfrahubDatabase, merged: MergedBranches) -> None:
+        default_branch = merged.default_branch
+        both_values = {VALUE: ["green", "red"], FLAG: [True]}
+        assert {
+            name: await _active_edges(db=db, branch=default_branch, node_id=node_id, attribute="paint")
+            for name, node_id in merged.widget_ids.items()
+        } == {
+            "copied": VALUE_AND_FLAG_OF_THE_BRANCH,
+            "control": VALUE_AND_FLAG_OF_THE_BRANCH,
+            "converged": both_values,
+        }
+        # The later branch reads the default branch at the time of its start, which is before the upgrade.
+        assert {
+            (reader.name, name): await _read(db=db, branch=reader, node_id=merged.widget_ids[name], attribute="paint")
+            for reader in (default_branch, merged.later_branch)
+            for name in ("copied", "control")
+        } == {
+            (reader.name, name): ("green", True)
+            for reader in (default_branch, merged.later_branch)
+            for name in ("copied", "control")
+        }
+        assert await _owners_and_sources(
+            db=db, branch=default_branch, node_id=merged.widget_ids["copied"], attribute="paint"
+        ) == {"owners": (merged.group_ids["of-the-branch"],), "sources": (merged.group_ids["of-the-branch"],)}
+        assert {
+            reader.name: (
+                await _active_edges(db=db, branch=reader, node_id=merged.gadget_id, attribute="tint"),
+                await _read(db=db, branch=reader, node_id=merged.gadget_id, attribute="tint"),
+            )
+            for reader in (default_branch, merged.later_branch)
+        } == {
+            reader.name: ({VALUE: ["blue"], FLAG: [True]}, ("blue", True))
+            for reader in (default_branch, merged.later_branch)
+        }
+        assert {
+            reader.name: await _active_edges(db=db, branch=reader, node_id=merged.gizmo_id, attribute="tint")
+            for reader in (default_branch, merged.branch)
+        } == {default_branch.name: both_values, merged.branch.name: {VALUE: ["red"], FLAG: [True]}}
+        assert await _tied_edges(db=db) == [
+            TiedAttributeEdges(
+                branch=default_branch.name, node_kind=kind, attribute_name=attribute, edge_type=VALUE, nb_attributes=1
+            )
+            for kind, attribute in ((GIZMO_KIND, "tint"), (WIDGET_KIND, "paint"))
+        ]
+
+    async def test_the_default_branch_holds_the_inherited_edges_before_the_upgrade(
+        self, db: InfrahubDatabase, merged: MergedBranches
+    ) -> None:
+        default_branch = merged.default_branch
+        three_values = {VALUE: ["blue", "green", "red"], FLAG: [True]}
+        both_owners = tuple(sorted(merged.group_ids.values()))
+        assert await _active_edges(
+            db=db, branch=default_branch, node_id=merged.widget_ids["copied"], attribute="paint"
+        ) == (BOTH_VALUES_AND_FLAGS)
+        assert await _owners_and_sources(
+            db=db, branch=default_branch, node_id=merged.widget_ids["copied"], attribute="paint"
+        ) == {"owners": both_owners, "sources": both_owners}
+        assert {
+            reader.name: await _active_edges(db=db, branch=reader, node_id=merged.gadget_id, attribute="tint")
+            for reader in (default_branch, merged.later_branch)
+        } == {default_branch.name: three_values, merged.later_branch.name: three_values}
+        assert await _active_edges(db=db, branch=default_branch, node_id=merged.gizmo_id, attribute="tint") == (
+            BOTH_VALUES_AND_FLAGS
+        )
+
+    async def test_the_upgrade_deletes_the_inherited_edges_of_each_branch(
+        self, db: InfrahubDatabase, merged: MergedBranches
+    ) -> None:
+        result = await _upgrade(db=db)
+
+        # Widget: 6 edges of the branch (the value and the flag of two nodes, an owner and a source), then 5 of the
+        # default branch, where the value of `converged` stays.
+        # Gadget: 1 value of `paint` on the branch, then 2 values of `tint` on the later branch and on the default
+        # branch.
+        # Gizmo: the value and the flag of the branch, then the flag of the default branch.
+        assert (result.errors, result.nbr_migrations_executed) == ([], 11 + 5 + 3)
+        await self._assert_upgraded(db=db, merged=merged)
+        await verify_graph(db=db, kinds=[WIDGET_KIND, GADGET_KIND, GIZMO_KIND])
+
+    async def test_a_second_run_deletes_nothing(self, db: InfrahubDatabase, merged: MergedBranches) -> None:
+        result = await _upgrade(db=db)
+
+        assert (result.errors, result.nbr_migrations_executed) == ([], 0)
+        await self._assert_upgraded(db=db, merged=merged)
