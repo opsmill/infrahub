@@ -438,9 +438,10 @@ A run waiting out an in-process retry is silent for the whole wait: the flow eng
 
 Separate from Prefect's flow-run heartbeat, every API server and task worker publishes its own
 liveness key, `workers:active:{component}:worker:{worker_id}`, with a 15-second expiry, refreshed
-every 5 seconds (`refresh_worker_heartbeat` in `services/component.py`). The workers holding a live
-key form the active-worker set (`InfrahubComponent.list_active_worker_ids`), and four things read
-it: the deadlock cleanup (`locks/tasks.py`) deletes any lock older than
+every 5 seconds (`WorkerHeartbeatWriter` in `services/component.py`). The workers holding a live
+key form the active-worker set (`WorkerHeartbeatReader.list_active_worker_ids` in
+`services/component.py`, which needs the cache only; `InfrahubComponent.list_active_worker_ids`
+calls it), and four things read it: the deadlock cleanup (`locks/tasks.py`) deletes any lock older than
 `clean_up_deadlocks_interval_mins` whose holder has left the set; the merge failure identifier flags
 a `MERGING` branch whose lock holder left the set, after its grace period; the stale lock cleaner in
 merge recovery; and `wait_for_schema_to_converge`, which waits only for active workers to report the
