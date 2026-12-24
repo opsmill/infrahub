@@ -29,7 +29,7 @@ from infrahub.workflows.constants import WorkflowPriority
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import WorkflowRecorder
-from tests.helpers.component import build_worker_component
+from tests.helpers.component import build_worker_component, override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema import load_schema
 from tests.helpers.workflow_override import override_workflow
@@ -217,15 +217,16 @@ async def test_rebase_submits_the_refresh_of_the_profile_for_the_nodes_without_i
     events = MemoryInfrahubEvent()
     cache = MemoryCache()
 
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_dependency(build_event_service, lambda: events, dependency_provider=dependency_provider),
-        override_workflow(workflow, dependency_provider=dependency_provider),
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-    ):
-        await rebase_branch(
-            branch=dataset.branch.name, context=_context(default_branch=default_branch), send_events=True
-        )
+    async with override_worker_component(db=db, cache=cache, dependency_provider=dependency_provider):
+        with (
+            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
+            override_dependency(build_event_service, lambda: events, dependency_provider=dependency_provider),
+            override_workflow(workflow, dependency_provider=dependency_provider),
+            override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        ):
+            await rebase_branch(
+                branch=dataset.branch.name, context=_context(default_branch=default_branch), send_events=True
+            )
 
     assert workflow.get_submit_calls_for(PROFILE_REFRESH_MULTIPLE) == []
     assert _replayed_profile_calls(workflow=workflow) == [

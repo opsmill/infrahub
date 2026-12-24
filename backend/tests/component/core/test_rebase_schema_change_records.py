@@ -34,8 +34,9 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.database.validation import verify_graph
-from infrahub.workers.dependencies import build_database
+from infrahub.workers.dependencies import build_database, get_cache
 from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.component import build_command_heartbeat, override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema_change import read_branch_schema_change_records
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
@@ -112,8 +113,9 @@ async def _rebase(db: InfrahubDatabase, default_branch: Branch, branch: Branch, 
     context = InfrahubContext.init(
         branch=default_branch, account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE)
     )
-    with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-        await rebase_branch(branch=branch.name, context=context)
+    async with override_worker_component(db=db, cache=await get_cache(), dependency_provider=dependency_provider):
+        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
+            await rebase_branch(branch=branch.name, context=context)
 
 
 async def _applied_schema_changes(db: InfrahubDatabase, branch: Branch) -> tuple[StoredSchemaChange, ...]:
@@ -263,7 +265,9 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         capsys.readouterr()
 
         with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-            await trigger_rebase_branches(db=db, branches=[refused, rebased])
+            await trigger_rebase_branches(
+                db=db, branches=[refused, rebased], heartbeat=build_command_heartbeat(cache=memory_cache)
+            )
 
         report = " ".join(capsys.readouterr().out.split())
         assert REBASE_RESULT.findall(report) == [

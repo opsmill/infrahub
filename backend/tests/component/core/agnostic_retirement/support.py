@@ -32,6 +32,7 @@ from infrahub.workers.dependencies import build_cache, build_database
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.agnostic_edges import TEST_ACTOR_ID
+from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.workflow_override import override_workflow
 
@@ -128,13 +129,13 @@ async def rebase_branch(
         branch=default_branch,
         account=AccountSession(account_id=TEST_ACTOR_ID, auth_type=AuthType.NONE),
     )
+    cache = MemoryCache()
     # The doubles must come off even when an exception propagates through this block.
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
-        # A lambda rather than the bare class: fast_depends reads the callable's return annotation,
-        # and a class used as the factory resolves to `None` and fails its validation.
-        override_dependency(build_cache, lambda: MemoryCache(), dependency_provider=dependency_provider),  # noqa: PLW0108
-    ):
-        await rebase_branch_flow(branch=branch.name, context=context, send_events=False)
+    async with override_worker_component(db=db, cache=cache, dependency_provider=dependency_provider):
+        with (
+            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
+            override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
+            override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        ):
+            await rebase_branch_flow(branch=branch.name, context=context, send_events=False)
     return await Branch.get_by_name(db=db, name=branch.name)

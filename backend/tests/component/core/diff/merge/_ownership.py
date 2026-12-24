@@ -15,7 +15,8 @@ from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
 from infrahub.core.node import Node
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.workers.dependencies import build_database
+from infrahub.workers.dependencies import build_database, get_cache
+from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.ownership import OWNERS_FIELD, OwnerDataset
 
@@ -67,8 +68,9 @@ async def rebase_with_conflict_check(
     context = InfrahubContext.init(
         branch=default_branch, account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE)
     )
-    with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-        await rebase_branch(branch=branch.name, context=context)
+    async with override_worker_component(db=db, cache=await get_cache(), dependency_provider=dependency_provider):
+        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
+            await rebase_branch(branch=branch.name, context=context)
 
 
 def owner_property(
