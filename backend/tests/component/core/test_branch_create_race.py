@@ -160,3 +160,27 @@ class TestBranchCreateRaceCondition:
         created = await Branch.get_by_name(db=db, name=branch_model.name)
         assert created.status == BranchStatus.OPEN
         assert created.uuid != deleting_branch.uuid
+
+    async def test_name_shared_by_a_live_branch_and_one_being_deleted_reports_the_live_branch(
+        self,
+        db: InfrahubDatabase,
+        context: InfrahubContext,
+        branch_model: BranchCreateModel,
+    ) -> None:
+        """Earlier releases could store both, and deleting that name again would remove the data of the live branch."""
+        deleting_branch = await create_branch(branch_name=branch_model.name, db=db)
+        deleting_branch.status = BranchStatus.DELETING
+        await deleting_branch.save(db=db)
+        await create_branch(branch_name=branch_model.name, db=db)
+        creator = BranchCreator(
+            db=db,
+            lock_registry=lock.registry,
+            component=InfrahubComponent(
+                cache=MemoryCache(), db=db, message_bus=BusRecorder(), component_type=ComponentType.GIT_AGENT
+            ),
+            event_service=MemoryInfrahubEvent(),
+            workflow=WorkflowRecorder(),
+        )
+
+        with pytest.raises(ValidationError, match=rf"^The branch {branch_model.name} already exists$"):
+            await creator.create(model=branch_model, context=context)

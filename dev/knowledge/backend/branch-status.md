@@ -13,7 +13,7 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | `OPEN` | Active, writable | All |
 | `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate` |
 | `NEED_UPGRADE_REBASE` | Schema version behind | `BranchDelete` |
-| `DELETING` | Deletion in progress or failed; hidden from branch reads, and its name stays taken because the deletion finds its data by branch name | `BranchDelete` only, to run a failed deletion again |
+| `DELETING` | Deletion in progress or failed; hidden from branch reads, and its name stays taken because the deletion finds its data by branch name | `BranchDelete`, to run a failed deletion again. No status check refuses a write sent on the branch itself: it fails once the API server has removed the branch from its registry |
 | `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
 | `MERGE_FAILED` | A merge died (worker killed mid-merge); branch and default branch stay write-blocked until recovery | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
@@ -80,6 +80,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | File | Mutation | Check |
 |------|----------|-------|
 | `graphql/mutations/branch.py` | `BranchMerge` | Rejects `MERGED` source; rejects new merges/rebases while any merge is in progress |
+| `graphql/mutations/branch.py`, `core/branch/creator.py` | `BranchCreate` | Rejects a name that another branch holds, including a `DELETING` branch |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
 

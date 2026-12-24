@@ -867,8 +867,8 @@ async def test_branch_create_refuses_the_name_of_a_branch_left_deleting(
     assert create_result.errors is not None
     assert [error.message for error in create_result.errors] == [
         "The branch name-still-deleting already exists and is still being deleted. "
-        "Create it again when the deletion has finished. "
-        "If the deletion failed, delete the branch again first, for example with `infrahubctl branch delete`."
+        "Create it again when the task 'Delete branch name-still-deleting' has completed. "
+        "If that task failed, delete the branch again first, for example with `infrahubctl branch delete`."
     ]
 
 

@@ -121,7 +121,7 @@ The read-write kind implements the mapping described below; the read-only kind r
     listing, the filter decision is the one the first check made from the registry. It also drops
     the branches whose status rejects a commit. A branch created after that listing is caught when
     its creation reports that it exists already. The listing hides a branch being deleted, whose
-    creation is refused the same way: the sync skips that branch until the deletion ends.
+    creation is refused the same way: the sync skips that branch until the deletion completes.
 - The API's commit view calls `infrahub_branch_receives_imports` too. A branch the sync imports
   nothing into lists the repository's trunk, with the trunk commits it does not run marked
   `NOT_ON_BRANCH`, since only a rebase brings them to the branch. A branch that holds no commit
@@ -140,7 +140,8 @@ The read-write kind implements the mapping described below; the read-only kind r
   branch it lists can still be skipped, and a skipped branch keeps differing, so a line there would
   repeat every cycle. A branch skipped because the repository is `staging` or `inactive`, or
   because the listed Infrahub branches show that its Infrahub branch opts out of imports or refuses a
-  commit, gets a debug line naming the reason, on the same logger. Other skipped branches keep their
+  commit, or because its Infrahub branch is being deleted when the sync tries to create it, gets a
+  debug line naming the reason, on the same logger. Other skipped branches keep their
   own lines: a branch with no Infrahub branch, the colliding branch, a branch deferred by a pending
   push, a branch the remote-branch filter drops, and a new branch whose Infrahub branch turns out not
   to sync with Git when the sync creates it. A branch whose graph commit is behind is announced

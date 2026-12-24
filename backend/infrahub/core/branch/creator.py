@@ -35,13 +35,14 @@ async def check_branch_name_is_free(db: InfrahubDatabase, name: str) -> None:
     except BranchNotFoundError:
         return
 
-    if branch.status == BranchStatus.DELETING:
-        raise ValidationError(
-            f"The branch {name} already exists and is still being deleted. "
-            "Create it again when the deletion has finished. "
-            "If the deletion failed, delete the branch again first, for example with `infrahubctl branch delete`."
-        )
-    raise ValidationError(f"The branch {name} already exists")
+    # Two stored branches can share a name, and deleting it again would then remove the data of the live one.
+    if branch.status != BranchStatus.DELETING or await Branch.get_list(db=db, name=name, limit=1):
+        raise ValidationError(f"The branch {name} already exists")
+    raise ValidationError(
+        f"The branch {name} already exists and is still being deleted. "
+        f"Create it again when the task 'Delete branch {name}' has completed. "
+        "If that task failed, delete the branch again first, for example with `infrahubctl branch delete`."
+    )
 
 
 class BranchCreator:
