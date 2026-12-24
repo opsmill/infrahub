@@ -20,6 +20,10 @@ The validations and the migrations will also be applied:
 
 To view the migrations that each schema change ran on a branch, open **Schema > Schema Migrations**.
 
+## Review a failed load
+
+When a schema load fails during execution, **Last failed load** shows the recorded error and time above the branch revisions. Select **View details** to inspect the failed run and its migrations. Expand **Earlier failed loads** to inspect older attempts. Failed loads have no revision number and do not count toward the revision total. If Infrahub rejects a file or a data validation before execution starts, the load response contains the error and no attempt appears here.
+
 ## Check a merge
 
 Open **Schema Migrations** on the branch or proposed change, or open the **Schema Migrations** page. Select **Run pre-merge schema checks**. The [results](../proposed-changes/overview.mdx#pre-merge-schema-checks) show when the checks ran, whether the merge would pass, fail or be blocked, and where it would stop. A queued check waits for a worker. Once the worker starts, the check shows its current activity.

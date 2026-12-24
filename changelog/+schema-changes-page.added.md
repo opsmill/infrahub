@@ -1,1 +1,1 @@
-Added a Schema menu for viewing schema revisions and reviewing staged schemas, plus pre-merge schema checks in the CI Pipeline and automatic rechecks of stale results after rebasing from Schema Migrations.
+Added a Schema menu for viewing schema revisions, inspecting failed loads and reviewing staged schemas, plus pre-merge schema checks in the CI Pipeline and automatic rechecks of stale results after rebasing from Schema Migrations.

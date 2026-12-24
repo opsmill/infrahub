@@ -94,7 +94,7 @@ export function getSourceLabel(source: SchemaChangeSource): string {
 export function getDirectionLabel(direction: SchemaChangeStepDirection, main: string): string {
   switch (direction) {
     case SchemaChangeStepDirection.DIRECT:
-      return "Applied to the branch that stores it";
+      return "Ran on the branch that stores it";
     case SchemaChangeStepDirection.BRANCH_ON_DEFAULT:
       return `A schema revision from the branch ran on objects from ${main}.`;
     case SchemaChangeStepDirection.DEFAULT_ON_BRANCH:

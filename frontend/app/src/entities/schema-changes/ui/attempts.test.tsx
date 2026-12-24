@@ -9,6 +9,7 @@ import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status"
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import { getFailedSchemaLoadsFromApi } from "@/entities/schema-changes/api/get-failed-schema-loads-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationCountsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-counts-from-api";
@@ -48,6 +49,7 @@ vi.mock("@/entities/branches/domain/use-cases/get-branch-action-state");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/branches/ui/hooks/use-branch-status");
+vi.mock("@/entities/schema-changes/api/get-failed-schema-loads-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
@@ -141,6 +143,9 @@ describe("the attempts that did not change the schema", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { count: 0, edges: [] } },
+    });
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(useAuth).mockReturnValue({

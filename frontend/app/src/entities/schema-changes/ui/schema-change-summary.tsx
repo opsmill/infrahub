@@ -467,7 +467,7 @@ export function SchemaChangeSummary({
             <StatusRow change={change} />
             <MergeAttemptSummaryRow change={change} />
             <OnMainSummaryRow change={change} />
-            <DataRow change={change} />
+            {change.status === SchemaChangeStatus.APPLIED && <DataRow change={change} />}
             <CountsRow
               change={change}
               migrationCount={countStepMigrations(change.steps)}

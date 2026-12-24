@@ -3,6 +3,7 @@ import {
   SchemaChangeMigrationStatus,
 } from "@/shared/api/graphql/generated/types";
 
+import type { FailedSchemaLoadsResponse } from "@/entities/schema-changes/api/get-failed-schema-loads-from-api";
 import type { SchemaChangeResponse } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import type { SchemaChangeOperationMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import type { SchemaChangeOperationsResponse } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
@@ -10,6 +11,7 @@ import type { SchemaChangeStepMigrationsResponse } from "@/entities/schema-chang
 import type { SchemaChangesResponse } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import type { StagedSchemaChangeResponse } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 import type {
+  FailedSchemaLoad,
   FailingNodes,
   ImpactStep,
   JsonValue,
@@ -96,6 +98,22 @@ export function mapToSchemaChangeSummary(node: SummaryWire): SchemaChangeSummary
     ...mapToSchemaChangeFields(node),
     operation_count: node.operations.count,
     first_operation: firstOperation ? mapToSchemaChangeOperation(firstOperation) : null,
+  };
+}
+
+export function mapToFailedSchemaLoads(
+  loads: FailedSchemaLoadsResponse["InfrahubSchemaChange"]
+): Page<FailedSchemaLoad> {
+  return {
+    count: loads.count,
+    items: loads.edges.map(({ node }) => {
+      const step = node.steps.edges[0]?.node;
+      return {
+        id: node.id,
+        created_at: toDateTime(node.created_at),
+        error: step?.error ?? step?.application?.error ?? null,
+      };
+    }),
   };
 }
 

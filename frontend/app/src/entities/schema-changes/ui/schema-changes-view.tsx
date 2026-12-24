@@ -20,7 +20,11 @@ import {
   getCalculationWarning,
   isImpactPending,
 } from "@/entities/schema-changes/domain/rules/impact-calculation";
-import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
+import {
+  getLatestSchemaChangeId,
+  getLoadedSchemaChanges,
+} from "@/entities/schema-changes/domain/rules/schema-change-history";
+import { FailedSchemaLoads } from "@/entities/schema-changes/ui/failed-schema-loads";
 import { FromMainHistoryGroup } from "@/entities/schema-changes/ui/from-main-history-group";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
 import { MainChangeOnBranch } from "@/entities/schema-changes/ui/main-change-on-branch";
@@ -29,6 +33,7 @@ import {
   OperationTargetProvider,
   useOperationTarget,
 } from "@/entities/schema-changes/ui/operation-target";
+import { useGetFailedSchemaLoads } from "@/entities/schema-changes/ui/queries/get-failed-schema-loads.query";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import {
   type ResultOnMain,
@@ -124,7 +129,24 @@ function SchemaChangesHistory({
       ? getMainChangesOnBranch(resultOnMain.result).steps
       : [];
   const selectedMainStep = findMainChangeStep(resultOnMain?.result ?? null, selectedId);
-  const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
+  const failedLoads = useGetFailedSchemaLoads({
+    branchName,
+    enabled: !isMergeScope,
+    runningId: changes.find((change) => change.status === SchemaChangeStatus.RUNNING)?.id,
+  });
+  const lastFailure =
+    !isMergeScope && !failedLoads.isRefetchError ? failedLoads.data?.pages[0]?.items[0] : undefined;
+  const latest = changes[0];
+  const schemaChangeId = selectedId ?? getLatestSchemaChangeId(latest, lastFailure);
+  // Follow a running load while history and failed attempts refresh independently.
+  const runningSelection =
+    !isMergeScope && !selectedId && latest?.status === SchemaChangeStatus.RUNNING
+      ? latest.id
+      : null;
+  React.useEffect(() => {
+    if (runningSelection) setSelectedId(runningSelection);
+  }, [runningSelection, setSelectedId]);
+
   const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
   const [lastMainId, setLastMainId] = React.useState<string | null>(null);
   if (selectedMainStep && selectedId !== lastMainId) setLastMainId(selectedId);
@@ -145,6 +167,7 @@ function SchemaChangesHistory({
     !!schemaChangeId &&
     !isSelectedListed &&
     !isSelectionLeftOut &&
+    selected.data?.status !== SchemaChangeStatus.RUNNING &&
     selected.isSuccess &&
     hasNextPage &&
     !error;
@@ -183,7 +206,12 @@ function SchemaChangesHistory({
   return (
     // Once the header above scrolls away, the two columns fill the scrolling area and scroll apart.
     <div className="flex shrink-0 flex-col lg:h-full lg:flex-row">
-      {(error || changes.length > 0 || mainSteps.length > 0 || (isMergeScope && resultOnMain)) && (
+      {(error ||
+        lastFailure ||
+        (!isMergeScope && failedLoads.error) ||
+        changes.length > 0 ||
+        mainSteps.length > 0 ||
+        (isMergeScope && resultOnMain)) && (
         <aside
           aria-label={`Schema changes of ${branchName}`}
           className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
@@ -195,6 +223,9 @@ function SchemaChangesHistory({
             }}
             className="min-h-0 grow"
           >
+            {!isMergeScope && (
+              <FailedSchemaLoads key={branchName} query={failedLoads} selectedId={schemaChangeId} />
+            )}
             {resultOnMain && mainSteps.length > 0 && (
               <FromMainHistoryGroup
                 steps={mainSteps}
@@ -273,7 +304,7 @@ function SchemaChangesHistory({
           <SchemaChangeDetails
             key={schemaChangeId}
             schemaChangeId={schemaChangeId}
-            onShowNewest={showNewest}
+            onShowNewest={lastFailure && latest ? () => select(latest.id) : showNewest}
             titleRef={
               movedToId === schemaChangeId
                 ? (title) => {
@@ -284,25 +315,27 @@ function SchemaChangesHistory({
                 : undefined
             }
             navigation={
-              <SchemaChangePager
-                branchName={branchName}
-                changes={changes}
-                selectedId={schemaChangeId}
-                count={count}
-                hasNextPage={hasNextPage}
-                isFetchingNextPage={isFetchingNextPage}
-                isSelectionUnlisted={
-                  !isSelectedListed && (isSelectionLeftOut || !hasNextPage || selected.isError)
-                }
-                loadNextPage={async () => {
-                  const result = await fetchNextPage({ cancelRefetch: false });
-                  return getLoadedSchemaChanges(result.data?.pages ?? []);
-                }}
-                onMove={(id) => {
-                  setMovedToId(id);
-                  setSelectedId(id);
-                }}
-              />
+              !isMergeScope && selected.data?.status === SchemaChangeStatus.FAILED ? null : (
+                <SchemaChangePager
+                  branchName={branchName}
+                  changes={changes}
+                  selectedId={schemaChangeId}
+                  count={count}
+                  hasNextPage={hasNextPage}
+                  isFetchingNextPage={isFetchingNextPage}
+                  isSelectionUnlisted={
+                    !isSelectedListed && (isSelectionLeftOut || !hasNextPage || selected.isError)
+                  }
+                  loadNextPage={async () => {
+                    const result = await fetchNextPage({ cancelRefetch: false });
+                    return getLoadedSchemaChanges(result.data?.pages ?? []);
+                  }}
+                  onMove={(id) => {
+                    setMovedToId(id);
+                    setSelectedId(id);
+                  }}
+                />
+              )
             }
           />
         )}

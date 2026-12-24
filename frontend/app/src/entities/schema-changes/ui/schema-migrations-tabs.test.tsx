@@ -23,6 +23,7 @@ import type { ProposedChangeOutletContext } from "@/entities/proposed-changes/ui
 import { ProposedChangeTabs } from "@/entities/proposed-changes/ui/tabs/proposed-change-tabs";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import { getFailedSchemaLoadsFromApi } from "@/entities/schema-changes/api/get-failed-schema-loads-from-api";
 import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationCountsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-counts-from-api";
@@ -77,6 +78,7 @@ vi.mock("@/shared/components/buttons/retry", () => ({
   ),
 }));
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
+vi.mock("@/entities/schema-changes/api/get-failed-schema-loads-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
@@ -224,6 +226,9 @@ describe("Schema Migrations tab", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getFailedSchemaLoadsFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { count: 0, edges: [] } },
+    });
     vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getSchemaChangeOperationCountsFromApi).mockResolvedValue({
@@ -462,6 +467,7 @@ describe("Schema Migrations tab", () => {
       const component = await renderProposedChange(
         "/proposed-changes/pc-1/schema-migrations?schema_change=outside"
       );
+      expect(getFailedSchemaLoadsFromApi).not.toHaveBeenCalled();
       await expect
         .element(component.getByText(/Only applied schema revisions are eligible to merge/))
         .toBeVisible();
