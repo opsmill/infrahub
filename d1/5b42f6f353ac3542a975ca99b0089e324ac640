@@ -1,0 +1,47 @@
+backend/infrahub/branch/status_checker.py
+  s_d3791fa7e348a3::t_e5a8141eb25145 9,49-54
+backend/infrahub/core/branch/tasks.py
+  s_d3791fa7e348a3::t_9cdb1b44010a80 3,60-69,83,94,101,119-122,124-128,210-212,214-217,221,224-229,234,237-244,246-250,252-253,255-263,267-269,271-274,276-289,291-301,303-319,321-341,343-418,420-426,429-449,452-454,457-472,492,494,527,545,574-575,599-600,672-678,684-685,709-717
+backend/infrahub/core/rebase/deletion_guard.py
+  s_d3791fa7e348a3::t_24c7b78bc3abf7 1-66
+backend/infrahub/graphql/mutations/branch.py
+  s_d3791fa7e348a3::t_a1e876719315d5 18-19,199-201,304-309,421
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_d3791fa7e348a3::t_37f3858f5713ae 23,205,553-554
+backend/tests/component/branch/test_purge_deleted_branch_tasks.py
+  s_d3791fa7e348a3::t_0b867da3917add 20,22,67,82-84
+backend/tests/component/core/merge/test_merge_of_a_branch_whose_rebase_has_not_ended.py
+  s_d3791fa7e348a3::t_4200c99d23ba16 1-156
+backend/tests/component/core/rebase/test_branch_deletion_flow.py
+  s_d3791fa7e348a3::t_5b5acecafd26d1 1-74
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_d3791fa7e348a3::t_aa9c2e3d3fc6bb 1-347
+backend/tests/component/graphql/mutations/test_branch.py
+  s_d3791fa7e348a3::t_e4e6acde4f9dff 1,21-25,31,34,36,43,563-903
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_d3791fa7e348a3::t_1c93800cc65f1c 32,34,1045-1092
+backend/tests/component/merge_recompute_coalescing/test_merge_submits_coalesced.py
+  s_d3791fa7e348a3::t_38cc4ed423568e 40,159-166,222-229,282-289
+backend/tests/functional/branch/test_requests_during_a_rebase.py
+  s_d3791fa7e348a3::t_ad18abb2085123 1-257
+backend/tests/unit/branch/test_status_checker.py
+  s_d3791fa7e348a3::t_1aa8438c52eb94 1-58
+backend/tests/unit/core/rebase/test_deletion_guard.py
+  s_d3791fa7e348a3::t_a4f7c87395b85d 1-2,7-41,45-46,48-50,52-55,57-79,81-83,85-86,88-137,139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d15b42f6f353ac3542a975ca99b0089e324ac640",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
