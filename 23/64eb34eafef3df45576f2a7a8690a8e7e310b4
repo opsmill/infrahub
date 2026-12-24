@@ -1,0 +1,21 @@
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_4c2ab4a3da3201 52-55,86-88,180-182,199-204,414
+docs/docs/branches/rebase.mdx
+  s_d3791fa7e348a3::t_4c2ab4a3da3201 124-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2364eb34eafef3df45576f2a7a8690a8e7e310b4",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
