@@ -1,6 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
-import { MemoryRouter } from "react-router";
 import { toast } from "react-toastify";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
@@ -11,7 +10,6 @@ import { store } from "@/shared/stores";
 import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
 import { branchesState } from "@/entities/branches/stores";
-import { useNavigateAfterBranchRemoval } from "@/entities/branches/ui/hooks/use-navigate-after-branch-removal";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
@@ -19,18 +17,18 @@ import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finish
 
 import { generateBranch } from "../../../../../tests/fake/branch";
 
+const { leaveDeletedBranch } = vi.hoisted(() => ({ leaveDeletedBranch: vi.fn() }));
+
 vi.mock("react-toastify", { spy: true });
 vi.mock("@/entities/branches/domain/use-cases/delete-branches");
-vi.mock("@/entities/branches/ui/hooks/use-navigate-after-branch-removal");
+vi.mock("@/entities/branches/ui/hooks/use-navigate-after-branch-removal", () => ({
+  useNavigateAfterBranchRemoval: () => ({ leaveDeletedBranch }),
+}));
 vi.mock("@/entities/tasks/domain/use-cases/has-task-failed");
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
-  React.createElement(
-    MemoryRouter,
-    null,
-    React.createElement(QueryClientProvider, { client: queryClient }, children)
-  );
+  React.createElement(QueryClientProvider, { client: queryClient }, children);
 
 const initialBranches = store.get(branchesState);
 const listedNames = () => store.get(branchesState).map(({ name }) => name);
@@ -40,16 +38,11 @@ const toastedMessages = () =>
     .mock.calls.map(([alert]) => (alert as React.ReactElement<{ message: string }>).props.message);
 
 describe("useDeleteBranchesMutation", () => {
-  const leaveDeletedBranch = vi.fn();
-
   beforeEach(() => {
     store.set(branchesState, [
       generateBranch({ name: "feature-1" }),
       generateBranch({ name: "feature-2" }),
     ]);
-    vi.mocked(useNavigateAfterBranchRemoval).mockReturnValue({
-      leaveDeletedBranch,
-    } as unknown as ReturnType<typeof useNavigateAfterBranchRemoval>);
     vi.mocked(isTaskFinished).mockResolvedValue(true);
     vi.mocked(hasTaskFailed).mockResolvedValue(false);
   });
