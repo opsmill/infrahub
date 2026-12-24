@@ -14,6 +14,7 @@ import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-k
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
+import { toastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
 
@@ -26,6 +27,7 @@ vi.mock("@/entities/branches/ui/hooks/use-navigate-after-branch-removal", () => 
 }));
 vi.mock("@/entities/tasks/domain/use-cases/has-task-failed");
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
+vi.mock("@/entities/tasks/ui/toast-task-started");
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(QueryClientProvider, { client: queryClient }, children);
@@ -115,6 +117,66 @@ describe("useDeleteBranchesMutation", () => {
     expect(listedWhenLeaving).toEqual([["feature-1", "feature-2"]]);
     expect(listedNames()).toEqual(["feature-2"]);
     expect(toastedMessages()).toEqual(["Failed to delete branch: feature-2. Deletion refused"]);
+  });
+
+  test("removes an accepted branch from every loaded branch list, whatever its filters", async () => {
+    // GIVEN
+    const queryKey = branchesQueryKeys.list({ filters: [] });
+    queryClient.setQueryData(queryKey, {
+      pages: [[generateBranch({ name: "feature-1" }), generateBranch({ name: "feature-2" })]],
+      pageParams: [0],
+    });
+    vi.mocked(isTaskFinished).mockResolvedValue(false);
+    vi.mocked(deleteBranches).mockResolvedValue({
+      accepted: [{ name: "feature-1", taskId: "task-1" }],
+      refused: [],
+    });
+    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+
+    // WHEN
+    await result.current.mutateAsync({ names: ["feature-1"] });
+
+    // THEN
+    const list = queryClient.getQueryData<{ pages: Array<Array<{ name: string }>> }>(queryKey);
+    expect(list?.pages.map((page) => page.map(({ name }) => name))).toEqual([["feature-2"]]);
+    expect(toastTaskStarted).toHaveBeenCalledExactlyOnceWith(
+      "Deletion of branch feature-1 started.",
+      "task-1"
+    );
+  });
+
+  test("reloads the branches once, after the last of several deletion tasks ends", async () => {
+    // GIVEN
+    let endSecondTask = () => {};
+    vi.mocked(isTaskFinished).mockImplementation(async ({ taskId }) => {
+      if (taskId === "task-2") await new Promise<void>((resolve) => (endSecondTask = resolve));
+      return true;
+    });
+    vi.mocked(deleteBranches).mockResolvedValue({
+      accepted: [
+        { name: "feature-1", taskId: "task-1" },
+        { name: "feature-2", taskId: "task-2" },
+      ],
+      refused: [],
+    });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+    await result.current.mutateAsync({ names: ["feature-1", "feature-2"] });
+    await expect.poll(() => vi.mocked(hasTaskFailed).mock.calls.length).toBe(1);
+    const reloadsBeforeTheEnd = invalidateSpy.mock.calls.length;
+
+    // WHEN
+    endSecondTask();
+
+    // THEN
+    await expect
+      .poll(() => invalidateSpy.mock.calls)
+      .toEqual([
+        [{ queryKey: branchesQueryKeys.all }],
+        [{ queryKey: branchGitStatusQueryKeys.all }],
+      ]);
+    expect(reloadsBeforeTheEnd).toBe(0);
+    expect(toastTaskStarted).toHaveBeenCalledExactlyOnceWith("Deletion of 2 branches started.");
   });
 
   test("reloads the branches and leaves none when the server refuses every deletion", async () => {

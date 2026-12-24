@@ -451,10 +451,12 @@ entities/branches/
 ├── domain/
 │   ├── model/
 │   │   ├── branch.ts                 # BranchListItem, BranchDetail (imports generated BranchStatus)
+│   │   ├── branch-deletion.ts
 │   │   └── branch-events.ts
 │   ├── rules/
 │   │   ├── branch-filters.ts         # pure filter-extraction helpers
-│   │   └── find-selected-branch.ts
+│   │   ├── find-selected-branch.ts
+│   │   └── get-deletion-failure-messages.ts
 │   └── use-cases/
 │       ├── get-branches.ts           # calls api fetcher + api mapper; extracts filters via rules
 │       ├── create-branch.ts

@@ -7,7 +7,7 @@ const TASK_FINISHED_REFETCH_INTERVAL_MS = 5000;
 // A task the server never lists, such as a purged one, would otherwise be checked for as long as the page stays open.
 const TASK_FINISHED_MAX_CHECKS = 360;
 
-function isDoneChecking(state: QueryState<boolean>): boolean {
+export function isDoneChecking(state: QueryState<boolean>): boolean {
   return (
     state.data === true ||
     state.dataUpdateCount + state.errorUpdateCount >= TASK_FINISHED_MAX_CHECKS
