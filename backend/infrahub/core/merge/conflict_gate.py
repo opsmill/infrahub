@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 class DataConflictGate(Protocol):
     """Refuses the merge of a branch for the conflicts of its diff that the entry point of the merge does not accept."""
 
-    async def check(self, *, source_branch: Branch) -> None:
+    async def check(self, *, branch: Branch) -> None:
         """Raise the refusal of the merge when the diff of the branch holds a conflict that refuses it."""
         ...
 
@@ -24,7 +24,7 @@ class RefuseEveryConflictGate(DataConflictGate):
     def __init__(self, diff_reader: BranchDiffReader) -> None:
         self.diff_reader = diff_reader
 
-    async def check(self, *, source_branch: Branch) -> None:
+    async def check(self, *, branch: Branch) -> None:
         """Raise when the diff of the branch holds a conflict.
 
         Raises:
@@ -32,10 +32,10 @@ class RefuseEveryConflictGate(DataConflictGate):
 
         """
         async for _ in self.diff_reader.get_all_conflicts_for_diff(
-            diff_branch_name=source_branch.name, tracking_id=BranchTrackingId(name=source_branch.name)
+            diff_branch_name=branch.name, tracking_id=BranchTrackingId(name=branch.name)
         ):
             raise MergeRefusedError(
-                f"Branch {source_branch.name} contains conflicts with the default branch."
+                f"Branch {branch.name} contains conflicts with the default branch."
                 " Please create a Proposed Change to resolve the conflicts or manually update them before merging."
             )
 
@@ -46,7 +46,7 @@ class RefuseUnresolvedConflictGate(DataConflictGate):
     def __init__(self, diff_reader: BranchDiffReader) -> None:
         self.diff_reader = diff_reader
 
-    async def check(self, *, source_branch: Branch) -> None:
+    async def check(self, *, branch: Branch) -> None:
         """Raise when a conflict of the diff of the branch is not resolved.
 
         Raises:
@@ -57,9 +57,9 @@ class RefuseUnresolvedConflictGate(DataConflictGate):
         unresolved_paths = [
             conflict_path
             async for conflict_path, conflict in self.diff_reader.get_all_conflicts_for_diff(
-                diff_branch_name=source_branch.name, tracking_id=BranchTrackingId(name=source_branch.name)
+                diff_branch_name=branch.name, tracking_id=BranchTrackingId(name=branch.name)
             )
             if conflict.selected_branch is None or conflict.resolvable is False
         ]
         if unresolved_paths:
-            raise MergeConflictsUnresolvedError(conflict_paths=unresolved_paths, branch_name=source_branch.name)
+            raise MergeConflictsUnresolvedError(conflict_paths=unresolved_paths, branch_name=branch.name)

@@ -129,9 +129,7 @@ class BranchDiffLocker(Protocol):
 
 
 class BeforeMergeReadingSource(Protocol):
-    async def read(
-        self, *, source_branch: Branch, destination_branch: Branch, at: Timestamp | None = None
-    ) -> BeforeMergeReading: ...
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading: ...
 
 
 class BeforeMergeNodeIdSource(Protocol):

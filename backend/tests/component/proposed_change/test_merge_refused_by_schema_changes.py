@@ -300,7 +300,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
         assert await _proposed_change_state(db=db, proposed_change_id=attempt.proposed_change_id) == "open"
 
         application = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=BRANCH_WITH_A_SHORTER_NAME
+            branch=BRANCH_WITH_A_SHORTER_NAME
         )
         assert application is not None
         assert application.application.status is SchemaChangeApplicationStatus.REFUSED
@@ -354,7 +354,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
         assert await _proposed_change_state(db=db, proposed_change_id=attempt.proposed_change_id) == "open"
 
         application = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=BRANCH_WITH_A_COLOR
+            branch=BRANCH_WITH_A_COLOR
         )
         assert application is not None
         assert application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK

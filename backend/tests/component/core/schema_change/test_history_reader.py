@@ -619,7 +619,7 @@ class TestSchemaChangeHistoryReader:
                     entry.step.position,
                     entry.application.uuid,
                     entry.application.status.value,
-                    entry.application.branch,
+                    entry.application.target_branch,
                     entry.application.at,
                     entry.application.error,
                 )
@@ -715,7 +715,7 @@ class TestSchemaChangeHistoryReader:
                             entry.application.uuid,
                             entry.application.application_type.value,
                             entry.application.status.value,
-                            entry.application.branch,
+                            entry.application.target_branch,
                             entry.application.source_branch,
                             entry.application.at,
                         ),

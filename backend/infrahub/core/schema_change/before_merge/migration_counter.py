@@ -28,7 +28,7 @@ class BeforeMergeMigrationCounter:
         self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation, node_ids: BeforeMergeNodeIds
     ) -> BeforeMergeMigrationCounts:
         counts: list[tuple[PlannedMigration, ...]] = [()] * len(validation.steps)
-        merge_view = MigrationMergeView.model_validate(reading.source_branch, from_attributes=True).model_copy(
+        merge_view = MigrationMergeView.model_validate(reading.branch, from_attributes=True).model_copy(
             update={"is_isolated": False}
         )
         for direction, scope, selected_ids in (

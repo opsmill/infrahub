@@ -106,8 +106,8 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         user_id: str,
     ) -> bool:
         type(self).edge_count_before_rollback = await count_branch_edges_at(
-            db=self.db,
-            branch_name=self.destination_branch.name,
+            db=self.schema_realigner.db,
+            branch_name=self.target_branch.name,
             at=pre_merge_state.captured_at.to_string(),
         )
         return await super().rollback(

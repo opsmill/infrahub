@@ -109,18 +109,20 @@ class StoredSchemaReader(Protocol):
 class MergeSchemaPlanSource(Protocol):
     """Plans the steps that the merge of a branch into the default branch applies; it writes nothing."""
 
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan: ...
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
+        """Plan the steps from the schema changes applied at or before `at` and the schemas of both branches at that time."""
+        ...
 
 
 class MergeApplicationStore(Protocol):
     """Writes and reads the application of a merge, which records the steps of the merge and what they ran."""
 
-    async def delete_unapplied_merge_applications(self, *, source_branch: str, batch_size: int) -> int:
+    async def delete_unapplied_merge_applications(self, *, branch: str, batch_size: int) -> int:
         """Delete the applications of the merges of a branch that are not applied, and return how many were deleted."""
         ...
 
     async def create_merge_application(
-        self, *, branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
     ) -> CreatedMergeApplication:
         """Create the running application of the merge at `at`, with one step for each planned step, in their order."""
         ...
@@ -153,7 +155,7 @@ class MergeApplicationStore(Protocol):
         """Return the first migration record of the step that failed or did not end, or none."""
         ...
 
-    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+    async def get_merge_application(self, *, branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
         """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
         ...
 

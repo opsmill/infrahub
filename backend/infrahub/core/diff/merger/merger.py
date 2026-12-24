@@ -64,12 +64,12 @@ class DiffMerger:
         self.diff_repository = diff_repository
         self.exclusion_plan_builder = exclusion_plan_builder
         self.rollbacker = rollbacker
-        self._merge_started = False
+        self._has_started = False
 
     @property
-    def merge_started(self) -> bool:
+    def has_started(self) -> bool:
         """Whether this instance began writing the merge on the destination."""
-        return self._merge_started
+        return self._has_started
 
     async def merge_graph(
         self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
@@ -122,7 +122,7 @@ class DiffMerger:
             tracking_id=tracking_id,
             exclude_kinds=excluded_kinds,
         )
-        self._merge_started = True
+        self._has_started = True
 
         log.info("Running bulk node existence merge")
         await self._bulk_merge_node_existence(at=at, plan=plan, excluded_kinds=excluded_kinds)
@@ -308,7 +308,7 @@ class DiffMerger:
                     holder=resolution.holder,
                 )
 
-    async def rollback(self, merge_started_at: Timestamp, step_timestamps: Sequence[Timestamp] = ()) -> None:
+    async def revert(self, *, started_at: Timestamp, step_timestamps: Sequence[Timestamp]) -> None:
         """Reverse every destination-branch write stamped at or after the merge start.
 
         Safe because of the merge write-block: while the merge window is open the merge flow is the
@@ -322,10 +322,10 @@ class DiffMerger:
                 and the vertex metadata are reversed only at the merge start and at these timestamps.
 
         """
-        if not self._merge_started:
+        if not self._has_started:
             return
         await self.rollbacker.rollback(
             target_branch=self.destination_branch,
-            ats=[merge_started_at, *step_timestamps],
+            ats=[started_at, *step_timestamps],
             scope=RollbackScope.SINCE_TIMESTAMP,
         )

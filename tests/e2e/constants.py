@@ -31,3 +31,10 @@ AUTHENTICATED_MENU_TRIGGER = "authenticated-menu-trigger"
 # silently drifts when a file is added to models/base/.
 _MODELS_BASE_DIR = Path(__file__).resolve().parents[2] / "models" / "base"
 BASE_SCHEMA_FILES = tuple(sorted(path.name for path in _MODELS_BASE_DIR.glob("*.yml")))
+
+CHECK_DEVICE_DEFINITION = "check_device"
+CHECK_DEVICE_TARGET_GROUP = "core_router"
+BACKBONE_LINK_REDUNDANCY_DEFINITION = "backbone_link_redundancy"
+
+UPSTREAM_INTERFACES_GENERATOR = "update_upstream_interfaces_description"
+UPSTREAM_INTERFACES_GROUP = "upstream_interfaces"
