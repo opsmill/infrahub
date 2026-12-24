@@ -5,7 +5,11 @@ from typing import TYPE_CHECKING, Self
 from infrahub import config
 from infrahub.core.account import GlobalPermission, fetch_group_ids
 from infrahub.exceptions import PermissionDeniedError
-from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE, PermissionDecisionFlag
+from infrahub.permissions.constants import (
+    CHANGE_CHECK_ACTIONS,
+    GLOBAL_PERMISSION_DENIAL_MESSAGE,
+    PermissionDecisionFlag,
+)
 from infrahub.permissions.loader import PermissionLoader
 from infrahub.permissions.resolver import PermissionResolver
 from infrahub.permissions.types import AssignedPermissions
@@ -29,15 +33,23 @@ class PermissionManager:
     """
 
     def __init__(
-        self, account_session: AccountSession, resolver: PermissionResolver, loaded_permissions: AssignedPermissions
+        self,
+        account_session: AccountSession,
+        resolver: PermissionResolver,
+        loaded_permissions: AssignedPermissions,
+        branch: Branch,
+        change_check: ChangeCheck,
     ) -> None:
         """Take the permissions that count in the resolver, and all the permissions of the account as loaded.
 
-        A change check can read a loaded permission that does not count, which the resolver does not hold.
+        A change check can read a loaded permission that does not count, which the resolver does not hold. The branch
+        is the branch of the request.
         """
         self.account_session = account_session
         self.resolver = resolver
         self.loaded_permissions = loaded_permissions
+        self.branch = branch
+        self.change_check = change_check
         self.account_id = account_session.account_id
         self._group_ids: frozenset[str] | None = None
 
@@ -60,7 +72,13 @@ class PermissionManager:
             )
         )
         resolver = PermissionResolver(permissions=permissions, default_branch_name=default_branch_name)
-        return cls(account_session=account_session, resolver=resolver, loaded_permissions=loaded)
+        return cls(
+            account_session=account_session,
+            resolver=resolver,
+            loaded_permissions=loaded,
+            branch=branch,
+            change_check=change_check,
+        )
 
     async def get_group_ids(self, db: InfrahubDatabase) -> frozenset[str]:
         """Return the IDs of the groups that give their roles to the account, read at the first call only.
@@ -103,37 +121,86 @@ class PermissionManager:
         """Same as `has_permission` but for multiple permissions, return `True` only if all permissions are granted."""
         return self.resolver.has_permissions(permissions=permissions)
 
-    def raise_for_permission(self, permission: GlobalPermission | ObjectPermission, message: str = "") -> None:
+    def raise_for_permission(
+        self,
+        permission: GlobalPermission | ObjectPermission,
+        message: str = "",
+        change_check_gets_every_write: bool = False,
+    ) -> None:
         """Same as `has_permission` but raise a `PermissionDeniedError` if the permission is not granted.
+
+        Args:
+            permission: The permission to check.
+            message: The message of the refusal, instead of the message that names the permission.
+            change_check_gets_every_write: True when the caller then gives the change check every change that its
+                input asks for, so the change check supplies the decision for an object permission to create, update
+                or delete.
 
         Raises:
             PermissionDeniedError: When the requested permission is not granted.
 
         """
-        if self.has_permission(permission=permission):
+        if self.is_super_admin() or self._is_granted(
+            permission=permission, change_check_gets_every_write=change_check_gets_every_write
+        ):
             return
 
         if not message:
             if isinstance(permission, GlobalPermission) and permission.action in GLOBAL_PERMISSION_DENIAL_MESSAGE:
                 message = GLOBAL_PERMISSION_DENIAL_MESSAGE[permission.action]
             else:
-                message = f"You do not have the following permission: {permission!s}"
+                message = _missing_permission_message(permission=permission)
 
         raise PermissionDeniedError(message=message)
 
     def raise_for_permissions(
-        self, permissions: Sequence[GlobalPermission | ObjectPermission], message: str = ""
+        self,
+        permissions: Sequence[GlobalPermission | ObjectPermission],
+        message: str = "",
+        change_check_gets_every_write: bool = False,
     ) -> None:
         """Same as `has_permissions` but raise a `PermissionDeniedError` if any of the permissions is not granted.
+
+        Args:
+            permissions: The permissions to check.
+            message: The message of the refusal, instead of the message that names the permissions.
+            change_check_gets_every_write: True when the caller then gives the change check every change that its
+                input asks for, so the change check supplies the decision for an object permission to create, update
+                or delete.
 
         Raises:
             PermissionDeniedError: When at least one of the requested permissions is not granted.
 
         """
-        if self.has_permissions(permissions=permissions):
+        if self.is_super_admin() or all(
+            self._is_granted(permission=permission, change_check_gets_every_write=change_check_gets_every_write)
+            for permission in permissions
+        ):
             return
 
-        if not message:
-            message = f"You do not have one of the following permissions: {' | '.join([str(p) for p in permissions])}"
+        raise PermissionDeniedError(message=message or _missing_permissions_message(permissions=permissions))
 
-        raise PermissionDeniedError(message=message)
+    def _is_granted(self, permission: GlobalPermission | ObjectPermission, change_check_gets_every_write: bool) -> bool:
+        if (
+            not change_check_gets_every_write
+            or isinstance(permission, GlobalPermission)
+            or permission.action not in CHANGE_CHECK_ACTIONS
+        ):
+            return self.has_permission(permission=permission)
+        required_decision = PermissionDecisionFlag(value=permission.decision)
+        decision = self.change_check.decision_before_check(
+            branch=self.branch,
+            permissions=self,
+            namespace=permission.namespace,
+            name=permission.name,
+            action=permission.action,
+        )
+        return decision & required_decision == required_decision
+
+
+def _missing_permission_message(permission: GlobalPermission | ObjectPermission) -> str:
+    return f"You do not have the following permission: {permission!s}"
+
+
+def _missing_permissions_message(permissions: Sequence[GlobalPermission | ObjectPermission]) -> str:
+    return f"You do not have one of the following permissions: {' | '.join([str(p) for p in permissions])}"

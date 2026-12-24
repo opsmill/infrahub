@@ -62,6 +62,8 @@ async def test_check_refuses_nothing_and_reads_nothing() -> None:
             permissions=AssignedPermissions(global_permissions=[], object_permissions=[]), default_branch_name="main"
         ),
         loaded_permissions=AssignedPermissions(global_permissions=[], object_permissions=[]),
+        branch=Branch(name="main"),
+        change_check=ChangeCheckCommunity(),
     )
 
     refusals = await ChangeCheckCommunity().check(
@@ -220,3 +222,33 @@ def test_stored_enterprise_value_never_gives_a_right(case: StoredValueCase) -> N
     )
 
     assert resolver.report_object_permission(namespace="Infra", name="Device", action="update") == case.expected
+
+
+@pytest.mark.parametrize("action", ["create", "update", "delete"])
+def test_decision_before_check_is_the_decision_of_the_permissions_of_the_request(action: str) -> None:
+    """A permission on one branch type for the action scores higher than the `any` permission on all branches."""
+    assigned = AssignedPermissions(
+        global_permissions=[],
+        object_permissions=[
+            ObjectPermission(namespace="*", name="*", action="any", decision=ALLOW_ALL),
+            _object_permission(action=action, decision=PermissionDecision.ALLOW_DEFAULT.value),
+        ],
+    )
+    permissions = PermissionManager(
+        account_session=AccountSession(authenticated=True, auth_type=AuthType.API, account_id="account-1"),
+        resolver=PermissionResolver(permissions=assigned, default_branch_name="main"),
+        loaded_permissions=assigned,
+        branch=Branch(name="main"),
+        change_check=ChangeCheckCommunity(),
+    )
+
+    decision = ChangeCheckCommunity().decision_before_check(
+        branch=Branch(name="main"), permissions=permissions, namespace="Infra", name="Device", action=action
+    )
+    other_kind = ChangeCheckCommunity().decision_before_check(
+        branch=Branch(name="main"), permissions=permissions, namespace="Infra", name="Site", action=action
+    )
+
+    assert decision == permissions.report_object_permission(namespace="Infra", name="Device", action=action)
+    assert decision == PermissionDecisionFlag.ALLOW_DEFAULT
+    assert other_kind == PermissionDecisionFlag.ALLOW_ALL
