@@ -43,7 +43,6 @@ class TestSchemaMigrations(TestInfrahubSharedStack, SchemaCarPerson):
         self, default_branch: str, client: InfrahubClient, schema_base: SchemaRoot
     ) -> None:
         await client.schema.wait_until_converged(branch=default_branch)
-        # Validate that the schema is in sync after initial startup
         assert await self.schema_in_sync(client=client, branch=default_branch)
         resp = await client.schema.load(
             schemas=[schema_base.to_schema_dict()], branch=default_branch, wait_until_converged=True

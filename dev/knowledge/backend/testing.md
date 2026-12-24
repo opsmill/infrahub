@@ -100,7 +100,8 @@ reconfigures a service.
 - Classes run in any order, so give schema kinds, branches, repositories and groups names that no
   other class on the shared stack uses
 - The stack is not replaced after a failure, so look at the first class that fails: it can be the
-  cause of later failures. The report shows the container logs of the whole session
+  cause of later failures. The report shows the `infrahub-server` and `task-worker` logs of the
+  stack from its start
 - Do not add a `pytestmark` with a CI shard: `TestInfrahubSharedStack` sets the shard for every class
   on the shared stack, because each shard starts its own
 

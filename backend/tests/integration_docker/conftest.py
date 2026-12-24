@@ -61,7 +61,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             f"extends `TestInfrahubSharedStack`, which sets the shard:\n{details}"
         )
 
-    # The shared stack runs until the session ends, so its classes go last to never run beside another stack.
+    # The shared stack runs until the session ends, so without xdist its classes go last to never run beside another one.
     items.sort(key=uses_shared_stack)
 
 
