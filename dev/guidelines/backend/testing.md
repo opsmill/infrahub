@@ -273,7 +273,7 @@ def test_simple_function(input_value: str, expected: bool) -> None:
 
 ## Caution against mocking
 
-Avoid using `unittest.mock` or `pytest-mock` to patch functions, methods, or modules, and do not replace a production function or method with `monkeypatch.setattr`. Mocking creates a false sense of security: tests pass while the actual integration may be broken. When the real implementation changes, mocked tests continue to pass, hiding regression bugs.
+Except as listed under [Acceptable exceptions](#acceptable-exceptions), do not patch functions, methods, or modules with `unittest.mock` or `pytest-mock`, and do not replace a production function or method with `monkeypatch.setattr`. Mocked tests can keep passing when the real implementation changes and breaks the integration.
 
 ### Prefer adapters and protocols
 
