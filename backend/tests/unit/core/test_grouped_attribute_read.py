@@ -100,10 +100,10 @@ SELECTION_CASES = [
         expected=True,
     ),
     SelectionCase(
-        name="not_when_no_field_is_requested",
+        name="all_attributes_without_metadata",
         fields=None,
         schemas=(TAG,),
-        expected=False,
+        expected=True,
     ),
     SelectionCase(
         name="not_when_only_the_node_id_and_typename_are_requested",
