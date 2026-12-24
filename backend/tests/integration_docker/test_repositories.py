@@ -12,19 +12,17 @@ from infrahub_sdk.protocols import (
     CoreStandardGroup,
     CoreTransformPython,
 )
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 from infrahub_sdk.testing.repository import GitRepo, GitRepoType
 
 from infrahub.core.constants import RepositoryOperationalStatus
 from tests.helpers.fixtures import get_fixtures_dir
-
-pytestmark = pytest.mark.shard_a
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 OPERATIONAL_STATUS_POLL_INTERVAL_SECONDS = 1
 OPERATIONAL_STATUS_POLL_ATTEMPTS = 30
 
 
-class TestRepositorySync(TestInfrahubDockerClient):
+class TestRepositorySync(TestInfrahubSharedStack):
     """Repository import behaviors sharing one stack; each test asserts only on its own repository."""
 
     @pytest.mark.parametrize(

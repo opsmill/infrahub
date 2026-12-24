@@ -90,6 +90,21 @@ class TestComputedAttributes(TestInfrahubDockerClient):
         ...
 ```
 
+**Share a stack when the class allows it.** Each class above starts its own stack, which often takes
+longer than its tests. A class that extends `TestInfrahubSharedStack`
+(`backend/tests/integration_docker/shared_stack.py`) runs on one stack with the other classes that
+extend it, if it meets the conditions in the docstring of that class. Keep a class on its own stack
+when it asserts on a count of tasks, events or nodes of the whole instance, or when it stops or
+reconfigures a service.
+
+- Classes run in any order, so give schema kinds, branches, repositories and groups names that no
+  other class on the shared stack uses
+- The stack is not replaced after a failure, so look at the first class that fails: it can be the
+  cause of later failures. The report shows the `infrahub-server` and `task-worker` logs of the
+  stack from its start
+- Do not add a `pytestmark` with a CI shard: `TestInfrahubSharedStack` sets the shard for every class
+  on the shared stack, because each shard starts its own
+
 **Spans and traces of the tests:** the `infrahub-testcontainers` plugin can start an OpenTelemetry Collector for the
 session (`--otel`, or `INFRAHUB_TESTING_OTEL=true`). It records a span per test, with its outcome, and every trace of
 the containers, whose spans belong to the test span through the `traceparent` header of the SDK requests. The terminal
