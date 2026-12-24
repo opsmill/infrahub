@@ -1,0 +1,229 @@
+backend/infrahub/services/__init__.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 15,100,103-107,118
+backend/tests/unit/services/test_scheduler.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 8,80-82,95-98,120-123
+backend/infrahub/services/protocols.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-6,11-28
+backend/infrahub/services/component.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 5,15-16,30-33,37-40,119,121-122,125,129,162,229-320
+  s_d3791fa7e348a3::t_3a1717ba5451e0 321-322
+backend/tests/unit/services/test_heartbeat.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 12,96-113,162,178,181,188,203-206,214,264-267,275-325
+backend/tests/unit/services/test_component.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,19-20,31-33,38,99,104-250
+backend/infrahub/services/heartbeat.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 7,11,15-20,23,29-31,53,55-61,78,80,82,84,86,88,92,109,113-126,147,168-169,174,190
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_40a2661694dccd 441-444
+backend/tests/component/core/schema_change/staging/helpers.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,122-128,143
+backend/infrahub/core/schema_change/staging/apply_gate.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 64
+backend/infrahub/core/merge/rollback_handler.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 35
+backend/tests/component/core/schema_change/test_repository.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 62
+backend/tests/component/core/diff/test_merge_failure_rollback.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 150
+backend/infrahub/core/schema_change/protocols.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 468
+backend/tests/component/core/schema_change/before_merge/test_repository.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 33
+backend/tests/unit/core/schema_change/before_merge/test_runner.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 11,69
+backend/tests/helpers/grace_period.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-23
+backend/tests/helpers/lock.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 6,13-15
+  s_d3791fa7e348a3::t_603191bdf9ad87 16-17
+backend/tests/component/core/schema_change/before_merge/test_data_change_during_the_diff_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 8,83-86
+backend/tests/component/core/schema_change/before_merge/test_out_of_date_reader.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,75
+backend/infrahub/core/diff/update_requester.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-40
+backend/infrahub/core/schema_change/before_merge/runner.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 31,66,81,129-132
+backend/tests/component/core/schema_change/helpers.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 41,790
+backend/infrahub/core/schema_change/staging/apply_state.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 58,73-74,76-78,81-82,86,89
+backend/infrahub/core/schema_change/factory.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 9,290
+backend/tests/unit/core/diff/test_update_requester.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-82
+backend/tests/unit/core/schema_change/staging/test_apply_gate.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 94
+backend/tests/unit/core/schema_change/staging/test_apply_state.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 47,132,185
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 37
+backend/tests/component/api/test_schema_stage.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 31-32,401
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 76,213
+backend/tests/helpers/blocked_transactions.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-32
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 439,450-451
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 58,205
+backend/infrahub/core/merge/orchestrator.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 499,513
+  s_d3791fa7e348a3::t_f68622585ee3ba 12,208,275,522-526,532-533
+backend/infrahub/core/schema_change/staging/apply_recoverer.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 163
+dev/knowledge/backend/schema-change-merge.md
+  s_d3791fa7e348a3::t_393e0b0fe53588 428-430
+backend/infrahub/core/rebase/constants.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 3-5,9-14
+backend/tests/component/core/rebase/test_state_store.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-205,207-222,241-246,248-423,445-502
+  s_d3791fa7e348a3::t_87fd3a12610985 424-444
+  s_d3791fa7e348a3::t_68a6ce8d869f94 206,223-240,247
+backend/tests/helpers/stopped_rebase_move.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-141
+backend/infrahub/core/rebase/rollback_parts.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-60
+backend/infrahub/core/query/branch.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 8,15,18,21-23,201-380,421-534,538-544,548-555,557-559,561,566-572,574-583,585-695,697-755
+  s_d3791fa7e348a3::t_9a96f1d4561522 756-757
+  s_d3791fa7e348a3::t_f68622585ee3ba 6,535-537,545-547,556,560,562-565,573,584,696
+backend/tests/component/core/convert_object_type/test_convert_object_type.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 11,16-17,323-328,374-383
+backend/infrahub/core/rebase/graph_rebaser.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-88
+backend/tests/unit/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-7,8-13,15-18,19-21,22-66
+  s_d3791fa7e348a3::t_005208974e1637 14
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-4,20,38-39,42-43,52,54-71,282-293
+backend/infrahub/core/rebase/refusals.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-27,44-49
+  s_d3791fa7e348a3::t_f68622585ee3ba 28-35
+backend/tests/component/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-333
+backend/infrahub/core/rebase/state_store.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-16,18-19,21-24,30-43,48-69,72-77,79-85,90-148,154-187,189-213,215-223,229-238,244-245
+  s_d3791fa7e348a3::t_f68622585ee3ba 17,20,25-29,70-71,78,86-89,149-153,188,214,224-227
+  s_d3791fa7e348a3::t_1e356456a2df91 228
+  s_d3791fa7e348a3::t_db85b4501a1be0 44-47,239-243
+backend/tests/helpers/branch_edges.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-56
+backend/tests/unit/core/rebase/test_gate.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-202
+backend/tests/helpers/branch_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-36
+backend/infrahub/core/convert_object_type/object_conversion.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16-17,260,262
+backend/infrahub/core/branch/models.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17-18,46-50,97-103,361-385
+  s_d3791fa7e348a3::t_6c91f170da57ad 386
+backend/infrahub/core/rebase/gate.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-135
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-5,9,21-23,109-129,184-200,203-242
+  s_d3791fa7e348a3::t_f68622585ee3ba 201-202
+backend/tests/unit/core/rebase/test_factory.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-82
+backend/tests/component/core/migrations/graph/test_059.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 22,287
+backend/tests/component/core/diff/test_count_changes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 29,259
+backend/tests/component/core/migrations/graph/test_064_template_ip_pool_relationship_cleanup.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,447
+backend/tests/query_benchmark/test_branch_rebase_passes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-238
+backend/tests/component/core/constraint_validators/test_attribute_regex_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,106,138
+backend/tests/component/core/migrations/graph/test_063_template_number_pool_cleanup.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 15,222
+backend/tests/component/core/diff/merge/test_ownership_scenarios.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 41,1100,1131
+backend/tests/component/core/ipam/test_ipam_reconcile_query.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 22,414
+backend/tests/component/checks/test_check_instance_store.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 14,220
+backend/tests/component/core/query/test_repository_branch_attributes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 18,204
+backend/tests/component/core/migrations/graph/test_043_044.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 22,612
+backend/tests/component/core/constraint_validators/test_attribute_number_constraints.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,151,185,226,287
+backend/tests/component/core/constraint_validators/test_node_hierarchy_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,354
+backend/tests/component/core/constraint_validators/test_attribute_enum_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,103,130,159
+backend/tests/component/core/test_branch_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 18,29-30,31-35,46,85,119,126-177,212,516
+backend/tests/component/core/resource_manager/test_number_pool_branch_liveness.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 28,350
+backend/tests/component/core/migrations/graph/test_071_recompute_hfid_for_ip_attributes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,306
+backend/tests/component/core/constraint_validators/test_attribute_length.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,141,186,222
+backend/tests/component/core/constraint_validators/test_uniqueness_checker.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 14,688
+backend/tests/component/core/constraint_validators/test_attribute_numberpool_constraints.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 27,296
+backend/tests/query_benchmark/utils.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 19-22,25
+backend/tests/component/core/constraint_validators/test_relationship_peer_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,173,296,357,391,450
+backend/tests/component/core/migrations/graph/test_object_permission_applies_to.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,105
+backend/tests/component/core/diff/merge/test_ownership_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 12,41,72,105,128,153,174,195
+backend/tests/component/core/migrations/graph/test_070_normalize_mac_address_values_to_colon.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,207
+backend/tests/component/core/migrations/graph/test_047.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 10,209,246
+backend/tests/component/core/constraint_validators/test_attribute_choices_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 19,148,211,270,330
+backend/tests/component/core/diff/test_coordinator.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 30,243,323
+backend/tests/helpers/query_benchmark/car_person_generators.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 9,118
+backend/tests/benchmark/test_branch_lifecycle.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 3,6,10,13,16-19,22,25,30-69,93,98-111,113-164,167,169
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 63,4116
+backend/tests/component/core/changelog/test_diff.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 37,410
+backend/tests/component/core/migrations/graph/test_042.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,193
+backend/tests/component/core/test_relationships_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 13,172,306
+backend/tests/component/core/ownership/test_storage.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 21,520
+backend/tests/component/core/constraint_validators/test_attribute_optional.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,87,127
+backend/tests/component/core/migrations/graph/test_062_recompute_permission_display_labels.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 15,174
+backend/tests/component/core/constraint_validators/test_attribute_unique_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 13,50,111,145,174
+backend/tests/unit/core/rebase/conftest.py
+  s_d3791fa7e348a3::t_005208974e1637 1-25
+backend/tests/unit/core/rebase/test_state_store.py
+  s_d3791fa7e348a3::t_005208974e1637 1-94
+backend/infrahub/core/branch/enums.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 15-20
+backend/tests/component/core/merge/test_orchestrator.py
+  s_d3791fa7e348a3::t_87fd3a12610985 46,407-430,572-617,1136-1137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7042ffc70f760edb8f5ef3ed9e978dea684aba78",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
