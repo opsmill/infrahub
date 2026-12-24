@@ -23,6 +23,8 @@ SINGLE_EDGE_TYPES = (
 edge: an attribute had one value, one protected flag, one owner and one source."""
 EDGE_TYPES = "|".join(edge_type.value for edge_type in SINGLE_EDGE_TYPES)
 KIND_PATTERN = re.compile(NODE_KIND_REGEX)
+MAX_NODES_PER_TRANSACTION = 500
+"""The most nodes that one transaction reads: each node adds the edges of its renamed attributes to the transaction."""
 
 TIED_EDGES = """
 // The attribute vertices that a rename can have created: a name of a renamed attribute, on a node of its kind
@@ -45,14 +47,26 @@ same branch that starts at the same time."""
 
 @dataclass(frozen=True)
 class RenamedAttributes:
-    """Where the attributes that a schema change renamed are: the labels of their nodes, and the names they had."""
+    """Where the attributes that a schema change renamed are: the labels of their nodes, and the names each one had."""
 
     node_labels: tuple[str, ...]
-    attribute_names: tuple[str, ...]
+    name_groups: tuple[tuple[str, ...], ...]
 
     def render_node_match(self) -> str:
         """Return the Cypher that binds `node` to each node that can hold a renamed attribute."""
         return f"MATCH (node:{'|'.join(self.node_labels)})"
+
+    def get_attribute_names(self) -> list[str]:
+        """Return every name that a renamed attribute had."""
+        return sorted({name for group in self.name_groups for name in group})
+
+    def get_names_of_same_attribute(self) -> dict[str, list[str]]:
+        """Return, for each name, the names that the attributes with this name had, this name included."""
+        names: dict[str, set[str]] = {}
+        for group in self.name_groups:
+            for name in group:
+                names.setdefault(name, set()).update(group)
+        return {name: sorted(same_attribute_names) for name, same_attribute_names in names.items()}
 
 
 @dataclass(frozen=True)
@@ -67,7 +81,7 @@ class TiedAttributeEdges:
 
 
 class RenamedSchemaAttributesQuery(Query):
-    """Return the kinds and the names of the attributes that a schema change renamed on any branch.
+    """Return the kind and the names of each attribute that a schema change renamed on any branch.
 
     The name of a renamed attribute has edges to several values in the stored schema. The kinds and the names are
     those of any time and any branch, so the rows cover every attribute vertex that a rename created.
@@ -90,25 +104,25 @@ MATCH (schema_attr)-[:IS_RELATED]-(:Relationship {name: "schema__node__attribute
     -[:IS_RELATED]-(schema_node:SchemaNode|SchemaGeneric)
 MATCH (schema_node)-[:HAS_ATTRIBUTE]->(:Attribute {name: "namespace"})-[:HAS_VALUE]->(namespace:AttributeValue)
 MATCH (schema_node)-[:HAS_ATTRIBUTE]->(:Attribute {name: "name"})-[:HAS_VALUE]->(kind_name:AttributeValue)
-UNWIND attribute_names AS attribute_name
-RETURN DISTINCT namespace.value + kind_name.value AS kind, attribute_name
-ORDER BY kind, attribute_name
+RETURN DISTINCT namespace.value + kind_name.value AS kind, attribute_names
+ORDER BY kind
         """
         self.add_to_query(query)
-        self.return_labels = ["kind", "attribute_name"]
+        self.return_labels = ["kind", "attribute_names"]
 
     def get_renamed_attributes(self) -> RenamedAttributes:
         """Return the labels and the names to search, both empty when no attribute was renamed."""
         kinds = {result.get_as_type("kind", str) for result in self.get_results()}
-        names = {result.get_as_type("attribute_name", str) for result in self.get_results()}
+        name_groups = {tuple(sorted(result.get_as_type("attribute_names", list))) for result in self.get_results()}
         if not kinds:
-            return RenamedAttributes(node_labels=(), attribute_names=())
+            return RenamedAttributes(node_labels=(), name_groups=())
         # A stored kind is rendered as a label, and a profile or a template of any kind can hold the attribute.
         labels = {kind for kind in kinds if KIND_PATTERN.fullmatch(kind)} | {
             InfrahubKind.PROFILE,
             InfrahubKind.OBJECTTEMPLATE,
+            InfrahubKind.OBJECTCOMPONENTTEMPLATE,
         }
-        return RenamedAttributes(node_labels=tuple(sorted(labels)), attribute_names=tuple(sorted(names)))
+        return RenamedAttributes(node_labels=tuple(sorted(labels)), name_groups=tuple(sorted(name_groups)))
 
 
 class DeleteCopiedAttributeEdgesQuery(Query):
@@ -120,8 +134,8 @@ class DeleteCopiedAttributeEdgesQuery(Query):
     returns either of the two values or flags, and both owners or sources. A merge then wrote both on the default
     branch.
 
-    The other attribute vertices of the node that are read are those with a name of a renamed attribute. An edge of a
-    branch is a copy when one of them has an open `deleted` edge of that branch to the same peer, which the rename
+    The other attribute vertices of the node that are read are those of the same attribute: the ones with a name that
+    this attribute had. An edge of a branch is a copy when one of them has an open `deleted` edge of that branch to the same peer, which the rename
     wrote to hide the inherited edge. An edge of the default branch is a copy when one of them has an edge of the
     default branch to the same peer that ends when the copy starts, which the merge closed. The attribute must also
     hold a peer that this other vertex never held on the default branch, which is the peer that the branch wrote.
@@ -139,10 +153,11 @@ class DeleteCopiedAttributeEdgesQuery(Query):
     insert_return = False
     insert_limit = False
 
-    def __init__(self, renamed_attributes: RenamedAttributes, **kwargs: Any) -> None:
+    def __init__(self, renamed_attributes: RenamedAttributes, batch_size: int, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.params["attribute_names"] = list(renamed_attributes.attribute_names)
-        self.params["batch_size"] = config.SETTINGS.database.query_size_limit
+        self.params["attribute_names"] = renamed_attributes.get_attribute_names()
+        self.params["names_of_same_attribute"] = renamed_attributes.get_names_of_same_attribute()
+        self.params["batch_size"] = batch_size
         query = """
 %(node_match)s
 // One transaction for each batch of nodes, so that the memory of the query does not grow with the number of nodes
@@ -150,11 +165,11 @@ CALL (node) {
     %(tied_edges)s
     // Read the edges of the other attribute vertices from the node: a value, a flag, an owner or a source vertex is
     // shared by many attributes, and an expansion from it would read the edges of all of them. Only a vertex with a
-    // name of a renamed attribute can be the one that the rename ended: an attribute that was not renamed can hold a
-    // `deleted` edge to the same owner or source
+    // name that this attribute had can be the one that the rename ended: another attribute of the node can hold an
+    // edge to the same value, flag, owner or source
     CALL (node, a, e) {
         MATCH (node)-[:HAS_ATTRIBUTE]->(previous:Attribute)
-        WHERE previous <> a AND previous.name IN $attribute_names
+        WHERE previous <> a AND previous.name IN $names_of_same_attribute[a.name]
         WITH DISTINCT previous
         MATCH (previous)-[other:%(edge_types)s]->(other_peer)
         WHERE type(other) = type(e) AND other.branch = e.branch
@@ -216,21 +231,29 @@ ORDER BY branch
 
 
 class TiedAttributeEdgesQuery(Query):
-    """Count, by branch, kind, attribute and edge type, the renamed attributes that hold several edges of one type."""
+    """Count, by branch, kind, attribute and edge type, the renamed attributes that hold several edges of one type.
+
+    Each transaction reads the nodes of one batch, so this query cannot run inside an explicit transaction.
+    """
 
     name = "migration_090_tied_attribute_edges"
     type = QueryType.READ
     insert_return = False
     insert_limit = False
 
-    def __init__(self, renamed_attributes: RenamedAttributes, **kwargs: Any) -> None:
+    def __init__(self, renamed_attributes: RenamedAttributes, batch_size: int, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.params["attribute_names"] = list(renamed_attributes.attribute_names)
+        self.params["attribute_names"] = renamed_attributes.get_attribute_names()
+        self.params["batch_size"] = batch_size
         query = """
 %(node_match)s
-%(tied_edges)s
-WITH DISTINCT e.branch AS branch, node.kind AS node_kind, a.name AS attribute_name, type(e) AS edge_type, a
-RETURN branch, node_kind, attribute_name, edge_type, count(a) AS nb_attributes
+// One transaction for each batch of nodes, so that the memory of the query does not grow with the number of nodes
+CALL (node) {
+    %(tied_edges)s
+    WITH DISTINCT e.branch AS branch, node.kind AS node_kind, a.name AS attribute_name, type(e) AS edge_type, a
+    RETURN branch, node_kind, attribute_name, edge_type, count(a) AS nb_attributes_of_batch
+} IN TRANSACTIONS OF $batch_size ROWS
+RETURN branch, node_kind, attribute_name, edge_type, sum(nb_attributes_of_batch) AS nb_attributes
 ORDER BY branch, node_kind, attribute_name, edge_type
         """ % {"node_match": renamed_attributes.render_node_match(), "tied_edges": TIED_EDGES}
         self.add_to_query(query)
@@ -273,7 +296,8 @@ class Migration090(ArbitraryMigration):
             if not renamed_attributes.node_labels:
                 console.log("No attribute was renamed in the schema, so no attribute holds a copied edge.")
                 return MigrationResult()
-            delete_query = DeleteCopiedAttributeEdgesQuery(renamed_attributes=renamed_attributes)
+            batch_size = min(config.SETTINGS.database.query_size_limit, MAX_NODES_PER_TRANSACTION)
+            delete_query = DeleteCopiedAttributeEdgesQuery(renamed_attributes=renamed_attributes, batch_size=batch_size)
             await delete_query.execute(db=db)
             deleted_edges = delete_query.get_deleted_edges()
             nb_deleted = sum(nb_edges for _, nb_edges in deleted_edges)
@@ -283,7 +307,7 @@ class Migration090(ArbitraryMigration):
             for branch, nb_edges in deleted_edges:
                 console.log(f"  branch {branch}: {nb_edges}")
 
-            tied_query = TiedAttributeEdgesQuery(renamed_attributes=renamed_attributes)
+            tied_query = TiedAttributeEdgesQuery(renamed_attributes=renamed_attributes, batch_size=batch_size)
             await tied_query.execute(db=db)
             tied_edges = tied_query.get_tied_edges()
             if tied_edges:

@@ -14,6 +14,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.graph.m087_prepare_owners_and_sources import Migration087
 from infrahub.core.migrations.graph.m090_delete_copied_edges_of_renamed_attributes import (
+    MAX_NODES_PER_TRANSACTION,
     Migration090,
     RenamedAttributes,
     RenamedSchemaAttributesQuery,
@@ -234,7 +235,9 @@ async def _renamed_attributes(db: InfrahubDatabase) -> RenamedAttributes:
 
 
 async def _tied_edges(db: InfrahubDatabase) -> list[TiedAttributeEdges]:
-    query = TiedAttributeEdgesQuery(renamed_attributes=await _renamed_attributes(db=db))
+    query = TiedAttributeEdgesQuery(
+        renamed_attributes=await _renamed_attributes(db=db), batch_size=MAX_NODES_PER_TRANSACTION
+    )
     await query.execute(db=db)
     return query.get_tied_edges()
 
@@ -245,15 +248,20 @@ async def test_the_search_covers_the_kinds_and_the_names_of_the_renamed_attribut
     """A profile or a template of any kind can hold the attribute, so the search covers all of them."""
     node_ids = await _load_widgets(db=db, default_branch=default_branch, names=("widget",))
     branch = await _recolor_on_a_new_branch(db=db, node_ids=node_ids)
-    assert await _renamed_attributes(db=db) == RenamedAttributes(node_labels=(), attribute_names=())
+    assert await _renamed_attributes(db=db) == RenamedAttributes(node_labels=(), name_groups=())
     result_without_a_rename = await Migration090().execute(migration_input=MigrationInput(db=db))
 
     await _rename_color(db=db, branch=branch, names=("paint", "tint"), shape=SHAPE)
 
     assert (result_without_a_rename.errors, result_without_a_rename.nbr_migrations_executed) == ([], 0)
     assert await _renamed_attributes(db=db) == RenamedAttributes(
-        node_labels=(InfrahubKind.OBJECTTEMPLATE, InfrahubKind.PROFILE, WIDGET_KIND),
-        attribute_names=("color", "paint", "tint"),
+        node_labels=(
+            InfrahubKind.OBJECTCOMPONENTTEMPLATE,
+            InfrahubKind.OBJECTTEMPLATE,
+            InfrahubKind.PROFILE,
+            WIDGET_KIND,
+        ),
+        name_groups=(("color", "paint", "tint"),),
     )
 
 
@@ -299,7 +307,7 @@ async def test_a_branch_reads_its_own_value_and_flag_after_the_upgrade(
     assert await _tied_edges(db=db) == []
 
 
-async def test_a_value_that_another_renamed_attribute_also_hides_is_kept_and_reported(
+async def test_a_branch_reads_its_own_value_when_another_renamed_attribute_hides_that_value(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
     """The branch also renamed `shape`, whose inherited value is the value that the branch gave to `color`."""
@@ -311,17 +319,11 @@ async def test_a_value_that_another_renamed_attribute_also_hides_is_kept_and_rep
 
     result = await Migration090().execute(migration_input=MigrationInput(db=db))
 
-    # The flag of `shape` is the one that `color` had on the default branch, so only one flag of `paint` is hidden.
-    assert (result.errors, result.nbr_migrations_executed) == ([], 1)
-    assert await _active_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint") == {
-        VALUE: ["green", "red"],
-        FLAG: [True],
-    }
-    assert await _tied_edges(db=db) == [
-        TiedAttributeEdges(
-            branch=branch.name, node_kind=WIDGET_KIND, attribute_name="paint", edge_type=VALUE, nb_attributes=1
-        )
-    ]
+    assert (result.errors, result.nbr_migrations_executed) == ([], 2)
+    assert await _active_edges(db=db, branch=branch, node_id=node_ids["copied"], attribute="paint") == (
+        VALUE_AND_FLAG_OF_THE_BRANCH
+    )
+    assert await _tied_edges(db=db) == []
 
 
 async def test_the_default_branch_reads_the_value_and_flag_of_a_merged_branch_after_the_upgrade(
