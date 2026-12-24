@@ -6,6 +6,7 @@ from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from infrahub_sdk.schema import SchemaDiff, SchemaStageResponse
 
 from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.registry import registry
@@ -742,26 +743,31 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
-        test_client: InfrahubTestClient,
-        api_admin_token: str,
         workflow_local: HoldingWorkflowExecution,
         staged_serial: str,
     ) -> None:
         with workflow_local.hold() as held:
             await recalculate(client=client, branch_name=SERIAL_BRANCH)
             recalculated_impact_id = (await read_one_staged(client=client, branch_name=SERIAL_BRANCH))["impact"]["id"]
-            response = await stage(
-                test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH, nodes=[CARD_WITH_ASSET_TAG]
-            )
-        assert response.status_code == 202
+            response = await client.schema.stage(schemas=[schema_file(CARD_WITH_ASSET_TAG)], branch=SERIAL_BRANCH)
         recalculation, calculation = held
+        assert response == SchemaStageResponse(
+            schema_change_id=response.schema_change_id,
+            task_id=response.task_id,
+            diff=SchemaDiff(
+                changed={
+                    CARD_KIND: SchemaDiff(changed={"attributes": SchemaDiff(added={ASSET_TAG_ATTRIBUTE: None})}),
+                }
+            ),
+        )
+        assert response.task_id is not None
 
         await workflow_local.run(recalculation)
 
         staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
-        assert staged["id"] == response.json()["schema_change_id"]
+        assert staged["id"] == response.schema_change_id
         assert staged["impact"]["id"] != recalculated_impact_id
-        assert staged["impact"]["status"] == "RUNNING"
+        assert staged["impact"]["status"] == "WAITING"
         assert staged["impact"]["steps"] == {"edges": []}
         impacts = build_schema_change_impact_repository(db=db)
         assert await impacts.get_impact(impact_id=recalculated_impact_id) is None

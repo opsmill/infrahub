@@ -113,16 +113,73 @@ Each hook throws if used outside its parent route's `<Outlet>`, so misuse fails 
 
 The `tab` argument on each helper is a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | …`) so callers can't pass an unknown tab.
 
+### Diff rows
+
+Use `DiffFieldRow` in `entities/diff/ui/node-diff/` for attributes and single-peer relationships.
+Use `DiffLineageMetadataRows` in the same folder for owner and source changes on fields and peers.
+Use `DiffLineageMetadataGroupRow` for the object's own changes and for a field whose only change
+is its owners or sources: it shows them under a titled row.
+Each change shows the columns that exist for the object, its conflict and, in a proposed change,
+its discussions.
+
 ### Object field metadata
 
-`FieldMetadataPopover` in `entities/nodes/object/ui/metadata/` shows the source, owner, update
-time and protected status of an attribute or relationship. Pass the metadata object, and a `title`
-and an `action` such as `EditMetadataButton` for field-specific editing controls. With
-`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
-enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
-element: field rows set the class on the row, and relationship list items set it on each item so
-hovering one item reveals only its button. An open popover also reveals the button. On devices
-without hover, the button stays visible.
+Render `FieldEditLock` and `FieldMetadata` from `entities/nodes/object/ui/metadata/` beside the value
+of an attribute or a relationship of either cardinality. `FieldEditLock` shows the lock and explains
+the restriction. `FieldMetadata` renders the info button and the metadata popover. For fields that
+are not read-only, the popover includes an edit button that opens the form in place. The button
+is disabled when the user cannot edit the field's metadata.
+
+Use `FieldMetadataPopover` directly for a relationship tab or a profile or group in the Profiles
+and Groups card. It renders its `children` below a header with an optional field label and action.
+With `revealOnHover`, mark the enclosing row with `HOVER_REVEAL_AREA` to reveal the button on hover
+or keyboard focus. The button stays visible while the popover is open and on devices without hover.
+
+The content of these popovers, in the same folder:
+
+| Content | Rows | Used by |
+| --- | --- | --- |
+| `AttributeMetadataList` | Updated, then the owners and the sources of an attribute | Attribute rows |
+| `RelationshipMetadataList` | The owners and the sources of a relationship | Relationship rows, both cardinalities |
+| `RelationshipPropertiesList` | The `properties` of one link to a peer: source, update time, owner | Profiles and Groups card |
+
+### Owners and sources that a profile or an object template gives
+
+On the details page of a profile or an object template, `TargetLineageMetadataCard`
+(`entities/nodes/object/ui/object-details/`) loads the target lineage metadata with
+`useGetTargetLineageMetadata` and fills two slots of `ObjectDetailsCard`:
+
+| Slot | Content | Shown |
+| --- | --- | --- |
+| `summary`, between the card title and the fields | `TargetObjectLineageMetadata`: what each target node gets | Always, also when nothing is given; hidden only where owners do not apply |
+| `renderFieldDetails`, under the value of a field | `TargetFieldLineageMetadata`: what that field of each target node gets | Under each field that the profile or the template sets on its target nodes (`isFieldSetOnObjects`, the rule of the form's target group), also when nothing is given |
+
+Both render `TargetLineageMetadataDisclosure` (`entities/nodes/object/ui/metadata/`): the counts in
+the trigger, and when open the owners and the sources in one column, or in two columns from the `sm`
+breakpoint; a long list scrolls. Given owners have three states
+(inherited, none, set). Given sources have two (none, set), because the API has no inherited state for
+a list of given sources.
+
+The two slots are generic: `ObjectDetailsCard` and `ObjectDataDisplay` pass `renderFieldDetails` down
+to each field row, and `ObjectDataRow` renders the result in its `details` slot. Use them for any
+content that belongs to one field of a details card, instead of a new row.
+
+### Running a definition on its target group
+
+Use these parts for a definition that runs on the members of its target group, such as a generator definition or a check definition. The caller keeps its query, its mutation, its query keys and the text of its notifications. The parts take plain values, so `entities/groups/` imports neither `entities/checks/` nor `entities/generators/`. The Run button parts and the run notifications are not about target groups, so they are in `entities/definition-runs/ui/`.
+
+| Need | Use | Location |
+|------|-----|----------|
+| Run button on a definition's page, with an "All targets" and a "Selected targets" option | `TargetGroupRunButton` — `copy` gives the options menu label, the two option descriptions and the submit label. `onRun` receives no node IDs for "All targets" and the chosen IDs for "Selected targets". `isDisabled` with a `disabledReason` shows the reason in a tooltip; without a reason the button is only disabled | `entities/groups/ui/target-group-run-button.tsx` |
+| Choose members of a target group and submit their IDs | `TargetGroupMemberSelectionForm` — searches the group's members, shows the chosen ones as removable badges, and keeps the submit button, named by `submitLabel`, disabled until a member is chosen | `entities/groups/ui/target-group-member-selection-form.tsx` |
+| Section of a node's Actions menu that lists the definitions targeting the node | `RunForNodeMenuSection` — `isLoadFailed` and `loadFailedLabel` are required. It renders nothing when `isAllowed` is false. When `isLoadFailed` is true, it shows one disabled item with `loadFailedLabel`, such as "Could not load checks", and the tooltip "Open the menu again to retry." Otherwise it renders nothing when there is no definition, and one `renderItem` result per definition | `entities/groups/ui/run-for-node-menu-section.tsx` |
+| "Run {definition}" item in a node's Actions menu | `RunForNodeMenuItem` — when the node is a member of the target group, shows the tooltip "Runs {definition} for {node} only, not for every member of {group}" on hover and on keyboard focus. Otherwise it is disabled with the tooltip "{node} is not a member of the target group {group}". It reads its pending state from the mutation cache with `mutationKey`, so it stays disabled when the menu opens again during the run: give the mutation a key that names the definition, the node and the branch | `entities/groups/ui/run-for-node-menu-item.tsx` |
+| Notifications of a run started for one node | `getRunForNodeMutationCallbacks` — returns `onSuccess` and `onError` to pass to the mutation hook, not to `mutate`, because choosing the item unmounts it before the request returns. `onSuccess` calls `showRunForNodeStartedAlert`, which shows the message with a "View task" link; `onError` calls `showRunNotStartedAlert`, which shows "Could not start {run}: {reason}" | `entities/groups/ui/run-for-node-menu-item.tsx`, `entities/definition-runs/ui/run-started-alert.tsx`, `entities/definition-runs/ui/run-not-started-alert.tsx` |
+| Notification that a run started from a definition's page | `useShowDefinitionRunStartedAlert` — returns a function that takes the message and the task ID and shows the message with a "View task details" link. On an object's page the link opens the task in the Tasks tab of that object; elsewhere it opens the task's page. Call the hook in the button, because the notification renders outside the page's route | `entities/definition-runs/ui/run-started-alert.tsx` |
+| Disabled Run button with the reason in a tooltip | `DisabledRunButton` — stays focusable so the tooltip that shows `reason` opens on hover and on keyboard focus. `TargetGroupRunButton` renders it when it has a `disabledReason`; render it directly for a definition without a target group | `entities/definition-runs/ui/disabled-run-button.tsx` |
+| Content of a Run button: a play icon and "Run" | `RunButtonLabel` — `children` replaces "Run"; `isPending` hides the icon while the button shows its pending spinner | `entities/definition-runs/ui/run-button-label.tsx` |
+
+Each entity sends its own request for its definitions and their target groups, from its own `api/` and `domain/use-cases/`, and passes the definitions to `filterDefinitionsTargetingNode` (`entities/groups/domain/use-cases/filter-definitions-targeting-node.ts`). That function keeps the definitions whose target group holds a node of the node's kind. Its `definitionKind`, a plain string, only names the GraphQL operation of the kind-count request.
 
 ### Layout
 
@@ -139,7 +196,8 @@ without hover, the button stays visible.
 | Badge | `Badge` | `shared/components/ui/badge.tsx` |
 | Pill that does not link, to keep it out of the Tab order (a clipped table cell) | `Pill` | `shared/components/ui/link-pill.tsx` |
 | Count in a rounded badge | `CountBadge` — `variant="raised"` (default) inside a control, such as the filter, sort or columns trigger; `variant="pill"`, smaller and flat, next to a card title or section heading. `hasMore` appends `+`. Place it next to text that names what is counted, because the badge shows only the number | `shared/components/display/count-badge.tsx` |
-| Alert | `Alert` | `shared/components/ui/alert.tsx` |
+| Alert with a close button, such as in a toast | `Alert` | `shared/components/ui/alert.tsx` |
+| Notice that stays on the page and has no close button | `Notice` — `variant="warning"` or `"danger"` sets the surface, the border color and the icon; `icon` replaces the icon, and `icon={null}` removes it. The caller sets the border sides through `className`, for example `border` for a box or `border-t` under a row | `shared/components/ui/notice.tsx` |
 | Pagination (one list per page) | `Pagination` — bound to the page-global `pagination` query-string parameter (`usePagination`), so only one list per page can use it | `shared/components/ui/pagination.tsx` |
 | Paginated table footer, one per table | `TablePagination` — controlled (`page`, `onPageChange`); give each pager an `aria-label`. Pair with `useTablePagination({ urlKey })` (`shared/hooks/use-table-pagination.ts`, page in `${urlKey}_page`, one key per table) and `shared/utils/table-pagination.ts` (`PAGE_SIZE`, `getOffset`) | `shared/components/table/table-pagination.tsx` |
 | Card with a server-paged table | `PagedTableCard` — region labelled by its title, count badge, fixed-height body, `TablePagination`, and the loading, denied (`UnauthorizedScreen`), failed (`LoadFailedScreen` with "Go to first page" or "Try again"), empty (`NoDataFound`) and page-past-the-end states. Pair with `keepPreviousDataWithin(listKey, hasRows)` (`shared/api/keep-previous-data-within.ts`) as the query's `placeholderData` | `shared/components/table/paged-table-card.tsx` |
@@ -149,10 +207,12 @@ without hover, the button stays visible.
 | Page header row (title, actions) | `HeaderContainer` | `shared/components/layout/header-container.tsx` |
 | Refresh button with "Last data refresh" tooltip | `RefreshButton` — pass the `queryKeys` it invalidates | `shared/components/buttons/refresh-button.tsx` |
 | Control shown only on hover or focus of its row or card | `HoverReveal` — put `HOVER_REVEAL_AREA` on the row or card; the content also shows while its menu or popover is open. `showOnTouch` shows it on screens without hover, or else hides it and ignores taps; `isShown` shows it without a hover | `shared/components/display/hover-reveal.tsx` |
+| Disclosure in a row of text, whose trigger is as wide as its text | `TrayDisclosure` — the `trigger` text is always visible, and its pill background shows on hover; open, the pill widens into a tray that holds `children` in a card. It adds the chevron, and its negative side margin puts the trigger text in line with the text above it | `shared/components/display/tray-disclosure.tsx` |
 | Value on a schema colour, with an optional tooltip | `ColorDisplay` — `className` adjusts its size | `shared/components/display/color-display.tsx` |
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |
 | Card surface | `Card`, `CardHeader`, `CardContent` | `@infrahub/ui` (see `design-system.md`) |
 | Modal/dialog | `Modal`, `ModalOverlay` | `@infrahub/ui` |
+| Label and value on one line inside a card, such as a version or an ID | `InfoRow` — `isLoading` shows a skeleton; `isCopyable` adds a copy button | `shared/components/display/info-row.tsx` |
 | Button | `Button`, `LinkButton` | `@infrahub/ui` |
 | Spinner | `Spinner` | `@infrahub/ui` |
 
@@ -172,6 +232,7 @@ More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `
 | Copy to clipboard | `useCopyToClipboard` | `shared/hooks/useCopyToClipboard.ts` |
 | Copy to clipboard outside a component, or once for many rows | `copyTextToClipboard` (resolves to whether the copy worked) | `shared/utils/clipboard.ts` |
 | Announce a copy to screen readers | `CopiedAnnouncement` | `shared/components/a11y/copied-announcement.tsx` |
+| Label of an attribute or relationship | `useFieldLabel` | `entities/schema/ui/hooks/use-field-label.ts` |
 | Page title | `useTitle` (registers the page title; a single `DocumentTitle` owner in `entities/preferences/ui/document-title.tsx` writes `document.title` as `<instance label> · <page title>` when a label is set, otherwise `<page title>`; with no page title registered, `Infrahub` stands in for the page title) | `shared/hooks/useTitle.ts` |
 | Branch context | `useCurrentBranch` | (entity hook) |
 | Date context | `useAtomValue(datetimeAtom)` | `shared/stores/` |
@@ -208,6 +269,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `HOVER_REVEAL_AREA` element |
+| Repeating the lock and metadata controls in attribute or relationship rows | `FieldEditLock` and `FieldMetadata` inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

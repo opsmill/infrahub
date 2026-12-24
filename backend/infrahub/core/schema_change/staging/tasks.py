@@ -12,18 +12,18 @@ from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
 from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_impact_calculator,
     build_staged_schema_change_applier,
 )
+from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.applier import UnappliedStagedChange
-from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.exceptions import StagedSchemaChangeNotAppliedError
 from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaUpdateNotifier
-from infrahub.tasks.registry import reload_branch_registry
+from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from infrahub.workers.dependencies import get_cache, get_component, get_database, get_event_service, get_workflow
 
 
@@ -40,11 +40,11 @@ async def calculate_staged_impact(branch_name: str, impact_id: str, context: Inf
             db=db,
             schema_manager=registry.schema,
             lock_registry=lock_registry,
-            registry_reloader=reload_branch_registry,
+            registry_reloader=WorkerBranchRegistryReloader(db=db),
             default_branch_name=registry.default_branch,
             validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
             migration_counter=MigrationImpactCounter(
-                database=database, concurrency=SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
+                database=database, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
             ),
         )
         await calculator.calculate(branch_name=branch_name, impact_id=impact_id, task_id=str(flow_run.id))
@@ -74,11 +74,11 @@ async def apply_staged_schema_change(branch_name: str, schema_change_id: str, co
             db=db,
             schema_manager=registry.schema,
             lock_registry=lock_registry,
-            registry_reloader=reload_branch_registry,
+            registry_reloader=WorkerBranchRegistryReloader(db=db),
             default_branch_name=registry.default_branch,
             validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
             migration_counter=MigrationImpactCounter(
-                database=database, concurrency=SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
+                database=database, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
             ),
             status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
             update_executor=SchemaUpdateCoordinator(

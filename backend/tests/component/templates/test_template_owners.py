@@ -15,6 +15,7 @@ from infrahub.core.ownership.models import (
     NODE_TARGET_HOLDER,
     HolderKey,
     HolderVertex,
+    Owner,
     OwnerOrigin,
     OwnerState,
     ResolvedOwnership,
@@ -32,6 +33,7 @@ from tests.helpers.ownership import (
     OwnerDataset,
     add_node,
     copies,
+    live_owners,
     load_owner_dataset,
     resolve_owners,
     set_owners,
@@ -42,6 +44,8 @@ from tests.helpers.ownership import (
 from tests.helpers.schema import DEVICE_SCHEMA, load_schema
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
     from infrahub.database import InfrahubDatabase
@@ -112,7 +116,7 @@ async def _create_device(db: InfrahubDatabase, dataset: TemplateDataset, name: s
 
 
 async def _resolve(db: InfrahubDatabase, dataset: TemplateDataset, *node_ids: str) -> dict[str, ResolvedOwnership]:
-    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=dataset.branch, at=None))
+    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=dataset.branch, at=None), liveness=True)
     return await resolver.resolve(node_ids=list(node_ids))
 
 
@@ -134,9 +138,12 @@ async def _devices_owned_by(db: InfrahubDatabase, dataset: TemplateDataset) -> d
     return listed
 
 
-def _from_template(template: Node, owner_ids: tuple[str, ...]) -> ResolvedOwnership:
+def _from_template(template: Node, owner_ids: tuple[str, ...], deleted_ids: Collection[str] = ()) -> ResolvedOwnership:
     return ResolvedOwnership(
-        state=OwnerState.INHERIT, owner_ids=owner_ids, origin=OwnerOrigin.TEMPLATE, origin_node_id=template.id
+        state=OwnerState.INHERIT,
+        owners=tuple(Owner(id=owner_id, liveness=owner_id not in deleted_ids) for owner_id in owner_ids),
+        origin=OwnerOrigin.TEMPLATE,
+        origin_node_id=template.id,
     )
 
 
@@ -184,7 +191,7 @@ async def test_node_created_from_a_template_that_gives_no_owners(
     assert await _resolve(db, dataset, device.id) == {
         device.id: ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=(),
+            owners=(),
             origin=expected_origin,
             origin_node_id=template.id if expected_origin else None,
         )
@@ -211,7 +218,10 @@ async def test_node_created_from_a_template_gets_the_deleted_owners_that_the_tem
     assert await _stored(db, dataset, device.id) == {
         NODE_HOLDER: StoredOwnerState(owner_ids=owner_ids, template_id=template.id)
     }
-    assert await _resolve(db, dataset, device.id) == {device.id: _from_template(template, owner_ids)}
+    deleted_ids = {dataset.groups[name] for name in deleted}
+    assert await _resolve(db, dataset, device.id) == {
+        device.id: _from_template(template, owner_ids, deleted_ids=deleted_ids)
+    }
 
 
 async def test_copy_of_a_deleted_owner_on_a_branch_made_after_the_delete_is_a_valid_graph(
@@ -264,7 +274,7 @@ async def test_profile_replaces_the_owners_that_came_from_a_template(
     assert resolved == {
         "profile attached": ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=dataset.owners("dc-security"),
+            owners=live_owners(*dataset.owners("dc-security")),
             origin=OwnerOrigin.PROFILE,
             origin_node_id=profile.id,
         ),
@@ -340,7 +350,10 @@ async def test_components_get_the_owners_that_their_subtemplates_give(
         device.id: _from_template(template, device_owners),
         interfaces["eth0"].id: _from_template(subtemplates["eth0"], dataset.owners("dc-security")),
         interfaces["eth1"].id: ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=device_owners, origin=OwnerOrigin.PARENT, origin_node_id=device.id
+            state=OwnerState.INHERIT,
+            owners=live_owners(*device_owners),
+            origin=OwnerOrigin.PARENT,
+            origin_node_id=device.id,
         ),
         interfaces["eth2"].id: _from_template(subtemplates["eth2"], ()),
         sfps[0].id: _from_template(sfp_subtemplate, dataset.owners("network-emea")),
@@ -434,7 +447,7 @@ async def test_owners_set_on_the_node_replace_the_copy_from_the_template(
     assert await _resolve(db, dataset, device.id) == {
         device.id: ResolvedOwnership(
             state=expected_state,
-            owner_ids=owner_ids or (),
+            owners=live_owners(*owner_ids or ()),
             origin=expected_origin,
             origin_node_id=device.id if expected_origin else None,
         )

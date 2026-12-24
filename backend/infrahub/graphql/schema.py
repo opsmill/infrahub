@@ -15,6 +15,7 @@ from .mutations.branch import (
     BranchUpdate,
     BranchValidate,
 )
+from .mutations.check_definition import CheckDefinitionRequestRun
 from .mutations.computed_attribute import RecomputeComputedAttribute, UpdateComputedAttribute
 from .mutations.convert_object_type import ConvertObjectType
 from .mutations.diff import DiffUpdateMutation
@@ -42,6 +43,7 @@ from .mutations.repository import (
 from .mutations.resource_manager.ip_pools import IPAddressPoolGetResource, IPPrefixPoolGetResource
 from .mutations.schema import SchemaDropdownAdd, SchemaDropdownRemove, SchemaEnumAdd, SchemaEnumRemove
 from .mutations.schema_change import (
+    SchemaChangeBeforeMergeResultCalculate,
     SchemaChangeStagedApply,
     SchemaChangeStagedDiscard,
     SchemaChangeStagedImpactCalculate,
@@ -68,6 +70,7 @@ from .queries import (
     InfrahubResourcePoolAllocated,
     InfrahubResourcePoolUtilization,
     InfrahubSchemaChange,
+    InfrahubSchemaChangeBeforeMergeResult,
     InfrahubSchemaChangeMergeApplication,
     InfrahubSearchAnywhere,
     InfrahubStatus,
@@ -91,6 +94,7 @@ QUERIES_REQUIRING_AUTHENTICATION = frozenset(
         "InfrahubUserPreferences",
         "InfrahubGlobalPreferences",
         "InfrahubSchemaChange",
+        "InfrahubSchemaChangeBeforeMergeResult",
         "InfrahubSchemaChangeMergeApplication",
     }
 )
@@ -123,6 +127,7 @@ class InfrahubBaseQuery(ObjectType):
 
     InfrahubSchemaChange = InfrahubSchemaChange
     InfrahubSchemaChangeMergeApplication = InfrahubSchemaChangeMergeApplication
+    InfrahubSchemaChangeBeforeMergeResult = InfrahubSchemaChangeBeforeMergeResult
 
     InfrahubTask = Task
     InfrahubEvent = Event
@@ -151,6 +156,7 @@ class InfrahubBaseMutation(ObjectType):
     CoreProposedChangeMerge = ProposedChangeMerge.Field()
     CoreProposedChangeReview = ProposedChangeReview.Field()
     CoreGeneratorDefinitionRun = GeneratorDefinitionRequestRun.Field()
+    CoreCheckDefinitionRun = CheckDefinitionRequestRun.Field()
 
     InfrahubIPPrefixPoolGetResource = IPPrefixPoolGetResource.Field()
     InfrahubIPAddressPoolGetResource = IPAddressPoolGetResource.Field()
@@ -188,6 +194,12 @@ class InfrahubBaseMutation(ObjectType):
 
     RelationshipAdd = RelationshipAdd.Field()
     RelationshipRemove = RelationshipRemove.Field()
+    SchemaChangeBeforeMergeResultCalculate = SchemaChangeBeforeMergeResultCalculate.Field(
+        description=(
+            "Calculate and store the before-merge result for the branch of the request. Requires an authenticated "
+            "account and a non-default branch. Changes neither branch."
+        )
+    )
     SchemaChangeStagedImpactCalculate = SchemaChangeStagedImpactCalculate.Field(
         description="Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation."
     )

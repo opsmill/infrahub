@@ -16,7 +16,7 @@ export const CREATE_PROPOSED_CHANGE = graphql(`
         description: { value: $description }
         source_branch: { value: $source_branch }
         destination_branch: { value: $destination_branch }
-        reviewers: $reviewers
+        reviewers: { peers: $reviewers }
       }
     ) {
       object {

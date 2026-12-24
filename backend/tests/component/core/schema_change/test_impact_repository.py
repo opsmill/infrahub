@@ -17,8 +17,8 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
+from infrahub.core.schema_change.impact.impact_builder import ImpactCalculationFacts
 from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
-from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
 from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
@@ -44,10 +44,10 @@ from tests.helpers.schema_change import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact
     from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import StagedSchemaChange
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import StoredSchemaChangeRecord
 
@@ -414,7 +414,7 @@ class TestReplaceStagedImpact:
         assert len(replaced.replaced_record_ids) == nbr_impact_records
         assert await count_schema_change_records(db=db, uuids=replaced.replaced_record_ids) == 0
 
-    async def test_replacement_creates_a_running_impact_linked_to_the_staged_change(
+    async def test_replacement_creates_a_waiting_impact_linked_to_the_staged_change(
         self, db: InfrahubDatabase, replaced: ReplacedImpact
     ) -> None:
         records = await read_schema_change_records(db=db)
@@ -426,7 +426,7 @@ class TestReplaceStagedImpact:
             "uuid": replaced.new_impact_id,
             "impact_type": SchemaChangeImpactType.STAGED.value,
             "branch": BRANCH_NAME,
-            "status": SchemaChangeImpactStatus.RUNNING.value,
+            "status": SchemaChangeImpactStatus.WAITING.value,
             "calculated_at": replaced.replaced_at.to_string(),
             "calculated_by": RECALCULATING_USER_ID,
             "resolutions_hash": NO_RESOLUTION_HASH,
@@ -568,7 +568,7 @@ async def test_completion_and_failure_write_nothing_when_the_staged_change_was_r
     assert await read_schema_change_records(db=db) == before
 
 
-async def test_failure_sets_the_running_impact_to_failed_with_the_error(
+async def test_failure_sets_the_waiting_impact_to_failed_with_the_error(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     staged = await _stage(db=db)
@@ -581,9 +581,38 @@ async def test_failure_sets_the_running_impact_to_failed_with_the_error(
     assert failed is True
     assert before is not None
     assert impact is not None
-    assert (before.status, before.error) == (SchemaChangeImpactStatus.RUNNING, None)
+    assert (before.status, before.error) == (SchemaChangeImpactStatus.WAITING, None)
     assert (impact.status, impact.error) == (SchemaChangeImpactStatus.FAILED, CALCULATION_ERROR)
     assert (impact.calculated_at, impact.schema_hash) == (before.calculated_at, None)
+
+
+async def test_only_running_staged_impacts_store_the_calculation_stage(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_impact_repository(db=db)
+    replaced = await _stage(db=db)
+    staged = await _stage(db=db)
+    stage = "Running the validations"
+    assert not await repository.set_impact_stage(impact_id=replaced.impact_id, stage=stage)
+    assert await repository.set_impact_stage(impact_id=staged.impact_id, stage=stage)
+    running = await repository.get_impact(impact_id=staged.impact_id)
+    assert running is not None
+    assert running.stage == stage
+
+    assert await repository.complete_impact(
+        impact_id=staged.impact_id, built=_built(staged), facts=_facts(), invalid_operations=(), schema_error=None
+    )
+    assert not await repository.set_impact_stage(impact_id=staged.impact_id, stage=stage)
+    completed = await repository.get_impact(impact_id=staged.impact_id)
+    assert completed is not None
+    assert (completed.status, completed.stage) == (SchemaChangeImpactStatus.DONE, None)
+
+    other = await _stage(db=db, branch=OTHER_BRANCH_NAME)
+    assert await repository.fail_impact(impact_id=other.impact_id, error=CALCULATION_ERROR)
+    assert not await repository.set_impact_stage(impact_id=other.impact_id, stage=stage)
+    failed = await repository.get_impact(impact_id=other.impact_id)
+    assert failed is not None
+    assert (failed.status, failed.stage) == (SchemaChangeImpactStatus.FAILED, None)
 
 
 async def test_task_of_a_calculation_is_stored_on_the_running_impact(
@@ -803,7 +832,7 @@ async def test_write_of_an_impact_that_waits_for_a_staging_that_deletes_the_impa
             *records[staged_again.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
         ]
     )
-    assert records[staged_again.impact_id].properties["status"] == SchemaChangeImpactStatus.RUNNING.value
+    assert records[staged_again.impact_id].properties["status"] == SchemaChangeImpactStatus.WAITING.value
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
 
 

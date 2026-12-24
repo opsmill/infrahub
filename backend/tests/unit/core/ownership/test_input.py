@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 
+from infrahub.core.constants import RelationshipCardinality
 from infrahub.core.ownership.input import OwnerInputParser
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
@@ -15,7 +16,15 @@ from infrahub.core.ownership.models import (
     StoredNodeOwnership,
     StoredOwnerState,
 )
-from infrahub.core.schema import AttributeSchema, GenericSchema, MainSchemaTypes, NodeSchema, SchemaRoot, TemplateSchema
+from infrahub.core.schema import (
+    AttributeSchema,
+    GenericSchema,
+    MainSchemaTypes,
+    NodeSchema,
+    RelationshipSchema,
+    SchemaRoot,
+    TemplateSchema,
+)
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.exceptions import ValidationError
 
@@ -43,6 +52,15 @@ SCHEMA = SchemaRoot(
             name="Device",
             namespace="Test",
             attributes=[NAME_ATTRIBUTE, AttributeSchema(name="description", kind="Text", optional=True)],
+            relationships=[
+                RelationshipSchema(
+                    name="tags",
+                    peer="BuiltinTag",
+                    optional=True,
+                    cardinality=RelationshipCardinality.MANY,
+                    identifier="device__tags",
+                )
+            ],
         ),
     ],
 )
@@ -51,6 +69,10 @@ SCHEMA = SchemaRoot(
 OBJECT_TEMPLATE = TemplateSchema(name="TestDevice", namespace="Template")
 NAME_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
 NAME_OWNERS_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
+TAGS_OWNERS_HOLDER = HolderKey(vertex=HolderVertex.FIELD_SET, identifier="device__tags", direction="bidirectional")
+TAGS_SOURCES_HOLDER = HolderKey(
+    vertex=HolderVertex.FIELD_SET, holds=HolderList.SOURCES, identifier="device__tags", direction="bidirectional"
+)
 GIVEN_DESCRIPTION_SOURCES = HolderKey(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES, attribute="description")
 
 
@@ -197,9 +219,38 @@ ACCEPTED_INPUT_TEST_CASES: list[AcceptedInputTestCase] = [
         expected={NODE_SOURCES_HOLDER: StoredOwnerState(owner_ids=None)},
     ),
     AcceptedInputTestCase(
-        name="field_owners_entry_without_owners_gives_no_state",
-        node_metadata={"field_owners": [{"field": "name"}]},
+        name="relationship_without_owners_and_sources_gives_no_state",
+        kind="TestDevice",
+        node_metadata={"relationship_lists": {"tags": {}}},
         expected={},
+    ),
+    AcceptedInputTestCase(
+        name="owners_and_sources_of_a_relationship_give_two_states",
+        kind="TestDevice",
+        node_metadata={
+            "relationship_lists": {
+                "tags": {
+                    "owners": [{"id": GROUP_ID}, {"id": GROUP_ID}],
+                    "sources": [{"kind": "CoreAccount", "hfid": ["admin"]}],
+                }
+            }
+        },
+        expected={
+            TAGS_OWNERS_HOLDER: StoredOwnerState(owner_ids=(GROUP_ID,)),
+            TAGS_SOURCES_HOLDER: StoredOwnerState(owner_ids=(ACCOUNT_ID,)),
+        },
+    ),
+    AcceptedInputTestCase(
+        name="null_owners_of_a_relationship_give_inherit",
+        kind="TestDevice",
+        node_metadata={"relationship_lists": {"tags": {"owners": None}}},
+        expected={TAGS_OWNERS_HOLDER: StoredOwnerState(owner_ids=None)},
+    ),
+    AcceptedInputTestCase(
+        name="empty_sources_of_a_relationship_give_no_source",
+        kind="TestDevice",
+        node_metadata={"relationship_lists": {"tags": {"sources": []}}},
+        expected={TAGS_SOURCES_HOLDER: StoredOwnerState(owner_ids=None)},
     ),
     AcceptedInputTestCase(
         name="target_field_owners_entry_without_owners_gives_no_state",
@@ -421,10 +472,24 @@ REFUSED_INPUT_TEST_CASES: list[RefusedInputTestCase] = [
         expected_message="Sources must be a list at node_metadata.sources",
     ),
     RefusedInputTestCase(
-        name="field_owners_entry_without_owners_for_an_unknown_field",
-        key="field_owners",
-        owners=[{"field": "unknown"}],
-        expected_message="unknown is not an attribute or a relationship of BuiltinTag at node_metadata.field_owners",
+        name="lists_of_an_unknown_relationship",
+        key="relationship_lists",
+        owners={"unknown": {}},
+        expected_message="unknown is not a relationship of BuiltinTag at unknown",
+    ),
+    RefusedInputTestCase(
+        name="null_sources_of_a_relationship",
+        key="relationship_lists",
+        kind="TestDevice",
+        owners={"tags": {"sources": None}},
+        expected_message="Sources must be a list at tags.sources",
+    ),
+    RefusedInputTestCase(
+        name="owner_of_a_relationship_that_is_not_an_owner_kind",
+        key="relationship_lists",
+        kind="TestDevice",
+        owners={"tags": {"owners": [{"id": TAG_ID}]}},
+        expected_message=f"Only an account or an account group can be an owner, not: {TAG_ID} at tags.owners",
     ),
     RefusedInputTestCase(
         name="sources_given_by_a_kind_that_is_not_a_profile_or_an_object_template",
@@ -537,23 +602,6 @@ class OwnersGivenTwoTimesTestCase:
 
 
 OWNERS_GIVEN_TWO_TIMES_TEST_CASES: list[OwnersGivenTwoTimesTestCase] = [
-    OwnersGivenTwoTimesTestCase(
-        name="owners_next_to_the_value_and_a_field_owners_entry",
-        node_metadata={"field_owners": [{"field": "name", "owners": [{"id": ACCOUNT_ID}]}]},
-        data={"name": {"value": "blue", "owners": [{"id": GROUP_ID}]}},
-        expected_message="The owners of name are given two times at node_metadata.field_owners",
-    ),
-    OwnersGivenTwoTimesTestCase(
-        name="deprecated_owner_and_a_field_owners_entry",
-        node_metadata={"field_owners": [{"field": "name", "owners": [{"id": ACCOUNT_ID}]}]},
-        data={"name": {"value": "blue", "owner": GROUP_ID}},
-        expected_message="The owners of name are given two times at node_metadata.field_owners",
-    ),
-    OwnersGivenTwoTimesTestCase(
-        name="two_field_owners_entries",
-        node_metadata={"field_owners": [{"field": "name", "owners": []}, {"field": "name", "owners": None}]},
-        expected_message="The owners of name are given two times at node_metadata.field_owners",
-    ),
     OwnersGivenTwoTimesTestCase(
         name="two_target_field_owners_entries",
         kind="TemplateTestDevice",

@@ -804,16 +804,13 @@ async def test_delete_repository_cascades_managed_objects(
     )
     await user_validator.save(db=db)
 
-    # Validators attached only to the proposed change, with no link to any
-    # repository-owned definition, sit outside the repository's ownership tree
-    # and must survive the cascade.
     data_validator = await Node.init(db=db, schema=InfrahubKind.DATAVALIDATOR)
     await data_validator.new(db=db, proposed_change=proposed_change)
     await data_validator.save(db=db)
 
-    schema_validator = await Node.init(db=db, schema=InfrahubKind.SCHEMAVALIDATOR)
-    await schema_validator.new(db=db, proposed_change=proposed_change)
-    await schema_validator.save(db=db)
+    data_check = await Node.init(db=db, schema=InfrahubKind.DATACHECK)
+    await data_check.new(db=db, origin="internal", kind="DataIntegrity", conflicts=[], validator=data_validator)
+    await data_check.save(db=db)
 
     deleted = await NodeManager.delete(db=db, branch=default_branch, nodes=[r1])
 
@@ -847,16 +844,11 @@ async def test_delete_repository_cascades_managed_objects(
     )
     assert node_map == {}
 
-    # The proposed change owns the validators as a parent but is not part of the
-    # repository's ownership tree, so it must survive the cascade.
-    surviving_pc = await NodeManager.get_one(db=db, id=proposed_change.id, branch=default_branch)
-    assert surviving_pc is not None
-
-    # Validators tied only to the proposed change (not to a repository-owned
-    # definition) fall outside the cascade and must survive it too.
-    for survivor_id in (data_validator.id, schema_validator.id):
-        survivor = await NodeManager.get_one(db=db, id=survivor_id, branch=default_branch)
-        assert survivor is not None
+    # The repository owns neither the proposed change nor its data checks.
+    survivors = await NodeManager.get_many(
+        db=db, ids=[proposed_change.id, data_validator.id, data_check.id], branch=default_branch
+    )
+    assert set(survivors) == {proposed_change.id, data_validator.id, data_check.id}
 
     await verify_graph(db=db)
 

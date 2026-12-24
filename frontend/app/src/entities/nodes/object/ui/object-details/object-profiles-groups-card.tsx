@@ -21,10 +21,12 @@ import type {
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
+import { RelationshipPropertiesList } from "@/entities/nodes/object/ui/metadata/relationship-properties-list";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useGetProfiles } from "@/entities/nodes/profiles/ui/queries/get-profiles.query";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import type { ModelSchema, NodeSchema } from "@/entities/schema/domain/model/schema";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
@@ -104,7 +106,7 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
 
   const profileEdges = getRelationshipManyEdges(objectData, "profiles");
   const nodeLabel = getNodeLabel(objectData);
-  const isEditAllowed = permission.update.isAllowed;
+  const isEditAllowed = getFieldDecision({ permission, fieldName: "profiles" }).isAllowed;
 
   const hasMoreItems = profileEdges.length > VISIBLE_ITEMS_LIMIT;
   const displayedEdges = showAll ? profileEdges : profileEdges.slice(0, VISIBLE_ITEMS_LIMIT);
@@ -130,7 +132,9 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
                   {getNodeLabel(edge.node)}
                 </Badge>
               </Link>
-              <FieldMetadataPopover metadata={edge.properties} />
+              <FieldMetadataPopover>
+                <RelationshipPropertiesList properties={edge.properties} />
+              </FieldMetadataPopover>
             </div>
           ))}
         </div>
@@ -177,7 +181,7 @@ function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
   const allGroups = getRelationshipManyEdges<GroupNode>(objectData, "member_of_groups");
   const groups = allGroups.filter(({ node }) => node.group_type?.value !== "internal");
   const nodeLabel = getNodeLabel(objectData);
-  const isEditAllowed = permission.update.isAllowed;
+  const isEditAllowed = getFieldDecision({ permission, fieldName: "member_of_groups" }).isAllowed;
 
   const hasMoreItems = groups.length > VISIBLE_ITEMS_LIMIT;
   const displayedEdges = showAll ? groups : groups.slice(0, VISIBLE_ITEMS_LIMIT);
@@ -207,7 +211,9 @@ function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
                     {getNodeLabel(edge.node)}
                   </Badge>
                 </Link>
-                <FieldMetadataPopover metadata={edge.properties} />
+                <FieldMetadataPopover>
+                  <RelationshipPropertiesList properties={edge.properties} />
+                </FieldMetadataPopover>
               </div>
             );
           })}

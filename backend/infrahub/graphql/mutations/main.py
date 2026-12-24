@@ -36,10 +36,13 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.errors.validation import raise_classified_from_validation_error
+from infrahub.events.affected_nodes import AffectedNodesBuilder
 from infrahub.events.generator import generate_node_mutation_events
 from infrahub.exceptions import HFIDViolatedError, InitializationError, NodeNotFoundError, ValidationError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.mutations.report import MutationReporter, RequestedNodeOutcome, selected_report_fields
+from infrahub.graphql.types.mutation_report import NodeMutationActionValue, report_to_payload
 from infrahub.lock import InfrahubMultiLock
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions.change_check.collector import ChangeSetCollector, sent_owner_holders
@@ -51,9 +54,10 @@ from infrahub.workers.dependencies import get_change_check
 
 from ...core.node.lock_utils import apply_payload_for_lock_names, get_lock_names_on_object_mutation
 from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
+from .relationship_input import read_relationship_inputs
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
     from graphql import GraphQLResolveInfo
     from starlette.datastructures import UploadFile
@@ -65,6 +69,7 @@ if TYPE_CHECKING:
     from infrahub.core.node.create import AfterSave
     from infrahub.core.ownership.models import HolderKey, ResolvedOwnership, StoredOwnerState
     from infrahub.database import InfrahubDatabase
+    from infrahub.events import InfrahubEvent
     from infrahub.graphql.types.context import ContextInput
     from infrahub.permissions.change_check.models import ChangeSet
     from infrahub.permissions.manager import PermissionManager
@@ -75,19 +80,24 @@ if TYPE_CHECKING:
 log = get_logger()
 
 
-async def emit_node_mutation_events(
+async def build_node_mutation_events(
     node: Node,
     graphql_context: GraphqlContext,
     action: MutationAction,
     deleted_nodes: list[Node] | None = None,
     recorded_nodes: list[RecordedNode] | None = None,
-) -> None:
+) -> list[InfrahubEvent] | None:
+    """Build the events of a node mutation.
+
+    Returns None when the request cannot send events, so it builds none, and an empty list when neither the node
+    nor a node recorded on its mutation context has changes.
+    """
     if not graphql_context.background or not graphql_context.account_session or not graphql_context.service:
-        return
+        return None
     if not (node.has_changelog and node.node_changelog.has_changes) and not any(
         recorded.node.has_changelog and recorded.node.node_changelog.has_changes for recorded in recorded_nodes or []
     ):
-        return
+        return []
 
     log_data = get_log_data()
     request_id = log_data.get("request_id", "")
@@ -106,6 +116,13 @@ async def emit_node_mutation_events(
             recorded_nodes=recorded_nodes or [],
         )
         span.set_attribute("changelog.event_count", len(events))
+    return events
+
+
+def send_mutation_events(graphql_context: GraphqlContext, events: Sequence[InfrahubEvent] | None) -> None:
+    """Send each event in a background task of the request."""
+    if not events or not graphql_context.background:
+        return
     for event in events:
         graphql_context.background.add_task(graphql_context.active_service.event.send, event)
 
@@ -179,7 +196,7 @@ async def resolve_sent_owners(
     holders = [holder for holder in owner_holders if holder.holds == HolderList.OWNERS]
     if permissions is None or not holders or not get_change_check().needs_previous_ownership:
         return {}
-    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None))
+    resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None), liveness=True)
     resolved = await resolver.resolve_holders(holders=[(node_id, holder) for holder in holders])
     return {holder: ownership for (_, holder), ownership in resolved.items()}
 
@@ -275,6 +292,33 @@ async def create_node_with_owners(
     )
 
 
+async def emit_node_mutation_events(
+    node: Node,
+    graphql_context: GraphqlContext,
+    action: MutationAction,
+    deleted_nodes: list[Node] | None = None,
+    recorded_nodes: list[RecordedNode] | None = None,
+) -> None:
+    events = await build_node_mutation_events(
+        node=node,
+        graphql_context=graphql_context,
+        action=action,
+        deleted_nodes=deleted_nodes,
+        recorded_nodes=recorded_nodes,
+    )
+    send_mutation_events(graphql_context=graphql_context, events=events)
+
+
+def _requested_node_outcome(node: Node, action: MutationAction) -> RequestedNodeOutcome | None:
+    if action == MutationAction.DELETED:
+        return None
+    if action == MutationAction.CREATED:
+        return RequestedNodeOutcome.CREATED
+    if node.has_changelog and node.node_changelog.has_changes:
+        return RequestedNodeOutcome.UPDATED
+    return RequestedNodeOutcome.UNCHANGED
+
+
 @dataclass
 class UpsertResult:
     node: Node
@@ -305,6 +349,8 @@ class InfrahubMutationOptions(MutationOptions):
 
 class InfrahubMutationMixin:
     _meta: InfrahubMutationOptions
+    action: NodeMutationActionValue | None
+    affected_nodes: list[dict[str, Any]] | None
 
     @classmethod
     async def _process_file(
@@ -355,6 +401,8 @@ class InfrahubMutationMixin:
         **kwargs: Any,
     ) -> Self:
         graphql_context: GraphqlContext = info.context
+        reporter = MutationReporter(affected_nodes_source=AffectedNodesBuilder())
+        selected = selected_report_fields(fields=extract_graphql_fields(info=info))
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         file: UploadFile | None = kwargs.pop("file", None)
@@ -367,6 +415,7 @@ class InfrahubMutationMixin:
         deleted_nodes: list[Node] = []
         mutation_succeeded = False
         try:
+            data = read_relationship_inputs(data=data, schema=cls._meta.active_schema)
             if "Create" in cls.__name__:
                 file_stored = await cls._process_file(file_processor=file_processor, data=data)
                 obj, mutation = await cls.mutate_create(info=info, branch=graphql_context.branch, data=data)
@@ -430,13 +479,25 @@ class InfrahubMutationMixin:
         mutation_context = obj._mutation_context if obj else None
         recorded_nodes = mutation_context.recorded_nodes if mutation_context else None
 
-        await emit_node_mutation_events(
+        events = await build_node_mutation_events(
             node=obj,
             graphql_context=graphql_context,
             action=action,
             deleted_nodes=deleted_nodes,
             recorded_nodes=recorded_nodes,
         )
+        send_mutation_events(graphql_context=graphql_context, events=events)
+
+        report = reporter.report(
+            selected=selected,
+            outcome=_requested_node_outcome(node=obj, action=action),
+            events=events,
+            known_changelogs=[],
+        )
+        if mutation is not None:
+            payload = report_to_payload(report=report)
+            mutation.action = payload["action"]
+            mutation.affected_nodes = payload["affected_nodes"]
 
         return mutation
 

@@ -40,11 +40,6 @@ const GET_VALIDATOR_DETAILS = graphql(`
                     value
                   }
                 }
-                ... on CoreSchemaCheck {
-                  conflicts {
-                    value
-                  }
-                }
                 __typename
               }
             }

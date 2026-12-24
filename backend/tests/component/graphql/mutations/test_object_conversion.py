@@ -30,6 +30,7 @@ from infrahub.graphql.mutations import convert_object_type as convert_object_typ
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.helpers.graphql import graphql
+from tests.helpers.ownership import live_owners
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
@@ -56,7 +57,7 @@ async def test_convert_object_type_with_profile_error(
     mutation {{
         TestconvPerson1Create(data: {{
             name: {{value: "John"}},
-            profiles: [{{id: "{person1_profile.id}"}}]
+            profiles: {{peers: [{{id: "{person1_profile.id}"}}]}}
         }}) {{
             ok
             object {{
@@ -302,7 +303,7 @@ async def test_convert_object_type_of_a_node_whose_sources_hold_a_profile(
     person = await run_mutation(
         """
         mutation($profile: String!) {
-            TestconvPerson1Create(data: {name: {value: "Jane"}, profiles: [{id: $profile}]}) { object { id } }
+            TestconvPerson1Create(data: {name: {value: "Jane"}, profiles: {peers: [{id: $profile}]}}) { object { id } }
         }
         """,
         {"profile": profile_id},
@@ -366,9 +367,12 @@ async def test_convert_object_type_gives_the_owners_of_a_template_copy_as_own_ow
     stored = await repository.read(node_ids=[new_id], attributes=True)
     own = StoredOwnerState(owner_ids=(group.id,))
     assert dict(stored[new_id].holders) == {NODE_HOLDER: own, name_holder: own}
-    assert await OwnershipResolver(repository=repository).resolve(node_ids=[new_id]) == {
+    assert await OwnershipResolver(repository=repository, liveness=True).resolve(node_ids=[new_id]) == {
         new_id: ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=(group.id,), origin=OwnerOrigin.SELF, origin_node_id=new_id
+            state=OwnerState.OWNERS,
+            owners=live_owners(group.id),
+            origin=OwnerOrigin.SELF,
+            origin_node_id=new_id,
         )
     }
 

@@ -20,10 +20,12 @@ import { classNames } from "@/shared/utils/common";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
 import { useGetProfiles } from "@/entities/nodes/profiles/ui/queries/get-profiles.query";
+import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
 import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 
 type ProfilesSelectorProps = {
   schema: NodeSchema;
+  profilesDecision?: PermissionDecision;
   value?: ProfileData[];
   defaultValue?: ProfileData[];
   onChange: (item: ProfileData[]) => void;
@@ -33,6 +35,7 @@ export const ProfilesSelector = ({
   schema,
   value,
   defaultValue,
+  profilesDecision,
   onChange,
 }: ProfilesSelectorProps) => {
   const id = useId();
@@ -57,6 +60,20 @@ export const ProfilesSelector = ({
   if (isPending) return <LoadingIndicator className="p-4" />;
 
   if (error) return <ErrorScreen message={error.message} />;
+
+  if (profilesDecision && !profilesDecision.isAllowed) {
+    return (
+      <div className="p-4">
+        <div>Profiles</div>
+        {defaultValue?.map((profile) => (
+          <Badge key={profile.id}>{getNodeLabel(profile)}</Badge>
+        ))}
+        <p className="text-foreground-muted text-xs">
+          You cannot change profiles. {profilesDecision.message}
+        </p>
+      </div>
+    );
+  }
 
   if (!profiles || profiles.length === 0) return null;
 

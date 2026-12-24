@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
+    from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.merge_application_repository import (
         CreatedMergeApplication,
@@ -43,9 +45,7 @@ if TYPE_CHECKING:
         StartedApply,
     )
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
-    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
@@ -109,18 +109,20 @@ class StoredSchemaReader(Protocol):
 class MergeSchemaPlanSource(Protocol):
     """Plans the steps that the merge of a branch into the default branch applies; it writes nothing."""
 
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan: ...
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
+        """Plan the steps from the schema changes applied at or before `at` and the schemas of both branches at that time."""
+        ...
 
 
 class MergeApplicationStore(Protocol):
     """Writes and reads the application of a merge, which records the steps of the merge and what they ran."""
 
-    async def delete_unapplied_merge_applications(self, *, source_branch: str, batch_size: int) -> int:
+    async def delete_unapplied_merge_applications(self, *, branch: str, batch_size: int) -> int:
         """Delete the applications of the merges of a branch that are not applied, and return how many were deleted."""
         ...
 
     async def create_merge_application(
-        self, *, branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
     ) -> CreatedMergeApplication:
         """Create the running application of the merge at `at`, with one step for each planned step, in their order."""
         ...
@@ -153,7 +155,7 @@ class MergeApplicationStore(Protocol):
         """Return the first migration record of the step that failed or did not end, or none."""
         ...
 
-    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+    async def get_merge_application(self, *, branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
         """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
         ...
 
@@ -184,13 +186,17 @@ class StagedSchemaVersionReader(Protocol):
         ...
 
 
+class BeforeMergeVersionReader(StagedSchemaVersionReader, Protocol):
+    async def get_highest_applied_versions(self, *, branches: Sequence[str]) -> dict[str, int | None]: ...
+
+
 class StagedSchemaChangeWriter(Protocol):
     """Stores the schema change staged on a branch, in place of the one the branch holds."""
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
     ) -> StagedSchemaChange | None:
-        """Store a staged schema change with its operations and a running impact, and return their IDs.
+        """Store a staged schema change with its operations and a waiting impact, and return their IDs.
 
         Returns none, and stores nothing, when the staged schema change that the branch holds has a running
         application of an apply.
@@ -240,7 +246,7 @@ class StagedImpactStore(Protocol):
     async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of the branch and create a running one linked to the staged schema change.
+        """Delete the staged impact of the branch and create a waiting one linked to the staged schema change.
 
         Returns:
             The ID of the new impact; none when the branch does not hold that staged schema change, or when an apply
@@ -252,7 +258,7 @@ class StagedImpactStore(Protocol):
     async def replace_staged_impact_for_apply(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of the branch and create a running one, also while an apply of the change runs.
+        """Delete the staged impact of the branch and create a waiting one, also while an apply of the change runs.
 
         Returns:
             The ID of the new impact; none when the branch does not hold that staged schema change.
@@ -270,6 +276,10 @@ class StagedImpactStore(Protocol):
             is no longer stored.
 
         """
+        ...
+
+    async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
+        """Store the stage of a running impact and return whether it was written."""
         ...
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
@@ -424,12 +434,14 @@ class MigrationCounter(Protocol):
         new_schema: SchemaBranch,
         migrations: Sequence[SchemaUpdateMigrationInfo],
         at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None = None,
     ) -> list[tuple[MigrationKindCount, ...]]:
         """Return, for each migration in the order given, one entry for each kind that has a node it would change.
 
         Args:
             previous_schema: The schema of the branch before the update.
             new_schema: The schema of the branch after the update.
+            scopes: Node IDs in migration order. A missing scope counts every node, an empty scope counts none.
             at: The time at which the nodes are read.
 
         """

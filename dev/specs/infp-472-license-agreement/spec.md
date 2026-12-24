@@ -195,7 +195,7 @@ database can already be migrated when the processes of the new release stop.
     evaluation ends early, or has already ended once the clock is fixed. The status at a given moment uses
     the clock of the API server that answers, so API servers with different clocks can disagree around
     day 30.
-  - The operator views: the start and end dates in the License dialog, and the banner on the wrong day.
+  - The operator views: the start and end dates on the License page, and the banner on the wrong day.
   - Recovery: Infrahub has no command to change or clear the recorded start.
   - Test: none for a wrong clock; the evaluation arithmetic is tested in the replacing edition.
 - The database is lost, reset, or restored from a backup taken before the first start with `eval`.
@@ -210,8 +210,8 @@ database can already be migrated when the processes of the new release stop.
   - The replacing edition tests a Root save with a Root loaded before the evaluation began. No test
     runs an earlier release.
 - The clock of the viewer's browser is wrong.
-  - Infrahub: the UI counts the days left from `ends_at` with the viewer's clock, so the days in the License
-    dialog are wrong. The banner is right, because it follows `banner.audience` from the API server.
+  - Infrahub: the UI counts the days left from `ends_at` with the viewer's clock, so the days on the License
+    page and in the account menu entry are wrong. The banner is right, because it follows `banner.audience` from the API server.
   - The operator views: a days-left count that does not match the dates.
   - Recovery: fix the clock of the viewer's computer.
   - Test: none in this change.
@@ -273,12 +273,20 @@ database can already be migrated when the processes of the new release stop.
   persistence against a real database.
 - **SC-002**: The frontend can read the status, the label and the banner from the generated REST types on
   this branch.
-- **SC-003**: Infrahub Community behaves as before apart from the new `license` field on `/api/info`.
+- **SC-003**: Infrahub Community startup and license enforcement remain unchanged.
 
 ## Assumptions
 
 - The texts of the startup error and the upgrade lines are working texts; their legal review is INFP-750.
 - `INFRAHUB_LICENSE_AGREEMENT` is the final name of the variable (design doc Q6, closed); it is defined in
   one place.
+- Choose "License" in the account menu or the Admin menu to open `/license`. On both editions, the
+  frontend links "Contact us" to the [OpsMill pricing page](https://opsmill.com/pricing/). The banner
+  uses the optional link that `GET /api/info` returns in `banner.link`.
+- In stage 1 the License page supplies the expiry note and the label "Evaluation expired" when the kind is
+  `evaluation` or `evaluation_ended` and the status is `invalid`. This includes the case where the start date
+  is still in the future. The page does not repeat the banner's notice because the banner appears above it.
+  Moving these texts to the license service is a follow-up. Until then, a new or renamed evaluation kind
+  needs a Community change.
 - The `/api/info` field and the setting are agreed; no database migration, no GraphQL schema change, no
   new dependency, no CI workflow change.

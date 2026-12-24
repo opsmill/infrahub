@@ -7,7 +7,6 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 import { render } from "../../../../tests/components/render";
 import { generateNodeAttributeWithMetadata } from "../../../../tests/fake/node";
-import { generatePermission } from "../../../../tests/fake/permission";
 import {
   BRANCH_NAMES_BEFORE,
   generateRepositoryBranchStatusPayloadAfter,
@@ -34,8 +33,6 @@ vi.mock("@/entities/repository/ui/repository-branches-card/cells/branch-name-cel
 }));
 
 const apiMock = vi.mocked(getRepositoryBranchStatusFromApi);
-
-const permission = generatePermission();
 
 const repositorySchema: ModelSchema = generateNodeSchema({
   kind: "CoreRepository",
@@ -78,11 +75,7 @@ beforeEach(() => {
 describe("RepositoryObjectDetails when the branches card throws during render", () => {
   it("still renders both details cards", async () => {
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     await expect.element(component.getByText(BRANCHES_LOAD_FAILED, { exact: true })).toBeVisible();
@@ -98,11 +91,7 @@ describe("RepositoryObjectDetails when the branches card throws during render", 
   it("shows the rows again once a row set without the failing branch arrives", async () => {
     // GIVEN a card showing the failure, because the first page holds the branch that throws
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
     await expect.element(component.getByText(BRANCHES_LOAD_FAILED, { exact: true })).toBeVisible();
 

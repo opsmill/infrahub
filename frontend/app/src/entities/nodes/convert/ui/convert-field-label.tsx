@@ -26,7 +26,8 @@ export const ConvertFieldLabel = ({
   return (
     <Row className={classNames("h-4", className)}>
       <FormLabel variant={variant}>
-        {label} {required && "*"}
+        {label}
+        {required && "\u00a0*"}
       </FormLabel>
       {kind && <Badge variant="lightgray-outline">{kind}</Badge>}
       {unique && <InputUniqueTips className="self-end pb-0.5" />}

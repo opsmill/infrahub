@@ -171,7 +171,7 @@ describe("ObjectPermissionForm", () => {
           name: { value: "Device" },
           action: { value: "delete" },
           decision: { value: 1 },
-          roles: [{ id: "role-administrator" }],
+          roles: { peers: [{ id: "role-administrator" }] },
         },
       })
     );
@@ -555,7 +555,7 @@ describe("ObjectPermissionForm", () => {
     expect(updateObject).toHaveBeenCalledWith(
       expect.objectContaining({
         objectKind: "CoreObjectPermission",
-        data: { id: "permission-id", decision: { value: 4 }, roles: null },
+        data: { id: "permission-id", decision: { value: 4 }, roles: { peers: [] } },
       })
     );
     await expect.element(component.getByText("Object permission updated!")).toBeVisible();

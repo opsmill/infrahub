@@ -45,7 +45,7 @@ from tests.component.graphql.resource_manager.number_pools.helpers import (
 )
 from tests.constants import TestKind
 from tests.helpers.graphql import graphql
-from tests.helpers.ownership import add_node, set_owners
+from tests.helpers.ownership import add_node, live_owners, set_owners
 from tests.helpers.schema import CASCADE_SCHEMA, DEVICE_SCHEMA, load_schema
 
 if TYPE_CHECKING:
@@ -64,7 +64,7 @@ CASCADE_NODE = "TestingCascadeNode"
 
 UPDATE_NAME_AND_GROUPS = """
 mutation($id: String!, $name: String!, $groups: [RelatedNodeInput]) {
-    TestingDeviceUpdate(data: {id: $id, name: {value: $name}, member_of_groups: $groups}) { ok }
+    TestingDeviceUpdate(data: {id: $id, name: {value: $name}, member_of_groups: {peers: $groups}}) { ok }
 }
 """
 
@@ -104,10 +104,8 @@ mutation($id: String!, $group_id: String!) {
         data: {
             id: $id
             manufacturer: {owners: [{id: $group_id}]}
-            node_metadata: {
-                owners: [{id: $group_id}]
-                field_owners: [{field: "interfaces", owners: [{id: $group_id}]}]
-            }
+            interfaces: {owners: [{id: $group_id}]}
+            node_metadata: {owners: [{id: $group_id}]}
         }
     ) { ok }
 }
@@ -139,6 +137,12 @@ mutation($id: String!, $group_id: String!) {
 }
 """
 
+SET_INTERFACES_SOURCES = """
+mutation($id: String!, $group_id: String!) {
+    TestingDeviceUpdate(data: {id: $id, interfaces: {sources: [{id: $group_id}]}}) { ok }
+}
+"""
+
 TWO_UPDATES = """
 mutation($id: String!, $name: String!, $manufacturer: String!) {
     first: TestingDeviceUpdate(data: {id: $id, name: {value: $name}}) { ok }
@@ -155,7 +159,7 @@ mutation($id: String!) {
 CREATE_DEVICE_FROM_TEMPLATE = """
 mutation($name: String!, $template: String!, $profile: String!) {
     TestingDeviceCreate(
-        data: {name: {value: $name}, object_template: {id: $template}, profiles: [{id: $profile}]}
+        data: {name: {value: $name}, object_template: {peer: {id: $template}}, profiles: {peers: [{id: $profile}]}}
     ) { ok object { id } }
 }
 """
@@ -172,7 +176,7 @@ mutation($name: String!, $manufacturer: String!) {
 
 SET_GROUP_MEMBERS = """
 mutation($id: String!, $members: [RelatedNodeInput]) {
-    CoreStandardGroupUpdate(data: {id: $id, members: $members}) { ok }
+    CoreStandardGroupUpdate(data: {id: $id, members: {peers: $members}}) { ok }
 }
 """
 
@@ -202,13 +206,13 @@ mutation($id: String!, $name: String!, $child: String!) {
 
 UPDATE_CHILDREN = """
 mutation($id: String!, $child: String!) {
-    %(kind)sUpdate(data: {id: $id, %(field)s: [{id: $child}]}) { ok }
+    %(kind)sUpdate(data: {id: $id, %(field)s: {peers: [{id: $child}]}}) { ok }
 }
 """
 
 SET_GROUP_PARENT = """
 mutation($id: String!, $parent: String!) {
-    CoreStandardGroupUpdate(data: {id: $id, parent: {id: $parent}}) { ok }
+    CoreStandardGroupUpdate(data: {id: $id, parent: {peer: {id: $parent}}}) { ok }
 }
 """
 
@@ -871,7 +875,7 @@ class TestChangeCheckCalls:
         assert result.errors is None
         [change_set] = recording_change_check.change_sets
         assert (change_set.items, change_set.links, change_set.moves) == ((), (), ())
-        no_owner = ResolvedOwnership(state=OwnerState.INHERIT, owner_ids=(), origin=None, origin_node_id=None)
+        no_owner = ResolvedOwnership(state=OwnerState.INHERIT, owners=(), origin=None, origin_node_id=None)
         assert set(change_set.owner_changes) == {
             OwnerChange(node_id=device.id, kind=DEVICE, previous_ownership=no_owner),
             OwnerChange(node_id=device.id, kind=DEVICE, field="name", previous_ownership=no_owner),
@@ -939,10 +943,16 @@ class TestChangeCheckCalls:
 
         assert [result.errors for result in results] == [None, None]
         own = ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=previous, origin=OwnerOrigin.SELF, origin_node_id=device.id
+            state=OwnerState.OWNERS,
+            owners=live_owners(*previous),
+            origin=OwnerOrigin.SELF,
+            origin_node_id=device.id,
         )
         given = ResolvedOwnership(
-            state=OwnerState.OWNERS, owner_ids=previous, origin=OwnerOrigin.SELF, origin_node_id=profile.id
+            state=OwnerState.OWNERS,
+            owners=live_owners(*previous),
+            origin=OwnerOrigin.SELF,
+            origin_node_id=profile.id,
         )
         assert [set(change_set.owner_changes) for change_set in recording_change_check.change_sets] == [
             {
@@ -992,7 +1002,7 @@ class TestChangeCheckCalls:
         assert updated.errors is None
         from_profile = ResolvedOwnership(
             state=OwnerState.INHERIT,
-            owner_ids=(dataset.groups["network-na"],),
+            owners=live_owners(dataset.groups["network-na"]),
             origin=OwnerOrigin.PROFILE,
             origin_node_id=profile.id,
         )
@@ -1027,6 +1037,22 @@ class TestChangeCheckCalls:
         assert result.errors is None
         assert recording_change_check.change_sets == [
             ChangeSet(items=(ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="name"),))
+        ]
+
+    async def test_sources_of_a_relationship_give_an_update_of_the_relationship(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="interfaces-sources")
+
+        result = await _run(
+            db, dataset, SET_INTERFACES_SOURCES, {"id": device.id, "group_id": dataset.groups["network-na"]}
+        )
+
+        assert result.errors is None
+        assert recording_change_check.change_sets == [
+            ChangeSet(
+                items=(ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="interfaces"),)
+            )
         ]
 
     async def test_upsert_calls_the_check_at_the_create_and_at_the_update(
@@ -1098,10 +1124,12 @@ class TestChangeCheckCalls:
             "name": {"value": "pool-with-ranges"},
             "node": {"value": DEVICE},
             "node_attribute": {"value": "height"},
-            "ranges": [
-                {"start": 100, "end": 110, "allocation_weight": 1000},
-                {"start": 120, "end": 130, "allocation_weight": 1000},
-            ],
+            "ranges": {
+                "peers": [
+                    {"start": 100, "end": 110, "allocation_weight": 1000},
+                    {"start": 120, "end": 130, "allocation_weight": 1000},
+                ]
+            },
         }
         created = await _run(db, dataset, CREATE_NUMBER_POOL_WITH_BOUNDS, {"data": pool_data})
         assert created.errors is None
@@ -1174,10 +1202,12 @@ class TestChangeCheckCalls:
             "name": {"value": "pool-with-refused-delete"},
             "node": {"value": DEVICE},
             "node_attribute": {"value": "height"},
-            "ranges": [
-                {"start": 300, "end": 310, "allocation_weight": 1000},
-                {"start": 320, "end": 330, "allocation_weight": 1000},
-            ],
+            "ranges": {
+                "peers": [
+                    {"start": 300, "end": 310, "allocation_weight": 1000},
+                    {"start": 320, "end": 330, "allocation_weight": 1000},
+                ]
+            },
         }
         created = await _run(db, dataset, CREATE_NUMBER_POOL_WITH_BOUNDS, {"data": pool_data})
         assert created.errors is None
@@ -1195,7 +1225,7 @@ class TestChangeCheckCalls:
                 "data": {
                     "id": pool_id,
                     "name": {"value": "pool-with-refused-delete-renamed"},
-                    "ranges": [{"start": 300, "end": 310, "allocation_weight": 2000}],
+                    "ranges": {"peers": [{"start": 300, "end": 310, "allocation_weight": 2000}]},
                 }
             },
         )
@@ -1396,7 +1426,9 @@ async def test_ip_upsert_that_creates_does_not_check_the_default_namespace(
     ]
 
 
-@pytest.mark.parametrize("namespace_input", [{}, {"ip_namespace": None}], ids=["namespace_left_out", "namespace_null"])
+@pytest.mark.parametrize(
+    "namespace_input", [{}, {"ip_namespace": {"peer": None}}], ids=["namespace_left_out", "namespace_null"]
+)
 @pytest.mark.parametrize(("kind", "value_name", "value"), IP_UPSERT_CASES)
 async def test_ip_upsert_that_updates_keeps_the_namespace_of_the_node(
     db: InfrahubDatabase,
@@ -1409,7 +1441,7 @@ async def test_ip_upsert_that_updates_keeps_the_namespace_of_the_node(
     kind: str,
     value_name: str,
     value: str,
-    namespace_input: dict[str, None],
+    namespace_input: dict[str, dict[str, None]],
 ) -> None:
     default_branch.update_schema_hash()
     dataset = ChangeCheckDataset(branch=default_branch, session=await _create_session(db=db, groups={}), groups={})

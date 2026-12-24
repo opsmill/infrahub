@@ -5,8 +5,9 @@ import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { DynamicSelectFieldProps, FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import { getCreateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import type { FormSubmitContext } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
@@ -65,7 +66,7 @@ export function IpPoolForm({
   const fields = (() => {
     const schemaFields = getFormFieldsFromSchema({
       ...props,
-      initialObject: currentObject,
+      currentObject,
       isDefaultBranch: !!currentBranch.is_default,
       isUpdate,
       parentSchema,
@@ -117,8 +118,16 @@ export function IpPoolForm({
     });
   })();
 
-  async function handleSubmit(data: Record<string, FormFieldValue>) {
-    const newObject = getCreateMutationFromFormData(fields, data, props.objectTemplate?.id);
+  async function handleSubmit(
+    submittedValues: Record<string, FormFieldValue>,
+    { initialValues }: FormSubmitContext
+  ) {
+    const newObject = getCreateObjectPayload({
+      objectSchema: props.schema,
+      initialValues,
+      submittedValues,
+      objectTemplateId: props.objectTemplate?.id,
+    });
 
     if (!Object.keys(newObject).length) {
       return;
@@ -171,8 +180,10 @@ export function IpPoolForm({
   return (
     <DynamicForm
       fields={fields}
-      onSubmit={(formData: Record<string, FormFieldValue>) =>
-        onSubmit ? onSubmit({ formData, fields }) : handleSubmit(formData)
+      onSubmit={(submittedValues, { initialValues }) =>
+        onSubmit
+          ? onSubmit({ submittedValues, initialValues })
+          : handleSubmit(submittedValues, { initialValues })
       }
     />
   );

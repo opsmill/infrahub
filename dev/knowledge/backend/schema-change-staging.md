@@ -58,12 +58,12 @@ the lock, it sends the event and submits the calculation.
   event sent before it, run before the response.
 - When the submission raises and the submitter sets the impact to `failed`, the request still
   answers `202`, with the ID of the staged schema change and `task_id` null, because the impact
-  reports the error. When setting the impact to `failed` raises too, the impact stays `running`
+  reports the error. When setting the impact to `failed` raises too, the impact stays `waiting`
   with no task and no error, so the request fails with `StagedImpactNotSubmittedError` (`503`); the
   schema change stays staged.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
-with a `running` one and submits its calculation. It is in none of the allowlists of [the GraphQL
+with a `waiting` one and submits its calculation. It is in none of the allowlists of [the GraphQL
 middleware](branch-status.md#1-graphql-middleware-catch-all), so the middleware refuses it on a
 branch that needs a rebase, a merged branch, and while a merge runs or waits for its recovery, with
 the messages of `BranchStatusChecker`; the mutation runs no branch check of its own. It needs
@@ -74,18 +74,18 @@ when the statement that replaces the impact finds a `running` apply, it writes n
 mutation reads the state of the apply again.
 
 Both requests submit the flow through
-`staging/calculation_submitter.py::StagedImpactCalculationSubmitter`, so that a `running` impact
+`staging/calculation_submitter.py::StagedImpactCalculationSubmitter`, so that a `waiting` impact
 always has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
   `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises `StagedImpactNotSubmittedError` from
   the error of the submission, with what became of the impact
-  (`exceptions.py::UnsubmittedImpactState`): `failed`; no longer `running`, because another request
-  replaced or discarded it, so `fail_impact` wrote nothing; or still `running`, because
+  (`exceptions.py::UnsubmittedImpactState`): `failed`; no longer `waiting`, because another request
+  replaced or discarded it, so `fail_impact` wrote nothing; or still `waiting`, because
   `fail_impact` raised too, and that error is logged. The message of the error states which, and
   leaves out the impact ID, which stays on the error and in the log. The mutation lets the error
   propagate in all three cases; the staging request raises it only when the impact is left
-  `running`.
+  `waiting`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised. The staging request runs the whole staging in one
@@ -104,6 +104,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
+An impact is `waiting` from its request until a worker starts its calculation. The first stage
+write sets it to `running`. The `stage` of a running impact record tells what the calculation is
+doing. The calculator updates it as it reads the branch and schema, checks operations, plans the
+change, validates, counts migrations, and stores the impact. Completion and failure clear `stage`.
+A stage update that finds no waiting or running impact does not stop the staged calculation.
 
 - One calculation holds the lock of a branch at a time. It holds the lock in the namespace
   `schema-change-staged-impact`, with a time to live of
@@ -113,17 +118,17 @@ change", without the branch, and its `branch_name` parameter names the branch.
   exists in the process is asked for with another time to live or renewal. The time to live releases
   the lock of a worker that stopped, or of a calculation whose renewals failed for a whole time to
   live. An impact that is `running` for longer than that time can still be running. An impact stays
-  `running` whenever its calculation ends before it stores a result or a failure. A recalculation
-  replaces it and waits for the lock.
+  `running` whenever its calculation ends before it stores a result or a failure, and stays
+  `waiting` when no worker starts its calculation. A recalculation replaces it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
   holds the token of the calculation, because the lock expired, the renewal stops and the
   calculation runs on without the lock; a recalculation that took the lock in the meantime
   replaced its impact, so it stores nothing.
 - A calculation of a replaced impact stores nothing. It reads the staged schema change and stops
   when the branch holds none, or when `set_impact_task_id` writes nothing because the impact is not
-  stored, is no longer running, or its staged schema change is not stored, so a staging that
+  stored, is neither waiting nor running, or its staged schema change is not stored, so a staging that
   replaces the schema change between the read and the write still stops it. Each later write
-  matches a `running` impact only. While the validations run and the migrations are counted, the
+  matches a `waiting` or `running` impact only. While the validations run and the migrations are counted, the
   calculation reads its impact every `SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS`, and cancels
   them and stores nothing once the impact is no longer stored or no longer `running`. A read that
   fails is logged and the calculation goes on.
@@ -151,13 +156,12 @@ change", without the branch, and its `branch_name` parameter names the branch.
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
   resolution. A step that the planner refuses sets the impact to `failed` with the text of the
   refusal.
-- The validations read the branch as it was isolated, and the migrations are counted at
-  `calculated_at`, the time taken before the branch was read. The step is `passes` when every
-  validation passed, and `would_fail` otherwise.
-- How each planned migration is counted, and which migrations are not, is in [The counts of a
-  planned migration](schema-change-recording.md#the-counts-of-a-planned-migration).
+- `PlannedStepValidator` validates the step in the isolated branch view. The step is `passes` when
+  every validation passed, and `would_fail` otherwise.
+- `PlannedStepMigrationCounter` then [counts the planned migrations](schema-change-recording.md#the-counts-of-a-planned-migration)
+  without restricting the node IDs, at `calculated_at`, the time taken before reading the branch.
 - Each migration is counted on a session of its own,
-  `SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
+  `SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
   database that is a transaction, whose writes those sessions would not read.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
@@ -237,7 +241,7 @@ them.
 `out_of_date` and `data_changed` of `InfrahubSchemaChangeImpact` are not stored, because both
 compare the impact with the branch as it is at the time of the read. They run their queries for one
 impact: a branch holds one staged schema change, and `InfrahubSchemaChange` returns the schema
-changes of one branch. Both read nothing for a `running` or `failed` impact, and are null.
+changes of one branch. Both read nothing for a `waiting`, `running` or `failed` impact, and are null.
 
 - `out_of_date` reads the branch from the database, not from the registry of the worker, and is
   true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
@@ -276,7 +280,7 @@ the statement ran and ended, refused or failed, before the second read.
   statement deleted. When the event cannot be sent, the error is logged and the mutation still
   returns `ok`, because the discard is written and a retry would raise
   `StagedSchemaChangeNotFoundError`.
-- A calculation that still runs stores nothing, because its writes match a `running` impact
+- A calculation that still runs stores nothing, because its writes match a `waiting` or `running` impact
   that is still linked to its schema change.
 
 ## The statements of a staged schema change and its impact
@@ -287,7 +291,7 @@ Change](schema-change-apply.md#the-records-of-an-apply).
 
 - `stage_schema_change` (`SchemaChangeStageQuery`): in one statement, deletes the staged schema
   change that the branch holds, then creates the new one (source `user`, the summary built from its
-  operations), its operations, and a `running` impact linked to it. The deletion takes the
+  operations), its operations, and a `waiting` impact linked to it. The deletion takes the
   operations of the replaced schema change, its impact with the step and records of the impact, and
   each `apply` application that holds a step of it, with the steps of that application and their
   records. The applied schema changes of the branch and the staged schema change of another branch
@@ -317,7 +321,7 @@ when the positions it reads are not 0 to the number of operations minus 1, in or
 
 - `replace_staged_impact_for_recalculation` and `replace_staged_impact_for_apply`
   (`SchemaChangeImpactReplaceQuery`): delete the `staged` impact of the branch with its step and
-  records, and create a `running` one linked to the staged schema change. When the schema change
+  records, and create a `waiting` one linked to the staged schema change. When the schema change
   given is not stored, is of another branch, or is not `staged`, they return `None` and write
   nothing. `replace_staged_impact_for_recalculation` also writes nothing when a `running` `apply`
   application holds a step of the schema change. An apply replaces the impact of the schema change
@@ -332,6 +336,7 @@ when the positions it reads are not 0 to the number of operations minus 1, in or
   not stored creates no edge. Given invalid operations or a schema error in place of a built impact,
   it stores them and no step.
 - `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
+- `set_impact_stage` (`SchemaChangeImpactStageQuery`) writes the current stage.
 - `set_impact_task_id` (`SchemaChangeImpactTaskQuery`): stores the ID of the task that calculates
   the impact as `task_id`.
 - `get_impact` and `get_schema_change_impacts`: one impact by its ID, and the impact of each schema
@@ -349,18 +354,18 @@ the name and the namespace of the node for a rename of a node; for `element_exis
 of the element. The impact stores no schema diff: the response of the staging returns it, and the
 migrations and validations of the impact, with their causes, describe what the change does.
 
-`complete_impact`, `fail_impact`, and `set_impact_task_id` write only to an impact that is `running`
-and still linked to a schema change, and return whether they wrote. Otherwise they write nothing: a
-calculation that ends after its staged schema change or its impact was replaced, or after another
-statement closed the impact, does not change the records.
+`complete_impact`, `fail_impact`, `set_impact_stage`, and `set_impact_task_id` write only to a
+`waiting` or `running` impact still linked to a schema change and return whether they wrote.
+`set_impact_stage` also sets a `waiting` impact to `running`. A calculation that
+ends after its staged schema change or its impact was replaced, or after another statement closed
+the impact, does not change the records.
 
 The statements of `stage_schema_change`, `discard_staged_schema_change`, the two impact
-replacements, `complete_impact`, `fail_impact`, and `set_impact_task_id` first set and remove a
-property on the impact, which takes the write lock of the vertex, and read the status or the steps
-of the impact only after that. Two statements on one impact therefore run one after the other, and
-the second reads what the first committed: a completion that waits behind a failure finds the impact
-`failed` and writes nothing, and a replacement that waits behind a completion deletes the step the
-completion created.
+replacements, `complete_impact`, `fail_impact`, `set_impact_stage`, and `set_impact_task_id` first set
+and remove a property on the impact to take the write lock before reading its status or steps. The
+next statement on that impact reads what the first committed. A completion that waits behind a
+failure finds the impact `failed` and writes nothing. A replacement that waits behind a completion
+deletes the step the completion created.
 
 A statement that writes to a staged schema change and to its impact (`stage_schema_change`,
 `discard_staged_schema_change`, the two impact replacements, `complete_impact`) takes the write lock
@@ -369,14 +374,13 @@ that the other holds. A staging and a discard match the schema change again by i
 lock, because a status read before the wait is not read again: a statement that waited behind one
 that set the schema change to `applied` then deletes nothing.
 
-`SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
-produces, with one rule for each status and one for every impact:
+`SchemaChangeImpact.__post_init__` raises `ValueError` when the fields violate any of these rules.
 
-- A `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
-  or `error`.
-- A `done` impact holds `branched_from` and `schema_hash`, and no `error`.
-- A `failed` impact holds `error`, and no `branched_from`, `schema_hash`, `invalid_operations` or
+- A `waiting`, `running` or `failed` impact holds no `branched_from`, `schema_hash`, `default_branch_schema_hash`,
+  `branch_version`, `default_branch_version`, `staged_schema_change_id`, `invalid_operations`, or
   `schema_error`.
+- A `done` impact holds `branched_from` and `schema_hash`.
+- A `failed` impact requires `error`. No other status allows it.
 - No impact holds `schema_error` together with `invalid_operations`.
 
 The serializer builds the impact that it reads through these rules, so a stored impact that breaks

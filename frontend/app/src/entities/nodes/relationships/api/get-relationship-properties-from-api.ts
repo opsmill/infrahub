@@ -32,7 +32,6 @@ const generateRelationshipPropertiesQuery = ({
               },
               edges: {
                 properties: {
-                  is_protected: true,
                   updated_at: true,
                   source: {
                     id: true,

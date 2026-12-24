@@ -219,7 +219,7 @@ describe("NodeAttributeMatchForm", () => {
       expect.objectContaining({
         objectKind: "CoreNodeTriggerAttributeMatch",
         data: {
-          trigger: { id: "rule-device-changes" },
+          trigger: { peer: { id: "rule-device-changes" } },
           attribute_name: { value: "description" },
           value: { value: "core switch" },
         },
@@ -258,15 +258,14 @@ describe("NodeAttributeMatchForm", () => {
 
     // THEN
     await expect.poll(() => onSuccess).toHaveBeenCalledWith(savedMatch);
-    // The trigger is not checked: the form sends it again even when it did not change.
     expect(updateObject).toHaveBeenCalledWith(
       expect.objectContaining({
         objectKind: "CoreNodeTriggerAttributeMatch",
-        data: expect.objectContaining({
+        data: {
           id: "match-id",
           value_match: { value: "value_previous" },
           value: { value: null },
-        }),
+        },
       })
     );
     expect(updateObject).not.toHaveBeenCalledWith(

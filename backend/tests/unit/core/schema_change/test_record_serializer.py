@@ -338,7 +338,7 @@ class ApplicationCase:
 
 APPLICATION_PROPERTIES: dict[str, CypherValue] = {
     "uuid": UUID,
-    "branch": "branch1",
+    "target_branch": "branch1",
     "at": CREATED_AT,
     "created_at": CREATED_AT,
     "created_by": USER_ID,
@@ -351,7 +351,7 @@ APPLICATION_CASES = [
         name="without_error",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.APPLIED,
             at=CREATED_AT,
@@ -366,7 +366,7 @@ APPLICATION_CASES = [
         name="with_the_text_null_as_error",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.FAILED,
             at=CREATED_AT,
@@ -382,7 +382,7 @@ APPLICATION_CASES = [
         name="refused_merge_with_its_source_branch",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="main",
+            target_branch="main",
             application_type=SchemaChangeApplicationType.MERGE,
             source_branch="branch1",
             status=SchemaChangeApplicationStatus.REFUSED,
@@ -395,7 +395,7 @@ APPLICATION_CASES = [
         ),
         properties={
             **APPLICATION_PROPERTIES,
-            "branch": "main",
+            "target_branch": "main",
             "application_type": "merge",
             "source_branch": "branch1",
             "status": "refused",
@@ -406,7 +406,7 @@ APPLICATION_CASES = [
         name="rebase_with_the_branched_from_before_it",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.REBASE,
             branched_from=BRANCHED_FROM,
             status=SchemaChangeApplicationStatus.RUNNING,
@@ -427,7 +427,7 @@ APPLICATION_CASES = [
         name="apply_with_the_time_the_schema_of_the_branch_last_changed_before_it",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.APPLY,
             status=SchemaChangeApplicationStatus.RUNNING,
             at=CREATED_AT,
@@ -448,7 +448,7 @@ APPLICATION_CASES = [
         name="apply_without_the_time_the_schema_of_the_branch_last_changed",
         record=SchemaChangeApplication(
             uuid=UUID,
-            branch="branch1",
+            target_branch="branch1",
             application_type=SchemaChangeApplicationType.APPLY,
             status=SchemaChangeApplicationStatus.REFUSED,
             at=CREATED_AT,
@@ -923,6 +923,7 @@ class ImpactCase:
 
 
 SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
+DEFAULT_SCHEMA_HASH = "d1f194fa15779a456d2bf57051a59d07"
 IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "uuid": UUID,
     "impact_type": "before_merge",
@@ -932,6 +933,7 @@ IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "calculated_by": USER_ID,
     "branched_from": BRANCHED_FROM,
     "schema_hash": SCHEMA_HASH,
+    "default_branch_schema_hash": DEFAULT_SCHEMA_HASH,
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "invalid_operations": "[]",
 }
@@ -975,6 +977,7 @@ IMPACT_CASES: list[ImpactCase] = [
             default_branch_version=3,
             branched_from=BRANCHED_FROM,
             schema_hash=SCHEMA_HASH,
+            default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=(),
         ),
@@ -991,6 +994,7 @@ IMPACT_CASES: list[ImpactCase] = [
             calculated_by=USER_ID,
             branched_from=BRANCHED_FROM,
             schema_hash=SCHEMA_HASH,
+            default_branch_schema_hash=DEFAULT_SCHEMA_HASH,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=("The branch changed a value of the renamed attribute color", "NULL"),
         ),
@@ -1164,7 +1168,11 @@ INVALID_IMPACT_CASES = [
             "invalid_operations": "[]",
             "schema_hash": SCHEMA_HASH,
         },
-        error=r"^A running impact holds no branched_from, schema hash, invalid operations, schema error or error$",
+        error=(
+            r"^A running impact holds no branched_from, schema hash, default branch schema hash, "
+            r"branch version, default branch version, staged schema change ID, "
+            r"invalid operations, schema error or error$"
+        ),
     ),
 ]
 

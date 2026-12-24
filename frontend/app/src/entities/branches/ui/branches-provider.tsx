@@ -10,11 +10,13 @@ import { QSP } from "@/shared/config/qsp";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { findSelectedBranch } from "@/entities/branches/domain/rules/find-selected-branch";
+import { getActiveMergeStatus } from "@/entities/branches/domain/rules/get-active-merge-status";
 import { useConfirmBranchIsGone } from "@/entities/branches/ui/hooks/use-confirm-branch-is-gone";
 import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
 
 type BranchContext = {
   currentBranch: BranchListItem;
+  mergeProtection?: ReturnType<typeof getActiveMergeStatus>;
   setCurrentBranch: (branch: BranchListItem) => void;
 };
 
@@ -30,7 +32,7 @@ export function useCurrentBranch() {
 }
 
 export const BranchesProvider = ({ children }: { children?: React.ReactNode }) => {
-  const { data: branches, isPending, error } = useGetBranches();
+  const { data: branches, isPending, error } = useGetBranches({ watchMerge: true });
   const [branchInQueryString, setBranchInQueryString] = useQueryState(QSP.BRANCH);
 
   const currentBranch = branches ? findSelectedBranch(branches, branchInQueryString) : null;
@@ -83,5 +85,11 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     return <InfrahubLoading>Loading branches...</InfrahubLoading>;
   }
 
-  return <BranchContext value={{ currentBranch, setCurrentBranch }}>{children}</BranchContext>;
+  const mergeProtection =
+    currentBranch.is_default && branches ? getActiveMergeStatus(branches) : undefined;
+  return (
+    <BranchContext value={{ currentBranch, setCurrentBranch, mergeProtection }}>
+      {children}
+    </BranchContext>
+  );
 };

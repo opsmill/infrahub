@@ -342,7 +342,7 @@ async def test_fields_that_are_not_set_are_missing_properties_and_the_text_null_
             "created_by": SYSTEM_USER_ID,
         },
         "application": {
-            "branch": BRANCH_NAME,
+            "target_branch": BRANCH_NAME,
             "application_type": "load",
             "status": "running",
             "created_by": SYSTEM_USER_ID,
@@ -891,6 +891,7 @@ class AppliedRangeCase:
 
     expected_versions: list[int]
     expected_highest_version: int | None
+    expected_highest_version_at_or_before: int | None
 
 
 APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
@@ -901,6 +902,7 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
         at_or_before=None,
         expected_versions=[1, 2, 3],
         expected_highest_version=3,
+        expected_highest_version_at_or_before=3,
     ),
     AppliedRangeCase(
         name="lower_bound_leaves_out_the_schema_change_applied_at_that_time",
@@ -909,6 +911,7 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
         at_or_before=None,
         expected_versions=[2, 3],
         expected_highest_version=3,
+        expected_highest_version_at_or_before=3,
     ),
     AppliedRangeCase(
         name="upper_bound_keeps_the_schema_change_applied_at_that_time",
@@ -917,6 +920,25 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
         at_or_before=1,
         expected_versions=[2],
         expected_highest_version=3,
+        expected_highest_version_at_or_before=2,
+    ),
+    AppliedRangeCase(
+        name="range_without_a_schema_change_returns_the_highest_version_from_before_its_lower_bound",
+        branch=BRANCH_NAME,
+        after=1,
+        at_or_before=1,
+        expected_versions=[],
+        expected_highest_version=3,
+        expected_highest_version_at_or_before=2,
+    ),
+    AppliedRangeCase(
+        name="upper_bound_before_every_schema_change_of_the_branch_returns_no_highest_version_at_it",
+        branch=OTHER_BRANCH_NAME,
+        after=None,
+        at_or_before=0,
+        expected_versions=[],
+        expected_highest_version=4,
+        expected_highest_version_at_or_before=None,
     ),
     AppliedRangeCase(
         name="empty_range_still_returns_the_highest_version",
@@ -925,6 +947,7 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
         at_or_before=None,
         expected_versions=[],
         expected_highest_version=3,
+        expected_highest_version_at_or_before=3,
     ),
     AppliedRangeCase(
         name="other_branch_returns_its_own_schema_changes",
@@ -933,6 +956,7 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
         at_or_before=None,
         expected_versions=[3, 4],
         expected_highest_version=4,
+        expected_highest_version_at_or_before=4,
     ),
     AppliedRangeCase(
         name="branch_without_schema_change_returns_none",
@@ -941,6 +965,7 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
         at_or_before=None,
         expected_versions=[],
         expected_highest_version=None,
+        expected_highest_version_at_or_before=None,
     ),
 ]
 
@@ -948,8 +973,17 @@ APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
 class TestListAppliedSchemaChanges:
     """Every test reads the same schema changes of two branches."""
 
+    async def test_highest_versions_include_only_applied_changes_on_each_requested_branch(
+        self, db: InfrahubDatabase, applied_history: AppliedHistory
+    ) -> None:
+        versions = await build_schema_change_repository(db=db).get_highest_applied_versions(
+            branches=(BRANCH_NAME, OTHER_BRANCH_NAME, BRANCH_WITHOUT_SCHEMA_CHANGE)
+        )
+
+        assert versions == {BRANCH_NAME: 3, OTHER_BRANCH_NAME: 4, BRANCH_WITHOUT_SCHEMA_CHANGE: None}
+
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in APPLIED_RANGE_CASES])
-    async def test_list_applied_schema_changes_returns_the_applied_ones_of_the_range_and_the_highest_version(
+    async def test_list_applied_schema_changes_returns_the_applied_ones_of_the_range_and_both_highest_versions(
         self, db: InfrahubDatabase, applied_history: AppliedHistory, test_case: AppliedRangeCase
     ) -> None:
         repository = build_schema_change_repository(db=db)
@@ -971,6 +1005,7 @@ class TestListAppliedSchemaChanges:
             schema_change.version for schema_change in applied[test_case.branch].schema_changes
         ] == test_case.expected_versions
         assert applied[test_case.branch].highest_version == test_case.expected_highest_version
+        assert applied[test_case.branch].highest_version_at_or_before == test_case.expected_highest_version_at_or_before
 
     async def test_list_applied_schema_changes_reads_several_ranges_with_the_operations_in_stored_order(
         self, db: InfrahubDatabase, applied_history: AppliedHistory
@@ -1002,6 +1037,7 @@ class TestListAppliedSchemaChanges:
                     for version, seeded in zip((3, 4), applied_history.other, strict=True)
                 ),
                 highest_version=4,
+                highest_version_at_or_before=4,
             ),
             BRANCH_NAME: AppliedSchemaChanges(
                 schema_changes=tuple(
@@ -1015,6 +1051,7 @@ class TestListAppliedSchemaChanges:
                     for version, seeded in zip((1, 2), applied_history.main[:2], strict=True)
                 ),
                 highest_version=3,
+                highest_version_at_or_before=2,
             ),
         }
 
@@ -1271,6 +1308,7 @@ async def test_replace_with_upgrade_schema_change_deletes_the_records_of_the_bra
             ),
         ),
         highest_version=UPGRADE_VERSION + 1,
+        highest_version_at_or_before=UPGRADE_VERSION + 1,
     )
 
 
@@ -1375,7 +1413,7 @@ async def test_stage_schema_change_stores_a_staged_change_with_its_operations_an
         "uuid": staged.impact_id,
         "impact_type": SchemaChangeImpactType.STAGED.value,
         "branch": OTHER_BRANCH_NAME,
-        "status": SchemaChangeImpactStatus.RUNNING.value,
+        "status": SchemaChangeImpactStatus.WAITING.value,
         "calculated_at": at.to_string(),
         "calculated_by": STAGING_USER_ID,
         "resolutions_hash": NO_RESOLUTION_HASH,
@@ -2031,7 +2069,7 @@ class TestStartStagedApply:
         assert started.schema_change_id == started_applies.staged.schema_change_id
         assert records[started.application_id].properties == {
             "uuid": started.application_id,
-            "branch": BRANCH_NAME,
+            "target_branch": BRANCH_NAME,
             "application_type": "apply",
             "status": "running",
             "at": at,
@@ -2193,7 +2231,7 @@ class TestStartStagedApply:
         ]
 
 
-async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_impact(
+async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_waiting_impact(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     staged = await stage_with_completed_impact(
@@ -2211,7 +2249,7 @@ async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_i
     records = await read_schema_change_records(db=db)
     assert impact_id is not None
     assert staged.impact_id not in records
-    assert records[impact_id].properties["status"] == "running"
+    assert records[impact_id].properties["status"] == "waiting"
 
 
 async def test_start_of_the_update_sets_the_timestamp_of_the_step_and_keeps_the_start_of_the_application(

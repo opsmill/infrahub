@@ -616,4 +616,79 @@ describe("TableColumnHeader", () => {
     // THEN
     await expect.element(component.getByRole("menuitem", { name: "Hide column" })).toBeVisible();
   });
+
+  test("offers the owner and source conditions in the filter of an attribute column of a kind", async () => {
+    // GIVEN
+    const component = await render(
+      <TableColumnHeader schema={schema} columnSchema={nameAttribute} />
+    );
+    await component.getByRole("button", { name: "Name" }).click();
+    await component.getByRole("menuitem", { name: "Filter" }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "select a condition" }).click();
+
+    // THEN
+    const conditions = component.getByRole("option").elements();
+    expect(conditions.map((condition) => condition.textContent)).toEqual([
+      "contains",
+      "is empty",
+      "is not empty",
+      "owner is",
+      "source is",
+    ]);
+  });
+
+  test("offers only the value conditions in the filter of a column of a table without a kind", async () => {
+    // GIVEN
+    const component = await render(<TableColumnHeader columnSchema={nameAttribute} />);
+    await component.getByRole("button", { name: "Name" }).click();
+    await component.getByRole("menuitem", { name: "Filter" }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "select a condition" }).click();
+
+    // THEN
+    const conditions = component.getByRole("option").elements();
+    expect(conditions.map((condition) => condition.textContent)).toEqual([
+      "contains",
+      "is empty",
+      "is not empty",
+    ]);
+  });
+
+  test("offers only the value conditions in the filter of a relationship column", async () => {
+    // GIVEN
+    const component = await render(
+      <TableColumnHeader schema={schema} columnSchema={tagsRelationship} />
+    );
+    await component.getByRole("button", { name: "Tags" }).click();
+    await component.getByRole("menuitem", { name: "Filter" }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "select a condition" }).click();
+
+    // THEN
+    const conditions = component.getByRole("option").elements();
+    expect(conditions.map((condition) => condition.textContent)).toEqual([
+      "is any of",
+      "is empty",
+      "is not empty",
+    ]);
+  });
+
+  test("announces a filter on the owner of the column in the header's accessible name", async () => {
+    // GIVEN
+    seedFiltersInUrl([
+      { name: "name__owner__id", value: { id: "group-1", display_label: "Network team" } },
+    ]);
+
+    // WHEN
+    const component = await render(
+      <TableColumnHeader schema={schema} columnSchema={nameAttribute} />
+    );
+
+    // THEN
+    await expect.element(component.getByRole("button", { name: "Name filtered" })).toBeVisible();
+  });
 });

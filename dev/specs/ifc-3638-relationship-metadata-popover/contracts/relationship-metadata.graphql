@@ -1,0 +1,55 @@
+# The selection that a request with withMetadata adds to each relationship.
+# ownership and sources are new. properties is kept for the lock icon, the edit panel and the Profiles and Groups
+# card. The request is built per kind, so InfraDevice, site and tags stand for any kind and any relationship.
+
+query GetObjectInfraDevice($ids: [ID]) {
+  InfraDevice(ids: $ids) {
+    edges {
+      node {
+        id
+        # Relationship with one peer: the owners and the sources are next to the peer.
+        site {
+          node {
+            id
+            hfid
+            display_label
+          }
+          properties {
+            is_protected
+            updated_at
+            source { id hfid display_label __typename }
+            owner { id hfid display_label __typename }
+          }
+          ownership {
+            origin
+            origin_node { id kind display_label hfid is_deleted }
+            owners { id kind display_label hfid is_deleted }
+          }
+          sources { id kind display_label hfid is_deleted }
+        }
+        # Relationship with several peers: the owners and the sources are next to the edges, not on each edge.
+        tags {
+          edges {
+            node {
+              id
+              hfid
+              display_label
+            }
+            properties {
+              is_protected
+              updated_at
+              source { id hfid display_label __typename }
+              owner { id hfid display_label __typename }
+            }
+          }
+          ownership {
+            origin
+            origin_node { id kind display_label hfid is_deleted }
+            owners { id kind display_label hfid is_deleted }
+          }
+          sources { id kind display_label hfid is_deleted }
+        }
+      }
+    }
+  }
+}

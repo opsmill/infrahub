@@ -101,7 +101,12 @@ async def test_merged_relationship_keeps_the_identifier_of_the_edges_of_the_bran
     rack = await create_and_save(db=db, branch=branch, schema=rack_kind, name="r1", tags=[tag])
 
     await merge_with_the_components_of_a_merge(
-        db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider, user_id=USER_ID
+        compare_before_merge=True,
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id=USER_ID,
     )
 
     assert (await Branch.get_by_name(db=db, name=branch.name)).status is BranchStatus.MERGED

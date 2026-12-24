@@ -63,7 +63,13 @@ class ChangeCheck(ABC):
             branch: The branch of the request.
             permissions: The permissions of the request, which hold the account session.
             nodes: The kind of each node, by node ID.
-            fields: The attributes and relationships to report. None reports every one of the kind.
+            fields: The attributes and relationships to report, for the nodes of every kind. None reports every one of
+                the kind, and an empty list reports none. A name comes from the request as it is, so a kind can lack
+                it: it must not raise an error, and an entry for it is ignored.
+
+        Returns:
+            One report for each node. Its `fields` has an entry for each name of `fields` that the kind of the node has,
+            and can leave out only the names that the kind lacks.
 
         """
 

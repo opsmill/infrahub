@@ -291,15 +291,17 @@ class MainSettings(BaseSettings):
     )
     selective_execution_after_merge: bool = Field(
         default=True,
-        description="When enabled, only the generators and artifact definitions affected by a merge "
-        "are re-executed; when disabled, every generator and artifact definition is re-executed.",
+        description="When enabled, only the generators, artifact definitions and check definitions affected by a "
+        "merge are re-executed; when disabled, every generator and artifact definition is re-executed, and so is "
+        "every check definition that has a query.",
     )
     merge_failure_grace_period_seconds: int = Field(
         default=180,
         ge=0,
         description="How long a branch may stay in MERGING with a dead merge-lock holder before it is "
         "flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it "
-        "started, before a lock held by no active worker reports it as stopped.",
+        "started, before a lock held by no active worker reports it as stopped. This is also how long a pre-merge "
+        "calculation waits for a worker before a new request can replace it.",
     )
 
     @field_validator("docs_index_path", mode="before")

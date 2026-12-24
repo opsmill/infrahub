@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
+from infrahub.core.schema_change.impact.impact_builder import PlannedStepMigrationCounter, PlannedStepValidator
+from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
@@ -32,8 +34,6 @@ from infrahub.core.schema_change.protocols import (
 )
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
-from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
@@ -54,6 +54,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+    from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -66,9 +68,7 @@ if TYPE_CHECKING:
         StartedApply,
     )
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
-    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
-    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
@@ -156,6 +156,7 @@ class MigrationCountCall:
     new_schema: SchemaBranch
     migrations: list[SchemaUpdateMigrationInfo]
     at: Timestamp
+    scopes: Sequence[frozenset[str] | None] | None = None
 
 
 class RecordingMigrationCounter(MigrationCounter):
@@ -177,6 +178,7 @@ class RecordingMigrationCounter(MigrationCounter):
         self.leaves_counts_out = leaves_counts_out
         self.calls: list[MigrationCountCall] = []
 
+    @override
     async def count(
         self,
         *,
@@ -185,6 +187,7 @@ class RecordingMigrationCounter(MigrationCounter):
         new_schema: SchemaBranch,
         migrations: Sequence[SchemaUpdateMigrationInfo],
         at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None = None,
     ) -> list[tuple[MigrationKindCount, ...]]:
         self.calls.append(
             MigrationCountCall(
@@ -193,6 +196,7 @@ class RecordingMigrationCounter(MigrationCounter):
                 new_schema=new_schema,
                 migrations=list(migrations),
                 at=at,
+                scopes=scopes,
             )
         )
         if self.error is not None:
@@ -251,7 +255,8 @@ class ImpactStoreErrors:
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
-    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a
+    A write to an impact that it does not hold, or that is neither waiting nor running, writes nothing. The first
+    stage sets a waiting impact to running. With an error for a
     replacement, a task, a completion, a failure or a read, that call raises it instead.
     """
 
@@ -261,8 +266,11 @@ class RecordingImpactStore(StagedImpactStore):
         impact: SchemaChangeImpact | None,
         journal: list[str],
         errors: ImpactStoreErrors | None = None,
+        replace_on_stage: str | None = None,
     ) -> None:
         self.impact = impact
+        self.replace_on_stage = replace_on_stage
+        self.stages: list[str] = []
         self.journal = journal
         self.errors = ImpactStoreErrors() if errors is None else errors
         self.replacements: list[ImpactReplacement] = []
@@ -271,11 +279,11 @@ class RecordingImpactStore(StagedImpactStore):
         self.failures: list[ImpactFailure] = []
         self.reads = 0
 
-    def _is_running(self, impact_id: str) -> bool:
+    def _is_unfinished(self, impact_id: str) -> bool:
         return (
             self.impact is not None
             and self.impact.uuid == impact_id
-            and self.impact.status is SchemaChangeImpactStatus.RUNNING
+            and self.impact.status in {SchemaChangeImpactStatus.WAITING, SchemaChangeImpactStatus.RUNNING}
             and not self.completions
             and not self.failures
         )
@@ -323,10 +331,19 @@ class RecordingImpactStore(StagedImpactStore):
     async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
         if self.errors.task is not None:
             raise self.errors.task
-        if not self._is_running(impact_id=impact_id):
+        if not self._is_unfinished(impact_id=impact_id):
             return False
         self.journal.append(STORE_TASK_ID)
         self.task_ids.append(task_id)
+        return True
+
+    async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
+        if stage == self.replace_on_stage:
+            self.impact = None
+        if self.impact is None or not self._is_unfinished(impact_id=impact_id):
+            return False
+        self.impact = replace(self.impact, status=SchemaChangeImpactStatus.RUNNING)
+        self.stages.append(stage)
         return True
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
@@ -343,7 +360,7 @@ class RecordingImpactStore(StagedImpactStore):
     ) -> bool:
         if self.errors.completion is not None:
             raise self.errors.completion
-        if not self._is_running(impact_id=impact_id):
+        if not self._is_unfinished(impact_id=impact_id):
             return False
         self.completions.append(
             ImpactCompletion(
@@ -359,7 +376,7 @@ class RecordingImpactStore(StagedImpactStore):
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         if self.errors.failure is not None:
             raise self.errors.failure
-        if not self._is_running(impact_id=impact_id):
+        if not self._is_unfinished(impact_id=impact_id):
             return False
         self.failures.append(ImpactFailure(impact_id=impact_id, error=error))
         return True
@@ -1144,7 +1161,7 @@ def build_staged_impact_calculator(
     lock_registry: InfrahubLockRegistry,
     collaborators: CalculatorCollaborators = REAL_CALCULATOR_COLLABORATORS,
 ) -> StagedImpactCalculator:
-    """Return a calculator of the impact of a staged schema change, with the real checker, planner and builder unless replaced."""
+    """Return a calculator of the impact of a staged schema change, with the supplied collaborators."""
     return StagedImpactCalculator(
         impacts=impacts,
         schema_changes=schema_changes,
@@ -1153,9 +1170,11 @@ def build_staged_impact_calculator(
         if collaborators.operation_checker is None
         else collaborators.operation_checker,
         planner=build_schema_replay_planner() if collaborators.planner is None else collaborators.planner,
-        impact_builder=SchemaChangeImpactBuilder(
-            dependency_detector=MigrationCountDependencyDetector(),
+        step_validator=PlannedStepValidator(
             validation_runner=RecordingStepValidator() if collaborators.validator is None else collaborators.validator,
+        ),
+        migration_counter=PlannedStepMigrationCounter(
+            dependency_detector=MigrationCountDependencyDetector(),
             migration_counter=RecordingMigrationCounter() if collaborators.counter is None else collaborators.counter,
         ),
         lock_registry=lock_registry,

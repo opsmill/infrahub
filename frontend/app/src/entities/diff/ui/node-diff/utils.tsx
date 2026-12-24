@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
 
 import Accordion from "@/shared/components/display/accordion";
-import { classNames, warnUnexpectedType } from "@/shared/utils/common";
+import { classNames } from "@/shared/utils/common";
 import { capitalizeFirstLetter } from "@/shared/utils/string";
 
 import type { DiffTreeFilters } from "@/entities/diff/api/get-diff-tree-from-api";
+import {
+  DIFF_STATUS,
+  type DiffProperty,
+  type DiffStatus,
+} from "@/entities/diff/domain/model/diff-node";
 import {
   BadgeAdded,
   BadgeConflict,
@@ -14,11 +19,6 @@ import {
   BadgeUpdated,
   type DiffBadgeProps,
 } from "@/entities/diff/ui/diff-badge";
-import {
-  DIFF_STATUS,
-  type DiffProperty,
-  type DiffStatus,
-} from "@/entities/diff/ui/node-diff/types";
 
 export const diffBadges: { [key: string]: BadgeType } = {
   ADDED: BadgeAdded,
@@ -138,7 +138,7 @@ export const DiffRow = ({ children, iconClassName, ...props }: DiffRowProps) => 
   );
 };
 
-export const formatValue = (value: string) => {
+export const formatValue = (value: string | null) => {
   if (value === "NULL") return "-";
 
   return value;
@@ -157,7 +157,6 @@ export const formatPropertyName = (name: DiffProperty["property_type"]) => {
     case "IS_RELATED":
       return "ID";
     default: {
-      warnUnexpectedType(name);
       return name;
     }
   }

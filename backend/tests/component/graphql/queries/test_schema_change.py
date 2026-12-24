@@ -37,15 +37,15 @@ from infrahub.core.schema_change.factory import (
 from infrahub.core.schema_change.history_reader import (
     SchemaOperationMigrationPageQuery,
 )
-from infrahub.core.schema_change.models import StagedOperationProblem
-from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.impact_builder import (
+from infrahub.core.schema_change.impact.impact_builder import (
     BuiltImpact,
     BuiltImpactStep,
     ImpactCalculationFacts,
     PlannedMigration,
 )
+from infrahub.core.schema_change.models import StagedOperationProblem
+from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params
@@ -204,7 +204,7 @@ query(
                 id
                 type
                 status
-                branch
+                target_branch
                 source_branch
                 branched_from
                 at
@@ -1006,7 +1006,7 @@ class TestSchemaChangeHistoryQuery:
                 "id": application["id"],
                 "type": application["type"],
                 "status": application["status"],
-                "branch": application["branch"],
+                "target_branch": application["target_branch"],
                 "source_branch": application["source_branch"],
                 "branched_from": timestamp(application["branched_from"]),
                 "at": Timestamp(application["at"]),
@@ -1070,7 +1070,7 @@ class TestSchemaChangeHistoryQuery:
                     "id": application_id,
                     "type": "LOAD",
                     "status": status,
-                    "branch": "main",
+                    "target_branch": "main",
                     "source_branch": None,
                     "branched_from": None,
                     "at": at,
@@ -1123,7 +1123,7 @@ class TestSchemaChangeHistoryQuery:
                             "id": later_1.id,
                             "type": "MERGE",
                             "status": "APPLIED",
-                            "branch": "main",
+                            "target_branch": "main",
                             "source_branch": BRANCH_WITH_CHANGES,
                             "branched_from": None,
                             "at": later_1.at,
@@ -1143,7 +1143,7 @@ class TestSchemaChangeHistoryQuery:
                             "id": later_2.id,
                             "type": "REBASE",
                             "status": "RUNNING",
-                            "branch": BRANCH_WITHOUT_CHANGE,
+                            "target_branch": BRANCH_WITHOUT_CHANGE,
                             "source_branch": None,
                             "branched_from": applied_1.at,
                             "at": later_2.at,
@@ -1395,6 +1395,37 @@ class TestSchemaChangeHistoryQuery:
         )
 
         assert data == {"count": 0, "edges": []}
+
+    async def test_history_reads_only_the_requested_counts_and_pages(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        summary = await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query="{ InfrahubSchemaChange { count } }",
+        )
+        assert summary == {"count": 3}
+        assert counting_db.count_for("schema-change-count") == 1
+        assert counting_db.count_for("schema-change-list") == 0
+
+        counting_db.reset_counts()
+        page = await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query="{ InfrahubSchemaChange(limit: 1) { edges { node { operations { count } } } } }",
+        )
+        assert page == {"edges": [{"node": {"operations": {"count": NBR_OPERATIONS}}}]}
+        assert counting_db.count_for("schema-change-count") == 0
+        assert counting_db.count_for("schema-change-list") == 1
+        assert counting_db.count_for("schema-change-operation-page") == 1
+        assert counting_db.items_for(name="schema-change-operation-page", column="records") == 0
 
     async def test_a_page_runs_the_same_number_of_queries_whatever_its_number_of_schema_changes(
         self,
@@ -1759,7 +1790,7 @@ query($source_branch: String!) {
     id
     type
     status
-    branch
+    target_branch
     source_branch
     error
     steps { count edges { node { position direction status summary } } }
@@ -2482,6 +2513,39 @@ class TestSchemaChangeValidationsQuery:
         assert result.errors
         assert [error.message for error in result.errors] == [test_case.expected_error]
 
+    async def test_merge_counts_and_failure_totals_load_neither_steps_nor_failing_nodes(
+        self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        application = await _merge_application(
+            db=counting_db,
+            branch=seeded_failing_nodes.default_branch,
+            account_session=seeded_failing_nodes.sessions[ADMIN],
+            query="""
+              query($source_branch: String!) {
+                InfrahubSchemaChangeMergeApplication(source_branch: $source_branch) {
+                  steps { count }
+                  final_validations { edges { node { failing_nodes { failures: total } } } }
+                }
+              }
+            """,
+            variables={"source_branch": MERGED_BRANCH},
+        )
+        assert application == {
+            "steps": {"count": 3},
+            "final_validations": {
+                "edges": [{"node": {"failing_nodes": {"failures": total}}} for total in (FAILING_TAGS_TOTAL, 2, 0, 0)]
+            },
+        }
+        assert counting_db.count_for("schema-change-merge-application") == 1
+        assert counting_db.items_for(name="schema-change-merge-application", column="steps") == 0
+        assert counting_db.count_for("schema-change-step-page") == 1
+        assert counting_db.items_for(name="schema-change-step-page", column="records") == 0
+        assert counting_db.count_for("schema-change-validation-failing-node-totals") == 1
+        assert counting_db.rows_for("schema-change-validation-failing-node-totals") == 4
+        assert counting_db.count_for("schema-change-validation-failing-nodes") == 0
+        assert counting_db.count_for("node_list_get_stored_labels") == 0
+
     async def test_a_page_of_validations_runs_the_same_number_of_queries_whatever_its_number_of_validations(
         self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
     ) -> None:
@@ -2627,7 +2691,6 @@ class TestSchemaChangeValidationsQuery:
         queries_of_the_page = {
             "account_global_permissions": 1,
             "account_object_permissions": 1,
-            "schema-change-count": 1,
             "schema-change-list": 1,
             "schema-change-step-with-application-page": 1,
             "schema-change-step-page": 1,
@@ -2808,7 +2871,7 @@ class TestSchemaChangeMergeApplicationQuery:
             "id": seeded_merges.application_ids[test_case.source_branch],
             "type": "MERGE",
             "status": test_case.expected_status,
-            "branch": seeded_merges.default_branch.name,
+            "target_branch": seeded_merges.default_branch.name,
             "source_branch": test_case.source_branch,
             "error": test_case.expected_error,
             "steps": {
@@ -2846,7 +2909,7 @@ class TestSchemaChangeMergeApplicationQuery:
             "id": seeded_merges.application_ids[BRANCH_MERGED_AND_DELETED],
             "type": "MERGE",
             "status": "APPLIED",
-            "branch": seeded_merges.default_branch.name,
+            "target_branch": seeded_merges.default_branch.name,
             "source_branch": BRANCH_MERGED_AND_DELETED,
             "error": None,
             "steps": {
@@ -3797,6 +3860,34 @@ class TestStagedSchemaChangeQuery:
         }
         assert dict(counting_db.query_counts) == queries_without_causes
 
+    async def test_aliases_of_a_staged_migration_page_select_counts_records_and_causes_independently(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        node = await self._staged_node(
+            db=db,
+            seeded=seeded_staged_changes,
+            query="""
+              {
+                InfrahubSchemaChange(status: [STAGED]) {
+                  edges { node { impact { steps { edges { node {
+                    summary: migrations(offset: 1, limit: 1) { count }
+                    page: migrations(offset: 1, limit: 1) { edges { node { position } } }
+                    detail: migrations(offset: 1, limit: 1) { ...Causes }
+                  } } } } } }
+                }
+              }
+              fragment Causes on InfrahubSchemaChangeMigrations {
+                edges { node { sources: causes { position } } }
+              }
+            """,
+        )
+        (step,) = node["impact"]["steps"]["edges"]
+        assert step["node"] == {
+            "summary": {"count": 3},
+            "page": {"edges": [{"node": {"position": 1}}]},
+            "detail": {"edges": [{"node": {"sources": [{"position": 0}, {"position": 1}]}}]},
+        }
+
     async def test_steps_of_an_impact_come_in_pages_with_their_count(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
@@ -3867,6 +3958,22 @@ class TestStagedSchemaChangeQuery:
                 for index in range(case.nbr_viewable)
             ],
         }
+
+    async def test_stage_tracks_the_running_staged_calculation(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+        query = "{ InfrahubSchemaChange(status: [STAGED]) { edges { node { impact { status stage } } } } }"
+        waiting = await self._staged_node(db=db, seeded=seeded, query=query, branch=RUNNING_IMPACT_BRANCH)
+        assert waiting == {"impact": {"status": "WAITING", "stage": None}}
+
+        assert await build_schema_change_impact_repository(db=db).set_impact_stage(
+            impact_id=seeded.staged[RUNNING_IMPACT_BRANCH].impact_id, stage="Counting the migrations"
+        )
+        running = await self._staged_node(db=db, seeded=seeded, query=query, branch=RUNNING_IMPACT_BRANCH)
+        assert running == {"impact": {"status": "RUNNING", "stage": "Counting the migrations"}}
+        completed = await self._staged_node(db=db, seeded=seeded, query=query, branch=STAGED_BRANCH)
+        assert completed == {"impact": {"status": "DONE", "stage": None}}
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in IMPACT_WITHOUT_STEP_CASES])
     async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step(

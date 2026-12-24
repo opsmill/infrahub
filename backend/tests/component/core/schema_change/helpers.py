@@ -28,16 +28,16 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
-from infrahub.core.schema_change.operations import build_schema_change_summary
-from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
-from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
-from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.impact_builder import (
+from infrahub.core.schema_change.impact.impact_builder import (
     BuiltImpact,
     BuiltImpactStep,
     ImpactCalculationFacts,
     PlannedMigration,
 )
+from infrahub.core.schema_change.operations import build_schema_change_summary
+from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
+from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, derived_cause, stated_cause
@@ -209,7 +209,7 @@ async def seed_application_with_steps(
     application_id = uuid if uuid is not None else str(UUIDT())
     properties: dict[str, str] = {
         "uuid": application_id,
-        "branch": branch,
+        "target_branch": branch,
         "application_type": application_type,
         "status": status,
         "at": at.to_string(),

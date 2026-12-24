@@ -19,6 +19,7 @@ import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
 
+import { NodeChecksMenuSection } from "@/entities/checks/ui/node-checks-menu-section";
 import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
 import { GroupsManager } from "@/entities/groups/ui/groups-manager";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
@@ -33,6 +34,8 @@ import {
   getObjectTasksUrl,
 } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
+import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import {
   GENERIC_REPOSITORY_KIND,
   REPOSITORY_KIND,
@@ -64,8 +67,9 @@ export function ObjectDetailsMenu({
 
   const nodeLabel = getNodeLabel(objectData);
 
-  const { isAllowed: isEditAllowed, message: editTooltipMessage } = permission.update;
-  const { isAllowed: isDeleteAllowed, message: deleteTooltipMessage } = permission.delete;
+  const updateDecision = getNodeDecision({ permission, action: "update" });
+  const deleteDecision = getNodeDecision({ permission, action: "delete" });
+  const groupsDecision = getFieldDecision({ permission, fieldName: "member_of_groups" });
 
   const isRepository = isOfKind(GENERIC_REPOSITORY_KIND, objectSchema);
 
@@ -131,11 +135,12 @@ export function ObjectDetailsMenu({
             )}
 
             <NodeGeneratorsMenuSection node={objectData} />
+            <NodeChecksMenuSection node={objectData} />
 
             <MenuSection title="Manage">
               <MenuItem
-                isDisabled={!isEditAllowed}
-                tooltip={editTooltipMessage}
+                isDisabled={!updateDecision.isAllowed}
+                tooltip={updateDecision.message}
                 onAction={() => setIsEditModalOpen(true)}
               >
                 <PencilLineIcon />
@@ -143,8 +148,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isEditAllowed}
-                tooltip={editTooltipMessage}
+                isDisabled={!groupsDecision.isAllowed}
+                tooltip={groupsDecision.message}
                 onAction={() => setIsManageGroupsDrawerOpen(true)}
               >
                 <GroupIcon />
@@ -152,8 +157,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isEditAllowed}
-                tooltip={editTooltipMessage}
+                isDisabled={!deleteDecision.isAllowed}
+                tooltip={deleteDecision.message}
                 href={constructPath(`/objects/${objectData.__typename}/${objectData.id}/convert`)}
               >
                 <Icon icon="mdi:swap-horizontal" className="size-3" />
@@ -161,8 +166,8 @@ export function ObjectDetailsMenu({
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isDeleteAllowed}
-                tooltip={deleteTooltipMessage}
+                isDisabled={!deleteDecision.isAllowed}
+                tooltip={deleteDecision.message}
                 className="text-danger"
                 onAction={() => setIsDeleteModalOpen(true)}
               >

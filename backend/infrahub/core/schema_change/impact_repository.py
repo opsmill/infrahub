@@ -4,18 +4,15 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
-    SchemaChangeMigrationStatus,
     SchemaChangeStepDirection,
 )
+from infrahub.core.schema_change.impact.records import build_impact_step_records
 from infrahub.core.schema_change.models import (
     SchemaChangeImpact,
-    SchemaChangeMigration,
     SchemaChangeStep,
-    SchemaChangeValidation,
 )
 from infrahub.core.schema_change.protocols import StagedImpactStore
 from infrahub.core.schema_change.queries.impact import (
@@ -24,6 +21,7 @@ from infrahub.core.schema_change.queries.impact import (
     SchemaChangeImpactOfSchemaChangeQuery,
     SchemaChangeImpactQuery,
     SchemaChangeImpactReplaceQuery,
+    SchemaChangeImpactStageQuery,
     SchemaChangeImpactTaskQuery,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -34,30 +32,27 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.query import Query
-    from infrahub.core.schema_change.models import StagedOperationProblem
-    from infrahub.core.schema_change.record_serializer import (
-        MigrationCreateParameter,
-        RecordProperties,
-        SchemaChangeRecordSerializer,
-        ValidationCreateParameter,
-    )
-    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.staging.impact_builder import (
+    from infrahub.core.schema_change.impact.impact_builder import (
         BuiltImpact,
         BuiltImpactStep,
         ImpactCalculationFacts,
-        PlannedMigration,
+    )
+    from infrahub.core.schema_change.models import StagedOperationProblem
+    from infrahub.core.schema_change.record_serializer import (
+        ImpactStepParameter,
+        RecordProperties,
+        SchemaChangeRecordSerializer,
     )
     from infrahub.database import InfrahubDatabase
 
 
-def build_running_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> SchemaChangeImpact:
-    """Return a new running impact of the schema change staged on a branch, requested at `at` by `user_id`."""
+def build_waiting_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> SchemaChangeImpact:
+    """Return a new waiting impact of the schema change staged on a branch, requested at `at` by `user_id`."""
     return SchemaChangeImpact(
         uuid=str(UUIDT()),
         impact_type=SchemaChangeImpactType.STAGED,
         branch=branch,
-        status=SchemaChangeImpactStatus.RUNNING,
+        status=SchemaChangeImpactStatus.WAITING,
         calculated_at=at.to_string(),
         calculated_by=user_id,
         resolutions_hash=SchemaConflictResolutions().hash(),
@@ -90,7 +85,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def replace_staged_impact_for_recalculation(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+        """Delete the staged impact of a branch with its step and records, and create a waiting one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`.
 
@@ -106,7 +101,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def replace_staged_impact_for_apply(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
-        """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
+        """Delete the staged impact of a branch with its step and records, and create a waiting one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`. The impact is also
         replaced while an apply of the schema change is running, because an apply replaces the impact of the schema
@@ -124,7 +119,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     async def _replace_staged_impact(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
     ) -> str | None:
-        impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
+        impact = build_waiting_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeImpactReplaceQuery(
             branch_name=branch,
             schema_change_id=schema_change_id,
@@ -158,7 +153,12 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         """
         query = SchemaChangeImpactTaskQuery(impact_id=impact_id, task_id=task_id)
         await self._write(query=query)
-        return query.get_data()
+        return query.get_data().written
+
+    async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
+        query = SchemaChangeImpactStageQuery(impact_id=impact_id, stage=stage)
+        await self._write(query=query)
+        return query.get_data().written
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
         """Return the impact of each schema change that has one, by the ID of the schema change.
@@ -236,7 +236,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         await self._write(query=query)
         return query.get_data()
 
-    def _step_parameter(self, step: BuiltImpactStep, created_at: str) -> dict[str, object]:
+    def _step_parameter(self, step: BuiltImpactStep, created_at: str) -> ImpactStepParameter:
         record = SchemaChangeStep(
             uuid=str(UUIDT()),
             position=0,
@@ -248,58 +248,10 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             created_at=created_at,
             updated_at=created_at,
         )
-        return {
-            "properties": self.serializer.step_to_properties(record=record),
-            "migrations": [
-                self._migration_parameter(position=position, planned=planned, created_at=created_at)
-                for position, planned in enumerate(step.migrations)
-            ],
-            "validations": [
-                self._validation_parameter(position=position, outcome=outcome, created_at=created_at)
-                for position, outcome in enumerate(step.validations)
-            ],
-        }
-
-    def _migration_parameter(
-        self, position: int, planned: PlannedMigration, created_at: str
-    ) -> MigrationCreateParameter:
-        path = planned.migration.path
-        record = SchemaChangeMigration(
-            uuid=str(UUIDT()),
-            position=position,
-            migration_name=planned.migration.migration_name,
-            path_type=path.path_type,
-            schema_kind=path.schema_kind,
-            field_name=path.field_name,
-            property_name=path.property_name,
-            status=SchemaChangeMigrationStatus.PLANNED,
-            kind_counts=() if planned.kind_counts is None else planned.kind_counts,
-            kind_counts_unknown_reason=planned.kind_counts_unknown_reason,
-            created_at=created_at,
-            updated_at=created_at,
+        records = build_impact_step_records(
+            step=record, migrations=step.migrations, validations=step.validations, include_checker_errors=True
         )
-        return self.serializer.migration_to_create_parameter(record=record, causes=planned.migration.causes)
-
-    def _validation_parameter(
-        self, position: int, outcome: ValidationOutcome, created_at: str
-    ) -> ValidationCreateParameter:
-        path = outcome.schema_path
-        record = SchemaChangeValidation(
-            uuid=str(UUIDT()),
-            position=position,
-            constraint_name=outcome.constraint_name,
-            path_type=path.path_type,
-            schema_kind=path.schema_kind,
-            field_name=path.field_name,
-            property_name=path.property_name,
-            result=outcome.result,
-            error=outcome.error,
-            failing_nodes_total=outcome.failing_nodes_total,
-            failing_node_ids=outcome.failing_node_ids[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES],
-            failing_node_details=outcome.failing_node_details[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES],
-            created_at=created_at,
-        )
-        return self.serializer.validation_to_create_parameter(record=record, causes=outcome.causes)
+        return self.serializer.impact_step_to_create_parameter(records=records)
 
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         """Set a running impact to failed with the error.
@@ -311,4 +263,4 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         """
         query = SchemaChangeImpactFailQuery(impact_id=impact_id, error=error)
         await self._write(query=query)
-        return query.get_data()
+        return query.get_data().written

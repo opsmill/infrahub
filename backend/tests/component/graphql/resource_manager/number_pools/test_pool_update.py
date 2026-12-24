@@ -10,16 +10,13 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.node.lock_utils import RESOURCE_POOL_LOCK_NAMESPACE
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.database import InfrahubDatabase
-from infrahub.graphql.mutations.resource_manager.number_pools.pool import (
-    RANGES_NOT_NULLABLE,
-    SHORTHAND_WITH_RANGES,
-)
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.number_pool_shorthand import NumberPoolShorthandMirror
 from tests.helpers.number_pool import add_pool_range
 
 from .helpers import (
     INVALID_RANGES_CASES,
+    NULL_RANGES_REFUSAL,
     RANGES_WITH_BOUNDS_CASES,
     InvalidRangesCase,
     RangesWithBoundsCase,
@@ -263,7 +260,9 @@ class TestNumberPoolUpdate:
         default_branch_scope_class: Branch,
         loaded_shared_number_ticket_schema_scope_class: None,
     ) -> None:
-        pool_id = await create_pool(db=db, branch=default_branch_scope_class, name="grown-pool", bounds={"ranges": []})
+        pool_id = await create_pool(
+            db=db, branch=default_branch_scope_class, name="grown-pool", bounds={"ranges": {"peers": []}}
+        )
 
         result = await execute(
             db=db,
@@ -283,7 +282,7 @@ class TestNumberPoolUpdate:
         loaded_shared_number_ticket_schema_scope_class: None,
     ) -> None:
         pool_id = await create_pool(
-            db=db, branch=default_branch_scope_class, name="half-bound-pool", bounds={"ranges": []}
+            db=db, branch=default_branch_scope_class, name="half-bound-pool", bounds={"ranges": {"peers": []}}
         )
 
         result = await execute(
@@ -304,7 +303,7 @@ class TestNumberPoolUpdate:
         loaded_shared_number_ticket_schema_scope_class: None,
     ) -> None:
         pool_id = await create_pool(
-            db=db, branch=default_branch_scope_class, name="multi-range-pool", bounds={"ranges": []}
+            db=db, branch=default_branch_scope_class, name="multi-range-pool", bounds={"ranges": {"peers": []}}
         )
         pool = await load_pool(db=db, pool_id=pool_id)
         high = await add_pool_range(db=db, pool=pool, start=205, end=300)
@@ -347,7 +346,7 @@ class TestNumberPoolUpdate:
             variables={"data": {"id": pool_id} | bounds_input(start=1, end=50) | {"ranges": case.ranges}},
         )
 
-        assert [error.message for error in result.errors or []] == [SHORTHAND_WITH_RANGES]
+        assert [error.message for error in result.errors or []] == [case.expected_error]
         assert await shorthand(db=db, pool_id=pool_id) == (10, 20)
         assert await range_details(db=db, pool_id=pool_id) == ranges_before
 
@@ -369,7 +368,7 @@ class TestNumberPoolUpdate:
             db=db,
             branch=default_branch_scope_class,
             source=UPDATE_NUMBER_POOL_BOUND,
-            variables={"data": {"id": pool_id, "ranges": [{"start": 10, "end": 20}]}},
+            variables={"data": {"id": pool_id, "ranges": {"peers": [{"start": 10, "end": 20}]}}},
         )
 
         assert not result.errors
@@ -438,7 +437,7 @@ class TestNumberPoolUpdate:
             variables={
                 "data": {
                     "id": pool_id,
-                    "ranges": [{"start": 30, "end": 40}, {"start": 10, "end": 20, "allocation_weight": 4}],
+                    "ranges": {"peers": [{"start": 30, "end": 40}, {"start": 10, "end": 20, "allocation_weight": 4}]},
                 }
             },
         )
@@ -466,7 +465,7 @@ class TestNumberPoolUpdate:
             db=db,
             branch=default_branch_scope_class,
             name=f"redeclared-weight-pool-{case.name}",
-            bounds={"ranges": [{"start": 10, "end": 20, "allocation_weight": 4}]},
+            bounds={"ranges": {"peers": [{"start": 10, "end": 20, "allocation_weight": 4}]}},
         )
         (stored_range,) = await NumberPoolRepository(db=db).get_ranges(pool_id=pool_id)
 
@@ -474,7 +473,7 @@ class TestNumberPoolUpdate:
             db=db,
             branch=default_branch_scope_class,
             source=UPDATE_NUMBER_POOL_BOUND,
-            variables={"data": {"id": pool_id, "ranges": case.declared_ranges}},
+            variables={"data": {"id": pool_id, "ranges": {"peers": case.declared_ranges}}},
         )
 
         assert not result.errors
@@ -492,7 +491,7 @@ class TestNumberPoolUpdate:
             db=db,
             branch=default_branch_scope_class,
             name="down-to-one-range-pool",
-            bounds={"ranges": [{"start": 1, "end": 10}, {"start": 20, "end": 30}]},
+            bounds={"ranges": {"peers": [{"start": 1, "end": 10}, {"start": 20, "end": 30}]}},
         )
         replaced_ids = {item.get_id() for item in await NumberPoolRepository(db=db).get_ranges(pool_id=pool_id)}
 
@@ -500,7 +499,7 @@ class TestNumberPoolUpdate:
             db=db,
             branch=default_branch_scope_class,
             source=UPDATE_NUMBER_POOL_START,
-            variables={"data": {"id": pool_id, "ranges": [{"start": 50, "end": 60}]}},
+            variables={"data": {"id": pool_id, "ranges": {"peers": [{"start": 50, "end": 60}]}}},
         )
 
         assert not result.errors
@@ -531,7 +530,7 @@ class TestNumberPoolUpdate:
             db=db,
             branch=default_branch_scope_class,
             source=UPDATE_NUMBER_POOL_START,
-            variables={"data": {"id": pool_id, "ranges": []}},
+            variables={"data": {"id": pool_id, "ranges": {"peers": []}}},
         )
 
         assert not result.errors
@@ -578,7 +577,9 @@ class TestNumberPoolUpdate:
             variables={
                 "data": ticket_pool_input(
                     name="upserted-new-pool",
-                    bounds={"ranges": [{"start": 1, "end": 10, "allocation_weight": 2}, {"start": 20, "end": 30}]},
+                    bounds={
+                        "ranges": {"peers": [{"start": 1, "end": 10, "allocation_weight": 2}, {"start": 20, "end": 30}]}
+                    },
                 )
             },
         )
@@ -615,7 +616,7 @@ class TestNumberPoolUpdate:
                     name="upserted-existing-pool",
                     bounds={
                         "hfid": ["upserted-existing-pool"],
-                        "ranges": [{"start": 10, "end": 20}, {"start": 40, "end": 50}],
+                        "ranges": {"peers": [{"start": 10, "end": 20}, {"start": 40, "end": 50}]},
                     },
                 )
             },
@@ -650,7 +651,7 @@ class TestNumberPoolUpdate:
             variables={"data": {"id": pool_id, "name": {"value": "null-ranges-update-pool-renamed"}, "ranges": None}},
         )
 
-        assert [error.message for error in result.errors or []] == [RANGES_NOT_NULLABLE]
+        assert [error.message for error in result.errors or []] == [NULL_RANGES_REFUSAL]
         assert (await load_pool(db=db, pool_id=pool_id)).name.value == "null-ranges-update-pool"
         assert await range_details(db=db, pool_id=pool_id) == ranges_before
         assert await shorthand(db=db, pool_id=pool_id) == (10, 20)
