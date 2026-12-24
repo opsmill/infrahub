@@ -33,6 +33,7 @@ from infrahub.proposed_change.tasks import validate_artifacts_generation
 from infrahub.services import InfrahubServices
 from infrahub.tasks.dummy import dummy_flow
 from infrahub.webhook.tasks.process import webhook_send
+from infrahub.workers.dependencies import build_cache, clear_singletons
 from infrahub.workflows.catalogue import REQUEST_PROPOSED_CHANGE_PIPELINE, WEBHOOK_SEND
 from infrahub.workflows.constants import TAG_NAMESPACE
 from tests.adapters.workflow import WorkflowRecorder
@@ -501,6 +502,13 @@ class TestTaskRetry:
             yield client
 
     @pytest.fixture(scope="class")
+    async def task_query_service(self, redis: dict[int, int] | None) -> AsyncGenerator[InfrahubServices]:
+        """A service whose cache is built on the cache settings of this module, which the task query reads."""
+        clear_singletons()
+        yield await InfrahubServices.new(cache=await build_cache())
+        clear_singletons()
+
+    @pytest.fixture(scope="class")
     async def requester(
         self,
         db: InfrahubDatabase,
@@ -902,6 +910,7 @@ class TestTaskRetry:
         prefect_client: PrefectClient,
         requester: AccountSession,
         artifact_checks: ArtifactChecks,
+        task_query_service: InfrahubServices,
     ) -> None:
         recorder = WorkflowRecorder()
         reason = "You need permission to view the proposed change, artifact validator and artifact checks to retry."
@@ -917,7 +926,11 @@ class TestTaskRetry:
                 ),
             )
             result = await graphql_query(
-                query=TASK_ACTIONS, db=db, variables={"ids": [str(run.id)]}, account_session=requester
+                query=TASK_ACTIONS,
+                db=db,
+                variables={"ids": [str(run.id)]},
+                account_session=requester,
+                service=task_query_service,
             )
             assert result.errors is None
             assert result.data
@@ -947,6 +960,7 @@ class TestTaskRetry:
         prefect_client: PrefectClient,
         artifact_checks: ArtifactChecks,
         artifact_operator: AccountSession,
+        task_query_service: InfrahubServices,
     ) -> None:
         """One page of tasks from several validators and proposed changes reports each task on its own checks."""
         expected: dict[str, list[dict[str, Any]]] = {}
@@ -979,7 +993,11 @@ class TestTaskRetry:
             ]
 
         result = await graphql_query(
-            query=TASK_ACTIONS, db=db, variables={"ids": list(expected)}, account_session=artifact_operator
+            query=TASK_ACTIONS,
+            db=db,
+            variables={"ids": list(expected)},
+            account_session=artifact_operator,
+            service=task_query_service,
         )
 
         assert result.errors is None
@@ -1018,12 +1036,21 @@ class TestTaskRetry:
         return task_ids
 
     async def count_task_queries(
-        self, counting_db: CountingInfrahubDatabase, query: str, task_ids: list[str], artifact_operator: AccountSession
+        self,
+        counting_db: CountingInfrahubDatabase,
+        query: str,
+        task_ids: list[str],
+        artifact_operator: AccountSession,
+        service: InfrahubServices,
     ) -> tuple[int, Counter[str]]:
         """Run a task query and return the number of tasks it returned and the database queries it made."""
         counting_db.reset_counts()
         result = await graphql_query(
-            query=query, db=counting_db, variables={"ids": task_ids}, account_session=artifact_operator
+            query=query,
+            db=counting_db,
+            variables={"ids": task_ids},
+            account_session=artifact_operator,
+            service=service,
         )
         assert result.errors is None
         assert result.data
@@ -1036,6 +1063,7 @@ class TestTaskRetry:
         artifact_checks: ArtifactChecks,
         artifact_operator: AccountSession,
         second_artifact_checks: ArtifactChecks,
+        task_query_service: InfrahubServices,
     ) -> None:
         """A page whose tasks name twice as many validators and checks makes the same database queries."""
         first_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
@@ -1043,14 +1071,23 @@ class TestTaskRetry:
         counting_db = CountingInfrahubDatabase.from_db(db=db)
 
         await self.count_task_queries(
-            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_ACTIONS, task_ids=first_tasks
+            counting_db=counting_db,
+            artifact_operator=artifact_operator,
+            service=task_query_service,
+            query=TASK_ACTIONS,
+            task_ids=first_tasks,
         )
         nbr_tasks_once, queries_once = await self.count_task_queries(
-            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_ACTIONS, task_ids=first_tasks
+            counting_db=counting_db,
+            artifact_operator=artifact_operator,
+            service=task_query_service,
+            query=TASK_ACTIONS,
+            task_ids=first_tasks,
         )
         nbr_tasks_twice, queries_twice = await self.count_task_queries(
             counting_db=counting_db,
             artifact_operator=artifact_operator,
+            service=task_query_service,
             query=TASK_ACTIONS,
             task_ids=first_tasks + second_tasks,
         )
@@ -1065,15 +1102,24 @@ class TestTaskRetry:
         prefect_client: PrefectClient,
         artifact_checks: ArtifactChecks,
         artifact_operator: AccountSession,
+        task_query_service: InfrahubServices,
     ) -> None:
         task_ids = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
         counting_db = CountingInfrahubDatabase.from_db(db=db)
 
         nbr_tasks_with_actions, queries_with_actions = await self.count_task_queries(
-            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_ACTIONS, task_ids=task_ids
+            counting_db=counting_db,
+            artifact_operator=artifact_operator,
+            service=task_query_service,
+            query=TASK_ACTIONS,
+            task_ids=task_ids,
         )
         nbr_tasks_ids_only, queries_ids_only = await self.count_task_queries(
-            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_IDS, task_ids=task_ids
+            counting_db=counting_db,
+            artifact_operator=artifact_operator,
+            service=task_query_service,
+            query=TASK_IDS,
+            task_ids=task_ids,
         )
 
         assert (nbr_tasks_with_actions, nbr_tasks_ids_only) == (len(task_ids), len(task_ids))
