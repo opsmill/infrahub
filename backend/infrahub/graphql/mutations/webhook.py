@@ -43,6 +43,10 @@ class WebhookUpdate(WebhookCreate):
 
 
 class InfrahubWebhookMutation(InfrahubMutationMixin, Mutation):
+    @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
     _meta: InfrahubMutationOptions
 
     @classmethod

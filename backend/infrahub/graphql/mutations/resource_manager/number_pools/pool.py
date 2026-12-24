@@ -77,6 +77,10 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
         abstract = True
 
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     @retry_db_transaction(name="resource_manager_create")
     async def mutate_create(
         cls,

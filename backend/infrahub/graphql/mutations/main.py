@@ -349,6 +349,18 @@ class InfrahubMutationOptions(MutationOptions):
 
 class InfrahubMutationMixin:
     _meta: InfrahubMutationOptions
+
+    @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        """Tell if the mutation gives the change check every change that its input asks for.
+
+        The change check does not get the values and the nodes that a write derives from these changes, such as
+        profile values, computed attributes, template components and the new parents of IP prefixes and addresses. A
+        mutation answers False when its input can start other work, also with an update that changes no value. Each
+        mutation class written by hand answers for its own code, because a subclass can add such work.
+        """
+        raise NotImplementedError
+
     action: NodeMutationActionValue | None
     affected_nodes: list[dict[str, Any]] | None
 
@@ -901,6 +913,10 @@ class InfrahubMutationMixin:
 
 
 class InfrahubMutation(InfrahubMutationMixin, Mutation):
+    @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
