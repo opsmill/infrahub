@@ -5,33 +5,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub import config
 from infrahub.core.branch import Branch
 from infrahub.core.rebase.graph_rebaser import BranchGraphRebaser
 from infrahub.core.timestamp import Timestamp
 from tests.unit.core.schema_change.helpers import TransientFailingDatabase
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Generator
+    from collections.abc import Awaitable, Callable
 
 BRANCH = Branch(name="device-serials")
 REBASE_AT = Timestamp("2026-03-02T09:00:00.000000Z")
 BATCH_SIZE = 500
-RETRY_LIMIT = 3
 NBR_EDGES_OF_THE_RUN_THAT_ENDED = 7
-
-
-@pytest.fixture
-def database_retries_without_wait() -> Generator[None]:
-    """Run a write that fails with a transient database error up to `RETRY_LIMIT` times, without waiting."""
-    settings = config.SETTINGS.database
-    original = (settings.retry_limit, settings.retry_base_delay, settings.retry_max_delay, settings.retry_jitter_max)
-    settings.retry_limit = RETRY_LIMIT
-    settings.retry_base_delay = 0.0
-    settings.retry_max_delay = 0.0
-    settings.retry_jitter_max = 0.0
-    yield
-    settings.retry_limit, settings.retry_base_delay, settings.retry_max_delay, settings.retry_jitter_max = original
 
 
 @dataclass(frozen=True)

@@ -25,6 +25,14 @@ def describe_write_refused_until_rebase_ends(*, branch_name: str) -> str:
     return f"{_describe_rebase_that_runs_or_stopped(branch_name)} Send the request again once the rebase has ended."
 
 
+def describe_status_that_refuses_a_rebase(*, branch_name: str, status: str) -> str:
+    """Return the refusal of a rebase of a branch that is merged, deleted or in one of these operations."""
+    return (
+        f"The rebase of branch '{branch_name}' cannot start, because the status of the branch is {status}. "
+        "The branch is unchanged."
+    )
+
+
 def describe_start_time_not_later_than_branched_from(*, branch_name: str) -> str:
     """Return the refusal of a rebase whose start time is not later than the `branched_from` of the branch."""
     return (

@@ -14,14 +14,19 @@ from infrahub.core.query.branch import (
     RebaseStateStartQuery,
 )
 from infrahub.core.timestamp import Timestamp
+from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError, ValidationError
 
-from .refusals import describe_start_time_not_later_than_branched_from
+from .refusals import describe_start_time_not_later_than_branched_from, describe_status_that_refuses_a_rebase
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult, BranchRebaseStateQueryResult
+    from infrahub.core.query.branch import (
+        BranchGetRebaseStartedQueryResult,
+        BranchRebaseStateQueryResult,
+        BranchRebaseStateWriteQuery,
+    )
     from infrahub.core.registry import Registry
     from infrahub.database import InfrahubDatabase
 
@@ -61,21 +66,25 @@ class RebaseBranchStateStore:
 
         Raises:
             ValueError: When the database holds the start time of a rebase for the branch. Nothing is written.
-            ValidationError: When the start time is not later than the `branched_from` that the database holds for
-                the branch. Nothing is written.
+            ValidationError: When the status that the database holds for the branch accepts no rebase, such as
+                `MERGING`, or when the start time is not later than the stored `branched_from`. Nothing is written.
             BranchNotFoundError: When the database no longer holds the branch.
 
         """
         query = RebaseStateStartQuery(
             branch_uuid=str(branch.get_uuid()), started_at=at, updated_at=Timestamp(), updated_by=SYSTEM_USER_ID
         )
-        await query.execute(db=self.db)
+        await self._write(query=query)
         started = query.get_data()
         if started is None:
             raise BranchNotFoundError(identifier=branch.name)
         if started.has_earlier_start_time:
             raise ValueError(
                 f"Branch '{branch.name}' already holds the start time of a rebase: {started.state.rebase_started_at}"
+            )
+        if not started.is_status_accepted:
+            raise ValidationError(
+                describe_status_that_refuses_a_rebase(branch_name=branch.name, status=started.state.status.value)
             )
         # The end of a stopped rebase reads a `branched_from` at or after the start time as a branch that moved.
         if not started.is_at_later_than_branched_from:
@@ -136,8 +145,11 @@ class RebaseBranchStateStore:
         """Save a status that a writer other than a rebase of the branch gives the branch.
 
         While the database holds the start time of a rebase for the branch, the status is saved as the status from
-        before the rebase, and the branch keeps `NEED_REBASE`, so the end of that rebase gives the branch the status
-        given here.
+        before the rebase, and the branch keeps `NEED_REBASE`. A restore of the branch then gives it the status given
+        here. A rebase that succeeds opens the branch whatever the status given here, and a rebase that stopped or
+        failed after the branch moved keeps only `NEED_UPGRADE_REBASE`.
+
+        The write is not run again after a transient error of the database, because a caller can hold a transaction.
 
         Raises:
             BranchNotFoundError: When the database no longer holds the branch.
@@ -172,7 +184,7 @@ class RebaseBranchStateStore:
         query = RebaseStateRestoreQuery(
             branch_uuid=str(branch.get_uuid()), branched_from=branched_from, updated_at=Timestamp(), updated_by=user_id
         )
-        await query.execute(db=self.db)
+        await self._write(query=query)
         restored = query.get_data()
         if restored is None:
             raise BranchNotFoundError(identifier=branch.name)
@@ -198,7 +210,7 @@ class RebaseBranchStateStore:
             updated_at=Timestamp(),
             updated_by=user_id,
         )
-        await query.execute(db=self.db)
+        await self._write(query=query)
         state = query.get_stored_state()
         if state is None:
             raise BranchNotFoundError(identifier=branch.name)
@@ -207,6 +219,11 @@ class RebaseBranchStateStore:
             None if state.schema_hash is None else SchemaBranchHash.model_validate_json(state.schema_hash)
         )
         self._cache(branch=branch)
+
+    @retry_db_transaction(name="rebase_state_write")
+    async def _write(self, *, query: BranchRebaseStateWriteQuery) -> None:
+        """Run the statement, again after a transient error of the database."""
+        await query.execute(db=self.db)
 
     @staticmethod
     def _set_stored_state(*, branch: Branch, state: BranchRebaseStateQueryResult) -> None:

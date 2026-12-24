@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES, BranchStatus
+from infrahub.core.branch.enums import STATUSES_THAT_ACCEPT_A_REBASE, TERMINAL_BRANCH_STATUSES, BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, NULL_VALUE
 from infrahub.core.constants.database import DatabaseEdgeType
@@ -614,6 +614,9 @@ class RebaseStateStartQueryResult:
     has_earlier_start_time: bool
     """The branch already held the start time of a rebase, so the statement wrote nothing."""
 
+    is_status_accepted: bool
+    """A rebase can start on a branch of the stored status; when it cannot, the statement wrote nothing."""
+
     is_at_later_than_branched_from: bool
     """The start time given is later than the `branched_from` of the branch; when it is not, the statement wrote nothing."""
 
@@ -621,8 +624,9 @@ class RebaseStateStartQueryResult:
 class RebaseStateStartQuery(BranchRebaseStateWriteQuery):
     """Store the status of a branch as its status from before a rebase, then set `NEED_REBASE` and the start time of the rebase.
 
-    The statement writes nothing for a branch that already holds a start time, and nothing when the start time given
-    is not later than the `branched_from` of the branch. The two times are compared as times, not as text.
+    The statement writes nothing for a branch that already holds a start time, nothing for a branch that is merged,
+    deleted or in one of these operations, and nothing when the start time given is not later than the
+    `branched_from` of the branch. The two times are compared as times, not as text.
     """
 
     name: str = "rebase-state-start"
@@ -631,11 +635,16 @@ class RebaseStateStartQuery(BranchRebaseStateWriteQuery):
         super().__init__(branch_uuid=branch_uuid, updated_at=updated_at, updated_by=updated_by)
         self.params["started_at"] = started_at.to_string()
         self.params["need_rebase_status"] = BranchStatus.NEED_REBASE.value
+        self.params["accepted_statuses"] = [status.value for status in STATUSES_THAT_ACCEPT_A_REBASE]
         self.add_to_query("""
         WITH n,
             (n.rebase_started_at IS NOT NULL AND n.rebase_started_at <> $null_value) AS has_earlier_start_time,
+            n.status IN $accepted_statuses AS is_status_accepted,
             coalesce(datetime($started_at) > datetime(n.branched_from), false) AS is_at_later_than_branched_from
-        FOREACH (_ IN CASE WHEN NOT has_earlier_start_time AND is_at_later_than_branched_from THEN [1] ELSE [] END |
+        FOREACH (_ IN CASE
+            WHEN NOT has_earlier_start_time AND is_status_accepted AND is_at_later_than_branched_from THEN [1]
+            ELSE []
+        END |
             SET n.status_before_rebase = n.status
             SET n.status = $need_rebase_status,
                 n.rebase_started_at = $started_at,
@@ -643,7 +652,7 @@ class RebaseStateStartQuery(BranchRebaseStateWriteQuery):
                 n.updated_by = $updated_by
         )
         """)
-        self.return_labels.extend(["has_earlier_start_time", "is_at_later_than_branched_from"])
+        self.return_labels.extend(["has_earlier_start_time", "is_status_accepted", "is_at_later_than_branched_from"])
 
     def get_data(self) -> RebaseStateStartQueryResult | None:
         """Return what the statement decided and what the database holds afterwards, or none when it holds no vertex of that ID."""
@@ -654,6 +663,7 @@ class RebaseStateStartQuery(BranchRebaseStateWriteQuery):
         return RebaseStateStartQueryResult(
             state=state,
             has_earlier_start_time=result.get_as_type(label="has_earlier_start_time", return_type=bool),
+            is_status_accepted=result.get_as_type(label="is_status_accepted", return_type=bool),
             is_at_later_than_branched_from=result.get_as_type(label="is_at_later_than_branched_from", return_type=bool),
         )
 
@@ -765,7 +775,7 @@ class BranchStatusOutsideRebaseSetQuery(BranchRebaseStateWriteQuery):
     """Set the status that a writer other than a rebase gives a branch.
 
     For a branch that holds the start time of a rebase, the statement stores the status as the status from before the
-    rebase and leaves the status of the branch, so that the end of that rebase gives the branch the status given here.
+    rebase and leaves the status of the branch, so that a restore of the branch gives it the status given here.
     """
 
     name: str = "branch-status-outside-rebase-set"

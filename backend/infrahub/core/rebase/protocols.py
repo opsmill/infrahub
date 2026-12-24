@@ -46,8 +46,8 @@ class RebaseStateStore(Protocol):
 
         Raises:
             ValueError: When the database holds the start time of a rebase for the branch. Nothing is written.
-            ValidationError: When the start time is not later than the `branched_from` that the database holds for
-                the branch. Nothing is written.
+            ValidationError: When the status that the database holds for the branch accepts no rebase, such as
+                `MERGING`, or when the start time is not later than the stored `branched_from`. Nothing is written.
 
         """
         ...

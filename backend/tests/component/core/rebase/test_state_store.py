@@ -401,6 +401,27 @@ class TestStateOfARebaseInOneDatabase:
         assert cached.rebase_started_at == REBASE_STARTED_AT
         assert cached.status_before_rebase == BranchStatus.NEED_UPGRADE_REBASE
 
+    async def test_start_of_a_branch_that_is_being_merged_is_refused_and_changes_nothing(
+        self, db: InfrahubDatabase, state_store: RebaseBranchStateStore
+    ) -> None:
+        branch_name = "started-during-a-merge"
+        branch_read_before_the_merge = await create_branch(branch_name=branch_name, db=db)
+        merged_branch = await Branch.get_by_name(name=branch_name, db=db)
+        merged_branch.status = BranchStatus.MERGING
+        await merged_branch.save(db=db)
+
+        with pytest.raises(
+            ValidationError,
+            match=(
+                rf"^The rebase of branch '{branch_name}' cannot start, because the status of the branch is MERGING\. "
+                r"The branch is unchanged\.$"
+            ),
+        ):
+            await state_store.start(branch=branch_read_before_the_merge, at=Timestamp(REBASE_STARTED_AT))
+
+        stored = await Branch.get_by_name(name=branch_name, db=db)
+        assert stored.model_dump() == merged_branch.model_dump()
+
     async def test_restore_of_a_branch_with_no_status_from_before_raises_and_changes_nothing(
         self, db: InfrahubDatabase, state_store: RebaseBranchStateStore
     ) -> None:

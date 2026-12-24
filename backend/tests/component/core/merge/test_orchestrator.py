@@ -43,6 +43,7 @@ from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionSt
 from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import (
@@ -403,6 +404,30 @@ class _Harness:
         )
 
 
+async def _with_rollback_handler(
+    *, db: InfrahubDatabase, harness: _Harness, source_branch: Branch, default_branch: Branch
+) -> BranchMergeOrchestrator:
+    """Return the orchestrator of the harness with the rollback handler that reverts the graph and saves the branch."""
+    return orchestrator_with(
+        harness.orchestrator,
+        rollback_handler=MergeRollbackHandler(
+            target_branch=default_branch,
+            graph_reverter=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
+            schema_manager=registry.schema,
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+            ),
+            application_closer=MergeApplicationCloser(merge_applications=harness.merge_applications),
+            state_restorer=MergeStateRestorer(
+                db=db,
+                source_branch=source_branch,
+                merge_write_blocker=harness.merge_write_blocker,
+                logger=FakeLogger(),
+            ),
+        ),
+    )
+
+
 @pytest.fixture
 async def held_graph_lock() -> AsyncGenerator[asyncio.Event]:
     """Hold the global graph lock from another task until the test sets the yielded event, or until teardown."""
@@ -542,6 +567,52 @@ class TestMergeFailingBeforeTheCapture:
 
         assert await merge_write_blocker.get() is None
         assert harness.rollback_handler.calls == 0
+
+
+class TestMergeOfABranchWhoseRebaseStarted:
+    async def test_merge_is_refused_before_the_graph_merge_and_the_rebase_keeps_its_state(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
+    ) -> None:
+        """The rebase starts after the merge read the branch, so only the database holds its start time."""
+        rebased_branch = await Branch.get_by_name(db=db, name=source_branch.name)
+        await RebaseBranchStateStore(db=db, branch_registry=registry).start(branch=rebased_branch, at=Timestamp())
+        cache = MemoryCache()
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        merge_applications = RecordingMergeApplicationStore(order=[])
+        harness = _Harness(
+            db=db,
+            source_branch=source_branch,
+            destination_branch=default_branch_scope_class,
+            collector=_RaisingChangelogCollector(),
+            merge_write_blocker=merge_write_blocker,
+            cache=cache,
+            steps=[],
+            graph_merger=_RaisingGraphMerger(error=AssertionError("The graph merge ran")),
+            merge_applications=merge_applications,
+        )
+        orchestrator = await _with_rollback_handler(
+            db=db, harness=harness, source_branch=source_branch, default_branch=default_branch_scope_class
+        )
+
+        with pytest.raises(
+            MergeRefusedError,
+            match=(
+                r"^A rebase of branch 'feature' is running, or it stopped and Infrahub has not ended it yet\. "
+                r"Request the merge again once the rebase has ended\.$"
+            ),
+        ):
+            await orchestrator.merge(context=_context(default_branch_scope_class))
+
+        stored = await Branch.get_by_name(db=db, name=source_branch.name)
+        assert stored.status == BranchStatus.NEED_REBASE
+        assert stored.status_before_rebase == BranchStatus.OPEN
+        assert stored.rebase_started_at == rebased_branch.rebase_started_at
+        assert stored.branched_from == rebased_branch.branched_from
+        assert await merge_write_blocker.get() is None
 
 
 class TestMergeAfterAConcurrentSchemaLoad:
@@ -1062,23 +1133,8 @@ class TestRecordsOfAFailedMerge:
             ipam_error=ipam_error,
             application_id=case.application_id,
         )
-        orchestrator = orchestrator_with(
-            harness.orchestrator,
-            rollback_handler=MergeRollbackHandler(
-                target_branch=default_branch_scope_class,
-                graph_reverter=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
-                schema_manager=registry.schema,
-                schema_realigner=DestinationSchemaRealigner(
-                    db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
-                ),
-                application_closer=MergeApplicationCloser(merge_applications=merge_applications),
-                state_restorer=MergeStateRestorer(
-                    db=db,
-                    source_branch=source_branch,
-                    merge_write_blocker=harness.merge_write_blocker,
-                    logger=FakeLogger(),
-                ),
-            ),
+        orchestrator = await _with_rollback_handler(
+            db=db, harness=harness, source_branch=source_branch, default_branch=default_branch_scope_class
         )
 
         with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
