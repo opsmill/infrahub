@@ -1,0 +1,23 @@
+dev/knowledge/backend/merge-recompute.md
+  s_a11aa32138f085::t_876d71aead069d 127-132
+backend/tests/integration_docker/test_merge_recompute.py
+  s_a11aa32138f085::t_e05e4ba15a7c57 521-531
+  s_a11aa32138f085::t_d7e5421f68e985 434-440
+  s_a11aa32138f085::t_10b88baacf6c98 380-387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0813c778b35039fd18bd4ad958f701277299fc2",
+  "prompts": {},
+  "sessions": {
+    "s_a11aa32138f085": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4f71fc1-8b5b-4ee6-acab-0020b43b0e9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
