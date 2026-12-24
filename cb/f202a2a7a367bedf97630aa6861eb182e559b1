@@ -1,0 +1,94 @@
+backend/tests/component/core/migrations/graph/test_059.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 22,287
+backend/tests/component/core/diff/test_count_changes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 29,259
+backend/tests/component/core/migrations/graph/test_064_template_ip_pool_relationship_cleanup.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,447
+backend/tests/query_benchmark/test_branch_rebase_passes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-238
+backend/tests/component/core/constraint_validators/test_attribute_regex_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,106,138
+backend/tests/component/core/migrations/graph/test_063_template_number_pool_cleanup.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 15,222
+backend/tests/component/core/diff/merge/test_ownership_scenarios.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 41,1100,1131
+backend/tests/component/core/ipam/test_ipam_reconcile_query.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 22,414
+backend/tests/component/checks/test_check_instance_store.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 14,220
+backend/tests/component/core/query/test_repository_branch_attributes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 18,204
+backend/tests/component/core/migrations/graph/test_043_044.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 22,612
+backend/tests/component/core/constraint_validators/test_attribute_number_constraints.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,151,185,226,287
+backend/tests/component/core/constraint_validators/test_node_hierarchy_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,354
+backend/tests/component/core/constraint_validators/test_attribute_enum_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,103,130,159
+backend/tests/component/core/test_branch_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 18,25-32,44,56,90,109-160,195,498
+  s_d3791fa7e348a3::t_2e2482f66221db 3
+backend/tests/component/core/resource_manager/test_number_pool_branch_liveness.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 28,350
+backend/tests/component/core/migrations/graph/test_071_recompute_hfid_for_ip_attributes.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,306
+backend/tests/component/core/constraint_validators/test_attribute_length.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,141,186,222
+backend/tests/component/core/constraint_validators/test_uniqueness_checker.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 14,688
+backend/tests/component/core/constraint_validators/test_attribute_numberpool_constraints.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 27,296
+backend/tests/query_benchmark/utils.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 19-22,25
+backend/tests/component/core/constraint_validators/test_relationship_peer_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,173,296,357,391,450
+backend/tests/component/core/migrations/graph/test_object_permission_applies_to.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,105
+backend/tests/component/core/diff/merge/test_ownership_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 12,41,72,105,128,153,174,195
+backend/tests/component/core/migrations/graph/test_070_normalize_mac_address_values_to_colon.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,207
+backend/tests/component/core/migrations/graph/test_047.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 10,209,246
+backend/tests/component/core/constraint_validators/test_attribute_choices_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 19,148,211,270,330
+backend/tests/component/core/diff/test_coordinator.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 30,243,323
+backend/tests/helpers/query_benchmark/car_person_generators.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 9,118
+backend/tests/benchmark/test_branch_lifecycle.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 3,6,10,13,16-19,22,25,30-69,93,98-111,113-164,167,169
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 63,4116
+backend/tests/component/core/changelog/test_diff.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 37,410
+backend/tests/component/core/migrations/graph/test_042.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,193
+backend/tests/component/core/test_relationships_rebase.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 13,172,306
+backend/tests/component/core/ownership/test_storage.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 21,520
+backend/tests/component/core/constraint_validators/test_attribute_optional.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 16,87,127
+backend/tests/component/core/migrations/graph/test_062_recompute_permission_display_labels.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 15,174
+backend/tests/component/core/constraint_validators/test_attribute_unique_update.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 13,50,111,145,174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cbf202a2a7a367bedf97630aa6861eb182e559b1",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
