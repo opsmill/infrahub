@@ -23,6 +23,11 @@ backend/infrahub/permissions/manager.py
   "git_ai_version": "1.7.5",
   "base_commit_sha": "a306ee81082b4ba0a99fdab147603d5a77038ad5",
   "prompts": {},
+  "humans": {
+    "h_bd00275aefc321": {
+      "author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  },
   "sessions": {
     "s_a5da51e82dfd52": {
       "agent_id": {
