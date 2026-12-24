@@ -2188,9 +2188,7 @@ WITH %(tracked_vars)s,
                 schema_branch=db.schema.get_schema_branch(name=self.branch.name),
                 kind=self.schema.kind,
             )
-            owner_query, owner_params = owner_filter.render(
-                filters=self.filters or {}, candidates=self._owner_filter_candidates(node_ids_where=node_ids_where)
-            )
+            owner_query, owner_params = owner_filter.render(filters=self.filters or {})
             self.add_to_query(owner_query)
             self.params.update(owner_params)
 
@@ -2297,17 +2295,6 @@ WITH %(tracked_vars)s,
 
         # Always order by uuid to guarantee pagination, see https://github.com/opsmill/infrahub/pull/4704.
         self.order_by.append("n.uuid")
-
-    def _owner_filter_candidates(self, node_ids_where: str) -> str:
-        """Return the Cypher that binds `n` to the nodes that the ID filter or the source filter can keep.
-
-        They are a superset of the nodes these filters keep, so the filters that follow still decide the result.
-        """
-        if node_ids_where:
-            return f"MATCH (n:Node:{self.schema.kind})\nWHERE {node_ids_where}"
-        if self.filters and self.filters.get(SOURCES_IDS_FILTER) is not None:
-            return SourceFilter(branch=self.branch, at=self.at).candidates(kind=self.schema.kind)
-        return f"MATCH (n:{self.schema.kind})"
 
     def _add_index_start_query(self, index_start: IndexStart, branch_filter: str) -> None:
         """Match the nodes of the kind that the index start reaches.

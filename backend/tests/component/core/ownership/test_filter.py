@@ -472,25 +472,3 @@ class TestOwnerFilter:
         assert not [
             operator for operator in operators if operator.startswith("Distinct") and "owner_filter_owned" in operator
         ]
-
-    @pytest.mark.parametrize("branch_name", [DEFAULT_BRANCH, OTHER_BRANCH])
-    @pytest.mark.parametrize(
-        ("filter_name", "names"), [("ids", ["rack-a", "rack-no-owner"]), (SOURCES_IDS_FILTER, ["security"])]
-    )
-    async def test_filter_on_no_owner_starts_from_the_nodes_of_the_other_filter(
-        self, db: InfrahubDatabase, dataset: FilterDataset, branch_name: str, filter_name: str, names: list[str]
-    ) -> None:
-        """Without this start, Neo4j reads every node of the kind to list a few of them."""
-        branch = dataset.branches[branch_name]
-        query = await NodeGetListQuery.init(
-            db=db,
-            schema=registry.schema.get(name="TestRack", branch=branch),
-            branch=branch,
-            filters={OWNERS_ISNULL_FILTER: True, filter_name: [dataset.ids[name] for name in names]},
-        )
-
-        operators = await explain_plan_operators(db=db, query=query)
-
-        assert not [
-            operator for operator in operators if operator.startswith("NodeByLabelScan") and "n:TestRack" in operator
-        ]
