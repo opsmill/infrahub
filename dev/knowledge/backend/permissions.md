@@ -110,10 +110,15 @@ Per-request facade. Holds the resolver and provides enforcement methods that rai
 It also holds who the user is, for a change check that compares the user with the owners of a node: `account_id`, and the groups that give their roles to the account. `get_group_ids(db)` reads these groups from the default branch at its first call (`fetch_group_ids` in `core/account.py`), so a request that does not ask for them runs no query for them. A session that is not authenticated has no group.
 
 Key methods:
-- `load_for_account(db, branch, default_branch_name, account_session, change_check)` (classmethod) — Factory that wires loader → resolver → manager. The resolver gets only the permissions that `change_check.counted_permissions()` returns, and `loaded_permissions` gets all the permissions that the loader read, so a change check can read a permission that does not count. `counted_permissions()` gets its own lists, and a `GlobalPermission` or an `ObjectPermission` cannot change (`frozen=True`), so a change check cannot change `loaded_permissions`: a wider deny is a new permission. Without `change_check`, the rules of Infrahub Community apply, so a caller must pass `get_change_check()` (see [Replace the change check](#replace-the-change-check))
+- `load_for_account(db, branch, default_branch_name, account_session, change_check)` (classmethod) — Factory that wires loader → resolver → manager. The manager keeps `branch`, the branch of the request, for the change check. The resolver gets only the permissions that `change_check.counted_permissions()` returns, and `loaded_permissions` gets all the permissions that the loader read, so a change check can read a permission that does not count. `counted_permissions()` gets its own lists, and a `GlobalPermission` or an `ObjectPermission` cannot change (`frozen=True`), so a change check cannot change `loaded_permissions`: a wider deny is a new permission. `change_check` is required: the application passes `get_change_check()` (see [Replace the change check](#replace-the-change-check))
 - `get_group_ids(db)` — Returns the IDs of the groups of the account, with the groups above them when the group tree setting is on
-- `raise_for_permission(permission, message)` — Raises if permission is denied
-- `raise_for_permissions(permissions, message)` — Raises if any permission is denied
+- `raise_for_permission(permission, message, change_check_gets_every_write=False)` — Raises if permission is denied
+- `raise_for_permissions(permissions, message, change_check_gets_every_write=False)` — Raises if any permission is denied
+- With `change_check_gets_every_write=True`, the caller then gives the change check every change that its input asks for, and `change_check.decision_before_check()` gives the decision for each object permission with the action `create`, `update` or `delete`. The other actions (`view`, `any`, `hand_over`) and the global permissions get the decision of `has_permission`. These callers pass `True`:
+  - `RelationshipAdd` and `RelationshipRemove`
+  - `InfrahubUpdateComputedAttribute`
+  - the range writes of a number pool
+  - the `ObjectPermission` checker, when every mutation of a kind in the query gives the change check every change that its input asks for (see [Mutations](mutations.md#change-check-call-sites))
 
 ### PermissionBackend (`permissions/backend.py`)
 
@@ -160,6 +165,8 @@ Each checker returns `TERMINATE` (stop chain, authorized) or `NEXT_CHECKER` (con
 | Enforcement | Raises `PermissionDeniedError` if violated, returns NEXT_CHECKER. | DefaultBranch, MergeBranch, AccountManager, RepositoryManager, PermissionManager |
 | Terminal | Always returns TERMINATE. Must be last. | ObjectPermission |
 
+The `ObjectPermission` checker passes `change_check_gets_every_write=True` to `raise_for_permissions` only when every mutation of a kind in the query gives the change check every change that its input asks for, so the change check supplies the decision for the kind (see [Mutations](mutations.md#change-check-call-sites)). The other checkers keep the default `False`.
+
 ## Enforcing permission inside a hand-written root field
 
 The checker pipeline above authorizes what it can see in the analyzed query: node kinds, mutations, and the operations the schema generated from them. A hand-written root field - a `graphene.Field` with its own resolver, not generated from a node schema - carries no kind the pipeline can map to an `ObjectPermission`. The pipeline therefore lets it through, and the field is unprotected unless its resolver checks for itself.
@@ -172,6 +179,7 @@ The check belongs in a small guard component the resolver holds, not inline in t
 Two further points:
 
 - **Decide which branches the grant must cover, and say so.** A read that returns rows for the default branch *and* other branches needs a decision spanning both: one `ALLOW_ALL`, or `ALLOW_DEFAULT` and `ALLOW_OTHER` granted at the same specificity. `ALLOW_ALL` is the union of the two flags, so requiring `ALLOW_ALL` accepts either shape - but only while both separate grants carry the same specificity, since a more specific grant replaces a less specific one rather than combining with it.
+- **Keep `change_check_gets_every_write=False` unless the field gives the change check every change that its input asks for.** A field that reads, or that writes without the change check, needs the decision of the permissions of the request: a wider decision would let a write through with no check for each node.
 - **A context with no `PermissionManager` is a denial, not a bypass.** `GraphqlContext.active_permissions` raises `InitializationError` when no manager was loaded. Catch that one exception at that one site, log it, and re-raise as `PermissionDeniedError`. Letting the `InitializationError` escape turns a missing-permissions bug into a 500, and swallowing it turns it into an open door.
 
 `graphql/queries/repository_branch_status/permissions.py` is the worked example.
@@ -181,7 +189,7 @@ Two further points:
 The checker pipeline decides on the kind. The change check decides on the nodes, attributes and relationships that
 one mutation changes, after the pipeline allowed the mutation. The code is in `permissions/change_check/`.
 
-`ChangeCheck` (`interface.py`) has four methods:
+`ChangeCheck` (`interface.py`) has five methods:
 
 | Method | Called by | Purpose |
 |---|---|---|
@@ -189,6 +197,7 @@ one mutation changes, after the pipeline allowed the mutation. The code is in `p
 | `report(db, branch, permissions, nodes, fields)` | `node_metadata { permissions }`, with one call for each page and each set of asked fields (`NodePermissionsLoader` in `graphql/resolvers/ownership.py`) | Returns one `ItemPermissions` for each node: `update`, `delete`, `hand_over`, and the `update` decision for each attribute and relationship |
 | `validate_permission(permission)` | `CoreObjectPermission.save` and `CoreGlobalPermission.save` (`core/node/permissions.py`) | Raises `EnterpriseRequiredError` for a permission with a value that the edition does not support |
 | `counted_permissions(permissions)` | `PermissionManager.load_for_account` | Returns the loaded permissions that count in the edition |
+| `decision_before_check(branch, permissions, namespace, name, action)` | `PermissionManager.raise_for_permission` and `raise_for_permissions`, with `change_check_gets_every_write=True` | Returns the decision for a kind and the action `create`, `update` or `delete`, which a mutation needs before it writes and calls `check`. The caller gives `check` every change that its input asks for, so the decision can be wider than the decision of the resolver. `check` does not get the values and the nodes that the write derives (see `ChangeSet` below) |
 
 - `permissions` is the `PermissionManager` of the request. It already holds the account session, the loaded
   permissions, `account_id` and `get_group_ids(db)`.
@@ -270,6 +279,8 @@ refusals = await ChangeCheckCommunity().check(db=db, branch=branch, permissions=
   relationship.
 - `validate_permission` raises `EnterpriseRequiredError` with the feature `ownership_permissions` for `applies_to`
   other than `all_objects`, for the action `hand_over`, and for the global permission `manage_ownership`.
+- `decision_before_check` returns `PermissionManager.report_object_permission`, so `raise_for_permission` and
+  `raise_for_permissions` give the same result with `change_check_gets_every_write` set to `True` or `False`.
 - `counted_permissions` drops each of these permissions that allows, so a permission that another edition saved
   gives no right. It keeps each one that denies. `PermissionResolver` does not read `applies_to`, so a kept deny
   denies for every node of its kind and action. A dropped deny would give the account more rights than the edition
@@ -291,7 +302,8 @@ the user owns (`owned_objects`), or to the nodes without owners (`objects_withou
   has no `applies_to` yet.
 - `PermissionResolver` does not read `applies_to`. Infrahub Community counts only the `all_objects` permissions and
   the denies with another value, so the decision for the kind never gives more than these permissions do. An
-  edition that supports the other values applies them in its change check.
+  edition that supports the other values applies them in its change check, and in `decision_before_check` for a
+  caller that passes `change_check_gets_every_write=True`.
 - The graph migration `m088` (`m088_object_permission_applies_to.py`) gives `all_objects` to each object permission
   without a value, and stores its human-friendly ID again. It runs on the default branch at the upgrade, and on
   each other branch in the branch migration (`migrate_branch`).
