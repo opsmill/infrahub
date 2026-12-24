@@ -205,6 +205,9 @@ class StepSchemaSaver(Protocol):
 - `_migrate` moves to a class of its own, a step migrator, which holds `migration_runner`. The
   runner uses it for a step that does not save the schema, and the rebase's saver uses it after
   its write.
+- The merge builds its migration runner with `MigrationExecutor.WORKFLOW`. The rebase builds its
+  own with `MigrationExecutor.DIRECT`, as PR 3 does for the combined calculation, so that the
+  migrations of a step stop with the rebase and run in the upgrade command.
 
 ### `core/merge/schema_step_applier.py::MergeSchemaStepApplier`
 
@@ -516,8 +519,9 @@ class StoppedRebaseEnder:
 - `StoppedRebaseOutcome`: rolled back, finished, status restored, or nothing to end.
 - It reads the application of the stopped rebase and the timestamps of its steps, then calls:
   - the shared rollback handler, for an application that is `running` or `failed`;
-  - the deletion pass, the removal pass and `RebaseBranchStateStore.open`, for an application
-    that is `applied`;
+  - the deletion pass, the removal pass and `RebaseBranchStateStore.open_unless_upgrade_needed`, for
+    an application that is `applied`. The branch keeps `NEED_UPGRADE_REBASE` when that was its status
+    before the rebase, because no graph migration follows (FR-009);
   - the restore pass and `RebaseBranchStateStore.restore`, when the stopped rebase has no
     application and the `branched_from` of the branch is earlier than `rebase_started_at`;
   - the deletion pass, the removal pass and `RebaseBranchStateStore.open_unless_upgrade_needed`, when
@@ -526,6 +530,11 @@ class StoppedRebaseEnder:
     rebase, because no graph migration follows.
 - PR 3 has no application, so it holds only the last two. PR 4 adds the first two and gives the ender
   the rollback handler.
+- The rollback handler and its two rebase parts take the branch as a constructor value, and
+  `build_stopped_rebase_ender` takes no branch in PR 3. PR 4 gives the factory the branch.
+- The rollback handler needs the `schema_changed_at` of the branch from before the rebase
+  (`PreMergeState.target_schema_changed_at`). Where the ender of another process reads it is not
+  decided ([../plan.md](../plan.md), "Open points of the plan").
 - The orchestrator and the watcher call it for the states `STOPPED` and `STOPPED_WITHOUT_LOCK`
   ([../research.md](../research.md), R8).
 
@@ -546,9 +555,10 @@ class StoppedRebaseEnder:
 - `cli/db.py::trigger_rebase_branches(db, branches, heartbeat)` writes the heartbeat of the command
   while it rebases the branches. When the first heartbeat is not written, it rebases no branch and
   exits with code 1.
-- Raises `ValidationError` for a refusal, as today. `cli/db.py::trigger_rebase_branches` catches
-  `ValidationError` and `MigrationFailureError`; a rebase that rolled back raises
-  `MigrationFailureError` with the text of the failed step.
+- Raises `ValidationError` for a refusal, as today. `cli/db.py::_rebase_branch_and_report`, which
+  `trigger_rebase_branches` calls for each branch, catches `ValidationError` and
+  `MigrationFailureError`; a rebase that rolled back raises `MigrationFailureError` with the text of
+  the failed step.
 - PR 3 moves the conflict rule, the combined calculation and the inline transaction to
   `RebaseConflictChecker`, `CombinedSchemaRebaser` and `BranchedFromMover`. PR 4 deletes the combined
   calculation (`MergeSchemaAnalyzer` and `_validate_rebase_constraints`).

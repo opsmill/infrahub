@@ -164,7 +164,8 @@ What a stopped rebase reads, and what ends it ([research.md](research.md), R8):
 
 - `rebase_started_at` set and the application `running` or `failed`: the rebase is rolled back.
 - `rebase_started_at` set and the application `applied`: the closed edges are deleted, the
-  stored start times are removed, and the branch is set to `OPEN`.
+  stored start times are removed, and the branch is set to `OPEN`, or to `NEED_UPGRADE_REBASE`
+  when that was its status before the rebase.
 - `rebase_started_at` set, no application of this rebase, and `branched_from` earlier than
   `rebase_started_at`: the stored start times are restored, and the status is restored.
 - `rebase_started_at` set, no application of this rebase, and `branched_from` at or after
