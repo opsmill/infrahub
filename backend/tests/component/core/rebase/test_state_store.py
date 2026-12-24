@@ -203,6 +203,7 @@ class TestStateOfARebaseInOneDatabase:
         branch_name = "opened"
         branch = await create_branch_with_status(db=db, name=branch_name, status=BranchStatus.NEED_UPGRADE_REBASE)
         await state_store.start(branch=branch, at=Timestamp(REBASE_STARTED_AT))
+        state_store.cache_branch_object(branch=branch)
 
         await state_store.open(branch=branch, schema_hash=SCHEMA_HASH_AFTER_THE_REBASE, user_id=USER_ID)
 
@@ -219,12 +220,31 @@ class TestStateOfARebaseInOneDatabase:
         assert cached.rebase_started_at is None
         assert cached.status_before_rebase is None
 
+    async def test_open_leaves_the_cached_branch_of_a_worker_that_has_not_loaded_the_stored_schema(
+        self, db: InfrahubDatabase, state_store: RebaseBranchStateStore
+    ) -> None:
+        """A refresh of the branches loads a schema only when the cached hash differs from the stored hash."""
+        branch_name = "opened-by-a-worker-with-an-older-schema"
+        branch = await create_branch(branch_name=branch_name, db=db)
+        await state_store.start(branch=branch, at=Timestamp(REBASE_STARTED_AT))
+        cached = registry.branch[branch_name]
+        cached_hash = cached.schema_hash
+        assert cached_hash is not None
+        assert cached_hash.main != SCHEMA_HASH_AFTER_THE_REBASE.main
+
+        await state_store.open(branch=branch, schema_hash=SCHEMA_HASH_AFTER_THE_REBASE, user_id=USER_ID)
+
+        assert (await Branch.get_by_name(name=branch_name, db=db)).schema_hash == SCHEMA_HASH_AFTER_THE_REBASE
+        assert registry.branch[branch_name] is cached
+        assert cached.schema_hash == cached_hash
+
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in OPEN_UNLESS_UPGRADE_NEEDED_CASES])
     async def test_open_unless_upgrade_needed_keeps_only_the_status_that_an_upgrade_gave_the_branch(
         self, db: InfrahubDatabase, state_store: RebaseBranchStateStore, case: OpenUnlessUpgradeNeededCase
     ) -> None:
         branch = await create_branch_with_status(db=db, name=case.branch_name, status=case.status_before_rebase)
         await state_store.start(branch=branch, at=Timestamp(REBASE_STARTED_AT))
+        state_store.cache_branch_object(branch=branch)
 
         await state_store.open_unless_upgrade_needed(
             branch=branch, schema_hash=SCHEMA_HASH_AFTER_THE_REBASE, user_id=USER_ID

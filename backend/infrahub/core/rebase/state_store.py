@@ -41,9 +41,10 @@ class RebaseBranchStateStore:
     that another writer saved for another property of the branch therefore stays. After the statement, the branch
     object holds the stored values of the properties that the statement sets.
 
-    Each write of a rebase then replaces the cached copy of the branch with a copy of the branch object. The write of
-    a status outside a rebase leaves the cached copy to its writer. The store is the only writer of the cached copy of
-    a branch during the rebase of that branch.
+    Each write of a rebase then replaces the cached copy of the branch with a copy of the branch object, unless the
+    cached copy has another schema hash: this worker has then not loaded the stored schema of the branch, and the next
+    refresh of the branches loads it. The write of a status outside a rebase leaves the cached copy to its writer. The
+    store is the only writer of the cached copy of a branch during the rebase of that branch.
     """
 
     def __init__(self, *, db: InfrahubDatabase, branch_registry: Registry) -> None:
@@ -235,5 +236,10 @@ class RebaseBranchStateStore:
         branch.updated_by = state.updated_by
 
     def _cache(self, *, branch: Branch) -> None:
+        """Replace the cached copy of the branch, unless that copy has another schema hash than the branch."""
+        cached_branch = self.branch_registry.branch.get(branch.name)
+        # A refresh of the branches loads a schema only when the cached hash differs from the stored hash.
+        if cached_branch is not None and cached_branch.schema_hash != branch.schema_hash:
+            return
         # The caller goes on changing its branch object, so the cache gets a copy.
         self.branch_registry.refresh_cached_branch(branch.model_copy(deep=True))
