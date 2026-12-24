@@ -84,12 +84,14 @@ class OwnerFilter(ActiveEdgeFilter):
         if without_owner and owner_ids is None:
             query += f"""
 WITH collect(DISTINCT n) AS {_PARAMS_PREFIX}owned
+// Supplementary: the filters on IDs and on sources still run later and decide the result, so starting from their nodes
+// only avoids reading every node of the kind
 {candidates}
 WITH n, {_PARAMS_PREFIX}owned
 WHERE NOT n IN {_PARAMS_PREFIX}owned
 """
-        # Neo4j plans a plain `WITH n` together with the next `MATCH`, so it can keep the list of nodes with owners in each
-        # row and count the memory of the whole list once per row, while `DISTINCT` makes it plan that `MATCH` with only `n`.
+        # `DISTINCT` keeps the memory low: it drops the list of nodes with owners before the next `MATCH`, while Neo4j plans
+        # a plain `WITH n` together with that `MATCH` and can count the memory of the whole list once per row.
         query += "WITH DISTINCT n\n"
         return query, params
 
