@@ -1,0 +1,109 @@
+backend/infrahub/core/query/node.py
+  s_0f3723c4de5b21::t_ca225d82e73192 978,999
+backend/tests/component/core/test_branch_value_reads.py
+  s_0f3723c4de5b21::t_c8094ed100eb5c 2-9,11-24,25-28,30-31,35,37,40-43,51-53,58-59,62,64-72,74,75,83,95,96,97,112-114,115,119,131,134,138,140,145,150,154,159-160,166,169,175,176,179-180
+  s_0f3723c4de5b21::t_3bf88bb35f5898 1,10,29,32-34,36,38-39,44-50,54-57,60-61,63,73,76-82,84-94,98-111,116-118,120-130,132-133,135-137,139,141-144,146-149,151-153,155-158,161-165,167-168,170-174,177-178,181-186
+  s_17cae2393db88d::t_0d7e9dcf30d13a 1,10,29,32-34,36,38-39,44-50,54-57,60-61,63,73,76-82,84-94,98-111,116-118,120-130,132-133,135-137,139,141-144,146-149,151-153,155-158,161-165,167-168,170-174,177-178,181-186
+backend/infrahub/core/migrations/query/attribute_rename.py
+  s_0f3723c4de5b21::t_811b91c75d1fab 8,16-18,68,80,166-167
+  s_17cae2393db88d::t_9facc44f1f1438 89-158,208,210-212
+backend/tests/benchmark/test_attribute_rename.py
+  s_0f3723c4de5b21::t_bcb295ff61029e 1-2,3-7,9-18,20,22-26,28-41,43,44-47,62-63,64-69,77,81
+  s_0f3723c4de5b21::t_9a788f3bcddb39 8,19,21,27,42,48-61,70-76,78-80,82
+  s_17cae2393db88d::t_0d7e9dcf30d13a 8,19,21,27,42,48-61,70-76,78-80,82
+backend/infrahub/core/diff/enricher/labels.py
+  s_0f3723c4de5b21::t_6031ef24b26cdf 174-175,180-184,186-189
+backend/tests/component/core/test_removed_kind_conflict.py
+  s_0f3723c4de5b21::t_5b20275d9312cd 1-14,17-72,77-78,80-81,87-94,95-124,126-149,151-172
+  s_0f3723c4de5b21::t_e236707630744a 15-16,73-76,79,82-86,125,150,173-198
+backend/tests/component/core/diff/test_diff_labels_enricher.py
+  s_25c2965c3c856d::t_d9f23e95084bbf 3-4,190-223
+changelog/+attribute-rename-after-value-change.fixed.md
+  s_0f3723c4de5b21::t_e4bb006877b971 1
+  s_142ba08abb6e41::t_ba8511edbd1fab 1
+dev/knowledge/backend/ownership.md
+  s_0f3723c4de5b21::t_2b1c5fc0e94fce 369-375
+backend/infrahub/dependencies/builder/diff/conflicts_extractor.py
+  s_0f3723c4de5b21::t_4867b50da887f3 7-8
+backend/tests/component/core/diff/merge/test_ownership_diff.py
+  s_0f3723c4de5b21::t_dd18e16b35fc10 288
+changelog/+removed-kind-with-relationships-diff.fixed.md
+  s_0f3723c4de5b21::t_a5dad9316fc2a7 1
+backend/infrahub/core/diff/conflicts_extractor.py
+  s_0f3723c4de5b21::t_8ae0e8d9ae7bec 16,119
+changelog/+attribute-kind-change-value-on-branch.fixed.md
+  s_0f3723c4de5b21::t_f41ed21879f3c5 1
+dev/knowledge/backend/cypher-runtimes.md
+  s_17cae2393db88d::t_22a33b4c516d2e 132-133
+  s_17cae2393db88d::t_e6e1d76742d5e8 96,98-119,121,128,135-137
+  s_17cae2393db88d::t_e863531a623aa9 95,97,120,122-127,130-131
+  s_17cae2393db88d::t_39125c1dd45e79 138
+  s_17cae2393db88d::t_051932561bc667 129,134
+dev/guidelines/backend/checklist.md
+  s_17cae2393db88d::t_b487af947934c1 66
+  s_17cae2393db88d::t_e863531a623aa9 67
+dev/guides/backend/writing-benchmarks.md
+  s_17cae2393db88d::t_e863531a623aa9 83
+  s_17cae2393db88d::t_aec22dfe2c90f4 68-81,84-87
+  s_17cae2393db88d::t_22a33b4c516d2e 82
+dev/knowledge/backend/query-pattern.md
+  s_17cae2393db88d::t_e863531a623aa9 338
+  s_17cae2393db88d::t_d6e36c5d96e4f8 339
+backend/AGENTS.md
+  s_17cae2393db88d::t_e863531a623aa9 76-77,143
+backend/tests/component/core/migrations/graph/test_090_delete_copied_edges_of_renamed_attributes.py
+  s_142ba08abb6e41::t_8a7e01a5ee656e 10-11,16-17,148-153,157,160-177
+  s_142ba08abb6e41::t_3a17099fb697a8 278-279
+  s_142ba08abb6e41::t_b391c11731a832 1-9,14-15,18-113,115-139,147,154-156,158-159,178-256,263-277,280-301
+  s_142ba08abb6e41::t_df624dd7191804 12-13
+  s_142ba08abb6e41::t_cf620ea40f401d 114,140-146,257-262
+backend/infrahub/core/migrations/graph/m090_delete_copied_edges_of_renamed_attributes.py
+  s_142ba08abb6e41::t_284adf2c7631d6 7,9,16,19,24-30,33-34,48-49,100-126,128,130-159,161-168,173,182-186,188-189,192-201,205-209,217-220,228-234,236-248
+  s_142ba08abb6e41::t_3a17099fb697a8 1-2,4-6,10-15,18,35,47,50-54,169-171,174-178,180,190-191,202-204,210-216
+  s_142ba08abb6e41::t_ecfc4dd7f02385 3,8,17,20-23,31-32,36-46,55-72,75-99,127,129,160,172,179,181,187,221-227,235
+  s_142ba08abb6e41::t_ace9589071d08f 73-74
+backend/infrahub/core/graph/__init__.py
+  s_142ba08abb6e41::t_4d7068db0ee70c 1
+changelog/+renamed-attribute-earlier-values-upgrade.fixed.md
+  s_142ba08abb6e41::t_ba8511edbd1fab 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afffcada00059f51cb0dbf88c47de59bbd620053",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_142ba08abb6e41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c88d65fd-eebc-445b-bea6-3db62633c512",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_17cae2393db88d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ae5add3-5c4b-4aa7-96b3-5703ef37c0f5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_25c2965c3c856d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a067ddd6b1d627490",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
