@@ -1,0 +1,34 @@
+backend/infrahub/services/__init__.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 15,100,103-107,118
+backend/tests/unit/services/test_scheduler.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 8,80-82,95-98,120-123
+backend/infrahub/services/protocols.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 1-6,11-28
+backend/infrahub/services/component.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 5,15-16,30-33,37-40,119,121-122,125,129,162,229-320
+  s_d3791fa7e348a3::t_3a1717ba5451e0 321-322
+backend/tests/unit/services/test_heartbeat.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 12,96-113,162,178,181,188,203-206,214,264-267,275-325
+backend/tests/unit/services/test_component.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 17,19-20,31-33,38,99,104-250
+backend/infrahub/services/heartbeat.py
+  s_d3791fa7e348a3::t_0f8d71add7be11 7,11,15-20,23,29-31,53,55-61,78,80,82,84,86,88,92,109,113-126,147,168-169,174,190
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_40a2661694dccd 441-444
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11d235c0b2f4f6d316790cee99ec14d1f353052a",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
