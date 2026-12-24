@@ -122,7 +122,8 @@ Start a new ADR from [template.md](adr/template.md).
 
 Backend guides in [guides/backend/](guides/backend/):
 
-- [choosing-tests.md](guides/backend/choosing-tests.md) - Choose unit or component coverage and remove redundant tests
+- [choosing-tests.md](guides/backend/choosing-tests.md) - Choose unit or component coverage, keep component tests cheap and remove redundant tests
+- [investigating-test-timeouts.md](guides/backend/investigating-test-timeouts.md) - Find out why a test is slow or times out, and measure a speed-up
 - [creating-events.md](guides/backend/creating-events.md) - How to create new events
 - [creating-async-tasks.md](guides/backend/creating-async-tasks.md) - How to create async tasks
 - [creating-messages.md](guides/backend/creating-messages.md) - How to create message bus messages
