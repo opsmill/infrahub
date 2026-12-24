@@ -4,5 +4,5 @@ from infrahub.dependencies.interface import DependencyBuilder, DependencyBuilder
 
 class DiffConflictsExtractorDependency(DependencyBuilder[DiffConflictsExtractor]):
     @classmethod
-    def build(cls, context: DependencyBuilderContext) -> DiffConflictsExtractor:
-        return DiffConflictsExtractor(db=context.db)
+    def build(cls, context: DependencyBuilderContext) -> DiffConflictsExtractor:  # noqa: ARG003
+        return DiffConflictsExtractor()

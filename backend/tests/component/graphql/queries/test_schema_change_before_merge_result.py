@@ -208,7 +208,7 @@ class TestBeforeMergeResult:
             result,
             reading=replace(
                 result.reading,
-                destination_branch=main,
+                default_branch=main,
                 facts=replace(
                     result.reading.facts,
                     calculated_at=Timestamp(),
@@ -249,7 +249,7 @@ class TestBeforeMergeResult:
         main = default_branch_scope_class.name
         for branch in (stored.branch, staged_branch):
             refused = await merges.create_merge_application(
-                branch=main,
+                target_branch=main,
                 source_branch=branch.name,
                 at=Timestamp(),
                 steps=[stored.default_step.step],
@@ -263,7 +263,7 @@ class TestBeforeMergeResult:
             )
 
         application = await merges.create_merge_application(
-            branch=main,
+            target_branch=main,
             source_branch=stored.branch.name,
             at=Timestamp(),
             steps=[stored.branch_step.step],
@@ -515,7 +515,7 @@ class TestBeforeMergeResult:
         repository = build_merge_application_repository(db=db)
         branch = recalculation_branch.name
         created = await repository.create_merge_application(
-            branch=default_branch_scope_class.name,
+            target_branch=default_branch_scope_class.name,
             source_branch=branch,
             at=Timestamp(),
             steps=(),
@@ -553,7 +553,7 @@ class TestBeforeMergeResult:
             resolve: GraphQLFieldResolver, parent: object, info: GraphQLResolveInfo, **kwargs: object
         ) -> object:
             if info.field_name == field:
-                assert await repository.delete_unapplied_merge_applications(source_branch=branch, batch_size=1) == 1
+                assert await repository.delete_unapplied_merge_applications(branch=branch, batch_size=1) == 1
             value = resolve(parent, info, **kwargs)
             return await value if isawaitable(value) else value
 
@@ -762,7 +762,7 @@ class TestBeforeMergeResult:
         viewer = stored.sessions[PermissionDecision.ALLOW_ALL]
         step = stored.branch_step.step
         application = await merges.create_merge_application(
-            branch=main,
+            target_branch=main,
             source_branch=stored.branch.name,
             at=Timestamp(),
             steps=[stored.default_step.step, step],

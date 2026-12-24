@@ -379,8 +379,10 @@ class RebaseOrchestrator:
     rebase time, and each vertex that this leaves with no edge, with the exception that
     `RebaseBranchQuery` has for the `NoOwner` vertex;
   - `RebaseStartTimesRemoveQuery`: remove the property.
-- After the last batch of the move, one transaction runs `Branch.rebase`, which moves
-  `branched_from`, and the retirement of the agnostic fields.
+- After the last batch of the move, one transaction sets `branched_from` of the branch, saves the
+  branch and runs the retirement of the agnostic fields. `Branch.rebase` and `Branch.rebase_graph`
+  are removed: the passes are in `BranchGraphRebaser`, and the status is written by
+  `RebaseBranchStateStore`.
 - Each pass selects what is left to do, so a pass that stopped can run again.
 
 ### Rebase implementations of the shared collaborators

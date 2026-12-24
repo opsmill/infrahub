@@ -35,8 +35,8 @@ class BeforeMergeFacts:
 class BeforeMergeReading:
     """The merge plan, constraints and migration scopes read under the diff lock."""
 
-    source_branch: Branch
-    destination_branch: Branch
+    branch: Branch
+    default_branch: Branch
     plan: MergeSchemaPlan
     facts: BeforeMergeFacts
     refusals: tuple[str, ...]

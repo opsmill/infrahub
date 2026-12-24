@@ -22,6 +22,7 @@ from infrahub.core.merge.builder import (
 )
 from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
 from infrahub.core.merge.graph_merger import GraphMerger
+from infrahub.core.merge.operation_branches import OperationBranches
 from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
@@ -117,8 +118,7 @@ class TestDiffCoordinatorLocks:
                     diff_repository=diff_repository,
                     conflict_gate=RefuseUnresolvedConflictGate(diff_reader=diff_repository),
                     before_merge_check=build_unstored_before_merge_check(),
-                    source_branch=diff_branch,
-                    destination_branch=default_branch,
+                    branches=OperationBranches(source=diff_branch, target=default_branch),
                 ),
             )
 

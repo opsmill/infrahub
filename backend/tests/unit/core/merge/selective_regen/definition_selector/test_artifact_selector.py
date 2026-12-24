@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-import pytest
+from typing import TYPE_CHECKING, Any
 
 from infrahub.git.models import RequestArtifactDefinitionGenerate
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition
 
 if TYPE_CHECKING:
+    import pytest
+
     from infrahub.core.merge.selective_regen.definition_selector.artifact_selector import ArtifactSelector
 
 TARGET_BRANCH = "main"
@@ -62,47 +61,17 @@ def test_consolidate_merges_requests_for_the_same_definition(artifact_selector: 
     assert by_def["ad2"].members == []
 
 
-@dataclass
-class RenderCase:
-    name: str
-    subscriber_id: str | None
-    regenerate_all_members: bool
-    impacted: list[str]
-    expected: bool
+async def test_subscribers_are_loaded_without_their_groups(
+    artifact_selector: ArtifactSelector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filter_calls: list[dict[str, Any]] = []
 
+    async def record_filters(**kwargs: Any) -> list[Any]:
+        filter_calls.append(kwargs)
+        return []
 
-RENDER_CASES = [
-    RenderCase(
-        name="new_artifact_always_renders", subscriber_id=None, regenerate_all_members=False, impacted=[], expected=True
-    ),
-    RenderCase(
-        name="regenerate_all_members_always_renders",
-        subscriber_id="a1",
-        regenerate_all_members=True,
-        impacted=[],
-        expected=True,
-    ),
-    RenderCase(
-        name="existing_artifact_renders_when_impacted",
-        subscriber_id="a1",
-        regenerate_all_members=False,
-        impacted=["a1"],
-        expected=True,
-    ),
-    RenderCase(
-        name="existing_artifact_skipped_when_not_impacted",
-        subscriber_id="a1",
-        regenerate_all_members=False,
-        impacted=["a2"],
-        expected=False,
-    ),
-]
+    monkeypatch.setattr(artifact_selector.client, "filters", record_filters)
 
+    await artifact_selector._map_subscribers_by_member(definition=_artifact_definition(), target_branch=TARGET_BRANCH)
 
-@pytest.mark.parametrize("case", RENDER_CASES, ids=lambda case: case.name)
-def test_should_render_artifact_contract(case: RenderCase, artifact_selector: ArtifactSelector) -> None:
-    rendered = artifact_selector._should_render(
-        subscriber_id=case.subscriber_id, regenerate_all_members=case.regenerate_all_members, impacted=case.impacted
-    )
-
-    assert rendered is case.expected
+    assert [call["include"] for call in filter_calls] == [["object"]]

@@ -133,6 +133,25 @@ describe("getPermission", () => {
     });
   });
 
+  describe("reason", () => {
+    test.each(["DENY", "ALLOW_DEFAULT", "ALLOW_OTHER"] as const)(
+      "keeps the %s decision as the reason of a denial",
+      (decision) => {
+        const result = getPermission([createPermissionNode({ create: decision })]);
+
+        expect(result.create).toHaveProperty("reason", decision);
+      }
+    );
+
+    test("gives no reason on a merged branch", () => {
+      const result = getPermission([createPermissionNode({ create: "DENY" })], {
+        branch: { status: BranchStatus.MERGED },
+      });
+
+      expect(result.create).not.toHaveProperty("reason");
+    });
+  });
+
   describe("with the decisions of one node", () => {
     test("keeps the kind decisions and adds the decisions Infrahub returns for the node", () => {
       const result = getPermission([createPermissionNode()], {

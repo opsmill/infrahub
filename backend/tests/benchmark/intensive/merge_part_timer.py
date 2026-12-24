@@ -20,8 +20,9 @@ from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
-from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.merge.schema_vertex_metadata import SchemaVertexMetadataRepository
+from infrahub.core.merge.steps_completion import MergeCompletion
+from infrahub.core.merge.steps_final_check import MergeFinalCheck
 from infrahub.core.migrations.schema.tasks import schema_apply_migrations, schema_path_migrate
 from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
 from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
@@ -206,8 +207,8 @@ MERGE_PARTS: dict[str, TimedFunction] = {
     GRAPH_MERGE: TimedFunction(DiffMerger.merge_graph),
     METADATA_COPY: TimedFunction(SchemaVertexMetadataRepository.copy_previous_metadata),
     STEP: TimedFunction(SchemaReplayStepRunner.run, capture=_step_label),
-    FINAL_CHECK: TimedFunction(MergeSchemaStepApplier._run_final_check),  # noqa: SLF001
-    COMPLETION: TimedFunction(MergeSchemaStepApplier._complete),  # noqa: SLF001
+    FINAL_CHECK: TimedFunction(MergeFinalCheck.check),
+    COMPLETION: TimedFunction(MergeCompletion.complete),
     FOLLOW_UPS: TimedFunction(BranchMergeOrchestrator._run_post_merge),  # noqa: SLF001
     CANDIDATE_BUILD: TimedFunction(SchemaCandidateBuilder.from_operations),
     FLOW_CALL: TimedFunction(run_flow_async, capture=_flow_call_detail),

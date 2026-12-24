@@ -17,7 +17,7 @@ import {
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
-import { bannerText, plural } from "./checks-text";
+import { bannerText, plural, runLabelOf } from "./checks-text";
 import type { useCheckActions } from "./use-check-actions";
 
 type Slice = { name: string; value: number; word?: string; className?: string };
@@ -129,7 +129,7 @@ export function ChecksSummary({ validators, actions }: ChecksSummaryProps) {
     hasValidators: validators.length > 0,
     checkCount: sumBy(validators, (v) => v.checks.count),
     failedByCategory,
-    failedToRunCount: validators.filter(hasFailedToRun).length,
+    failedToRunLabels: validators.filter(hasFailedToRun).map(runLabelOf),
     retryingCount,
     waitingCount: summary.failedArtifactCount - summary.retryableCount,
     isStarting: tracker.hasUnstarted,

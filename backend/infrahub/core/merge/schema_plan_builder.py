@@ -49,7 +49,7 @@ class MergeRegistrySchemaReader:
 
 @dataclass(frozen=True)
 class MergeSchemaPlan:
-    """The steps that a merge of a branch applies, with what they were planned from."""
+    """The steps that a merge of a branch applies, with what they were planned from at the time of the plan."""
 
     plan: SchemaReplayPlan
     schema_hash: str
@@ -62,10 +62,10 @@ class MergeSchemaPlan:
     """The schema of the default branch at `branched_from`; `None` when neither side has a schema change."""
 
     branch_version: int | None
-    """The highest applied version of the branch; `None` when it applied no schema change."""
+    """The highest version of the branch at the time of the plan; `None` when it had applied no schema change."""
 
     default_branch_version: int | None
-    """The highest applied version of the default branch; `None` when it applied no schema change."""
+    """The highest version of the default branch at the time of the plan; `None` when it had applied no schema change."""
 
     branched_from: str
     """The `branched_from` of the branch when the plan was built."""
@@ -89,37 +89,48 @@ class MergeSchemaPlanBuilder:
         self.planner = planner
 
     async def _read_applied_schema_changes(
-        self, *, source_branch: Branch, destination_branch: Branch
+        self, *, branch: Branch, default_branch: Branch, at: Timestamp
     ) -> tuple[AppliedSchemaChanges, AppliedSchemaChanges]:
-        """Return the applied schema changes of the branch, then those that the default branch applied after the branch was created."""
+        """Return the schema changes that each branch had applied at `at`, those of the default branch since `branched_from`."""
         applied = await self.records.list_applied_schema_changes(
             ranges=[
-                AppliedSchemaChangeRange(branch=source_branch.name),
+                AppliedSchemaChangeRange(branch=branch.name, applied_at_or_before=at),
                 AppliedSchemaChangeRange(
-                    branch=destination_branch.name, applied_after=Timestamp(source_branch.get_branched_from())
+                    branch=default_branch.name,
+                    applied_after=Timestamp(branch.get_branched_from()),
+                    applied_at_or_before=at,
                 ),
             ]
         )
-        return applied[source_branch.name], applied[destination_branch.name]
+        return applied[branch.name], applied[default_branch.name]
 
-    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan:
-        """Plan the merge of `source_branch` into the default branch without writing anything.
+    async def _read_schema(self, *, branch: Branch, applied: AppliedSchemaChanges, at: Timestamp) -> SchemaBranch:
+        """Return the schema of the branch at `at`: the current one unless the branch applied a schema change after `at`."""
+        if applied.highest_version == applied.highest_version_at_or_before:
+            return await self.current_schemas.read_schema(branch_name=branch.name)
+        return await self._load_stored_schema(branch=branch, at=at)
 
-        A merge without schema changes needs no ancestor schema.
+    async def _load_stored_schema(self, *, branch: Branch, at: Timestamp) -> SchemaBranch:
+        schema = await self.schema_reader.load_schema(branch=branch, at=at)
+        # A refresh of the registry deletes from its shared cache the node schemas that no current branch uses.
+        return schema.duplicate_with_own_cache(name=branch.name)
+
+    async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
+        """Plan the steps from the schema changes and the schemas of both branches at `at`, without writing anything.
+
+        A plan without schema changes needs no ancestor schema.
         """
-        branched_from = source_branch.get_branched_from()
+        branched_from = branch.get_branched_from()
         branch_changes, default_branch_changes = await self._read_applied_schema_changes(
-            source_branch=source_branch, destination_branch=destination_branch
+            branch=branch, default_branch=default_branch, at=at
         )
         # A branch reload can copy the default schema when the stored hashes match.
-        default_branch_schema = await self.current_schemas.read_schema(branch_name=destination_branch.name)
-        branch_schema = await self.current_schemas.read_schema(branch_name=source_branch.name)
-        selections = await self.selection_reader.read(branch=source_branch)
+        default_branch_schema = await self._read_schema(branch=default_branch, applied=default_branch_changes, at=at)
+        branch_schema = await self._read_schema(branch=branch, applied=branch_changes, at=at)
+        selections = await self.selection_reader.read(branch=branch)
 
         if branch_changes.schema_changes or default_branch_changes.schema_changes:
-            ancestor_schema = await self.schema_reader.load_schema(
-                branch=destination_branch, at=Timestamp(branched_from)
-            )
+            ancestor_schema = await self._load_stored_schema(branch=default_branch, at=Timestamp(branched_from))
             resolutions = selections.resolve(ancestor_schema=ancestor_schema)
             plan = self.planner.plan(
                 ancestor_schema=ancestor_schema,
@@ -141,7 +152,7 @@ class MergeSchemaPlanBuilder:
             resolutions_hash=selections.hash(branch_schema=branch_schema, default_branch_schema=default_branch_schema),
             resolutions=resolutions,
             ancestor_schema=ancestor_schema,
-            branch_version=branch_changes.highest_version,
-            default_branch_version=default_branch_changes.highest_version,
+            branch_version=branch_changes.highest_version_at_or_before,
+            default_branch_version=default_branch_changes.highest_version_at_or_before,
             branched_from=branched_from,
         )

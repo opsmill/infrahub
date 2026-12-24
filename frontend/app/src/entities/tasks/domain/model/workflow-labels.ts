@@ -2,6 +2,7 @@ import {
   BRANCH_MERGE_WORKFLOW,
   BRANCH_REBASE_WORKFLOW,
   BRANCH_VALIDATE_WORKFLOW,
+  CHECK_DEFINITION_RUN_WORKFLOW,
 } from "@/entities/tasks/domain/model/task";
 
 export const WORKFLOW_LABELS: Record<string, string> = {
@@ -26,10 +27,15 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   "git-repository-merge": "Merge",
   "create-branch": "Create branch",
   "branch-delete": "Delete branch",
-  "git-repository-trigger-user-checks": "Checks",
-  "git-repository-user-checks-definition-trigger": "Checks",
+  [CHECK_DEFINITION_RUN_WORKFLOW]: "Checks",
+  "trigger-check-definition-run": "Checks",
+  "user-check-definition-validation": "Checks",
+  "git-repository-run-user-check": "Checks",
   "git-repository-trigger-internal-checks": "Checks",
   "git-repository-check-merge-conflict": "Checks",
+  // Removed from the backend; kept so tasks that ran before the removal keep their label.
+  "git-repository-trigger-user-checks": "Checks",
+  "git-repository-user-checks-definition-trigger": "Checks",
   schema_validate_migrations: "Schema",
   "trigger-update-display-labels": "Display labels",
   "trigger-update-hfid": "HFID",

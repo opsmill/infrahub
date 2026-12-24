@@ -660,7 +660,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
         merge_at = Timestamp(merging_branch.merge_started_at)
         merge_applications = build_merge_application_repository(db=db)
         stopped_application = await merge_applications.get_merge_application(
-            source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
+            branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
         )
         assert stopped_application is not None
         assert stopped_application.application.status is case.application_status_when_stopped
@@ -696,7 +696,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
             )
             assert await detection.scan() == BRANCH_WITH_TWO_SCHEMA_CHANGES
             detected_application = await merge_applications.get_merge_application(
-                source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
+                branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
             )
             assert detected_application is not None
             assert (detected_application.application.status, detected_application.application.error) == (
@@ -720,7 +720,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
         assert await read_default_branch_state(db=db, default_branch=default_branch) == state_before
 
         recovered_application = await merge_applications.get_merge_application(
-            source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
+            branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
         )
         assert recovered_application is not None
         assert recovered_application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK

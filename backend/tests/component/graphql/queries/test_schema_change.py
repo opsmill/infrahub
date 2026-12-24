@@ -204,7 +204,7 @@ query(
                 id
                 type
                 status
-                branch
+                target_branch
                 source_branch
                 branched_from
                 at
@@ -1006,7 +1006,7 @@ class TestSchemaChangeHistoryQuery:
                 "id": application["id"],
                 "type": application["type"],
                 "status": application["status"],
-                "branch": application["branch"],
+                "target_branch": application["target_branch"],
                 "source_branch": application["source_branch"],
                 "branched_from": timestamp(application["branched_from"]),
                 "at": Timestamp(application["at"]),
@@ -1070,7 +1070,7 @@ class TestSchemaChangeHistoryQuery:
                     "id": application_id,
                     "type": "LOAD",
                     "status": status,
-                    "branch": "main",
+                    "target_branch": "main",
                     "source_branch": None,
                     "branched_from": None,
                     "at": at,
@@ -1123,7 +1123,7 @@ class TestSchemaChangeHistoryQuery:
                             "id": later_1.id,
                             "type": "MERGE",
                             "status": "APPLIED",
-                            "branch": "main",
+                            "target_branch": "main",
                             "source_branch": BRANCH_WITH_CHANGES,
                             "branched_from": None,
                             "at": later_1.at,
@@ -1143,7 +1143,7 @@ class TestSchemaChangeHistoryQuery:
                             "id": later_2.id,
                             "type": "REBASE",
                             "status": "RUNNING",
-                            "branch": BRANCH_WITHOUT_CHANGE,
+                            "target_branch": BRANCH_WITHOUT_CHANGE,
                             "source_branch": None,
                             "branched_from": applied_1.at,
                             "at": later_2.at,
@@ -1790,7 +1790,7 @@ query($source_branch: String!) {
     id
     type
     status
-    branch
+    target_branch
     source_branch
     error
     steps { count edges { node { position direction status summary } } }
@@ -2871,7 +2871,7 @@ class TestSchemaChangeMergeApplicationQuery:
             "id": seeded_merges.application_ids[test_case.source_branch],
             "type": "MERGE",
             "status": test_case.expected_status,
-            "branch": seeded_merges.default_branch.name,
+            "target_branch": seeded_merges.default_branch.name,
             "source_branch": test_case.source_branch,
             "error": test_case.expected_error,
             "steps": {
@@ -2909,7 +2909,7 @@ class TestSchemaChangeMergeApplicationQuery:
             "id": seeded_merges.application_ids[BRANCH_MERGED_AND_DELETED],
             "type": "MERGE",
             "status": "APPLIED",
-            "branch": seeded_merges.default_branch.name,
+            "target_branch": seeded_merges.default_branch.name,
             "source_branch": BRANCH_MERGED_AND_DELETED,
             "error": None,
             "steps": {

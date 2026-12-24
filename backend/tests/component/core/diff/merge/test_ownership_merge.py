@@ -873,7 +873,7 @@ async def test_template_deleted_on_a_branch_leaves_its_copies_as_own_owners_afte
     )
     await verify_graph(db=db)
 
-    await merger.rollback(merge_started_at=merge_at)
+    await merger.revert(started_at=merge_at, step_timestamps=[])
 
     for node_id in (site_id, later_site_id):
         assert await template_copies(db=db, branch=default_branch, node_id=node_id) == copies(owner_ids, template.id)
@@ -1305,7 +1305,7 @@ async def test_rollback_of_a_merge_that_wrote_the_owners_of_an_attribute_restore
     merged = (await db.execute_query(query=metadata_query, params={"node_id": tenant_id}))[0]["metadata"]
     assert merged != before
 
-    await merger.rollback(merge_started_at=merge_at)
+    await merger.revert(started_at=merge_at, step_timestamps=[])
 
     after = (await db.execute_query(query=metadata_query, params={"node_id": tenant_id}))[0]["metadata"]
     assert after == before

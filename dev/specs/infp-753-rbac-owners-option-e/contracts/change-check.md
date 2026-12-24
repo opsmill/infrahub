@@ -26,7 +26,7 @@ Decisions of the implementation (tasks T098 to T104):
 - `PermissionManager.load_for_account` gets the change check as an argument, because `permissions/manager.py` cannot import `workers/dependencies.py` without an import cycle. The GraphQL context and the REST dependency pass the change check of the process. Without the argument, the Community rules apply.
 - The node classes `CoreObjectPermission` and `CoreGlobalPermission` call `validate_permission` in `save`. A branch whose schema has no `applies_to` yet reads as `all_objects`.
 - `PermissionResolver` does not match a permission with the `any` action when the requested action is `hand_over`.
-- `node_metadata { permissions }` makes one `report` call for each page, for all fields. The `fields` argument filters the result of that call.
+- `node_metadata { permissions }` makes one `report` call for each page and each set of asked fields. The call gets only the fields that the query asks for: none when the query does not select `fields`, the given names, or every field when `fields` has no argument.
 - A name in the `fields` argument that the node does not have gives no entry, and no error, because the nodes of a list query on a generic can have different kinds.
 - A request without an account session gets `permissions: null` and calls no `report`, as the permission report of a kind gives null for such a request.
 - The display label uses the template filter `permission_applies_to_suffix`, because the value is an enum in a node and a text in a recompute.
