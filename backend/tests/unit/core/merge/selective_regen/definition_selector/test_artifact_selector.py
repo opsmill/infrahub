@@ -14,12 +14,15 @@ if TYPE_CHECKING:
 TARGET_BRANCH = "main"
 
 
-def _generate(artifact_definition_id: str, members: list[str] | None = None) -> RequestArtifactDefinitionGenerate:
+def _generate(
+    artifact_definition_id: str, members: list[str] | None = None, *, cleanup_only: bool = False
+) -> RequestArtifactDefinitionGenerate:
     return RequestArtifactDefinitionGenerate(
         branch=TARGET_BRANCH,
         artifact_definition_id=artifact_definition_id,
         artifact_definition_name=artifact_definition_id,
         members=members or [],
+        cleanup_only=cleanup_only,
     )
 
 
@@ -60,6 +63,44 @@ def test_consolidate_merges_requests_for_the_same_definition(artifact_selector: 
     assert len(consolidated) == 2
     assert sorted(by_def["ad1"].members) == ["m1", "m2"]
     assert by_def["ad2"].members == []
+
+
+@dataclass(frozen=True, kw_only=True)
+class CleanupConsolidationCase:
+    name: str
+    requests: list[RequestArtifactDefinitionGenerate]
+    expected: list[RequestArtifactDefinitionGenerate]
+
+
+CLEANUP_CONSOLIDATION_CASES = [
+    CleanupConsolidationCase(
+        name="narrowed_request_replaces_an_earlier_cleanup",
+        requests=[_generate("ad1", cleanup_only=True), _generate("ad1", ["m1"])],
+        expected=[_generate("ad1", ["m1"])],
+    ),
+    CleanupConsolidationCase(
+        name="later_cleanup_does_not_widen_a_narrowed_request",
+        requests=[_generate("ad1", ["m1"]), _generate("ad1", cleanup_only=True)],
+        expected=[_generate("ad1", ["m1"])],
+    ),
+    CleanupConsolidationCase(
+        name="unnarrowed_request_stays_unnarrowed",
+        requests=[_generate("ad1"), _generate("ad1", cleanup_only=True)],
+        expected=[_generate("ad1")],
+    ),
+    CleanupConsolidationCase(
+        name="two_cleanups_stay_a_cleanup",
+        requests=[_generate("ad1", cleanup_only=True), _generate("ad1", cleanup_only=True)],
+        expected=[_generate("ad1", cleanup_only=True)],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", CLEANUP_CONSOLIDATION_CASES, ids=lambda case: case.name)
+def test_consolidate_keeps_what_the_other_requests_render(
+    case: CleanupConsolidationCase, artifact_selector: ArtifactSelector
+) -> None:
+    assert artifact_selector.consolidate(case.requests) == case.expected
 
 
 @dataclass

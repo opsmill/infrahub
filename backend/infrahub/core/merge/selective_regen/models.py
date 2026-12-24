@@ -5,7 +5,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from infrahub_sdk.diff import NodeDiff
 
@@ -52,6 +52,20 @@ class LoadedDefinition[DefinitionT: DefinitionModel]:
 
     definition: DefinitionT
     group_id: str
+
+
+@dataclass(frozen=True)
+class ExistingSubscribers:
+    """The subscribers that a definition already has on a branch."""
+
+    by_member: dict[str, str]
+    """The subscriber id of each target that still exists, by target id."""
+    target_ids: frozenset[str | None]
+    """The target id of every subscriber, None for a subscriber whose target was deleted."""
+
+    def has_stale(self, *, member_ids: Collection[str]) -> bool:
+        """Whether a subscriber has a target that is not one of the members."""
+        return not self.target_ids.issubset(member_ids)
 
 
 @dataclass(frozen=True)

@@ -3,10 +3,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.regeneration.members import map_subscriber_ids_by_member
+from infrahub.core.regeneration.members import get_subscriber_target_ids, map_subscriber_ids_by_member
 
 from ..fallbacks import dependency_closure_trigger
-from ..models import DefinitionModel
+from ..models import DefinitionModel, ExistingSubscribers
 
 if TYPE_CHECKING:
     import logging
@@ -72,8 +72,9 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
     ) -> list[RequestT]:
         """Return one regeneration request per definition the merge diff requires be reprocessed.
 
-        Each request is narrowed to the members whose inputs the diff actually changed; a definition
-        left with no members to render produces no request. Every uncertain signal widens the
+        Each request is narrowed to the members whose inputs the diff actually changed. A definition
+        left with no members to render produces no request, unless its kind cleans up the subscribers
+        whose target left the target group and it has one. Every uncertain signal widens the
         selection rather than narrows it, so the result never omits a member the merge may have
         affected.
         """
@@ -106,9 +107,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
                 continue
             regenerate_all_members = gate_result.regenerate_all_members or forced
 
-            subscriber_by_member = await self._map_subscribers_by_member(
-                definition=definition, target_branch=target_branch
-            )
+            subscribers = await self._load_subscribers(definition=definition, target_branch=target_branch)
             member_ids = await self._fetch_member_ids(definition=definition, target_branch=target_branch)
             impacted: Collection[str] = ()
             if not regenerate_all_members:
@@ -118,7 +117,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
                     diff_summary=diff_summary,
                     query_branch=target_branch,
                     subscriber_kind=self.subscriber_kind,
-                    every_target=list(subscriber_by_member.values()),
+                    every_target=list(subscribers.by_member.values()),
                 )
                 impacted = set(selection.ids)
                 if selection.widening is not None:
@@ -131,12 +130,14 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
                 member_id
                 for member_id in member_ids
                 if self._should_render(
-                    subscriber_id=subscriber_by_member.get(member_id),
+                    subscriber_id=subscribers.by_member.get(member_id),
                     regenerate_all_members=regenerate_all_members,
                     impacted=impacted,
                 )
             ]
             if not rendered_members:
+                if subscribers.has_stale(member_ids=member_ids):
+                    requests.extend(self._build_cleanup_requests(definition=definition, target_branch=target_branch))
                 continue
             members = _narrow_members_filter(rendered_members, len(member_ids))
             requests.append(self._build_request(definition=definition, target_branch=target_branch, members=members))
@@ -159,12 +160,21 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
         """
         return requests
 
-    async def _map_subscribers_by_member(self, *, definition: DefinitionT, target_branch: str) -> dict[str, str]:
-        """Map each member to the id of its existing subscriber for this definition on the branch.
+    def _build_cleanup_requests(
+        self,
+        *,
+        definition: DefinitionT,  # noqa: ARG002
+        target_branch: str,  # noqa: ARG002
+    ) -> Sequence[RequestT]:
+        """Build the requests that only delete the definition's stale subscribers; by default there are none."""
+        return []
 
-        A member with no resolvable existing subscriber is absent from the map, so it is treated as
-        new and always regenerated; orphan records whose target no longer resolves are skipped. The
-        map lets each member's re-render be decided without a further per-member lookup.
+    async def _load_subscribers(self, *, definition: DefinitionT, target_branch: str) -> ExistingSubscribers:
+        """Load the existing subscribers of this definition on the branch.
+
+        A member with no resolvable existing subscriber is absent from the member map, so it is treated
+        as new and always regenerated; orphan records whose target no longer resolves are left out of it.
+        The map lets each member's re-render be decided without a further per-member lookup.
         """
         existing = await self.client.filters(
             kind=self.subscriber_kind,
@@ -172,8 +182,11 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
             include=["object"],
             branch=target_branch,
         )
-        return map_subscriber_ids_by_member(
-            existing_subscribers=existing, definition_name=definition.definition_name, log=self.log
+        return ExistingSubscribers(
+            by_member=map_subscriber_ids_by_member(
+                existing_subscribers=existing, definition_name=definition.definition_name, log=self.log
+            ),
+            target_ids=get_subscriber_target_ids(existing_subscribers=existing),
         )
 
     @abstractmethod

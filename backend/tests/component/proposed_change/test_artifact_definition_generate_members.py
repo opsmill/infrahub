@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -9,6 +10,7 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import InfrahubKind
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.git.models import RequestArtifactDefinitionGenerate
@@ -58,6 +60,43 @@ DEVICE_SCHEMA = SchemaRoot(
         )
     ]
 )
+
+
+@dataclass(frozen=True, kw_only=True)
+class StaleArtifactCase:
+    name: str
+    members: tuple[str, ...] = ()
+    limited: bool = False
+    cleanup_only: bool = False
+    expected_targets: frozenset[str]
+    expected_deleted: bool
+
+
+STALE_ARTIFACT_CASES = [
+    StaleArtifactCase(
+        name="limited_request_deletes_nothing",
+        limited=True,
+        expected_targets=frozenset({"device2_id"}),
+        expected_deleted=False,
+    ),
+    StaleArtifactCase(
+        name="cleanup_only_request_generates_nothing",
+        cleanup_only=True,
+        expected_targets=frozenset(),
+        expected_deleted=True,
+    ),
+    StaleArtifactCase(
+        name="narrowed_request_deletes",
+        members=("device1_id",),
+        expected_targets=frozenset({"device1_id"}),
+        expected_deleted=True,
+    ),
+    StaleArtifactCase(
+        name="unnarrowed_request_deletes",
+        expected_targets=frozenset({"device1_id", "device2_id"}),
+        expected_deleted=True,
+    ),
+]
 
 
 class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow):
@@ -165,6 +204,26 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
 
         return {"artifact_definition_id": artdef.id, "device1_id": device1.id, "device2_id": device2.id}
 
+    async def _create_artifact(self, db: InfrahubDatabase, *, definition_id: str, target_id: str) -> Node:
+        artifact = await Node.init(db=db, schema=InfrahubKind.ARTIFACT)
+        await artifact.new(
+            db=db,
+            name="device-config",
+            definition=definition_id,
+            object=target_id,
+            status="Ready",
+            content_type="text/plain",
+        )
+        await artifact.save(db=db)
+        return artifact
+
+    @pytest.fixture(scope="class")
+    async def device2_artifact_id(self, db: InfrahubDatabase, dataset: dict[str, Any]) -> str:
+        artifact = await self._create_artifact(
+            db, definition_id=dataset["artifact_definition_id"], target_id=dataset["device2_id"]
+        )
+        return artifact.id
+
     async def test_members_filter_generates_new_member_and_excludes_the_rest(
         self,
         dataset: dict[str, Any],
@@ -211,23 +270,13 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
 
     async def test_only_a_limited_regeneration_checks_the_stored_file(
         self,
-        db: InfrahubDatabase,
         dataset: dict[str, Any],
+        device2_artifact_id: str,
         default_branch: Branch,
         admin_account: CoreAccount,
         workflow_recorder: WorkflowRecorder,
     ) -> None:
         """Regenerating given artifacts checks their stored file; regenerating the whole definition does not."""
-        artifact = await Node.init(db=db, schema=InfrahubKind.ARTIFACT)
-        await artifact.new(
-            db=db,
-            name="device-config",
-            definition=dataset["artifact_definition_id"],
-            object=dataset["device2_id"],
-            status="Ready",
-            content_type="text/plain",
-        )
-        await artifact.save(db=db)
         context = self._context(admin_account, default_branch)
         base = {
             "artifact_definition_id": dataset["artifact_definition_id"],
@@ -236,7 +285,7 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
         }
 
         await generate_request_artifact_definition(
-            model=RequestArtifactDefinitionGenerate(**base, limit=[artifact.id]), context=context
+            model=RequestArtifactDefinitionGenerate(**base, limit=[device2_artifact_id]), context=context
         )
         await generate_request_artifact_definition(model=RequestArtifactDefinitionGenerate(**base), context=context)
 
@@ -247,3 +296,45 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
         limited, *whole_definition = requests
         assert limited == (dataset["device2_id"], True)
         assert sorted(whole_definition) == sorted([(dataset["device1_id"], False), (dataset["device2_id"], False)])
+
+    @pytest.mark.parametrize("case", STALE_ARTIFACT_CASES, ids=lambda case: case.name)
+    async def test_stale_artifact_deletion(
+        self,
+        case: StaleArtifactCase,
+        db: InfrahubDatabase,
+        dataset: dict[str, Any],
+        device2_artifact_id: str,
+        default_branch: Branch,
+        admin_account: CoreAccount,
+        workflow_recorder: WorkflowRecorder,
+    ) -> None:
+        """The artifact of a device outside the target group is deleted, unless the request lists other artifacts."""
+        former_member = await Node.init(db=db, schema="TestNetworkDevice")
+        await former_member.new(db=db, name=f"former-{case.name}")
+        await former_member.save(db=db)
+        stale_artifact = await self._create_artifact(
+            db, definition_id=dataset["artifact_definition_id"], target_id=former_member.id
+        )
+
+        await generate_request_artifact_definition(
+            model=RequestArtifactDefinitionGenerate(
+                artifact_definition_id=dataset["artifact_definition_id"],
+                artifact_definition_name="device-artifact",
+                branch=default_branch.name,
+                members=[dataset[member] for member in case.members],
+                limit=[device2_artifact_id] if case.limited else [],
+                cleanup_only=case.cleanup_only,
+            ),
+            context=self._context(admin_account, default_branch),
+        )
+
+        generated = [
+            call["parameters"]["model"].target_id
+            for call in workflow_recorder.get_submit_calls_for(REQUEST_ARTIFACT_GENERATE)
+        ]
+        assert sorted(generated) == sorted(dataset[target] for target in case.expected_targets)
+        remaining = await NodeManager.get_many(db=db, ids=[device2_artifact_id, stale_artifact.id])
+        expected_remaining = (
+            {device2_artifact_id} if case.expected_deleted else {device2_artifact_id, stale_artifact.id}
+        )
+        assert set(remaining) == expected_remaining

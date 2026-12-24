@@ -10,7 +10,7 @@ from infrahub.core.merge.selective_regen.definition_selector.base import Definit
 from infrahub.core.merge.selective_regen.fallbacks import repositories_forcing_full_regeneration
 from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.impacted import ImpactedSubscriberResolver
-from infrahub.core.merge.selective_regen.models import GateResult, LoadedDefinition
+from infrahub.core.merge.selective_regen.models import ExistingSubscribers, GateResult, LoadedDefinition
 from infrahub.core.regeneration.members import run_generator
 from infrahub.core.regeneration.models import TargetSelection, Widening, WideningReason
 from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
@@ -155,10 +155,12 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
             LoadedDefinition(definition=definition, group_id=definition.group_id) for definition in self._definitions
         ]
 
-    async def _map_subscribers_by_member(
+    async def _load_subscribers(
         self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
-    ) -> dict[str, str]:
-        return self._subscriber_by_member
+    ) -> ExistingSubscribers:
+        return ExistingSubscribers(
+            by_member=self._subscriber_by_member, target_ids=frozenset(self._subscriber_by_member)
+        )
 
     async def _fetch_member_ids(
         self, *, definition: ProposedChangeGeneratorDefinition, target_branch: str
@@ -234,6 +236,15 @@ SELECT_CASES = [
         selected=True,
         regenerate_all_members=False,
         member_ids=["m1", "m2"],
+        subscriber_by_member={"m1": "s1", "m2": "s2"},
+        impacted=[],
+        expected_target_members=[],
+    ),
+    SelectCase(
+        name="stale_subscriber_adds_no_request_to_a_kind_without_cleanup",
+        selected=True,
+        regenerate_all_members=False,
+        member_ids=["m1"],
         subscriber_by_member={"m1": "s1", "m2": "s2"},
         impacted=[],
         expected_target_members=[],
