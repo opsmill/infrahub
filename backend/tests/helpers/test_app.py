@@ -12,7 +12,7 @@ from prefect.client.orchestration import PrefectClient
 if TYPE_CHECKING:
     from prefect.events.schemas.events import Event
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.initialization import (
@@ -160,6 +160,7 @@ class TestInfrahubAppBase(TestInfrahub):
         # references to the driver; drop them before and after, so neither this class
         # nor a later test reuses a closed driver.
         clear_singletons()
+        lock_registry_before = lock.registry
 
         with override_dependency(build_database, _db, dependency_provider=dependency_provider):
             try:
@@ -172,6 +173,7 @@ class TestInfrahubAppBase(TestInfrahub):
                     dump_event_loop_closed_diagnostic(getattr(request.node, "nodeid", "<unknown>"), exc)
                 raise
             finally:
+                lock.registry = lock_registry_before
                 clear_singletons()
 
     @pytest.fixture(scope="class")
