@@ -1,6 +1,6 @@
 # Move task manager settings to the Infrahub configuration
 
-From Infrahub 1.13, you configure the task manager with Infrahub settings. When a container of the Infrahub image starts, Infrahub reads its own configuration and sets the matching Prefect settings in that container. The Infrahub image, the Docker Compose files and the Helm charts no longer set `PREFECT_*` variables for these settings.
+From Infrahub 1.13, you configure the task manager with Infrahub settings. When a container of the Infrahub image starts, Infrahub reads its own configuration and sets the matching Prefect settings in that container. The Infrahub image and the Docker Compose files no longer set `PREFECT_*` variables for these settings.
 
 Your deployment keeps working if it still sets `PREFECT_*` variables, for example in a Docker Compose override file, in Helm values or in an image built from the Infrahub image. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives. Move these variables to Infrahub settings so that every container applies the same value.
 
@@ -26,7 +26,7 @@ Your deployment keeps working if it still sets `PREFECT_*` variables, for exampl
 
 With the Enterprise Docker Compose file, `INFRAHUB_SIZE` in your `.env` file replaces the six `INFRAHUB_TASKMANAGER_*_BATCH_SIZE` variables. Each size preset sets it to its own name.
 
-With Helm, chart version 5.0.0 deploys the task manager itself instead of the Prefect chart. Set a variable once for every Infrahub pod in `global.env`, and replace your `prefect-server` values with the keys in the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500). The PostgreSQL database of the task manager is unchanged, and its values move from `prefect-server.postgresql` to `postgresql`.
+With Helm, use chart version 5.0.0 or later, and set each variable once in `global.env` or, for Enterprise, `infrahub.global.env`. The Infrahub server, the task workers, the task manager and its background services all read it. You still set the values of the task manager, such as its number of replicas and its PostgreSQL database, under `prefect-server`. Before you upgrade, update your values file as the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) describe.
 
 ## Check the result after the upgrade
 

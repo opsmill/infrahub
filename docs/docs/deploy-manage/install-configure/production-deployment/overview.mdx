@@ -246,7 +246,7 @@ The community Docker Compose file defines the task manager as a single `task-man
 </TabItem>
 <TabItem value="helm" label="Helm">
 
-The Infrahub chart deploys the task manager from the Infrahub image, and gives the cache settings to the task manager pods as it does to the Infrahub server and the task workers. In the Enterprise chart, every key below is nested under the top-level `infrahub` key, as shown. With the community chart, remove the `infrahub` level.
+From chart version 5.0.0, the Infrahub chart gives the variables of `global.env` and of the Secrets in `global.envFromExistingSecrets` to the Infrahub server, the task workers and the task manager. In the Enterprise chart, every key below is nested under the top-level `infrahub` key, as shown. With the community chart, remove the `infrahub` level.
 
 Store the Infrahub cache credentials in a Kubernetes Secret:
 
@@ -271,8 +271,8 @@ Infrahub gives the same credentials to the clients that the task manager opens o
 
 For PostgreSQL, the user depends on where the database runs:
 
-- With the PostgreSQL chart that the Infrahub chart deploys by default, the task manager connects as the user in `postgresql.auth.username` (`prefect` by default), with the password in `postgresql.auth.password`.
-- With an external PostgreSQL server (`postgresql.enabled: false`), set the role in `infrahubTaskManager.database.username` and `infrahubTaskManager.database.password`, together with `host`, `port` and `name`, as in the [high availability](./high-availability.mdx) example. To keep the connection in a Secret, set `infrahubTaskManager.database.existingSecret`.
+- With the PostgreSQL chart that the Infrahub chart deploys by default, the task manager connects as the user in `prefect-server.postgresql.auth.username` (`prefect` by default), with the password in `prefect-server.postgresql.auth.password`.
+- With an external PostgreSQL server (`prefect-server.postgresql.enabled: false`), set the role in `prefect-server.secret.username` and `prefect-server.secret.password`, together with `host`, `port` and `database`, as in the [high availability](./high-availability.mdx) example. To keep the connection in a Secret that you create, store the connection URL under the key `connection-string`, set `prefect-server.secret.create: false`, and set `prefect-server.secret.name` to the name of the Secret.
 
 </TabItem>
 </Tabs>

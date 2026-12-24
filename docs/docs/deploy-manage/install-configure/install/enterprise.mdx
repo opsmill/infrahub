@@ -156,7 +156,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `postgresql` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -168,11 +168,12 @@ infrahub:
           requests:
             storage: 20Gi
 
-  postgresql:
-    primary:
-      persistence:
-        enabled: true
-        size: 20Gi
+  prefect-server:
+    postgresql:
+      primary:
+        persistence:
+          enabled: true
+          size: 20Gi
 
   valkey:
     persistence:
@@ -246,12 +247,13 @@ infrahub:
           requests:
             storage: 100Gi
 
-  postgresql:
-    primary:
-      persistence:
-        enabled: true
-        storageClass: premium-rwo
-        size: 100Gi
+  prefect-server:
+    postgresql:
+      primary:
+        persistence:
+          enabled: true
+          storageClass: premium-rwo
+          size: 100Gi
 ```
 
 :::warning
@@ -278,15 +280,19 @@ You can review the configuration values for each sizing preset here:
 
 #### Migrating from chart versions before 5.0.0
 
-From chart version 5.0.0, the chart deploys the task manager itself and no longer includes the Prefect chart. If you are upgrading from an earlier chart version, update your `values.yml` file before you upgrade:
+From chart version 5.0.0, the task manager runs the image that you select for Infrahub and uses the cache server of Infrahub. You still set its values under `infrahub.prefect-server`, and the upgrade keeps its PostgreSQL database with its volume. If you are upgrading from an earlier chart version, update your `values.yml` file before you upgrade:
 
-1. **Replace the `prefect-server` values.** The chart stops with an error while a `prefect-server` key remains in your values. The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) list the new key for each one.
+1. Remove `infrahub.prefect-server.backgroundServices.messaging.redis.host` when it names the cache that the chart installs. If you run your own cache server, set its `INFRAHUB_CACHE_*` variables in `infrahub.global.env`, so that the Infrahub server, the task workers and the task manager all read them.
 
-2. **Remove the cache host of the Prefect background services.** The size presets no longer need `prefect-server.backgroundServices.messaging.redis.host`: the task manager uses the cache server of the Infrahub cache settings.
+2. Remove `infrahub.prefect-server.global.prefect.image.prefectTag`, so that the task manager follows the version of Infrahub. Also remove the `command` and `args` values of `infrahub.prefect-server.server` and `infrahub.prefect-server.backgroundServices`, because the chart sets them.
 
-3. **Remove the Prefect variables that Infrahub now derives.** See [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx).
+3. Replace the Prefect variables that Infrahub now derives. See [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx).
 
-4. **Move the PostgreSQL values.** The PostgreSQL database of the task manager is unchanged, and the upgrade keeps its volume. Its values move from `prefect-server.postgresql` to `postgresql`.
+4. Replace the host name `prefect-server` with `infrahub-task-manager` wherever you use it, for example in your own Ingress. The Deployment and the Service of the task manager have this name from chart version 5.0.0. Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from your `env` values, unless the task manager runs outside the release, because the chart now sets its address.
+
+5. Check that your cluster has capacity for one more pod if you use no sizing preset. The background services of the task manager now run in their own Deployment, `infrahub-task-manager-background-services`, also without a preset.
+
+The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/README.md#upgrading-from-a-chart-version-before-500) list every change, such as the values of the cache, which move from `redis` to `valkey`.
 
 ### Step 2: install the chart
 

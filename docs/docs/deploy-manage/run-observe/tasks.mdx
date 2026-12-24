@@ -114,7 +114,7 @@ A crashed run has an end time, so the hourly cleanup deletes it once it is older
 
 ### Background services in their own container
 
-To run the background services of the task manager in their own container, set `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true` on every Infrahub container and start the services with `infrahub tasks background-services`. The API containers of the task manager then only answer requests, and every container of the task manager exchanges events through the Redis server of the [cache settings](../../reference/configuration.mdx), on databases 1 and 2. The Enterprise Docker Compose file and the Enterprise size presets of the Helm chart run the task manager this way.
+To run the background services of the task manager in their own container, set `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true` on every Infrahub container and start the services with `infrahub tasks background-services`. The API containers of the task manager then only answer requests, and every container of the task manager exchanges events through the Redis server of the [cache settings](../../reference/configuration.mdx), on databases 1 and 2. The Enterprise Docker Compose file and the Enterprise Helm chart, from version 5.0.0, run the task manager this way.
 
 ## Task manager settings
 

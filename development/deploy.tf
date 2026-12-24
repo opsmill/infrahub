@@ -105,22 +105,19 @@ infrahub:
     enabled: false
   neo4j:
     enabled: false
-  # The task manager database runs outside the release, on the PostgreSQL cluster created below.
-  postgresql:
-    enabled: false
-  infrahubTaskManager:
-    replicas: 3
-    affinity:
-      podAntiAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          - labelSelector:
-              matchLabels:
-                infrahub/service: task-manager
-            topologyKey: kubernetes.io/hostname
-    # With several task manager replicas, the background services run in their own Deployment. The chart then
-    # sets INFRAHUB_TASK_MANAGER_DISTRIBUTED on every Infrahub pod.
+  prefect-server:
+    server:
+      replicaCount: 3
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  infrahub/service: task-manager
+              topologyKey: kubernetes.io/hostname
+    # With several task manager replicas, the background services must run in their own Deployment, which is
+    # the default of the Enterprise chart.
     backgroundServices:
-      enabled: true
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -128,12 +125,15 @@ infrahub:
                 matchLabels:
                   infrahub/service: task-manager-background-svc
               topologyKey: kubernetes.io/hostname
-    database:
-      host: "taskmanagerdb-rw"
-      port: 5432
-      name: "prefect"
+    # The task manager database runs outside the release, on the PostgreSQL cluster created below.
+    secret:
       username: "prefect"
       password: "prefect"
+      host: "taskmanagerdb-rw"
+      port: "5432"
+      database: "prefect"
+    postgresql:
+      enabled: false
 EOT
   ]
 }

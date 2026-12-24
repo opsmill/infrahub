@@ -119,7 +119,7 @@ podman-compose up -d
 </TabItem>
 <TabItem value="helm" label="Helm">
 
-Add a security context for the server, the task workers and the task manager to your values file:
+Add a security context for the server and the task workers to your values file:
 
 ```yaml
 infrahubServer:
@@ -145,20 +145,9 @@ infrahubTaskWorker:
       allowPrivilegeEscalation: false
       capabilities:
         drop: ["ALL"]
-
-infrahubTaskManager:
-  podSecurityContext:
-    runAsUser: 1000
-    runAsGroup: 0
-    fsGroup: 0
-    runAsNonRoot: true
-  securityContext:
-    allowPrivilegeEscalation: false
-    capabilities:
-      drop: ["ALL"]
 ```
 
-The chart deploys the task manager from the Infrahub image, so the task manager takes the same user as the server. Its background services, when they run in their own Deployment, use the same security context.
+The chart runs the task manager and its background services as a non-root user by default, so they need no security context in your values file.
 
 Upgrade the release:
 
@@ -171,7 +160,7 @@ helm upgrade infrahub opsmill/infrahub -f values.yaml
 
 OpenShift's default security context constraint, `restricted-v2`, runs each pod with a user ID from the project's range and group ID `0`. It refuses a pod that sets a user ID or a file system group outside the project's ranges, so it refuses the values of the Helm tab.
 
-Do not set a security context for the Infrahub server, the task workers and the task manager: OpenShift assigns one. The Neo4j, PostgreSQL and Valkey charts included in the Infrahub chart set fixed user IDs, which `restricted-v2` also refuses. Remove these user IDs in your values file:
+Do not set a security context for the Infrahub server and the task workers: OpenShift assigns one. The Neo4j, Prefect, PostgreSQL and Valkey charts included in the Infrahub chart set fixed user IDs, which `restricted-v2` also refuses. Remove these user IDs in your values file:
 
 ```yaml
 global:
@@ -192,15 +181,25 @@ neo4j:
     capabilities:
       drop: ["ALL"]
 
-infrahubTaskManager:
-  podSecurityContext: null
-
-postgresql:
-  primary:
+prefect-server:
+  server:
     podSecurityContext:
-      enabled: false
+      runAsUser: null
+      fsGroup: null
     containerSecurityContext:
-      enabled: false
+      runAsUser: null
+  backgroundServices:
+    podSecurityContext:
+      runAsUser: null
+      fsGroup: null
+    containerSecurityContext:
+      runAsUser: null
+  postgresql:
+    primary:
+      podSecurityContext:
+        enabled: false
+      containerSecurityContext:
+        enabled: false
 
 valkey:
   podSecurityContext:

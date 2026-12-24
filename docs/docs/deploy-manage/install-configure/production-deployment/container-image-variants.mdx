@@ -71,6 +71,8 @@ infrahub:
 
 Use a chart whose `appVersion` is 1.12.7 or later, because the chart builds the image tag from it and earlier versions have no hardened image.
 
+Helm charts earlier than 5.0.0 do not apply this value to the task manager, and need the tag of its image in `infrahub.prefect-server.global.prefect.image.prefectTag`. When you upgrade to chart 5.0.0, remove `prefectTag` from your values: otherwise the task manager keeps running the image that it names.
+
 For the AVD variant of the image, set `infrahubImageFlavor: avd-hardened`.
 
 ### Tags

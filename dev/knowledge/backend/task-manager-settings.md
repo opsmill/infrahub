@@ -6,7 +6,10 @@
 Infrahub's configuration is the only place where a Prefect setting that Infrahub owns is written.
 A Prefect plugin reads the configuration in every process and sets the `PREFECT_*` variables, so the
 API server, the task workers, the task manager and its background services apply the same values.
-The image, the compose files and the Helm charts carry none of these variables.
+The image and the compose files carry none of these variables. The Helm chart includes a copy of the
+upstream `prefect-server` chart: when the background services run in their own Deployment, it sets the
+messaging, ordering, lease storage and migration variables of `task_manager.distributed` to the values
+that Infrahub derives.
 
 ## Behaviour
 
