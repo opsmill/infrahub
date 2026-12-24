@@ -1,0 +1,1 @@
+Added the `otel` extra to `infrahub-testcontainers`: one span per test with its outcome, the `measure`, `record_span` and `record_value` helpers for what a test measures, the `traceparent` header on the requests of the Infrahub SDK, and the log export. They use the Collector of the test session.
