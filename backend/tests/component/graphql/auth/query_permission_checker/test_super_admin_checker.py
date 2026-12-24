@@ -24,6 +24,7 @@ from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
 from infrahub.graphql.resolvers.ownership import OwnershipGraphqlResolver
 from infrahub.graphql.resolvers.prefix_utilization import PrefixUtilizationResolver
 from infrahub.permissions import PermissionManager
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -92,6 +93,7 @@ class TestSuperAdminPermission:
             branch=permissions_helper.default_branch,
             default_branch_name=permissions_helper.default_branch.name,
             account_session=session,
+            change_check=ChangeCheckCommunity(),
         )
 
         graphql_context = MagicMock(spec=GraphqlContext)
@@ -120,6 +122,7 @@ class TestSuperAdminPermission:
             branch=permissions_helper.default_branch,
             default_branch_name=permissions_helper.default_branch.name,
             account_session=session,
+            change_check=ChangeCheckCommunity(),
         )
 
         graphql_context = GraphqlContext(

@@ -394,6 +394,7 @@ async def test_permission_stored_without_applies_to_applies_to_all_nodes(
         branch=default_branch,
         default_branch_name=registry.default_branch,
         account_session=AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id),
+        change_check=ChangeCheckCommunity(),
     )
 
     assert [
