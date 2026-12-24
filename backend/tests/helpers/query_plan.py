@@ -8,10 +8,13 @@ if TYPE_CHECKING:
 
 
 async def explain_plan_operators(db: InfrahubDatabase, query: Query) -> list[str]:
-    """Return each operator of the plan Neo4j chooses for the query, as `operatorType: details`."""
+    """Return each operator of the plan Neo4j chooses for the query, as `operatorType: details`.
+
+    Neo4j plans the query again for each call, because a cached plan may describe the graph of an earlier test.
+    """
     rendered = query.render()
     _, metadata = await db.execute_query_with_metadata(
-        query="EXPLAIN\n" + rendered.text, params=rendered.params, name=f"explain_{query.name}"
+        query="CYPHER replan=force EXPLAIN\n" + rendered.text, params=rendered.params, name=f"explain_{query.name}"
     )
     return _plan_operators(metadata["plan"])
 

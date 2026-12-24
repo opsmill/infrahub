@@ -43,14 +43,6 @@ that continue after the required state is ready. Reuse existing lightweight fixt
 establish the same starting state. Preserve real persistence and service interactions when the
 assertions depend on them.
 
-Keep the query plan settings of the test Neo4j container, and keep `refresh_planner_statistics` after a
-test fills a large graph, so that the next queries are planned for that graph. Measure any change to
-how plans are cached on every shard in CI. Keeping cached plans for longer
-(`dbms.cypher.min_replan_interval`) made tests that fill a large graph about four times slower in CI,
-most likely because Neo4j reused plans made for a smaller graph. Dropping every cached plan in each
-test class (`db.prepareForReplanning`) makes every query of the class plan again, and a change that
-did so saved no measurable time in CI.
-
 Keep isolation intact: sharing a mutable database across tests or workers can create new races.
 Retain every distinct assertion and failure mode. Do not skip, quarantine, mark as expected failure,
 or deselect the test to make the suite pass. Do not add blind retries or sleeps. Increase a deadline
@@ -58,6 +50,36 @@ only when measurements establish that the necessary work legitimately exceeds it
 When you change `timeout` or `session_timeout` in `pyproject.toml`, or the `timeout-minutes` of a
 backend test job in `.github/workflows/ci.yml`, announce the change to the Infrahub Enterprise
 maintainers so they make the same change.
+
+## Keep query plans and refresh them when the graph grows
+
+Keep the cached query plans for the whole test session, and refresh the planner statistics after each
+write that makes the graph much larger. Do both, because Neo4j chooses a plan for the size that the
+graph has when it plans the query:
+
+- **Planning too often**: tests empty and fill the graph many times a minute, so with its default
+  settings Neo4j spends more time on planning the same queries again than on running them. Dropping
+  the plans at the start of each module or after each small write has the same effect.
+- **Keeping plans without a refresh**: a plan made for a nearly empty graph also runs the later reads of
+  the full core schema. Such a read can scan a whole relationship index once per row, take several
+  times longer, and reach the test timeout.
+
+`neo4j_query_planning_settings` in `backend/tests/conftest.py` keeps the plans, and
+`refresh_planner_statistics` in `backend/tests/helpers/planner_statistics.py` resamples the indexes and
+drops every cached plan:
+
+- A full write of the core schema through `load_schema_to_db`, outside a transaction, refreshes the
+  statistics by itself. A write with `limit` or with a schema diff does not.
+- Call `refresh_planner_statistics` before the first read when a test or a fixture fills a large graph
+  in another way. When it writes the graph in a transaction, call it after the commit, because the
+  statistics leave out uncommitted changes. Do not call it after a small write.
+- Do not set the interpreted operator engine of Neo4j to save compilation time: a query can then return
+  a different result.
+
+When a test that reads the full core schema times out in some CI runs and passes in others, look for a
+write that fills the graph without a refresh. Which plan the test gets depends on the tests that ran
+before it on the same worker, so a local run of one module rarely shows the problem. For the same
+reason, measure a change to how plans are cached on every shard in CI, at least twice.
 
 ## Verify the result
 

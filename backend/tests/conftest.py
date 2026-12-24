@@ -88,6 +88,7 @@ from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import install_redis_loop_diagnostics, register_known_loop
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
+from tests.helpers.planner_statistics import statistics_refreshed_after_core_schema_writes
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.test_client import dummy_async_request
@@ -421,10 +422,34 @@ def neo4j_pagecache_size() -> str:
 
 
 @pytest.fixture(scope="session")
+def neo4j_query_planning_settings() -> dict[str, str]:
+    """Settings that make Neo4j keep the plan of a query for the whole session.
+
+    Tests empty and fill the graph many times a minute, so with its defaults Neo4j spends more time on planning
+    the same queries again than on running them.
+    """
+    return {
+        "NEO4J_dbms_cypher_min__replan__interval": "24h",
+        "NEO4J_internal_cypher_expression__recompilation__limit": "0",
+    }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def refresh_statistics_after_core_schema_writes(neo4j_query_planning_settings: dict[str, str]) -> Generator[None]:
+    """Keep a plan made for a nearly empty graph from reading the core schema for minutes later in the session."""
+    if not neo4j_query_planning_settings:
+        yield
+        return
+    with statistics_refreshed_after_core_schema_writes():
+        yield
+
+
+@pytest.fixture(scope="session")
 def neo4j(
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
+    neo4j_query_planning_settings: dict[str, str],
 ) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
         yield None
@@ -438,6 +463,7 @@ def neo4j(
             "NEO4J_server_memory_heap_initial__size": neo4j_heap_size,
             "NEO4J_server_memory_heap_max__size": neo4j_heap_size,
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
+            **neo4j_query_planning_settings,
         },
     )
 
