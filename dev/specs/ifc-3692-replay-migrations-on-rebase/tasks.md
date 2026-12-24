@@ -12,11 +12,14 @@ description: "Tasks for the five pull requests of ordered schema changes at reba
 
 **Scope**: This file holds the tasks of the five pull requests of the plan's "Delivery order".
 
-- PR 1 (defect fixes) and PR 2 (the merge classes prepared for a second operation) are in review, on
-  the branches `ajtmccarty/ifc-3692-value-fixes` and `ajtmccarty/ifc-3692-rebase`. Their tasks, T001
-  to T059, are done.
-- PR 3 (a rebase in batches, with a restore), PR 4 (ordered schema changes at rebase) and PR 5 (the
-  upgrade rebase) are T060 to T153.
+- PR 1 (defect fixes, [#12198](https://github.com/opsmill/infrahub/pull/12198)) and PR 2 (the merge
+  classes prepared for a second operation,
+  [#12201](https://github.com/opsmill/infrahub/pull/12201)) are merged into `develop`. Their tasks are
+  T001 to T059.
+- PR 3 (a rebase in batches, with a restore) is T060 to T086. Its code is written and its publication
+  (T086) is open. It is divided into two pull requests, because it holds more than 10,000 changed
+  lines ([plan.md](plan.md), "PR 3").
+- PR 4 (ordered schema changes at rebase) and PR 5 (the upgrade rebase) are T087 to T153.
 
 **Tests**: Included. The specification has a "Verify" line for FR-015 and FR-016, and the plan
 requires each pull request to hold its own tests. In PR 1 each test is written first and fails
@@ -29,7 +32,8 @@ verified comes before the code that depends on its result.
 - PR 2 holds no rebase code and completes no user story. PR 3 needs it, so it is the foundational
   phase for the later pull requests. It comes after PR 1 in this file because PR 1 does not need it.
 - PR 3 is the part of User Story 2 that needs no step: the write block, the passes in batches, the
-  restore, and the end of a stopped rebase.
+  restore, and the end of a stopped rebase. Its first pull request holds the parts that no flow
+  calls yet, and its second pull request holds the flows.
 - PR 4 completes User Story 1 and User Story 2. Its first phase holds the checks and the components
   that both stories need.
 - PR 5 is User Story 3.
@@ -72,24 +76,17 @@ design documents say something else.
    plan does not name them in its order of a rebase, and the rollback of a rebase with steps never
    gives the rebase time to the graph rollback for the branch.
    - After a rollback, the branch would hold the owner lists written at the rebase time.
-   - Task: PR 3 reads them before the first batch of the move and writes them in that transaction
-     (T075). PR 4 tests what a rollback does with them, and the owner chooses how they are undone
+   - PR 3 reads them before the first batch of the move and writes them in that transaction
+     (`BranchedFromMover`). Task: PR 4 tests what a rollback does with them, and the owner chooses how they are undone
      (T097, T116).
-6. `Branch.rebase` runs the graph rebase in one transaction, sets `branched_from` and sets the
-   status `OPEN`. The first version of the contract kept it for the move of `branched_from`. With
-   the passes in a component and the status in the state store, it would only set one field and
-   call `Branch.save`, so it is removed (question of the owner, 2026-12-23). A search found 68
-   calls of `Branch.rebase` in about 40 test files, and one call outside the tests. The contract is
-   corrected.
-   - Task: the tests that need a rebased graph use the component of the four passes through one
-     helper, in one commit that holds nothing else (T069). `Branch.rebase` and `Branch.rebase_graph`
-     are removed when the flow uses the orchestrator (T076).
-7. After PR 3, the schema part of a rebase is today's, and PR 4 removes it. The plan does not say
-   where that code stands in between, or what the passes do when its migrations fail after
-   `branched_from` moved.
-   - Task: the code moves without change to one class that PR 4 deletes (T072, T121). When those
-     migrations fail, the rebase runs the deletion and the removal, opens the branch, and then
-     raises, so that the branch is moved, as today (T075).
+6. `Branch.rebase` ran the graph rebase in one transaction, set `branched_from` and set the
+   status `OPEN`. The passes are now in `BranchGraphRebaser` and the status is in the state store,
+   so `Branch.rebase` and `Branch.rebase_graph` are removed (T076). The tests that need a rebased
+   graph use one helper that runs the passes (T069).
+7. Until PR 4, the schema part of a rebase is the combined calculation. It is in one class that
+   PR 4 deletes (`CombinedSchemaRebaser`, T072 and T121). When its migrations fail, the rebase runs
+   the deletion and the removal, opens the branch, and then raises, so the branch stays moved
+   (T075). PR 4 rolls such a rebase back (T118).
 8. `MergeScopeResolver.merge_scopes` returns two descriptions of a node set, and each migration
    resolves its description when it runs, which is after the move. The contract says that the
    resolver of the rebase resolves both sets to node IDs before the move.
@@ -105,11 +102,11 @@ design documents say something else.
       application before the gate runs (T105, T118).
 11. The workflow `BRANCH_REBASE` has no concurrency limit. The rebase lock and the state of the
     branch are what refuse a second rebase of a branch (T075, T080).
-12. `StagedApplyStateReader.read` names its time parameter `running_apply_started_at`. A rebase
-    gives it the start time of a rebase, so the parameter is renamed (T066).
-13. Today's rebase sets the start time of every edge that the branch keeps. The contract moves only
-    an edge that starts before the rebase time. The two differ for an edge that was written after
-    the diff update of the rebase, which the write block of PR 3 refuses (T067).
+12. The time parameter of `StagedApplyStateReader.read` is `operation_started_at`, because a rebase
+    gives it the start time of a rebase (T066).
+13. The move of a rebase changes only an edge that starts before the rebase time. The rebase before
+    PR 3 set the start time of every edge that the branch kept. The two differ for an edge that was
+    written after the diff update of the rebase, which the write block of PR 3 refuses (T067).
 
 ---
 
@@ -385,7 +382,16 @@ A rebase that stopped is ended by the next rebase of the branch or by the merge 
 scenario 7 that have no application ([quickstart.md](quickstart.md)). The existing rebase tests of
 T061 give the same schema and data as before.
 
-**Size**: about 4,500 changed lines (estimate of the plan), and at most 10,000.
+**Size**: 12,934 changed lines, in two pull requests of 4,179 and 8,755 changed lines. About 7,700
+of the added lines are tests.
+
+- **First pull request** (T062 to T071): the state of a rebase on the branch, the four passes in
+  batches with their benchmarks, the rollback parts, `RebaseGate`, the heartbeat for a command that
+  holds locks, and the changes to the classes of the merge and of the staged apply that a rebase uses.
+  The rebase does not call the passes yet, so a user notices no change.
+- **Second pull request** (T072 to T085): the orchestrator, the end of a stopped rebase, the flows,
+  the refusals, the rebase of an upgrade, the documents and the changelog fragments. It removes
+  `Branch.rebase` and `RebaseBranchQuery`.
 
 **What a rebase does after this pull request** ([plan.md](plan.md), "PR 3"): steps 1 to 4, 6 and 10
 to 12 of "What a rebase does, in order". The schema part is today's: the conflict rule and the
@@ -413,7 +419,7 @@ that moves `branched_from`, and the migrations of the combined calculation after
   - write the move of [research.md](research.md), Point 8, in two forms: one statement with `CALL (...) { ... } IN TRANSACTIONS OF $batch_size ROWS` in an auto-commit transaction, as `MergeApplicationDeleteUnappliedQuery` has it, and one statement with `LIMIT $batch_size` that the caller runs until it changes no edge, as `DeleteBranchEdgesQuery` has it;
   - run both at 20,000, 200,000 and 400,000 edges on the branch, with `RebaseBranchQuery` beside them at the first two sizes, in the test container of run 4 (heap of 1 GiB, page cache of 512 MiB);
   - record each time for the pull request description, and use in T067 the form that completes at 400,000 edges. When both complete, use the faster one.
-- [X] T063 [P] [US2] Create the package `backend/infrahub/core/rebase/` (read `dev/knowledge/backend/package-init-files.md` for the `__init__.py`) with `backend/infrahub/core/rebase/constants.py`, which holds three constants, each with a docstring: `BRANCH_REBASE_LOCK_NAMESPACE = "branch-rebase"`, `REBASE_PREVIOUS_FROM_PROPERTY = "rebase_previous_from"` and `REBASE_EDGE_BATCH_SIZE = 10_000`. The owner has not approved the first two names ([plan.md](plan.md), "Governance"), so name them in the summary of the pull request
+- [X] T063 [P] [US2] Create the package `backend/infrahub/core/rebase/` (read `dev/knowledge/backend/package-init-files.md` for the `__init__.py`) with `backend/infrahub/core/rebase/constants.py`, which holds, each with a docstring, `BRANCH_REBASE_LOCK_NAMESPACE = "branch-rebase"`, `REBASE_EDGE_BATCH_SIZE = 10_000`, `RETIREMENT_BATCH_SIZE` and `UPGRADE_REBASE_GRACE_PERIOD_SECONDS`. `REBASE_PREVIOUS_FROM_PROPERTY = "rebase_previous_from"` is in `backend/infrahub/core/query/branch.py`, beside the queries that write it. Name the lock namespace and the edge property in the summary of the pull request
 
 ### The state of the branch and the lock
 
@@ -422,13 +428,14 @@ that moves `branched_from`, and the migrations of the combined calculation after
   - `status_before_rebase: BranchStatus | None = None`: "the status of the branch before that rebase: `OPEN`, `NEED_REBASE` or `NEED_UPGRADE_REBASE`. Null when `rebase_started_at` is null.";
   - the test saves a branch, removes both properties from its vertex, loads it and asserts that both fields are null. This confirms that the two properties need no graph migration ([plan.md](plan.md), "Storage");
   - run `uv run invoke schema.generate-graphqlschema` and confirm that `schema/schema.graphql` does not change, because `BranchType` in `backend/infrahub/graphql/types/branch.py` does not expose the two fields.
-- [X] T065 [US2] Create `RebaseBranchStateStore` in `backend/infrahub/core/rebase/state_store.py`, with component tests in `backend/tests/component/core/rebase/test_state_store.py`. Each write is one transaction, saves the branch and refreshes its cached copy with `registry.refresh_cached_branch`:
-  - `start(*, branch: Branch, at: Timestamp) -> None` stores the status in `status_before_rebase`, then sets `NEED_REBASE` and `rebase_started_at`. It raises `ValueError` when `rebase_started_at` is already set;
+- [X] T065 [US2] Create `RebaseBranchStateStore` in `backend/infrahub/core/rebase/state_store.py`, with component tests in `backend/tests/component/core/rebase/test_state_store.py`. Each write is one statement that reads the stored branch, sets only the properties of the rebase, the status and the schema hash, and replaces the cached copy of the branch, unless that copy has another schema hash. [contracts/internal-interfaces.md](contracts/internal-interfaces.md) lists every method:
+  - `start(*, branch: Branch, at: Timestamp) -> None` stores the status in `status_before_rebase`, then sets `NEED_REBASE` and `rebase_started_at`. It raises `ValueError` when `rebase_started_at` is already set, and `ValidationError` when the stored status is not `OPEN`, `NEED_REBASE` or `NEED_UPGRADE_REBASE`, or when the start time is not later than the stored `branched_from`. The start, the restore and the end run again after a transient error of the database;
   - `restore(*, branch: Branch, user_id: str) -> None` sets the status from `status_before_rebase` and clears both properties;
   - `open(*, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None` sets `OPEN` and the hash, and clears both properties;
-  - `list_started() -> list[Branch]` returns the branches whose `rebase_started_at` is set, through a new query class in `backend/infrahub/core/query/branch.py`;
+  - `list_started() -> list[BranchGetRebaseStartedQueryResult]` returns the name and the start time of each branch whose `rebase_started_at` is set, without the branches whose status is `DELETING`;
+  - `Branch.update` never writes the two properties, and does not write the status while the database holds a start time, because the branch object can have been read before the rebase started;
   - the tests cover each of the three statuses before a rebase, and assert after each write what the database and the registry hold.
-- [X] T066 [US2] Add `build_rebase_state_reader(cache: InfrahubCache, worker_liveness: WorkerLiveness) -> StagedApplyStateReader` to a new `backend/infrahub/core/rebase/factory.py`. It builds `StagedApplyStateReader` with `BRANCH_REBASE_LOCK_NAMESPACE` and `config.SETTINGS.main.merge_failure_grace_period_seconds`. Rename the parameter `running_apply_started_at` of `StagedApplyStateReader.read` (`backend/infrahub/core/schema_change/staging/apply_state.py`) and of its protocol in `backend/infrahub/core/schema_change/protocols.py` to `operation_started_at`, with its two callers, because a rebase gives the start time of a rebase. Add unit tests in `backend/tests/unit/core/rebase/test_rebase_state.py`, which call `read` with `rebase_started_at` of a branch ([quickstart.md](quickstart.md), scenario 7):
+- [X] T066 [US2] Create `RebaseGate` in `backend/infrahub/core/rebase/gate.py`, which reads the state of a rebase and holds each refusal, and `build_rebase_gate(*, cache: InfrahubCache, worker_liveness: WorkerLiveness) -> RebaseGate` in a new `backend/infrahub/core/rebase/factory.py`. The factory gives it a `StagedApplyStateReader` with `BRANCH_REBASE_LOCK_NAMESPACE` and `config.SETTINGS.main.merge_failure_grace_period_seconds`. Rename the parameter `running_apply_started_at` of `StagedApplyStateReader.read` (`backend/infrahub/core/schema_change/staging/apply_state.py`) and of its protocol in `backend/infrahub/core/schema_change/protocols.py` to `operation_started_at`, with its two callers, because a rebase gives the start time of a rebase. Add unit tests in `backend/tests/unit/core/rebase/test_gate.py` and `test_factory.py`, on the start time of a branch ([quickstart.md](quickstart.md), scenario 7):
   - `rebase_started_at` is null: `NONE`;
   - an active worker holds the rebase lock: `RUNNING`;
   - a worker that is not active holds it: `RUNNING` before the grace period ends, and `STOPPED` after it;
@@ -460,15 +467,16 @@ that moves `branched_from`, and the migrations of the combined calculation after
 
 ### The restore of a rebase that fails before `branched_from` moves
 
-- [X] T071 [US2] Create `backend/infrahub/core/rebase/rollback_parts.py` with the rebase's implementation of the two protocols of `backend/infrahub/core/merge/rollback_handler.py`, and component tests in `backend/tests/component/core/rebase/test_rollback_parts.py`:
+- [X] T071 [US2] Create `backend/infrahub/core/rebase/rollback_parts.py` with the rebase's implementation of the two protocols of `backend/infrahub/core/merge/rollback_handler.py`. The component test is in `backend/tests/component/core/rebase/test_rebase_flow.py`:
   - `RebaseGraphReverter` (`GraphReverter`): `revert` runs the restore pass of `BranchGraphRebaser`. `has_started` is always true, because the orchestrator and the ender call the rollback handler only after the first batch of the move can have run. PR 4 adds the deletion of the writes of the steps (T116);
-  - `RebaseStateRestorer` (`OperationStateRestorer`): `restore` sets `branched_from` from `pre_state.source_branched_from`, then calls `RebaseBranchStateStore.restore`. For a rebase, `source_branched_from` holds the `branched_from` of the rebased branch;
+  - `RebaseStateRestorer` (`OperationStateRestorer`): `restore` calls `RebaseBranchStateStore.restore_with_branched_from` with `pre_state.source_branched_from`, which writes `branched_from` and the status in one statement. For a rebase, `source_branched_from` holds the `branched_from` of the rebased branch;
   - a test runs `MergeRollbackHandler` with both, `application=None` and a branch whose move stopped after its first batch, and asserts that the handler returns true and that the edges, the `branched_from`, the status and the stored schema hash of the branch equal those from before the move.
 
 ### The order of a rebase
 
 - [X] T072 [US2] Move today's schema part of `rebase_branch` (`backend/infrahub/core/branch/tasks.py`) to a class in `backend/infrahub/core/rebase/combined_schema.py`, with no change to its behaviour, its texts or its errors. PR 4 removes this class (T121). It has one method for each of the three points at which `rebase_branch` runs that code today:
-  - before the graph lock: the conflict rule (`_rebase_keeps_branch_side`, `_build_unrebasable_conflicts_message`, which stay in `tasks.py` until PR 4), the resolutions of the owner lists, the candidate schema of `MergeSchemaAnalyzer`, the constraints and `_validate_rebase_constraints`;
+  - the conflict rule (`_rebase_keeps_branch_side`, `_build_unrebasable_conflicts_message`) and the resolutions of the owner lists are in a class of their own, `RebaseConflictChecker` in `backend/infrahub/core/rebase/conflict_checker.py`, which the orchestrator calls before the constraints;
+  - before the graph lock: the candidate schema of `MergeSchemaAnalyzer`, the constraints and `_validate_rebase_constraints`;
   - under the graph lock and before the first batch of the move: the schema of the common ancestor and the registry schema of the branch from before the rebase, which the migrations need;
   - after the transaction that moves `branched_from`: the read of the rebased schema, `calculate_migrations` and `SchemaUpdateCoordinator.execute` at the microsecond after the rebase time.
 - [X] T073 [US2] Write the unit tests of the order of a rebase in `backend/tests/unit/core/rebase/test_orchestrator.py`, with recording doubles of each collaborator of T075, the ender included. Assert the order of the calls for:
@@ -480,34 +488,39 @@ that moves `branched_from`, and the migrations of the combined calculation after
   - an error of the migrations after `branched_from` moved: the deletion, the removal and the open of the state run, then the error is raised, so that the branch is moved and `OPEN`, as today.
 - [X] T074 [US2] Create `StoppedRebaseEnder` in `backend/infrahub/core/rebase/stopped_rebase_ender.py`, with `end(*, branch: Branch, user_id: str) -> StoppedRebaseOutcome` and component tests in `backend/tests/component/core/rebase/test_stopped_rebase_ender.py`. `StoppedRebaseOutcome` is an enum: rolled back, finished, status restored, nothing to end. In PR 3 no rebase has an application ([research.md](research.md), R8):
   - `rebase_started_at` is null: nothing to end;
-  - `branched_from` is not later than `rebase_started_at`: the restore pass, then `RebaseBranchStateStore.restore`;
-  - `branched_from` is later than `rebase_started_at`: the deletion and the removal with `branched_from` as the rebase time, then `RebaseBranchStateStore.open`;
+  - `branched_from` is earlier than `rebase_started_at`: the restore pass, then `RebaseBranchStateStore.restore`;
+  - `branched_from` is at or after `rebase_started_at`: the deletion and the removal with `branched_from` as the rebase time, then `RebaseBranchStateStore.open_unless_upgrade_needed`. The branch is `OPEN`, or `NEED_UPGRADE_REBASE` when that was its status before the rebase, because no graph migration follows;
+  - `end` deletes the global graph lock and the global schema lock when their holder is not an active worker, then takes the global graph lock and calls `end_under_graph_lock`. A caller that holds the global graph lock already calls `end_under_graph_lock`;
+  - `end_if_stopped` reads the state first, takes the rebase lock and calls `end`, for the watcher;
   - the tests cover the three cases, and a second call after each one, which ends nothing.
-- [X] T075 [US2] Create `RebaseOrchestrator` in `backend/infrahub/core/rebase/orchestrator.py`, with `rebase(*, branch: Branch, context: InfrahubContext, user_id: str) -> RebaseResult`. `RebaseResult` holds the rebase time and what the flow needs for its events. The order ([plan.md](plan.md), "What a rebase does, in order"):
-  - read the state with the reader of T066. `RUNNING` raises `ValidationError` with a text that says that a rebase of the branch is running;
-  - clear the rebase lock and the global graph lock when their holder is not an active worker, with `StaleLockCleaner.clear_if_holder_dead` (`backend/infrahub/locks/cleaner.py`), then take the rebase lock from the lock registry, with no expiry;
+- [X] T075 [US2] Create `RebaseOrchestrator` in `backend/infrahub/core/rebase/orchestrator.py`, with the branch as a constructor argument and `rebase(*, context: InfrahubContext, user_id: str) -> RebaseResult`. `RebaseResult` holds the rebase time and what the flow needs for its events. The order ([plan.md](plan.md), "What a rebase does, in order"):
+  - refuse a branch whose apply of a staged schema change runs or stopped, with the gate of the staged apply, before any lock is deleted;
+  - read the state with the gate of T066. `RUNNING` raises `ValidationError` with a text that says that a rebase of the branch is running;
+  - clear the two diff-update locks of the branch and the rebase lock when their holder is not an active worker, with `StaleLockCleaner.clear_if_holder_dead` (`backend/infrahub/locks/cleaner.py`), then take the rebase lock from the lock registry, with no expiry (`RebaseLocker`). A rebase that an upgrade runs also clears the global graph lock and the global schema lock (`global_locks_to_clear`);
   - when `rebase_started_at` is set, call the ender of T074;
   - call `RebaseBranchStateStore.start`, then announce the refresh of the branches through a collaborator. The flow gives one that sends `RefreshRegistryBranches` on the message bus, and one that sends nothing when `send_events` is false;
-  - update the diff. The rebase time is its end time;
+  - update the diff through `BranchDiffUpdateRequester` (`backend/infrahub/core/diff/update_requester.py`), which requests it once more when it ends before the rebase started, and which the pre-merge calculation also uses. The rebase time is its end time;
   - run the first method of T072. An error restores the state through the store and is raised;
   - under `lock.registry.global_graph_lock()`: read the nodes of `NodesToCheckForGlobalEdgesQuery`, read the owner lists that the branch keeps (`_read_branch_owner_lists`), run the second method of T072, then run the move;
-  - in one transaction: set `branched_from` of the branch to the rebase time and save the branch with `Branch.save`, as `BranchMergeOrchestrator._record_merge_start` sets and saves the fields of a merge; then the write of the owner lists (`_write_branch_owner_lists`), `RebaseSchemaChangeUpdater.update`, built on the transaction as today, and `_retire_agnostic_fields_of_base_changes`. Move the three helper functions out of `tasks.py` into the package of the rebase;
+  - in one transaction: set `branched_from` of the branch to the rebase time and save the branch with `Branch.save`, as `BranchMergeOrchestrator._record_merge_start` sets and saves the fields of a merge; then the write of the owner lists (`_write_branch_owner_lists`), `RebaseSchemaChangeUpdater.update`, built on the transaction as today, and `_retire_agnostic_fields_of_base_changes`. The three helper functions are methods of `BranchedFromMover` (`backend/infrahub/core/rebase/branched_from_mover.py`);
   - refresh the cached branch, then run the third method of T072;
   - run the deletion and the removal, then `RebaseBranchStateStore.open` with the schema hash that the branch object holds, and release the lock;
-  - an error after the first batch of the move and before the transaction commits runs `MergeRollbackHandler` with the parts of T071;
-  - the plan does not say whether steps 10 and 11 hold the global graph lock. Hold it until the state is open, as today's rebase holds it through its migrations, and state this in the pull request description.
+  - an error after the first batch of the move and before the transaction commits runs `MergeRollbackHandler` with the parts of T071. When the transaction committed although it raised, the ender finishes the rebase;
+  - the global graph lock is held until the branch is `OPEN`. State this in the pull request description.
 - [X] T076 [US2] Complete `backend/infrahub/core/rebase/factory.py` with `build_rebase_orchestrator` and `build_stopped_rebase_ender`, which build every component of T065 to T075. Then change `rebase_branch` in `backend/infrahub/core/branch/tasks.py`:
   - it keeps its parameters and its refusal while a merge is in progress;
   - it resolves the database, the cache, the component, the message bus and the workflow at its top, builds the orchestrator and calls it;
   - it keeps what follows a successful rebase: the diff of the default branch for the events, the reconciliation of the IPAM data, `migrate_branch`, `DIFF_REFRESH_ALL`, the events, the changelogs and the recomputes;
   - it raises `ValidationError` for a refusal, as today;
+  - the upgrade command calls a second flow, `rebase_branch_during_upgrade`, because a command has no worker component and no message bus. It reads the active workers from their heartbeats in the cache. `trigger_rebase_branches` in `backend/infrahub/cli/db.py` writes a heartbeat of the command while it rebases the branches, so that a running worker keeps the locks of the command. It rebases no branch and exits with code 1 when the first heartbeat is not written;
+  - both flows run the migrations of the rebase in their own process (`MigrationExecutor.DIRECT`), so that the migrations stop with the rebase;
   - remove `Branch.rebase` and `Branch.rebase_graph` (`backend/infrahub/core/branch/models.py`), `RebaseBranchQuery` (`backend/infrahub/core/query/branch.py`) and `test_rebase_query_reads_the_edges_of_the_branch_by_type`, which tests the removed query. Write the expected edges in the test of T068 that compared the passes with that query. Search `backend/` for a remaining use of the three names.
-- [X] T077 [US2] Add the component tests of a whole rebase in `backend/tests/component/core/rebase/test_rebase_without_steps.py`, which call `rebase_branch` as `_rebase` of `backend/tests/component/core/test_branch_rebase.py` does:
+- [X] T077 [US2] Add the component tests of a whole rebase in `backend/tests/component/core/rebase/test_rebase_flow.py`, `test_rebase_during_upgrade.py` and `test_stopped_rebase_ender.py`, which call `rebase_branch` as `_rebase` of `backend/tests/component/core/test_branch_rebase.py` does:
   - [quickstart.md](quickstart.md), scenario 2: the branch is `OPEN`, no edge of the branch holds the stored start time, the edge of the first value is deleted, and both properties of the branch are null;
   - a rebase refused for a conflict leaves the status that the branch had, for `OPEN`, `NEED_REBASE` and `NEED_UPGRADE_REBASE`;
   - the three points of scenario 7 that have no application: a stop after the status is set and before the check, a stop between two batches of the move, and a stop after the move and during the removal. For each point, one case rebases the branch again and one case calls the ender, with the end state that scenario 7 gives;
   - a stopped rebase whose lock a worker that is not active holds is ended by the next rebase.
-- [X] T078 [US2] Run the files of T061 and fix any regression. `test_rebase_schemas_handed_to_the_update_coordinator` and `test_failed_rebase_keeps_the_branch_data` of `backend/tests/component/core/test_branch_rebase.py` keep their assertions, because the schema part is today's
+- [X] T078 [US2] Run the files of T061 and fix any regression. `test_rebase_schemas_handed_to_the_update_coordinator` and `test_failed_rebase_keeps_the_branch_data` of `backend/tests/component/core/test_branch_rebase.py` change only in what depends on the process that runs the migrations (`MigrationExecutor.DIRECT`)
 
 ### The watcher and the mutations
 
@@ -516,15 +529,18 @@ that moves `branched_from`, and the migrations of the combined calculation after
   - after its scan of failed merges, `detect_failed_merges` in `backend/infrahub/tasks/merge_watcher.py` reads `RebaseBranchStateStore.list_started` and submits one run of that workflow for each branch whose state reads `STOPPED` or `STOPPED_WITHOUT_LOCK`. The scan of the rebases is a component of its own, built in the flow;
   - a failure of the ender is logged at each run of the watcher, and the branch stays `NEED_REBASE`;
   - add component tests in `backend/tests/component/core/rebase/test_stopped_rebase_scan.py`: a running rebase gets no run, a stopped one gets one, and a branch with no rebase gets none.
-- [X] T080 [US2] Refuse the two mutations in `backend/infrahub/graphql/mutations/branch.py`, each with a `ValidationError`, and add their tests to `backend/tests/component/graphql/mutations/test_branch.py`:
-  - `BranchRebase.mutate`: when the state of the branch reads `RUNNING`. A stopped rebase is not refused, because the flow ends it first;
-  - `BranchDelete.mutate`: when `rebase_started_at` of the branch, read from the database, is set. The text says that the next rebase of the branch or the merge watcher ends the rebase;
-  - both build their reader with `graphql_context.active_service.cache` and `graphql_context.active_service.component`, as `build_staged_apply_gate` is built in `BranchDelete.mutate`.
+- [X] T080 [US2] Refuse the requests that must wait for the end of a rebase, through `RebaseGate`:
+  - `BranchRebase.mutate`: when the state of the branch reads `RUNNING`. A stopped rebase is not refused, because the flow ends it first. It is also refused while the import of a repository on the branch has not finished, unless the status of the branch is `NEED_REBASE`;
+  - `BranchDelete.mutate`: when `rebase_started_at` of the branch, read from the database, is set. The text says that the next rebase of the branch or the merge watcher ends the rebase. A branch with the status `DELETING` whose rebase stopped can be deleted;
+  - `BranchMerge` and the merge of a proposed change: when `rebase_started_at` of the source branch is set;
+  - the deletion task holds the rebase lock of the branch and reads the refusal again (`BranchDeletionGuard`);
+  - a write on the branch is refused with the error type of `NEED_REBASE` and a text that names the rebase;
+  - the mutations build the gate with `graphql_context.active_service.cache` and `graphql_context.active_service.component`, as `build_staged_apply_gate` is built in `BranchDelete.mutate`.
 - [X] T081 [US2] Add the functional tests of [quickstart.md](quickstart.md), scenario 8, in `backend/tests/functional/branch/test_requests_during_a_rebase.py`, with a rebase paused between two batches of the move:
-  - a data write and a schema load on the branch are refused with the error of `NEED_REBASE`;
+  - a data write and a schema load on the branch are refused with the error type of `NEED_REBASE` and a text that names the rebase;
   - `BranchRebase` and `BranchDelete` are refused;
   - `BranchDelete` is refused after the rebase stopped, and accepted after the stopped rebase was ended.
-- [X] T082 [US2] Test what `SchemaChangeBeforeMergeResultCalculate`, `SchemaChangeStagedDiscard` and `ProposedChangeCreate` do on a branch while its rebase is paused, in the file of T081. `ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH` in `backend/infrahub/graphql/middleware.py` accepts the three on a `NEED_REBASE` branch, and the design documents do not say what they do during a rebase. Report each result to the owner before any change to the three mutations
+- [X] T082 [US2] Test what `SchemaChangeBeforeMergeResultCalculate`, `SchemaChangeStagedDiscard` and `ProposedChangeCreate` do on a branch while its rebase is paused, in the file of T081. `ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH` in `backend/infrahub/graphql/middleware.py` accepts the three on a `NEED_REBASE` branch, so each is accepted during a rebase. `SchemaChangeBeforeMergeResultCalculate` stores a result that is out of date once the rebase has ended. `SchemaChangeStagedDiscard` deletes the staged schema change. `CoreProposedChangeCreate` creates the proposed change when it is sent on the default branch. PR 3 changes none of them (owner, 2026-12-23)
 
 ### Documents and publication of PR 3
 
@@ -535,9 +551,9 @@ that moves `branched_from`, and the migrations of the combined calculation after
   - `dev/knowledge/backend/async-tasks.md` and `dev/knowledge/backend/merge-failure-recovery.md`: the new workflow and the second scan of the watcher;
   - search `dev/knowledge/backend/` for `RebaseBranchQuery`, `rebase_graph` and `Branch.rebase`, and correct each statement.
 - [X] T085 [P] [US2] Update `docs/docs/branches/rebase.mdx` and add the changelog fragments of PR 3 with the `creating-changelog-entries` skill: what a user is refused while a rebase runs, and that a rebase no longer fails on the transaction memory limit for a branch with many changes. Compare each statement with the final diff
-- [ ] T086 [US2] Prepare PR 3:
+- [ ] T086 [US2] Prepare the two pull requests of PR 3. The second one starts from the first one:
   - run `uv run invoke format`, `uv run invoke lint` and `uv run invoke docs.validate`;
-  - check that the diff has at most 10,000 changed lines and holds no file of `dev/specs/ifc-3692-replay-migrations-on-rebase/` and no `test_local_ifc3692_*.py` file;
+  - check that each diff has at most 10,000 changed lines and holds no file of `dev/specs/ifc-3692-replay-migrations-on-rebase/` and no `test_local_ifc3692_*.py` file;
   - name in the summary the "ask first" items: the two properties of the `Branch` vertex, the edge property and the lock namespace;
   - give the measurements of T062 and T070, and the results of T082, in the description;
   - write the description by `dev/guidelines/pull-requests.md`, and push and open the pull request only when the owner asks for it;
@@ -574,9 +590,10 @@ passes 10,000 lines, this phase is one pull request and Phases 8 to 10 are anoth
   - assert which nodes `BranchDiffNodesScope` resolves to before the move and after it;
   - assert which nodes `CreatedNodesScope` resolves to when it is built before the move, with the earlier `branched_from`, and resolved after it;
   - the result decides T103: when both descriptions resolve to the same nodes after the move, the resolver of the rebase keeps the two descriptions that it built before the move. Otherwise a new scope type holds node IDs.
-- [ ] T094 [US2] Test `GraphRollbacker` (`backend/infrahub/core/rollback.py`) for a rebase ([research.md](research.md), R7), in `backend/tests/component/core/rebase/test_rollback_parts.py`:
+- [ ] T094 [US2] Test `GraphRollbacker` (`backend/infrahub/core/rollback.py`) for a rebase ([research.md](research.md), R7), in a new file `backend/tests/component/core/rebase/test_rollback_parts.py`:
   - with a target branch that is not the default branch and `RollbackScope.AT_TIMESTAMP`, it deletes what a step wrote on the branch and on the global branch at the timestamp of the step, and nothing else;
-  - read in `backend/infrahub/core/query/rollback.py` whether a rollback can cover the global branch alone, which the rebase time needs. When it cannot, T116 adds that.
+  - read in `backend/infrahub/core/query/rollback.py` whether a rollback can cover the global branch alone, which the rebase time needs. When it cannot, T116 adds that;
+  - with a step that changed the kind of an attribute, whose new `HAS_VALUE` edge holds a copy of `rebase_previous_from`, the rollback deletes that edge ([research.md](research.md), Point 1).
 - [ ] T095 [US1] Test whether a schema save on a branch other than the default branch changes `updated_at` and `updated_by` of the schema vertices, in `backend/tests/component/core/merge/test_schema_vertex_metadata.py`. When it does, the rebase gives `MergeSchemaStepApplier` the store of the merge (`SchemaVertexMetadataRepository`). When it does not, the rebase gives it an implementation of `SchemaVertexMetadataStore` that copies nothing (T117)
 - [ ] T096 [US1] Test the case that [research.md](research.md), R4, marks as not verified, in `backend/tests/component/core/rebase/test_renamed_kind_nodes.py`: the default branch renamed a kind, the branch deleted a node of that kind, and the graph of the branch is rebased. When the branch reads the node after the rebase, the set of changes of T101 gains the deletion
 - [ ] T097 [US2] Test what a rollback does with the owner lists that a rebase writes at the rebase time in the transaction that moves `branched_from` (difference 5), in `backend/tests/component/core/rebase/test_rollback_parts.py`. [research.md](research.md), R7, does not name them, and never gives the rebase time to `GraphRollbacker` for the branch. Give the owner the result and two options: write the owner lists at a timestamp of their own that the rollback receives with the timestamps of the steps, or give the rebase time to `GraphRollbacker` for the branch after the restore pass. T116 holds the option that the owner chooses
@@ -585,7 +602,7 @@ passes 10,000 lines, this phase is one pull request and Phases 8 to 10 are anoth
 ### The collaborators of the gate
 
 - [ ] T099 [US1] Create `RebaseConflictGate` in `backend/infrahub/core/rebase/conflict_gate.py`, an implementation of `DataConflictGate`, with unit tests in `backend/tests/unit/core/rebase/test_conflict_gate.py` on conflicts that the test builds:
-  - move `_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message` from `backend/infrahub/core/branch/tasks.py`, with the same texts;
+  - move `_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message` from `RebaseConflictChecker` in `backend/infrahub/core/rebase/conflict_checker.py`, with the same texts, and remove that class. The resolutions of the owner lists that it returns go to the class that reads the owner lists before the move;
   - it raises an error type that `MergeSchemaGate.check` records as a refused application, with today's text;
   - the tests cover a conflict on an attribute with no selection, with the default branch selected and with the branch selected, a conflict in which the default branch's side is a removal, and a conflict on a node.
 - [ ] T100 [P] [US1] Add the read of the nodes for which the branch holds a relationship edge to `KindNodeChangeRepository` in `backend/infrahub/core/schema_change/kind_node_change_repository.py`, and to `RenamedKindNodeChangeReader` in `backend/infrahub/core/schema_change/protocols.py`: the nodes of the kinds, on the default branch at `branched_from`, for which the branch holds an `IS_RELATED` edge. Add its cases to the component tests of the repository. Confirm that a benchmark covers `KindNodeChangesQuery`, and extend one when none does
@@ -651,7 +668,7 @@ through `InfrahubSchemaChangeRebaseApplication`.
 
 ### The wiring
 
-- [ ] T116 [US2] Extend `RebaseGraphReverter` in `backend/infrahub/core/rebase/rollback_parts.py` ([research.md](research.md), R7), in the order: the restore pass, `GraphRollbacker` at the timestamp of each step that started on the branch and the global branch, then `GraphRollbacker` at the rebase time on the global branch only. Add what T094 found missing and the option that the owner chose in T097. Extend the tests of `backend/tests/component/core/rebase/test_rollback_parts.py`: after a revert, no edge of the branch or of the global branch starts or ends at a step timestamp or at the rebase time
+- [ ] T116 [US2] Extend `RebaseGraphReverter` in `backend/infrahub/core/rebase/rollback_parts.py` ([research.md](research.md), R7), in the order: `GraphRollbacker` at the timestamp of each step that started on the branch and the global branch, the restore pass, then `GraphRollbacker` at the rebase time on the global branch only. Add what T094 found missing and the option that the owner chose in T097. Extend the tests of T094: after a revert, no edge of the branch or of the global branch starts or ends at a step timestamp or at the rebase time
 - [ ] T117 [US1] Add to `backend/infrahub/core/rebase/factory.py` the components of a rebase with steps, each built from the classes of the merge with the collaborators of the rebase ([contracts/internal-interfaces.md](contracts/internal-interfaces.md), "Classes that the merge and the rebase share"):
   - `OperationBranches` with the default branch as `source` and the rebased branch as `target`;
   - `MergeSchemaGate` with `RebaseConflictGate`, `RebaseValidationRecorder`, the repository of T105, the advice of T088, and a `BeforeMergeReader` that has the reader of T102, `RebaseScopeResolver` and a detector of T101 with the set of changes of the rebase;
@@ -664,20 +681,23 @@ through `InfrahubSchemaChangeRebaseApplication`.
   - step 6: build the resolver of the node sets before the first batch. `RebaseSchemaChangeUpdater.update` leaves the transaction that moves `branched_from`;
   - steps 7 to 9: call `MergeSchemaStepApplier.apply` with the result of the gate;
   - steps 10 and 11 as in PR 3, with the schema hash of the registry schema that the final check loaded;
-  - a failure between the first batch of the move and the first closing transaction runs the rollback handler, with the application of the rebase and the timestamps of the steps that started. Read `BranchMergeOrchestrator._roll_back` and `build_failed_merge_application` in `backend/infrahub/core/merge/orchestrator.py` for the form;
-  - `RebaseResult` gains the application ID or none, and what the rebase changed in the schema of the branch.
+  - a failure between the first batch of the move and the first closing transaction runs the rollback handler, with the application of the rebase and the timestamps of the steps that started. Read `BranchMergeOrchestrator._roll_back` and `build_failed_merge_application` in `backend/infrahub/core/merge/orchestrator.py` for the form. This replaces the end of PR 3 that finishes a rebase whose migrations failed;
+  - give every failure after the first batch of the move to the ender of T119, so that `RebaseOrchestrator._end_failed_move` and `StoppedRebaseEnder.end` no longer hold the same comparison of `branched_from` with the time of the rebase;
+  - `RebaseResult` gains the application ID or none, and what the rebase changed in the schema of the branch;
+  - decide with the owner how the work that follows a rebase runs when the rebase raises or stops after the point from which it is finished and not rolled back, for example in the deletion of the closed edges. This includes a rebase whose task is cancelled during the migrations, which leaves the branch `OPEN` with some of the migrations run. In PR 3 the branch is then opened with no event, no reconciliation of the IPAM data, no recompute, no profile refresh and no refresh of the diffs, because `_rebase_branch` submits this work only when the rebase returns. `dev/knowledge/backend/branch-status.md` and `docs/docs/branches/rebase.mdx` state this limit.
 - [ ] T119 [US2] Extend `StoppedRebaseEnder` in `backend/infrahub/core/rebase/stopped_rebase_ender.py` for a rebase that has an application ([research.md](research.md), R8), with its component tests:
   - it reads the rebase application of the branch, and ignores one that was created before `rebase_started_at`;
-  - `running` or `failed`: the rollback handler, with the `at`, the `branched_from` and the step timestamps of the application;
+  - `running` or `failed`: the rollback handler, which the ender takes as a collaborator, with the `at`, the `branched_from` and the step timestamps of the application. This removes two limits of PR 3 that `dev/knowledge/backend/branch-status.md` states: a rebase that fails or stops after `branched_from` moved stays moved, and each process keeps the schema that it held for the branch;
   - `applied`: the deletion, the removal, and `RebaseBranchStateStore.open`;
-  - no application: as in PR 3.
-- [ ] T120 [US1] Change `rebase_branch` in `backend/infrahub/core/branch/tasks.py` and `trigger_rebase_branches` in `backend/infrahub/cli/db.py` ([contracts/internal-interfaces.md](contracts/internal-interfaces.md), "Errors"):
+  - no application: as in PR 3;
+  - decide with the owner whether `SchemaChangeStagedDiscard` stays accepted during a rebase (T082).
+- [ ] T120 [US1] Change `rebase_branch` and `rebase_branch_during_upgrade`, which share `_rebase_branch`, in `backend/infrahub/core/branch/tasks.py`, and `trigger_rebase_branches` in `backend/infrahub/cli/db.py` ([contracts/internal-interfaces.md](contracts/internal-interfaces.md), "Errors"):
   - the flow maps `MergeSchemaChangesRefusedError`, `MergeRefusedError`, `MergeConflictsUnresolvedError` and `MergeConstraintsViolatedError` to a `ValidationError` with the text of the refusal;
   - a rebase that rolled back raises `MigrationFailureError` with the failed step and its error;
   - the events and the changelogs read what the rebase changed in the schema from `RebaseResult`, in place of the migrations of the combined calculation;
   - `trigger_rebase_branches` catches the same two error types as today. Add a test that a rolled-back rebase of one branch is reported as failed and that the next branch is rebased.
 - [ ] T121 [US1] Remove the combined calculation from the rebase (FR-011):
-  - delete `backend/infrahub/core/rebase/combined_schema.py`, and `_validate_rebase_constraints` and `_rebase_constraint_error_messages` in `backend/infrahub/core/branch/tasks.py`;
+  - delete `backend/infrahub/core/rebase/combined_schema.py`, with its protocol `SchemaRebaser` in `backend/infrahub/core/rebase/protocols.py`;
   - search `backend/` for `MergeSchemaAnalyzer`. Delete `backend/infrahub/core/merge/schema_analyzer.py` when no code other than a test uses it, and say so in the pull request description;
   - replace `test_rebase_schemas_handed_to_the_update_coordinator` in `backend/tests/component/core/test_branch_rebase.py`, and `_build_schema_analyzer` and its users in `backend/tests/integration/schema_lifecycle/test_schema_rebase.py`, by tests of what the branch holds after the rebase. No test asserts that a class is no longer called.
 
@@ -712,6 +732,7 @@ have an application.
 - [ ] T129 [US2] Add the points of [quickstart.md](quickstart.md), scenario 7, that have an application to `backend/tests/component/core/rebase/test_stopped_rebase_ender.py`: a stop between two batches of the move, a stop during a step, and a stop after the first closing transaction during the deletion or the removal. For each point, one case rebases the branch again and one case calls the ender. Add a case in which a step fails while the rollback of an earlier stopped rebase runs: the branch stays `NEED_REBASE`, and the next call rolls back again
 - [ ] T130 [US2] Add the test of acceptance scenario 4 of User Story 2 (FR-007) to `backend/tests/component/core/rebase/test_rebase_rollback.py`: after two failed rebases and one successful rebase, the branch holds one rebase application, the applied one. After one more rebase that is rolled back, it holds only the rolled-back one. After a rebase that ends with no step, it holds none
 - [ ] T131 [US2] Extend `backend/tests/functional/branch/test_requests_during_a_rebase.py` with a rebase paused in a step: the four requests of scenario 8 are refused, and `InfrahubSchemaChangeRebaseApplication` returns the application with the status `RUNNING`
+
 ---
 
 ## Phase 10: Tests with the full stack, documents and publication of PR 4
@@ -791,12 +812,12 @@ come before every other task of this phase.
 - [ ] T149 [P] [US3] Update `dev/knowledge/backend/schema-change-rebase.md` and `dev/knowledge/backend/schema-changes.md` for the upgrade rebase and the schema changes that an application owns, search `docs/docs/` for the pages that describe the rebase of a branch after an upgrade and correct them, and add the changelog fragment with the `creating-changelog-entries` skill
 - [ ] T150 [US3] Prepare PR 5: the same checks as T137, with the edge `OWNS_SCHEMA_CHANGE` named in the summary as an "ask first" item
 
-**Checkpoint**: The three user stories are complete, and the five pull requests can be released
+**Checkpoint**: The three user stories are complete, and all the pull requests can be released
 together.
 
 ---
 
-## Phase 12: After the five pull requests
+## Phase 12: After all the pull requests
 
 - [ ] T151 Run the tests of each scenario of [quickstart.md](quickstart.md) once on the last branch of the stack, one Docker-backed session at a time, and compare the result with each success criterion SC-001 to SC-008 of [spec.md](spec.md). Do not run the whole component suite, which CI runs
 - [ ] T152 Give the owner the list of [spec.md](spec.md), "Changes this specification needs in other documents", with the text to change in each one: the description of IFC-3692, the F3 section of the design document, IFC-3697, IFC-3121, [idea-brief.md](idea-brief.md), and `dev/specs/ifc-3623-replay-migrations-on-merge/spec.md` and its `contracts/internal-interfaces.md`. Change a Jira issue or the design document only when the owner asks for it
@@ -813,11 +834,12 @@ together.
   pull request changes.
 - PR 2 (Phases 3 and 4) needs only the setup of Phase 1.
 - PR 3 (Phases 5 and 6) needs PR 2: its restore uses `GraphReverter` and `OperationStateRestorer`,
-  and its state reader uses the lock namespace of `StagedApplyStateReader`.
+  and its state reader uses the lock namespace of `StagedApplyStateReader`. Its second pull request
+  needs its first.
 - PR 4 (Phases 7 to 10) needs PR 3. When it is divided, Phase 7 is the first pull request, and
   Phases 8 to 10 are the second.
 - PR 5 (Phase 11) needs PR 4.
-- Phase 12 needs the five pull requests.
+- Phase 12 needs all the pull requests.
 
 ### User stories
 
@@ -921,9 +943,9 @@ Tests that start Neo4j run one session at a time, also when the tasks are done i
 
 ## Delivery strategy
 
-1. PR 1 and PR 2 are in review. Each fix of PR 1 helps a schema owner without the rest of the
-   work.
-2. PR 3 is the next deliverable. After it, a rebase of a branch with many changes no longer fails
+1. PR 1 and PR 2 are merged into `develop`. Each fix of PR 1 helps a schema owner without the rest
+   of the work.
+2. PR 3 is the next deliverable, in two pull requests. After the second one, a rebase of a branch with many changes no longer fails
    on the memory of one transaction, and a rebase that fails before `branched_from` moves leaves
    the branch as it was.
 3. PR 4 starts with the points that are not verified (T088 to T098), because five of them can
@@ -931,7 +953,7 @@ Tests that start Neo4j run one session at a time, also when the tasks are done i
    the closed edges, the node sets and the owner lists. Stop and ask the owner when one of them
    gives a result that the design documents do not expect.
 4. PR 5 starts with its interfaces (T138 and T139), which the owner reviews before the code.
-5. The five pull requests are released together ([plan.md](plan.md), decision 13).
+5. All the pull requests are released together ([plan.md](plan.md), decision 13).
 
 ## Notes
 
