@@ -1,12 +1,10 @@
 import { Button } from "@infrahub/ui";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 import { toast } from "react-toastify";
 
 import { Icon } from "@/shared/components/display/icon";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
@@ -22,28 +20,32 @@ export interface BranchesToolbarProps {
 
 export function BranchesToolbar({ selectedBranches, onClose }: BranchesToolbarProps) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [searchParams] = useSearchParams();
-  const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation();
   const { clearBranchIfCurrent } = useNavigateAfterBranchRemoval();
+  const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation({
+    leaveDeletedBranches: async (branchNames) => {
+      await Promise.all(branchNames.map(clearBranchIfCurrent));
+    },
+  });
 
   const deletableBranches = selectedBranches.filter((branch) => !branch.is_default);
 
   const handleDelete = async (deleteFromGit: boolean) => {
     const branchNames = deletableBranches.map((branch) => branch.name);
 
-    const currentBranch = searchParams.get(QSP.BRANCH);
-    if (currentBranch && branchNames.includes(currentBranch)) {
-      clearBranchIfCurrent(currentBranch);
-    }
-
     try {
       const result = await deleteBranches({ names: branchNames, deleteFromGit });
 
       if (result.failed.length > 0) {
+        const names = result.failed.map(({ name }) => name).join(", ");
+        const reasons = [...new Set(result.failed.map(({ reason }) => reason).filter(Boolean))];
+
         toast(
           <Alert
             type={ALERT_TYPES.ERROR}
-            message={`Failed to delete ${result.failed.length === 1 ? "branch" : "branches"}: ${result.failed.join(", ")}`}
+            message={[
+              `Failed to delete ${result.failed.length === 1 ? "branch" : "branches"}: ${names}`,
+              ...reasons,
+            ].join(". ")}
           />
         );
       }

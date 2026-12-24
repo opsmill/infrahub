@@ -7,7 +7,7 @@ export type DeleteBranchesParams = {
 
 export type DeleteBranchesResult = {
   deleted: string[];
-  failed: string[];
+  failed: Array<{ name: string; reason: string | null }>;
 };
 
 export type DeleteBranches = (params: DeleteBranchesParams) => Promise<DeleteBranchesResult>;

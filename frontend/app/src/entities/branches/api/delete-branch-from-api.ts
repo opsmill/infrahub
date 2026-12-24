@@ -14,5 +14,6 @@ export function deleteBranchFromApi(params: DeleteBranchFromApiParams) {
   return graphqlClient.mutate({
     mutation: BRANCH_DELETE,
     variables: params,
+    context: { processErrorMessage: () => {} },
   });
 }

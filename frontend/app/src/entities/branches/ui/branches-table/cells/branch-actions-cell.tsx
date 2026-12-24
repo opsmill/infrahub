@@ -1,8 +1,10 @@
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "@infrahub/ui";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "react-toastify";
 
 import { Icon } from "@/shared/components/display/icon";
+import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
@@ -20,9 +22,18 @@ export function BranchActionsCell({ branch }: BranchActionsCellProps) {
   const { isAuthenticated } = useAuth();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const { clearBranchIfCurrent } = useNavigateAfterBranchRemoval();
-  const { mutateAsync: deleteBranch, isPending: isDeleting } = useDeleteBranchMutation();
+  const { mutateAsync: deleteBranch, isPending: isDeleting } = useDeleteBranchMutation({
+    leaveDeletedBranch: clearBranchIfCurrent,
+  });
 
   const isDeleteAllowed = isAuthenticated && !branch.is_default;
+
+  const handleDelete = async (deleteFromGit: boolean) => {
+    await deleteBranch({ name: branch.name, deleteFromGit }).catch((error: Error) => {
+      toast(<Alert type={ALERT_TYPES.ERROR} message={error.message} />);
+    });
+    setShowDeleteModal(false);
+  };
 
   return (
     <>
@@ -60,14 +71,7 @@ export function BranchActionsCell({ branch }: BranchActionsCellProps) {
 
       <ModalDeleteBranch
         branches={[branch]}
-        onDelete={async (scope) => {
-          clearBranchIfCurrent(branch.name);
-          await deleteBranch({
-            name: branch.name,
-            deleteFromGit: scope === DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE,
-          });
-          setShowDeleteModal(false);
-        }}
+        onDelete={(scope) => handleDelete(scope === DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE)}
         isOpen={showDeleteModal}
         onOpenChange={setShowDeleteModal}
         isLoading={isDeleting}

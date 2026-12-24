@@ -13,7 +13,7 @@ export function buildNavigateToPage(navigate: NavigateFunction) {
         : constructPath(listPath);
 
     // replace, not push: Back would otherwise land on a page of the removed branch.
-    navigate(path, { ...options, replace: true });
+    return navigate(path, { ...options, replace: true });
   };
 }
 
@@ -22,7 +22,7 @@ export function buildClearBranchIfCurrent(navigate: NavigateFunction) {
     const currentBranch = getCurrentQsp().get(QSP.BRANCH);
     if (deletedBranchName && currentBranch === deletedBranchName) {
       const path = constructPath(window.location.pathname, [{ name: QSP.BRANCH, exclude: true }]);
-      navigate(path, { replace: true });
+      return navigate(path, { replace: true });
     }
   };
 }

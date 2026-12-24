@@ -7,7 +7,7 @@ export type DeleteBranchesFromApiParams = {
 
 export type DeleteBranchesFromApiResult = {
   deleted: string[];
-  failed: string[];
+  failed: Array<{ name: string; reason: string | null }>;
 };
 
 export async function deleteBranchesFromApi(
@@ -21,10 +21,13 @@ export async function deleteBranchesFromApi(
     (acc, name, index) => {
       const result = results[index];
       const isSuccess = result?.status === "fulfilled" && result.value.data?.BranchDelete?.ok;
-      return {
-        deleted: isSuccess ? [...acc.deleted, name] : acc.deleted,
-        failed: isSuccess ? acc.failed : [...acc.failed, name],
-      };
+      if (isSuccess) return { ...acc, deleted: [...acc.deleted, name] };
+
+      const reason =
+        result?.status === "rejected" && result.reason instanceof Error
+          ? result.reason.message
+          : null;
+      return { ...acc, failed: [...acc.failed, { name, reason }] };
     },
     { deleted: [], failed: [] }
   );

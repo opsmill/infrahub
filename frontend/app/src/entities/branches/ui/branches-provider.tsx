@@ -1,3 +1,4 @@
+import { useIsMutating } from "@tanstack/react-query";
 import { useQueryState } from "nuqs";
 import React from "react";
 import { Navigate } from "react-router";
@@ -11,6 +12,7 @@ import { QSP } from "@/shared/config/qsp";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { findSelectedBranch } from "@/entities/branches/domain/rules/find-selected-branch";
 import { useConfirmBranchIsGone } from "@/entities/branches/ui/hooks/use-confirm-branch-is-gone";
+import { DELETE_BRANCHES_MUTATION_KEY } from "@/entities/branches/ui/queries/branch.query-keys";
 import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
 
 type BranchContext = {
@@ -35,8 +37,12 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
 
   const currentBranch = branches ? findSelectedBranch(branches, branchInQueryString) : null;
 
+  // The server drops a branch from the list when its deletion starts, before it answers the request.
+  const isDeletingBranches = useIsMutating({ mutationKey: DELETE_BRANCHES_MUTATION_KEY }) > 0;
+
   const { goneBranchName, isDefaultBranchGone } = useConfirmBranchIsGone({
     branchName: branchInQueryString,
+    isPaused: isDeletingBranches,
   });
 
   React.useEffect(() => {

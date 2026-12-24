@@ -30,7 +30,7 @@ function BranchDetailsLayout() {
   const branch = branches.find((b) => b.name === branchName);
 
   if (!branch) {
-    return <Navigate to={constructPath("/branches")} />;
+    return <Navigate to={constructPath("/branches")} replace />;
   }
 
   return <BranchDetailsContent branch={branch} />;

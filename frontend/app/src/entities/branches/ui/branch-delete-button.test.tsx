@@ -62,4 +62,29 @@ describe("BranchDeleteButton", () => {
       .toBeVisible();
     expect(currentUrl()).toBe("/branches/feature?branch=feature");
   });
+
+  test("shows the reason once when the deletion fails for another cause than a permission", async () => {
+    // GIVEN
+    respondToDelete({
+      data: { BranchDelete: null },
+      errors: [
+        {
+          message: "Branch feature is being merged",
+          path: ["BranchDelete"],
+          extensions: { code: "VALIDATION_ERROR", http_status: 422, data: {} },
+        },
+      ],
+    });
+    const component = await render(
+      <BranchDeleteButton branch={generateBranch({ name: "feature" })} />
+    );
+    await component.getByRole("button", { name: "Delete" }).click();
+
+    // WHEN
+    await component.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("dialog")).not.toBeInTheDocument();
+    expect(component.getByText("Branch feature is being merged").elements()).toHaveLength(1);
+  });
 });

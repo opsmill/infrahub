@@ -62,4 +62,23 @@ describe("BranchActionsCell", () => {
       .toBeVisible();
     expect(currentUrl()).toBe("/branches?branch=feature");
   });
+
+  test("clears the selected branch once the server deleted it", async () => {
+    // GIVEN
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data: { BranchDelete: { ok: true } } }))
+    );
+    const component = await render(
+      <BranchActionsCell branch={generateBranch({ name: "feature" })} />
+    );
+    await component.getByTestId("branch-actions-cell-feature").click();
+    await component.getByRole("menuitem", { name: "Delete" }).click();
+
+    // WHEN
+    await component.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+
+    // THEN
+    await expect.poll(currentUrl).toBe("/branches");
+  });
 });

@@ -6,14 +6,27 @@ import { store } from "@/shared/stores";
 import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
 import { branchesState } from "@/entities/branches/stores";
-import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+import {
+  branchesQueryKeys,
+  DELETE_BRANCHES_MUTATION_KEY,
+} from "@/entities/branches/ui/queries/branch.query-keys";
 import { getBranchesInfiniteQueryOptions } from "@/entities/branches/ui/queries/get-branches.query";
 
-export function useDeleteBranchesMutation() {
+interface UseDeleteBranchesMutationOptions {
+  leaveDeletedBranches?: (branchNames: string[]) => void | Promise<void>;
+}
+
+export function useDeleteBranchesMutation({
+  leaveDeletedBranches,
+}: UseDeleteBranchesMutationOptions = {}) {
   return useMutation({
+    mutationKey: DELETE_BRANCHES_MUTATION_KEY,
     mutationFn: deleteBranches,
     onSuccess: async (result) => {
       if (result.deleted.length === 0) return;
+
+      // A URL that still names the branch once the list drops it is reported to the user as an error.
+      await leaveDeletedBranches?.(result.deleted);
 
       store.set(branchesState, (prev) => prev.filter((b) => !result.deleted.includes(b.name)));
 

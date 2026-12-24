@@ -14,3 +14,5 @@ export const branchesQueryKeys = {
   actionState: (params: BranchActionStateKeyParams) =>
     [...branchesQueryKeys.all, "action-state", params] as const,
 } as const;
+
+export const DELETE_BRANCHES_MUTATION_KEY = ["branches", "delete"] as const;

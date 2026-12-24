@@ -30,3 +30,16 @@ comparing the name.
 The current branch lives in the URL, and the default branch is represented by the *absence* of the
 branch parameter — so its pages keep clean, shareable URLs. Writing the branch means writing that
 parameter; there is no separate client-side store to keep in step.
+
+## Deleting the selected branch
+
+`BranchesProvider` treats a branch that the URL names and the branch list omits as gone: it shows an
+error and redirects to the homepage. That is right when somebody else deleted the branch, and wrong
+when the user just deleted it. Code that deletes a branch therefore has two obligations:
+
+- **Leave the branch before the caches drop it.** Pass the navigation to the delete mutation hook,
+  which waits for it before updating the branch list. Navigating after the mutation resolves is too
+  late, because the hook has reloaded the list by then.
+- **Use `DELETE_BRANCHES_MUTATION_KEY` as the mutation key.** The server drops a branch from the list
+  when its deletion starts, before it answers the request, so a list that reloads in between already
+  omits the branch. The provider waits while a mutation with this key is pending.

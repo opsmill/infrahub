@@ -1,7 +1,9 @@
 import { Button } from "@infrahub/ui";
 import { useState } from "react";
+import { toast } from "react-toastify";
 
 import { Icon } from "@/shared/components/display/icon";
+import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchDetail } from "@/entities/branches/domain/model/branch";
@@ -17,9 +19,18 @@ export const BranchDeleteButton = ({ branch }: BranchDeleteButtonProps) => {
   const { isAuthenticated } = useAuth();
   const [displayModal, setDisplayModal] = useState(false);
   const { navigateToPage } = useNavigateAfterBranchRemoval();
-  const { mutateAsync: deleteBranch, isPending: isDeleting } = useDeleteBranchMutation();
+  const { mutateAsync: deleteBranch, isPending: isDeleting } = useDeleteBranchMutation({
+    leaveDeletedBranch: (branchName) => navigateToPage("/branches", branchName),
+  });
 
   const isDisabled = !isAuthenticated || !!branch.is_default || isDeleting;
+
+  const handleDelete = async (deleteFromGit: boolean) => {
+    await deleteBranch({ name: branch.name, deleteFromGit }).catch((error: Error) => {
+      toast(<Alert type={ALERT_TYPES.ERROR} message={error.message} />);
+    });
+    setDisplayModal(false);
+  };
 
   return (
     <>
@@ -30,13 +41,7 @@ export const BranchDeleteButton = ({ branch }: BranchDeleteButtonProps) => {
 
       <ModalDeleteBranch
         branches={[branch]}
-        onDelete={async (scope) => {
-          navigateToPage("/branches", branch.name);
-          await deleteBranch({
-            name: branch.name,
-            deleteFromGit: scope === DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE,
-          });
-        }}
+        onDelete={(scope) => handleDelete(scope === DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE)}
         isOpen={displayModal}
         onOpenChange={setDisplayModal}
         isLoading={isDeleting}
