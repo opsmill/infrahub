@@ -73,9 +73,17 @@ You can do this with: `docker image prune -a`
 
 For upgrades to Infrahub Enterprise 1.13 or later, pass your [license values](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) explicitly. If you use bundled Neo4j, set [both Neo4j settings](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) to the same quoted value. An earlier chart may have set `acceptLicenseAgreement` to `"yes"` by default. The upgrade stops if `--reuse-values` carries that default forward without a matching `neo4jLicenseAgreement`.
 
-The Enterprise chart runs `infrahub-enterprise license check` once for the API server and once for the task workers before migrations or pod replacement. Keep Helm hooks enabled. Create any new Secrets and ConfigMaps the target workloads reference before the upgrade. Use new names for changed settings so the checks read the intended versions.
+### Check the target configurations
 
-If either check fails, inspect the failed Job's logs, correct the settings and retry the upgrade. Do not start a manual migration after a failed check.
+For 1.13 and later, run the checks yourself **before you run `helm upgrade`, migrate the database or stop any pods**. Do this even if `infrahub.upgrade.enabled` is false. Helm rejects missing, blank, non-string or conflicting Infrahub values. A typo or an override in a mounted file can still prevent the new pods from starting after a migration.
+
+1. Keep the current release running. For each distinct API server and task worker configuration, prepare a temporary container with the target Enterprise image. Give it the environment, Secrets, ConfigMaps and mount paths you plan to deploy. Check the file selected by `INFRAHUB_CONFIG` (default `infrahub.toml`). If `agreement` under `[license]` contains a value, it overrides `INFRAHUB_LICENSE_AGREEMENT`.
+2. Run `infrahub-enterprise license check` as the command in each container. If the command is unavailable or exits with a nonzero code, correct the image or settings and repeat all checks. Leave the current release running.
+3. Proceed only when every check exits with code 0 and you have confirmed that all workloads use the same agreement. The command checks each configuration independently. It does not connect to the database, start an evaluation or check Neo4j acceptance.
+
+Helm does not run these checks. The license information in `infrahub upgrade --check` and `infrahub upgrade` does not block migrations.
+
+### Upgrade the Helm release
 
 Set `CHART_VERSION` to the target Enterprise chart version. Use your release name, namespace and complete values file. The examples use the release name `infrahub` in the current namespace.
 
@@ -84,7 +92,7 @@ helm upgrade infrahub oci://registry.opsmill.io/opsmill/chart/infrahub-enterpris
   --version "${CHART_VERSION:?Set CHART_VERSION to the target chart version}" -f values.yml
 ```
 
-Continue only after Helm reports a successful upgrade. If `infrahub.upgrade.enabled` is true, the chart already ran the migration job after both checks passed. Otherwise, run the upgrade in the new API server deployment and wait for it to succeed.
+Continue only after Helm reports a successful upgrade. If `infrahub.upgrade.enabled` is true, the chart already ran the migration job. Otherwise, run the upgrade in the new API server deployment and wait for it to succeed.
 
 ```bash
 kubectl exec deployment/infrahub-infrahub-server -- infrahub upgrade
