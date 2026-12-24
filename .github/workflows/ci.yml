@@ -333,10 +333,6 @@ jobs:
         run: "uv run ty check ."
       - name: "Linting: mypy"
         run: "uv run invoke backend.mypy"
-      # Collection only, so it belongs with the cheap checks rather than on the
-      # huge-runner shard it used to delay.
-      - name: "Validate component test shards"
-        run: "uv run invoke backend.validate-component-shards"
 
   infrahub-uv-check:
     if: |
@@ -504,6 +500,42 @@ jobs:
           disable_search: true
           name: backend-unit-python-${{ matrix.python-version }}
 
+  # ------------------------------------------ Test durations ------------------------------------------
+  # Fetched once per run: every group of a split must read the same file, otherwise
+  # a test can run in two groups or in none.
+  backend-test-timings:
+    if: needs.files-changed.outputs.backend == 'true'
+    needs: ["files-changed"]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: "Check out repository code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Fetch the test durations from Codecov"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch has no previous commit: start from the pushed one.
+          git fetch --no-tags --depth=20 origin "$BASE_SHA" || BASE_SHA="$GITHUB_SHA"
+          commits=()
+          for commit in $(git log --first-parent --max-count=20 --format=%H "$BASE_SHA"); do
+            commits+=(--commit "$commit")
+          done
+          python3 utilities/ci_split/fetch_timings.py --repository "$GITHUB_REPOSITORY" "${commits[@]}" \
+            --path backend/tests/component --path backend/tests/integration --output .test_durations
+      - name: "Upload the test durations"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-durations
+          path: .test_durations
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+
   # ------------------------------------------ Huge-runner gate ------------------------------------------
   huge-runner-gate:
     name: Gate for huge-runner jobs
@@ -538,6 +570,7 @@ jobs:
       - documentation
       - validate-generated-documentation
       - validate-dev-guideline-links
+      - backend-test-timings
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -564,12 +597,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - "graphql"
-          - "core-diff"
-          - "core-schema"
-          - "resource-manager-git"
-          - "other"
+        # The number of entries is the number of groups the suite is split into.
+        group: [1, 2, 3, 4, 5]
     runs-on:
       group: huge-runners
     timeout-minutes: 45
@@ -599,9 +628,13 @@ jobs:
           python-version: ${{ needs.prepare-environment.outputs.PYTHON_VERSION }}
       - name: Install dependencies
         run: "uv sync --all-groups"
-      - name: "Component Tests (${{ matrix.shard }})"
+      - name: "Download the test durations"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-test-durations
+      - name: "Component Tests (${{ matrix.group }})"
         id: component_tests
-        run: "uv run invoke backend.test-component --shard ${{ matrix.shard }}"
+        run: "uv run invoke backend.test-component --splits ${{ strategy.job-total }} --group ${{ matrix.group }}"
       - name: Upload component coverage
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -610,7 +643,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           disable_search: true
-          flags: backend-component-${{ matrix.shard }}
+          flags: backend-component
       - name: Upload component test results
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -620,7 +653,7 @@ jobs:
           report_type: test_results
           files: pytest-junit.xml
           disable_search: true
-          name: backend-component-${{ matrix.shard }}
+          name: backend-component-${{ matrix.group }}
       # - name: Generate tracing spans
       #   if: always() && github.event.pull_request.head.repo.fork == false && github.actor != 'dependabot[bot]'
       #   uses: inception-health/otel-upload-test-artifact-action@v1
@@ -640,9 +673,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Shard contents live in INTEGRATION_TEST_SHARDS in tasks/backend.py; keep this
-        # list in sync with it (the catch-all shard runs everything not named there).
-        shard: [a, b]
+        group: [1, 2]
     runs-on:
       group: "huge-runners"
     timeout-minutes: 30
@@ -671,12 +702,13 @@ jobs:
           python-version: ${{ needs.prepare-environment.outputs.PYTHON_VERSION }}
       - name: Install dependencies
         run: "uv sync --all-groups"
-      - name: "Validate integration test shards"
-        if: matrix.shard == 'b'
-        run: "uv run invoke backend.validate-integration-shards"
-      - name: "Integration Tests (${{ matrix.shard }})"
+      - name: "Download the test durations"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-test-durations
+      - name: "Integration Tests (${{ matrix.group }})"
         id: integration_tests
-        run: "uv run invoke backend.test-integration --shard ${{ matrix.shard }}"
+        run: "uv run invoke backend.test-integration --splits ${{ strategy.job-total }} --group ${{ matrix.group }}"
       - name: Upload integration coverage
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -685,7 +717,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           disable_search: true
-          flags: backend-integration-${{ matrix.shard }}
+          flags: backend-integration
       - name: Upload integration test results
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -695,7 +727,7 @@ jobs:
           report_type: test_results
           files: pytest-junit.xml
           disable_search: true
-          name: backend-integration-${{ matrix.shard }}
+          name: backend-integration-${{ matrix.group }}
 
   backend-tests-functional:
     if: |

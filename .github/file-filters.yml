@@ -19,6 +19,7 @@ dev_guidelines:
 
 backend_files: &backend_files
   - "backend/**"
+  - "utilities/ci_split/**" # Decides which backend tests each CI job runs
 
 sdk_files: &sdk_files
   - "python_sdk" # Catch updates to the submodule commit

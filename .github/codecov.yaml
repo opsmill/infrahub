@@ -11,19 +11,9 @@ flags:
     carryforward: true
   backend-unit-python-3.14:
     carryforward: true
-  backend-component-graphql:
+  backend-component:
     carryforward: true
-  backend-component-core-diff:
-    carryforward: true
-  backend-component-core-schema:
-    carryforward: true
-  backend-component-resource-manager-git:
-    carryforward: true
-  backend-component-other:
-    carryforward: true
-  backend-integration-a:
-    carryforward: true
-  backend-integration-b:
+  backend-integration:
     carryforward: true
   backend-functional:
     carryforward: true

@@ -13,22 +13,22 @@ cleanup. For a stalled async test, capture suspended coroutine await chains and 
 a thread stack showing an idle event loop does not identify the operation it awaits.
 
 Read phase durations from the `slowest 20 durations` list at the end of the CI job log, or from
-`--durations=0` in a local run. The JUnit report in `pytest-junit.xml` holds the call phase only
-(`junit_duration_report = "call"`), so it leaves out fixture setup and teardown. The time between two
-result lines of the same worker (`[gw0]`, `[gw1]`) in the CI log covers the previous test's teardown
-and the next test's setup and call. It includes all three phases but mixes two tests, so it is neither
-the total time of one test nor the time of one phase.
+`--durations=0` in a local run. The JUnit report in `pytest-junit.xml` holds one total per test
+(`junit_duration_report = "total"`), which includes fixture setup and teardown. The setup of a fixture
+shared by a class or a module counts on the first test that requests it.
 
 Compare a failing attempt with a passing attempt on the same commit. Reproduce the preceding tests,
 worker count, and resource load where practical. Record differences from CI, including dependency
 versions and container configuration. Separate slow progress from a blocked operation: less setup
 work can reduce contention without fixing a deadlock.
 
-Measure a component shard the way CI runs it:
-`PYTEST_XDIST_WORKER_COUNT=2 uv run invoke backend.test-component --shard <shard>` runs the whole
-shard with coverage on 2 xdist workers with `--dist loadscope`, as the component jobs do. Without the
-variable, the task runs one worker. A change that made seven modules 19% to 32% faster in local runs
-without coverage made the CI shard no faster.
+Measure a component job the way CI runs it:
+`PYTEST_XDIST_WORKER_COUNT=2 uv run invoke backend.test-component --splits <jobs> --group <number>`
+runs one group with coverage on 2 xdist workers with `--dist loadscope`, as the component jobs do.
+Without the variable, the task runs one worker. Pass the `.test_durations` artifact of the CI run, so
+that the group holds the same tests (see
+[How CI splits a suite](../../knowledge/backend/testing.md#how-ci-splits-a-suite)). A change that made
+seven modules 19% to 32% faster in local runs without coverage made the CI job no faster.
 
 When a whole job reaches its limit with every test passing, measure what the job adds to the tests.
 Measuring code coverage (`--cov`) slows every test, most on Python versions before 3.14, where
