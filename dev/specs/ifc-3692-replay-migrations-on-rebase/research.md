@@ -334,6 +334,13 @@ default branch with the global branch beside it. `core/query/rollback.py` covers
 branch and the global branch", and the staged apply uses it for a branch
 (`core/schema_change/staging/apply_recoverer.py::StagedApplyRecoverer`).
 
+**Not known**: where the end of a stopped rebase reads the `schema_changed_at` of the branch from
+before the rebase, which the handler needs to realign the stored schema hash
+(`PreMergeState.target_schema_changed_at`). The orchestrator of PR 3 holds it in memory. A merge
+stores it on the source branch (`pre_merge_destination_schema_changed_at`), and a rebase stores
+only `rebase_started_at` and `status_before_rebase`. PR 4 tests whether a step changes
+`schema_changed_at` of the rebased branch in the database, then the owner decides.
+
 ## R8. A rebase that runs, a rebase that stopped, and what ends it
 
 **Decision**:
@@ -360,7 +367,9 @@ branch and the global branch", and the staged apply uses it for a branch
 - What ends a stopped rebase depends on the application of that rebase:
   - `running` or `failed`: the rollback of R7;
   - `applied`: the deletion of the closed edges and the removal of the stored start times, then
-    the second closing transaction;
+    the second closing transaction. A branch whose status before the rebase was
+    `NEED_UPGRADE_REBASE` keeps that status, because the end of a stopped rebase runs no graph
+    migration (FR-009);
   - no application, and the `branched_from` of the branch is earlier than
     `rebase_started_at`: the stored start times are restored, the status is restored and the two
     properties are cleared. The rebase stopped before its gate, or it had no step and stopped
@@ -481,6 +490,12 @@ the others.
 
 **Not verified**: how the planner takes steps that come from four lists instead of two. The
 first task of PR 5 reads `SchemaReplayPlanner.plan_direction` for this.
+
+**Not known**: what the upgrade rebase builds for a branch that keeps `NEED_UPGRADE_REBASE` after
+the end of a stopped rebase finished it (R8). The `branched_from` of that branch is later than the
+upgrade, its schema changes with the source `upgrade` can already be stored, and the next rebase
+removes the application that owns the schema changes built for the default branch. The first task
+of PR 5 records it.
 
 ## R13. Test levels
 

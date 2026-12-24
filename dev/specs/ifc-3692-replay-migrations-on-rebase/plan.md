@@ -461,7 +461,7 @@ The move alone took 29.88 s at 2,000,000 edges.
 - The removal of the combined calculation (FR-011).
 - The integration tests of a rebase with steps, of a rebase that rolls back, and of a rebase
   followed by a merge.
-- Knowledge documents: `schema-changes.md`, `merge-schema-checks.md` and a new
+- Knowledge documents: `branch-status.md`, `schema-changes.md`, `merge-schema-checks.md` and a new
   `schema-change-rebase.md`, in `dev/knowledge/backend/`.
 
 If this pull request passes 10,000 lines, it is divided in two: the gate and the application
@@ -607,4 +607,10 @@ The plan made these. Each can be reversed without a change to the rest.
 - Whether `core/schema_change/history_reader.py::SchemaChangeHistoryReader` should leave the steps
   of a rebase of another branch out of the `steps` of a schema change of the default branch. With
   decision 4 a schema change of the default branch holds at most one such step for each branch.
+- Where the end of a stopped rebase reads the `schema_changed_at` of the branch from before the
+  rebase, which the rollback handler needs ([research.md](research.md), R7). PR 4 tests whether a
+  step changes that value in the database. A new property of the `Branch` vertex is an "ask first"
+  item.
+- What the upgrade rebase builds for a branch that keeps `NEED_UPGRADE_REBASE` after the end of a
+  stopped rebase finished it ([research.md](research.md), R12). The first task of PR 5 records it.
 - The key of the separate Jira issue of decision 3 is not known.
