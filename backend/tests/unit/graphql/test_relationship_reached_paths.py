@@ -5,18 +5,23 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core import registry
+from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.regeneration.models import PeerFilters, ReachedPath, RelationshipHop, RelationshipRead
+from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
-from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.graphql.manager import STATIC_EDGES_WITH_NODE_METADATA, GraphQLSchemaManager
+from infrahub.graphql.registry import registry as graphql_registry
+from infrahub.types import ATTRIBUTE_TYPES
 from tests.constants import TestKind
-from tests.helpers.schema import CAR_SCHEMA, DEVICE_SCHEMA, load_schema
-from tests.helpers.test_app import TestInfrahubApp
+from tests.helpers.schema import CAR_SCHEMA, DEVICE_SCHEMA
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
-    from infrahub.database import InfrahubDatabase
+    from collections.abc import Generator
+
+    from graphql import GraphQLSchema
+
     from infrahub.graphql.analyzer import GraphQLQueryReport
 
 
@@ -25,6 +30,8 @@ class QueryCase:
     name: str
     query: str
 
+
+BRANCH = "main"
 
 SINGLE_HOP = """
 query { TestingCar { edges { node { owner { node { name { value } } } } } } }
@@ -199,30 +206,62 @@ query { TestingDevice { edges { node { interfaces { edges { node {
 ]
 
 
-async def _query_report(db: InfrahubDatabase, branch: Branch, query: str) -> GraphQLQueryReport:
-    schema_branch = registry.schema.get_schema_branch(name=branch.name)
-    gql_params = await prepare_graphql_params(db=db, branch=branch)
-    return InfrahubGraphQLQueryAnalyzer(
-        query=query, schema=gql_params.schema, branch=branch, schema_branch=schema_branch
-    ).query_report
+@dataclass(frozen=True)
+class QueriedSchema:
+    """The core schema with the kinds of a test, and the GraphQL schema that a query on them is read against."""
+
+    schema_branch: SchemaBranch
+    graphql_schema: GraphQLSchema
+
+    @classmethod
+    def build(cls, schema: SchemaRoot) -> QueriedSchema:
+        schema_branch = SchemaBranch(cache={}, name=BRANCH)
+        for loaded in (SchemaRoot(**internal_schema), SchemaRoot(**core_models), schema):
+            schema_branch.load_schema(schema=loaded)
+        schema_branch.process()
+        return cls(
+            schema_branch=schema_branch, graphql_schema=GraphQLSchemaManager(schema=schema_branch).get_graphql_schema()
+        )
+
+    def query_report(self, query: str) -> GraphQLQueryReport:
+        return InfrahubGraphQLQueryAnalyzer(
+            query=query, schema=self.graphql_schema, branch=Branch(name=BRANCH), schema_branch=self.schema_branch
+        ).query_report
+
+    def reached_paths(self, query: str) -> dict[str, tuple[ReachedPath, ...]]:
+        return self.query_report(query).relationship_reached_paths_by_kind
 
 
-async def _reached_paths(db: InfrahubDatabase, branch: Branch, query: str) -> dict[str, tuple[ReachedPath, ...]]:
-    return (await _query_report(db, branch, query)).relationship_reached_paths_by_kind
+@pytest.fixture(scope="module")
+def restored_graphql_types() -> Generator[None]:
+    """Undo what a build of the GraphQL schema adds to the statically defined types, which the whole process shares."""
+    shared_fields = [data_type.get_graphql_type()._meta.fields for data_type in ATTRIBUTE_TYPES.values()]
+    shared_fields.extend(edge._meta.fields for edge in STATIC_EDGES_WITH_NODE_METADATA)
+    copies = [dict(fields) for fields in shared_fields]
+    yield
+    # Graphene freezes the options that hold the fields, so the same dictionaries are filled again.
+    for fields, copy in zip(shared_fields, copies, strict=True):
+        fields.clear()
+        fields.update(copy)
+    graphql_registry.clear_cache()
 
 
-class TestReachedPathsFromQueryCarSchema(TestInfrahubApp):
-    @pytest.fixture(scope="class")
-    async def car_schema(self, db: InfrahubDatabase, default_branch: Branch) -> None:
-        await load_schema(db=db, schema=CAR_SCHEMA, update_db=True)
+@pytest.fixture(scope="module")
+def car_schema(restored_graphql_types: None) -> QueriedSchema:
+    return QueriedSchema.build(schema=CAR_SCHEMA)
 
-    async def test_single_hop_query_narrows_to_the_owner(
-        self, db: InfrahubDatabase, default_branch: Branch, car_schema: None
-    ) -> None:
-        owner = registry.schema.get(name=TestKind.CAR, branch=default_branch).get_relationship("owner")
+
+@pytest.fixture(scope="module")
+def device_schema(restored_graphql_types: None) -> QueriedSchema:
+    return QueriedSchema.build(schema=DEVICE_SCHEMA)
+
+
+class TestReachedPathsFromQueryCarSchema:
+    def test_single_hop_query_narrows_to_the_owner(self, car_schema: QueriedSchema) -> None:
+        owner = car_schema.schema_branch.get(name=TestKind.CAR, duplicate=False).get_relationship("owner")
         assert owner.identifier is not None
 
-        result = await _reached_paths(db, default_branch, SINGLE_HOP)
+        result = car_schema.reached_paths(SINGLE_HOP)
 
         assert result == {
             TestKind.PERSON: (
@@ -238,16 +277,14 @@ class TestReachedPathsFromQueryCarSchema(TestInfrahubApp):
             )
         }
 
-    async def test_a_kind_reached_by_two_relationships_keeps_both(
-        self, db: InfrahubDatabase, default_branch: Branch, car_schema: None
-    ) -> None:
-        car = registry.schema.get(name=TestKind.CAR, branch=default_branch)
+    def test_a_kind_reached_by_two_relationships_keeps_both(self, car_schema: QueriedSchema) -> None:
+        car = car_schema.schema_branch.get(name=TestKind.CAR, duplicate=False)
         owner = car.get_relationship("owner")
         assert owner.identifier is not None
         previous_owner = car.get_relationship("previous_owner")
         assert previous_owner.identifier is not None
 
-        result = await _reached_paths(db, default_branch, TWO_RELATIONSHIPS_TO_THE_SAME_KIND)
+        result = car_schema.reached_paths(TWO_RELATIONSHIPS_TO_THE_SAME_KIND)
 
         assert result.keys() == {TestKind.PERSON}
         assert set(result[TestKind.PERSON]) == {
@@ -271,13 +308,13 @@ class TestReachedPathsFromQueryCarSchema(TestInfrahubApp):
             ),
         }
 
-    async def test_a_kind_read_at_a_root_and_through_a_relationship_keeps_an_empty_chain_besides_its_chain(
-        self, db: InfrahubDatabase, default_branch: Branch, car_schema: None
+    def test_a_kind_read_at_a_root_and_through_a_relationship_keeps_an_empty_chain_besides_its_chain(
+        self, car_schema: QueriedSchema
     ) -> None:
-        owner = registry.schema.get(name=TestKind.CAR, branch=default_branch).get_relationship("owner")
+        owner = car_schema.schema_branch.get(name=TestKind.CAR, duplicate=False).get_relationship("owner")
         assert owner.identifier is not None
 
-        result = await _reached_paths(db, default_branch, ROOT_AND_TRAVERSED)
+        result = car_schema.reached_paths(ROOT_AND_TRAVERSED)
 
         assert result == {
             TestKind.PERSON: (
@@ -295,28 +332,22 @@ class TestReachedPathsFromQueryCarSchema(TestInfrahubApp):
         }
 
     @pytest.mark.parametrize("case", ACCOUNT_IN_A_FRAGMENT_UNDER_FIELD_METADATA, ids=lambda case: case.name)
-    async def test_a_kind_read_in_a_fragment_under_field_metadata_gets_no_chain(
-        self, db: InfrahubDatabase, default_branch: Branch, car_schema: None, case: QueryCase
+    def test_a_kind_read_in_a_fragment_under_field_metadata_gets_no_chain(
+        self, car_schema: QueriedSchema, case: QueryCase
     ) -> None:
-        report = await _query_report(db, default_branch, case.query)
+        report = car_schema.query_report(case.query)
 
         assert InfrahubKind.ACCOUNT in report.traversed_kinds
         assert InfrahubKind.ACCOUNT not in report.relationship_reached_paths_by_kind
 
 
-class TestReachedPathsFromQueryDeviceSchema(TestInfrahubApp):
-    @pytest.fixture(scope="class")
-    async def device_schema(self, db: InfrahubDatabase, default_branch: Branch) -> None:
-        await load_schema(db=db, schema=DEVICE_SCHEMA, update_db=True)
-
-    async def test_generic_peer_resolves_to_its_concrete_implementations(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None
-    ) -> None:
-        device = registry.schema.get(name=TestKind.DEVICE, branch=default_branch)
+class TestReachedPathsFromQueryDeviceSchema:
+    def test_generic_peer_resolves_to_its_concrete_implementations(self, device_schema: QueriedSchema) -> None:
+        device = device_schema.schema_branch.get(name=TestKind.DEVICE, duplicate=False)
         interfaces = device.get_relationship("interfaces")
         assert interfaces.identifier is not None
 
-        result = await _reached_paths(db, default_branch, GENERIC_PEER)
+        result = device_schema.reached_paths(GENERIC_PEER)
 
         interface_chain = ReachedPath(
             hops=(
@@ -332,13 +363,13 @@ class TestReachedPathsFromQueryDeviceSchema(TestInfrahubApp):
             TestKind.VIRTUAL_INTERFACE: (interface_chain,),
         }
 
-    async def test_a_read_on_a_generic_root_is_recorded_once_per_implementation(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None
-    ) -> None:
-        device = registry.schema.get(name=TestKind.PHYSICAL_INTERFACE, branch=default_branch).get_relationship("device")
+    def test_a_read_on_a_generic_root_is_recorded_once_per_implementation(self, device_schema: QueriedSchema) -> None:
+        device = device_schema.schema_branch.get(name=TestKind.PHYSICAL_INTERFACE, duplicate=False).get_relationship(
+            "device"
+        )
         assert device.identifier is not None
 
-        report = await _query_report(db, default_branch, DEVICE_OF_A_GENERIC_ROOT)
+        report = device_schema.query_report(DEVICE_OF_A_GENERIC_ROOT)
 
         assert report.relationship_reads == tuple(
             RelationshipRead(
@@ -353,33 +384,31 @@ class TestReachedPathsFromQueryDeviceSchema(TestInfrahubApp):
         )
 
     @pytest.mark.parametrize("case", SFP_FRAGMENT_QUERIES, ids=lambda case: case.name)
-    async def test_a_field_read_inside_a_fragment_is_in_the_read_set(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None, case: QueryCase
+    def test_a_field_read_inside_a_fragment_is_in_the_read_set(
+        self, device_schema: QueriedSchema, case: QueryCase
     ) -> None:
-        report = await _query_report(db, default_branch, case.query)
+        report = device_schema.query_report(case.query)
 
         assert report.requested_read[TestKind.SFP].attributes == {"serial_number"}
 
     @pytest.mark.parametrize("case", SFP_BESIDE_A_SPREAD_OF_AN_UNDEFINED_FRAGMENT, ids=lambda case: case.name)
-    async def test_a_spread_of_an_undefined_fragment_is_skipped(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None, case: QueryCase
-    ) -> None:
-        report = await _query_report(db, default_branch, case.query)
+    def test_a_spread_of_an_undefined_fragment_is_skipped(self, device_schema: QueriedSchema, case: QueryCase) -> None:
+        report = device_schema.query_report(case.query)
 
         assert report.requested_read[TestKind.SFP].attributes == {"serial_number"}
 
     @pytest.mark.parametrize("case", SFP_FRAGMENT_QUERIES, ids=lambda case: case.name)
-    async def test_a_kind_reached_through_a_fragment_keeps_the_chain_through_it(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None, case: QueryCase
+    def test_a_kind_reached_through_a_fragment_keeps_the_chain_through_it(
+        self, device_schema: QueriedSchema, case: QueryCase
     ) -> None:
-        device = registry.schema.get(name=TestKind.DEVICE, branch=default_branch)
+        device = device_schema.schema_branch.get(name=TestKind.DEVICE, duplicate=False)
         interfaces = device.get_relationship("interfaces")
         assert interfaces.identifier is not None
-        physical_interface = registry.schema.get(name=TestKind.PHYSICAL_INTERFACE, branch=default_branch)
+        physical_interface = device_schema.schema_branch.get(name=TestKind.PHYSICAL_INTERFACE, duplicate=False)
         sfp = physical_interface.get_relationship("sfp")
         assert sfp.identifier is not None
 
-        result = await _reached_paths(db, default_branch, case.query)
+        result = device_schema.reached_paths(case.query)
 
         interfaces_hop = RelationshipHop(
             node_kind=TestKind.DEVICE,
@@ -399,14 +428,14 @@ class TestReachedPathsFromQueryDeviceSchema(TestInfrahubApp):
             TestKind.SFP: (sfp_chain,),
         }
 
-    async def test_a_fragment_on_an_implementation_of_a_generic_root_reaches_from_the_root(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None
+    def test_a_fragment_on_an_implementation_of_a_generic_root_reaches_from_the_root(
+        self, device_schema: QueriedSchema
     ) -> None:
-        physical_interface = registry.schema.get(name=TestKind.PHYSICAL_INTERFACE, branch=default_branch)
+        physical_interface = device_schema.schema_branch.get(name=TestKind.PHYSICAL_INTERFACE, duplicate=False)
         sfp = physical_interface.get_relationship("sfp")
         assert sfp.identifier is not None
 
-        result = await _reached_paths(db, default_branch, SFP_INSIDE_A_FRAGMENT_ON_A_GENERIC_ROOT)
+        result = device_schema.reached_paths(SFP_INSIDE_A_FRAGMENT_ON_A_GENERIC_ROOT)
 
         sfp_hop = RelationshipHop(
             node_kind=TestKind.PHYSICAL_INTERFACE,
@@ -418,17 +447,15 @@ class TestReachedPathsFromQueryDeviceSchema(TestInfrahubApp):
             TestKind.SFP: (ReachedPath(hops=(sfp_hop,)),),
         }
 
-    async def test_a_named_fragment_spread_at_two_places_keeps_a_chain_for_each(
-        self, db: InfrahubDatabase, default_branch: Branch, device_schema: None
-    ) -> None:
-        device = registry.schema.get(name=TestKind.DEVICE, branch=default_branch)
+    def test_a_named_fragment_spread_at_two_places_keeps_a_chain_for_each(self, device_schema: QueriedSchema) -> None:
+        device = device_schema.schema_branch.get(name=TestKind.DEVICE, duplicate=False)
         interfaces = device.get_relationship("interfaces")
         assert interfaces.identifier is not None
-        physical_interface = registry.schema.get(name=TestKind.PHYSICAL_INTERFACE, branch=default_branch)
+        physical_interface = device_schema.schema_branch.get(name=TestKind.PHYSICAL_INTERFACE, duplicate=False)
         sfp = physical_interface.get_relationship("sfp")
         assert sfp.identifier is not None
 
-        result = await _reached_paths(db, default_branch, SFP_SPREAD_AT_TWO_PLACES)
+        result = device_schema.reached_paths(SFP_SPREAD_AT_TWO_PLACES)
 
         interfaces_hop = RelationshipHop(
             node_kind=TestKind.DEVICE,
@@ -499,19 +526,15 @@ PEER_FILTER_CASES = [
 ]
 
 
-class TestPeerFiltersFromQueryCarSchema(TestInfrahubApp):
-    @pytest.fixture(scope="class")
-    async def car_schema(self, db: InfrahubDatabase, default_branch: Branch) -> None:
-        await load_schema(db=db, schema=CAR_SCHEMA, update_db=True)
-
+class TestPeerFiltersFromQueryCarSchema:
     @pytest.mark.parametrize("case", PEER_FILTER_CASES, ids=lambda case: case.name)
-    async def test_the_filters_of_a_relationship_read(
-        self, db: InfrahubDatabase, default_branch: Branch, car_schema: None, case: PeerFilterCase
-    ) -> None:
-        report = await _query_report(db, default_branch, _red_cars_of_the_manufacturer(case.arguments))
+    def test_the_filters_of_a_relationship_read(self, car_schema: QueriedSchema, case: PeerFilterCase) -> None:
+        report = car_schema.query_report(_red_cars_of_the_manufacturer(case.arguments))
 
-        manufacturer = registry.schema.get(name=TestKind.MANUFACTURER, branch=default_branch).get_relationship("cars")
-        car_manufacturer = registry.schema.get(name=TestKind.CAR, branch=default_branch).get_relationship(
+        manufacturer = car_schema.schema_branch.get(name=TestKind.MANUFACTURER, duplicate=False).get_relationship(
+            "cars"
+        )
+        car_manufacturer = car_schema.schema_branch.get(name=TestKind.CAR, duplicate=False).get_relationship(
             "manufacturer"
         )
         assert manufacturer.identifier is not None

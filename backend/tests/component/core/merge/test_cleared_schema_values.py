@@ -288,7 +288,7 @@ async def _schema_analyzer(
 
 
 class TestMergeOfAClearedRegex:
-    async def test_merge_accepts_a_branch_node_that_the_cleared_regex_rejected(
+    async def test_merge_accepts_the_nodes_that_the_cleared_regex_rejected_and_keeps_a_change_on_main(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -300,39 +300,8 @@ class TestMergeOfAClearedRegex:
         await _create_widget(
             db=db, branch=branch, kind=widget_kind, name="branch-widget", code=REJECTED_BY_STORED_REGEX
         )
-
-        await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
-
-        assert _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex is None
-
-    async def test_merge_accepts_a_main_node_that_the_cleared_regex_rejected(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        widget_kind: str,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         await _create_widget_on_main_without_its_regex(
             db=db, default_branch=default_branch_scope_class, kind=widget_kind
-        )
-
-        await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
-
-        assert _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex is None
-
-    async def test_merge_ignores_an_unrelated_change_on_main(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        widget_kind: str,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
-        await _create_widget(
-            db=db, branch=branch, kind=widget_kind, name="branch-widget", code=REJECTED_BY_STORED_REGEX
         )
         await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_change_label)
 
@@ -397,12 +366,15 @@ class TestMergeOfAClearedRegex:
 
 
 class TestRebaseOfAClearedRegex:
-    async def test_rebase_accepts_a_branch_node_that_the_cleared_regex_rejected(
+    async def test_rebase_accepts_the_nodes_that_the_cleared_regex_rejected_and_takes_a_change_on_main(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str, dependency_provider: Provider
     ) -> None:
         branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         await _create_widget(
             db=db, branch=branch, kind=widget_kind, name="branch-widget", code=REJECTED_BY_STORED_REGEX
+        )
+        await _create_widget_on_main_without_its_regex(
+            db=db, default_branch=default_branch_scope_class, kind=widget_kind
         )
         await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_change_label)
 
@@ -412,20 +384,6 @@ class TestRebaseOfAClearedRegex:
 
         branch_code = _code_attribute(branch_name=branch.name, kind=widget_kind)
         assert (branch_code.parameters.regex, branch_code.label) == (None, "Product code")
-
-    async def test_rebase_accepts_a_main_node_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str, dependency_provider: Provider
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
-        await _create_widget_on_main_without_its_regex(
-            db=db, default_branch=default_branch_scope_class, kind=widget_kind
-        )
-
-        await _rebase(
-            db=db, default_branch=default_branch_scope_class, branch=branch, dependency_provider=dependency_provider
-        )
-
-        assert _code_attribute(branch_name=branch.name, kind=widget_kind).parameters.regex is None
 
 
 class TestCandidateSchemaOfAClearedRegex:

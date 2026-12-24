@@ -36,10 +36,11 @@ from infrahub.exceptions import DeliveryStateUnavailableError
 from infrahub.git import tasks as git_tasks
 from infrahub.git.models import GitRepositoryDeliveryRetry, GitRepositoryMerge
 from infrahub.git.tasks import git_branch_delete, merge_git_repository, retry_repository_delivery
-from infrahub.git.writeback.constants import STATE_LOCK_ACQUIRE_SECONDS, STATE_LOCK_TTL_SECONDS
+from infrahub.git.writeback.constants import STATE_LOCK_ACQUIRE_SECONDS
 from infrahub.git.writeback.models import DeliveryFailure, DeliveryQueue, HeldRegeneration, HeldWiden, PendingMerge
 from infrahub.git.writeback.service import REPOSITORY_LOCK_NAMESPACE
 from infrahub.git.writeback.store import STATE_LOCK_NAMESPACE, WritebackIntentStore
+from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from infrahub.message_bus.messages.refresh_git_repository_branch_deleted import RefreshGitRepositoryBranchDeleted
 from infrahub.workers.dependencies import build_client, build_message_bus
 from infrahub.workflows.catalogue import GIT_REPOSITORIES_MERGE
@@ -64,8 +65,9 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.git.repository import InfrahubRepository
     from infrahub.git.writeback.models import WritebackIntent
-    from infrahub.lock import InfrahubLock
     from tests.adapters.lock.timeline import LockTimeline
+
+pytestmark = pytest.mark.usefixtures("memory_cache")
 
 REPOSITORY_NAME = "delivery-repository"
 SOURCE_BRANCH = "feature-1"
@@ -288,6 +290,52 @@ async def held_lock(held: InfrahubLock) -> AsyncGenerator[asyncio.Event]:
     finally:
         released.set()
         await holder
+
+
+class StateLockHeldElsewhere(InfrahubLock):
+    """The delivery-state lock of a repository that another worker holds until the event is set.
+
+    An acquire fails at once with the error that the store raises when its time limit ends.
+    """
+
+    def __init__(self, *, name: str, repository_id: str, ttl: int | None, released: asyncio.Event) -> None:
+        super().__init__(name=name, ttl=ttl)
+        self._repository_id = repository_id
+        self._released = released
+
+    @override
+    async def acquire(self) -> None:
+        if not self._released.is_set():
+            raise state_lock_not_acquired(repository_id=self._repository_id)
+        await super().acquire()
+
+
+class StateLockHeldElsewhereRegistry(InfrahubLockRegistry):
+    """Local-only lock registry in which another worker holds the delivery-state lock of one repository."""
+
+    def __init__(self, *, repository_id: str) -> None:
+        super().__init__(local_only=True)
+        self.released = asyncio.Event()
+        self._repository_id = repository_id
+        self._state_lock_name = self.name_generator.generate_name(name=repository_id, namespace=STATE_LOCK_NAMESPACE)
+
+    @override
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
+        if name == self._state_lock_name:
+            return StateLockHeldElsewhere(name=name, repository_id=self._repository_id, ttl=ttl, released=self.released)
+        return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
+
+
+@contextmanager
+def state_lock_held_elsewhere(repository_id: str) -> Generator[asyncio.Event]:
+    """Let another worker hold the delivery-state lock until the block ends or the yielded event is set."""
+    original = lock.registry
+    held_registry = StateLockHeldElsewhereRegistry(repository_id=repository_id)
+    lock.registry = held_registry
+    try:
+        yield held_registry.released
+    finally:
+        lock.registry = original
 
 
 class SetEventOnMessage(logging.Handler):
@@ -749,7 +797,6 @@ async def test_a_clone_with_no_origin_fails_the_attempt_and_keeps_the_queue(
     assert repository.clone.get_commit_value(branch_name="main", remote=False) == repository.trunk_commit
 
 
-@pytest.mark.usefixtures("memory_cache")
 async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merge(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -763,15 +810,12 @@ async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merg
     entry = pending_merge(entry_id=str(uuid4()), source_git_branch=SOURCE_BRANCH)
 
     # A worker that stopped with the delivery-state lock still holds it.
-    async with held_lock(
-        lock.registry.get(name=repository.id, namespace=STATE_LOCK_NAMESPACE, ttl=STATE_LOCK_TTL_SECONDS)
-    ):
-        with caplog.at_level(logging.ERROR, logger=RUN_LOGGER):
-            state = await run_merge_flow(
-                dependency_provider=dependency_provider,
-                client=repository.client,
-                model=repository.merge_model(entry=entry, enqueued=False),
-            )
+    with state_lock_held_elsewhere(repository_id=repository.id), caplog.at_level(logging.ERROR, logger=RUN_LOGGER):
+        state = await run_merge_flow(
+            dependency_provider=dependency_provider,
+            client=repository.client,
+            model=repository.merge_model(entry=entry, enqueued=False),
+        )
 
     assert state.is_failed()
     assert state.message == f"The delivery to repository {REPOSITORY_NAME} ended with the outcome failed."
@@ -784,7 +828,6 @@ async def test_a_merge_flow_that_cannot_queue_its_entry_fails_and_names_the_merg
     assert intent.held == HeldRegeneration()
 
 
-@pytest.mark.usefixtures("memory_cache")
 async def test_a_merge_flow_whose_enqueue_fails_once_delivers_the_entry_on_the_retry(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -808,20 +851,18 @@ async def test_a_merge_flow_whose_enqueue_fails_once_delivers_the_entry_on_the_r
         "the next attempt queues it."
     )
 
-    # The first attempt waits for the held lock and fails, and its warning frees the lock for the retry.
-    async with held_lock(
-        lock.registry.get(name=repository.id, namespace=STATE_LOCK_NAMESPACE, ttl=STATE_LOCK_TTL_SECONDS)
-    ) as release:
-        with (
-            caplog.at_level(logging.WARNING, logger=RUN_LOGGER),
-            set_on_log(event=release, logger_name=RUN_LOGGER, message=first_failure),
-            override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
-        ):
-            state = await run_merge_flow(
-                dependency_provider=dependency_provider,
-                client=repository.client,
-                model=repository.merge_model(entry=entry, enqueued=False),
-            )
+    # The first attempt fails on the held lock, and its warning frees the lock for the retry.
+    with (
+        state_lock_held_elsewhere(repository_id=repository.id) as release,
+        caplog.at_level(logging.WARNING, logger=RUN_LOGGER),
+        set_on_log(event=release, logger_name=RUN_LOGGER, message=first_failure),
+        override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
+    ):
+        state = await run_merge_flow(
+            dependency_provider=dependency_provider,
+            client=repository.client,
+            model=repository.merge_model(entry=entry, enqueued=False),
+        )
 
     assert state.is_completed()
     assert state.message == f"The delivery to repository {REPOSITORY_NAME} ended with the outcome delivered."
@@ -1133,17 +1174,12 @@ async def test_a_branch_deletion_keeps_the_remote_branch_while_a_queued_merge_co
             repository_location=str(repository.remote.directory),
         )
 
-    state_lock = (
-        held_lock(lock.registry.get(name=repository.id, namespace=STATE_LOCK_NAMESPACE, ttl=STATE_LOCK_TTL_SECONDS))
-        if case.state_lock_held
-        else nullcontext()
-    )
     with (
         override_dependency(build_message_bus, lambda: bus, dependency_provider=dependency_provider),
         caplog.at_level(logging.WARNING, logger=TASK_LOGGER),
+        state_lock_held_elsewhere(repository_id=repository.id) if case.state_lock_held else nullcontext(),
     ):
-        async with state_lock:
-            await delete_the_git_branch()
+        await delete_the_git_branch()
 
     assert sorted(head.name for head in repository.remote.repo.heads) == case.remote_branches
     assert [(type(message), message.model_dump(exclude={"meta"})) for message in bus.messages] == [
