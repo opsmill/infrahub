@@ -13,20 +13,23 @@ import {
 import { getBranchesInfiniteQueryOptions } from "@/entities/branches/ui/queries/get-branches.query";
 
 interface UseDeleteBranchesMutationOptions {
-  leaveDeletedBranches?: (branchNames: string[]) => void | Promise<void>;
+  leaveDeletedBranch?: (branchName: string) => void | Promise<void>;
 }
 
 export function useDeleteBranchesMutation({
-  leaveDeletedBranches,
+  leaveDeletedBranch,
 }: UseDeleteBranchesMutationOptions = {}) {
   return useMutation({
     mutationKey: DELETE_BRANCHES_MUTATION_KEY,
     mutationFn: deleteBranches,
     onSuccess: async (result) => {
-      if (result.deleted.length === 0) return;
+      if (result.deleted.length === 0) {
+        queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
+        return;
+      }
 
       // A URL that still names the branch once the list drops it is reported to the user as an error.
-      await leaveDeletedBranches?.(result.deleted);
+      for (const branchName of result.deleted) await leaveDeletedBranch?.(branchName);
 
       store.set(branchesState, (prev) => prev.filter((b) => !result.deleted.includes(b.name)));
 

@@ -4,6 +4,8 @@ import { useNavigate } from "react-router";
 import { constructPath, getCurrentQsp } from "@/shared/api/rest/fetch";
 import { QSP } from "@/shared/config/qsp";
 
+import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+
 export function buildNavigateToPage(navigate: NavigateFunction) {
   return (listPath: string, deletedBranchName?: string, options?: NavigateOptions) => {
     const currentBranch = getCurrentQsp().get(QSP.BRANCH);
@@ -27,6 +29,23 @@ export function buildClearBranchIfCurrent(navigate: NavigateFunction) {
   };
 }
 
+function isBranchPageOpen(branchName: string) {
+  const [branchPagePath] = getBranchDetailsUrl(branchName).split("?");
+  const { pathname } = window.location;
+
+  return pathname === branchPagePath || pathname.startsWith(`${branchPagePath}/`);
+}
+
+export function buildLeaveDeletedBranch(navigate: NavigateFunction) {
+  const navigateToPage = buildNavigateToPage(navigate);
+  const clearBranchIfCurrent = buildClearBranchIfCurrent(navigate);
+
+  return (deletedBranchName: string) =>
+    isBranchPageOpen(deletedBranchName)
+      ? navigateToPage("/branches", deletedBranchName)
+      : clearBranchIfCurrent(deletedBranchName);
+}
+
 export function useNavigateAfterBranchRemoval() {
   const navigate = useNavigate();
 
@@ -35,5 +54,7 @@ export function useNavigateAfterBranchRemoval() {
     navigateToPage: buildNavigateToPage(navigate),
     /** Clear the branch QSP on the current page if the deleted branch is the active one. No navigation. */
     clearBranchIfCurrent: buildClearBranchIfCurrent(navigate),
+    /** Open the branch list from a page of the deleted branch. Any other page stays open, without the branch QSP. */
+    leaveDeletedBranch: buildLeaveDeletedBranch(navigate),
   };
 }

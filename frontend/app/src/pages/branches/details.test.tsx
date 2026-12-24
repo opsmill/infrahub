@@ -144,14 +144,11 @@ describe("Branch details page", () => {
     router.dispose();
   });
 
-  test("reports no missing branch when the list reloads while the selected branch is being deleted", async () => {
+  test("shows the branch list as soon as the server drops the selected branch being deleted", async () => {
     // GIVEN
-    let answerDeletion = () => {};
-    vi.mocked(deleteBranch).mockImplementation(({ name }) => {
+    vi.mocked(deleteBranch).mockImplementation(() => {
       serverBranches = [main];
-      return new Promise((resolve) => {
-        answerDeletion = () => resolve(name);
-      });
+      return new Promise(() => {});
     });
     const historyLength = window.history.length;
     const { component, router } = await renderBranchDetailsPage();
@@ -161,15 +158,65 @@ describe("Branch details page", () => {
 
     // WHEN
     await queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
-    await wait(300);
-    answerDeletion();
 
     // THEN
     await expect.element(component.getByRole("heading", { name: "Branch list" })).toBeVisible();
-    await expect.poll(() => queryClient.isFetching() + queryClient.isMutating()).toBe(0);
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    expect(queryClient.isMutating()).toBe(1);
     expect(currentUrl()).toBe("/branches");
     expect(window.history.length).toBe(historyLength);
     expect(component.getByText(/not found/).query()).toBeNull();
+    router.dispose();
+  });
+
+  test("keeps the user on the page they opened while the branch was being deleted", async () => {
+    // GIVEN
+    let answerDeletion = () => {};
+    vi.mocked(deleteBranch).mockImplementation(
+      ({ name }) =>
+        new Promise((resolve) => {
+          answerDeletion = () => {
+            serverBranches = [main];
+            resolve(name);
+          };
+        })
+    );
+    const { component, router } = await renderBranchDetailsPage();
+    await component.getByRole("button", { name: "Delete" }).click();
+    await component.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await router.navigate("/objects/BuiltinTag?branch=feature");
+    await expect.element(component.getByRole("heading", { name: "Home" })).toBeVisible();
+
+    // WHEN
+    answerDeletion();
+
+    // THEN
+    await expect.poll(currentUrl).toBe("/objects/BuiltinTag");
+    await expect.poll(() => queryClient.isFetching() + queryClient.isMutating()).toBe(0);
+    await expect.element(component.getByRole("heading", { name: "Home" })).toBeVisible();
+    expect(currentUrl()).toBe("/objects/BuiltinTag");
+    router.dispose();
+  });
+
+  test("keeps the page when neither the deletion nor the branch list can reach the server", async () => {
+    // GIVEN
+    vi.mocked(deleteBranch).mockImplementation(async () => {
+      vi.mocked(getAllBranches).mockRejectedValue(new TypeError("Failed to fetch"));
+      throw new TypeError("Failed to fetch");
+    });
+    const { component, router } = await renderBranchDetailsPage();
+    await component.getByRole("button", { name: "Delete" }).click();
+
+    // WHEN
+    await component.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByText("Failed to delete branch: feature. Failed to fetch"))
+      .toBeVisible();
+    await expect.poll(() => queryClient.isFetching() + queryClient.isMutating()).toBe(0);
+    await expect.element(component.getByRole("button", { name: "Delete" })).toBeVisible();
+    expect(currentUrl()).toBe("/branches/feature?branch=feature");
     router.dispose();
   });
 });

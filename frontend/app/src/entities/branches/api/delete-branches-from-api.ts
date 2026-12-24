@@ -1,4 +1,5 @@
 import { deleteBranchFromApi } from "@/entities/branches/api/delete-branch-from-api";
+import type { FailedBranchDeletion } from "@/entities/branches/domain/model/branch-deletion";
 
 export type DeleteBranchesFromApiParams = {
   names: string[];
@@ -7,7 +8,7 @@ export type DeleteBranchesFromApiParams = {
 
 export type DeleteBranchesFromApiResult = {
   deleted: string[];
-  failed: Array<{ name: string; reason: string | null }>;
+  failed: FailedBranchDeletion[];
 };
 
 export async function deleteBranchesFromApi(

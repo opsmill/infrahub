@@ -4,6 +4,7 @@ import React from "react";
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
 
+import { constructPath } from "@/shared/api/rest/fetch";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -77,11 +78,20 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     return <Navigate to="/" replace />;
   }
 
+  if (isDeletingBranches && branches && !currentBranch && branchInQueryString) {
+    return (
+      <Navigate
+        to={constructPath(window.location.pathname, [{ name: QSP.BRANCH, exclude: true }])}
+        replace
+      />
+    );
+  }
+
   if (isPending) {
     return <InfrahubLoading>Loading branches...</InfrahubLoading>;
   }
 
-  if (error) {
+  if (error && !branches) {
     return <ErrorScreen message={error.message} />;
   }
 

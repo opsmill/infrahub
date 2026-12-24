@@ -33,13 +33,16 @@ parameter; there is no separate client-side store to keep in step.
 
 ## Deleting the selected branch
 
-`BranchesProvider` treats a branch that the URL names and the branch list omits as gone: it shows an
-error and redirects to the homepage. That is right when somebody else deleted the branch, and wrong
-when the user just deleted it. Code that deletes a branch therefore has two obligations:
+When the URL names a branch that the branch list omits, `BranchesProvider` fetches the list again. If
+the branch is still missing, it shows an error and redirects to the homepage. That is right when
+somebody else deleted the branch, and wrong when the user is deleting it.
 
-- **Leave the branch before the caches drop it.** Pass the navigation to the delete mutation hook,
-  which waits for it before updating the branch list. Navigating after the mutation resolves is too
-  late, because the hook has reloaded the list by then.
-- **Use `DELETE_BRANCHES_MUTATION_KEY` as the mutation key.** The server drops a branch from the list
-  when its deletion starts, before it answers the request, so a list that reloads in between already
-  omits the branch. The provider waits while a mutation with this key is pending.
+`useDeleteBranchMutation` and `useDeleteBranchesMutation` prevent this in two ways, which any other
+code that deletes a branch has to repeat:
+
+- **They leave the branch before the caches drop it.** Pass `leaveDeletedBranch`, from
+  `useNavigateAfterBranchRemoval`, as an option of the hook. Calling it after the mutation resolves is
+  too late, because the hook has reloaded the list by then.
+- **They use `DELETE_BRANCHES_MUTATION_KEY` as their mutation key.** The server drops a branch from
+  the list when its deletion starts, before it answers the request. While a mutation with this key is
+  pending, the provider leaves a branch that disappears from the list without showing an error.
