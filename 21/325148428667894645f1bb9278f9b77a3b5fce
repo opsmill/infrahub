@@ -1,0 +1,19 @@
+backend/tests/component/graphql/queries/test_grouped_attribute_values.py
+  s_1bdebc09672c52::t_e65f009df4766c 198-199,215,217,219,224-226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21325148428667894645f1bb9278f9b77a3b5fce",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+backend/infrahub/core/recompute/dispatch.py
+  s_1bdebc09672c52::t_8d59c426c034a8 7-8,10,17,22-23,31-75,90,94,120-124,145-148
+backend/tests/component/merge_recompute_coalescing/test_bulk_recompute_writer.py
+  s_1bdebc09672c52::t_8be7282392f40b 5-6,11,15,17,27,34,41,56-57,86,100,611-737
+changelog/+computed-attribute-chain-stale-after-merge.fixed.md
+  s_1bdebc09672c52::t_9715897845c41c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a919409c466bd855918532f895ee107a80e12b49",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
