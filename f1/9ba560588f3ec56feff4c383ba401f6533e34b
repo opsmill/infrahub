@@ -1,0 +1,33 @@
+backend/infrahub/core/schema/constants.py
+  s_f95921530b966b::t_8c35f6dedb1351 1-2,17-29
+backend/infrahub/core/schema/manager.py
+  s_f95921530b966b::t_8c35f6dedb1351 38,1055,1064-1065,1131-1132
+backend/tests/component/core/rebase/test_steps_with_closed_edges.py
+  s_f95921530b966b::t_905443e52e3936 1-12,14-15,17-21,23-26,36-51,53-68,70,73,83,89,94,96-110,114-125,127-131,133-138,141-146,149-153,157-161,163-173,175-180,182-189,191-193
+  s_f95921530b966b::t_b1e41ab86b910f 75,77-79,155-156,315,356-358,466
+  s_f95921530b966b::t_4b2ccce39d32c6 84,139-140,147-148,477-478
+  s_f95921530b966b::t_0fad7eb222b709 368
+  s_f95921530b966b::t_f87383b97ea5e4 13,16,22,27-35,52,69,71-72,74,76,80-82,85-88,90-93,95,111-113,126,132,154,162,174,181,190,194-314,316-355,359-367,369-465,467-476,479-497
+backend/tests/component/core/migrations/graph/test_066_consolidate_duplicate_number_pools.py
+  s_f95921530b966b::t_8c35f6dedb1351 150-152
+  s_f95921530b966b::t_5bcd364b0d7f4a 17
+backend/tests/component/core/rebase/test_stored_schema_read.py
+  s_f95921530b966b::t_8c35f6dedb1351 1-61,63-114
+  s_f95921530b966b::t_3b5991d91b3461 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f19ba560588f3ec56feff4c383ba401f6533e34b",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
