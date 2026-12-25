@@ -1,0 +1,35 @@
+backend/infrahub/core/rebase/refusals.py
+  s_f95921530b966b::t_10665e235e1148 7,20-24,97,100-101
+docs/docs/branches/merge.mdx
+  s_f95921530b966b::t_7577fe128dd603 110-111
+backend/infrahub/core/merge/schema_gate.py
+  s_f95921530b966b::t_10665e235e1148 14,40-43,51,56,68-69,74-78,155
+backend/tests/unit/core/rebase/test_validation_recorder.py
+  s_f95921530b966b::t_1ebe4725815172 73-77,186-239
+backend/infrahub/core/schema_change/validation_phrases.py
+  s_f95921530b966b::t_10665e235e1148 3,8-13,17,108-126
+  s_f95921530b966b::t_006fa9528b0934 127-128
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_f95921530b966b::t_1ebe4725815172 248,524,536,604,633,639,657,665-666,700,935
+  s_f95921530b966b::t_7577fe128dd603 18,39
+dev/knowledge/backend/schema-change-merge.md
+  s_f95921530b966b::t_7577fe128dd603 182-185
+backend/infrahub/core/schema_change/staging/apply_planner.py
+  s_f95921530b966b::t_10665e235e1148 8,18-20,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f00788163757023a832e464c5ad0c3f64d2f10b9",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
