@@ -62,7 +62,7 @@ function MyComponent() {
   );
 }
 
-// ✅ Good: Early returns
+// ✅ Good: Early returns (a mutation; for a query, see State Order)
 function MyComponent() {
   if (isPending) {
     return <Container><Loading /></Container>;
@@ -89,8 +89,9 @@ For mutation-based components, check states in this order:
 3. `isSuccess` - success state
 4. Default - initial state
 
-A query can hold an `error` and loaded `data` at once, so for a query return the error state only when
-no data was loaded: see [React](../../knowledge/frontend/react.md#a-failed-refetch-keeps-the-previous-data).
+A query can hold an `error` and loaded `data` at once. When it shows loaded content, return the error
+state only when no data was loaded; for a verdict, such as whether a check passes, the error comes
+first: see [React](../../knowledge/frontend/react.md#a-failed-refetch-keeps-the-previous-data).
 
 ### Inactive states: dim, don't disable
 
