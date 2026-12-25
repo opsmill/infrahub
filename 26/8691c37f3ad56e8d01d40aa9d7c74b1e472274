@@ -1,0 +1,32 @@
+backend/infrahub/core/rebase/completion.py
+  s_f95921530b966b::t_b38a2478a082b7 1-74
+backend/tests/component/core/rebase/test_completion.py
+  s_f95921530b966b::t_5b729ba0dddfe8 129
+  s_f95921530b966b::t_a63b044b0cf456 141,150,164
+  s_f95921530b966b::t_76e97d440d3043 1-56,58-128,130-140,142-149,151-163,165-259,261-275,277-302
+  s_f95921530b966b::t_cfdb16e4f30828 57,260,276
+backend/tests/component/core/rebase/helpers.py
+  s_f95921530b966b::t_7314aaa4346253 20-21,30,48,198-206
+  s_f95921530b966b::t_76e97d440d3043 27
+  s_f95921530b966b::t_e3cd4ef82a42a0 207-208
+backend/infrahub/core/merge/steps_completion.py
+  s_f95921530b966b::t_b38a2478a082b7 3,23-24,26-32,34,45,54,59,61,67-118
+backend/tests/component/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_7314aaa4346253 25,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "268691c37f3ad56e8d01d40aa9d7c74b1e472274",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
