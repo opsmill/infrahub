@@ -1,0 +1,25 @@
+backend/tests/component/core/merge/test_schema_vertex_metadata.py
+  s_f95921530b966b::t_38eb37d3a37f3c 285
+  s_f95921530b966b::t_cef60ed4552342 182-183,281,304-308
+  s_f95921530b966b::t_c78999a8ed2a46 4-5,15,277-280,282-284,286-303,309-317
+  s_f95921530b966b::t_8615dc146430d9 318-319
+backend/tests/component/core/rebase/test_profile_cases.py
+  s_f95921530b966b::t_db29a44a1d6fe0 1-51,53,55-57,59,61-177
+  s_f95921530b966b::t_eab0860e621571 52,54,58,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8fc60d0af04a9cb38d3f876b9fdd8aff90163dd",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
