@@ -84,6 +84,11 @@ mutate_upsert()
             -> handle file idempotency (checksum comparison)
 ```
 
+An upsert that updates a node calls `_call_mutate_update()`, never `mutate_update()`. In a mutation
+class, put what every update needs, such as a value derived from the input, in an override of
+`_call_mutate_update()`. In an override of `mutate_update()`, an upsert skips it and stores the new
+input next to the old derived value.
+
 ## Nodes a mutation writes besides its main node
 
 Record each node the mutation writes outside the main node's save on the node the mutation returns,

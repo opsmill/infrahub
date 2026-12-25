@@ -89,6 +89,9 @@ For mutation-based components, check states in this order:
 3. `isSuccess` - success state
 4. Default - initial state
 
+A query can hold an `error` and loaded `data` at once, so for a query return the error state only when
+no data was loaded: see [React](../../knowledge/frontend/react.md#a-failed-refetch-keeps-the-previous-data).
+
 ### Inactive states: dim, don't disable
 
 A state that only *looks* inactive (nothing to act on, but the tooltip still explains it) keeps the

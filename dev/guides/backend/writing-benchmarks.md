@@ -5,6 +5,11 @@ does. The benchmarks live in `backend/tests/benchmark/` and run in CI through Co
 compares each result with the base branch. See [Benchmark Tests](../../knowledge/backend/testing.md#benchmark-tests-backendtestsbenchmark)
 for the infrastructure.
 
+The result that CI compares comes from CodSpeed's simulation mode, which counts the CPU work of the
+Python process. Neo4j runs the query in a separate container, so a slower or faster Cypher query barely
+changes that result. When a change is about the speed of a query, time the old and the new query
+yourself and put the comparison in the pull request description. Do not write that CI measures the query.
+
 ## Decide whether a benchmark is needed
 
 - If the change adds or alters a Cypher query, add a benchmark.

@@ -160,6 +160,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 
 ### Guides (How to do X)
 
+- `dev/guides/backend/choosing-tests.md` - Unit or component test, and which overlapping tests to remove. Load before adding a component test for a route, a resolver or a class whose decisions run in memory.
 - `dev/guides/backend/creating-events.md` - Creating new events
 - `dev/guides/backend/creating-async-tasks.md` - How to create an async task, with a pre-submit checklist. Load when adding a `@task`/`@flow`.
 - `dev/guides/backend/creating-messages.md` - Creating message bus messages
