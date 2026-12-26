@@ -112,6 +112,7 @@ def build_service(
         counter=counter or InMemoryFlowRunCounter(),
         enricher=enricher or InMemoryRelatedNodeEnricher(),
         tag_decoder=WorkflowTagDecoder(),
+        page_limit=200,
     )
 
 

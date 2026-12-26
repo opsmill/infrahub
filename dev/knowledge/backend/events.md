@@ -48,7 +48,8 @@ ones.
 ### Related resources cap
 
 The Prefect API rejects any event whose `related` list exceeds
-`PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES` (500 in the Infrahub image) —
+`PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES` (500, which
+[Infrahub sets in every process](task-manager-settings.md)) —
 an oversized event is dropped entirely, never recorded. Node mutation events
 build their related resources in priority order — node-scoped entries first
 (attribute updates, parent, the node's own related-node entry), then

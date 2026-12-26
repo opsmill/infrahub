@@ -37,6 +37,8 @@ For earlier versions, please refer to the [release notes](../../../release-notes
 
 <SnippetTaskHistoryWarning />
 
+From Infrahub 1.13, you configure the task manager with Infrahub settings. If your deployment sets `PREFECT_*` variables, [move them to Infrahub settings](../../../release-notes/deprecation-guides/task-manager-settings.mdx) before you upgrade. If you deploy with Helm, also update your values file as the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) describe.
+
 ## Upgrading to Infrahub 1.2 and after
 
 <Tabs groupId="deployment" queryString>
@@ -76,13 +78,13 @@ If a Helm pre-upgrade hook runs `infrahub upgrade`, skip the manual upgrade comm
 helm upgrade
 
 # Wait until the new task manager runs
-kubectl rollout status deployment/prefect-server
+kubectl rollout status deployment/infrahub-task-manager
 
 # Run the unified upgrade command inside the server pod
 kubectl exec infrahub-infrahub-server-xxxxxx -- infrahub upgrade
 
 # Restart deployments to apply changes
-kubectl rollout restart deployment/prefect-server
+kubectl rollout restart deployment/infrahub-task-manager
 kubectl rollout restart deployment/infrahub-infrahub-server
 kubectl rollout restart deployment/infrahub-infrahub-task-worker
 

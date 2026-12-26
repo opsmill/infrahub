@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fast_depends import dependency_provider
+from prefect.settings import PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES, temporary_settings
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
@@ -75,23 +76,23 @@ class TestDisplayLabelTaskOptimization(TestInfrahubApp):
         survive in-flow tag updates.
         """
         # Limit 4 -> chunk size 2, so three nodes already split into [2, 1].
-        monkeypatch.setenv("PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES", "4")
-        # The default pagination size would return all three ids in one page, leaving paging between chunks untested.
-        monkeypatch.setattr(client.config, "pagination_size", 2)
+        with temporary_settings(updates={PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES: 4}):
+            # The default pagination size would return all three ids in one page, leaving paging between chunks untested.
+            monkeypatch.setattr(client.config, "pagination_size", 2)
 
-        recorder = WorkflowRecorder()
-        with override_workflow(recorder, dependency_provider=dependency_provider):
-            await trigger_update_display_labels(
-                branch_name=default_branch.name,
-                kind=InfrahubKind.TAG,
-                context=context,
-            )
+            recorder = WorkflowRecorder()
+            with override_workflow(recorder, dependency_provider=dependency_provider):
+                await trigger_update_display_labels(
+                    branch_name=default_branch.name,
+                    kind=InfrahubKind.TAG,
+                    context=context,
+                )
 
-        submissions = recorder.get_submit_calls_for(DISPLAY_LABELS_PROCESS_JINJA2)
-        assert [len(call["parameters"]["object_ids"]) for call in submissions] == [2, 1]
+            submissions = recorder.get_submit_calls_for(DISPLAY_LABELS_PROCESS_JINJA2)
+            assert [len(call["parameters"]["object_ids"]) for call in submissions] == [2, 1]
 
-        submitted_ids = [oid for call in submissions for oid in call["parameters"]["object_ids"]]
-        assert sorted(submitted_ids) == sorted(tags_dataset)
+            submitted_ids = [oid for call in submissions for oid in call["parameters"]["object_ids"]]
+            assert sorted(submitted_ids) == sorted(tags_dataset)
 
-        branch_tag = WorkflowTag.BRANCH.render(identifier=default_branch.name)
-        assert all(branch_tag in call["tags"] for call in submissions)
+            branch_tag = WorkflowTag.BRANCH.render(identifier=default_branch.name)
+            assert all(branch_tag in call["tags"] for call in submissions)

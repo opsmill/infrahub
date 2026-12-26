@@ -6000,6 +6000,17 @@
                 ],
                 "title": "InfoAPI"
             },
+            "InfrahubSize": {
+                "type": "string",
+                "enum": [
+                    "small",
+                    "medium",
+                    "large",
+                    "medium-data",
+                    "large-data"
+                ],
+                "title": "InfrahubSize"
+            },
             "InstanceColor": {
                 "type": "string",
                 "enum": [
@@ -7266,6 +7277,11 @@
             },
             "MainSettings": {
                 "properties": {
+                    "size": {
+                        "$ref": "#/components/schemas/InfrahubSize",
+                        "description": "Size of the deployment: `small`, `medium`, `large`, `medium-data` or `large-data`, as in the Enterprise size presets. Infrahub tunes itself for this size. It sets how many events and task runs the background services of the task manager read and store in one batch, where a Prefect batch size variable takes precedence when set. Set the same value on every Infrahub component.",
+                        "default": "small"
+                    },
                     "docs_index_path": {
                         "type": "string",
                         "format": "path",

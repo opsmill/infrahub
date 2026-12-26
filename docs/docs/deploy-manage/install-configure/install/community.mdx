@@ -331,6 +331,12 @@ Be sure to replace the placeholder values with your actual values. See the [conf
 
 :::
 
+:::info Upgrading from a chart version before 5.0.0
+
+From chart version 5.0.0, the task manager runs the image that you select for Infrahub, and its Deployment and its Service are named `infrahub-task-manager` instead of `prefect-server`. You still set its values under `prefect-server`, and the upgrade keeps its PostgreSQL database with its volume. Before you upgrade, update your `values.yml` file as the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) describe.
+
+:::
+
 ### Step 2: install the chart
 
 Install using a local chart:

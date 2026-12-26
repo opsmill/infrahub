@@ -2,20 +2,17 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from prefect.settings.models.server.events import ServerEventsSettings
 from prefect.settings.models.server.services import ServerServicesDBVacuumSettings
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping, MutableMapping
 
     from prefect.settings import Settings
-    from pydantic_settings import BaseSettings
 
-    from .retention_settings import TaskManagerRetentionSettings
+    from infrahub.task_manager.settings import TaskManagerRetentionSettings
 
 _STATE_NAMES = (
     "AwaitingConcurrencySlot",
@@ -161,35 +158,6 @@ WEBSERVER_ONLY = "PREFECT__SERVER_WEBSERVER_ONLY"
 PREFECT_CLEANUP_LOGGER = "prefect.server.services.db_vacuum"
 
 
-@dataclass(frozen=True)
-class _PrefectSetting:
-    model: type[BaseSettings]
-    field: str
-    overridden_retention: str | None
-
-    def environment_names(self) -> list[str]:
-        """Every environment variable Prefect reads the setting from, in the order Prefect tries them."""
-        names: list[str] = self.model.model_json_schema()["properties"][self.field]["supported_environment_variables"]
-        return names
-
-
-_PREFECT_SETTINGS: dict[str, _PrefectSetting] = {
-    # The switch turns cleanups on or off and replaces no retention.
-    VACUUM_ENABLED: _PrefectSetting(model=ServerServicesDBVacuumSettings, field="enabled", overridden_retention=None),
-    VACUUM_RETENTION_PERIOD: _PrefectSetting(
-        model=ServerServicesDBVacuumSettings, field="retention_period", overridden_retention="task_history"
-    ),
-    EVENTS_RETENTION_PERIOD: _PrefectSetting(
-        model=ServerEventsSettings, field="retention_period", overridden_retention="activity_log"
-    ),
-    EVENT_RETENTION_OVERRIDES: _PrefectSetting(
-        model=ServerServicesDBVacuumSettings,
-        field="event_retention_overrides",
-        overridden_retention="prefect_own_events",
-    ),
-}
-
-
 def _iso_8601(duration: timedelta) -> str:
     # Days rather than years or months, whose length differs between ISO 8601 readers.
     days = f"P{duration.days}D"
@@ -200,20 +168,12 @@ def _iso_8601(duration: timedelta) -> str:
     return f"{days}T{seconds}S"
 
 
-def _name_set_in(environ: Mapping[str, str], setting: _PrefectSetting) -> str | None:
-    # Prefect matches environment names case-insensitively and reads the first accepted name present.
-    names_in_environ = {name.upper(): name for name in environ}
-    for accepted in setting.environment_names():
-        if accepted.upper() in names_in_environ:
-            return names_in_environ[accepted.upper()]
-    return None
-
-
 def remove_blank_vacuum_switch(environ: MutableMapping[str, str]) -> None:
     """Remove the vacuum switch when it is present but empty or blank, under any name Prefect accepts for it."""
     # A compose file passes an unset host variable as an empty value, which Prefect reads as false for this switch
     # and so deletes no task runs, while an empty retention variable already made the import of Prefect fail.
-    accepted = {name.upper() for name in _PREFECT_SETTINGS[VACUUM_ENABLED].environment_names()}
+    properties = ServerServicesDBVacuumSettings.model_json_schema()["properties"]
+    accepted = {name.upper() for name in properties["enabled"]["supported_environment_variables"]}
     for name in [name for name in environ if name.upper() in accepted and not environ[name].strip()]:
         del environ[name]
 
@@ -235,64 +195,19 @@ def build_prefect_retention_env(settings: TaskManagerRetentionSettings, event_ty
     }
 
 
-def prefect_retention_already_set() -> frozenset[str]:
-    """Return the retention variables whose Prefect setting a Prefect source already sets.
-
-    Prefect reads a setting from the environment, a `.env` file, `prefect.toml`, the `[tool.prefect]` table of
-    `pyproject.toml` or the active profile, and marks a field as set only when one of them supplies it. An empty
-    vacuum switch counts as set, so the caller removes a blank one first.
-    """
-    return frozenset(
-        name for name, setting in _PREFECT_SETTINGS.items() if setting.field in setting.model().model_fields_set
-    )
-
-
-def apply_prefect_retention_env(
-    environ: MutableMapping[str, str], settings: TaskManagerRetentionSettings, already_set: frozenset[str]
-) -> list[str]:
-    """Set the retention variables whose Prefect setting no Prefect source sets, and return the warnings to log.
-
-    A Prefect setting that is already set is left as it is, so an operator's explicit Prefect setting keeps
-    precedence, with a warning when it replaces a retention. The per-type event overrides are written as an empty
-    mapping when they cannot shorten the event retention that Infrahub writes.
+def background_services_notice(distributed: bool, environ: Mapping[str, str]) -> str | None:
+    """Return the message to log when Prefect's background services, which delete old records, run in another process.
 
     Args:
-        already_set: Retention variables whose Prefect setting the environment, a Prefect settings file or the
-            active profile already sets, read before any variable is written.
+        distributed: Whether Infrahub's configuration says that the background services run as a separate process.
 
     """
-    # Prefect deletes every event older than the general retention anyway, so overrides that are not shorter only
-    # add delete queries.
-    write_overrides = EVENTS_RETENTION_PERIOD in already_set or settings.prefect_own_events < settings.activity_log
-    event_types = PREFECT_EVENT_TYPES if write_overrides else ()
-    warnings: list[str] = []
-    for name, value in build_prefect_retention_env(settings=settings, event_types=event_types).items():
-        if name not in already_set:
-            environ[name] = value
-            continue
-        setting = _PREFECT_SETTINGS[name]
-        if setting.overridden_retention is None:
-            continue
-        overrides = f"overrides task_manager.retention.{setting.overridden_retention}"
-        name_set = _name_set_in(environ=environ, setting=setting)
-        if name_set is None:
-            warnings.append(f"{name} is set in a Prefect settings file or profile and {overrides}")
-        else:
-            warnings.append(f"{name_set} is set and {overrides}")
-    return warnings
-
-
-def background_services_notice(environ: Mapping[str, str]) -> str | None:
-    """Return the message to log when Prefect's background services, which delete old records, run in another process."""
     # Prefect's server reads any non-empty value of this variable as true, "false" included.
-    if not environ.get(WEBSERVER_ONLY):
+    if not distributed and not environ.get(WEBSERVER_ONLY):
         return None
     return (
-        f"Task manager retention: {WEBSERVER_ONLY} is set, so this process does not run Prefect's background "
-        "services, which delete old task runs and events. Start them with `infrahub tasks background-services`, "
-        "which applies task_manager.retention. `prefect server services start` does not read "
-        "task_manager.retention: unless it sets the same PREFECT_* variables, it deletes no task runs and keeps "
-        "events for Prefect's default of 7 days."
+        "Task manager: this process serves the API and does not run Prefect's background services, which delete "
+        "old task runs and events. Start them in their own process with `infrahub tasks background-services`."
     )
 
 

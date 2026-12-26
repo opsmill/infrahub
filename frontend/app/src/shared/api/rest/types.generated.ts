@@ -1907,6 +1907,11 @@ export interface components {
             license: components["schemas"]["LicenseInfoAPI"];
         };
         /**
+         * InfrahubSize
+         * @enum {string}
+         */
+        InfrahubSize: "small" | "medium" | "large" | "medium-data" | "large-data";
+        /**
          * InstanceColor
          * @description Preset colors an administrator can assign to the instance; clients map each to their own theme.
          * @enum {string}
@@ -2481,6 +2486,11 @@ export interface components {
         };
         /** MainSettings */
         MainSettings: {
+            /**
+             * @description Size of the deployment: `small`, `medium`, `large`, `medium-data` or `large-data`, as in the Enterprise size presets. Infrahub tunes itself for this size. It sets how many events and task runs the background services of the task manager read and store in one batch, where a Prefect batch size variable takes precedence when set. Set the same value on every Infrahub component.
+             * @default small
+             */
+            size: components["schemas"]["InfrahubSize"];
             /**
              * Docs Index Path
              * Format: path

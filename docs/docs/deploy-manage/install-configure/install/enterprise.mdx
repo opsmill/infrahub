@@ -278,39 +278,21 @@ You can review the configuration values for each sizing preset here:
 <ReferenceLink title="Large size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large.yaml" openInNewTab />
 <ReferenceLink title="Large (data) size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large-data.yaml" openInNewTab />
 
-:::info Cache host configuration for flavored charts
+#### Migrating from chart versions before 5.0.0
 
-When using a flavored chart (sizing preset), you must also configure the cache host for the Prefect background services. Add the following to your `values.yml`:
+From chart version 5.0.0, the task manager runs the image that you select for Infrahub and uses the cache server of Infrahub. You still set its values under `infrahub.prefect-server`, and the upgrade keeps its PostgreSQL database with its volume. If you are upgrading from an earlier chart version, update your `values.yml` file before you upgrade:
 
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache"
-```
+1. Remove `infrahub.prefect-server.backgroundServices.messaging.redis.host` when it names the cache that the chart installs. If you run your own cache server, set its `INFRAHUB_CACHE_*` variables in `infrahub.global.env`, so that the Infrahub server, the task workers and the task manager all read them.
 
-The `host` value should match the Service name of your cache. With the bundled Valkey, this is `<release>-cache`, `infrahub-cache` for a release named `infrahub`. Charts earlier than 5.0.0 bundle Redis, whose Service is `<release>-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.0.0`) does not require it.
+2. Remove `infrahub.prefect-server.global.prefect.image.prefectTag`, so that the task manager follows the version of Infrahub. Also remove the `command` and `args` values of `infrahub.prefect-server.server` and `infrahub.prefect-server.backgroundServices`, because the chart sets them.
 
-:::
+3. Replace the Prefect variables that Infrahub now derives. See [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx).
 
-#### Migrating from chart versions before 4.0.0
+4. Replace the host name `prefect-server` with `infrahub-task-manager` wherever you use it, for example in your own Ingress. The Deployment and the Service of the task manager have this name from chart version 5.0.0. Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from your `env` values, unless the task manager runs outside the release, because the chart now sets its address.
 
-If you are upgrading from a Helm chart version earlier than 4.0.0, update your `values.yml` file:
+5. Check that your cluster has capacity for one more pod if you use no sizing preset. The background services of the task manager now run in their own Deployment, `infrahub-task-manager-background-services`, also without a preset.
 
-1. **Remove old configuration preset values:** Delete any environment variables and settings that were previously copied from sizing presets (for example, `INFRAHUB_CACHE_ADDRESS`, `PREFECT_REDIS_MESSAGING_HOST`, replica counts, resource limits). The flavored charts now handle these automatically.
-
-2. **Add the cache host configuration:** Add the following to your `values.yml` file:
-
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache" # the Service of the bundled cache; with your own Redis, use the value previously set in INFRAHUB_CACHE_ADDRESS or PREFECT_REDIS_MESSAGING_HOST
-```
+The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/README.md#upgrading-from-a-chart-version-before-500) list every change, such as the values of the cache, which move from `redis` to `valkey`.
 
 ### Step 2: install the chart
 

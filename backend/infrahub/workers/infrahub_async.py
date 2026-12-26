@@ -38,6 +38,7 @@ from infrahub.license.service import run_license_startup
 from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
+from infrahub.prefect_plugin.hooks import prefect_environment_summary, prefect_environment_warnings
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.priority import priority_of_work_queue
 from infrahub.trace import configure_trace
@@ -66,7 +67,6 @@ from infrahub.workflows.utils import workflow_type_tags
 if TYPE_CHECKING:
     from prefect.client.schemas.responses import WorkerFlowRunResponse
 
-WORKER_QUERY_SECONDS = "2"
 WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{TASK_RESULT_STORAGE_NAME}"
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
 # FastAPI traces the health-check server that Prefect runs in the worker process, and those spans describe no work.
@@ -130,7 +130,6 @@ def cache_definition_reads(client: PrefectClient) -> None:
 
 class InfrahubWorkerAsyncConfiguration(BaseJobConfiguration):
     env: dict[str, str | None] = {
-        "PREFECT_WORKER_QUERY_SECONDS": WORKER_QUERY_SECONDS,
         "PREFECT_DEFAULT_RESULT_STORAGE_BLOCK": WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
     }
     labels: dict[str, str] = {
@@ -182,6 +181,10 @@ class InfrahubWorkerAsync(BaseWorker):
         self._init_logger()
         license_service = get_license_service()
         ensure_license_allows_start(service=license_service)
+        for warning in prefect_environment_warnings():
+            self._logger.warning(warning)
+        if summary := prefect_environment_summary():
+            self._logger.info(summary)
 
         # Initialize trace
         if config.SETTINGS.trace.enable:
@@ -209,11 +212,14 @@ class InfrahubWorkerAsync(BaseWorker):
         self._exit_stack.enter_context(
             prefect_settings.temporary_settings(
                 updates={
-                    prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
                     prefect_settings.PREFECT_RESULTS_PERSIST_BY_DEFAULT: True,
                     prefect_settings.PREFECT_DEFAULT_RESULT_STORAGE_BLOCK: WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
                 },
-                set_defaults={prefect_settings.PREFECT_CLIENT_CSRF_SUPPORT_ENABLED: False},
+                set_defaults={
+                    prefect_settings.PREFECT_CLIENT_CSRF_SUPPORT_ENABLED: False,
+                    # A default, so that an explicit Prefect setting keeps precedence where Prefect ran Infrahub's plugin.
+                    prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
+                },
             )
         )
         await super().setup(**kwargs)
