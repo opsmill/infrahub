@@ -1,0 +1,25 @@
+backend/tests/component/core/rebase/test_graph_rebaser.py
+  s_f95921530b966b::t_7fcb197dea2114 253,299-301,305-306
+backend/infrahub/core/rebase/protocols.py
+  s_f95921530b966b::t_7fcb197dea2114 110
+backend/infrahub/core/query/branch.py
+  s_f95921530b966b::t_7fcb197dea2114 316-319,348
+backend/infrahub/core/rebase/graph_rebaser.py
+  s_f95921530b966b::t_7fcb197dea2114 61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a04544ead6b26720e0c0f183213e2047de2732ac",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
