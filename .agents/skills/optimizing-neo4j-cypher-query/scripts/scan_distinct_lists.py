@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""List the `DISTINCT` clauses that name a collected list.
+
+`DISTINCT` holds every distinct row, so a list in the row is counted once per row. The result is a
+list of candidates: a clause over a few rows, or with a list of a few items, is not a problem.
+
+Usage: python scan_distinct_lists.py [folder ...]
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+DEFAULT_FOLDER = Path("backend/infrahub")
+
+# These lists come from query fragments that several modules share. They hold one item per open branch.
+SHARED_LISTS = frozenset({"branch_windows", "deleting_branches"})
+
+COLLECTED = re.compile(r"\bcollect\s*\((?:[^()]|\([^()]*\))*\)\s*AS\s+(\w+)", re.IGNORECASE)
+CONCATENATED = re.compile(r"\b(\w+)\s*\+\s*\w+\s+AS\s+(\w+)", re.IGNORECASE)
+DISTINCT_CLAUSE = re.compile(r"\b(?:WITH|RETURN)\s+DISTINCT\s+(?P<items>.*)", re.IGNORECASE)
+FUNCTION_CALL = re.compile(r"\w+\s*\([^()]*\)")
+
+
+@dataclass(frozen=True)
+class Candidate:
+    line: int
+    lists: tuple[str, ...]
+    clause: str
+
+
+def collected_lists(text: str) -> set[str]:
+    names = set(COLLECTED.findall(text)) | SHARED_LISTS
+    return names | {name for source, name in CONCATENATED.findall(text) if source in names}
+
+
+def _names_list(items: str, name: str) -> bool:
+    """Whether the clause carries the whole list: not one of its items, a property or a parameter."""
+    return re.search(rf"(?<![\w.$]){name}\b(?!\s*[\[.(])", items) is not None
+
+
+def scan(text: str) -> list[Candidate]:
+    if "MATCH" not in text:
+        return []
+    names = sorted(collected_lists(text))
+    candidates = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        clause = DISTINCT_CLAUSE.search(line)
+        if clause is None:
+            continue
+        # `collect(x) AS xs` creates the list after the rows are distinct, and `size(xs)` reduces it to a number.
+        items = FUNCTION_CALL.sub("", clause["items"])
+        items = re.sub(r"(?i)\bAS\s+\w+", "", items)
+        lists = tuple(name for name in names if _names_list(items, name))
+        if lists:
+            candidates.append(Candidate(line=number, lists=lists, clause=line.strip()))
+    return candidates
+
+
+def main() -> None:
+    folders = [Path(argument) for argument in sys.argv[1:]] or [DEFAULT_FOLDER]
+    missing = [str(folder) for folder in folders if not folder.exists()]
+    if missing:
+        sys.exit(f"error: no such folder: {', '.join(missing)}. Run the script from the repository root.")
+    found = 0
+    for folder in folders:
+        for path in sorted(folder.rglob("*.py")):
+            for candidate in scan(path.read_text(encoding="utf-8")):
+                found += 1
+                print(f"{path}:{candidate.line}: {', '.join(candidate.lists)}\n    {candidate.clause}")
+    print(f"\n{found} clauses to check")
+
+
+if __name__ == "__main__":
+    main()

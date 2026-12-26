@@ -1,0 +1,99 @@
+"""Pin the layout of the Neo4j query log that `profile_slow_query.py` reads.
+
+Run with `python test_profile_slow_query.py` or with pytest. It needs no container.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+import profile_slow_query as log
+
+SESSION = "bolt-session\tbolt\tneo4j-python/6.4.1\t\tclient/172.19.0.8:39270\tserver/172.19.0.2:7687>\tneo4j - neo4j - "
+STARTED = (
+    "2026-12-21 04:41:48.002+0000 INFO  Query started: id:30457 - transaction id:25548 - 0 ms: "
+    f"(planning: 0, waiting: 0) - 0 B - 0 page hits, 0 page faults - {SESSION}MATCH (n) RETURN n"
+)
+
+
+def entry(
+    level: str = "INFO ",
+    bolt_id: int = 7187,
+    metadata: str = "{name: 'node_get_list', infrahub_id: 'ABCDEF01'}",
+    error: str = "",
+) -> str:
+    return (
+        f"2026-12-21 04:41:48.002+0000 {level} id:{bolt_id} - transaction id:25548 - 42 ms: "
+        f"(planning: 3, waiting: 0) - 2490368 B - 109 page hits, 0 page faults - {SESSION}"
+        "MATCH (n)\nWHERE n.name IN $names\nRETURN n - {names: ['a', 'b']} - runtime=pipelined - "
+        f"{metadata}{error}"
+    )
+
+
+def test_reads_the_cost_and_the_text_of_a_finished_query() -> None:
+    parsed = log.parse_entry(entry())
+    assert parsed is not None
+    assert (parsed.ms, parsed.planning_ms, parsed.memory, parsed.page_hits) == (42, 3, 2_490_368, 109)
+    assert parsed.query == "MATCH (n)\nWHERE n.name IN $names\nRETURN n"
+    assert parsed.params == "{names: ['a', 'b']}"
+    assert (parsed.runtime, parsed.name, parsed.span, parsed.error) == ("pipelined", "node_get_list", "abcdef01", None)
+
+
+def test_keeps_a_failed_query_apart_from_the_query_before_it() -> None:
+    message = " - The allocation of an extra 2.0 MiB would use more than the limit 20.0 MiB."
+    failed = entry(level="ERROR", bolt_id=12, metadata="{name: 'pool_list', infrahub_id: '0'}", error=message)
+    entries, unknown = log.parse_log(f"{entry()}\n{failed}\n")
+    assert unknown == 0
+    assert [(item.name, item.bolt_id, item.error is None) for item in entries] == [
+        ("node_get_list", 7187, True),
+        ("pool_list", 12, False),
+    ]
+    assert log.cost_by_name(entries)["pool_list"].failed == 1
+
+
+def test_keeps_a_query_without_a_name() -> None:
+    entries, unknown = log.parse_log(entry(metadata="{}"))
+    assert unknown == 0
+    assert entries[0].label == "unnamed: MATCH (n) WHERE n.name IN $names RETURN n"
+
+
+def test_reads_the_name_in_any_position() -> None:
+    parsed = log.parse_entry(entry(metadata="{infrahub_id: '0', name: 'node_get_list'}"))
+    assert parsed is not None
+    assert (parsed.name, parsed.span) == ("node_get_list", None)
+
+
+def test_leaves_out_the_line_that_announces_a_query() -> None:
+    entries, unknown = log.parse_log(f"{STARTED}\n{entry()}")
+    assert (len(entries), unknown) == (1, 0)
+
+
+def test_reads_an_empty_log() -> None:
+    assert log.parse_log("") == ([], 0)
+
+
+def test_counts_an_entry_with_an_unknown_layout() -> None:
+    entries, unknown = log.parse_log("2026-12-21 04:41:48.002+0000 INFO  id:9 - MATCH (n) RETURN n")
+    assert (entries, unknown) == ([], 1)
+
+
+def test_finds_a_span_id_that_holds_digits_only() -> None:
+    entries, _ = log.parse_log(entry(metadata="{name: 'node_get_list', infrahub_id: '1234'}"))
+    assert log.find_entry(entries, "1234") == entries[0]
+    assert log.find_entry(entries, "7187") == entries[0]
+    assert log.find_entry(entries, "99") is None
+
+
+def test_removes_only_a_runtime_option() -> None:
+    assert log.without_runtime_option("CYPHER runtime = parallel\nMATCH (n) RETURN n") == "MATCH (n) RETURN n"
+    assert log.without_runtime_option("MATCH (n)\nRETURN n") == "MATCH (n)\nRETURN n"
+
+
+if __name__ == "__main__":
+    tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
+    for test in tests:
+        test()
+        print(f"ok  {test.__name__}")

@@ -1,0 +1,121 @@
+---
+name: optimizing-neo4j-cypher-query
+description: Use when an Infrahub page, API call, GraphQL query, branch operation or migration is slow, when Neo4j reports a MemoryPoolOutOfMemoryError, or when looking for the database queries that become slow or run out of memory on a large instance before a user reports one. For writing a new query, use neo4j-cypher-guide.
+---
+
+# Find and fix expensive Cypher queries
+
+Measure before you name a cause, and measure again after the fix. A query that is fast on a small
+graph can still fail on a large one.
+
+| You have | Start with |
+|---|---|
+| No report yet, and you want the queries that fail on a large instance | [Find queries that grow](#find-queries-that-grow) |
+| A slow operation, or a query that ran out of memory | [Diagnose one query](#diagnose-one-query) |
+
+## Find queries that grow
+
+### 1. Run the growth check
+
+```bash
+uv run pytest backend/tests/query_benchmark/growth
+```
+
+It needs Docker and takes about a minute. It measures each query at a base size, with 4 times the
+nodes, then with 4 times the open branches, and projects the memory to a large instance. The
+projection can be wrong by a factor of two or more, so measure a result near the limit at full size.
+
+| Finding | Meaning |
+|---|---|
+| Runs out of memory on a large instance | One call needs more than Neo4j allows for all transactions together |
+| 4 at the same time run out of memory | One call fits, but a few users at the same time do not |
+| Does N times the work for 4 times the nodes | The work grows faster than the data |
+| Reads N times as much to return the same rows | The query reads the whole kind for an answer of a fixed size |
+
+The check measures only the queries in `cases.py`. For each query in the area you examine, add a case
+that makes the call a user action makes. A case that returns no rows fails the test, because it does
+not reach the data. Set `reads_every_node` only when the query cannot avoid the read, and give the
+reason.
+
+### 2. Scan for lists in `DISTINCT` rows
+
+```bash
+python .agents/skills/optimizing-neo4j-cypher-query/scripts/scan_distinct_lists.py
+```
+
+Each line is a candidate. It is a problem when both the number of rows and the length of the list grow
+with the instance, and the plan runs the clause with `Distinct` and not with `OrderedDistinct`.
+
+### 3. Read the query log of a large run
+
+Neo4j Enterprise logs the time, memory and page hits of every query. With the logs of a performance
+test in a folder, rank the queries, or compare the same test on a small and a large dataset:
+
+```bash
+SCRIPT=.agents/skills/optimizing-neo4j-cypher-query/scripts/profile_slow_query.py
+python $SCRIPT --logs <folder> summary --sort memory
+python $SCRIPT compare <folder of the small run> <folder of the large run> --sort memory
+```
+
+A query that is missing from the log was not called. That does not mean it is fast.
+
+### 4. Read the code for what the tools do not see
+
+Compare the queries of the area with `references/cypher-profile-anti-patterns.md`. Also look for cost
+outside the query: a loop that runs one query per node, a transaction that writes a whole branch, or an
+event that lists every changed node.
+
+### 5. Confirm each candidate
+
+Add it to `cases.py` or profile it. Report only what you measured, and list the candidates that a
+measurement ruled out, so nobody examines them again.
+
+## Diagnose one query
+
+`$SCRIPT` is the path above. It reads the log of the local `infrahub-database-1` container. Use
+`--container` for another one. The Community edition writes no query log.
+
+1. **Reproduce the operation once** on a dataset where it is slow. For a query that is only slow on a
+   large instance, add a growth case instead of loading a large dataset.
+2. **Find the query**: `python $SCRIPT find-slow`, with `--name <query name>` when you know it. Failed
+   queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
+   text is the problem, not the data.
+3. **Get its text and parameters**: `python $SCRIPT extract <bolt_id>`.
+4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a `parallel` runtime option
+   and rolls the transaction back, so profiling a write changes nothing.
+5. **Read the plan from the bottom up**. The last row of the table runs first: it is the entry point of
+   the query. Compare the operators with `references/cypher-profile-anti-patterns.md`.
+6. **Change one thing and profile again**. Check that both versions return the same rows. When they do
+   not, the change is wrong, however fast it is.
+
+## Fix
+
+- Rewrite the query to use an index that exists before you propose a new one. Search
+  `backend/infrahub/core/graph/index.py` first: a function around the property, such as `toString()`,
+  hides an index that is already there.
+- Ask before you add an index. It is a database change that every installation has to migrate.
+- Cover the fix with a component test on the rows the query returns, and see
+  `dev/guides/backend/writing-benchmarks.md` for the benchmark.
+
+## Report
+
+Give one table, ordered by the effect on the user:
+
+| Column | Content |
+|---|---|
+| User action | What the user does, such as "open the list of numbers of a pool" |
+| Query | Class and module |
+| Measured | Rows, database hits and memory at each size |
+| Projected | Memory on a large instance, marked as a projection |
+| Cause | The operator or the clause, from the plan |
+| Fix | The change you tried and its measurements, or "not tried" |
+
+## Common mistakes
+
+- **Optimizing the first slow query in the log.** Rank by time multiplied by the number of calls.
+- **Comparing times.** The first run reads from disk and the second from memory. Compare database hits
+  and memory.
+- **Measuring memory with the default runtime on a small graph.** It reserves a fixed buffer, which
+  hides the growth. The growth check uses `CYPHER runtime = slotted`.
+- **Calling a label scan a problem.** A scan of 1,000 nodes that returns 1,000 rows is correct. Compare
+  database hits with the rows returned.

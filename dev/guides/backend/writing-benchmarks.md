@@ -21,6 +21,8 @@ runs it with an input that takes your path, keep it. If it runs a neighbouring p
 - If it needs a large dataset or runs for minutes, add it to `backend/tests/benchmark/intensive/`. CI runs that directory only on pull requests with the `ci/run-intensive-benchmarks` label.
 - If it cannot run in CI, add it to `backend/tests/query_benchmark/`, which is run by hand, and state why in the pull request description.
 
+CodSpeed does not measure the work inside Neo4j. When the cost of a query can grow with the stored data, also add a case to `backend/tests/query_benchmark/growth/cases.py` and run `uv run pytest backend/tests/query_benchmark/growth`: it reports the queries that would run out of memory, or read too much, on a large instance.
+
 ## Write the benchmark
 
 1. Reuse the fixtures in `backend/tests/benchmark/conftest.py` (`exec_async`, `aio_benchmark`) before creating data. A dataset fixture is private to the module that defines it, so move it to `conftest.py` or copy it before another module can use it. Build any other dataset in a fixture with `scope="module"`, so CodSpeed measures the operation and not the setup.
