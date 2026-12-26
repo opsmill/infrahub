@@ -44,6 +44,21 @@ retry limit, and return immediately after success. No database setup is needed. 
 database changes separately against real storage. Keep a representative integration test that verifies
 the client and server work together.
 
+## Check that a new test adds coverage
+
+A test that fails on a defect can still be redundant, because an existing test may fail on the same
+defect. Run the existing tests against the defect before you add one:
+
+1. List the ways the change can break, one line each. Leave out results the change cannot affect.
+2. For each one, introduce the defect in the changed code and run the existing tests that reach it.
+3. If an existing test fails and its output points to the cause, do not add a test. Otherwise extend
+   an existing test or write a new one, and confirm that it fails on the defect.
+4. Restore the code.
+
+For example, a change that caches query results can return an outdated value, or return the value of
+one branch on another branch. Each of these failures needs a test. A request that is refused for
+missing permissions does not, when the permission check runs before the cache is read.
+
 ## Review overlapping tests
 
 Compare the scenario, production path, collaborators, and assertions of each candidate. Use this
@@ -118,6 +133,6 @@ Before deleting a test, identify the retained test and the assertion that replac
 one to unit, confirm its fixtures no longer start a service, migrate a database, or open a connection.
 Imports and constructing a lazy collaborator alone do not prove infrastructure behavior.
 
-Run the affected unit and component modules. For an assertion intended to prevent a regression,
-temporarily reintroduce the faulty behavior and confirm the test fails for the intended reason;
-restore it before committing. Record that evidence and the retained coverage in the PR description.
+Run the affected unit and component modules. Confirm that the retained assertion fails when you
+[introduce the defect](#check-that-a-new-test-adds-coverage) that the deleted test detected. Record
+that evidence and the retained coverage in the PR description.

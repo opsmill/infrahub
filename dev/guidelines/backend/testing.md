@@ -67,30 +67,30 @@ A useful rule of thumb: if the test would still pass after we delete our impleme
 
 ### Redundant coverage
 
-Treat a test as redundant when removing it loses no distinct behavior, boundary, failure mode, or
-useful focused diagnosis that the retained tests assert. Shared setup, similar names, or execution
-of the same production lines do not establish redundancy.
+Write a test for each way the change can break, not for each feature the code supports. Treat a test
+as redundant when removing it loses no distinct behavior, boundary, failure mode, or useful focused
+diagnosis that the retained tests assert. Shared setup, similar names, or execution of the same
+production lines do not establish redundancy.
+
+A test written for a change usually adds no coverage when:
+
+- The change cannot affect the result, because other code decides it.
+- A test of a caller already asserts the result.
+- It repeats a case for another input or caller that reaches the same code and the same decision.
+- It still passes without the behavior in its name, for example because a default gives the same result.
 
 Before adding or removing a test, trace the callers to existing assertions. A search for the class
-name alone misses coverage through a resolver or manager. Name the retained test and the regression
-it catches; if the scenario is missing, extend the existing test at the tier that owns the behavior.
+name alone misses coverage through a resolver or manager. Then
+[check that the new test adds coverage](../../guides/backend/choosing-tests.md#check-that-a-new-test-adds-coverage).
+If the scenario is missing, extend the existing test at the tier that owns the behavior.
 
 - Keep unit policy cases and a component wiring case when they catch different failures. Do not
   repeat the whole policy matrix through every caller or through the full stack.
-- Parameterize unit tests when inputs exercise distinct cases with the same setup and assertions.
-  Measure component-test setup and suite time before expanding the cases; avoid parameterizing
-  functional and integration tests by default. See
-  [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost) for fixture
-  sharing and the tradeoffs of combining checks. Equivalent cases still add no useful coverage.
-- Test a new field through the logic that reads it, at the tier that owns that logic. When a generic
-  path (the core schema update, a schema store and reload, an SDK upsert) handles the field with no
-  field-specific code, do not add a test of that path for the field unless you have a reason to
-  believe the path does not support it.
-- Remove a separate accessor test when a real query test already asserts that mapping. Add unit
-  cases only for independently meaningful transformation logic.
-- Keep client protocol assertions separate from CLI output/exit assertions: either can fail while
-  the other remains correct. Assert exact requests when a scripted transport cannot reject a wrong
-  method or URL by itself.
+- Before you parameterize a test above the unit tier, read
+  [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost).
+- Test a new field through the logic that reads it, not through a generic path (the core schema
+  update, a schema store and reload, an SDK upsert) that has no field-specific code, unless you have
+  a reason to believe the path does not support the field.
 
 Use the [redundancy review procedure](../../guides/backend/choosing-tests.md#review-overlapping-tests)
 to compare failure modes before deleting coverage. The rules for third-party behavior above and
