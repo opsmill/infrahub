@@ -855,6 +855,10 @@ class RebaseSchemaChangeRecordsError(ValidationError):
     """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
 
 
+class RebaseNotRolledBackError(ValidationError):
+    """A rebase that failed or stopped could not be rolled back, so its branch still accepts no write."""
+
+
 class StagedSchemaChangeRefusedError(ValidationError):
     """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
 

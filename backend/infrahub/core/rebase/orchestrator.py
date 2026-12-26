@@ -3,12 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.merge.rollback_handler import PreMergeState
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import ValidationError
 from infrahub.lock import get_lock_cache_key
 
-from .refusals import describe_diff_that_ends_before_rebase
+from .refusals import describe_diff_that_ends_before_rebase, describe_failed_rebase
+from .stopped_rebase_ender import StoppedRebaseOutcome
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -19,8 +20,10 @@ if TYPE_CHECKING:
     from infrahub.core.diff.diff_locker import DiffLocker
     from infrahub.core.diff.model.path import EnrichedDiffRoot, EnrichedDiffRootMetadata
     from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
-    from infrahub.core.merge.conflict_gate import DataConflictGate
-    from infrahub.core.models import SchemaUpdateMigrationInfo
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
+    from infrahub.core.models import SchemaBranchHash, SchemaDiff
+    from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.locks.cleaner import StaleLockCleaner
@@ -33,10 +36,16 @@ if TYPE_CHECKING:
         GraphRebaser,
         RebaseEnder,
         RebaseStateStore,
-        RollbackHandler,
-        SchemaRebaser,
+        SchemaGate,
+        StepApplierBuilder,
     )
     from .rebase_locker import RebaseLocker
+
+ENDS_OF_A_REBASED_BRANCH = frozenset({StoppedRebaseOutcome.FINISHED, StoppedRebaseOutcome.NOTHING_TO_END})
+"""What the end of a rebase that raised returns when the branch is rebased.
+
+Only the write that opens the rebased branch clears the start time of the rebase, so nothing is left to end after it.
+"""
 
 
 @dataclass(frozen=True)
@@ -52,8 +61,11 @@ class RebaseResult:
     branch_diff: EnrichedDiffRoot | None
     """The changes of the branch from before the rebase, or none when no event of the rebase is sent."""
 
-    migrations: list[SchemaUpdateMigrationInfo]
-    """The migrations that ran on the rebased branch."""
+    application_id: str | None
+    """The ID of the application of the rebase, or none when the plan of the rebase had no step."""
+
+    schema_diff: SchemaDiff | None
+    """What the steps of the rebase changed in the schema of the branch, or none when the plan of the rebase had no step."""
 
 
 class RebaseOrchestrator:
@@ -80,11 +92,12 @@ class RebaseOrchestrator:
         refresh_announcer: BranchRefreshAnnouncer,
         diff_update_requester: BranchDiffUpdateRequester[EnrichedDiffRootMetadata],
         branch_changes_reader: BranchChangesReader,
-        conflict_gate: DataConflictGate,
-        schema_rebaser: SchemaRebaser,
+        merge_applications: MergeApplicationStore,
+        schema_gate: SchemaGate,
+        build_step_applier: StepApplierBuilder,
+        schema_manager: SchemaManager,
         graph_rebaser: GraphRebaser,
         branched_from_mover: BranchMover,
-        rollback_handler: RollbackHandler,
         clock: Callable[[], Timestamp],
         log: Logger | LoggerAdapter[Logger],
     ) -> None:
@@ -96,6 +109,11 @@ class RebaseOrchestrator:
             global_locks_to_clear: The names of the global locks that the rebase deletes before it starts, when their
                 holder is not an active worker. Empty for a rebase that runs while other workers do, because the
                 holder of such a lock can miss its heartbeats and still write the graph.
+            merge_applications: Deletes the applications of the earlier rebases of the branch.
+            schema_gate: Decides whether the schema changes and the data accept the rebase, and stores its application.
+            build_step_applier: Builds the component that runs the steps, from the `branched_from` that the branch
+                holds once the rebase lock is taken.
+            schema_manager: Holds the schema of each branch in this process.
 
         """
         self.branch = branch
@@ -112,11 +130,12 @@ class RebaseOrchestrator:
         self.refresh_announcer = refresh_announcer
         self.diff_update_requester = diff_update_requester
         self.branch_changes_reader = branch_changes_reader
-        self.conflict_gate = conflict_gate
-        self.schema_rebaser = schema_rebaser
+        self.merge_applications = merge_applications
+        self.schema_gate = schema_gate
+        self.build_step_applier = build_step_applier
+        self.schema_manager = schema_manager
         self.graph_rebaser = graph_rebaser
         self.branched_from_mover = branched_from_mover
-        self.rollback_handler = rollback_handler
         self.clock = clock
         self.log = log
 
@@ -124,12 +143,15 @@ class RebaseOrchestrator:
         """Rebase the branch on the default branch, at the end time of the diff that the rebase updates.
 
         The branch has the status `NEED_REBASE` from the start of the rebase until its end. A refusal, or an error
-        before the `branched_from` of the branch moves, leaves the branch as it was before the rebase. An error of the
-        migrations, or an error that the move of `branched_from` raises after the database committed it, leaves the
-        branch rebased, with the schema that it had before the rebase. The branch is then `OPEN`,
-        or `NEED_UPGRADE_REBASE` when it had that status before the rebase. The other
-        workers are told to read the branches again once the status of the rebase is set, and once more when the
-        rebase has ended, with or without an error.
+        before the application of the rebase is applied, leaves the branch as it was before the rebase; a rebase whose
+        plan has no step has no application, and its branch is rebased once `branched_from` has moved. An error after
+        that point does not undo the rebase: the last passes run again, and the result is returned when they succeed.
+        The branch is then `OPEN`, or `NEED_UPGRADE_REBASE` when it had that status before the rebase. A cancellation
+        after that point ends the rebase in the same way and is raised.
+
+        When the end of a rebase that raised fails too, the branch keeps `NEED_REBASE` and the start time of the
+        rebase, which the next rebase of the branch ends. The other workers are told to read the branches again once
+        the status of the rebase is set, and once more when the rebase has ended, with or without an error.
 
         Args:
             context: The context of the request that started the rebase.
@@ -139,9 +161,14 @@ class RebaseOrchestrator:
             StagedSchemaChangeApplyUnfinishedError: When an apply of the schema change staged on the branch runs, or
                 stopped with its worker. The rebase has then deleted no lock and written nothing.
             ValidationError: When a rebase of the branch is running, when the start time of the rebase is not later
-                than the `branched_from` of the branch, when the diff of the branch ends before the rebase started
-                after two requests, when a conflict needs a resolution for the branch or a change of the data, or
-                when a node violates a constraint of the schema after the rebase.
+                than the `branched_from` of the branch, or when the diff of the branch ends before the rebase started
+                after two requests.
+            RebaseNotRolledBackError: When an earlier rebase of the branch stopped and could not be rolled back.
+            MergeSchemaChangesRefusedError: When a schema change of either branch refuses the rebase.
+            MergeRefusedError: When a conflict needs a resolution for the branch or a change of the data, or when a
+                node violates a constraint of the schema after the rebase.
+            MergeSchemaStepFailedError: When a step of the rebase, its final check or its completion could not run.
+            MergeFinalCheckFailedError: When the stored schema of the branch after the steps is not the planned one.
             BranchNotFoundError: When the branch was deleted before the rebase took the rebase lock of the branch.
 
         """
@@ -182,6 +209,9 @@ class RebaseOrchestrator:
         ]
 
     async def _rebase_under_rebase_lock(self, *, context: InfrahubContext, user_id: str) -> RebaseResult:
+        await self.merge_applications.delete_merge_applications(
+            branch=self.branch.name, batch_size=SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
+        )
         previous_branched_from = Timestamp(self.branch.get_branched_from())
         started_at = self.clock()
         await self.state_store.start(branch=self.branch, at=started_at)
@@ -191,26 +221,39 @@ class RebaseOrchestrator:
             diff = await self.diff_update_requester.request(
                 base_branch=self.default_branch, diff_branch=self.branch, ends_at_or_after=started_at
             )
-            # The end of a stopped rebase reads a `branched_from` that is earlier than the start time as a branch that has not moved.
+            # The end of a stopped rebase reads a time that is earlier than the start time as the one of an earlier rebase.
             if diff.to_time < started_at:
                 raise ValidationError(describe_diff_that_ends_before_rebase(branch_name=self.branch.name))
             # The rebase time is the end time of the diff, so the rebase leaves out a change that either branch receives while it runs.
             rebase_at = diff.to_time
-            await self.conflict_gate.check(branch=self.branch)
-            await self.schema_rebaser.validate_constraints(diff=diff)
             # A diff update after the rebase replaces this diff, so the changes of the branch are read before the move.
             branch_diff = await self.branch_changes_reader.read(diff=diff)
+            gate_result = await self.schema_gate.check(merge_at=rebase_at, user_id=user_id)
+            # A refresh of the registry deletes from its shared cache the node schemas that no current branch uses.
+            schema_before = self.schema_manager.get_schema_branch(name=self.branch.name).duplicate_with_own_cache(
+                name=self.branch.name
+            )
             await graph_lock.acquire()
         # A cancelled rebase must give the branch its status back too.
         except BaseException:
             await self._restore_state(user_id=user_id)
             raise
         try:
-            migrations = await self._rebase_under_graph_lock(
+            await self._rebase_under_graph_lock(
+                gate_result=gate_result,
                 previous_branched_from=previous_branched_from,
                 rebase_at=rebase_at,
                 context=context,
                 user_id=user_id,
+            )
+        # A cancellation can leave a part of the edges at the rebase time, so it needs the same end as an error.
+        except BaseException as exc:
+            is_rebased = await self._end_failed_rebase(error=exc, user_id=user_id)
+            if not is_rebased or not isinstance(exc, Exception):
+                raise
+            self.log.exception(
+                f"The rebase of branch '{self.branch.name}' raised an error once the branch was rebased. The rebase "
+                "was ended again without an error, so the work that follows a rebase runs"
             )
         finally:
             await graph_lock.release()
@@ -218,113 +261,71 @@ class RebaseOrchestrator:
             rebase_at=rebase_at,
             previous_branched_from=previous_branched_from,
             branch_diff=branch_diff,
-            migrations=migrations,
+            application_id=gate_result.application_id,
+            schema_diff=None
+            if gate_result.application_id is None
+            else schema_before.diff(other=self.schema_manager.get_schema_branch(name=self.branch.name)),
         )
 
     async def _rebase_under_graph_lock(
         self,
         *,
+        gate_result: MergeSchemaGateResult,
         previous_branched_from: Timestamp,
         rebase_at: Timestamp,
         context: InfrahubContext,
         user_id: str,
-    ) -> list[SchemaUpdateMigrationInfo]:
-        """Move the branch to the rebase time and migrate it, then open it, and return the migrations that ran."""
-        try:
-            reading = await self.branched_from_mover.read_before_move(
-                branch=self.branch,
-                previous_branched_from=previous_branched_from,
-                rebase_at=rebase_at,
-            )
-            schemas = await self.schema_rebaser.read_schemas_before_move()
-        # A cancelled rebase must give the branch its status back too.
-        except BaseException:
-            await self._restore_state(user_id=user_id)
-            raise
-
-        state_before_move = PreMergeState(
-            captured_at=rebase_at,
-            target_schema_changed_at=self.branch.schema_changed_at,
-            source_branched_from=previous_branched_from.to_string(),
+    ) -> None:
+        """Move the branch to the rebase time and run the steps of the rebase on it, then open it."""
+        step_applier = self.build_step_applier(branched_from=previous_branched_from)
+        reading = await self.branched_from_mover.read_before_move(
+            branch=self.branch, previous_branched_from=previous_branched_from, rebase_at=rebase_at
         )
-        try:
-            await self.graph_rebaser.move(branch=self.branch, at=rebase_at)
-            await self.branched_from_mover.move(
-                branch=self.branch,
-                reading=reading,
-                previous_branched_from=previous_branched_from,
-                rebase_at=rebase_at,
-                user_id=user_id,
-            )
-        # A cancellation can leave a part of the edges at the rebase time, so it needs the same end as an error.
-        except BaseException:
-            await self._end_failed_move(state_before_move=state_before_move, rebase_at=rebase_at, user_id=user_id)
-            raise
+        await self.graph_rebaser.move(branch=self.branch, at=rebase_at)
+        await self.branched_from_mover.move(branch=self.branch, reading=reading, rebase_at=rebase_at, user_id=user_id)
         self.log.info("Branch graph rebased")
 
-        # The cache holds this object itself, since the schema update of the migrations changes its hash with the cached schema.
+        # The migrations of the steps can read the branch from the cache, which must hold the `branched_from` that moved.
         self.state_store.cache_branch_object(branch=self.branch)
+        await step_applier.apply(gate_result=gate_result, merge_at=rebase_at, context=context, user_id=user_id)
 
-        try:
-            migrations = await self.schema_rebaser.migrate(
-                schemas=schemas, rebase_at=rebase_at, context=context, user_id=user_id
-            )
-        # A cancelled rebase whose branch moved must be finished too, because the branch otherwise refuses every write.
-        except BaseException:
-            await self._finish_moved_branch(user_id=user_id, failure="its migrations failed")
-            raise
         await self.graph_rebaser.delete_closed_edges(branch=self.branch, at=rebase_at)
         await self.graph_rebaser.remove_start_times(branch=self.branch)
-        await self.state_store.open(branch=self.branch, schema_hash=self.branch.active_schema_hash, user_id=user_id)
-        return migrations
+        await self.state_store.open(
+            branch=self.branch, schema_hash=self._get_schema_hash(gate_result=gate_result), user_id=user_id
+        )
 
-    async def _end_failed_move(self, *, state_before_move: PreMergeState, rebase_at: Timestamp, user_id: str) -> None:
-        """Revert a move that failed, or finish the rebase when the database committed the move; raises nothing but cancellation.
+    def _get_schema_hash(self, *, gate_result: MergeSchemaGateResult) -> SchemaBranchHash:
+        """Return the hash of the schema that the final check loaded, or the one of the branch when no step ran."""
+        if gate_result.application_id is None:
+            return self.branch.active_schema_hash
+        return self.schema_manager.get_schema_branch(name=self.branch.name).get_hash_full()
 
-        The branch object gets the values that the database holds. When the database cannot be read, nothing is
-        reverted or finished, and the branch keeps the start time of the rebase.
+    async def _end_failed_rebase(self, *, error: BaseException, user_id: str) -> bool:
+        """End a rebase that raised under the global graph lock; raises nothing but cancellation.
+
+        The branch object gets the values that the database holds, which tell how far the rebase went. When the
+        database cannot be read, or the end fails, the branch keeps the start time of the rebase.
+
+        Returns:
+            Whether the branch is rebased; false when the rebase was undone or could not be ended.
+
         """
         try:
             await self.state_store.refresh(branch=self.branch)
-        # The branch is read while the failure of the move is handled, and an error of the database must not replace that failure.
+            outcome = await self.stopped_rebase_ender.end_under_graph_lock(
+                branch=self.branch,
+                failure=describe_failed_rebase(branch_name=self.branch.name, error=error),
+                user_id=user_id,
+            )
+        # The rebase is ended while its failure is handled, and an error of the end must not replace that failure.
         except Exception:
             self.log.exception(
-                f"The rebase of branch '{self.branch.name}' failed, and the branch could not be read from the "
-                "database to find whether it moved to the rebase time; the next rebase of the branch ends this "
-                "rebase, and so does the merge watcher task"
+                f"The rebase of branch '{self.branch.name}' failed and could not be ended; the next rebase of the "
+                "branch ends it, and so does the merge watcher task"
             )
-            return
-        # The database can commit the move of `branched_from` and the move still raise, and a rollback does not revert every write of that commit.
-        if Timestamp(self.branch.get_branched_from()) == rebase_at:
-            await self._finish_moved_branch(
-                user_id=user_id, failure="the move of its `branched_from` was committed and raised an error"
-            )
-            return
-        is_rolled_back = await self.rollback_handler.rollback(
-            step_timestamps=[], pre_merge_state=state_before_move, application=None, user_id=user_id
-        )
-        if not is_rolled_back:
-            self.log.error(
-                f"The rebase of branch '{self.branch.name}' failed and its rollback did not complete; "
-                "the next rebase of the branch ends this rebase"
-            )
-
-    async def _finish_moved_branch(self, *, user_id: str, failure: str) -> None:
-        """Finish the rebase of a branch that moved to the rebase time, after a failure; raises nothing but cancellation.
-
-        No graph migration of the branch follows, so a branch that an upgrade marked is not opened.
-
-        Args:
-            user_id: The account that the rebase runs as.
-            failure: What failed after the branch moved, as the end of the sentence that is logged when the rebase
-                cannot be finished.
-
-        """
-        try:
-            await self.stopped_rebase_ender.end_under_graph_lock(branch=self.branch, user_id=user_id)
-        # The rebase is finished while a failure is handled, and an error of the database must not replace that failure.
-        except Exception:
-            self.log.exception(f"Could not finish the rebase of branch '{self.branch.name}' after {failure}")
+            return False
+        return outcome in ENDS_OF_A_REBASED_BRANCH
 
     async def _announce_end(self) -> None:
         """Tell the other workers to read the branches again once the rebase has ended; raises nothing but cancellation."""

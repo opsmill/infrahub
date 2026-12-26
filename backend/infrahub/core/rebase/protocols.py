@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.models import SchemaBranchHash, SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -160,7 +161,6 @@ class BranchMover(Protocol):
         *,
         branch: Branch,
         reading: BeforeMoveReading,
-        previous_branched_from: Timestamp,
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
@@ -183,6 +183,59 @@ class RollbackHandler(Protocol):
         ...
 
 
+class RollbackHandlerBuilder(Protocol):
+    """Builds the rollback handler of one rebase, once the caller holds the rebase lock of the branch."""
+
+    def __call__(self, *, branch: Branch, branched_from: Timestamp) -> RollbackHandler:
+        """Return the handler that reverts the rebase of the branch.
+
+        Args:
+            branch: The branch whose rebase is reverted. The handler changes and saves this object.
+            branched_from: The `branched_from` of the branch from before the rebase.
+
+        """
+        ...
+
+
+class SchemaGate(Protocol):
+    """Decides whether the schema changes of both branches and the data of the branch accept a rebase."""
+
+    async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
+        """Return the steps of the rebase at `merge_at`, and store its application when there is a step.
+
+        Raises:
+            MergeSchemaChangesRefusedError: When a step, a rename or a step validation refuses the rebase.
+            MergeRefusedError: When a conflict of the data or a violation of a data constraint refuses the rebase.
+            ImpactValidationError: When a validation could not run and no step validation had failed.
+
+        """
+        ...
+
+
+class StepApplier(Protocol):
+    """Runs the planned steps of a rebase on the branch that moved, then sets the application of the rebase to applied."""
+
+    async def apply(
+        self, *, gate_result: MergeSchemaGateResult, merge_at: Timestamp, context: InfrahubContext, user_id: str
+    ) -> SchemaDiff | None:
+        """Return what the steps changed in the schema of the branch, or none when the rebase has no application.
+
+        Raises:
+            MergeSchemaStepFailedError: When a step, the final check or the completion could not run.
+            MergeFinalCheckFailedError: When the final check did not pass.
+
+        """
+        ...
+
+
+class StepApplierBuilder(Protocol):
+    """Builds the component that runs the steps of a rebase, once the caller holds the rebase lock of the branch."""
+
+    def __call__(self, *, branched_from: Timestamp) -> StepApplier:
+        """Return the component for a branch whose `branched_from` before the rebase is the one given."""
+        ...
+
+
 class RebaseEnder(Protocol):
     """Ends a rebase that no worker continues."""
 
@@ -190,8 +243,14 @@ class RebaseEnder(Protocol):
         """End the rebase whose start time the branch holds, for a caller that holds only the rebase lock of the branch."""
         ...
 
-    async def end_under_graph_lock(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
-        """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock."""
+    async def end_under_graph_lock(self, *, branch: Branch, failure: str, user_id: str) -> StoppedRebaseOutcome:
+        """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock.
+
+        Args:
+            failure: What failed in the rebase, as one or more sentences, which the application of a rebase that is
+                rolled back stores.
+
+        """
         ...
 
 

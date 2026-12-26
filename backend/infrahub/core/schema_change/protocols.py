@@ -187,6 +187,10 @@ class MergeApplicationStore(Protocol):
         """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
         ...
 
+    async def get_latest_merge_application(self, *, branch: str) -> MergeApplicationRecord | None:
+        """Return the application of the most recent operation of a branch, whatever its status, with its steps, or none."""
+        ...
+
     async def undo_merge_completion(self, *, application_id: str) -> bool:
         """Delete the schema changes that the completion wrote on the default branch, and return whether the application is stored."""
         ...

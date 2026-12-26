@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from infrahub import config, lock
@@ -7,21 +8,18 @@ from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlanBuilder
 from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.merge.application_closer import MergeApplicationCloser
-from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.operation_branches import OperationBranches
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.merge.schema_gate import MergeSchemaGate
-from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver
 from infrahub.core.rebase.branched_from_mover import BranchedFromMover
-from infrahub.core.rebase.combined_schema import CombinedSchemaRebaser
 from infrahub.core.rebase.completion import RebaseCompletion
 from infrahub.core.rebase.conflict_gate import RebaseConflictGate
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE, REBASE_EDGE_BATCH_SIZE
+from infrahub.core.rebase.current_schema_reader import StoredHashSchemaReader
 from infrahub.core.rebase.deletion_guard import BranchDeletionGuard, DeletionBranchRefresher
 from infrahub.core.rebase.final_check import RebaseFinalCheck
 from infrahub.core.rebase.gate import RebaseGate
@@ -36,6 +34,7 @@ from infrahub.core.rebase.refusals import (
     refuse_rebase_for_data_constraints,
 )
 from infrahub.core.rebase.rollback_parts import RebaseGraphReverter, RebaseStateRestorer
+from infrahub.core.rebase.schema_before_rebase_reader import SchemaBeforeRebaseReader
 from infrahub.core.rebase.schema_difference_saver import DatabaseStoredSchemaStore, SchemaDifferenceSaver
 from infrahub.core.rebase.schema_vertex_metadata import NoSchemaVertexMetadataStore
 from infrahub.core.rebase.scope_resolver import RebaseScopeResolver
@@ -49,7 +48,6 @@ from infrahub.core.rebase.validation_recorder import RebaseValidationRecorder
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.factory import (
@@ -66,11 +64,9 @@ from infrahub.core.schema_change.factory import (
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import EVERY_NODE_CHANGE
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
-from infrahub.core.schema_change.replay.validation_runner import WorkflowMigrationValidator
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
@@ -88,7 +84,7 @@ if TYPE_CHECKING:
         RebaseStateStore,
     )
     from infrahub.core.schema.manager import SchemaManager
-    from infrahub.core.schema_change.protocols import StoredSchemaReader
+    from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.cache import InfrahubCache
@@ -152,18 +148,20 @@ def build_stopped_rebase_ender(
         refresh_announcer: Tells the other workers that the status of a branch changed.
 
     """
-    state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
     lock_cleaner = StaleLockCleaner(cache=cache, worker_liveness=worker_liveness)
-    return StoppedRebaseEnder(
+    state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
+    return _build_stopped_rebase_ender(
+        db=db,
         rebase_gate=_build_rebase_gate(
             cache=cache, worker_liveness=worker_liveness, grace_period_seconds=grace_period_seconds
         ),
         rebase_locker=_build_rebase_locker(lock_cleaner=lock_cleaner, branch_refresher=state_store),
         lock_cleaner=lock_cleaner,
-        lock_registry=lock.registry,
         refresh_announcer=refresh_announcer,
         graph_rebaser=BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE),
         state_store=state_store,
+        merge_applications=build_rebase_application_repository(db=db),
+        log=None,
     )
 
 
@@ -238,40 +236,7 @@ def build_rebase_orchestrator(
     """
     graph_rebaser = BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE)
     state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
-    schema_rebaser = CombinedSchemaRebaser(
-        db=db,
-        branch=branch,
-        diff_repository=diff_repository,
-        schema_analyzer=MergeSchemaAnalyzer(
-            db=db,
-            source_branch=branch,
-            destination_branch=default_branch,
-            diff_repository=diff_repository,
-            schema_manager=registry.schema,
-            cleared_value_resolver=ClearedValueResolver(),
-        ),
-        schema_manager=registry.schema,
-        schema_update_coordinator=SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=_build_migration_runner(db=db),
-            logger=log,
-        ),
-        constraint_merger=build_constraint_info_merger(),
-        migration_validator=WorkflowMigrationValidator(),
-        lock_registry=lock.registry,
-        log=log,
-    )
-    rollback_handler = build_rebase_rollback_handler(
-        db=db,
-        branch=branch,
-        schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema),
-        graph_rebaser=graph_rebaser,
-        state_store=state_store,
-        schema_manager=registry.schema,
-        log=log,
-    )
+    merge_applications = build_rebase_application_repository(db=db)
     lock_cleaner = StaleLockCleaner(cache=cache, worker_liveness=worker_liveness)
     rebase_gate = _build_rebase_gate(
         cache=cache, worker_liveness=worker_liveness, grace_period_seconds=grace_period_seconds
@@ -283,14 +248,16 @@ def build_rebase_orchestrator(
         apply_gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
         rebase_gate=rebase_gate,
         rebase_locker=rebase_locker,
-        stopped_rebase_ender=StoppedRebaseEnder(
+        stopped_rebase_ender=_build_stopped_rebase_ender(
+            db=db,
             rebase_gate=rebase_gate,
             rebase_locker=rebase_locker,
             lock_cleaner=lock_cleaner,
-            lock_registry=lock.registry,
             refresh_announcer=refresh_announcer,
             graph_rebaser=graph_rebaser,
             state_store=state_store,
+            merge_applications=merge_applications,
+            log=log,
         ),
         lock_cleaner=lock_cleaner,
         global_locks_to_clear=global_locks_to_clear,
@@ -300,13 +267,28 @@ def build_rebase_orchestrator(
         refresh_announcer=refresh_announcer,
         diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=diff_coordinator),
         branch_changes_reader=branch_changes_reader,
-        conflict_gate=RebaseConflictGate(conflict_reader=diff_repository),
-        schema_rebaser=schema_rebaser,
+        merge_applications=merge_applications,
+        schema_gate=build_rebase_schema_gate(
+            db=db,
+            branch=branch,
+            default_branch=default_branch,
+            diff_repository=diff_repository,
+            schema_manager=registry.schema,
+        ),
+        build_step_applier=partial(
+            build_rebase_step_applier,
+            db=db,
+            branch=branch,
+            default_branch=default_branch,
+            diff_repository=diff_repository,
+            schema_manager=registry.schema,
+            lock_registry=lock.registry,
+        ),
+        schema_manager=registry.schema,
         graph_rebaser=graph_rebaser,
         branched_from_mover=BranchedFromMover(
             db=db,
             default_branch=default_branch,
-            schema_manager=registry.schema,
             owner_list_resolution_reader=DiffOwnerListResolutionReader(
                 diff_reader=diff_repository,
                 schema_manager=registry.schema,
@@ -314,7 +296,6 @@ def build_rebase_orchestrator(
             ),
             log=log,
         ),
-        rollback_handler=rollback_handler,
         clock=Timestamp,
         log=log,
     )
@@ -325,15 +306,13 @@ def build_rebase_schema_gate(
     db: InfrahubDatabase,
     branch: Branch,
     default_branch: Branch,
-    branched_from: Timestamp,
     diff_repository: DiffRepository,
     schema_manager: SchemaManager,
 ) -> MergeSchemaGate:
     """Build the gate that plans the steps of a rebase, checks them, and stores the application of the rebase.
 
     Args:
-        branch: The branch to rebase.
-        branched_from: The `branched_from` of the branch from before the rebase.
+        branch: The branch to rebase, which the rebase has not moved when the gate checks it.
         diff_repository: Reads the stored diff of the branch.
 
     """
@@ -341,12 +320,15 @@ def build_rebase_schema_gate(
         db=db, source_branch=branch, diff_repository=diff_repository
     )
     records = build_rebase_application_repository(db=db)
+    schema_reader = DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
     return MergeSchemaGate(
         reader=BeforeMergeReader(
             plan_builder=build_merge_schema_plan_builder(
                 db=db,
-                schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager),
-                current_schemas=MergeRegistrySchemaReader(schema_source=schema_manager),
+                schema_reader=schema_reader,
+                current_schemas=StoredHashSchemaReader(
+                    db=db, schema_manager=schema_manager, schema_reader=schema_reader
+                ),
                 unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE,
             ),
             # The conflict rule of a rebase decides on a value whose attribute the branch renamed.
@@ -358,7 +340,7 @@ def build_rebase_schema_gate(
             ),
             schema_changes=NoStagedSchemaChangeReader(),
             constraint_reader=constraint_validator,
-            scope_resolver=_build_scope_resolver(db=db, diff_repository=diff_repository, branched_from=branched_from),
+            scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
         ),
         step_validator=build_before_merge_step_validator(
             before_merge_check=build_unstored_before_merge_check(), constraint_validator=constraint_validator
@@ -406,7 +388,10 @@ def build_rebase_step_applier(
             step_migrator=step_migrator,
             step_records=records,
         ),
-        scope_resolver=_build_scope_resolver(db=db, diff_repository=diff_repository, branched_from=branched_from),
+        scope_resolver=RebaseScopeResolver(
+            scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
+            branched_from=branched_from,
+        ),
         records=records,
         metadata_store=NoSchemaVertexMetadataStore(),
         final_check=RebaseFinalCheck(
@@ -433,17 +418,18 @@ def build_rebase_rollback_handler(
     *,
     db: InfrahubDatabase,
     branch: Branch,
-    schema_reader: StoredSchemaReader,
+    branched_from: Timestamp,
     graph_rebaser: GraphRebaser,
     state_store: RebaseStateStore,
     schema_manager: SchemaManager,
-    log: Logger | LoggerAdapter[Logger],
+    log: Logger | LoggerAdapter[Logger] | None,
 ) -> MergeRollbackHandler:
     """Build the component that reverts a rebase of the branch and closes its application.
 
     Args:
-        schema_reader: Reads the schema of the branch from before the rebase, which the handler loads before it
-            restores the `branched_from` of the branch.
+        branched_from: The `branched_from` of the branch from before the rebase. The handler loads the schema of the
+            branch at that time before it restores the property on the branch.
+        log: The logger of the flow that runs the rebase, or none for the logger of the server.
 
     """
     return MergeRollbackHandler(
@@ -452,24 +438,56 @@ def build_rebase_rollback_handler(
             rollbacker=GraphRollbacker(db=db), graph_rebaser=graph_rebaser, branch=branch
         ),
         schema_manager=schema_manager,
-        schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=schema_reader),
+        schema_realigner=DestinationSchemaRealigner(
+            db=db,
+            schema_reader=SchemaBeforeRebaseReader(
+                schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager),
+                branched_from=branched_from,
+            ),
+        ),
         application_closer=MergeApplicationCloser(merge_applications=build_rebase_application_repository(db=db)),
         state_restorer=RebaseStateRestorer(state_store=state_store, branch=branch),
         logger=log,
     )
 
 
-def _build_migration_runner(*, db: InfrahubDatabase) -> SchemaUpdateMigrationRunner:
-    return SchemaUpdateMigrationRunner(
-        executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+def _build_stopped_rebase_ender(
+    *,
+    db: InfrahubDatabase,
+    rebase_gate: RebaseGate,
+    rebase_locker: RebaseLocker,
+    lock_cleaner: StaleLockCleaner,
+    refresh_announcer: BranchRefreshAnnouncer,
+    graph_rebaser: GraphRebaser,
+    state_store: RebaseStateStore,
+    merge_applications: MergeApplicationStore,
+    log: Logger | LoggerAdapter[Logger] | None,
+) -> StoppedRebaseEnder:
+    return StoppedRebaseEnder(
+        rebase_gate=rebase_gate,
+        rebase_locker=rebase_locker,
+        lock_cleaner=lock_cleaner,
+        lock_registry=lock.registry,
+        refresh_announcer=refresh_announcer,
+        graph_rebaser=graph_rebaser,
+        state_store=state_store,
+        merge_applications=merge_applications,
+        build_rollback_handler=partial(
+            build_rebase_rollback_handler,
+            db=db,
+            graph_rebaser=graph_rebaser,
+            state_store=state_store,
+            schema_manager=registry.schema,
+            log=log,
+        ),
+        schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema),
+        schema_manager=registry.schema,
     )
 
 
-def _build_scope_resolver(
-    *, db: InfrahubDatabase, diff_repository: DiffRepository, branched_from: Timestamp
-) -> RebaseScopeResolver:
-    return RebaseScopeResolver(
-        scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository), branched_from=branched_from
+def _build_migration_runner(*, db: InfrahubDatabase) -> SchemaUpdateMigrationRunner:
+    return SchemaUpdateMigrationRunner(
+        executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
     )
 
 

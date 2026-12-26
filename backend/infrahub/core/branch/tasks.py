@@ -495,7 +495,7 @@ async def _send_rebase_events(
                 branch=user_branch,
                 branch_diff=rebase_result.branch_diff,
                 default_branch_diff=default_branch_diff,
-                migrations=rebase_result.migrations,
+                migrations=[],
             )
             span.set_attribute("changelog.changelog_count", len(branch_changelogs) + len(default_branch_changelogs))
     for action, node_changelog in [*branch_changelogs, *default_branch_changelogs]:

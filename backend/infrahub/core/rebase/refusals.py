@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
-from infrahub.exceptions import MergeRefusedError
+from infrahub.exceptions import MergeFinalCheckFailedError, MergeRefusedError, MergeSchemaStepFailedError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -21,6 +21,29 @@ REBASE_UNRESOLVED_CONFLICT_ADVICE = (
     "update the schema so that both branches agree. Then rebase the branch again."
 )
 """What a user does about a conflict on a schema property that has no selection, because a rebase keeps the side of the branch."""
+
+REBASE_STOPPED_FAILURE = "The rebase stopped before it ended."
+"""What failed in a rebase whose worker stopped."""
+
+REBASE_ROLLED_BACK_ADVICE = "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
+"""What a user does after a rebase that Infrahub rolled back."""
+
+REBASE_NOT_ROLLED_BACK_ADVICE = (
+    "The rebase could not be rolled back, so the branch accepts no write. The merge watcher task, which runs each "
+    "minute, rolls the rebase back, and so does the next rebase of the branch."
+)
+"""What happens to a branch whose rebase Infrahub could not roll back."""
+
+
+def describe_failed_rebase(*, branch_name: str, error: BaseException) -> str:
+    """Return what failed in a rebase, with a reason only for a failed step or final check.
+
+    The text of any other error is left out, because it can hold a value of a node or a message of the database.
+    """
+    text = f"Failed to rebase branch '{branch_name}'"
+    if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
+        text = f"{text}: {error.message}"
+    return f"{text.removesuffix('.')}."
 
 
 def refuse_rebase_for_data_constraints(
