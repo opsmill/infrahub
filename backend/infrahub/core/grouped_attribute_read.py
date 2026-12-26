@@ -47,6 +47,8 @@ class GroupedAttributeReadPolicy:
             if name not in NODE_FIELDS_WITHOUT_ATTRIBUTE_READ
         }
         nodes = tuple(nodes)
+        if fields is None:
+            return bool(nodes) and all(node.schema is not None for node in nodes)
         if not selected or not nodes:
             return False
 
