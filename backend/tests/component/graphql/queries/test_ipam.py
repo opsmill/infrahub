@@ -303,6 +303,68 @@ def alternative_ipam_schema() -> SchemaRoot:
     return SchemaRoot(**SCHEMA)
 
 
+@dataclass
+class IPPagingTestCase:
+    name: str
+    limit: int
+    expected_pages: list[list[str]]
+    """Display labels of the IP prefixes or IP addresses on each page, leaving out available ones."""
+
+
+IPPREFIX_PAGING_TEST_CASES: list[IPPagingTestCase] = [
+    IPPagingTestCase(
+        name="last_page_holds_one_prefix",
+        limit=3,
+        expected_pages=[
+            ["2001:db8::/56", "2001:db8:0:a00::/56", "2001:db8:0:f000::/64"],
+            ["2001:db8:0:f100::/64", "2001:db8:0:f200::/64", "2001:db8:0:ff00::/64"],
+            ["2001:db8:0:ffff::/64"],
+        ],
+    ),
+    IPPagingTestCase(
+        name="every_page_holds_one_prefix",
+        limit=1,
+        expected_pages=[
+            ["2001:db8::/56"],
+            ["2001:db8:0:a00::/56"],
+            ["2001:db8:0:f000::/64"],
+            ["2001:db8:0:f100::/64"],
+            ["2001:db8:0:f200::/64"],
+            ["2001:db8:0:ff00::/64"],
+            ["2001:db8:0:ffff::/64"],
+        ],
+    ),
+]
+
+IPADDRESS_PAGING_TEST_CASES: list[IPPagingTestCase] = [
+    IPPagingTestCase(
+        name="last_page_holds_one_address",
+        limit=5,
+        expected_pages=[
+            ["2001:db8::1/64", "2001:db8::2/64", "2001:db8::1f/64", "2001:db8::ff/64", "2001:db8::100:1/64"],
+            ["2001:db8::ffff:ffff:ffff:ffff/64"],
+        ],
+    ),
+    IPPagingTestCase(
+        name="every_page_holds_one_address",
+        limit=1,
+        expected_pages=[
+            ["2001:db8::1/64"],
+            ["2001:db8::2/64"],
+            ["2001:db8::1f/64"],
+            ["2001:db8::ff/64"],
+            ["2001:db8::100:1/64"],
+            ["2001:db8::ffff:ffff:ffff:ffff/64"],
+        ],
+    ),
+]
+
+INCLUDE_AVAILABLE_PARAMS = [
+    pytest.param(False, id="without_available"),
+    pytest.param(True, id="with_available"),
+]
+
+
 class TestIpamAvailableNodes(TestInfrahubApp):
     async def _create_address(
         self, db: InfrahubDatabase, schema: NodeSchema, address: str, ns: Node, prefix: Node
@@ -317,6 +379,52 @@ class TestIpamAvailableNodes(TestInfrahubApp):
         node = await Node.init(db=db, schema=schema)
         await node.new(db=db, prefix=prefix, ip_namespace=ns, parent=parent)
         await node.save(db=db)
+
+    async def _read_page_labels(
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        kind: str,
+        parent_filter: str,
+        parent_id: str,
+        limit: int,
+        offset: int,
+        include_available: bool,
+    ) -> list[str]:
+        gql_params = await prepare_graphql_params(db=db, branch=branch)
+        query = f"""
+        query($parent: ID!, $limit: Int!, $offset: Int!, $include_available: Boolean!) {{
+            {kind}({parent_filter}: [$parent], include_available: $include_available, limit: $limit, offset: $offset) {{
+                edges {{
+                    node {{
+                        __typename
+                        display_label
+                    }}
+                }}
+            }}
+        }}
+        """
+
+        response = await graphql(
+            schema=gql_params.schema,
+            source=query,
+            context_value=gql_params.context,
+            variable_values={
+                "parent": parent_id,
+                "limit": limit,
+                "offset": offset,
+                "include_available": include_available,
+            },
+        )
+        assert not response.errors
+        assert response.data
+
+        available_kinds = {InfrahubKind.IPPREFIXAVAILABLE, InfrahubKind.IPRANGEAVAILABLE}
+        return [
+            edge["node"]["display_label"]
+            for edge in response.data[kind]["edges"]
+            if edge["node"]["__typename"] not in available_kinds
+        ]
 
     @pytest.fixture(scope="class")
     async def register_ipam_schema(
@@ -801,7 +909,7 @@ class TestIpamAvailableNodes(TestInfrahubApp):
             ),
             (
                 5,
-                6,
+                5,
                 [
                     ("InternalIPRangeAvailable", "More than 65536 IP addresses available"),
                     ("IpamIPAddress", "2001:db8::ffff:ffff:ffff:ffff/64"),
@@ -1160,6 +1268,92 @@ class TestIpamAvailableNodes(TestInfrahubApp):
             (node["node"]["__typename"], node["node"]["display_label"])
             for node in response.data["BuiltinIPPrefix"]["edges"]
         ]
+
+    @pytest.mark.parametrize("include_available", INCLUDE_AVAILABLE_PARAMS)
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in IPPREFIX_PAGING_TEST_CASES])
+    async def test_ipprefix_pages_list_each_prefix_once(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        default_ipnamespace: Node,
+        register_ipam_schema: SchemaBranch,
+        ip_dataset_available_prefixes: dict[str, Node],
+        test_case: IPPagingTestCase,
+        include_available: bool,
+    ) -> None:
+        default_branch.update_schema_hash()
+        parent_id = ip_dataset_available_prefixes["net6"].id
+        prefix_count = sum(len(page) for page in test_case.expected_pages)
+
+        pages = [
+            await self._read_page_labels(
+                db=db,
+                branch=default_branch,
+                kind="BuiltinIPPrefix",
+                parent_filter="parent__ids",
+                parent_id=parent_id,
+                limit=test_case.limit,
+                offset=offset,
+                include_available=include_available,
+            )
+            for offset in range(0, prefix_count, test_case.limit)
+        ]
+        page_after_last_prefix = await self._read_page_labels(
+            db=db,
+            branch=default_branch,
+            kind="BuiltinIPPrefix",
+            parent_filter="parent__ids",
+            parent_id=parent_id,
+            limit=test_case.limit,
+            offset=prefix_count,
+            include_available=include_available,
+        )
+
+        assert pages == test_case.expected_pages
+        assert page_after_last_prefix == []
+
+    @pytest.mark.parametrize("include_available", INCLUDE_AVAILABLE_PARAMS)
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in IPADDRESS_PAGING_TEST_CASES])
+    async def test_ipaddress_pages_list_each_address_once(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        default_ipnamespace: Node,
+        register_ipam_schema: SchemaBranch,
+        ip_dataset_ranges: dict[str, Node],
+        test_case: IPPagingTestCase,
+        include_available: bool,
+    ) -> None:
+        default_branch.update_schema_hash()
+        prefix_id = ip_dataset_ranges["net6"].id
+        address_count = sum(len(page) for page in test_case.expected_pages)
+
+        pages = [
+            await self._read_page_labels(
+                db=db,
+                branch=default_branch,
+                kind="BuiltinIPAddress",
+                parent_filter="ip_prefix__ids",
+                parent_id=prefix_id,
+                limit=test_case.limit,
+                offset=offset,
+                include_available=include_available,
+            )
+            for offset in range(0, address_count, test_case.limit)
+        ]
+        page_after_last_address = await self._read_page_labels(
+            db=db,
+            branch=default_branch,
+            kind="BuiltinIPAddress",
+            parent_filter="ip_prefix__ids",
+            parent_id=prefix_id,
+            limit=test_case.limit,
+            offset=address_count,
+            include_available=include_available,
+        )
+
+        assert pages == test_case.expected_pages
+        assert page_after_last_address == []
 
     async def test_two_next_available_fields_in_one_request_both_resolve(
         self,
