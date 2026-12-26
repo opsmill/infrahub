@@ -45,6 +45,7 @@ jobs:
             type=raw,value=develop
           labels: |
             org.opencontainers.image.source=${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.ref.outputs.ref }}
             org.opencontainers.image.version=dev-${{ steps.short_ref.outputs.short_ref }}
           flavor: |
             latest=false
@@ -95,6 +96,7 @@ jobs:
             type=raw,value=stable
           labels: |
             org.opencontainers.image.source=${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.ref.outputs.ref }}
             org.opencontainers.image.version=stable-${{ steps.short_ref.outputs.short_ref }}
           flavor: |
             latest=false

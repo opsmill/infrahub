@@ -39,6 +39,7 @@ jobs:
             type=raw,value=dev-${{ steps.short_ref.outputs.short_ref }}
           labels: |
             org.opencontainers.image.source=${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.ref.outputs.ref }}
             org.opencontainers.image.version=dev-${{ steps.short_ref.outputs.short_ref }}
           flavor: |
             latest=false
