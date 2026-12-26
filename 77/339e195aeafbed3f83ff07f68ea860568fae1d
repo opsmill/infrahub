@@ -1,9 +1,12 @@
 backend/infrahub/core/branch/tasks.py
   s_7034631c3e793b::t_ff9e13ddb0c705 69-72,363-364
+  s_f95921530b966b::t_7635096871824a 69-72,363-364
 backend/infrahub/core/rebase/orchestrator.py
   s_7034631c3e793b::t_c642d60021578b 16,210-211
+  s_f95921530b966b::t_7635096871824a 16,210-211
 backend/infrahub/core/rebase/refusals.py
   s_7034631c3e793b::t_aad1aee4e0690b 134-143
+  s_f95921530b966b::t_c538702f6f74b5 134-143
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -16,6 +19,14 @@ backend/infrahub/core/rebase/refusals.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

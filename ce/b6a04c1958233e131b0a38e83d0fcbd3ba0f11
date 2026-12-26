@@ -1,21 +1,33 @@
 backend/infrahub/core/schema/definitions/internal.py
   s_7034631c3e793b::t_948f9e6054b4cf 324-328
+  s_f95921530b966b::t_a262b96dcfe53d 324-328
 backend/infrahub/core/schema/schema_branch.py
   s_7034631c3e793b::t_8358c2aab3d6ab 68,764-766,779-782
+  s_f95921530b966b::t_a262b96dcfe53d 68,764-766,779-782
 backend/infrahub/core/schema_change/factory.py
   s_7034631c3e793b::t_c17498723f5a19 182
+  s_f95921530b966b::t_a262b96dcfe53d 182
 backend/infrahub/core/schema_change/replay/deciders/addition.py
   s_7034631c3e793b::t_9e364e86a7a1d9 5,7,32,63,67,277-280,299,301-308,316-318,327-342,347-369
+  s_f95921530b966b::t_a262b96dcfe53d 5,7,32,63,67,277-280,299,301-308,316-318,327-336,339-342,347-349,354-368
+  s_f95921530b966b::t_f6de320652a1eb 337-338,350-353
+  s_f95921530b966b::t_8dd51229e0a2ea 369
 backend/infrahub/schema/export/exporter.py
   s_7034631c3e793b::t_2b1dd9253e1fbb 180-181,185-186
+  s_f95921530b966b::t_a262b96dcfe53d 180-181,185-186
 backend/tests/component/core/merge/test_merge_of_fields_that_both_branches_change.py
   s_7034631c3e793b::t_2f5a5b747fb009 1,28,49-50,97-99,299-316,387-389,394,491-514
+  s_f95921530b966b::t_552f927c53e6e5 1,28,49-50,97-99,299-316,387-389,394,491-514
 backend/tests/component/core/rebase/test_kind_added_by_both_branches.py
   s_7034631c3e793b::t_5e1c73730b3839 28,53-56,146-151,251-256
+  s_f95921530b966b::t_552f927c53e6e5 28,53-56,146-151,251-256
 backend/tests/helpers/schema_load.py
   s_7034631c3e793b::t_8890809b96abae 104-108
+  s_f95921530b966b::t_552f927c53e6e5 104-108
 backend/tests/unit/core/schema_change/replay/test_planner.py
   s_7034631c3e793b::t_df827f703f24cb 3,2563-2712
+  s_f95921530b966b::t_7cb961733e30ec 3,2563-2710
+  s_f95921530b966b::t_47a41a4bf65bf1 2711-2712
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -28,6 +40,14 @@ backend/tests/unit/core/schema_change/replay/test_planner.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

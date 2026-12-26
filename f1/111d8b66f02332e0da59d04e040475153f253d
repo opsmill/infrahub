@@ -1,17 +1,33 @@
 backend/infrahub/core/rebase/protocols.py
   s_7034631c3e793b::t_3b817939437108 21,23,111-124
+  s_f95921530b966b::t_c4c06882390b1c 21,23,111-122
+  s_f95921530b966b::t_817d1a88d17ebf 123-124
 backend/infrahub/core/rebase/schema_difference_saver.py
   s_7034631c3e793b::t_f314e3516a902a 1-104
+  s_f95921530b966b::t_c4c06882390b1c 1-53,54-57,58-72,74-92,94-104
+  s_f95921530b966b::t_41e5fe484e253b 93
 backend/infrahub/core/rebase/step_migrator.py
   s_7034631c3e793b::t_3a9c478964cadd 1-62
 backend/infrahub/core/rebase/stored_schema_updater.py
   s_7034631c3e793b::t_8f5f303d78cdc4 1-307
+  s_f95921530b966b::t_5759678cb73a23 8
+  s_f95921530b966b::t_c4c06882390b1c 12,159
+  s_f95921530b966b::t_5396daf8178bda 1-7,9-11,13-158,160-181,184-307
+  s_f95921530b966b::t_ea22cad1c8e3d9 182-183
 backend/infrahub/core/schema/manager.py
   s_7034631c3e793b::t_20fc9d5da20509 61,415,491,589,661,699,774,901,1148
+  s_f95921530b966b::t_5396daf8178bda 61,415,491,589,661,699,774,901,1148
 backend/tests/component/core/rebase/test_schema_difference_saver.py
   s_7034631c3e793b::t_d7a638be9933ea 1-126
+  s_f95921530b966b::t_a870cc4b41699b 23
+  s_f95921530b966b::t_a6e1068c631168 22,24,70-72,78-80
+  s_f95921530b966b::t_53d4207ae6e421 1-8,9-11,12,14-18,19-21,26-37,38-51,52-65,67-69,73-75,77,83-126
 backend/tests/unit/core/rebase/test_schema_difference_saver.py
   s_7034631c3e793b::t_c2a3ca5b56ebe3 1-360
+  s_f95921530b966b::t_cafb725fdd3697 176
+  s_f95921530b966b::t_ea22cad1c8e3d9 114,131-133
+  s_f95921530b966b::t_48b4edd386ef99 1-14,16-19,20-80,82-113,115-130,134-146,148-151,154-175,177-360
+  s_f95921530b966b::t_41e5fe484e253b 81
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -24,6 +40,14 @@ backend/tests/unit/core/rebase/test_schema_difference_saver.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

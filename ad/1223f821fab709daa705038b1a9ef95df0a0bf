@@ -1,33 +1,66 @@
 backend/tests/component/core/rebase/changes_on_both_sides.py
   s_7034631c3e793b::t_994673a9f8ebaa 12,24-30,40-49,61-63,98-108
+  s_f95921530b966b::t_07a84c62ea0816 12,24-30,40-48,98-108
+  s_f95921530b966b::t_418389bffd3ee9 61-63
+  s_f95921530b966b::t_a6169715a2a4f2 49
 backend/tests/component/core/rebase/helpers.py
   s_7034631c3e793b::t_0b81dd729c9d9d 11,21,23,32,37,45,47,50,57,61,163-186,408-464,493-513,519-528,531-536,538
+  s_f95921530b966b::t_07a84c62ea0816 408-464
+  s_f95921530b966b::t_62cf032df77d4d 168
+  s_f95921530b966b::t_4d02050ade3153 11,21,23,32,37,45,47,50,57,61,163-167,169-186,493-513,519-528,531-536,538
 backend/tests/component/core/rebase/test_rebase_during_upgrade.py
   s_7034631c3e793b::t_3ce03b3c2d79c8 42,284-285
+  s_f95921530b966b::t_07a84c62ea0816 42,284-285
 backend/tests/component/core/rebase/test_rebase_flow.py
   s_7034631c3e793b::t_66daf6771fb104 5,32-33,46
+  s_f95921530b966b::t_4d02050ade3153 5,46
+  s_f95921530b966b::t_07a84c62ea0816 32-33
 backend/tests/component/core/rebase/test_rebase_rollback.py
   s_7034631c3e793b::t_8e9ec740e477b2 1-341
+  s_f95921530b966b::t_4d02050ade3153 1-123,125-341
+  s_f95921530b966b::t_418389bffd3ee9 124
 backend/tests/component/core/rebase/test_rebase_with_steps.py
   s_7034631c3e793b::t_5bea39868b9f26 20-21,241-245
+  s_f95921530b966b::t_07a84c62ea0816 20-21,241-245
 backend/tests/component/core/rebase/test_steps_of_a_rebase.py
   s_7034631c3e793b::t_df4d77f023d087 14,17,29,34,41,147,261,314-315
+  s_f95921530b966b::t_4d02050ade3153 14,17,29,261
+  s_f95921530b966b::t_07a84c62ea0816 34,41,147,314-315
 backend/tests/component/core/rebase/test_stopped_rebase_ender.py
   s_7034631c3e793b::t_f558fab3c01bf7 4-5,12,25-26,39,42-43,48,51,54,56,58-59,65,71,430-702
+  s_f95921530b966b::t_498c9d48669c71 4-5,12,25-26,39,42-43,48,51,54,56,58-59,65,71,430-648,652-663,665-671,677,679-691,693-702
+  s_f95921530b966b::t_fe27731e6cd8b9 664,675,692
+  s_f95921530b966b::t_1b3e3ce7de4222 649-651
+  s_f95921530b966b::t_88cdaabc71553c 672-674,676,678
 backend/tests/component/core/test_branch_rebase.py
   s_7034631c3e793b::t_d34714430edea9 48,708
+  s_f95921530b966b::t_07a84c62ea0816 48,708
 backend/tests/functional/branch/test_requests_during_a_rebase.py
   s_7034631c3e793b::t_3763340680c026 5,14,19-20,27-28,31,38-39,53-60,113-153,156,158,165,169,177-178,180-181,193-195,201-203,221-223,264-266,289-291,313-347
+  s_f95921530b966b::t_3a92c676f7fb56 5,14,19-20,27-28,31,38-39,53-60,113-133,138-145,150-153,156,158,165,169,177-178,180-181,193-195,201-203,221-223,264-266,289-291,313-332,334-341,343-346
+  s_f95921530b966b::t_bebd87998981e1 134-137,146-149,333
+  s_f95921530b966b::t_fe27731e6cd8b9 342
+  s_f95921530b966b::t_ad17082a6d9c21 347
 backend/tests/functional/schema_change/shared.py
   s_7034631c3e793b::t_e1042f554fcfea 24,404,407
+  s_f95921530b966b::t_07a84c62ea0816 24,404,407
 backend/tests/functional/schema_change/test_schema_change_history.py
   s_7034631c3e793b::t_e4cb2c3dcc2d92 36,650,652
+  s_f95921530b966b::t_07a84c62ea0816 36,650,652
 backend/tests/functional/schema_change/test_staged_schema_change.py
   s_7034631c3e793b::t_1c86b1f4571eea 38,527,529
+  s_f95921530b966b::t_07a84c62ea0816 38,527
+  s_f95921530b966b::t_4d02050ade3153 529
 backend/tests/helpers/failing_migration.py
   s_7034631c3e793b::t_32b24549e9ff51 5,13,17,21-22,27-29,32-33,35,42-44,50,54-60,64-73
+  s_f95921530b966b::t_07a84c62ea0816 17,21-22,27-29,33,42-44,50,59
+  s_f95921530b966b::t_a85a4f699351eb 35
+  s_f95921530b966b::t_3a92c676f7fb56 5,13,54-58,60,64-73
+  s_f95921530b966b::t_4d02050ade3153 32
 backend/tests/helpers/paused_migration.py
   s_7034631c3e793b::t_ce88d8ca7fd662 1-58
+  s_f95921530b966b::t_a85a4f699351eb 7,36
+  s_f95921530b966b::t_3a92c676f7fb56 1-6,8-35,37-58
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -40,6 +73,14 @@ backend/tests/helpers/paused_migration.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

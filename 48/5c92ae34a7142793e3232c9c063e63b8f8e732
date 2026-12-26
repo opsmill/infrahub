@@ -1,27 +1,43 @@
 backend/infrahub/core/merge/schema_plan_builder.py
   s_7034631c3e793b::t_b440d3edb3d750 110-113,130
+  s_f95921530b966b::t_811edb6d2f3f50 110-113,130
 backend/infrahub/core/merge/schema_step_applier.py
   s_7034631c3e793b::t_cb74b7119e8802 138-142,150
+  s_f95921530b966b::t_05a528b0971fcf 150
+  s_f95921530b966b::t_811edb6d2f3f50 138-142
 backend/infrahub/core/rebase/current_schema_reader.py
   s_7034631c3e793b::t_81bc932891ce55 38
+  s_f95921530b966b::t_811edb6d2f3f50 38
 backend/infrahub/core/schema/manager.py
   s_7034631c3e793b::t_83828a67406bc0 178-181,183-184,1065-1067,1081
+  s_f95921530b966b::t_811edb6d2f3f50 178-181,184,1065-1067,1081
+  s_f95921530b966b::t_e33a85394c367d 183
 backend/infrahub/core/schema/schema_branch.py
   s_7034631c3e793b::t_0151d4b335ec3e 461-476,495,508-516,2092,2095-2099,2102-2104
+  s_f95921530b966b::t_e33a85394c367d 462,473
+  s_f95921530b966b::t_2cedc8a9ca1169 464-465,474-475,495,508-516,2092,2095-2099,2102-2104
+  s_f95921530b966b::t_811edb6d2f3f50 461,463,466-472,476
 backend/infrahub/core/schema_change/impact/branch_schema_reader.py
   s_7034631c3e793b::t_aafcd24daf41b4 70
 backend/infrahub/core/schema_change/replay/step_schema_saver.py
   s_7034631c3e793b::t_9919ea1b799c84 91-93,98
+  s_f95921530b966b::t_e33a85394c367d 91-93,98
 backend/tests/component/core/merge/test_schema_plan_builder.py
   s_7034631c3e793b::t_a83b9379291e9b 288-289
+  s_f95921530b966b::t_ff2417136a46da 288-289
 backend/tests/component/core/rebase/test_registry_purge_during_rebase_and_merge.py
   s_7034631c3e793b::t_b949d2bb857698 1-124
+  s_f95921530b966b::t_ff2417136a46da 1-124
 backend/tests/helpers/registry_purging_database.py
   s_7034631c3e793b::t_630ef8da1faaa3 1-43
+  s_f95921530b966b::t_a0e8d9fbff82f3 1-43
 backend/tests/unit/core/schema/test_schema_branch.py
   s_7034631c3e793b::t_26025360374b9d 91-126
+  s_f95921530b966b::t_ff2417136a46da 91-126
 backend/tests/unit/core/schema/test_schema_manager_node_cache.py
   s_7034631c3e793b::t_fe224560acb679 1-47
+  s_f95921530b966b::t_ff2417136a46da 1-28,30-45
+  s_f95921530b966b::t_ca87a4e6079c4d 29,46-47
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -34,6 +50,14 @@ backend/tests/unit/core/schema/test_schema_manager_node_cache.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

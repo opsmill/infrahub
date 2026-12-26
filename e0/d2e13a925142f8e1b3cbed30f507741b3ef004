@@ -1,15 +1,22 @@
 backend/infrahub/core/schema_change/replay/planner.py
   s_7034631c3e793b::t_6704f47754d0b2 72-74
+  s_f95921530b966b::t_0bd43ea0d06f20 72-74
 backend/infrahub/core/schema_change/replay/step_builder.py
   s_7034631c3e793b::t_65e92430b9a97f 46-48,50-54,108
+  s_f95921530b966b::t_0bd43ea0d06f20 46-48,50-54,108
 backend/tests/component/core/schema_change/helpers.py
   s_7034631c3e793b::t_852ab91658169f 663
+  s_f95921530b966b::t_0bd43ea0d06f20 663
 backend/tests/component/core/schema_change/test_merge_application_repository.py
   s_7034631c3e793b::t_c3a45b2405413c 174
+  s_f95921530b966b::t_0bd43ea0d06f20 174
 backend/tests/unit/core/merge/helpers.py
   s_7034631c3e793b::t_4cf8ecfe79b942 632
+  s_f95921530b966b::t_0bd43ea0d06f20 632
 backend/tests/unit/core/schema_change/replay/test_planner.py
   s_7034631c3e793b::t_d001f2266c49ed 2411,2658,3281,3304,3327
+  s_f95921530b966b::t_0bd43ea0d06f20 3281,3304,3327
+  s_f95921530b966b::t_41e5fe484e253b 2411,2658
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -22,6 +29,14 @@ backend/tests/unit/core/schema_change/replay/test_planner.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

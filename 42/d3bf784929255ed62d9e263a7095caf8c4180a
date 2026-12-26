@@ -1,11 +1,30 @@
 backend/infrahub/core/rebase/factory.py
   s_7034631c3e793b::t_5a0f3a1ed0e156 229-231
+  s_f95921530b966b::t_978f9c9db60ca6 229-231
 backend/infrahub/core/rebase/rollback_parts.py
   s_7034631c3e793b::t_c2e432165edeb7 6,14,20,22-28,40-46,49-52,54-57
+  s_f95921530b966b::t_727488fbfeda24 42-43,49
+  s_f95921530b966b::t_978f9c9db60ca6 6,14,20,22-28,40-41,44-46,50-52,54-56
+  s_f95921530b966b::t_93837071d083ca 57
 backend/tests/helpers/db_query_failer.py
   s_7034631c3e793b::t_c0ee1b8085cc65 60-93
+  s_f95921530b966b::t_a5703de309d939 60-93
 backend/tests/helpers/stopped_rebase_move.py
   s_7034631c3e793b::t_657c3063e2174b 123-133
+  s_f95921530b966b::t_978f9c9db60ca6 123-133
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_f95921530b966b::t_a5703de309d939 1,23,31,34,37-38,63,98-101,107-108,111,119-121,127-131,135,137,206-212,215-218,283,288-293,299-377,380,385,387,389-405,407-409,411,425-431,433-434,437,439-440,442-444,446-460,463-479,482-490,492-493,495-500,502-506
+  s_f95921530b966b::t_93837071d083ca 134
+backend/infrahub/core/schema_change/factory.py
+  s_f95921530b966b::t_1da9b4be1bc2fe 66,200-214,359-361
+backend/infrahub/core/rebase/step_migrator.py
+  s_f95921530b966b::t_956d73a9b01f78 1-62
+backend/tests/unit/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_956d73a9b01f78 15,147,152-153
+backend/infrahub/core/rebase/schema_difference_saver.py
+  s_f95921530b966b::t_956d73a9b01f78 73
+backend/tests/component/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_956d73a9b01f78 13,76,81-82
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -18,6 +37,14 @@ backend/tests/helpers/stopped_rebase_move.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

@@ -1,7 +1,15 @@
 backend/infrahub/core/rebase/staged_reader.py
   s_7034631c3e793b::t_4e86325e090fc1 1-13
+  s_f95921530b966b::t_a36c2e144c17bc 1-13
 backend/tests/unit/core/rebase/test_staged_reader.py
   s_7034631c3e793b::t_b9b941577a64e6 1-7
+  s_f95921530b966b::t_a36c2e144c17bc 1-7
+backend/tests/component/core/rebase/test_scope_resolver.py
+  s_f95921530b966b::t_127fb818a7fddb 14,18,20,47-49,62-68,70,106,112,114-116,118-123,132-134,142,150-152,154-160,163
+backend/infrahub/core/merge/schema_step_applier.py
+  s_f95921530b966b::t_f9631803dc1c50 17,92
+backend/infrahub/core/rebase/scope_resolver.py
+  s_f95921530b966b::t_b93beb9822838f 1-35
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -14,6 +22,14 @@ backend/tests/unit/core/rebase/test_staged_reader.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }

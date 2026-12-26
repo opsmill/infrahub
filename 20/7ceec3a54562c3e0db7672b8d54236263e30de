@@ -1,13 +1,21 @@
 backend/infrahub/core/merge/steps_final_check.py
   s_7034631c3e793b::t_0d5e20b2daf2fe 78
+  s_f95921530b966b::t_c4c06882390b1c 78
 backend/infrahub/core/rebase/final_check.py
   s_7034631c3e793b::t_40c3df41642204 1-85
+  s_f95921530b966b::t_9a116536105d00 1-14,16-26,28-31,38,40-76,79,81-85
+  s_f95921530b966b::t_ea22cad1c8e3d9 15,27,32-37,39,77-78,80
 backend/infrahub/exceptions.py
   s_7034631c3e793b::t_6f294f2bedb28d 1092,1094,1098-1103,1107-1108,1113,1115-1119
+  s_f95921530b966b::t_c4c06882390b1c 1092,1094,1098-1103,1107-1108,1113,1115-1119
 backend/tests/unit/core/merge/test_merge_error_texts.py
   s_7034631c3e793b::t_0395afb4110754 193
+  s_f95921530b966b::t_c4c06882390b1c 193
 backend/tests/unit/core/rebase/test_final_check.py
   s_7034631c3e793b::t_75e62b2314b89f 1-178
+  s_f95921530b966b::t_ea22cad1c8e3d9 10,13,17-23,27,40,66,104-119,121
+  s_f95921530b966b::t_41e5fe484e253b 120
+  s_f95921530b966b::t_48b4edd386ef99 1-9,11-12,14-16,24-26,28-39,41-65,67-103,122-178
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -20,6 +28,14 @@ backend/tests/unit/core/rebase/test_final_check.py
         "tool": "claude",
         "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
         "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
       },
       "human_author": "Aaron McCarty <aaron@opsmill.com>"
     }
