@@ -47,6 +47,7 @@ export function ObjectActionsCell({
             size="sm"
             shape="square"
             variant="ghost"
+            aria-label={`Actions for ${objectLabel}`}
             data-testid={`actions-cell-${objectLabel}`}
           >
             <EllipsisVerticalIcon className="text-foreground-muted" />

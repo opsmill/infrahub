@@ -44,7 +44,13 @@ export const TimeFrameSelector = () => {
     >
       <DateTimePicker
         customInput={
-          <Button size="sm" shape="square" variant="ghost" data-testid="timeframe-selector">
+          <Button
+            size="sm"
+            shape="square"
+            variant="ghost"
+            aria-label="Select historical time"
+            data-testid="timeframe-selector"
+          >
             <Icon icon="mdi:calendar-clock" className="text-xl" />
           </Button>
         }
@@ -84,6 +90,7 @@ export const TimeFrameSelector = () => {
           onPress={reset}
           className="h-8 w-8 data-hovered:bg-neutral-700"
           data-testid="reset-timeframe-selector"
+          aria-label="Return to current time"
         >
           <Icon icon="mdi:close" />
         </Button>
