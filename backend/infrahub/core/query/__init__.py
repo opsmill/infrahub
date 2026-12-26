@@ -801,6 +801,8 @@ class Query:
     def get_results_group_by(self, *args: Any) -> Generator[QueryResult]:
         """Return results group by the labels and attributes provided and filtered by scored.
 
+        When several rows of a group have the same score, the row whose nodes have the lowest ids is returned.
+
         Examples:
             get_results_group_by(("n", "uuid"), ("a", "name")):
 
@@ -825,8 +827,21 @@ class Query:
             }
             attrs_info[tuple(identifier)].append(info)
 
+        def score(info: dict[str, Any]) -> tuple[int, int, bool]:
+            return (info["branch_score"], info["time_score"], not info["deleted"])
+
+        def node_ids(info: dict[str, Any]) -> tuple[str, ...]:
+            result = self.results[info["idx"]]
+            return tuple(str(result.get_node(label).get("uuid")) for label, _ in args)
+
         for values in attrs_info.values():
-            attr_info = max(values, key=lambda i: (i["branch_score"], i["time_score"], not i["deleted"]))
+            attr_info = max(values, key=score)
+            if len(values) > 1:
+                # The database does not return the rows in a fixed order, so rows with the same score are
+                # told apart by the ids of their nodes, for the same row to be returned at every read.
+                tied = [info for info in values if score(info) == score(attr_info)]
+                if len(tied) > 1:
+                    attr_info = min(tied, key=node_ids)
             if attr_info["deleted"]:
                 continue
 
