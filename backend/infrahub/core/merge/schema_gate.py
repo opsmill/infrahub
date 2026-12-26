@@ -11,6 +11,7 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
 from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS
+from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
     MergeConflictsUnresolvedError,
@@ -36,7 +37,10 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
-MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = ValidationsAdvice(
+    failed="Fix the objects that fail these validations, and merge again.",
+    could_not_run="Merge again to run the validations that could not run.",
+)
 
 
 def build_refusal_text(
@@ -44,12 +48,12 @@ def build_refusal_text(
     steps: Sequence[PlannedStep],
     refusals: Sequence[str],
     validations: Mapping[str, Sequence[ValidationOutcome]],
-    validations_advice: str,
+    validations_advice: ValidationsAdvice,
 ) -> str:
     """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
 
     Each line names its schema change, and lines with the same text are listed once. A validation is described by
-    what the schema change did, the total of failing objects and the causes, and a last line gives the advice. The
+    what the schema change did, the total of failing objects and the causes, and the last lines give the advice. The
     text holds no value of an object and no error of a validation.
 
     Args:
@@ -61,14 +65,17 @@ def build_refusal_text(
     """
     lines = [f"Schema change {_describe_step(step=step)}: {step.refusal}" for step in steps if step.refusal is not None]
     lines.extend(refusals)
-    validation_lines = [
-        f"Schema change {_describe_step(step=step)}: {outcome.describe(operations=step.schema_change.operations)}"
+    not_passed = [
+        (step, outcome)
         for step in steps
         for outcome in validations.get(step.schema_change.schema_change_id, ())
         if outcome.result != SchemaChangeValidationResult.PASSED
     ]
-    if validation_lines:
-        lines.extend([*validation_lines, validations_advice])
+    lines.extend(
+        f"Schema change {_describe_step(step=step)}: {outcome.describe(operations=step.schema_change.operations)}"
+        for step, outcome in not_passed
+    )
+    lines.extend(validations_advice.lines(outcomes=[outcome for _, outcome in not_passed]))
     return "\n".join(dict.fromkeys(lines))
 
 
@@ -145,7 +152,7 @@ class MergeSchemaGate:
         conflict_gate: DataConflictGate,
         records: MergeApplicationStore,
         branches: OperationBranches,
-        validations_advice: str,
+        validations_advice: ValidationsAdvice,
         details_not_saved_advice: str,
         data_constraints_refusal: DataConstraintsRefusal,
     ) -> None:

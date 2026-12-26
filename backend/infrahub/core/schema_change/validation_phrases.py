@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
-from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.enums import (
+    SchemaChangeValidationResult,
+    SchemaOperationNodeType,
+    SchemaOperationSection,
+    SchemaOperationType,
+)
 from infrahub.core.schema_change.operation_names import operation_names_after_load
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from infrahub.core.models import SchemaItemCause
     from infrahub.core.path import SchemaPath
@@ -97,6 +103,27 @@ class OperationPhraser:
                 raise ValueError(f"Operation {operation.operation_type.value} requires 'section'")
             case _ as unreachable:
                 assert_never(unreachable)
+
+
+@dataclass(frozen=True)
+class ValidationsAdvice:
+    """What a user does about the validations that refuse an operation."""
+
+    failed: str
+    """What to do about the nodes that fail a validation."""
+
+    could_not_run: str
+    """What to do about a validation that raised an error, which names no failing node."""
+
+    def lines(self, *, outcomes: Iterable[ValidationOutcome]) -> list[str]:
+        """Return the advice for the outcomes that did not pass, one line for each of the two cases that they hold."""
+        results = {outcome.result for outcome in outcomes}
+        lines = []
+        if SchemaChangeValidationResult.FAILED in results:
+            lines.append(self.failed)
+        if SchemaChangeValidationResult.ERROR in results:
+            lines.append(self.could_not_run)
+        return lines
 
 
 def describe_validation_outcome(*, outcome: ValidationOutcome, operations: Sequence[SchemaOperation]) -> str:

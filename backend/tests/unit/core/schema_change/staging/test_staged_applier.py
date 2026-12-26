@@ -174,9 +174,7 @@ NOT_CALCULATED = (
 )
 FAILING_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
 STAGE_AGAIN_ADVICE = "Stage the schema change again."
-VALIDATION_ERRORS_ADVICE = (
-    "Apply again; when a validation still cannot run, read its error in the task log of the apply."
-)
+VALIDATION_ERRORS_ADVICE = "Apply again; when a validation still cannot run, read its error in the log of the task 'Validate schema migrations'."
 CANCELLED_APPLY_FAILURE_EVENT = "The apply of a staged schema change failed after it was cancelled"
 UNRECORDED_END_EVENT = (
     "The end of the apply of a staged schema change was not recorded, because its application is no longer running"

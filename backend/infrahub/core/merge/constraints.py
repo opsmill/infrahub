@@ -8,7 +8,6 @@ from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.replay.validation_runner import build_validation_outcome
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_NODE_ID, SchemaValidateMigrationData
-from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
@@ -23,9 +22,6 @@ if TYPE_CHECKING:
     from infrahub.core.validators.constraint_merge import ConstraintInfoMerger
     from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
-
-
-log = get_logger()
 
 
 @dataclass
@@ -58,20 +54,6 @@ async def gather_conflicted_fields(diff_repository: BranchDiffReader, branch_nam
     return conflicted_fields
 
 
-def report_validation_error(response: SchemaValidatorPathResponseData) -> str:
-    """Log the error of a validation that raised, and return a text for the user that names its constraint and kind.
-
-    The returned text holds no part of the error, which can hold a value of a node or a message of the database.
-    """
-    log.error(
-        "A constraint validation raised an error",
-        constraint_name=response.constraint_name,
-        kind=response.schema_path.schema_kind,
-        error=response.error,
-    )
-    return f"Error validating {response.constraint_name} on {response.schema_path.schema_kind}"
-
-
 def _without_conflicted_fields(
     response: SchemaValidatorPathResponseData, conflicted_fields: AbstractSet[ConflictedField]
 ) -> SchemaValidatorPathResponseData:
@@ -97,7 +79,8 @@ def build_merge_constraint_result(
     spurious (and non-resolvable) violation and it is skipped.
 
     A validation that raised gives one violation, on the kind of its schema path, with a message that names the
-    constraint and the kind. The error itself is logged and is not part of the message.
+    constraint and the kind. The message holds no part of the error, which can hold a value of a node or a message of
+    the database.
     """
     validations: list[ValidationOutcome] = []
     all_violations: list[SchemaViolation] = []
@@ -106,7 +89,7 @@ def build_merge_constraint_result(
         validations.append(build_validation_outcome(response=response, causes=()))
         violations = response.violations
         if response.error is not None:
-            error_label = report_validation_error(response=response)
+            error_label = f"Error validating {response.constraint_name} on {response.schema_path.schema_kind}"
             violations = [
                 SchemaViolation(
                     node_id=VALIDATION_ERROR_NODE_ID,

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.exceptions import (
     MergeFinalCheckFailedError,
     MergeRefusedError,
@@ -16,8 +17,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 
-REBASE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and rebase the branch again."
-"""What a user does about the failed validations of the schema changes of a rebase."""
+REBASE_REFUSED_BY_VALIDATIONS_ADVICE = ValidationsAdvice(
+    failed="Fix the objects that fail these validations, and rebase the branch again.",
+    could_not_run="Rebase the branch again to run the validations that could not run.",
+)
+"""What a user does about the validations that refuse a rebase."""
 
 REBASE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Rebase the branch again to save them."
 """What a user does when Infrahub refused a rebase and could not store what its validations found."""
@@ -90,14 +94,11 @@ def refuse_rebase_for_data_constraints(
     *, validations: Sequence[ValidationOutcome], has_stored_details: bool
 ) -> MergeRefusedError:
     """Refuse a rebase, and name each validation of the data that did not pass, its element and its number of failing nodes."""
+    not_passed = [outcome for outcome in validations if outcome.result is not SchemaChangeValidationResult.PASSED]
     lines = [
         "Cannot rebase because data constraints failed.",
-        *(
-            outcome.describe(operations=())
-            for outcome in validations
-            if outcome.result is not SchemaChangeValidationResult.PASSED
-        ),
-        REBASE_REFUSED_BY_VALIDATIONS_ADVICE,
+        *(outcome.describe(operations=()) for outcome in not_passed),
+        *REBASE_REFUSED_BY_VALIDATIONS_ADVICE.lines(outcomes=not_passed),
     ]
     if not has_stored_details:
         lines.append(REBASE_DETAILS_NOT_SAVED_ADVICE)

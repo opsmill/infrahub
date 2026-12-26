@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR
 from infrahub.core.schema_change.enums import SchemaChangeInvalidOperationReason, SchemaChangeValidationResult
+from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -14,9 +15,9 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.timestamp import Timestamp
 
-APPLY_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
-APPLY_REFUSED_BY_VALIDATION_ERRORS_ADVICE = (
-    "Apply again; when a validation still cannot run, read its error in the task log of the apply."
+APPLY_REFUSED_BY_VALIDATIONS_ADVICE = ValidationsAdvice(
+    failed="Fix the objects that fail these validations, and apply again.",
+    could_not_run="Apply again; when a validation still cannot run, read its error in the log of the task 'Validate schema migrations'.",
 )
 APPLY_REFUSED_AS_INVALID_ADVICE = "Stage the schema change again."
 
@@ -47,12 +48,8 @@ def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: Staged
     ]
     if not not_passed:
         return None
-    advice_lines = []
-    if any(validation.error is None for validation in not_passed):
-        advice_lines.append(APPLY_REFUSED_BY_VALIDATIONS_ADVICE)
-    if any(validation.error is not None for validation in not_passed):
-        advice_lines.append(APPLY_REFUSED_BY_VALIDATION_ERRORS_ADVICE)
     validation_lines = [validation.describe(operations=staged.operations) for validation in not_passed]
+    advice_lines = APPLY_REFUSED_BY_VALIDATIONS_ADVICE.lines(outcomes=not_passed)
     return "\n".join(dict.fromkeys([*validation_lines, *advice_lines]))
 
 
