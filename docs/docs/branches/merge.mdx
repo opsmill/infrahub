@@ -67,7 +67,7 @@ Schema change 'infrainterface_description_update' (version 4): Both branches ren
 | One added a `NumberPool` attribute to a kind that the other renamed, or to a generic that such a kind inherits from | When the default branch renamed the kind, make the branch's changes again on a new branch created after the rename. When the branch renamed it, make the branch's changes again on a new branch without the rename |
 | Both changed the same property of the same schema element, and no branch is selected for this conflict | Select the branch to keep for this conflict in a Proposed Change, and merge the Proposed Change |
 
-A schema change that cannot be applied to the schema of the other branch for another reason refuses the merge with the error of that schema change.
+A schema change that cannot be applied to the schema of the other branch for another reason also refuses the merge, for example when the branch set a `human_friendly_id` that names an attribute that the default branch removed. The message holds the error of that schema change, then tells you to make the branch's changes again on a new branch, which starts with the current schema of the default branch.
 
 ### Values changed on a renamed attribute or relationship
 

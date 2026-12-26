@@ -559,10 +559,12 @@ RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_THAT_THE_DEFAULT_BRANCH_CANNOT_HOLD_REFUS
     "the kind on the branch."
 )
 TAG_RENAMED_TO_THE_NAME_OF_A_KIND_THAT_THE_SCHEMA_HAS_REFUSAL = (
-    "Schema operation 0 (node_rename) adds the kind TestingRack, which the schema already has."
+    "Schema operation 0 (node_rename) adds the kind TestingRack, which the schema already has. Make the branch's changes "
+    "again on a new branch, which starts with the current schema of the default branch."
 )
 RACK_ADDED_UNDER_THE_NAME_OF_A_KIND_THAT_THE_SCHEMA_HAS_REFUSAL = (
-    "Schema operation 0 (node_add) adds the kind TestingRack, which the schema already has."
+    "Schema operation 0 (node_add) adds the kind TestingRack, which the schema already has. Make the branch's changes "
+    "again on a new branch, which starts with the current schema of the default branch."
 )
 RACK_ADDED_WITH_DIFFERENT_RELATIONSHIPS_REFUSAL = (
     "Both branches added the kind 'TestingRack' with different values of: relationships. Set the same values on the "
@@ -3101,7 +3103,8 @@ def test_schema_change_planned_directly_on_a_schema_that_lacks_an_element_it_nam
             operation_positions=[0, 1],
             refusal=(
                 "Schema operation 1 (element_property) names 'serial' in the attributes of the kind TestingDevice, "
-                "which the schema does not have."
+                "which the schema does not have. Make the branch's changes again on a new branch, which starts with the "
+                "current schema of the default branch."
             ),
         )
     ]

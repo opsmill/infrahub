@@ -20,6 +20,11 @@ SIDE_TEXTS = {ConflictSide.BRANCH: "the branch", ConflictSide.DEFAULT_BRANCH: "t
 
 WITHOUT_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch without the rename."
 AFTER_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch created after the rename."
+CURRENT_SCHEMA_ADVICE = (
+    "Make the branch's changes again on a new branch, which starts with the current schema of the default branch."
+)
+"""What the user does about a schema change that the schema of the other side cannot take, whatever the reason is."""
+
 RENAMED_KIND_ADVICE = {
     ConflictSide.BRANCH: WITHOUT_THE_RENAME_ADVICE,
     ConflictSide.DEFAULT_BRANCH: AFTER_THE_RENAME_ADVICE,
@@ -75,7 +80,8 @@ class ReplayRefusalWriter:
 
     def unapplicable_operations(self, *, error: Exception) -> str:
         """Return the refusal of operations that the schema cannot take, from the error that applying them raised."""
-        return error.message if isinstance(error, Error) else str(error)
+        message = error.message if isinstance(error, Error) else str(error)
+        return f"{message.removesuffix('.')}. {CURRENT_SCHEMA_ADVICE}"
 
     def _naming_text(self, *, renamed: SchemaElementKey | None, element: SchemaElementKey) -> str:
         if renamed is None:
