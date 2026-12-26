@@ -131,7 +131,10 @@ mechanisms can shed; none is a precondition of another:
    bound: a class whose waiter queue is already at its cap is rejected immediately
    (`reason="backstop"`), before acquiring a slot. HIGH gets a larger cap than MEDIUM/LOW.
 2. **Database stress** — sheds a growing *fraction* of a class as the database gets slower (see
-   [below](#the-database-stress-signal)). Reported as `reason="stress"`.
+   [below](#the-database-stress-signal)). Reported as `reason="stress"`. A priority listed in
+   `INFRAHUB_DB_WRITER_READ_PRIORITIES` is exempt, also while a leader election sends its reads to a
+   reader (see
+   [Database Routing by Request Priority](database-priority-routing.md#do-not-shed-the-priorities-moved-to-the-writer-for-stress)).
 3. **CoDel** — sheds when a class's slot-wait (sojourn) overruns, independent of database
    stress. Reported as `reason="codel"`.
 

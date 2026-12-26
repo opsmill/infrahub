@@ -7,6 +7,7 @@ import { datetimeAtom } from "@/shared/stores/time.atom";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
 import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
 type NodeLabelProps = {
   objectId?: string | null;
@@ -37,7 +38,19 @@ export function getNodeLabelQueryOptions({
   });
 }
 
-export const useNodeLabel = ({ objectId, kind, enabled, branch, atDate }: NodeLabelProps) => {
+type NodeLabelResult = {
+  data: NodeCore | null;
+  isPending: boolean;
+  error: Error | null;
+};
+
+export const useNodeLabel = ({
+  objectId,
+  kind,
+  enabled,
+  branch,
+  atDate,
+}: NodeLabelProps): NodeLabelResult => {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
   const branchExists = useBranchExists(branch ?? undefined);
@@ -58,14 +71,14 @@ export const useNodeLabel = ({ objectId, kind, enabled, branch, atDate }: NodeLa
   if (isBranchMissing) {
     // The query never runs for a missing branch, so it is reported as settled instead of pending forever.
     return {
-      data: {},
+      data: null,
       isPending: false,
       error: new Error(`Branch ${branch} no longer exists`),
     };
   }
 
   return {
-    data: data?.data?.[kind]?.edges?.[0]?.node ?? {},
+    data: data?.data?.[kind]?.edges?.[0]?.node ?? null,
     isPending,
     error,
   };

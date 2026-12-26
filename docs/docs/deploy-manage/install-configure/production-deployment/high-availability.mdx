@@ -169,6 +169,8 @@ This applies only to the database sessions that Infrahub opens as read-only, whi
 
 While the cluster has no leader, for example during a leader election, the reads of the listed priorities run on the followers instead, like the reads of the other priorities. Writes, and the other steps that Infrahub runs in a write session, such as checking an API token, fail until a new leader is elected, whether or not this setting is used.
 
+API backpressure, which is on by default (`INFRAHUB_API_BACKPRESSURE_ENABLED`), does not reject the requests of the listed priorities because of database stress, which Infrahub measures from how much slower a reference query runs than at its best. Infrahub still rejects them with HTTP 429 when they wait too long for a free slot on the API server, or when too many of them are waiting. A load on the leader, such as a large import, slows them down without database stress rejecting them.
+
 1. List the priorities whose reads run on the leader, and restart the API servers and task workers:
 
    ```bash

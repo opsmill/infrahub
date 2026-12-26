@@ -46,6 +46,7 @@ Plan for query efficiency and data volume by considering:
 - **Memory footprint** - consider how much data will be held in memory during processing
 - **Pagination and streaming** - plan to process large result sets incrementally when appropriate
 - **Scalability testing** - consider how the feature behaves with 10, 100, 1000+ nodes
+- **Benchmarks** - when the feature adds or alters a query, or changes how much work a request does, plan for a CodSpeed benchmark that covers it, added in the same change when none does — see [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
 - **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance
 - **Indexes** - when a new or modified query selects vertices or edges by a property, check that an index on that property exists for every label or edge type it reads, and declare the missing index in the same change; adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md)
 
@@ -121,13 +122,14 @@ The Python SDK is in `python_sdk/` (Git submodule).
 
 ### How will this feature be tested?
 
-Plan for comprehensive test coverage:
+List the ways the change can break, and plan a test for each one that no existing test detects:
 
-- **Unit tests** - plan to test individual functions/classes in isolation
-- **Component tests** - plan database access tests for queries/repositories
-- **Integration tests** - plan end-to-end flow tests with Neo4j
-- **Edge cases** - plan tests for error conditions, empty data, large datasets
-- **Branch scenarios** - plan tests for both default and feature branches
+- **Tier** - use the smallest tier that detects the failure; do not repeat the test at each tier
+- **Edge cases** - plan error conditions, empty data and large datasets that the changed code handles
+- **Branch scenarios** - plan the default branch and a user branch when the changed code reads or
+  writes data per branch
+
+See [Redundant coverage](./testing.md#redundant-coverage).
 
 ### How will naming align with existing code patterns?
 

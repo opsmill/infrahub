@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Protocol
 from opentelemetry import trace
 
 from infrahub import config, lock
+from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.registry import registry
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
     from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.constants import DiffAction
     from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
@@ -128,28 +128,18 @@ class BranchMergeOrchestrator:
         # Publish the shared write-protection key before any graph write
         await self.merge_start_gate.block_writes(branch=self.source_branch)
 
-        # The merge timestamp is stamped after the write-protection key is set so that a write
-        # slipping in ahead of the block is stamped before merge_at and stays out of the rollback
-        # range. Nothing has been written yet, so a failure here only needs to lift the protection.
-        try:
-            merge_at = Timestamp()
-            pre_merge_state = PreMergeState(
-                destination_schema=registry.schema.get_schema_branch(name=self.destination_branch.name).duplicate(),
-                destination_schema_changed_at=self.destination_branch.schema_changed_at,
-                destination_schema_hash=self.destination_branch.schema_hash,
-                source_branched_from=self.source_branch.branched_from,
-            )
-        except BaseException:
-            await self.merge_write_blocker.delete()
-            raise
-
         schema_diff: SchemaDiff | None = None
         schema_updated_hash: str | None = None
+        pre_merge_state: PreMergeState | None = None
 
         try:
             self.log.info("Acquiring global graph lock for merge")
             async with lock.registry.global_graph_lock():
                 self.log.info("Global graph lock acquired for merge")
+                # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
+                # before this capture and the merge start.
+                pre_merge_state = await self._capture_pre_merge_state()
+                merge_at = pre_merge_state.captured_at
                 await self._record_merge_start(merge_at=merge_at, user_id=user_id)
                 with trace.get_tracer(__name__).start_as_current_span("merge.graph_merge"):
                     await self.graph_merger.merge(at=merge_at, user_id=user_id)
@@ -196,9 +186,12 @@ class BranchMergeOrchestrator:
                     target_branch_name=self.destination_branch.name,
                 )
         except BaseException as exc:
+            if pre_merge_state is None:
+                # Nothing was written before the capture, so only the write protection is lifted.
+                await self.merge_write_blocker.delete()
+                raise
             self.log.error("Merge failed, beginning rollback", extra={"error": str(exc)})
             await self.rollback_handler.rollback(
-                merge_started_at=merge_at,
                 pre_merge_state=pre_merge_state,
                 user_id=user_id,
             )
@@ -274,6 +267,40 @@ class BranchMergeOrchestrator:
             node_events = await changelog_collector.collect_changelogs()
             span.set_attribute("changelog.changelog_count", len(node_events))
         return node_events
+
+    async def _capture_pre_merge_state(self) -> PreMergeState:
+        """Capture the state a rollback restores, with the destination as the database holds it, then the merge start.
+
+        The destination branch is read from the database. When it has no hash, or its hash equals the cached one, the
+        registry schema is captured. Otherwise the destination schema is loaded in full from the database and set in the
+        registry.
+        """
+        db_branch = await Branch.get_by_name(db=self.db, name=self.destination_branch.name)
+        db_hash = db_branch.schema_hash
+        cached_hash = self.destination_branch.schema_hash
+        if db_hash is None or (cached_hash is not None and db_hash.main == cached_hash.main):
+            destination_schema = self.schema_manager.get_schema_branch(name=self.destination_branch.name).duplicate()
+            return PreMergeState(
+                captured_at=Timestamp(),
+                destination_schema=destination_schema,
+                destination_schema_changed_at=self.destination_branch.schema_changed_at,
+                source_branched_from=self.source_branch.branched_from,
+            )
+
+        self.log.info("Destination schema changed since this worker cached it, loading it from the database")
+        db_schema = await self.schema_manager.load_schema_from_db(db=self.db, branch=db_branch)
+        async with lock.registry.local_schema_lock():
+            self.schema_manager.set_schema_branch(name=db_branch.name, schema=db_schema)
+            # The merge collaborators share this branch object.
+            self.destination_branch.schema_hash = db_hash
+            self.destination_branch.schema_changed_at = db_branch.schema_changed_at
+
+        return PreMergeState(
+            captured_at=Timestamp(),
+            destination_schema=db_schema.duplicate(),
+            destination_schema_changed_at=db_branch.schema_changed_at,
+            source_branched_from=self.source_branch.branched_from,
+        )
 
     async def _record_merge_start(self, *, merge_at: Timestamp, user_id: str) -> None:
         """Persist the merge-start markers a recovery depends on.

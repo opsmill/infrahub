@@ -133,6 +133,8 @@ class TestProposeChangeRepository(TestInfrahubDockerClient, SchemaCarPerson):
         self, default_branch: str, client: InfrahubClient, initial_schema: SchemaRoot
     ) -> None:
         await client.schema.wait_until_converged(branch=default_branch)
+        # A schema load can bring the workers in sync, so only a new stack shows that they are in sync after its start.
+        assert await client.schema.in_sync(branch=default_branch)
 
         resp = await client.schema.load(
             schemas=[initial_schema.to_schema_dict()], branch=default_branch, wait_until_converged=True

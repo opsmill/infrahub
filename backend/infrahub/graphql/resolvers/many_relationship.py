@@ -7,6 +7,7 @@ from infrahub.core.constants import (
     BranchSupportType,
     RelationshipHierarchyDirection,
 )
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.order import OrderModel
@@ -33,7 +34,10 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self, chunk_size: int, parallel_reads: int) -> None:
+    def __init__(
+        self, grouped_attribute_read_policy: GroupedAttributeReadPolicy, chunk_size: int, parallel_reads: int
+    ) -> None:
+        self._grouped_attribute_read_policy = grouped_attribute_read_policy
         self._chunk_size = chunk_size
         self._parallel_reads = parallel_reads
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
@@ -292,6 +296,7 @@ class ManyRelationshipResolver:
                 fetch_peers=True,
                 include_metadata=include_metadata,
                 order=order,
+                grouped_attribute_read_policy=self._grouped_attribute_read_policy,
             )
             if not objs:
                 return None
@@ -327,7 +332,9 @@ class ManyRelationshipResolver:
         if query_params in self._data_loader_instances:
             loader = self._data_loader_instances[query_params]
         else:
-            loader = PeerRelationshipsDataLoader(db=db, query_params=query_params)
+            loader = PeerRelationshipsDataLoader(
+                db=db, query_params=query_params, grouped_attribute_read_policy=self._grouped_attribute_read_policy
+            )
             self._data_loader_instances[query_params] = loader
         all_peer_rels = []
         for node_id in ids:

@@ -48,12 +48,14 @@ Mark deprecated docs clearly. Don't delete—update with pointers to replacement
 - **Repository Organization**: [guidelines/repository-organization.md](guidelines/repository-organization.md) - How to organize content in dev/
 - **Constants and Literals**: [guidelines/constants.md](guidelines/constants.md) - When to create and reuse named values
 - **Python Backend**: [guidelines/backend/python.md](guidelines/backend/python.md)
+- **Supported Python Versions**: [guidelines/backend/supported-python-versions.md](guidelines/backend/supported-python-versions.md) - Where each package defines its Python versions, and what changes with them
 - **Python Typing**: [guidelines/backend/typing.md](guidelines/backend/typing.md)
 - **Python Exception Handling**: [guidelines/backend/exceptions.md](guidelines/backend/exceptions.md)
 - **ASGI Middleware**: [guidelines/backend/asgi-middleware.md](guidelines/backend/asgi-middleware.md)
 - **Prefect Flow and Task Payloads**: [guidelines/backend/prefect-payloads.md](guidelines/backend/prefect-payloads.md) - What flows return, what tasks receive
 - **TypeScript Frontend**: [guidelines/frontend/typescript.md](guidelines/frontend/typescript.md)
 - **Git Workflow**: [guidelines/git-workflow.md](guidelines/git-workflow.md)
+- **Pull Request Descriptions**: [guidelines/pull-requests.md](guidelines/pull-requests.md) - What a PR title and description hold
 - **Markdown Formatting**: [guidelines/markdown.md](guidelines/markdown.md)
 - **Writing Documentation**: [guidelines/documentation.md](guidelines/documentation.md) - How to write user-facing documentation
 
@@ -119,6 +121,10 @@ Backend guides in [guides/backend/](guides/backend/):
 - [creating-async-tasks.md](guides/backend/creating-async-tasks.md) - How to create async tasks
 - [creating-messages.md](guides/backend/creating-messages.md) - How to create message bus messages
 
+Local environment guides in [guides/](guides/):
+
+- [running-a-released-version.md](guides/running-a-released-version.md) - Start a released version next to other stacks and remove only that stack
+
 ## Current Commands
 
 Agent commands live in [../.agents/commands/](../.agents/commands/); run one by its name:
@@ -136,6 +142,10 @@ folder, which is not a command.
 The `/reviewing-pull-requests <PR>` skill in [../.agents/skills/](../.agents/skills/) reviews a pull
 request in a subagent that has not seen the conversation, with the rules in
 [REVIEW.md](../REVIEW.md). `AGENTS.md` asks agents to run it after opening a pull request.
+Cubic applies the same file on GitHub, through the custom review agent that
+[cubic.yaml](../cubic.yaml) declares. `REVIEW.md` is the only place for review rules; keep it under
+10,000 characters, the limit Cubic applies to a custom agent's description and linked files
+together.
 
 A hook makes it run after every `gh pr create`, and again when pushes add 300 or more changed lines
 to an open pull request since its last automatic review. The hook is off by default and runs only

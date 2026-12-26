@@ -92,8 +92,13 @@ Build query keys from a single object, not positional spreads. Object-shaped key
 // ✅ Good
 export const pathTraversalKeys = {
   all: ["path-traversal"] as const,
-  traverse: (params: { sourceId: string; destinationId: string; maxDepth: number }) =>
-    [...pathTraversalKeys.all, "traverse", params] as const,
+  traverse: (params: {
+    branchName: string;
+    atDate?: Date | null;
+    sourceId: string;
+    destinationId: string;
+    maxDepth: number;
+  }) => [...pathTraversalKeys.all, "traverse", params] as const,
 };
 
 // ❌ Bad: positional spread
@@ -102,6 +107,8 @@ traverse: (sourceId, destinationId, maxDepth) =>
 ```
 
 Partial invalidation works naturally with the object form: `queryClient.invalidateQueries({ queryKey: pathTraversalKeys.all })`.
+
+The params hold each of `branchName` and `atDate` that the request sends, as `traverse` does above; without them the cache serves the rows of the previous branch or date. Test the key, not only the first request: render the hook, change the branch, and assert a new request on the new branch (for a GraphQL query, the `context` argument of `graphqlClient.query` holds the branch and the date); then do the same for the date. A test that changes both at once passes when one of them is missing from the key.
 
 ## Mutation Invalidation
 

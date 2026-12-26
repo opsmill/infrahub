@@ -10,8 +10,24 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.tasks.registry import refresh_branches
+from tests.helpers.bulk_branches import create_branches_in_bulk
 from tests.helpers.log import find_logged_events
 from tests.helpers.paused_branch_list import PausedBranchList
+
+
+async def test_refresh_branches_keeps_branches_past_the_default_page_size(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+) -> None:
+    branch_names = {f"paged-branch-{index}" for index in range(1001)}
+    # Cached without a schema copy, so the refresh only updates them and does not load a schema per branch
+    for branch in await create_branches_in_bulk(db=db, names=branch_names):
+        registry.branch[branch.name] = branch
+
+    await refresh_branches(db=db)
+
+    assert branch_names <= set(registry.branch)
+    assert await registry.purge_inactive_branches(db=db) == set()
 
 
 async def test_refresh_branches_continues_past_a_branch_it_cannot_refresh(

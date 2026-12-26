@@ -7,23 +7,18 @@ import yaml
 from infrahub_sdk import InfrahubClient
 from infrahub_sdk.exceptions import GraphQLError
 from infrahub_sdk.schema.main import AttributeKind, AttributeSchema, NodeSchema, SchemaRoot
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 from infrahub_sdk.testing.schemas.car_person import (
     NAMESPACE,
     TESTING_PERSON,
     SchemaCarPerson,
 )
 
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
+
 CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 
-pytestmark = pytest.mark.shard_b
 
-
-class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
-    @pytest.fixture(scope="class")
-    def infrahub_version(self) -> str:
-        return "local"
-
+class TestSchemaMigrations(TestInfrahubSharedStack, SchemaCarPerson):
     @pytest.fixture(scope="class")
     def schema_person_mandatory_age(self, schema_person_base: NodeSchema) -> NodeSchema:
         schema_person = schema_person_base.model_copy(deep=True)
@@ -48,7 +43,6 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
         self, default_branch: str, client: InfrahubClient, schema_base: SchemaRoot
     ) -> None:
         await client.schema.wait_until_converged(branch=default_branch)
-        # Validate that the schema is in sync after initial startup
         assert await self.schema_in_sync(client=client, branch=default_branch)
         resp = await client.schema.load(
             schemas=[schema_base.to_schema_dict()], branch=default_branch, wait_until_converged=True

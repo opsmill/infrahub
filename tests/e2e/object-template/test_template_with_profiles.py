@@ -51,7 +51,7 @@ class TestTemplateWithProfiles:
         await admin_page.get_by_label("Select an object type").click()
         await admin_page.get_by_role("option", name="Device").click()
         await admin_page.get_by_label("Profile Name *").fill("device_spine_profile")
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_role("option", name="Active").click()
         await admin_page.get_by_label("Role").click()
         await admin_page.get_by_role("option", name="Spine Router").click()
@@ -109,7 +109,7 @@ class TestTemplateWithProfiles:
         # verify profile is shown as selected and the form is populated from template/profile
         await expect(admin_page.get_by_role("button", name="Select profiles optional")).to_be_visible()
         await expect(admin_page.get_by_text("device_spine_profile×")).to_be_visible()
-        await expect(admin_page.get_by_label("Status")).to_contain_text("Active")
+        await expect(admin_page.get_by_label("Status", exact=True)).to_contain_text("Active")
         await expect(admin_page.get_by_label("Role")).to_contain_text("Spine Router")
         await expect(admin_page.get_by_test_id("source-profile-badge").first).to_be_visible()
         await expect(admin_page.get_by_test_id("source-profile-badge").nth(1)).to_be_visible()

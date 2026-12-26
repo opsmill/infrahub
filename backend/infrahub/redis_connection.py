@@ -111,7 +111,7 @@ def _redis_from_url(url: str, max_connections: int | None = None) -> redis.Redis
     client = redis_from_url(url, asynchronous=True, **options)
     pool = client.connection_pool
     if isinstance(pool, SentinelConnectionPool):
-        # prefect-redis 0.3.0 passes only the socket_* and ssl_* options to the Sentinel daemon clients, so their
+        # prefect-redis 0.5.0 passes only the socket_* and ssl_* options to the Sentinel daemon clients, so their
         # pools would keep redis-py 8's 100 connections while every new data connection asks a daemon for the master.
         for daemon in pool.sentinel_manager.sentinels:
             daemon.connection_pool.max_connections = pool.max_connections

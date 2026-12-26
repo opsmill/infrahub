@@ -362,6 +362,8 @@ async def create_branch(db: InfrahubDatabase, name: str, description: str | None
 - **Constants:** `UPPER_SNAKE_CASE`
 - **Test files:** `test_<module>.py`
 
+Rules for choosing what a name says: [Naming](naming.md).
+
 ## Query Pattern
 
 Database reads and writes go through the `Query` class pattern — the lifecycle, Cypher
@@ -437,11 +439,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.12+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
-
-### Version-specific features
-
-The backend targets modern Python, but code shared with `python_testcontainers` must run on 3.10: there, avoid `datetime.UTC` (use `datetime.now(timezone.utc)`), and import `Self` from `typing_extensions`.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 

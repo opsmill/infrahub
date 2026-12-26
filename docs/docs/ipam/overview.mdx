@@ -43,6 +43,8 @@ Every IP prefix exposes a read-only `utilization` attribute, computed on read fr
 
 Network and broadcast addresses count toward the usable total when `is_pool` is `true`, when an IPv4 prefix is `/31` or longer (per [RFC 3021](https://datatracker.ietf.org/doc/html/rfc3021)), and for every IPv6 prefix.
 
+When you read a prefix at a past time, with the `at` parameter or the time selector of the web interface, Infrahub computes `utilization` from the child prefixes, the IP addresses, and the `member_type` and `is_pool` values that existed at that time.
+
 ## Namespaces
 
 Every IP prefix and IP address belongs to exactly one IP namespace. Namespaces isolate IP space — the same prefix or address can exist in multiple namespaces without conflict, similar to how a VRF isolates a routing table. Use additional namespaces when you need that isolation, for example between customers or business units with overlapping address ranges.

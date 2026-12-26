@@ -103,15 +103,15 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
     async def rollback(
         self,
         *,
-        merge_started_at: Timestamp,
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
         type(self).edge_count_before_rollback = await _count_branch_edges_at(
-            db=self.db, branch_name=self.destination_branch.name, at=merge_started_at.to_string()
+            db=self.db,
+            branch_name=self.destination_branch.name,
+            at=pre_merge_state.captured_at.to_string(),
         )
         return await super().rollback(
-            merge_started_at=merge_started_at,
             pre_merge_state=pre_merge_state,
             user_id=user_id,
         )
@@ -140,7 +140,8 @@ class TestBranchMergeRollback(TestInfrahubApp):
         bus_simulator: BusSimulator,
         prefect_test_fixture: None,
     ) -> dict[str, Node]:
-        await load_schema(db, schema=CAR_SCHEMA)
+        # The rollback of a merge that began writing reloads the whole default branch schema from the database
+        await load_schema(db, schema=CAR_SCHEMA, update_db=True)
 
         john = await Node.init(schema=TestKind.PERSON, db=db)
         await john.new(db=db, name="John", height=175, description="The famous Joe Doe")

@@ -413,7 +413,9 @@ class DatabaseSettings(BaseSettings):
             "policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no "
             "other member is present. Write sessions run on the leader for every priority. API requests that "
             "send no priority are medium. While the cluster has no leader, the reads of the listed priorities run "
-            "on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol."
+            "on a reader instead. API backpressure does not shed the requests of the listed priorities for "
+            "database stress, but still sheds them when they wait too long for a slot or when too many are "
+            "waiting. Requires the 'neo4j' database type and the 'neo4j' protocol."
         ),
     )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")

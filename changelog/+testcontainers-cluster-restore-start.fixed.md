@@ -1,1 +1,0 @@
-Fixed `database_restore_backup` in the `infrahub-testcontainers` package raising a `TypeError` instead of starting the Neo4j cluster nodes when the stack runs with the `cluster` deployment type and one of the three database containers is not running.

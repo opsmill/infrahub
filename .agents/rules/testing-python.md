@@ -35,7 +35,7 @@ Time-dependent logic takes its clock as a `Callable[[], float]` defaulting to `t
 
 ## Parametrized tests
 
-Use the dataclass pattern, not tuples. First field must be `name` — it becomes the pytest ID. Always use keyword arguments when constructing test cases.
+Beyond two or three scenarios, use the dataclass pattern and pass each case as `pytest.param(case, id=case.name)`, never as tuples, as raw values in positional `pytest.param(...)` arguments or with hand-written ID strings, even where the neighbouring tests do. First field must be `name` — it becomes the pytest ID. Always use keyword arguments when constructing test cases.
 
 ## Exception testing
 
@@ -75,7 +75,7 @@ If the logic needs only in-memory inputs (a `SchemaBranch`, a dataclass, a pure 
 
 ## Check existing coverage before adding a test
 
-Trace the code's callers to the test that asserts their output; a grep for the class or method name is not a coverage check, because the component suite drives most core classes through the resolver or manager that calls them. If that test already asserts the behavior, do not add a second test for it; if it leaves a case unasserted, add the case there. See `dev/guidelines/backend/testing.md` §"What not to test".
+Write a test for each way the change can break, not for each feature the code supports. Trace the code's callers to the test that asserts their output; a grep for the class or method name is not a coverage check, because the component suite drives most core classes through the resolver or manager that calls them. Then introduce the defect in the changed code and run those tests: if one fails and its output points to the cause, do not add a second test for that defect; otherwise add the missing case there. Test a new field through the logic that reads it, not through a generic path (core schema update, schema store and reload, SDK upsert) that has no field-specific code, unless there is reason to believe the path does not support the field. See `dev/guidelines/backend/testing.md` §"Redundant coverage".
 
 ## Wiring tests parse source, never instrument it
 

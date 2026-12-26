@@ -1,0 +1,28 @@
+---
+title: Release 1.12.7
+release_date: 2026-12-17
+release_type: patch
+description: "Patch release that fixes relationship tabs that stopped loading peers after the first 80, telemetry runs that could freeze a task worker at 100% of one CPU core, and the documentation search with special characters."
+---
+<table>
+  <tbody>
+    <tr>
+      <th>Release Number</th>
+      <td>1.12.7</td>
+    </tr>
+    <tr>
+      <th>Release Date</th>
+      <td>December 17th, 2026</td>
+    </tr>
+    <tr>
+      <th>Tag</th>
+      <td>[infrahub-v1.12.7](https://github.com/opsmill/infrahub/releases/tag/infrahub-v1.12.7)</td>
+    </tr>
+  </tbody>
+</table>
+
+### Fixed
+
+- Fixed a regression introduced in 1.12.0: relationship tabs and the Objects tab of a repository stopped loading peers while the user scrolled (after 80 peers when there are fewer than 1,000), and IP prefix relationship tabs did not scroll when their peers are neither IP prefixes nor IP addresses. ([#12051](https://github.com/opsmill/infrahub/issues/12051))
+- Fixed telemetry runs that start together, for example overdue runs after restoring a backup of the task manager database, reading the database through the same connection: they failed with `RuntimeError: read() called while another coroutine is already waiting for incoming data`, and in some cases the task worker stayed at 100% of one CPU core. Each telemetry run now opens its own database session. ([#12065](https://github.com/opsmill/infrahub/issues/12065))
+- Fixed the documentation search in the search anywhere dialog cutting off or altering queries that contain characters such as `&`, `#`, `+` or `%`, in both the inline results and the "Search in docs" link. Contributed by @pcbeingused33 in [#11928](https://github.com/opsmill/infrahub/pull/11928).

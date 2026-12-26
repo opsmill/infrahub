@@ -871,3 +871,44 @@ async def test_ipv6_same_prefixlen_pool_exhaustion(
             identifier="v6_same_1",
             branch=default_branch,
         )
+
+
+async def test_ipv6_pool_full_at_end_of_address_space_with_nested_prefix(
+    db: InfrahubDatabase, default_branch: Branch, default_ipnamespace: Node, register_ipam_schema: SchemaBranch
+) -> None:
+    """A pool filled up to the last IPv6 address must stay exhausted when a prefix is nested in the last allocation.
+
+    Allocating ffff:8000::/17 moves the search past ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff, so the pool is full.
+    The nested ffff:a000::/19 comes after it in the sorted allocations and must not restart the search,
+    which would return ffff:c000::/20, a block inside ffff:8000::/17.
+    """
+    prefix_schema = registry.schema.get_node_schema(name="IpamIPPrefix", branch=default_branch)
+
+    ns = await Node.init(db=db, schema=InfrahubKind.NAMESPACE)
+    await ns.new(db=db, name="ns_ipv6_end_nested")
+    await ns.save(db=db)
+
+    parent = await Node.init(db=db, schema=prefix_schema)
+    await parent.new(db=db, prefix="ffff::/16", ip_namespace=ns)
+    await parent.save(db=db)
+
+    for prefix in ("ffff::/17", "ffff:8000::/17", "ffff:a000::/19"):
+        allocated = await Node.init(db=db, schema=prefix_schema)
+        await allocated.new(db=db, prefix=prefix, ip_namespace=ns)
+        await allocated.save(db=db)
+
+    prefix_pool_schema = registry.schema.get_node_schema(name=InfrahubKind.IPPREFIXPOOL, branch=default_branch)
+
+    pool = await CoreIPPrefixPool.init(schema=prefix_pool_schema, db=db)
+    await pool.new(db=db, name="pool_ipv6_end_nested", resources=[parent], ip_namespace=ns)
+    await pool.save(db=db)
+
+    with pytest.raises(PoolExhaustedError, match=r"^No more resources available in the pool$"):
+        await pool.get_resource(
+            db=db,
+            prefixlen=20,
+            prefix_type="IpamIPPrefix",
+            member_type="prefix",
+            identifier="v6_end_nested",
+            branch=default_branch,
+        )

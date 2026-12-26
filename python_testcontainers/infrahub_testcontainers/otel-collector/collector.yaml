@@ -1,0 +1,33 @@
+---
+# Base configuration of the OpenTelemetry Collector that `OtelCollector` starts for a pytest session.
+# It receives the traces and the logs of the Infrahub containers (OTLP over gRPC) and of the test process
+# (OTLP over HTTP), and defines what the pipelines of the other files share. It has no pipeline of its own:
+# the destination files add them, and the Collector merges all of them (repeated `--config` options).
+#
+# The attributes of the run (CI run, dataset, build, ...) come from the OTEL_RESOURCE_ATTRIBUTES environment
+# variable of the container. An attribute that the sender already set is kept.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  resourcedetection/env:
+    detectors: [env]
+    override: false
+
+service:
+  telemetry:
+    # Read by `OtelCollector.export_counts` to tell how much each exporter sent and how much failed.
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888

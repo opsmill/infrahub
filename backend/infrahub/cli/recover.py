@@ -14,6 +14,7 @@ from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.initialization import initialize_registry
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer, RecoveryOutcome, RecoveryReport
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
@@ -128,7 +129,7 @@ async def recover_cmd(
             default_branch=default_branch,
             cache=cache,
             rollbacker=GraphRollbacker(db=db),
-            schema_manager=schema_manager,
+            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=schema_manager),
             lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
             diff_locker=DiffLocker(),
         )

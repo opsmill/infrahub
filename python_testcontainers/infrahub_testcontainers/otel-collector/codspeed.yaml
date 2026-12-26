@@ -1,0 +1,48 @@
+---
+# Sends a copy of the traces and the logs to CodSpeed, in addition to the other destinations of the
+# Collector. It never replaces them, and it has no metrics pipeline: CodSpeed does not receive metrics.
+#
+# This file is meant to be reused in the Collector configuration of demo instances and of customer instances
+# that allow telemetry, and as a model for Grafana Alloy (an OpenTelemetry Collector distribution). It holds
+# nothing that belongs to a test suite. It needs:
+#   - an `otlp` receiver, and a `resourcedetection/env` processor (or any processor of that name) that sets
+#     deployment.environment.name, which CodSpeed uses to tell the streams of telemetry apart, and
+#     vcs.ref.head.revision, the commit of opsmill/infrahub that the Infrahub is built from, which CodSpeed
+#     uses to match the data with its benchmarks of that commit;
+#   - the environment variable CODSPEED_OTEL_TOKEN, a token created in the CodSpeed settings of the
+#     opsmill/infrahub repository (General, OpenTelemetry Collection).
+# CodSpeed receives OTLP over HTTP only (http/protobuf or http/json), not gRPC.
+#
+# A failure of CodSpeed (an outage, or a refused token) does not reach the other destinations: these
+# pipelines have their own batch processor, exporter queue and retries.
+
+exporters:
+  otlphttp/codspeed:
+    # The exporter adds /v1/traces and /v1/logs.
+    endpoint: https://otlp.codspeed.io
+    headers:
+      Authorization: Bearer ${env:CODSPEED_OTEL_TOKEN}
+    timeout: 30s
+    sending_queue:
+      enabled: true
+      queue_size: 2000
+      block_on_overflow: false
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 120s
+
+processors:
+  batch/codspeed: {}
+
+service:
+  pipelines:
+    traces/codspeed:
+      receivers: [otlp]
+      processors: [resourcedetection/env, batch/codspeed]
+      exporters: [otlphttp/codspeed]
+    logs/codspeed:
+      receivers: [otlp]
+      processors: [resourcedetection/env, batch/codspeed]
+      exporters: [otlphttp/codspeed]

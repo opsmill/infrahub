@@ -69,7 +69,7 @@ Follow BDD structure consistently:
 
 ## The test has to fail when the behavior breaks
 
-Before you call a test done, ask what would make it fail. Two shapes pass no matter what the component
+Before you call a test done, ask what would make it fail. Three shapes pass no matter what the component
 does:
 
 - **An assertion on the static part of the output.** `getByText("Now working on")` passes when the
@@ -78,6 +78,10 @@ does:
 - **A setup flag the component never reads.** Setting `isFetching: true` on a mocked query hook proves
   nothing if the component only destructures `isPending` — the test is indistinguishable from the one
   above it. Check the component actually reads what you varied.
+- **A call count alone.** `expect(checkEncryption).toHaveBeenCalledTimes(1)` passes when the request
+  names the wrong artifact or branch. Assert both the exact arguments with `toHaveBeenCalledWith` and
+  the count with `toHaveBeenCalledTimes(1)`. When the call loads data, make the mock return it and assert
+  what the user then sees.
 
 A behavior change needs a test that exercises the new behavior, not the old default: replacing a
 hardcoded `"main"` with a `is_default` lookup is only covered by a case whose default branch *isn't*
@@ -138,12 +142,6 @@ Focus on testing component-specific behavior:
 - Error, loading, and empty states
 - Prop-driven variations
 - User-facing outcomes
-
-**Do not test**:
-
-- Behavior implemented by third-party libraries (e.g., radix-ui, react-aria-components)
-- Internal implementation details
-- Library functionality that's already tested
 
 ## Common Patterns
 
@@ -343,16 +341,14 @@ src/entities/schema/components/status-badge.test.tsx
 - Give every test exactly one GIVEN, one WHEN, and one THEN - split multi-phase flows into separate tests
 - Keep GIVEN/WHEN/THEN comments separate
 - Test component-specific behavior only
-- Use descriptive test names that explain what is being tested
+- Name the test for the behavior, and assert every outcome the name states: a test named for a retry asserts the retry control, not only the error message
 
 ### Don't
 
 - Don't use `getByTestId` unless absolutely necessary
-- Don't test behavior implemented by third-party libraries
+- Don't test behavior implemented by third-party libraries (e.g., radix-ui, react-aria-components)
 - Don't test internal implementation details
-- Don't mix GIVEN/WHEN/THEN comments
 - Don't repeat a marker within one test (two WHENs/THENs)
-- Don't test library functionality that's already tested
 
 ## Example: Complete Test File
 
@@ -493,7 +489,7 @@ Before submitting your component tests:
 - [ ] Tests verify user-facing outcomes, not internal state
 - [ ] Mocks are used for API hooks, context providers, and hooks with side effects
 - [ ] Test file is colocated with component (`.test.tsx` next to `.tsx`)
-- [ ] Test names clearly describe what is being tested
+- [ ] Test names state the behavior, and the assertions cover every outcome the name states
 - [ ] Tests don't test third-party library behavior
 - [ ] Test file type-checks cleanly — no implicit `any` in render-helper signatures, mock callbacks, or wrapper components. The project has pre-existing `tsc` errors unrelated to your work, but new test files must not add to the count. Verify with `pnpm exec tsc --noEmit -p tsconfig.json` before committing.
 

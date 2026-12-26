@@ -2,11 +2,11 @@
 
 > Part of: `dev/guidelines/backend/` | Related: [Testing Standards](testing.md)
 
-Applies when creating a new backend component or making significant changes to an existing one. Does not apply to small bug fixes, single-function tweaks, or changes confined to existing code paths. When in doubt for anything that introduces a new class or reshapes responsibilities, follow this rule.
+Applies when creating a new backend component or making significant changes to an existing one. It also applies when a Prefect `@flow` or an endpoint gains a loop or a filter over its data: that logic is a new component, even though no class existed before. Does not apply to other small bug fixes, single-function tweaks, or changes confined to existing code paths; a guard or an early return added to a flow stays in the flow. When in doubt for anything that introduces a new class or reshapes responsibilities, follow this rule.
 
 ## Use modular components with dependency injection
 
-New logic lives in components that receive their collaborators through constructor injection rather than instantiating them internally, which keeps them composable, swappable, and testable without patching. A dataclass is data — inputs and outputs of functions; the moment it needs a collaborator to do work, it is a component: make it a plain class with the collaborator injected at construction. Construction is the same boundary in disguise: a `from_*` classmethod that pairs, groups or filters its inputs to build the object is component logic, and it belongs in the component that retrieves those inputs and returns the data object — the dataclass keeps its fields and trivial derived properties. Every collaborator is a **required** parameter — not `collaborator: Collaborator | None = None` with an internal default, and not a defaulted factory (`cache_factory: CacheFactory = build_heartbeat_cache`) whose default reaches into settings: either shape hides that the dependency exists and lets a caller silently skip wiring it.
+New logic lives in components that receive their collaborators through constructor injection rather than instantiating them internally, which keeps them composable, swappable, and testable without patching. A dataclass is data — inputs and outputs of functions; the moment it needs a collaborator to do work, it is a component: make it a plain class with the collaborator injected at construction. Construction is the same boundary in disguise: a `from_*` classmethod that pairs, groups or filters its inputs to build the object is component logic, and it belongs in the component that retrieves those inputs and returns the data object — the dataclass keeps its fields and trivial derived properties; [returned data-backed predicates](#return-data-backed-predicates-as-frozen-dataclasses) may also expose a pure check method. Every collaborator is a **required** parameter — not `collaborator: Collaborator | None = None` with an internal default, and not a defaulted factory (`cache_factory: CacheFactory = build_heartbeat_cache`) whose default reaches into settings: either shape hides that the dependency exists and lets a caller silently skip wiring it.
 
 The single exception is editing existing code where adding a required parameter would force a large change across many call sites. There, an optional parameter is a transitional compromise to keep the change small - not the target shape for new components.
 
@@ -48,6 +48,23 @@ Anything that comes from outside the component's own domain — loaded settings,
 
 A component should generally expose a single entry point method (occasionally more, when justified by cohesive responsibility). That method only accepts the entities being operated on as arguments — it should not require additional dependencies to be passed in alongside the work payload.
 
+## Return data-backed predicates as frozen dataclasses
+
+When a component returns a predicate based on stored data for its caller to apply later, use a small frozen dataclass rather than a function. Its check method must be a pure predicate over its fields and method arguments, with no side effects or collaborators. The named type shows the data the check reads. Handlers and clocks injected through `__init__` stay callables.
+
+```python
+# ✅ Good - the caller receives a named type (placeholder names)
+@dataclass(frozen=True)
+class ItemFilter:
+    item_ids: frozenset[str]
+
+    def selects(self, *, item_id: str) -> bool:
+        return not self.item_ids or item_id in self.item_ids
+
+# ❌ Bad - the caller receives a function it cannot inspect
+def build_item_filter(item_ids: list[str]) -> Callable[[str], bool]: ...
+```
+
 ## Constructor vs. method arguments
 
 - `db` is always injected to the constructor.
@@ -82,9 +99,17 @@ A helper that digs through a context object to reach another component's data, o
 
 When more than one implementation of a component is required (e.g. real vs. in-memory adapter, different backends, A/B variants), define a `Protocol` or abstract base class. The correct implementation is selected at the wiring layer and injected to the constructor — the consumer codes against the interface, not a concrete class.
 
-A single implementation does not need an interface yet; introduce one when the second implementation arrives. Note that the second implementation
-can be either a no-op version (such as in the case of an enterprise-only feature) or a testing version of a component (such as in the case of an
-in-memory version of a component typically backed by the database).
+A single implementation does not need an interface yet; introduce one when the second implementation arrives. The second implementation can be a testing version (an in-memory version of a component backed by the database) or a no-op version, for an enterprise-only feature or for a step that only some runs need:
+
+```python
+# ❌ Bad - the step is optional, so every use checks for None (placeholder names)
+class PageProcessor:
+    def __init__(self, node_filter: NodeFilter | None) -> None: ...
+
+# ✅ Good - the entry point picks the no-op filter or the real one; the processor always calls it
+class PageProcessor:
+    def __init__(self, node_filter: NodeFilter) -> None: ...
+```
 
 When a second backend arrives, put both behind an interface the component owns and choose the backend at the wiring layer. Do not attach the second backend to the first one's client. The attached shape shows up as:
 
