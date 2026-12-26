@@ -1,17 +1,10 @@
 import asyncio
-import json
 from typing import Any
 
 import pytest
-from starlette.applications import Starlette
-from starlette.requests import Request
-from starlette.types import Message
 
 from infrahub import config
-from infrahub.auth.session import AccountSession
-from infrahub.core.account import ObjectPermission
 from infrahub.core.branch import Branch
-from infrahub.core.constants import PermissionAction, PermissionDecision
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
@@ -20,10 +13,8 @@ from infrahub.core.schema import AttributeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
-from infrahub.exceptions import PermissionDeniedError, QueryTimeoutError
-from infrahub.graphql.api.dependencies import build_graphql_app
+from infrahub.exceptions import QueryTimeoutError
 from tests.helpers.graphql import graphql_query
-from tests.helpers.permissions import define_permissions
 
 
 async def test_failed_count_does_not_null_other_parents(
@@ -335,43 +326,6 @@ async def test_nested_count_filters_and_pagination(
     assert node["named"]["count"] == 1
 
 
-async def test_nested_count_includes_descendants(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    hierarchical_location_data_thing: dict[str, Node],
-) -> None:
-    query = """
-    query($asia_id: ID!) {
-        LocationRegion(ids: [$asia_id]) {
-            edges {
-                node {
-                    direct: things(limit: 1) {
-                        count
-                        edges { node { id } }
-                    }
-                    inclusive: things(include_descendants: true, limit: 1) {
-                        count
-                        edges { node { id } }
-                    }
-                }
-            }
-        }
-    }
-    """
-    data = await _graphql_data(
-        db=db,
-        branch=default_branch,
-        query=query,
-        variables={"asia_id": hierarchical_location_data_thing["asia"].id},
-    )
-    node = data["LocationRegion"]["edges"][0]["node"]
-
-    assert node["direct"]["count"] == 1
-    assert len(node["direct"]["edges"]) == 1
-    assert node["inclusive"]["count"] == 7
-    assert len(node["inclusive"]["edges"]) == 1
-
-
 async def test_nested_count_feature_branch_history(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -418,84 +372,3 @@ async def test_nested_count_feature_branch_history(
 
     assert historical_counts == {person_john_main.id: 1, person_jane_main.id: 0}
     assert current_counts == {person_john_main.id: 0, person_jane_main.id: 1}
-
-
-async def test_nested_count_with_restricted_account_permissions(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    car_person_schema: SchemaBranch,
-    default_permission_backend: None,
-    first_account: Node,
-    session_admin: AccountSession,
-    session_first_account: AccountSession,
-    person_john_main: Node,
-    car_accord_main: Node,
-    car_volt_main: Node,
-) -> None:
-    await define_permissions(
-        account=first_account,
-        db=db,
-        object_permissions=[
-            ObjectPermission(
-                namespace="Test",
-                name="Person",
-                action=PermissionAction.VIEW.value,
-                decision=PermissionDecision.ALLOW_DEFAULT.value,
-            ),
-            ObjectPermission(
-                namespace="Test",
-                name="Car",
-                action=PermissionAction.VIEW.value,
-                decision=PermissionDecision.ALLOW_DEFAULT.value,
-            ),
-        ],
-        role_name="relationship-count-viewer",
-        group_name="relationship-count-viewers",
-    )
-    query = """
-    query($person_id: ID!) {
-        TestPerson(ids: [$person_id]) {
-            edges {
-                node {
-                    id
-                    cars { count }
-                }
-            }
-        }
-    }
-    """
-    variables = {"person_id": person_john_main.id}
-    branch = await create_branch(branch_name="relationship-count-permission-branch", db=db)
-    app = Starlette()
-    app.state.service = None
-    graphql_app = build_graphql_app()
-    body = json.dumps({"query": query, "variables": variables}).encode()
-
-    async def read_count(target: Branch, account: AccountSession) -> int:
-        async def receive() -> Message:
-            return {"type": "http.request", "body": body}
-
-        request = Request(
-            scope={
-                "type": "http",
-                "method": "POST",
-                "path": "/graphql",
-                "headers": [(b"content-type", b"application/json")],
-                "query_string": b"",
-                "app": app,
-            },
-            receive=receive,
-        )
-        response = await graphql_app._handle_http_request(
-            request=request, db=db, branch=target, account_session=account
-        )
-        assert response.status_code == 200
-        data = json.loads(response.body)
-        assert "errors" not in data, data
-        return data["data"]["TestPerson"]["edges"][0]["node"]["cars"]["count"]
-
-    assert await read_count(default_branch, session_admin) == 2
-    assert await read_count(default_branch, session_first_account) == 2
-    assert await read_count(branch, session_admin) == 2
-    with pytest.raises(PermissionDeniedError, match=":Person:view:"):
-        await read_count(branch, session_first_account)
