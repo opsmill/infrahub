@@ -1,0 +1,36 @@
+---
+id: constants-mutable
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/infrahub/actions/constants.py"
+  - "backend/infrahub/computed_attribute/constants.py"
+  - "backend/infrahub/core/schema/constants.py"
+  - "backend/infrahub/git/writeback/constants.py"
+  - "backend/infrahub/permissions/constants.py"
+  - "backend/infrahub/task_manager/flow_run/constants.py"
+  - "backend/infrahub/webhook/constants.py"
+  - "backend/tests/helpers/constants.py"
+message: Use immutable values in constants.py.
+files: [backend/**/constants.py, python_testcontainers/**/constants.py]
+rule:
+  any:
+    - kind: list
+    - kind: dictionary
+    - kind: set
+    - kind: list_comprehension
+    - kind: dictionary_comprehension
+    - kind: set_comprehension
+  inside:
+    kind: assignment
+    stopBy: end
+  not:
+    # A literal passed straight to an immutable wrapper is fine. A mutable value nested deeper,
+    # such as the list in `MappingProxyType({"items": []})`, is still reported.
+    inside:
+      kind: argument_list
+      inside:
+        kind: call
+        has:
+          field: function
+          regex: '^(types\.)?(MappingProxyType|frozenset|tuple)$'

@@ -1,0 +1,54 @@
+---
+id: test-case-tuples
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/component/core/constraint_validators/test_attribute_length.py"
+  - "backend/tests/component/core/constraint_validators/test_attribute_number_constraints.py"
+  - "backend/tests/component/core/constraint_validators/test_node_grouped_uniqueness.py"
+  - "backend/tests/component/core/constraint_validators/test_relationship_count.py"
+  - "backend/tests/component/core/diff/merge/test_manual_conflict_resolution.py"
+  - "backend/tests/component/core/diff/test_diff_combiner.py"
+  - "backend/tests/component/core/migrations/graph/m082_reanchor_number_pool_reservations/test_migration.py"
+  - "backend/tests/component/core/schema/schema_branch/test_schema_hfid.py"
+  - "backend/tests/component/core/schema_manager/test_manager_schema.py"
+  - "backend/tests/component/core/schema_manager/test_validate_schema_path.py"
+  - "backend/tests/component/core/test_attribute.py"
+  - "backend/tests/component/core/test_node.py"
+  - "backend/tests/component/graphql/auth/query_permission_checker/test_default_branch_checker.py"
+  - "backend/tests/component/graphql/auth/query_permission_checker/test_object_permission_checker.py"
+  - "backend/tests/component/graphql/mutations/test_repository.py"
+  - "backend/tests/component/graphql/queries/test_ipam.py"
+  - "backend/tests/component/graphql/queries/test_search.py"
+  - "backend/tests/component/graphql/resource_manager/number_pools/test_pool_allocation_scope.py"
+  - "backend/tests/component/graphql/test_graphql_query.py"
+  - "backend/tests/component/graphql/test_manager.py"
+  - "backend/tests/component/permissions/test_types.py"
+  - "backend/tests/integration/git/test_repository.py"
+  - "backend/tests/unit/config/test_log_forwarding.py"
+  - "backend/tests/unit/config/test_tls_settings.py"
+  - "backend/tests/unit/core/schema/test_schema_root.py"
+  - "backend/tests/unit/core/test_attribute.py"
+  - "backend/tests/unit/core/test_path.py"
+  - "backend/tests/unit/graphql/queries/test_search.py"
+message: Use named dataclass cases for tables with more than three scenarios.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+# Only tables with tuple rows are reported; a table built from `pytest.param(...)` calls is not.
+rule:
+  kind: list
+  inside:
+    kind: argument_list
+  all:
+    - has:
+        kind: tuple
+    - has:
+        nthChild: 4
+    - inside:
+        pattern: pytest.mark.parametrize($$$)
+        stopBy: end

@@ -1,0 +1,22 @@
+---
+id: test-case-positional
+language: Python
+severity: error
+message: Construct test case records with keyword arguments.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  any:
+    - pattern: $CASE($FIRST, $$$REST)
+    - pattern: $CASE($FIRST)
+constraints:
+  CASE:
+    regex: 'TestCase$'
+  FIRST:
+    not:
+      kind: keyword_argument

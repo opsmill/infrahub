@@ -1,0 +1,19 @@
+---
+id: python-import-reason
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/infrahub/cli/__init__.py"
+  - "backend/infrahub/prefect_server/app.py"
+  - "backend/tests/component/api/conftest.py"
+  - "backend/tests/component/graphql/auth/test_permissions_on_branch.py"
+  - "backend/tests/component/graphql/test_app.py"
+message: Explain the optional/heavy dependency on the PLC0415 suppression; local imports do not fix cycles.
+files: [backend/**/*.py, python_testcontainers/**/*.py]
+rule:
+  kind: comment
+  all:
+    - regex: 'noqa:.*PLC0415'
+    - any:
+        - regex: 'PLC0415[\s,\w\d]*$'
+        - regex: '(?i)circular|import cycle|avoid.*cycle'
