@@ -33,8 +33,10 @@ from .shared import (
     load_kinds,
     merge_refusal,
     read_merge_application,
+    stored_attribute_names,
     stored_branch_status,
     with_attribute,
+    with_renamed_attribute,
 )
 
 if TYPE_CHECKING:
@@ -55,7 +57,11 @@ NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 
 RACK = kind_with("Rack", NAME)
 
+SHELF_KIND = "TestingShelf"
+SHELF = kind_with("Shelf", NAME, {"name": "color", **TEXT})
+
 BRANCH_WITH_ADDITIONS = "open-with-additions"
+BRANCH_WITH_RENAME = "open-with-rename"
 
 SCHEMA_CHANGES_QUERY = f"""
 query {{
@@ -143,6 +149,18 @@ async def _node_on_branch(client: InfrahubClient, kind: str, name: str, *, branc
     return await client.get(kind=kind, name__value=name, branch=branch_name)
 
 
+async def _upgrade_with_open_branch(db: InfrahubDatabase, branch_name: str) -> None:
+    """Give the database the state that an upgrade leaves when the version before it stored no schema change for a schema load."""
+    records = build_schema_change_repository(db=db)
+    for name in (registry.default_branch, branch_name):
+        await records.delete_branch_schema_changes(branch=name, batch_size=RECORD_DELETION_BATCH_SIZE)
+    branch = await Branch.get_by_name(db=db, name=branch_name)
+    branch.graph_version = GRAPH_VERSION_BEFORE_THE_UPGRADE
+    await branch.save(db=db)
+    marked = await mark_branches_needing_rebase(db=db)
+    assert branch_name in {branch.name for branch in marked}
+
+
 class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
     """Merge of a branch that changed its schema before the upgrade from a version that stored no schema change."""
 
@@ -164,16 +182,31 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
 
         await create_node(client, RACK_KIND, name="rack-3")
 
-        records = build_schema_change_repository(db=db)
-        # The version before the upgrade stored no schema change for a schema load.
-        for branch_name in (default_branch, additions.name):
-            await records.delete_branch_schema_changes(branch=branch_name, batch_size=RECORD_DELETION_BATCH_SIZE)
-        branch = await Branch.get_by_name(db=db, name=additions.name)
-        branch.graph_version = GRAPH_VERSION_BEFORE_THE_UPGRADE
-        await branch.save(db=db)
-        marked = await mark_branches_needing_rebase(db=db)
-        assert [branch.name for branch in marked] == [additions.name]
+        await _upgrade_with_open_branch(db, additions.name)
         return additions.name
+
+    @pytest.fixture(scope="class")
+    async def branch_with_a_rename_open_at_the_upgrade(
+        self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient
+    ) -> str:
+        """A branch that renamed an attribute before the upgrade, from a default branch that has not changed its schema since."""
+        await store_default_branch_schema(db=db)
+        await load_kinds(client, SHELF, branch_name=registry.default_branch)
+        for name in ("shelf-1", "shelf-2"):
+            await create_node(client, SHELF_KIND, name=name, color="red")
+
+        rename = await client.branch.create(branch_name=BRANCH_WITH_RENAME)
+        renamed_shelf = with_renamed_attribute(SHELF, branch_name=rename.name, name="color", new_name="paint")
+        await load_kinds(client, renamed_shelf, branch_name=rename.name)
+        await create_node(client, SHELF_KIND, branch_name=rename.name, name="shelf-3", paint="blue")
+        shelf_2 = await _node_on_branch(client, SHELF_KIND, "shelf-2", branch_name=rename.name)
+        shelf_2.paint.value = "green"
+        await shelf_2.save()
+
+        await create_node(client, SHELF_KIND, name="shelf-4", color="red")
+
+        await _upgrade_with_open_branch(db, rename.name)
+        return rename.name
 
     @pytest.mark.xfail(
         strict=True,
@@ -260,3 +293,36 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
         }
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
+
+    @pytest.mark.xfail(
+        strict=True,
+        raises=pytest.RaisesExc(
+            AssertionError, match=r"^After the merge, the default branch has the attributes \['color', 'name'\]"
+        ),
+        reason=(
+            "neither branch has a stored schema change, so the rebase has no step and stores no schema change for the "
+            "rename from before the upgrade, and the merge leaves the attribute out of the schema of the default branch"
+        ),
+    )
+    async def test_rename_from_before_the_upgrade_reaches_the_default_branch_when_the_rebase_has_no_stored_schema_change(
+        self, db: InfrahubDatabase, client: InfrahubClient, branch_with_a_rename_open_at_the_upgrade: str
+    ) -> None:
+        branch_name = branch_with_a_rename_open_at_the_upgrade
+        assert await client.branch.rebase(branch_name=branch_name)
+        assert await stored_branch_status(db, branch_name) == BranchStatus.OPEN
+
+        await client.branch.merge(branch_name=branch_name)
+
+        assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
+        merged_names = attribute_names(SHELF_KIND)
+        assert merged_names == ["name", "paint"], (
+            f"After the merge, the default branch has the attributes {merged_names}"
+        )
+        assert await stored_attribute_names(db, SHELF_KIND) == ["name", "paint"]
+        assert await attribute_values(db, SHELF_KIND) == {
+            "shelf-1": {"paint": "red"},
+            "shelf-2": {"paint": "green"},
+            "shelf-3": {"paint": "blue"},
+            "shelf-4": {"paint": "red"},
+        }
+        await verify_graph(db=db, kinds=[SHELF_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
