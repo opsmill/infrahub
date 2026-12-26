@@ -61,7 +61,9 @@ class BulkRecomputeDispatcher:
             return []
 
         try:
-            branch = await registry.get_branch(db=self._db, branch=branch_name)
+            # The database object can be shared by every flow a worker runs at once, and a session serves one caller.
+            async with self._db.start_session() as db:
+                branch = await registry.get_branch(db=db, branch=branch_name)
         except BranchNotFoundError:
             # The branch can be deleted between the reader query and here; nothing to persist then.
             return []
