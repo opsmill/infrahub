@@ -10,6 +10,7 @@ from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE, Bran
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch import Branch
+from infrahub.core.branch.creator import check_branch_name_is_free
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import GlobalPermissions, PermissionDecision
 from infrahub.core.manager import NodeManager
@@ -99,11 +100,7 @@ class BranchCreate(Mutation):
         model = BranchCreateModel(**{key: value for key, value in data.items() if value is not None})
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
-        try:
-            await Branch.get_by_name(db=graphql_context.db, name=model.name)
-            raise ValidationError(f"The branch {model.name} already exists")
-        except BranchNotFoundError:
-            pass
+        await check_branch_name_is_free(db=graphql_context.db, name=model.name)
 
         if background_execution or not wait_until_completion:
             workflow = await graphql_context.active_service.workflow.submit_workflow(

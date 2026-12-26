@@ -118,7 +118,8 @@ class GraphRecordingClient(InfrahubClient):
 
     ``branch_statuses`` sets the status the listing reports for a branch, OPEN otherwise,
     ``rejecting_branches`` refuse a commit write the way the API refuses one on a branch that needs a rebase,
-    and ``unsynced_branches`` are reported with ``sync_with_git`` off.
+    ``unsynced_branches`` are reported with ``sync_with_git`` off, and ``deleting_branches`` are hidden from every
+    read while their name stays taken.
     """
 
     def __init__(self, branch_names: tuple[str, ...]) -> None:
@@ -127,6 +128,7 @@ class GraphRecordingClient(InfrahubClient):
         self.branch_statuses: dict[str, str] = {}
         self.rejecting_branches: frozenset[str] = frozenset()
         self.unsynced_branches: frozenset[str] = frozenset()
+        self.deleting_branches: frozenset[str] = frozenset()
         self.recorded_commits: list[tuple[str, str]] = []
 
     async def execute_graphql(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -141,12 +143,15 @@ class GraphRecordingClient(InfrahubClient):
                         sync_with_git=name not in self.unsynced_branches,
                     )
                     for name in self.branch_names
+                    if name not in self.deleting_branches
                 ]
             }
         if tracker == "mutation-branch-create":
             raise GraphQLError(errors=[{"message": "The branch already exists"}])
         if tracker == "query-branch":
             name = variables["branch_name"]
+            if name in self.deleting_branches:
+                return {"Branch": []}
             return {"Branch": [branch_payload(name=name, sync_with_git=name not in self.unsynced_branches)]}
         if tracker in {"mutation-repository-update-commit", "mutation-repository-record-commit-for-import"}:
             if kwargs["branch_name"] in self.rejecting_branches:
