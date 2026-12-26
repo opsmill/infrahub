@@ -63,3 +63,7 @@ schema/node_modules/*
 .bug-analysis-*.md
 .specify/**/.cache/
 .specify/feature.json
+.specify/workflows/runs/
+.specify/workflows/.cache/
+.specify/presets/.cache/
+.specify/.workflow-install.lock

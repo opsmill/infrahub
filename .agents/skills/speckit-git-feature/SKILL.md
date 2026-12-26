@@ -5,6 +5,9 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: github-spec-kit
   source: jira-branch:commands/speckit.git.feature.md
+  version: 1.5.1
+user-invocable: true
+disable-model-invocation: false
 ---
 
 # Create Feature Branch
@@ -20,7 +23,7 @@ $ARGUMENTS
 ## Prerequisites
 
 - Verify Git is available by running `git rev-parse --is-inside-work-tree 2>/dev/null`
-- If Git is not available, warn the user and skip branch creation
+- If Git is not available, warn the user with `[specify] Warning: Git repository not detected; skipped branch creation`, and do not run the git command of Step 3. Still resolve the ticket ID, generate the short name and construct the branch name, then report the Output, so that callers can reference `BRANCH_NAME` and `FEATURE_NUM`
 
 ## Step 1: Resolve Ticket Reference
 
@@ -58,7 +61,7 @@ git checkout -b "<short-name>-<ticket-id>"
 
 If the branch already exists, do not switch to it and do not create another one: stop and tell the user.
 
-The git extension's branch script is not used: it only takes an exact branch name through the `GIT_BRANCH_NAME` environment variable, which keeps permission rules from matching the command.
+The git extension's branch script is not used. With `--short-name` and `--timestamp`, it builds names that start with a number or a timestamp (`<number>-<short-name>`), not `<short-name>-<ticket-id>`. It takes an exact branch name only through the `GIT_BRANCH_NAME` environment variable, and a variable set before the command keeps permission rules from matching it.
 
 ## Output
 

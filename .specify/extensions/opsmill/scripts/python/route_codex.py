@@ -21,7 +21,7 @@ WRAPPER = Path(__file__).resolve().parent.parent / "bash" / "python-run.sh"
 # differently.
 SCRIPT_CALL = re.compile(
     r"[ \t]*(?:(?:ba)?sh[ \t]+)?"
-    r"(?P<quote>['\"]?)(?:(?P<root>/[^'\"$`\\\x00-\x1f\x7f]+)/)?"
+    r"(?P<quote>['\"]?)(?:(?P<root>/[^'\"$`\\\x00-\x1f\x7f]+)/|\./)?"
     r"\.specify/scripts/bash/(?:setup-plan|setup-tasks|resolve-template|create-new-feature)\.sh(?P=quote)"
     r"(?:[ \t]+[A-Za-z0-9_./:=@+,-]+)*[ \t]*"
 )
