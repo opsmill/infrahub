@@ -1,0 +1,55 @@
+changelog/+merge-constraint-check-error-text.changed.md
+  s_7034631c3e793b::t_ac69bb47a5d383 1
+changelog/+rebase-after-default-branch-rename.fixed.md
+  s_7034631c3e793b::t_5d9a76c4c94735 1
+changelog/+rebase-blocks-its-branch.changed.md
+  s_7034631c3e793b::t_6552eb92c88790 1
+changelog/+rebase-events-renamed-attribute.fixed.md
+  s_7034631c3e793b::t_05649e3a46443f 1
+changelog/+rebase-failure-rolled-back.changed.md
+  s_7034631c3e793b::t_f28e1475c567c0 1
+changelog/+rebase-kind-added-on-both-branches.changed.md
+  s_7034631c3e793b::t_ea0bb05a6bd24b 1
+changelog/+rebase-ordered-schema-changes.changed.md
+  s_7034631c3e793b::t_389072870b4ad3 1
+changelog/+rebase-schema-change-refusals.changed.md
+  s_7034631c3e793b::t_6a2c2861546155 1
+changelog/+rebase-stopped-is-ended.changed.md
+  s_7034631c3e793b::t_67f1c794cab44c 1
+changelog/+rebase-validates-schema-changes-of-both-branches.fixed.md
+  s_7034631c3e793b::t_e083e3d0d3b3c5 1
+changelog/+upgrade-rebase-validations-could-not-run.fixed.md
+  s_7034631c3e793b::t_a6711a9f21d0a3 1
+docs/docs/branches/merge.mdx
+  s_7034631c3e793b::t_cf93f7e7c09d63 110-111
+docs/docs/branches/parallel-branches.mdx
+  s_7034631c3e793b::t_a9fa20abd630eb 79
+docs/docs/branches/rebase.mdx
+  s_7034631c3e793b::t_12bbb0f8ca1f10 65-70,72-83,95-98,103-105,108-109,112-113,115-116,120-226,244-245,249,252-256,262,277,282-285,290-292,294-302,304
+docs/docs/branches/resolve-conflicts.mdx
+  s_7034631c3e793b::t_6e1958b7bcf8ef 13,85,99-101
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_7034631c3e793b::t_45bc137633d082 112,114,190
+docs/docs/schema/create-and-load.mdx
+  s_7034631c3e793b::t_3a0fbd83203b64 106
+docs/docs/schema/migration.mdx
+  s_7034631c3e793b::t_2065554ee74d9d 80,306
+docs/docs/schema/stage-a-schema-change.mdx
+  s_7034631c3e793b::t_4ffd33c911ca9d 531
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3187cc40448001e94907d902c8448d134e839e4",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
