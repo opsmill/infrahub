@@ -66,4 +66,38 @@ describe("RelationshipsButtons", () => {
     // THEN
     await expect.element(component.getByText("Add relationship form for interfaces")).toBeVisible();
   });
+
+  test("does not render the add button when the relationship is read-only", async () => {
+    // GIVEN
+    const readOnlySchema = generateNodeSchema({
+      kind: "TestDevice",
+      name: "Device",
+      label: "Device",
+      relationships: [
+        generateRelationshipSchema({
+          name: "tags",
+          label: "Tags",
+          peer: "BuiltinTag",
+          kind: "Generic",
+          cardinality: "many",
+          read_only: true,
+        }),
+      ],
+    });
+
+    // WHEN
+    const component = await render(
+      <RelationshipsButtons
+        permission={permission}
+        schema={readOnlySchema}
+        objectDetailsData={objectDetailsData}
+        relationshipName="tags"
+      />
+    );
+
+    // THEN
+    await expect
+      .element(component.getByTestId("open-relationship-form-button"))
+      .not.toBeInTheDocument();
+  });
 });
