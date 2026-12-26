@@ -1,0 +1,27 @@
+backend/tests/component/core/rebase/refused_rebase.py
+  s_7034631c3e793b::t_04c68e76239cfc 1-143
+backend/tests/component/core/rebase/test_profile_cases.py
+  s_7034631c3e793b::t_fd1dff36fd5f88 22,131
+backend/tests/component/core/rebase/test_rebase_refusals.py
+  s_7034631c3e793b::t_3f0b2d914b20f9 1-695
+backend/tests/component/core/rebase/test_rebase_schema_conflicts.py
+  s_7034631c3e793b::t_f90a532144eac3 1-233
+backend/tests/component/core/rebase/test_rebase_validations.py
+  s_7034631c3e793b::t_4cb6c1f839a44c 1-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60bf9725067e76136e8f1df65f9cfb2de3b2edb4",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
