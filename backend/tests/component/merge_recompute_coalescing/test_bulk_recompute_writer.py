@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
+import pytest
 from prefect import flow
 
 from infrahub import lock
+from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE
+from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME
+from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.recompute_coalescing import (
     COMPUTED_ATTRIBUTE,
@@ -19,6 +27,8 @@ from infrahub.core.merge.recompute_coalescing import (
     RecomputeChainSubmitter,
     max_recompute_chain_depth,
 )
+from infrahub.core.merge.source_write_lock import MergeSourceWriteLock
+from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.recompute.bulk_write import (
     AttributeValueWrite,
@@ -26,12 +36,15 @@ from infrahub.core.recompute.bulk_write import (
     WrittenNode,
 )
 from infrahub.core.recompute.dispatch import BulkRecomputeDispatcher
+from infrahub.core.recompute.merge_gate import MergeGateVerdict, MergeSourceWriteGate
 from infrahub.core.registry import registry
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventBranchContext, EventContext
 from infrahub.events.node_action import NodeUpdatedEvent
+from infrahub.exceptions import MergeInProgressError, MergeRecoveryRequiredError
 from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.workflows.catalogue import COMPUTED_ATTRIBUTE_PROCESS_JINJA2
+from tests.adapters.cache import MemoryCache, UnreachableCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.python_target_sources import RecordingPythonTargetResolver
 from tests.adapters.workflow import WorkflowRecorder
@@ -46,7 +59,8 @@ from tests.helpers.regeneration_barrier import regeneration_barrier
 from tests.helpers.schema import CASCADE_NODE, CASCADE_SCHEMA, CYCLE_A, CYCLE_B, CYCLE_SCHEMA, load_schema
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
+    from collections.abc import AsyncGenerator, Awaitable, Callable
+
     from infrahub.core.merge.regeneration_barrier import RegenerationBarrier
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -68,6 +82,146 @@ def _barrier(db: InfrahubDatabase) -> RegenerationBarrier:
     )
 
 
+POLL_INTERVAL_SECONDS = 0.5
+MAX_WAIT_SECONDS = 2.0
+CONCURRENT_WRITES = 10
+# Bounds a wedged database connection, which would otherwise hang until the suite timeout.
+CONCURRENT_WRITES_DEADLINE_SECONDS = 60
+# Bounds a wait for a lock that a regression would leave held.
+LOCK_DEADLINE_SECONDS = 5
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+async def _refuse_to_wait(seconds: float) -> None:
+    raise AssertionError(f"the write waited {seconds}s although no merge was taking its branch")
+
+
+def _merge_gate(
+    db: InfrahubDatabase,
+    merge_write_blocker: MergeWriteBlocker,
+    sleep: Callable[[float], Awaitable[None]],
+    write_lock: MergeSourceWriteLock | None = None,
+    clock: FakeClock | None = None,
+) -> MergeSourceWriteGate:
+    return MergeSourceWriteGate(
+        db=db,
+        merge_write_blocker=merge_write_blocker,
+        write_lock=write_lock or MergeSourceWriteLock(lock_registry=lock.registry),
+        sleep=sleep,
+        clock=clock or FakeClock(),
+        poll_interval_seconds=POLL_INTERVAL_SECONDS,
+        max_wait_seconds=MAX_WAIT_SECONDS,
+    )
+
+
+async def _admit(gate: MergeSourceWriteGate, branch: Branch) -> MergeGateVerdict:
+    async with gate.admission(branch=branch) as verdict:
+        return verdict
+
+
+def _idle_merge_gate(db: InfrahubDatabase) -> MergeSourceWriteGate:
+    return _merge_gate(db=db, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()), sleep=_refuse_to_wait)
+
+
+class MergeEndingSleep:
+    """Stands in for the gate's poll sleep: the first wait ends the merge, either merged or rolled back."""
+
+    def __init__(
+        self, db: InfrahubDatabase, merge_write_blocker: MergeWriteBlocker, branch_name: str, merged: bool
+    ) -> None:
+        self.db = db
+        self.merge_write_blocker = merge_write_blocker
+        self.branch_name = branch_name
+        self.merged = merged
+        self.calls: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.calls.append(seconds)
+        if self.merged:
+            branch = await Branch.get_by_name(db=self.db, name=self.branch_name)
+            branch.status = BranchStatus.MERGED
+            await branch.save(db=self.db)
+        await self.merge_write_blocker.delete()
+
+
+class MergeRollingBackOnceAllWait:
+    """Stands in for the gate's poll sleep: the merge rolls back once every held write is waiting on it."""
+
+    def __init__(self, merge_write_blocker: MergeWriteBlocker, writes: int) -> None:
+        self.merge_write_blocker = merge_write_blocker
+        self.writes = writes
+        self.waiting = 0
+        self.merge_ended = asyncio.Event()
+
+    async def __call__(self, seconds: float) -> None:
+        self.waiting += 1
+        if self.waiting == self.writes:
+            await self.merge_write_blocker.delete()
+            self.merge_ended.set()
+        await self.merge_ended.wait()
+
+
+class MergeOutlastingEveryWait:
+    """Stands in for the gate's poll sleep: time passes at each wait and the merge never ends."""
+
+    def __init__(self, clock: FakeClock) -> None:
+        self.clock = clock
+        self.calls: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.calls.append(seconds)
+        self.clock.advance(seconds)
+
+
+class MergeWaitingForWritesThenRollingBack:
+    """Stands in for the gate's poll sleep: the merge waits for the writes in progress, then rolls back."""
+
+    def __init__(
+        self, merge_write_blocker: MergeWriteBlocker, write_lock: MergeSourceWriteLock, branch_name: str
+    ) -> None:
+        self.merge_write_blocker = merge_write_blocker
+        self.write_lock = write_lock
+        self.branch_name = branch_name
+        self.waited_for_writes = False
+
+    async def __call__(self, seconds: float) -> None:
+        await asyncio.wait_for(
+            self.write_lock.wait_for_writes(branch_name=self.branch_name), timeout=LOCK_DEADLINE_SECONDS
+        )
+        self.waited_for_writes = True
+        await self.merge_write_blocker.delete()
+
+
+class CommitObservingWriteLock(MergeSourceWriteLock):
+    """Records the summary stored for a node at the moment each write is about to release its branch."""
+
+    def __init__(self, db: InfrahubDatabase, node_id: str, branch: Branch) -> None:
+        super().__init__(lock_registry=lock.registry)
+        self.db = db
+        self.node_id = node_id
+        self.branch = branch
+        self.summaries_at_release: list[str] = []
+
+    @asynccontextmanager
+    async def writing(self, branch_name: str) -> AsyncGenerator[None]:
+        async with super().writing(branch_name=branch_name):
+            yield
+            async with self.db.start_session(read_only=True) as session:
+                node = await NodeManager.get_one(db=session, id=self.node_id, branch=self.branch)
+            assert node is not None
+            self.summaries_at_release.append(node.summary.value)
+
+
 def _dispatcher(
     db: InfrahubDatabase,
     event_service: InfrahubEventService,
@@ -85,7 +239,7 @@ def _dispatcher(
         )
     return BulkRecomputeDispatcher(
         db=db,
-        writer=BulkRecomputeWriter(db=db, event_service=event_service),
+        writer=BulkRecomputeWriter(db=db, event_service=event_service, merge_gate=_idle_merge_gate(db=db)),
         chain=chain,
     )
 
@@ -109,7 +263,7 @@ async def test_bulk_writer_persists_all_three_families_and_emits_one_event_per_n
     node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
 
     recorder = MemoryInfrahubEvent()
-    writer = BulkRecomputeWriter(db=db, event_service=recorder)
+    writer = BulkRecomputeWriter(db=db, event_service=recorder, merge_gate=_idle_merge_gate(db=db))
 
     written = await writer.write(
         branch=default_branch,
@@ -151,7 +305,9 @@ async def test_bulk_writer_groups_writes_across_many_nodes(
     nodes = [await _make_node(db=db, branch=default_branch, name=f"n{i}", peer_name=f"p{i}") for i in range(5)]
 
     recorder = MemoryInfrahubEvent()
-    writer = BulkRecomputeWriter(db=db, event_service=recorder, transaction_chunk_size=2)
+    writer = BulkRecomputeWriter(
+        db=db, event_service=recorder, merge_gate=_idle_merge_gate(db=db), transaction_chunk_size=2
+    )
 
     written = await writer.write(
         branch=default_branch,
@@ -180,7 +336,7 @@ async def test_bulk_writer_stamps_recompute_origin_so_per_node_automations_skip_
     node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
 
     recorder = MemoryInfrahubEvent()
-    writer = BulkRecomputeWriter(db=db, event_service=recorder)
+    writer = BulkRecomputeWriter(db=db, event_service=recorder, merge_gate=_idle_merge_gate(db=db))
 
     await writer.write(
         branch=default_branch,
@@ -209,7 +365,7 @@ async def test_bulk_writer_persists_only_the_changed_nodes_in_a_mixed_batch(
     nodes = [await _make_node(db=db, branch=default_branch, name=f"n{i}", peer_name=f"p{i}") for i in range(3)]
 
     # Give the middle node the value it will be asked to write again, so that one write is a no-op.
-    seed = BulkRecomputeWriter(db=db, event_service=MemoryInfrahubEvent())
+    seed = BulkRecomputeWriter(db=db, event_service=MemoryInfrahubEvent(), merge_gate=_idle_merge_gate(db=db))
     await seed.write(
         branch=default_branch,
         writes=[AttributeValueWrite(node_id=nodes[1].id, field=DISPLAY_LABEL_ATTRIBUTE_NAME, value="steady")],
@@ -217,7 +373,7 @@ async def test_bulk_writer_persists_only_the_changed_nodes_in_a_mixed_batch(
     )
 
     recorder = MemoryInfrahubEvent()
-    writer = BulkRecomputeWriter(db=db, event_service=recorder)
+    writer = BulkRecomputeWriter(db=db, event_service=recorder, merge_gate=_idle_merge_gate(db=db))
     written = await writer.write(
         branch=default_branch,
         writes=[
@@ -249,7 +405,7 @@ async def test_bulk_writer_persists_a_changed_field_when_another_on_the_node_is_
     node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
 
     # Seed the display label so re-writing the same value is a no-op for that one field.
-    seed = BulkRecomputeWriter(db=db, event_service=MemoryInfrahubEvent())
+    seed = BulkRecomputeWriter(db=db, event_service=MemoryInfrahubEvent(), merge_gate=_idle_merge_gate(db=db))
     await seed.write(
         branch=default_branch,
         writes=[AttributeValueWrite(node_id=node.id, field=DISPLAY_LABEL_ATTRIBUTE_NAME, value="steady")],
@@ -257,7 +413,7 @@ async def test_bulk_writer_persists_a_changed_field_when_another_on_the_node_is_
     )
 
     recorder = MemoryInfrahubEvent()
-    writer = BulkRecomputeWriter(db=db, event_service=recorder)
+    writer = BulkRecomputeWriter(db=db, event_service=recorder, merge_gate=_idle_merge_gate(db=db))
     written = await writer.write(
         branch=default_branch,
         writes=[
@@ -295,7 +451,7 @@ async def test_bulk_writer_reports_fields_cascaded_by_the_save(
     await node.save(db=db)
 
     recorder = MemoryInfrahubEvent()
-    writer = BulkRecomputeWriter(db=db, event_service=recorder)
+    writer = BulkRecomputeWriter(db=db, event_service=recorder, merge_gate=_idle_merge_gate(db=db))
     written = await writer.write(
         branch=default_branch,
         writes=[AttributeValueWrite(node_id=node.id, field="code", value="override")],
@@ -312,6 +468,273 @@ async def test_bulk_writer_reports_fields_cascaded_by_the_save(
     assert reloaded.code.value == "override"
     assert await reloaded.get_display_label(db=db) == "override"
     assert await reloaded.get_hfid(db=db) == ["override"]
+
+
+async def test_bulk_writer_drops_a_write_to_a_branch_that_merges_while_it_waits(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    """A write aimed at a merging branch waits the merge out, then is dropped once the branch merged.
+
+    The merge takes its changelog from a diff snapshot before it carries the branch's edges across, so
+    a value written in between would reach the destination with none of its readers recomputed.
+    """
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    branch = await create_branch(branch_name="merging-source", db=db)
+    on_branch = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert on_branch is not None
+    summary_before = on_branch.summary.value
+
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch=branch.name, state=MergeProtectionState.MERGING)
+    sleep = MergeEndingSleep(db=db, merge_write_blocker=merge_write_blocker, branch_name=branch.name, merged=True)
+    recorder = MemoryInfrahubEvent()
+    writer = BulkRecomputeWriter(
+        db=db,
+        event_service=recorder,
+        merge_gate=_merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=sleep),
+    )
+
+    written = await writer.write(
+        branch=branch,
+        writes=[AttributeValueWrite(node_id=node.id, field="summary", value="late summary")],
+        context=_event_context(),
+    )
+
+    assert written == []
+    assert recorder.events == []
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert reloaded is not None
+    assert reloaded.summary.value == summary_before
+    assert sleep.calls == [POLL_INTERVAL_SECONDS]
+
+
+async def test_bulk_writer_lands_a_write_held_back_by_a_merge_that_rolls_back(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    branch = await create_branch(branch_name="rolled-back-source", db=db)
+
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch=branch.name, state=MergeProtectionState.MERGING)
+    sleep = MergeEndingSleep(db=db, merge_write_blocker=merge_write_blocker, branch_name=branch.name, merged=False)
+    recorder = MemoryInfrahubEvent()
+    writer = BulkRecomputeWriter(
+        db=db,
+        event_service=recorder,
+        merge_gate=_merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=sleep),
+    )
+
+    written = await writer.write(
+        branch=branch,
+        writes=[AttributeValueWrite(node_id=node.id, field="summary", value="late summary")],
+        context=_event_context(),
+    )
+
+    # The branch is open again, so the held write lands and is announced like any other.
+    assert sleep.calls == [POLL_INTERVAL_SECONDS]
+    assert written == [WrittenNode(node_id=node.id, kind=PROFILE_NODE_KIND, fields=("summary",))]
+    assert [(event.node_id, event.fields) for event in recorder.events] == [(node.id, ["summary"])]
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert reloaded is not None
+    assert reloaded.summary.value == "late summary"
+
+
+async def test_bulk_writer_refuses_a_write_to_a_branch_whose_merge_failed(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    branch = await create_branch(branch_name="failed-source", db=db)
+    on_branch = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert on_branch is not None
+    summary_before = on_branch.summary.value
+
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch=branch.name, state=MergeProtectionState.MERGE_FAILED)
+    recorder = MemoryInfrahubEvent()
+    writer = BulkRecomputeWriter(
+        db=db,
+        event_service=recorder,
+        merge_gate=_merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=_refuse_to_wait),
+    )
+
+    with pytest.raises(MergeRecoveryRequiredError, match=rf"^{re.escape(MERGE_RECOVERY_REQUIRED_MESSAGE)}$"):
+        await writer.write(
+            branch=branch,
+            writes=[AttributeValueWrite(node_id=node.id, field="summary", value="late summary")],
+            context=_event_context(),
+        )
+
+    assert recorder.events == []
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert reloaded is not None
+    assert reloaded.summary.value == summary_before
+
+
+async def test_bulk_writer_does_not_hold_a_default_branch_write_during_a_merge(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    """The merge's destination is not held: a delayed write could overwrite the post-merge recompute."""
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch="another-branch", state=MergeProtectionState.MERGING)
+    recorder = MemoryInfrahubEvent()
+    writer = BulkRecomputeWriter(
+        db=db,
+        event_service=recorder,
+        merge_gate=_merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=_refuse_to_wait),
+    )
+
+    written = await writer.write(
+        branch=default_branch,
+        writes=[AttributeValueWrite(node_id=node.id, field="summary", value="live summary")],
+        context=_event_context(),
+    )
+
+    assert written == [WrittenNode(node_id=node.id, kind=PROFILE_NODE_KIND, fields=("summary",))]
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=default_branch)
+    assert reloaded is not None
+    assert reloaded.summary.value == "live summary"
+
+
+async def test_bulk_writer_gives_up_a_write_when_the_merge_outlasts_the_wait_limit(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    branch = await create_branch(branch_name="long-merge-source", db=db)
+    on_branch = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert on_branch is not None
+    summary_before = on_branch.summary.value
+
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch=branch.name, state=MergeProtectionState.MERGING)
+    clock = FakeClock()
+    sleep = MergeOutlastingEveryWait(clock=clock)
+    recorder = MemoryInfrahubEvent()
+    writer = BulkRecomputeWriter(
+        db=db,
+        event_service=recorder,
+        merge_gate=_merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=sleep, clock=clock),
+    )
+
+    with pytest.raises(
+        MergeInProgressError,
+        match=(
+            r"^Branch 'long-merge-source' was still being merged after 2 seconds, "
+            r"so a recomputed value was not written to it\.$"
+        ),
+    ):
+        await writer.write(
+            branch=branch,
+            writes=[AttributeValueWrite(node_id=node.id, field="summary", value="late summary")],
+            context=_event_context(),
+        )
+
+    assert sleep.calls == [0.5, 0.5, 0.5, 0.5]
+    assert recorder.events == []
+    reloaded = await NodeManager.get_one(db=db, id=node.id, branch=branch)
+    assert reloaded is not None
+    assert reloaded.summary.value == summary_before
+
+
+async def test_bulk_writer_commits_a_write_before_it_releases_its_branch_to_a_merge(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    """A merge takes its diff snapshot once the writes holding the branch have released it."""
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    branch = await create_branch(branch_name="written-before-the-merge", db=db)
+    write_lock = CommitObservingWriteLock(db=db, node_id=node.id, branch=branch)
+    writer = BulkRecomputeWriter(
+        db=db,
+        event_service=MemoryInfrahubEvent(),
+        merge_gate=_merge_gate(
+            db=db,
+            merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
+            sleep=_refuse_to_wait,
+            write_lock=write_lock,
+        ),
+    )
+
+    await writer.write(
+        branch=branch,
+        writes=[AttributeValueWrite(node_id=node.id, field="summary", value="summary on the branch")],
+        context=_event_context(),
+    )
+
+    assert write_lock.summaries_at_release == ["summary on the branch"]
+
+
+async def test_merge_gate_leaves_the_branch_to_the_merge_that_holds_a_write_back(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+) -> None:
+    """A merge waits for the writes that hold its branch, so a write waiting for that merge must not hold it."""
+    branch = await create_branch(branch_name="held-back-source", db=db)
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch=branch.name, state=MergeProtectionState.MERGING)
+    write_lock = MergeSourceWriteLock(lock_registry=lock.registry)
+    sleep = MergeWaitingForWritesThenRollingBack(
+        merge_write_blocker=merge_write_blocker, write_lock=write_lock, branch_name=branch.name
+    )
+    gate = _merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=sleep, write_lock=write_lock)
+
+    verdict = await _admit(gate=gate, branch=branch)
+
+    assert sleep.waited_for_writes
+    assert verdict is MergeGateVerdict.REOPENED
+
+
+async def test_merge_gate_releases_concurrent_writes_held_by_the_same_merge(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+) -> None:
+    """A worker runs several recompute flows at once through one database object, and one merge can hold them all."""
+    branch = await create_branch(branch_name="held-by-one-merge", db=db)
+    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    await merge_write_blocker.set(branch=branch.name, state=MergeProtectionState.MERGING)
+    sleep = MergeRollingBackOnceAllWait(merge_write_blocker=merge_write_blocker, writes=CONCURRENT_WRITES)
+    gate = _merge_gate(db=db, merge_write_blocker=merge_write_blocker, sleep=sleep)
+
+    verdicts = await asyncio.wait_for(
+        asyncio.gather(*(_admit(gate=gate, branch=branch) for _ in range(CONCURRENT_WRITES))),
+        timeout=CONCURRENT_WRITES_DEADLINE_SECONDS,
+    )
+
+    assert sleep.waiting == CONCURRENT_WRITES
+    assert verdicts == [MergeGateVerdict.REOPENED] * CONCURRENT_WRITES
+
+
+async def test_merge_gate_checks_concurrent_writes_in_the_database_when_the_cache_is_unreachable(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+) -> None:
+    branch = await create_branch(branch_name="checked-without-cache", db=db)
+    gate = _merge_gate(db=db, merge_write_blocker=MergeWriteBlocker(cache=UnreachableCache()), sleep=_refuse_to_wait)
+
+    verdicts = await asyncio.wait_for(
+        asyncio.gather(*(_admit(gate=gate, branch=branch) for _ in range(CONCURRENT_WRITES))),
+        timeout=CONCURRENT_WRITES_DEADLINE_SECONDS,
+    )
+
+    assert verdicts == [MergeGateVerdict.OPEN] * CONCURRENT_WRITES
 
 
 async def test_dispatch_returns_without_writing_when_branch_is_gone(
