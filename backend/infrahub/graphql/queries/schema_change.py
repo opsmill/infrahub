@@ -12,6 +12,8 @@ from infrahub.core.schema_change.constants import (
 from infrahub.core.schema_change.enums import SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
     build_before_merge_result_reader,
+    build_merge_application_repository,
+    build_rebase_application_repository,
     build_schema_change_history_reader,
 )
 from infrahub.exceptions import AuthorizationError
@@ -20,7 +22,7 @@ from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 from infrahub.graphql.resolvers.schema_change import (
     build_schema_change_impact_node,
     build_schema_change_node,
-    get_latest_merge_application_node,
+    get_latest_application_node,
     validate_page_arguments,
 )
 from infrahub.graphql.types.schema_change import (
@@ -133,9 +135,9 @@ async def infrahub_schema_change_merge_application_resolver(
         raise AuthorizationError("Authentication is required to perform this operation")
 
     async with graphql_context.db.start_session(read_only=True) as db:
-        return await get_latest_merge_application_node(
-            db=db,
-            source_branch=source_branch,
+        return await get_latest_application_node(
+            repository=build_merge_application_repository(db=db),
+            branch=source_branch,
             loaders=SchemaChangeLoaders(db=db),
             default_branch=registry.default_branch,
         )
@@ -152,6 +154,45 @@ InfrahubSchemaChangeMergeApplication = Field(
         "account."
     ),
     resolver=infrahub_schema_change_merge_application_resolver,
+    required=False,
+)
+
+
+async def infrahub_schema_change_rebase_application_resolver(
+    root: dict,  # noqa: ARG001
+    info: GraphQLResolveInfo,
+    branch: str,
+) -> SchemaChangeApplicationNodeValue | None:
+    """Resolve the application of the latest rebase of a branch, whatever its status and the branch of the request.
+
+    Raises:
+        AuthorizationError: When the request has no authenticated account.
+
+    """
+    graphql_context: GraphqlContext = info.context
+    if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
+        raise AuthorizationError("Authentication is required to perform this operation")
+
+    async with graphql_context.db.start_session(read_only=True) as db:
+        return await get_latest_application_node(
+            repository=build_rebase_application_repository(db=db),
+            branch=branch,
+            loaders=SchemaChangeLoaders(db=db),
+            default_branch=registry.default_branch,
+        )
+
+
+InfrahubSchemaChangeRebaseApplication = Field(
+    InfrahubSchemaChangeApplication,
+    branch=String(required=True, description="Name of the branch that was rebased."),
+    description=(
+        "Retrieve the latest rebase application of a branch: running, refused, failed, rolled back or applied. The "
+        "result does not depend on the branch of the request. A branch holds at most one rebase application: each "
+        "rebase removes the application of the earlier rebase when it starts. Null when the branch holds none, which "
+        "is the case after a rebase that applied no schema change, and after the branch is deleted. Requires an "
+        "authenticated account."
+    ),
+    resolver=infrahub_schema_change_rebase_application_resolver,
     required=False,
 )
 

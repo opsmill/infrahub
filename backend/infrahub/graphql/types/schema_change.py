@@ -121,7 +121,10 @@ SchemaChangeApplicationType = Enum.from_enum(
             SchemaChangeApplicationTypeEnum.LOAD: (
                 "A schema load, a dropdown or enum mutation, or the core schema update."
             ),
-            SchemaChangeApplicationTypeEnum.REBASE: "No application has this type yet.",
+            SchemaChangeApplicationTypeEnum.REBASE: (
+                "A rebase of a branch. Its steps apply the schema changes that the default branch got after the "
+                "branch was created or last rebased, then the branch's own schema changes."
+            ),
             SchemaChangeApplicationTypeEnum.APPLY: "An apply of a staged schema change.",
         },
     ),
@@ -133,12 +136,15 @@ SchemaChangeApplicationStatus = Enum.from_enum(
         description="Status of one load, merge or rebase that applied schema changes to a branch.",
         values={
             SchemaChangeApplicationStatusEnum.REFUSED: (
-                "A merge that was refused before any write to the default branch."
+                "A merge that was refused before any write to the default branch, or a rebase that was refused before "
+                "any write to the branch."
             ),
             SchemaChangeApplicationStatusEnum.FAILED: (
-                "A load that failed, or a merge that stopped and is not rolled back yet."
+                "A load that failed, or a merge or a rebase that stopped and is not rolled back yet."
             ),
-            SchemaChangeApplicationStatusEnum.ROLLED_BACK: "A merge that failed and whose writes were rolled back.",
+            SchemaChangeApplicationStatusEnum.ROLLED_BACK: (
+                "A merge or a rebase that failed and whose writes were rolled back."
+            ),
         },
     ),
 )
@@ -162,9 +168,13 @@ SchemaChangeStepDirection = Enum.from_enum(
 )
 
 _STEP_STATUS_DESCRIPTIONS = {
-    SchemaChangeStepStatusEnum.ROLLED_BACK.name: "The step was applied, and a later step of the same merge failed.",
+    SchemaChangeStepStatusEnum.ROLLED_BACK.name: (
+        "The step was applied, and a later step of the same merge or rebase failed."
+    ),
     SchemaChangeStepStatusEnum.SKIPPED.name: "Every operation of the step was left out.",
-    SchemaChangeStepStatusEnum.NOT_REACHED.name: "The merge was refused, or failed before this step started.",
+    SchemaChangeStepStatusEnum.NOT_REACHED.name: (
+        "The merge or the rebase was refused, or failed before this step started."
+    ),
     SchemaChangeStepStatusEnum.PASSES.name: "A step of an impact whose validations all passed.",
     SchemaChangeStepStatusEnum.WOULD_FAIL.name: "A step of an impact with a validation that failed or could not run.",
     SchemaChangeStepStatusEnum.CONFLICT.name: (
@@ -580,7 +590,8 @@ class InfrahubSchemaChangeValidation(ObjectType):
     property_name = String(required=False)
     result = Field(SchemaChangeValidationResult, required=True)
     error = String(
-        required=False, description="The reason for an ERROR, when available. Pre-merge checks omit checker errors."
+        required=False,
+        description="The reason for an ERROR, when available. Pre-merge checks and rebases omit checker errors.",
     )
     causes = List(
         of_type=NonNull(InfrahubSchemaChangeValidationCause),
@@ -677,9 +688,9 @@ class InfrahubSchemaChangeStep(ObjectType):
         resolver=schema_change_step_target_version_resolver,
         description=(
             "Version of the schema change on the branch that the step applies it to. For a step of a before-merge "
-            "result: the version it would get on the default branch if the merge ran now. For an applied step with "
-            "the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for "
-            "a step that is not applied yet, for the other directions, and for a step of a staged impact."
+            "result: the version it would get on the default branch if the merge ran now. For an applied step of a merge "
+            "with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for "
+            "a step that is not applied yet, for the other directions, and for a step of a rebase or a staged impact."
         ),
     )
     migrations = Field(
@@ -698,8 +709,9 @@ class InfrahubSchemaChangeStep(ObjectType):
         InfrahubSchemaChangeValidations,
         required=True,
         description=(
-            "The validations of this schema change in an impact. Empty for a step of an application: a merge "
-            "validates after its last step, in `final_validations`."
+            "The validations of this schema change in an impact, or in a rebase, which runs them before its first "
+            "write. Empty for a step of another application: a merge validates after its last step, in "
+            "`final_validations`."
         ),
         limit=Int(
             description=(
@@ -730,17 +742,24 @@ class InfrahubSchemaChangeSteps(ObjectType):
 
 
 class InfrahubSchemaChangeApplication(ObjectType):
-    """A schema change application or merge attempt. A refused merge can have no steps."""
+    """A schema change application, merge attempt or rebase attempt. A refused merge or rebase can have no steps."""
 
     id = ID(required=True)
     type = Field(SchemaChangeApplicationType, required=True)
     status = Field(SchemaChangeApplicationStatus, required=True)
     target_branch = String(
         required=True,
-        description="Branch that the schema changes were applied to. For a merge: the default branch.",
+        description=(
+            "Branch that the schema changes were applied to. For a merge: the default branch. For a rebase: the "
+            "branch that was rebased."
+        ),
     )
     source_branch = String(
-        required=False, description="Branch that was merged. Null for a load, a rebase and an apply."
+        required=False,
+        description=(
+            "Branch that the schema changes come from, when they cross from one branch to another. For a merge: the "
+            "branch that was merged. For a rebase: the default branch. Null for a load and an apply."
+        ),
     )
     branched_from = DateTime(
         required=False,
@@ -750,7 +769,8 @@ class InfrahubSchemaChangeApplication(ObjectType):
         required=True,
         description=(
             "For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time "
-            "the apply started."
+            "the apply started. For a rebase: the rebase time, which is the new `branched_from` of the branch after a "
+            "successful rebase."
         ),
     )
     error = String(required=False, description="Set when the status is REFUSED, FAILED or ROLLED_BACK.")
@@ -759,6 +779,11 @@ class InfrahubSchemaChangeApplication(ObjectType):
     steps = Field(
         InfrahubSchemaChangeSteps,
         required=True,
+        description=(
+            "The steps of the application. For a rebase: one for each schema change of the default branch that the "
+            "rebase applied to the branch, then one for each schema change of the branch. Each step of a rebase holds "
+            "its migrations and the validations that ran before the first write."
+        ),
         limit=Int(
             description=(
                 f"Number of steps to return. Default {SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT}, "
@@ -774,7 +799,9 @@ class InfrahubSchemaChangeApplication(ObjectType):
         description=(
             "The validations that a merge runs once after its last step, on the difference between the default "
             "branch's schema at `branched_from` and after the last step, which holds the schema changes of both "
-            "branches. Empty for a load, and for a merge that did not reach its last step."
+            "branches. For a rebase: the validations of constraints raised by data changes on the branch that belong "
+            "to no schema change, which ran before the first write. Empty for a load, an apply, and a merge that did "
+            "not reach its last step."
         ),
         limit=Int(
             description=(

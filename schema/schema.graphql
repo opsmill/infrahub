@@ -10763,11 +10763,11 @@ type InfrahubRepositoryBranchStatusType {
 }
 
 """
-A schema change application or merge attempt. A refused merge can have no steps.
+A schema change application, merge attempt or rebase attempt. A refused merge or rebase can have no steps.
 """
 type InfrahubSchemaChangeApplication {
   """
-  For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started.
+  For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. For a rebase: the rebase time, which is the new `branched_from` of the branch after a successful rebase.
   """
   at: DateTime!
   """
@@ -10778,7 +10778,7 @@ type InfrahubSchemaChangeApplication {
   """Set when the status is REFUSED, FAILED or ROLLED_BACK."""
   error: String
   """
-  The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step.
+  The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. For a rebase: the validations of constraints raised by data changes on the branch that belong to no schema change, which ran before the first write. Empty for a load, an apply, and a merge that did not reach its last step.
   """
   final_validations(
     """
@@ -10789,9 +10789,14 @@ type InfrahubSchemaChangeApplication {
     offset: Int
   ): InfrahubSchemaChangeValidations!
   id: ID!
-  """Branch that was merged. Null for a load, a rebase and an apply."""
+  """
+  Branch that the schema changes come from, when they cross from one branch to another. For a merge: the branch that was merged. For a rebase: the default branch. Null for a load and an apply.
+  """
   source_branch: String
   status: SchemaChangeApplicationStatus!
+  """
+  The steps of the application. For a rebase: one for each schema change of the default branch that the rebase applied to the branch, then one for each schema change of the branch. Each step of a rebase holds its migrations and the validations that ran before the first write.
+  """
   steps(
     """Number of steps to return. Default 10, maximum 50, minimum 1."""
     limit: Int
@@ -10799,7 +10804,7 @@ type InfrahubSchemaChangeApplication {
     offset: Int
   ): InfrahubSchemaChangeSteps!
   """
-  Branch that the schema changes were applied to. For a merge: the default branch.
+  Branch that the schema changes were applied to. For a merge: the default branch. For a rebase: the branch that was rebased.
   """
   target_branch: String!
   type: SchemaChangeApplicationType!
@@ -11156,11 +11161,11 @@ type InfrahubSchemaChangeStep {
   """Summary of the schema change. Kept when the schema change is deleted."""
   summary: String!
   """
-  Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a staged impact.
+  Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step of a merge with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a rebase or a staged impact.
   """
   target_version: Int
   """
-  The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`.
+  The validations of this schema change in an impact, or in a rebase, which runs them before its first write. Empty for a step of another application: a merge validates after its last step, in `final_validations`.
   """
   validations(
     """
@@ -11209,7 +11214,7 @@ type InfrahubSchemaChangeValidation {
   """Name of the constraint, for example "attribute.optional.update"."""
   constraint_name: String!
   """
-  The reason for an ERROR, when available. Pre-merge checks omit checker errors.
+  The reason for an ERROR, when available. Pre-merge checks and rebases omit checker errors.
   """
   error: String
   failing_nodes(
@@ -31929,6 +31934,13 @@ type Query {
     """Name of the branch that was merged."""
     source_branch: String!
   ): InfrahubSchemaChangeApplication
+  """
+  Retrieve the latest rebase application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. A branch holds at most one rebase application: each rebase removes the application of the earlier rebase when it starts. Null when the branch holds none, which is the case after a rebase that applied no schema change, and after the branch is deleted. Requires an authenticated account.
+  """
+  InfrahubSchemaChangeRebaseApplication(
+    """Name of the branch that was rebased."""
+    branch: String!
+  ): InfrahubSchemaChangeApplication
   InfrahubSearchAnywhere(
     case_sensitive: Boolean
     limit: Int
@@ -33332,12 +33344,14 @@ Status of one load, merge or rebase that applied schema changes to a branch.
 enum SchemaChangeApplicationStatus {
   APPLIED
   """
-  A load that failed, or a merge that stopped and is not rolled back yet.
+  A load that failed, or a merge or a rebase that stopped and is not rolled back yet.
   """
   FAILED
-  """A merge that was refused before any write to the default branch."""
+  """
+  A merge that was refused before any write to the default branch, or a rebase that was refused before any write to the branch.
+  """
   REFUSED
-  """A merge that failed and whose writes were rolled back."""
+  """A merge or a rebase that failed and whose writes were rolled back."""
   ROLLED_BACK
   RUNNING
 }
@@ -33349,7 +33363,9 @@ enum SchemaChangeApplicationType {
   """A schema load, a dropdown or enum mutation, or the core schema update."""
   LOAD
   MERGE
-  """No application has this type yet."""
+  """
+  A rebase of a branch. Its steps apply the schema changes that the default branch got after the branch was created or last rebased, then the branch's own schema changes.
+  """
   REBASE
 }
 
@@ -33564,11 +33580,15 @@ enum SchemaChangeStepStatus {
   A step of a before-merge result after a step that the merge would refuse.
   """
   NOT_CHECKED
-  """The merge was refused, or failed before this step started."""
+  """
+  The merge or the rebase was refused, or failed before this step started.
+  """
   NOT_REACHED
   """A step of an impact whose validations all passed."""
   PASSES
-  """The step was applied, and a later step of the same merge failed."""
+  """
+  The step was applied, and a later step of the same merge or rebase failed.
+  """
   ROLLED_BACK
   RUNNING
   """Every operation of the step was left out."""

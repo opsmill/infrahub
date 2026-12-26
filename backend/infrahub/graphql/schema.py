@@ -72,6 +72,7 @@ from .queries import (
     InfrahubSchemaChange,
     InfrahubSchemaChangeBeforeMergeResult,
     InfrahubSchemaChangeMergeApplication,
+    InfrahubSchemaChangeRebaseApplication,
     InfrahubSearchAnywhere,
     InfrahubStatus,
     InfrahubUserPreferences,
@@ -96,6 +97,7 @@ QUERIES_REQUIRING_AUTHENTICATION = frozenset(
         "InfrahubSchemaChange",
         "InfrahubSchemaChangeBeforeMergeResult",
         "InfrahubSchemaChangeMergeApplication",
+        "InfrahubSchemaChangeRebaseApplication",
     }
 )
 
@@ -127,6 +129,7 @@ class InfrahubBaseQuery(ObjectType):
 
     InfrahubSchemaChange = InfrahubSchemaChange
     InfrahubSchemaChangeMergeApplication = InfrahubSchemaChangeMergeApplication
+    InfrahubSchemaChangeRebaseApplication = InfrahubSchemaChangeRebaseApplication
     InfrahubSchemaChangeBeforeMergeResult = InfrahubSchemaChangeBeforeMergeResult
 
     InfrahubTask = Task

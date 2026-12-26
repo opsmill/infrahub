@@ -1,0 +1,1 @@
+Added the `InfrahubSchemaChangeRebaseApplication` GraphQL query to read the latest rebase of a branch: its status and error, each schema change that it applied or left out, and the objects that failed each validation. The query returns `null` after a rebase that applied no schema change.

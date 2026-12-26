@@ -22,6 +22,7 @@ from .schema_change import (
     InfrahubSchemaChange,
     InfrahubSchemaChangeBeforeMergeResult,
     InfrahubSchemaChangeMergeApplication,
+    InfrahubSchemaChangeRebaseApplication,
 )
 from .search import InfrahubSearchAnywhere
 from .status import InfrahubStatus
@@ -50,6 +51,7 @@ __all__ = [
     "InfrahubSchemaChange",
     "InfrahubSchemaChangeBeforeMergeResult",
     "InfrahubSchemaChangeMergeApplication",
+    "InfrahubSchemaChangeRebaseApplication",
     "InfrahubSearchAnywhere",
     "InfrahubStatus",
     "InfrahubUserPreferences",
