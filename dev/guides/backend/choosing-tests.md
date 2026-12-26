@@ -100,8 +100,8 @@ the time of the suite, so apply these rules when you add one:
   the combinations of a decision, such as which value wins a conflict, in unit tests, and keep one merge for
   each outcome that needs the database.
 - **Do not wait for a state that the test controls.** The wait lasts as long as the real limit:
-  - Request `memory_cache` when the code writes to the cache. Redis starts only when a test requests it, and
-      without it each cache command is retried until it gives up.
+  - Request `memory_cache` when the code uses the cache. A component test whose setup or body uses Redis without
+      requesting `redis` fails. The teardown is not checked: a cache command there is retried until it gives up.
   - Replace a lock that another worker holds with a double that refuses at once. Keep one test for the real
       limit.
   - Call `service.component.refresh_heartbeat()` before a flow that looks for active workers.

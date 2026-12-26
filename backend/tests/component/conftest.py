@@ -93,6 +93,7 @@ from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
+from tests.helpers.redis_guard import redis_refused_unless_requested
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
 from tests.helpers.schema_cache import (
     build_processed_core_schema_branch,
@@ -123,6 +124,18 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if list(item.iter_markers("httpx_mock")):
             continue
         item.add_marker(default_marker)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> Generator[None, object, object]:
+    with redis_refused_unless_requested(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
+    with redis_refused_unless_requested(item):
+        return (yield)
 
 
 @pytest.hookimpl(wrapper=True)

@@ -25,6 +25,7 @@ from infrahub.permissions.types import AssignedPermissions
 from infrahub.workers.dependencies import build_change_check, build_database
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.graphql import graphql
+from tests.helpers.lock_registry import lock_registry_restored
 from tests.helpers.ownership import add_node
 from tests.helpers.permissions import define_permissions
 
@@ -176,7 +177,7 @@ def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Gener
     async def _db(singleton: bool = True) -> InfrahubDatabase:
         return await build_database(singleton=False)
 
-    with override_dependency(build_database, _db, dependency_provider=dependency_provider):
+    with lock_registry_restored(), override_dependency(build_database, _db, dependency_provider=dependency_provider):
         yield TestClient(app)
 
 
