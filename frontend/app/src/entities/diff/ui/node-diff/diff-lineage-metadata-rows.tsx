@@ -2,6 +2,7 @@ import { useContext } from "react";
 import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
+import { BadgeConflict, DiffRow } from "@/shared/components/display/diff";
 import { classNames } from "@/shared/utils/common";
 
 import type {
@@ -9,7 +10,6 @@ import type {
   LineageMetadataProperty,
 } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
-import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { ConflictPicker, ShowConflictPickerContext } from "@/entities/diff/ui/node-diff/conflict";
 import {
   buildLineageMetadataColumn,
@@ -17,7 +17,6 @@ import {
 } from "@/entities/diff/ui/node-diff/diff-lineage-metadata-columns";
 import { DiffLineageMetadataListColumn } from "@/entities/diff/ui/node-diff/diff-lineage-metadata-list-column";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 const LIST_TITLES: Record<LineageMetadataProperty, string> = {
   owners: "owners",

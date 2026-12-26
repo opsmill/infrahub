@@ -6,6 +6,7 @@ import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-metadata-popover";
 import { repositoryQueryKeys } from "@/entities/repository/ui/queries/repository.query-keys";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
 import { render } from "../../../../../tests/components/render";
@@ -97,7 +98,7 @@ describe("BranchDetailsHeader", () => {
     expect(component.container.querySelector("p")).toBeNull();
   });
 
-  test("refreshes branches, repositories and tasks", async () => {
+  test("refreshes branches, repositories, tasks and the selected branch’s schema changes", async () => {
     // GIVEN
     const branch = generateBranch();
 
@@ -108,7 +109,12 @@ describe("BranchDetailsHeader", () => {
     expect(RefreshButton).toHaveBeenCalledWith(
       expect.objectContaining({
         className: "ml-auto",
-        queryKeys: [branchesQueryKeys.all, repositoryQueryKeys.all, tasksQueryKeys.all],
+        queryKeys: [
+          branchesQueryKeys.all,
+          repositoryQueryKeys.all,
+          tasksQueryKeys.all,
+          schemaChangesQueryKeys.branch(branch.name),
+        ],
       }),
       undefined
     );

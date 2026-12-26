@@ -2,11 +2,12 @@ import React from "react";
 import { toast } from "react-toastify";
 import { sumBy } from "remeda";
 
-import type { CheckType } from "@/shared/api/graphql/generated/types";
+import { BranchStatus, type CheckType } from "@/shared/api/graphql/generated/types";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
 import {
   canRetry,
@@ -35,6 +36,7 @@ import {
   RUN_TEXTS,
   rowRunTextOf,
   runLabelOf,
+  type StateTone,
   targetOf,
 } from "./checks-text";
 import { type RunScope, useRunTracker } from "./use-run-tracker";
@@ -86,6 +88,7 @@ function toastRunResult(message: string, proposedChangeId: string, failures: str
 }
 
 export function useCheckActions({
+  sourceBranch,
   proposedChangeId,
   validators: loaded,
   isAuthenticated,
@@ -93,6 +96,7 @@ export function useCheckActions({
   isOutOfDate,
   onRunRequested,
 }: {
+  sourceBranch?: string;
   proposedChangeId: string;
   /** Undefined until the validators load. */
   validators: ValidatorItem[] | undefined;
@@ -105,10 +109,17 @@ export function useCheckActions({
 }) {
   const tracker = useRunTracker(proposedChangeId, loaded);
   const validators = loaded ?? NO_VALIDATORS;
-  const { mutateAsync } = useRunCheckMutation();
+  const { mutateAsync } = useRunCheckMutation(sourceBranch);
   const [pendingKeys, setPendingKeys] = React.useState<string[]>([]);
   const [confirmRunAll, setConfirmRunAll] = React.useState<ValidatorItem>();
-  const blocked = isAuthenticated ? (isProposedChangeOpen ? undefined : NOT_OPEN) : SIGNED_OUT;
+  const sourceStatus = useBranchStatus(sourceBranch ?? "");
+  const blocked = !isAuthenticated
+    ? SIGNED_OUT
+    : !isProposedChangeOpen
+      ? NOT_OPEN
+      : sourceStatus === BranchStatus.MERGE_FAILED
+        ? "Recover the failed merge on the source branch before running checks."
+        : undefined;
 
   /** Tracks the runs from the press, so the screen changes at once, and returns the entries the backend accepted. */
   const send = async ({
@@ -128,7 +139,11 @@ export function useCheckActions({
       entries.map(({ request }) => mutateAsync({ proposedChangeId, ...request }))
     );
     setPendingKeys((keys) => keys.filter((k) => k !== key));
-    tracker.forget(ids.filter((_, i) => results[i]?.status !== "fulfilled"));
+    tracker.forget(
+      ids.filter(
+        (_, i) => results[i]?.status !== "fulfilled" || entries[i]?.request.checkType === "SCHEMA"
+      )
+    );
     const accepted = entries.filter((_, i) => results[i]?.status === "fulfilled");
     const failures = results.flatMap((result, index) => {
       if (result.status === "fulfilled") return [];
@@ -263,7 +278,11 @@ export function useCheckActions({
     ];
   };
 
-  const categoryActions = (category: Category, scope: ValidatorItem[]): ScopeAction[] => {
+  const categoryActions = (
+    category: Category,
+    scope: ValidatorItem[],
+    schemaTone?: StateTone
+  ): ScopeAction[] => {
     const runKey = `category:${category.id}:run`;
     const retryKey = `category:${category.id}:retry`;
     const text = RUN_TEXTS[`group:${category.id}`];
@@ -272,11 +291,18 @@ export function useCheckActions({
       ...category.kinds.map((kind) => CHECK_TYPES[kind]),
       ...scope.filter((v) => isKnownKind(v.__typename)).map(checkTypeOf),
     ]);
+    const includeSchema = category.id === "system" && !!schemaTone;
+    if (includeSchema) checkTypes.push("SCHEMA");
     const run: ScopeAction = {
       key: "run",
       label: text.label,
       description: text.description,
-      reason: reasonFor(runKey, validators.some(isRunBy(checkTypes)) ? WAIT_FOR_RUN : undefined),
+      reason: reasonFor(
+        runKey,
+        (includeSchema && schemaTone === "running") || validators.some(isRunBy(checkTypes))
+          ? WAIT_FOR_RUN
+          : undefined
+      ),
       onPress: () =>
         send({
           key: runKey,
@@ -286,7 +312,11 @@ export function useCheckActions({
               ? text.notification
               : accepted
                   .map(({ request: { checkType } }) =>
-                    hasRowRunText(checkType) ? RUN_TEXTS[checkType].notification : text.notification
+                    checkType === "SCHEMA"
+                      ? "Running the pre-merge schema checks again."
+                      : hasRowRunText(checkType)
+                        ? RUN_TEXTS[checkType].notification
+                        : text.notification
                   )
                   .join(" "),
         }),

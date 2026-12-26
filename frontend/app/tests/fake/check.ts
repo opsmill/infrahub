@@ -38,6 +38,7 @@ export function generateOtherValidator(
 ): OtherValidator {
   return {
     __typename,
+    ...(__typename === "CoreRepositoryValidator" ? { git_conflicts: { count: 0 } } : {}),
     id: `${__typename}-validator`,
     display_label: `${__typename} check`,
     conclusion: { value: "success" },

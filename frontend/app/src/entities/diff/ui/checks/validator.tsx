@@ -59,6 +59,41 @@ export function ValidatorListItem({
   const running = isValidatorRunning(validator);
   const name = nameOf(validator);
   return (
+    <CheckListItem
+      name={name}
+      selected={selected}
+      onSelect={onSelect}
+      actions={actions}
+      icon={<ValidatorStateIcon validator={validator} isStarting={isStarting} />}
+      status={
+        <RowStatus
+          running={running}
+          isStarting={isStarting}
+          failed={failed}
+          passed={hasPassed(validator)}
+        />
+      }
+    />
+  );
+}
+
+interface CheckListItemProps {
+  name: string;
+  selected: boolean;
+  onSelect: () => void;
+  actions?: ScopeAction[];
+  icon: React.ReactNode;
+  status: React.ReactNode;
+}
+export function CheckListItem({
+  name,
+  selected,
+  onSelect,
+  actions,
+  icon,
+  status,
+}: CheckListItemProps) {
+  return (
     <li
       className={classNames(
         HOVER_REVEAL_AREA,
@@ -77,20 +112,17 @@ export function ValidatorListItem({
           FOCUS_RING
         )}
       >
-        <ValidatorStateIcon validator={validator} isStarting={isStarting} />
+        {icon}
         <span className="min-w-0 flex-1 truncate font-medium" title={name}>
           {name}
         </span>
-        <RowStatus
-          running={running}
-          isStarting={isStarting}
-          failed={failed}
-          passed={hasPassed(validator)}
-        />
+        {status}
       </button>
-      <HoverReveal showOnTouch={selected}>
-        <ActionsMenu actions={actions} label={`Actions for ${name}`} />
-      </HoverReveal>
+      {actions && (
+        <HoverReveal showOnTouch={selected}>
+          <ActionsMenu actions={actions} label={`Actions for ${name}`} />
+        </HoverReveal>
+      )}
     </li>
   );
 }

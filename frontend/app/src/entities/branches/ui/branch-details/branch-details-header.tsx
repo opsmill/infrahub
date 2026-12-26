@@ -8,6 +8,7 @@ import { BranchStatusBadge } from "@/entities/branches/ui/branch-list-item/branc
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-metadata-popover";
 import { repositoryQueryKeys } from "@/entities/repository/ui/queries/repository.query-keys";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
 // Every branch query is refreshed, because the header reads the list of all branches.
@@ -31,7 +32,10 @@ export function BranchDetailsHeader({ branch }: BranchDetailsHeaderProps) {
         ) : (
           <BranchStatusBadge status={branch.status} className="text-sm" />
         )}
-        <RefreshButton className="ml-auto" queryKeys={REFRESHED_QUERY_KEYS} />
+        <RefreshButton
+          className="ml-auto"
+          queryKeys={[...REFRESHED_QUERY_KEYS, schemaChangesQueryKeys.branch(branch.name)]}
+        />
       </HeaderContainer>
       {branch.description && (
         <p className="-mt-1 max-w-prose text-pretty px-3 pb-1 text-sm">{branch.description}</p>

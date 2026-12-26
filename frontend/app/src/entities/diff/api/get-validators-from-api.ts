@@ -28,6 +28,11 @@ const GET_VALIDATORS = graphql(`
           unknown_checks: checks(conclusion__values: ["unknown"]) {
             count
           }
+          ... on CoreRepositoryValidator {
+            git_conflicts: checks(kind__value: "MergeConflictCheck", conclusion__value: "failure") {
+              count
+            }
+          }
           ... on CoreArtifactValidator {
             definition {
               node {

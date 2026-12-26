@@ -60,7 +60,7 @@ describe("bannerText", () => {
     const banner = bannerText(state);
 
     // THEN
-    expect(banner).toEqual({ tone: "passed", headline: "All 8 checks passed", details: "" });
+    expect(banner).toEqual({ tone: "passed", headline: "8 checks passed", details: "" });
   });
 
   test("tells a visitor who is not signed in why nothing can run", () => {
@@ -78,7 +78,7 @@ describe("bannerText", () => {
     // THEN
     expect(banner).toEqual({
       tone: "none",
-      headline: "No checks have run yet",
+      headline: "No validators have run yet",
       details: "Sign in to run checks",
     });
   });
@@ -93,7 +93,7 @@ describe("bannerText", () => {
     // THEN
     expect(banner).toEqual({
       tone: "running",
-      headline: "No checks have run yet",
+      headline: "No validators have run yet",
       details: "Starting the requested checks…",
     });
   });
@@ -202,7 +202,7 @@ const EXPECTED_RUN_TEXTS: [RunTextScope, string, string, string][] = [
   [
     "group:system",
     "Run all system checks",
-    "Runs the data integrity and repository checks again, and the repository tests that this group lists",
+    "Runs the data integrity and repository checks again, plus pre-merge schema checks and repository tests when listed",
     "Running all system checks again.",
   ],
 ];

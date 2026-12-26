@@ -9,6 +9,9 @@ describe("Notice", () => {
     // WHEN
     const component = await render(
       <>
+        <Notice variant="info" data-testid="info">
+          Information
+        </Notice>
         <Notice variant="warning" data-testid="warning">
           Warning text
         </Notice>
@@ -19,12 +22,13 @@ describe("Notice", () => {
     );
 
     // THEN
+    const info = component.getByTestId("info").element();
     const warning = component.getByTestId("warning").element();
     const danger = component.getByTestId("danger").element();
-    const warningStyle = getComputedStyle(warning);
-    const dangerStyle = getComputedStyle(danger);
-    expect(warningStyle.backgroundColor).not.toBe(dangerStyle.backgroundColor);
-    expect(warningStyle.borderColor).not.toBe(dangerStyle.borderColor);
+    const styles = [info, warning, danger].map((element) => getComputedStyle(element));
+    expect(new Set(styles.map((style) => style.backgroundColor)).size).toBe(3);
+    expect(new Set(styles.map((style) => style.borderColor)).size).toBe(3);
+    expect(info.querySelector(".lucide-info")).not.toBeNull();
     expect(warning.querySelector(".lucide-triangle-alert")).not.toBeNull();
     expect(danger.querySelector(".lucide-circle-alert")).not.toBeNull();
   });

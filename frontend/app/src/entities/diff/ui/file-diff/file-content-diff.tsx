@@ -3,12 +3,12 @@ import { useParams } from "react-router";
 import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
 import { Row } from "@/shared/components/container";
 import Accordion from "@/shared/components/display/accordion";
+import { DiffBadge } from "@/shared/components/display/diff";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
 import type { FileDiffFile } from "@/entities/diff/domain/use-cases/get-files-diff";
 import { CommentableContentDiff } from "@/entities/diff/ui/content-diff/commentable-content-diff";
-import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 import { useGetFile } from "@/entities/diff/ui/queries/get-file.query";
 import { useGetFileContentDiff } from "@/entities/diff/ui/queries/get-file-content-diff.query";
 import { PROPOSED_CHANGES_FILE_THREAD_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change-thread";

@@ -1,6 +1,7 @@
 import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
+import { DiffRow } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
@@ -10,7 +11,6 @@ import type {
 } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffLineageMetadataRows, hasLineageMetadataConflict } from "./diff-lineage-metadata-rows";
 import { DiffNodeRelationshipElement } from "./node-relationship-element";

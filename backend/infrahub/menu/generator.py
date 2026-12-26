@@ -7,6 +7,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.log import get_logger
 
 from .constants import FULL_DEFAULT_MENU
+from .menu import schema_menu
 from .models import MenuDict, MenuItemDict
 
 if TYPE_CHECKING:
@@ -38,6 +39,23 @@ async def generate_restricted_menu(
             item.hidden = True
 
     return menu
+
+
+def include_schema_menu(structure: MenuDict) -> None:
+    # Branches created before the menu upgrade retain the old built-in items until their next rebase.
+    if schema_menu.full_name in structure.data:
+        return
+    management = structure.data.get("BuiltinObjectManagement")
+    if not management or "BuiltinSchema" not in management.children:
+        return
+
+    group = MenuItemDict.from_definition(schema_menu)
+    for identifier, item in group.children.items():
+        previous = management.children.pop(identifier, None)
+        if previous:
+            item.children = previous.children
+            item.permissions = previous.permissions
+    structure.data[schema_menu.full_name] = group
 
 
 async def generate_menu(db: InfrahubDatabase, branch: Branch, menu_items: list[CoreMenuItem]) -> MenuDict:
@@ -79,6 +97,8 @@ async def generate_menu(db: InfrahubDatabase, branch: Branch, menu_items: list[C
                 menu_item=full_name,
                 parent_item=parent_full_name,
             )
+
+    include_schema_menu(structure)
 
     items_to_add = {schema.kind: False for schema in full_schema.values() if schema.include_in_menu is True}
 

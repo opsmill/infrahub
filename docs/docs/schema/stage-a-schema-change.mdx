@@ -186,6 +186,19 @@ Infrahub also answers with HTTP 422 when the branch does not accept a schema loa
 
 ## View the impact
 
+In the web interface, select the branch where you staged the files and open **Schema > Staged Schema**.
+Review the operations and expand one to see its schema diff. Check the planned migrations and any
+validation failures. If the schema or data has changed since the calculation, select **Recalculate impact**
+and review the new result.
+
+- To keep the changes, select **Apply to the branch**, verify the branch name, and confirm with **Apply**.
+  Follow **View task** to check progress. After a successful apply, open **Schema > Schema Migrations**
+  to inspect the new revision.
+- To remove the staged changes, select **Discard staged schema** and confirm. This also deletes the
+  impact and the records of failed and refused attempts. Keep your schema files if you might need them again.
+
+### Query the impact
+
 The `InfrahubSchemaChange` query returns the schema changes of the branch of the request. Filter on the status `STAGED` and send the query to the GraphQL endpoint of the branch, here `http://localhost:8000/graphql/add-serial`:
 
 ```graphql

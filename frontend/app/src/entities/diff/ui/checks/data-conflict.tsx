@@ -1,13 +1,12 @@
 import { useAtomValue } from "jotai";
 import { Link } from "react-router";
 
+import { BadgeConflict, DiffRow } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { Id } from "@/shared/components/ui/id";
 import { classNames } from "@/shared/utils/common";
 
-import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
-import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";

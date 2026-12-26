@@ -3,9 +3,11 @@ import { OPEN_STATE } from "@/entities/proposed-changes/domain/model/proposed-ch
 import { useProposedChangeOutlet } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
 
 export function Component() {
-  const { proposedChangeData } = useProposedChangeOutlet();
+  const { proposedChangeData, sourceBranch, destinationBranch } = useProposedChangeOutlet();
   return (
     <Checks
+      sourceBranch={sourceBranch}
+      destinationBranch={destinationBranch}
       proposedChangeId={proposedChangeData.id}
       isProposedChangeOpen={proposedChangeData.state?.value === OPEN_STATE}
     />
