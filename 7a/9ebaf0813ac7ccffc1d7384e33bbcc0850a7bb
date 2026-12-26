@@ -1,0 +1,57 @@
+backend/infrahub/core/graph/index.py
+  s_7034631c3e793b::t_4e8698a0bc8826 46-51
+backend/infrahub/core/merge/builder.py
+  s_7034631c3e793b::t_ccc660af500f53 47,69,144-145
+backend/infrahub/core/merge/schema_gate.py
+  s_7034631c3e793b::t_44af45a05fd6ee 14,112-136,149-150,159-160,171-172,262,264-266,274,294
+backend/infrahub/core/rebase/refusals.py
+  s_7034631c3e793b::t_8961e9ec41e338 1-12,26-43
+backend/infrahub/core/rebase/validation_recorder.py
+  s_7034631c3e793b::t_f383b7e9a81310 1-61
+backend/infrahub/core/schema_change/factory.py
+  s_7034631c3e793b::t_d4264c1b1f9451 452-462
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_7034631c3e793b::t_c46d8453492484 5,31,37,44,59-61,81-85,181-220,527-528,535,540-547,552,555,563,570,577,770-777,779,785-790,802,873-905,1119,1121,1129-1150
+backend/infrahub/core/schema_change/models.py
+  s_7034631c3e793b::t_0f5693079f1d31 98
+backend/infrahub/core/schema_change/protocols.py
+  s_7034631c3e793b::t_218b6db35d9e52 6,131-134,136-143,145-151,160-163
+backend/infrahub/core/schema_change/queries/branch_deletion.py
+  s_7034631c3e793b::t_396016b318602c 13-26,28,32-36,38-40,55-60,62-66,68-72,74-77,79,111
+backend/infrahub/core/schema_change/queries/impact.py
+  s_7034631c3e793b::t_c2fd3ee5255bcf 187-204,233-234
+backend/infrahub/core/schema_change/repository.py
+  s_7034631c3e793b::t_e676e98dd54281 907,912-915
+backend/tests/component/core/schema_change/helpers.py
+  s_7034631c3e793b::t_d2c926b3383333 24,51,267-319
+backend/tests/component/core/schema_change/test_delete_by_branch.py
+  s_7034631c3e793b::t_fd0e41616fbbe4 18,21,33,38-39,42-43,276-278,281,329,449-474,539,542,558,561,581-588,598-605,620-645,681-687,726,811-851
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_7034631c3e793b::t_aa1677c6637ffb 3,27,32,38-44,66,86,306,520-525,669,761-804,1055,1386,1457,1566,1573,1623-1745,1789
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_7034631c3e793b::t_676114e77dbb88 254,269,523,771
+backend/tests/helpers/merge_application_doubles.py
+  s_7034631c3e793b::t_0428f157b89808 10,22,25,57-59,100-104,107-114,120,142-147
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_7034631c3e793b::t_126968a43945ae 17-22,42,248-249,315,491
+backend/tests/unit/core/rebase/test_validation_recorder.py
+  s_7034631c3e793b::t_df51e12f7f195a 1-237
+backend/tests/unit/core/schema_change/test_merge_application_repository.py
+  s_7034631c3e793b::t_ccb1bca422733e 66,75-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a9ebaf0813ac7ccffc1d7384e33bbcc0850a7bb",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
