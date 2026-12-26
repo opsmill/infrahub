@@ -1121,6 +1121,7 @@ class RelationshipGetPeerCountsQuery(RelationshipGetPeerQuery):
     name = "relationship_get_peer_count"
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
+        self.requested_order = OrderModel(disable=True)
         await super().query_init(db=db, **kwargs)
         self.return_labels = ["source_node.uuid AS source_uuid", "count(*) AS peer_count"]
         self.order_by = []

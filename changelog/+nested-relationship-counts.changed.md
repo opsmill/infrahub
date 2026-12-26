@@ -1,1 +1,1 @@
-Grouped GraphQL relationship counts for objects with compatible filters, without changing totals or pagination.
+Sped up GraphQL queries that request the `count` of a relationship of cardinality many for several objects at once. Contributed by @AlexanderGrooff in [#11968](https://github.com/opsmill/infrahub/pull/11968).
