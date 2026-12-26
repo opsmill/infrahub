@@ -117,6 +117,7 @@ class TestScopedArtifactRetry(ArtifactRetryTestBase):
                 retry_failed_only=True,
                 validator_id=history.validator_id,
                 check_ids=[check_id],
+                retry_target_id=dataset.devices[0].id,
             ),
             context=context,
         )
@@ -126,6 +127,7 @@ class TestScopedArtifactRetry(ArtifactRetryTestBase):
         refresh_request = refresh_calls[0]["parameters"]["model"]
         assert refresh_request.validator_id == history.validator_id
         assert refresh_request.check_ids == [check_id]
+        assert refresh_request.retry_target_id == dataset.devices[0].id
         await refresh_artifacts(model=refresh_request, context=context)
 
         calls = workflow_recorder.get_submit_calls_for(REQUEST_ARTIFACT_DEFINITION_CHECK)
@@ -134,6 +136,7 @@ class TestScopedArtifactRetry(ArtifactRetryTestBase):
         assert request.artifact_definition.definition_id == dataset.definition.definition_id
         assert request.validator_id == history.validator_id
         assert request.check_ids == [check_id]
+        assert request.retry_target_id == dataset.devices[0].id
         assert request.retry_failed_only is True
         untouched = await NodeManager.get_one(db=db, id=other_validator.id, kind=InfrahubKind.ARTIFACTVALIDATOR)
         assert untouched is not None

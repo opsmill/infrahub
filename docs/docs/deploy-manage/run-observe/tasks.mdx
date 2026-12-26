@@ -26,6 +26,10 @@ The tasks indicator at the top right of the Infrahub window is a noticeable feat
 
 ![Tasks list](../../media/tasks_list.png)
 
+## Retry an artifact check
+
+Open a task to [retry failed artifact checks](../../proposed-changes/overview.mdx#retry-failed-artifact-checks) for one target or an artifact definition. A task can finish with the status **Completed** even when a check fails. You can see the check result on the **CI Pipeline** tab of the Proposed Change.
+
 ## Monitor background tasks
 
 Infrahub also runs internal background tasks for its own operation. Some run on a schedule, such as the Git repository sync and the deadlock cleanup. Others run in response to an event. By default, the task list does not show the runs of scheduled tasks, or of most other internal tasks. Until you set **Type**, an info icon next to **Filter** says so when you hover over it.

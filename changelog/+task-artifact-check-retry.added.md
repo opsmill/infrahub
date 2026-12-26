@@ -1,0 +1,1 @@
+Added **Retry** to artifact check task details. You can retry failed or unfinished checks for one target or an entire artifact definition on an open Proposed Change. Hover over a disabled **Retry** button to see why the action is unavailable.

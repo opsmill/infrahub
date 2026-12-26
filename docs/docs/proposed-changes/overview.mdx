@@ -178,6 +178,19 @@ To run checks again:
 
 These actions are available only when you are signed in and the proposed change is open. The action that runs a group or a validator again, and the **Retry** and **Render again** buttons of an artifact, are also unavailable while a validator that they would run is running, and from when you start a run of that validator until the run starts. **Retry N failed** leaves out the artifact definitions that are running or waiting for a run you started, so it is unavailable when no other definition has a check that failed or has no result. **Run all** at the top of the tab stays available while validators run. After you start a run, and while a validator runs, the tab refreshes, including after you leave the tab and come back. When a refresh fails, the tab keeps the last results, says that they can be out of date and shows **Refresh**; the actions are unavailable until a refresh succeeds.
 
+### Retry failed artifact checks
+
+A **Completed** task can still have a failed artifact check. For example, the task can finish after recording an error from a Transformation. Open the **CI Pipeline** tab of the Proposed Change to see the error.
+
+After you fix the cause, choose which checks to retry while the Proposed Change is open.
+
+- For one target, open the details page of the target, select **Actions**, then **Tasks**, and select **Check artifact creation**. A target whose kind inherits from `CoreTaskTarget` also lists these tasks in its **Tasks** tab.
+- For an entire artifact definition, open the **Tasks** tab of the Proposed Change and select **Validating generation of artifacts for** followed by the definition name.
+
+Select **Retry** and confirm. Infrahub uses the current repository commit and retries only failed or unfinished checks in the scope you selected. The original task keeps its status. Return to the **CI Pipeline** tab of the Proposed Change to see the result.
+
+You need permission to view the Proposed Change, the artifact validator and the artifact checks. If **Retry** is disabled, hover over it to see why. If the validator is still running, wait for it to finish and refresh the page.
+
 ### Understanding artifact regeneration
 
 When a proposed change includes commits to a linked Git repository, Infrahub regenerates only the artifacts whose Transformation actually depends on a changed file. Each Transformation's dependency closure - the templates it includes for a Jinja2 Transformation, or its own source file for a Python Transformation - is computed when the repository is imported and stored on the Transformation. A file change regenerates a definition's artifacts only when the changed file is in that definition's closure. A change to a GraphQL query the definition uses, or to the artifact definition itself, also triggers regeneration.

@@ -47,6 +47,39 @@ def make_planner(*unresolved_checks: ArtifactCheckState) -> ArtifactRunPlanner:
     return ArtifactRunPlanner(artifact_name=ARTIFACT_NAME, targets=TARGETS, unresolved_checks=unresolved_checks)
 
 
+def test_target_task_retry_only_renders_its_target_when_labels_match() -> None:
+    failed = ArtifactCheckState(
+        check_id="failed-b", artifact_id=None, name="config: switch", conclusion=ValidatorConclusion.FAILURE.value
+    )
+    planner = make_planner(failed, FAILED_BY_ARTIFACT)
+
+    assert planner.plan_failed_retry(requested_checks=[failed], retry_target_id="switch-b") == ArtifactRunPlan(
+        target_ids=["switch-b"], check_ids={"switch-b": "failed-b"}, obsolete_check_ids=[], keeps_failure=True
+    )
+
+
+def test_target_task_retry_rejects_a_check_that_now_matches_another_target() -> None:
+    planner = make_planner(FAILED_BY_ARTIFACT)
+
+    with pytest.raises(ValidationError, match="target"):
+        planner.plan_failed_retry(requested_checks=[FAILED_BY_ARTIFACT], retry_target_id="router-2")
+
+
+def test_target_task_retry_cannot_fall_back_to_all_failed_checks() -> None:
+    planner = make_planner(FAILED_BY_ARTIFACT, FAILED_BY_NAME)
+
+    with pytest.raises(ValidationError, match="exactly one artifact check"):
+        planner.plan_failed_retry(requested_checks=None, retry_target_id="router-1")
+
+
+def test_target_task_retry_skips_a_check_that_has_since_passed() -> None:
+    planner = make_planner(FAILED_BY_ARTIFACT)
+
+    assert planner.plan_failed_retry(requested_checks=[PASSED_SWITCH], retry_target_id="switch-a") == ArtifactRunPlan(
+        target_ids=[], check_ids={}, obsolete_check_ids=[], keeps_failure=True
+    )
+
+
 def test_failed_retry_renders_the_targets_of_unresolved_checks() -> None:
     planner = make_planner(FAILED_BY_ARTIFACT, UNFINISHED_BY_ARTIFACT, FAILED_BY_NAME, FAILED_OF_REMOVED_TARGET)
 

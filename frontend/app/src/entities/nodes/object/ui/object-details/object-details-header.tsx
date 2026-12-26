@@ -1,3 +1,5 @@
+import { useParams } from "react-router";
+
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { HeaderContainer } from "@/shared/components/layout/header-container";
@@ -11,6 +13,7 @@ import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.quer
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { getTaskDetailsRefreshKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
 interface ObjectDetailsHeaderProps {
   objectSchema: ModelSchema;
@@ -23,6 +26,7 @@ export function ObjectDetailsHeader({
   objectId,
   permission,
 }: ObjectDetailsHeaderProps) {
+  const { taskId } = useParams();
   const { data: objectData, isPending, error } = useGetObject({ objectSchema, objectId });
 
   if (isPending) {
@@ -42,7 +46,10 @@ export function ObjectDetailsHeader({
       <CopyToClipboardButton data={getNodeLabel(objectData)} />
       <NodeMetadataPopover objectId={objectId} objectKind={objectSchema.kind!} />
 
-      <RefreshButton className="ml-auto" queryKeys={[objectQueryKeys.all]} />
+      <RefreshButton
+        className="ml-auto"
+        queryKeys={[objectQueryKeys.all, ...getTaskDetailsRefreshKeys(taskId)]}
+      />
 
       <DetailsButtons
         schema={objectSchema}
