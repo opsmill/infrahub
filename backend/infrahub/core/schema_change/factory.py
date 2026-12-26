@@ -449,6 +449,17 @@ def build_merge_application_repository(db: InfrahubDatabase) -> MergeApplication
     )
 
 
+def build_rebase_application_repository(db: InfrahubDatabase) -> MergeApplicationRepository:
+    return MergeApplicationRepository(
+        db=db,
+        serializer=SchemaChangeRecordSerializer(),
+        scope=ApplicationScope(
+            application_type=SchemaChangeApplicationType.REBASE,
+            branch_property=ApplicationBranchProperty.TARGET_BRANCH,
+        ),
+    )
+
+
 def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_name: str) -> SchemaChangeVersionResolver:
     return SchemaChangeVersionResolver(
         repository=build_schema_change_repository(db=db), default_branch_name=default_branch_name

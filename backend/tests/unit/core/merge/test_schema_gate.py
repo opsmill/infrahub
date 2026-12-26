@@ -14,7 +14,12 @@ from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.merge.constraints import MergeConstraintValidationResult, build_merge_constraint_result
 from infrahub.core.merge.gate_validation_recorder import MergeValidationRecorder
 from infrahub.core.merge.operation_branches import OperationBranches
-from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult, build_refusal_text
+from infrahub.core.merge.schema_gate import (
+    MergeSchemaGate,
+    MergeSchemaGateResult,
+    build_refusal_text,
+    refuse_merge_for_data_constraints,
+)
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
@@ -34,6 +39,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 from infrahub.exceptions import (
+    MERGE_DETAILS_NOT_SAVED_ADVICE,
     DatabaseError,
     MergeConflictsUnresolvedError,
     MergeConstraintsViolatedError,
@@ -239,6 +245,8 @@ def build_harness(
             records=store,
             branches=OperationBranches(source=reading.branch, target=reading.default_branch),
             validations_advice=VALIDATIONS_ADVICE,
+            details_not_saved_advice=MERGE_DETAILS_NOT_SAVED_ADVICE,
+            data_constraints_refusal=refuse_merge_for_data_constraints,
         ),
         order=order,
         store=store,
@@ -304,6 +312,7 @@ def refused_application_calls(harness: GateHarness, *, error: str) -> list[tuple
             {
                 "target_branch": DEFAULT_BRANCH_NAME,
                 "source_branch": BRANCH_NAME,
+                "branched_from": Timestamp(harness.source_branch.get_branched_from()),
                 "at": Timestamp(MERGE_AT),
                 "steps": planned_steps(harness.reader.reading.plan),
                 "user_id": USER_ID,
@@ -479,6 +488,7 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
             {
                 "target_branch": DEFAULT_BRANCH_NAME,
                 "source_branch": BRANCH_NAME,
+                "branched_from": Timestamp(harness.source_branch.get_branched_from()),
                 "at": Timestamp(MERGE_AT),
                 "steps": planned_steps(plan),
                 "user_id": USER_ID,

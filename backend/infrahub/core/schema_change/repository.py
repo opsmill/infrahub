@@ -904,11 +904,15 @@ class SchemaChangeRepository:
         return created_ids
 
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int:
-        """Delete what a branch loaded, its merges that were not applied and its impacts, and return the number of schema changes deleted.
+        """Delete the schema changes of a branch, its loads, its rebases, its merges that were not applied and its impacts.
 
         An applied merge of the branch is kept with its steps. The deletion must run outside a transaction, because it
         commits each batch of `batch_size` records on its own; a transient error runs it again, and the run deletes
         what the batches already committed did not.
+
+        Returns:
+            The number of schema changes deleted.
+
         """
         query = await SchemaChangeDeleteByBranchQuery.init(db=self.db, branch_name=branch, batch_size=batch_size)
         await self._write(query=query)

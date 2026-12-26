@@ -184,6 +184,24 @@ class SchemaChangeImpactOfSchemaChangeQuery(Query):
             )
 
 
+WRITE_STEP_VALIDATIONS_SUBQUERY = (
+    """
+        CALL (step, planned, operations) {
+            UNWIND planned.validations AS validation
+            CREATE (record:%(validation_label)s)
+            SET record = validation.properties
+            CREATE (step)-[:%(step_has_validation)s]->(record)
+            WITH operations, record, validation
+            UNWIND validation.causes AS cause
+            UNWIND [op IN operations WHERE op.position = cause.operation_position] AS source
+            CREATE (source)-[:%(caused_validation)s {cause: cause.cause}]->(record)
+        }
+"""
+    % CYPHER_NAMES
+)
+"""Creates `planned.validations` under the step bound to `step`, with an edge from each operation of `operations` that caused one."""
+
+
 def write_impact_steps() -> str:
     """Write the matched schema changes and planned steps in `found` under `impact`."""
     return (
@@ -210,19 +228,10 @@ def write_impact_steps() -> str:
             UNWIND [op IN operations WHERE op.position = cause.operation_position] AS source
             CREATE (source)-[:%(caused_migration)s {cause: cause.cause}]->(record)
         }
-        CALL (step, planned, operations) {
-            UNWIND planned.validations AS validation
-            CREATE (record:%(validation_label)s)
-            SET record = validation.properties
-            CREATE (step)-[:%(step_has_validation)s]->(record)
-            WITH operations, record, validation
-            UNWIND validation.causes AS cause
-            UNWIND [op IN operations WHERE op.position = cause.operation_position] AS source
-            CREATE (source)-[:%(caused_validation)s {cause: cause.cause}]->(record)
-        }
-    }
 """
         % CYPHER_NAMES
+        + WRITE_STEP_VALIDATIONS_SUBQUERY
+        + "    }\n"
     )
 
 

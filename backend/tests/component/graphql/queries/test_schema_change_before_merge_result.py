@@ -251,6 +251,7 @@ class TestBeforeMergeResult:
             refused = await merges.create_merge_application(
                 target_branch=main,
                 source_branch=branch.name,
+                branched_from=Timestamp(branch.get_branched_from()),
                 at=Timestamp(),
                 steps=[stored.default_step.step],
                 user_id=user_id,
@@ -265,6 +266,7 @@ class TestBeforeMergeResult:
         application = await merges.create_merge_application(
             target_branch=main,
             source_branch=stored.branch.name,
+            branched_from=Timestamp(stored.branch.get_branched_from()),
             at=Timestamp(),
             steps=[stored.branch_step.step],
             user_id=user_id,
@@ -518,6 +520,7 @@ class TestBeforeMergeResult:
         created = await repository.create_merge_application(
             target_branch=default_branch_scope_class.name,
             source_branch=branch,
+            branched_from=Timestamp(recalculation_branch.get_branched_from()),
             at=Timestamp(),
             steps=(),
             user_id=viewer.account_id,
@@ -765,6 +768,7 @@ class TestBeforeMergeResult:
         application = await merges.create_merge_application(
             target_branch=main,
             source_branch=stored.branch.name,
+            branched_from=Timestamp(stored.branch.get_branched_from()),
             at=Timestamp(),
             steps=[stored.default_step.step, step],
             user_id=viewer.account_id,

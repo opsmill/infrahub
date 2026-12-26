@@ -21,6 +21,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeValidationResult,
 )
 from infrahub.core.schema_change.factory import (
+    build_rebase_application_repository,
     build_schema_candidate_builder,
     build_schema_change_application_runner,
     build_schema_change_impact_repository,
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import (
         CreatedSchemaChange,
@@ -260,6 +262,59 @@ async def seed_application_with_steps(
         steps=seeded_steps,
         final_validation_ids=[str(record["uuid"]) for record in final_validation_records],
     )
+
+
+async def store_applied_rebase(
+    *,
+    db: InfrahubDatabase,
+    default_branch: str,
+    branch: str,
+    branched_from: Timestamp,
+    at: Timestamp,
+    steps: Sequence[PlannedStep],
+) -> CreatedMergeApplication:
+    """Store an applied rebase of the branch, with one second between the timestamps of its steps.
+
+    Each step has one migration record and one validation record, both caused by the operation at position 0 of its
+    schema change, and one validation record hangs from the application.
+    """
+    validation = ValidationOutcome(
+        constraint_name="attribute.optional.update",
+        schema_path=SchemaPath(
+            path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color", property_name="optional"
+        ),
+        result=SchemaChangeValidationResult.PASSED,
+        error=None,
+        failing_nodes_total=0,
+        failing_node_ids=(),
+        failing_node_details=(),
+        causes=(stated_cause(position=0),),
+    )
+    rebases = build_rebase_application_repository(db=db)
+    created = await rebases.create_merge_application(
+        target_branch=branch,
+        source_branch=default_branch,
+        branched_from=branched_from,
+        at=at,
+        steps=steps,
+        user_id=SYSTEM_USER_ID,
+    )
+    await rebases.create_step_validation_records(validations={step_id: [validation] for step_id in created.step_ids})
+    await rebases.create_final_validation_records(application_id=created.application_id, validations=[validation])
+    for position, step_id in enumerate(created.step_ids, start=1):
+        assert await rebases.mark_step_running(step_id=step_id, at=at.add(seconds=position))
+        await build_schema_change_repository(db=db).create_migration_records(
+            step_id=step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
+        )
+        assert await rebases.mark_step_applied(step_id=step_id)
+    assert await rebases.complete_merge_application(
+        application_id=created.application_id,
+        default_branch=default_branch,
+        copies=[],
+        parent_id=None,
+        user_id=SYSTEM_USER_ID,
+    )
+    return created
 
 
 async def seed_impact_with_steps(

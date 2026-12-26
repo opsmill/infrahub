@@ -43,6 +43,12 @@ node_indexes: list[IndexItem] = [
         properties=["source_branch"],
         type=IndexType.RANGE,
     ),
+    IndexItem(
+        name="schema_change_application_target_branch",
+        label="SchemaChangeApplication",
+        properties=["target_branch"],
+        type=IndexType.RANGE,
+    ),
     IndexItem(name="schema_change_step_uuid", label="SchemaChangeStep", properties=["uuid"], type=IndexType.RANGE),
     IndexItem(
         name="schema_change_validation_uuid", label="SchemaChangeValidation", properties=["uuid"], type=IndexType.RANGE

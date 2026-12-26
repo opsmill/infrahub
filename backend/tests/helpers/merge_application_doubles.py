@@ -7,7 +7,7 @@ from infrahub.core.schema_change.merge_application_repository import CreatedMerg
 from infrahub.core.schema_change.protocols import MergeApplicationStore
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord, SchemaChangeCopy
@@ -19,8 +19,10 @@ if TYPE_CHECKING:
 
 APPLICATION_ID = "0a6f2c1e-93d7-4b58-a1c4-7e2d9f5b3a60"
 DELETE_UNAPPLIED_MERGE_APPLICATIONS = "delete_unapplied_merge_applications"
+DELETE_MERGE_APPLICATIONS = "delete_merge_applications"
 CREATE_MERGE_APPLICATION = "create_merge_application"
 CLOSE_MERGE_APPLICATION = "close_merge_application"
+CREATE_STEP_VALIDATION_RECORDS = "create_step_validation_records"
 CREATE_FINAL_VALIDATION_RECORDS = "create_final_validation_records"
 COMPLETE_MERGE_APPLICATION = "complete_merge_application"
 GET_FAILED_MIGRATION = "get_failed_migration"
@@ -51,6 +53,9 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
 
         self.failed_migration_error: Exception | None = None
         """What `get_failed_migration` raises, after it kept the call."""
+
+        self.step_validation_error: Exception | None = None
+        """What `create_step_validation_records` raises, after it kept the call."""
 
         self.final_validation_error: Exception | None = None
         """What `create_final_validation_records` raises, after it kept the call."""
@@ -93,13 +98,26 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         return 1
 
     @override
+    async def delete_merge_applications(self, *, branch: str, batch_size: int) -> int:
+        self._record(DELETE_MERGE_APPLICATIONS, branch=branch, batch_size=batch_size)
+        return 1
+
+    @override
     async def create_merge_application(
-        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self,
+        *,
+        target_branch: str,
+        source_branch: str,
+        branched_from: Timestamp,
+        at: Timestamp,
+        steps: Sequence[PlannedStep],
+        user_id: str,
     ) -> CreatedMergeApplication:
         self._record(
             CREATE_MERGE_APPLICATION,
             target_branch=target_branch,
             source_branch=source_branch,
+            branched_from=branched_from,
             at=at,
             steps=tuple(steps),
             user_id=user_id,
@@ -120,6 +138,12 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         if self.close_error is not None:
             raise self.close_error
         return True
+
+    @override
+    async def create_step_validation_records(self, *, validations: Mapping[str, Sequence[ValidationOutcome]]) -> None:
+        self._record(CREATE_STEP_VALIDATION_RECORDS, validations=dict(validations))
+        if self.step_validation_error is not None:
+            raise self.step_validation_error
 
     @override
     async def create_final_validation_records(

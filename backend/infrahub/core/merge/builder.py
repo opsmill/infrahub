@@ -44,7 +44,7 @@ from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVE
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import MERGE_DETAILS_NOT_SAVED_ADVICE, ValidationError
 from infrahub.git.sync_status import RepositoryBranchSyncStatusReader
 from infrahub.git.writeback.constants import NARROWED_HOLD_MAX_BYTES, NARROWED_HOLD_TTL_SECONDS
 from infrahub.git.writeback.store import WritebackIntentStore
@@ -66,7 +66,7 @@ from .regeneration_release import HeldDefinitionResolver, HeldRegenerationReleas
 from .repository_import_guard import RepositoryImportGuard
 from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
-from .schema_gate import MERGE_REFUSED_BY_VALIDATIONS_ADVICE, MergeSchemaGate
+from .schema_gate import MERGE_REFUSED_BY_VALIDATIONS_ADVICE, MergeSchemaGate, refuse_merge_for_data_constraints
 from .schema_realigner import DestinationSchemaRealigner
 from .schema_step_applier import MergeSchemaStepApplier
 from .schema_vertex_metadata import SchemaVertexMetadataRepository
@@ -141,6 +141,8 @@ def build_merge_schema_gate(
         records=build_merge_application_repository(db=db),
         branches=branches,
         validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
+        details_not_saved_advice=MERGE_DETAILS_NOT_SAVED_ADVICE,
+        data_constraints_refusal=refuse_merge_for_data_constraints,
     )
 
 

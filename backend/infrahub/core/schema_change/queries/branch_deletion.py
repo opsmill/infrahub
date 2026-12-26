@@ -10,22 +10,34 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
+BRANCH_APPLICATIONS_SUBQUERY = (
+    """CALL () {
+            MATCH (application:%(application_label)s {target_branch: $branch_name})
+            RETURN application
+            UNION ALL
+            MATCH (application:%(application_label)s {source_branch: $branch_name})
+            WHERE application.status <> $applied_application_status
+            RETURN application
+        }"""
+    % CYPHER_NAMES
+)
+"""Return each application that is deleted with the branch as `application`, through the index of each property."""
+
+
 class SchemaChangeDeleteByBranchQuery(Query):
-    """Delete the schema change records of a branch: what it loaded, its merges that were not applied, and its impacts.
+    """Delete the schema change records of a branch: its schema changes, its applications and its impacts.
 
     In this order, each in batches that commit on their own:
 
-    1. the applications of the schema changes of the branch whose `target_branch` is the branch, which are its loads and the
-       applies of its staged schema change: the migration and validation records of their steps, then each
-       application with its steps;
-    2. the applications whose `source_branch` is the branch and whose status is not applied: the records of their
-       steps, the validation records that hang from them, their steps, then the applications;
-    3. the records of the steps of each impact, its data validations, its steps, then the impact
-    4. the operations of the schema changes of the branch, then the schema changes.
+    1. the applications that wrote to the branch, which are its loads, the applies of its staged schema change and its
+       rebases, and the merges of the branch that are not applied: the records of their steps, the validation records
+       that hang from them, their steps, then the applications;
+    2. the records of the steps of each impact, its data validations, its steps, then the impact;
+    3. the operations of the schema changes of the branch, then the schema changes.
 
-    An applied application whose `source_branch` is the branch is kept with its steps; a step of it that is linked to
-    a schema change of the branch loses that edge. A deletion that stops part way leaves no record that the next run
-    does not reach, and running it again deletes the rest. It needs an auto-commit transaction.
+    An applied merge of the branch is kept with its steps; a step of it that is linked to a schema change of the branch
+    loses that edge. A deletion that stops part way leaves no record that the next run does not reach, and running it
+    again deletes the rest. It needs an auto-commit transaction.
     """
 
     name = "schema-change-delete-by-branch"
@@ -40,57 +52,31 @@ class SchemaChangeDeleteByBranchQuery(Query):
         self.params["applied_application_status"] = SchemaChangeApplicationStatus.APPLIED.value
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        # A load is deleted in the batch that deletes its steps, because no other record of the branch reaches it.
-        query = (
-            """
-        MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(schema_change_has_step)s]->(:%(step_label)s)
-            <-[:%(application_has_step)s]-(load:%(application_label)s {target_branch: $branch_name})
-        WITH DISTINCT load
-        MATCH (load)-[:%(application_has_step)s]->(:%(step_label)s)
-            -[:%(step_has_migration)s|%(step_has_validation)s]->(load_record)
-        CALL (load_record) {
-            DETACH DELETE load_record
+        query = """
+        %(branch_applications)s
+        MATCH (application)-[:%(application_has_step)s]->(:%(step_label)s)
+            -[:%(step_has_migration)s|%(step_has_validation)s]->(step_record)
+        CALL (step_record) {
+            DETACH DELETE step_record
         } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_load_records
-        MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(schema_change_has_step)s]->(:%(step_label)s)
-            <-[:%(application_has_step)s]-(load:%(application_label)s {target_branch: $branch_name})
-        WITH DISTINCT load
-        CALL (load) {
-            FOREACH (
-                step IN [(load)-[:%(application_has_step)s]->(load_step:%(step_label)s) | load_step] |
-                DETACH DELETE step
-            )
-            DETACH DELETE load
+        WITH count(*) AS nbr_step_records
+        %(branch_applications)s
+        MATCH (application)-[:%(application_has_validation)s]->(application_validation:%(validation_label)s)
+        CALL (application_validation) {
+            DETACH DELETE application_validation
         } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_loads
-        MATCH (merge:%(application_label)s {source_branch: $branch_name})
-        WHERE merge.status <> $applied_application_status
-        MATCH (merge)-[:%(application_has_step)s]->(:%(step_label)s)
-            -[:%(step_has_migration)s|%(step_has_validation)s]->(merge_record)
-        CALL (merge_record) {
-            DETACH DELETE merge_record
+        WITH count(*) AS nbr_application_validations
+        %(branch_applications)s
+        MATCH (application)-[:%(application_has_step)s]->(application_step:%(step_label)s)
+        CALL (application_step) {
+            DETACH DELETE application_step
         } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_merge_records
-        MATCH (merge:%(application_label)s {source_branch: $branch_name})
-        WHERE merge.status <> $applied_application_status
-        MATCH (merge)-[:%(application_has_validation)s]->(merge_validation:%(validation_label)s)
-        CALL (merge_validation) {
-            DETACH DELETE merge_validation
+        WITH count(*) AS nbr_application_steps
+        %(branch_applications)s
+        CALL (application) {
+            DETACH DELETE application
         } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_merge_validations
-        MATCH (merge:%(application_label)s {source_branch: $branch_name})
-        WHERE merge.status <> $applied_application_status
-        MATCH (merge)-[:%(application_has_step)s]->(merge_step:%(step_label)s)
-        CALL (merge_step) {
-            DETACH DELETE merge_step
-        } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_merge_steps
-        MATCH (merge:%(application_label)s {source_branch: $branch_name})
-        WHERE merge.status <> $applied_application_status
-        CALL (merge) {
-            DETACH DELETE merge
-        } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_merges
+        WITH count(*) AS nbr_applications
         MATCH (:%(impact_label)s {branch: $branch_name})-[:%(impact_has_step)s]->(:%(step_label)s)
             -[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
         CALL (impact_record) {
@@ -122,9 +108,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
             DETACH DELETE schema_change
         } IN TRANSACTIONS OF $batch_size ROWS
         RETURN count(*) AS nbr_deleted
-        """
-            % CYPHER_NAMES
-        )
+        """ % {**CYPHER_NAMES, "branch_applications": BRANCH_APPLICATIONS_SUBQUERY}
         self.add_to_query(query)
         self.return_labels = ["nbr_deleted"]
 
