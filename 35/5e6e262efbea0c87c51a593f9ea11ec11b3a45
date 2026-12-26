@@ -1,0 +1,21 @@
+backend/tests/component/core/diff/merge/test_ownership_scenarios.py
+  s_7034631c3e793b::t_9f228033749b18 19,41,75-76,717-777
+backend/tests/component/core/rebase/helpers.py
+  s_7034631c3e793b::t_9740d0cbe7782f 51-57,288,307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "355e6e262efbea0c87c51a593f9ea11ec11b3a45",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
