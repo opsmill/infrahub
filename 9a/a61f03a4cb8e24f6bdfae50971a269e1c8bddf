@@ -1,0 +1,26 @@
+backend/tests/benchmark/conftest.py
+  s_f95921530b966b::t_99d6ae44b6eb5b 15,205-210,217
+  s_f95921530b966b::t_b06f1540886f1e 227-229
+backend/tests/benchmark/test_schema_change_records.py
+  s_f95921530b966b::t_1986d6ea13da03 11,14,30,34-130,137-139,145-203,205-209,211-225
+  s_f95921530b966b::t_b06f1540886f1e 12-13
+  s_f95921530b966b::t_99d19897977437 131-136,204,210
+  s_f95921530b966b::t_24dd2c64751214 1-10,15-23,25-29,31-33
+  s_f95921530b966b::t_99d6ae44b6eb5b 24,140-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9aa61f03a4cb8e24f6bdfae50971a269e1c8bddf",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
