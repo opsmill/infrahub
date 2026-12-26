@@ -4,7 +4,7 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useConfig } from "@/entities/config/ui/config-provider";
 
 import { render } from "../../tests/components/render";
-import { generateConfigWithInstance } from "../../tests/fake/config";
+import { generateConfig, generateConfigWithInstance } from "../../tests/fake/config";
 import { Component as LoginPage } from "./login";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
@@ -40,7 +40,24 @@ describe("LoginPage", () => {
     expect(bar.parentElement?.firstElementChild).toBe(bar);
     expect(bar.nextElementSibling?.contains(heading)).toBe(true);
     expect(badge.parentElement?.firstElementChild).toBe(badge);
-    expect(badge.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
+    expect(badge.nextElementSibling?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+  });
+
+  test.each([
+    ["community", "Community Edition"],
+    ["enterprise", "Enterprise Edition"],
+  ])("shows the %s edition under the logo", async (installation_type, label) => {
+    // GIVEN
+    vi.mocked(useAuth).mockReturnValue(unauthenticated);
+    vi.mocked(useConfig).mockReturnValue(generateConfig({ installation_type }));
+
+    // WHEN
+    const component = await render(<LoginPage />);
+
+    // THEN
+    await expect.element(component.getByText(label)).toBeVisible();
+    const edition = component.getByText(label).element();
+    expect(edition.previousElementSibling?.tagName.toLowerCase()).toBe("svg");
   });
 
   test("shows neither the bar nor the badge when no instance identity is set", async () => {

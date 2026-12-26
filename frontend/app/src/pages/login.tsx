@@ -6,6 +6,7 @@ import { InfrahubLogo } from "@/shared/components/ui/infrahub-logo";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { LoginMethodPicker } from "@/entities/authentication/ui/login-method-picker";
 import { resolveLoginRedirect } from "@/entities/authentication/ui/routing/login-redirect";
+import { AppInstallationType } from "@/entities/config/ui/app-info";
 import { InstanceBadge } from "@/entities/preferences/ui/instance-badge";
 import { InstanceColorBar } from "@/entities/preferences/ui/instance-color-bar";
 
@@ -29,7 +30,12 @@ function LoginPage() {
         <div className="m-auto flex w-full max-w-sm flex-col items-center gap-6">
           <InstanceBadge />
 
-          <InfrahubLogo className="h-12" />
+          <div className="flex flex-col items-center gap-2">
+            <InfrahubLogo className="h-12" />
+            <p className="font-medium text-foreground-muted text-sm">
+              <AppInstallationType />
+            </p>
+          </div>
 
           <h1 className="font-semibold text-foreground text-xl">Log in to your account</h1>
 

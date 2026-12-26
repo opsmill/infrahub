@@ -183,7 +183,7 @@ Every LDAP sign-in attempt is recorded in the Infrahub server logs. Review them 
 
 | Symptom | Possible cause | Solution |
 |---------|----------------|----------|
-| No LDAP button on the login page | `enabled` is false, or the deployment is running the Community Edition | Set `INFRAHUB_LDAP_ENABLED=true` and confirm the deployment is running the Enterprise Edition |
+| No LDAP button on the login page | `enabled` is false, or the deployment is running the Community Edition | Set `INFRAHUB_LDAP_ENABLED=true` and confirm that the login page shows "Enterprise Edition" under the Infrahub logo |
 | Sign-in returns `403 ENTERPRISE_REQUIRED` | The deployment is running the Community Edition | Run the Enterprise Edition (see [Community vs enterprise](../../../overview/community-vs-enterprise.mdx)) |
 | Sign-in fails with `401` | Wrong credentials, or the user is not found by the search base and filter | Verify the service account, `user_search_base`, and `attribute_username` |
 | Sign-in returns `409 LDAP_ACCOUNT_COLLISION` | The directory sign-in name matches an existing local-only account | Reconcile or rename the local account before the user signs in via LDAP |
