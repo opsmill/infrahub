@@ -2,14 +2,15 @@
 
 ## Overview
 
-Quantified Path Patterns (QPP) provide more powerful and efficient path pattern matching than traditional variable-length relationships. QPPs are part of the Graph Pattern Matching (GPM) feature and offer significant performance improvements for complex graph traversals.
+Quantified Path Patterns (QPP) repeat a whole pattern, where a variable-length relationship repeats a single relationship. QPPs are part of the Graph Pattern Matching (GPM) feature.
 
 ## Key Advantages over Variable-Length Relationships
 
-1. **Inline filtering** - Prune unwanted paths during traversal, not after
+1. **Conditions per hop** - Compare the nodes and relationships of one hop where they are matched
 2. **Node access** - Reference and filter nodes along the path
 3. **Complex patterns** - Repeat any pattern, not just single relationships
-4. **Performance** - Can be 1000x+ faster for complex traversals due to early pruning
+
+QPP is not faster by itself. See [Early pruning](#early-pruning) for the conditions that make a difference.
 
 ## Basic Syntax
 
@@ -21,9 +22,11 @@ When you don't need to reference nodes in the pattern:
 // Traditional variable-length
 MATCH (a:Person)-[:KNOWS*1..3]->(b:Person)
 
-// QPP quantified relationship (equivalent but more efficient)
-MATCH (a:Person)-[:KNOWS]-{1,3}(b:Person)
+// QPP quantified relationship (same rows and same plan)
+MATCH (a:Person)-[:KNOWS]->{1,3}(b:Person)
 ```
+
+Keep the arrow. `-[:KNOWS]-{1,3}` follows the relationship in both directions and returns more rows.
 
 ### Full QPP Syntax
 
@@ -97,9 +100,9 @@ RETURN a, b
 MATCH (start:Location {name: 'A'}),
       (end:Location {name: 'B'})
 MATCH (start)
-      ((l)-[r:ROAD]->(r)
-       WHERE point.distance(r.location, end.location) <
-             point.distance(l.location, end.location) + 1000){1,}
+      ((here)-[:ROAD]->(next)
+       WHERE point.distance(next.location, end.location) <
+             point.distance(here.location, end.location) + 1000){1,}
       (end)
 RETURN start, end
 ```
@@ -121,8 +124,8 @@ RETURN p
 ```cypher
 // Find paths alternating between Person and Company
 MATCH path = (p:Person)
-             ((p1:Person)-[:WORKS_FOR]->(c:Company)
-              (c)-[:EMPLOYS]->(p2:Person)){1,3}
+             ((p1:Person)-[:WORKS_FOR]->(c:Company)-[:EMPLOYS]->(p2:Person)){1,3}
+             (colleague:Person)
 WHERE p.name = 'Alice'
 RETURN path
 ```
@@ -153,16 +156,24 @@ RETURN a, b
 
 ### Early Pruning
 
+Neo4j checks a condition during traversal only when the condition covers one node, one relationship
+or one hop. A condition that indexes into or slices `nodes(path)` is checked after every path is
+expanded:
+
 ```cypher
-// BAD - Filter after expansion
-MATCH path = (a)-[*1..10]->(b)
-WHERE all(n IN nodes(path) WHERE n.active = true)
+// BAD - Expands every path, then compares the nodes by position
+MATCH path = (a:Site {name: $name})-[:LINK*1..5]->(b)
+WHERE all(i IN range(0, length(path) - 1) WHERE nodes(path)[i + 1].rank > nodes(path)[i].rank)
 RETURN path
 
-// GOOD - Filter during expansion
-MATCH path = (a)((n WHERE n.active = true)-[]->(m WHERE m.active = true)){1,5}(b)
+// GOOD - Compares the two nodes of each hop during traversal
+MATCH path = (a:Site {name: $name})((x)-[:LINK]->(y) WHERE y.rank > x.rank){1,5}(b)
 RETURN path
 ```
+
+`all(n IN nodes(path) WHERE n.active)` and `all(r IN relationships(path) WHERE r.weight > 0.5)` are
+also checked during traversal, so they do not need a rewrite. Compare the `PROFILE` totals of both
+forms before you rewrite a path query for speed.
 
 ### Combining with Indexes
 
@@ -183,7 +194,7 @@ RETURN end
 MATCH (start:Account)
       ((a1)-[t:TRANSFER]->(a2) WHERE t.amount > 1000){4,10}
       (start)
-RETURN start, sum([x IN t | x.amount]) AS cycleAmount
+RETURN start, reduce(total = 0, x IN t | total + x.amount) AS cycleAmount
 ```
 
 ### Shortest Path with Constraints
@@ -239,12 +250,12 @@ MATCH (a)(()-[r:REL WHERE r.weight > 0.5]->())
 ### Complex Migration
 
 ```cypher
-// Old (inefficient)
+// Old
 MATCH path = (a)-[*1..5]->(b)
 WHERE all(n IN nodes(path) WHERE n.active = true)
   AND all(r IN relationships(path) WHERE r.weight > 0.5)
 
-// New with QPP (efficient)
+// New with QPP
 MATCH path = (a)
              ((n WHERE n.active = true)-[r WHERE r.weight > 0.5]->(m WHERE m.active = true)){1,5}
              (b)

@@ -9,19 +9,25 @@ This skill helps generate Neo4j Cypher queries using modern syntax patterns and 
 
 ## Quick Compatibility Check
 
-When generating Cypher queries, immediately avoid these REMOVED features:
+These forms fail with an error:
 
-- ❌ `id()` function → Use `elementId()`
-- ❌ Implicit grouping keys → Use explicit WITH clauses
-- ❌ Pattern expressions for lists → Use pattern comprehension or COLLECT subqueries
-- ❌ Repeated relationship variables → Use unique variable names
-- ❌ Automatic list to boolean coercion → Use explicit checks
+- ❌ Pattern expression used as a value, `size((n)-->())` → Use `COUNT {}`, `COLLECT {}` or a pattern
+  comprehension
+- ❌ Aggregate combined with a value that is not projected, `RETURN n.a, n.b + count(*)` → Project the
+  value with `WITH` first. `RETURN n.a, count(*)` is valid
+- ❌ List used as a boolean → Use `size(list) > 0`
+
+These forms run, but avoid them:
+
+- ❌ `id()`, which is deprecated → Use `elementId()`
+- ❌ The same relationship variable twice in one `MATCH`, which returns no rows → Use unique variable
+  names
 
 ## Core Principles for Query Generation
 
 1. **Use modern syntax patterns** - QPP for complex traversals, CALL subqueries for complex reads
 2. **Optimize during traversal** - Filter early within patterns, not after expansion
-3. **Always filter nulls when sorting** - Add IS NOT NULL checks for sorted properties
+3. **Choose where nulls go when sorting** - A null filter drops rows, see [Sorting rule](#sorting-rule)
 4. **Explicit is better than implicit** - Always use explicit grouping and type checking
 5. **Write set-based, not per-node** - One query with a `WHERE`/property condition beats fetching
    nodes and mutating them one by one (an N+1). E.g. delete all rows for one owner in one shot:
@@ -33,22 +39,26 @@ When generating Cypher queries, immediately avoid these REMOVED features:
 
    not "fetch matching nodes, then run one DELETE per node".
 
-## Critical Sorting Rule
+## Sorting rule
 
-**ALWAYS filter NULL values when sorting:**
+Neo4j sorts `null` as the largest value: last in ascending order, first in descending order. Filter
+nulls only when a row without the value does not belong in the result. A filter added to tidy the
+order removes nodes from the list the user reads.
 
 ```cypher
-// WRONG - May include null values
+// Every node belongs in the list: nulls last in descending order
 MATCH (n:Node)
 RETURN n.name, n.value
-ORDER BY n.value
+ORDER BY n.value IS NULL, n.value DESC
 
-// CORRECT - Filter nulls before sorting
+// Only nodes with a value belong in the list
 MATCH (n:Node)
 WHERE n.value IS NOT NULL
 RETURN n.name, n.value
-ORDER BY n.value
+ORDER BY n.value DESC
 ```
+
+Cypher has no `NULLS LAST` or `NULLS FIRST`: both are syntax errors.
 
 ## Query Pattern Selection Guide
 
@@ -57,18 +67,20 @@ ORDER BY n.value
 Use standard Cypher patterns with modern syntax:
 
 ```cypher
-MATCH (n:Label {property: value})
+MATCH (n:Label {property: $value})
 WHERE n.otherProperty IS :: STRING
 RETURN n
 ```
 
 ### For Variable-Length Paths
 
-Consider Quantified Path Patterns (QPP) for better performance:
+Use Quantified Path Patterns (QPP) when a hop has its own conditions or more than one relationship.
+Keep the arrow: `-[]-{1,5}` follows relationships in both directions. A quantified relationship gets
+the same plan as the older form.
 
 ```cypher
-// Instead of: MATCH (a)-[*1..5]->(b)
-// Use: MATCH (a)-[]-{1,5}(b)
+// Same result as: MATCH (a)-[*1..5]->(b)
+MATCH (a)-[]->{1,5}(b)
 
 // With filtering:
 MATCH (a)((n WHERE n.active)-[]->(m)){1,5}(b)
@@ -126,21 +138,6 @@ RETURN d.name, topEarners
 // Note: elementId returns a string, not integer
 ```
 
-### Sorting with Null Handling
-
-```cypher
-// Always add null check
-MATCH (n:Node)
-WHERE n.sortProperty IS NOT NULL
-RETURN n
-ORDER BY n.sortProperty
-
-// Or use NULLS LAST
-MATCH (n:Node)
-RETURN n
-ORDER BY n.sortProperty NULLS LAST
-```
-
 ## When to Load Reference Documentation
 
 Load the appropriate reference file when:
@@ -177,9 +174,9 @@ Before finalizing any generated query:
 
 1. ✅ No deprecated functions (id, btree indexes, etc.)
 2. ✅ Explicit grouping for aggregations
-3. ✅ NULL filters for all sorted properties
+3. ✅ Nulls dropped or placed on purpose in every `ORDER BY`
 4. ✅ Appropriate subquery patterns for reads
-5. ✅ Consider QPP for paths with filtering needs
+5. ✅ Same direction and bounds after rewriting a variable-length path
 6. ✅ Use COUNT{} instead of size() for pattern counting
 7. ✅ Variable scope clauses in CALL subqueries
 8. ✅ Unique variable names for relationships
@@ -194,13 +191,7 @@ Before finalizing any generated query:
 //          RETURN prop, cnt + other
 ```
 
-### "id() function not found"
-
-```cypher
-// Use elementId() but note it returns a string, not integer
-```
-
-### "Repeated variable" errors
+### No rows from a repeated relationship variable
 
 ```cypher
 // Problem: MATCH (a)-[r*]->(), (b)-[r*]->()
@@ -210,12 +201,12 @@ Before finalizing any generated query:
 ## Performance Tips
 
 1. **Start with indexed properties** - Always anchor patterns with indexed lookups
-2. **Filter early in QPP** - Apply WHERE clauses within the pattern
-3. **Filter nulls before sorting** - Prevent unexpected results and improve performance
-4. **Limit expansion depth** - Use reasonable upper bounds in quantifiers
-5. **Use EXISTS for existence checks** - More efficient than counting
-6. **Profile queries** - Use PROFILE to identify bottlenecks
-7. **Leave indexed properties unwrapped** - `toString(n.uuid) IN $ids` cannot use the `uuid` index
+2. **Write path conditions per hop** - A condition that indexes into or slices `nodes(path)` expands
+   every path first, see `references/qpp.md`
+3. **Limit expansion depth** - Use reasonable upper bounds in quantifiers
+4. **Use EXISTS for existence checks** - More efficient than counting
+5. **Profile queries** - Use PROFILE to identify bottlenecks
+6. **Leave indexed properties unwrapped** - `toString(n.uuid) IN $ids` cannot use the `uuid` index
 
 ## Entry Point of a Branch-Scoped Query
 
@@ -297,7 +288,4 @@ WHERE n.data IS :: LIST<STRING>
 
 - Inline filtering during traversal
 - Access to nodes and relationships in patterns
-- Significant performance improvements (up to 1000x)
 - Support for complex, multi-hop patterns
-
-Always prefer modern syntax patterns for better performance and maintainability.
