@@ -33,7 +33,7 @@ from .shared import (
     SERIAL_LABEL,
     SHARED_CARD_NAME,
     SLOT_KIND,
-    AttributeAddFailure,
+    MigrationFailure,
     SchemaChangeDataset,
     SchemaChangeHistorySnapshot,
     TestSchemaChangeBase,
@@ -647,9 +647,9 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
         client: InfrahubClient,
         schema_change_dataset: SchemaChangeDataset,
         schema_slot_height: dict[str, Any],
-        fail_attribute_add_migration: Callable[[AttributeAddFailure], None],
+        fail_attribute_add_migration: Callable[[MigrationFailure], None],
     ) -> None:
-        fail_attribute_add_migration(AttributeAddFailure(kind=SLOT_KIND, error=SLOT_MIGRATION_FAILURE))
+        fail_attribute_add_migration(MigrationFailure(kind=SLOT_KIND, error=SLOT_MIGRATION_FAILURE))
         branch_name = schema_change_dataset.branch_name
         branch = await registry.get_branch(db=db, branch=branch_name)
         registry_hash_before = registry.schema.get_schema_branch(name=branch_name).get_hash()

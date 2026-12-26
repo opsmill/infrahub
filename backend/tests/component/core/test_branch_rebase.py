@@ -45,7 +45,7 @@ from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.failing_migration import AttributeAddFailure, failing_attribute_add_migration
+from tests.helpers.failing_migration import MigrationFailure, failing_migration
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_load import load_schema_on_branch
@@ -705,7 +705,7 @@ async def test_failed_rebase_keeps_the_data_and_the_schema_of_the_branch(
         r"unchanged\. Rebase the branch again\.$"
     )
     with (
-        failing_attribute_add_migration(failure=AttributeAddFailure(kind=GADGET_KIND, error=MIGRATION_FAILURE)),
+        failing_migration(failure=MigrationFailure(kind=GADGET_KIND, error=MIGRATION_FAILURE)),
         pytest.raises(MigrationFailureError, match=expected_text),
     ):
         await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)

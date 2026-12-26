@@ -17,18 +17,13 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.rebase.changes_on_both_sides import (
-    CHANGED_ON_THE_BRANCH,
-    CHANGED_ON_THE_DEFAULT_BRANCH,
-    CREATED_ON_THE_BRANCH,
-    CREATED_ON_THE_DEFAULT_BRANCH_AFTER_ITS_LOADS,
-    CREATED_ON_THE_DEFAULT_BRANCH_BEFORE_ITS_LOADS,
-    UNCHANGED,
+    OWNERS_AFTER_A_REBASE,
+    assert_widgets_hold_the_values_of_both_sides,
     change_both_sides,
 )
 from tests.component.core.rebase.helpers import USER_ID, build_context, build_orchestrator, rebase_branch
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file
-from tests.helpers.stored_attributes import read_stored_attribute_values
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -243,22 +238,12 @@ class TestRebaseWithSchemaChangesOnBothSides:
     async def test_every_widget_holds_its_values_in_the_schema_of_both_sides(
         self, db: InfrahubDatabase, rebase_of_both_sides: RebaseOfBothSides
     ) -> None:
-        widget_ids = rebase_of_both_sides.widget_ids
-        values = await read_stored_attribute_values(
-            db=db, branch=rebase_of_both_sides.branch, node_ids=list(widget_ids.values())
+        await assert_widgets_hold_the_values_of_both_sides(
+            db=db,
+            branch=rebase_of_both_sides.branch,
+            widget_ids=rebase_of_both_sides.widget_ids,
+            owners=OWNERS_AFTER_A_REBASE,
         )
-
-        assert {name: values[widget_id] for name, widget_id in widget_ids.items()} == {
-            name: {"name": [name], "owner": [owner], "paint": ["red"], "size": [3], "weight": [7]}
-            for name, owner in {
-                UNCHANGED: "first",
-                CHANGED_ON_THE_BRANCH: "third",
-                CHANGED_ON_THE_DEFAULT_BRANCH: "default",
-                CREATED_ON_THE_BRANCH: "first",
-                CREATED_ON_THE_DEFAULT_BRANCH_BEFORE_ITS_LOADS: "first",
-                CREATED_ON_THE_DEFAULT_BRANCH_AFTER_ITS_LOADS: "first",
-            }.items()
-        }
 
     async def test_graph_is_valid(self, db: InfrahubDatabase, rebase_of_both_sides: RebaseOfBothSides) -> None:
         await verify_graph(db=db)

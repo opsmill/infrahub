@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -29,7 +29,8 @@ from tests.component.core.rebase.helpers import (
     STOPPED_WORKER_ID,
     USER_ID,
     CarBranch,
-    DelegatingGraphRebaser,
+    FailingMoveGraphRebaser,
+    MoveFailedError,
     RebaseStopper,
     assert_branch_is_rebased,
     build_context,
@@ -42,7 +43,7 @@ from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.lock import build_lock_token
-from tests.helpers.stopped_rebase_move import NBR_EDGES_OF_THE_FIRST_BATCH, stop_move_after_its_first_batch
+from tests.helpers.stopped_rebase_move import NBR_EDGES_OF_THE_FIRST_BATCH
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
@@ -62,24 +63,6 @@ def read_edges_of_name(edges: dict[str, StoredEdge], name: str) -> list[StoredEd
         for edge in edges.values()
         if edge.edge_type == DatabaseEdgeType.HAS_VALUE.value and edge.end.properties.get("value") == name
     ]
-
-
-class MoveFailedError(Exception):
-    """The error of a move of the edges that failed."""
-
-
-class FailingMoveGraphRebaser(DelegatingGraphRebaser):
-    """A graph rebaser whose move raises once its first batch has committed."""
-
-    nbr_moved_edges = 0
-    """The number of edges that held the rebase time as their start time when the move raised."""
-
-    @override
-    async def move(self, *, branch: Branch, at: Timestamp) -> int:
-        await stop_move_after_its_first_batch(db=self.db, branch=branch, at=at)
-        edges = await read_edges(db=self.db, branch_name=branch.name)
-        self.nbr_moved_edges = len([edge for edge in edges.values() if edge.properties["from"] == at.to_string()])
-        raise MoveFailedError("The move of the edges failed")
 
 
 @pytest.fixture

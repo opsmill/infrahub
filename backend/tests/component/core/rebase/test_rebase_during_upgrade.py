@@ -39,7 +39,7 @@ from tests.helpers.branch_edges import holds_previous_start_time
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import build_command_heartbeat
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.failing_migration import AttributeAddFailure, failing_attribute_add_migration
+from tests.helpers.failing_migration import MigrationFailure, failing_migration
 from tests.helpers.grace_period import pinned_grace_period
 from tests.helpers.lock import build_lock_token
 from tests.helpers.schema_load import load_schema_on_branch, schema_file
@@ -281,8 +281,8 @@ class TestRebaseDuringUpgrade:
         capsys.readouterr()
 
         with (
-            failing_attribute_add_migration(
-                failure=AttributeAddFailure(kind="TestCar", error="The migration failed on purpose", after_writes=True)
+            failing_migration(
+                failure=MigrationFailure(kind="TestCar", error="The migration failed on purpose", after_writes=True)
             ),
             override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
         ):
