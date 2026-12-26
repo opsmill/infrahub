@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
@@ -31,6 +30,7 @@ from infrahub.core.schema_change.factory import build_merge_schema_plan_builder,
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import RebaseNotEndedError
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.rebase.protocols import GraphRebaser, RebaseEnder, RebaseStateStore, StepApplierBuilder
+    from infrahub.core.rebase.refusals import RebaseFailure
     from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -265,7 +266,7 @@ class EnderOfAStoppedWorker:
         self,
         *,
         branch: Branch,
-        failure: str,
+        failure: RebaseFailure,
         user_id: str,
     ) -> StoppedRebaseOutcome:
         raise WorkerStoppedError(f"The worker of the rebase of branch '{branch.name}' stopped")
@@ -299,6 +300,7 @@ def replace_collaborators(
         schema_gate=orchestrator.schema_gate,
         build_step_applier=build_step_applier or orchestrator.build_step_applier,
         schema_manager=orchestrator.schema_manager,
+        lineage_builder=orchestrator.lineage_builder,
         graph_rebaser=graph_rebaser or orchestrator.graph_rebaser,
         branched_from_mover=orchestrator.branched_from_mover,
         clock=orchestrator.clock,
@@ -348,7 +350,7 @@ async def build_orchestrator_whose_removal_stops(
 ) -> RebaseOrchestrator:
     """Build the orchestrator of a rebase whose worker stops once the first batch of its removal has committed.
 
-    The rebase raises `RemovalStoppedError` and leaves the branch as it is at that point. Every other collaborator is
+    The rebase raises that it could not be ended, and leaves the branch as it is at that point. Every other collaborator is
     the one that the factory of the orchestrator builds.
     """
     orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=cache)
@@ -379,7 +381,6 @@ class RebaseStopper:
         orchestrator = await build_orchestrator_whose_removal_stops(
             db=self.db, default_branch=self.default_branch, branch=branch, cache=self.cache
         )
-        with pytest.raises(
-            RemovalStoppedError, match=f"^{re.escape(describe_stopped_removal(branch_name=branch.name))}$"
-        ):
+        with pytest.raises(RebaseNotEndedError, match=branch.name) as exc_info:
             await orchestrator.rebase(context=build_context(default_branch=self.default_branch), user_id=USER_ID)
+        assert isinstance(exc_info.value.__cause__, RemovalStoppedError)

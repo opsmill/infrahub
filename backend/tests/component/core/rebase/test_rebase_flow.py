@@ -12,11 +12,12 @@ from infrahub.core.branch.tasks import rebase_branch
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.manager import NodeManager
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
-from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError, ValidationError
+from infrahub.exceptions import RebaseRefusedError, StagedSchemaChangeApplyUnfinishedError
 from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, get_lock_cache_key
 from infrahub.message_bus.messages import RefreshRegistryBranches
 from infrahub.services.adapters.event import InfrahubEventService
@@ -293,7 +294,7 @@ class TestRebaseFlow:
         assert {key: await memory_cache.get(key=key) for key in locks_of_the_apply} == locks_of_the_apply
         await verify_graph(db=db)
 
-    async def test_rebase_whose_move_fails_after_its_first_batch_raises_the_error_and_leaves_the_branch_as_before(
+    async def test_rebase_whose_move_fails_after_its_first_batch_raises_that_it_was_rolled_back_and_leaves_the_branch_as_before(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -309,11 +310,16 @@ class TestRebaseFlow:
         )
         graph_rebaser = FailingMoveGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser)
 
-        with pytest.raises(MoveFailedError, match=r"^The move of the edges failed$"):
+        expected_message = (
+            f"Failed to rebase branch '{branch_name}'. The rebase was rolled back and the branch is unchanged. "
+            "Rebase the branch again."
+        )
+        with pytest.raises(RebaseRolledBackError, match=f"^{re.escape(expected_message)}$") as exc_info:
             await replace_collaborators(orchestrator, graph_rebaser=graph_rebaser).rebase(
                 context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
             )
 
+        assert isinstance(exc_info.value.__cause__, MoveFailedError)
         assert graph_rebaser.nbr_moved_edges == NBR_EDGES_OF_THE_FIRST_BATCH
         assert await read_branch_state(db=db, branch_name=branch_name) == before
         assert (before.status, before.rebase_started_at, before.status_before_rebase) == (
@@ -347,7 +353,7 @@ class TestRebaseFlow:
             " mutation, or update the data so that both branches agree:"
             f" data/{car_branch.renamed_car_id}/human_friendly_id/value, data/{car_branch.renamed_car_id}/name/value."
         )
-        with pytest.raises(ValidationError, match=f"^{re.escape(expected_message)}$"):
+        with pytest.raises(RebaseRefusedError, match=f"^{re.escape(expected_message)}$"):
             await run_rebase(branch_name)
 
         assert await read_branch_state(db=db, branch_name=branch_name) == before

@@ -23,15 +23,18 @@ from infrahub.core.models import SchemaBranchHash
 from infrahub.core.ownership.models import HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.rebase.branched_from_mover import BeforeMoveReading
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.orchestrator import RebaseOrchestrator, RebaseResult
 from infrahub.core.rebase.rebase_locker import RebaseLocker
+from infrahub.core.rebase.refusals import RebaseFailure
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
@@ -40,6 +43,7 @@ from infrahub.exceptions import (
     BranchNotFoundError,
     MergeRefusedError,
     MergeSchemaStepFailedError,
+    RebaseNotEndedError,
     StagedSchemaChangeApplyUnfinishedError,
     ValidationError,
 )
@@ -184,7 +188,6 @@ def build_device_schema(*attributes: str) -> SchemaBranch:
     return schema
 
 
-DEVICE_KIND = "TestDevice"
 SCHEMA_BEFORE_THE_STEPS = build_device_schema("name")
 SCHEMA_AFTER_THE_STEPS = build_device_schema("name", "serial")
 
@@ -471,6 +474,7 @@ def build_rebase(
         schema_gate=schema_gate,
         build_step_applier=step_applier_builder,
         schema_manager=schema_manager,
+        lineage_builder=SchemaNameLineageBuilder(),
         graph_rebaser=graph_rebaser,
         branched_from_mover=branched_from_mover,
         clock=clock,
@@ -561,10 +565,9 @@ async def test_rebase_runs_its_steps_in_order_and_gives_each_step_what_the_steps
         previous_branched_from=Timestamp(BRANCHED_FROM),
         branch_diff=rebase.branch_changes_reader.changes,
         application_id=APPLICATION_ID,
-        schema_diff=SCHEMA_BEFORE_THE_STEPS.diff(other=SCHEMA_AFTER_THE_STEPS),
+        attributes_renamed_by_branch={},
+        attributes_renamed_by_default_branch={},
     )
-    assert result.schema_diff is not None
-    assert list(result.schema_diff.changed) == [DEVICE_KIND]
 
 
 async def test_rebase_whose_plan_has_no_step_opens_the_branch_with_the_schema_hash_that_it_had() -> None:
@@ -576,7 +579,7 @@ async def test_rebase_whose_plan_has_no_step_opens_the_branch_with_the_schema_ha
 
     assert rebase.sequence == SEQUENCE_OF_A_REBASE_THAT_MOVES_THE_BRANCH
     assert rebase.state_store.opens == [StateOpen(branch=rebase.branch, schema_hash=SCHEMA_HASH, user_id=USER_ID)]
-    assert (result.application_id, result.schema_diff) == (None, None)
+    assert result.application_id is None
 
 
 @dataclass(frozen=True)
@@ -882,15 +885,20 @@ STEP_FAILURE = MergeSchemaStepFailedError(
     schema_path=None,
     step_timestamps=[REBASE_AT.add(seconds=1)],
 )
+STEP_FAILURE_TEXT = (
+    f"Failed to rebase branch '{BRANCH_NAME}': the schema change 'Add the attribute serial to TestDevice' (version 4) "
+    "failed in the migration node.attribute.add."
+)
+ROLLED_BACK_TEXT = "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
 
 
 @dataclass(frozen=True)
 class FailureUnderGraphLockCase:
     name: str
     failures: StepFailures
-    expected_error: BaseException
+    expected_cause: Exception
     expected_failure: str
-    """What the end of the rebase receives as the failure."""
+    """What the end of the rebase receives as the failure, and the start of the text that the rebase raises."""
 
     expected_sequence: list[str]
     """The calls until the failure."""
@@ -905,56 +913,48 @@ FAILURE_UNDER_GRAPH_LOCK_CASES = [
     FailureUnderGraphLockCase(
         name="read_before_the_move",
         failures=StepFailures(read_before_move_error=READ_FAILURE),
-        expected_error=READ_FAILURE,
+        expected_cause=READ_FAILURE,
         expected_failure=GENERAL_FAILURE,
         expected_sequence=SEQUENCE_UNTIL_THE_READ_BEFORE_THE_MOVE,
     ),
     FailureUnderGraphLockCase(
         name="second_batch_of_the_move_of_the_edges",
         failures=StepFailures(edge_move_error=EDGE_MOVE_FAILURE),
-        expected_error=EDGE_MOVE_FAILURE,
+        expected_cause=EDGE_MOVE_FAILURE,
         expected_failure=GENERAL_FAILURE,
         expected_sequence=SEQUENCE_UNTIL_THE_MOVE,
     ),
     FailureUnderGraphLockCase(
         name="transaction_that_moves_branched_from",
         failures=StepFailures(branched_from_move_error=BRANCHED_FROM_MOVE_FAILURE),
-        expected_error=BRANCHED_FROM_MOVE_FAILURE,
+        expected_cause=BRANCHED_FROM_MOVE_FAILURE,
         expected_failure=GENERAL_FAILURE,
         expected_sequence=[*SEQUENCE_UNTIL_THE_MOVE, MOVE_BRANCHED_FROM],
     ),
     FailureUnderGraphLockCase(
         name="step",
         failures=StepFailures(steps_error=STEP_FAILURE),
-        expected_error=STEP_FAILURE,
-        expected_failure=(
-            f"Failed to rebase branch '{BRANCH_NAME}': the schema change 'Add the attribute serial to TestDevice' "
-            "(version 4) failed in the migration node.attribute.add."
-        ),
-        expected_sequence=SEQUENCE_UNTIL_THE_STEPS,
-    ),
-    FailureUnderGraphLockCase(
-        name="cancellation_during_the_steps",
-        failures=StepFailures(steps_error=CANCELLATION),
-        expected_error=CANCELLATION,
-        expected_failure=GENERAL_FAILURE,
+        expected_cause=STEP_FAILURE,
+        expected_failure=STEP_FAILURE_TEXT,
         expected_sequence=SEQUENCE_UNTIL_THE_STEPS,
     ),
 ]
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FAILURE_UNDER_GRAPH_LOCK_CASES])
-async def test_rebase_that_fails_under_the_graph_lock_is_ended_with_its_failure_and_raises_the_error(
+async def test_rebase_that_fails_under_the_graph_lock_is_ended_with_its_failure_and_raises_that_it_was_rolled_back(
     case: FailureUnderGraphLockCase,
 ) -> None:
     rebase = build_rebase(failures=case.failures)
 
-    with pytest.raises(type(case.expected_error), match=rf"^{re.escape(str(case.expected_error))}$"):
+    expected_text = f"{case.expected_failure} {ROLLED_BACK_TEXT}"
+    with pytest.raises(RebaseRolledBackError, match=rf"^{re.escape(expected_text)}$") as exc_info:
         await rebase.run()
 
+    assert exc_info.value.__cause__ is case.expected_cause
     assert rebase.sequence == [*case.expected_sequence, *SEQUENCE_OF_THE_END_OF_A_FAILED_REBASE]
     assert rebase.stopped_rebase_ender.ends_of_failed_rebases == [
-        FailedRebaseEnd(branch=rebase.branch, failure=case.expected_failure, user_id=USER_ID)
+        FailedRebaseEnd(branch=rebase.branch, failure=RebaseFailure(reason=case.expected_failure), user_id=USER_ID)
     ]
     assert rebase.state_store.opens == []
 
@@ -984,7 +984,7 @@ FAILED_END_CASES = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FAILED_END_CASES])
-async def test_rebase_raises_its_own_error_and_logs_the_error_of_an_end_that_fails(
+async def test_rebase_raises_that_it_could_not_be_ended_and_logs_the_error_of_an_end_that_fails(
     case: FailedEndCase, caplog: pytest.LogCaptureFixture
 ) -> None:
     rebase = build_rebase(
@@ -992,13 +992,18 @@ async def test_rebase_raises_its_own_error_and_logs_the_error_of_an_end_that_fai
             steps_error=STEP_FAILURE, refresh_after_failure_error=case.refresh_error, end_error=case.end_error
         )
     )
+    expected_text = (
+        f"{STEP_FAILURE_TEXT} The rebase could not be ended, so the branch accepts no write. The merge watcher task, "
+        "which runs each minute, ends the rebase, and so does the next rebase of the branch."
+    )
 
     with (
         caplog.at_level(logging.ERROR, logger=LOGGER_NAME),
-        pytest.raises(MergeSchemaStepFailedError, match=rf"^{re.escape(STEP_FAILURE.message)}$"),
+        pytest.raises(RebaseNotEndedError, match=rf"^{re.escape(expected_text)}$") as exc_info,
     ):
         await rebase.run()
 
+    assert exc_info.value.__cause__ is STEP_FAILURE
     assert read_logged_errors(caplog) == [
         f"The rebase of branch '{BRANCH_NAME}' failed and could not be ended; the next rebase of the branch ends it, "
         "and so does the merge watcher task"
@@ -1034,17 +1039,30 @@ async def test_rebase_returns_its_result_when_the_end_finds_or_leaves_the_branch
         previous_branched_from=Timestamp(BRANCHED_FROM),
         branch_diff=rebase.branch_changes_reader.changes,
         application_id=APPLICATION_ID,
-        schema_diff=SCHEMA_BEFORE_THE_STEPS.diff(other=SCHEMA_AFTER_THE_STEPS),
+        attributes_renamed_by_branch={},
+        attributes_renamed_by_default_branch={},
     )
 
 
-async def test_rebase_that_is_cancelled_after_the_branch_is_rebased_raises_the_cancellation() -> None:
-    rebase = build_rebase(failures=StepFailures(steps_error=CANCELLATION, end_outcome=StoppedRebaseOutcome.FINISHED))
+@pytest.mark.parametrize(
+    "end_outcome",
+    [
+        pytest.param(StoppedRebaseOutcome.ROLLED_BACK, id="end_rolls_the_rebase_back"),
+        pytest.param(StoppedRebaseOutcome.FINISHED, id="end_finishes_the_branch"),
+    ],
+)
+async def test_rebase_that_is_cancelled_under_the_graph_lock_is_ended_and_raises_the_cancellation(
+    end_outcome: StoppedRebaseOutcome,
+) -> None:
+    rebase = build_rebase(failures=StepFailures(steps_error=CANCELLATION, end_outcome=end_outcome))
 
     with pytest.raises(asyncio.CancelledError, match=r"^The task was cancelled$"):
         await rebase.run()
 
     assert rebase.sequence == [*SEQUENCE_UNTIL_THE_STEPS, *SEQUENCE_OF_THE_END_OF_A_FAILED_REBASE]
+    assert rebase.stopped_rebase_ender.ends_of_failed_rebases == [
+        FailedRebaseEnd(branch=rebase.branch, failure=RebaseFailure(reason=GENERAL_FAILURE), user_id=USER_ID)
+    ]
 
 
 @dataclass(frozen=True)

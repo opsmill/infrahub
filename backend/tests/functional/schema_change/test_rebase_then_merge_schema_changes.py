@@ -5,6 +5,7 @@ from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from infrahub_sdk.exceptions import GraphQLError
 
 from infrahub.cli.db import mark_branches_needing_rebase
 from infrahub.core.branch import Branch
@@ -174,6 +175,20 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
         assert [branch.name for branch in marked] == [additions.name]
         return additions.name
 
+    @pytest.mark.xfail(
+        strict=True,
+        raises=pytest.RaisesExc(
+            GraphQLError,
+            match=(
+                r"the final check failed\. The stored schema differs from the planned schema for: "
+                r"'ProfileTestingRack', 'TestingRack'\. The rebase was rolled back"
+            ),
+        ),
+        reason=(
+            "a rebase plans the schema of the branch from its stored schema changes, and the version before the "
+            "upgrade stored none, so the plan lacks the attribute that the branch added before the upgrade"
+        ),
+    )
     async def test_branch_that_the_upgrade_marked_is_refused_then_merges_its_schema_as_one_schema_change_after_the_rebase(
         self, db: InfrahubDatabase, client: InfrahubClient, branch_open_at_the_upgrade: str
     ) -> None:

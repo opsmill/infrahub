@@ -7,12 +7,12 @@ from infrahub.core.merge.application_closer import FailedMergeApplication
 from infrahub.core.merge.rollback_handler import PreMergeState
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import RebaseNotRolledBackError
+from infrahub.exceptions import RebaseNotEndedError
 from infrahub.lock import get_lock_cache_key
 
 from .constants import GLOBAL_LOCKS_OF_A_REBASE
 from .gate import STOPPED_REBASE_STATES
-from .refusals import REBASE_NOT_ROLLED_BACK_ADVICE, REBASE_ROLLED_BACK_ADVICE, REBASE_STOPPED_FAILURE
+from .refusals import REBASE_STOPPED_FAILURE
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from .gate import RebaseGate
     from .protocols import BranchRefreshAnnouncer, GraphRebaser, RebaseStateStore, RollbackHandlerBuilder
     from .rebase_locker import RebaseLocker
+    from .refusals import RebaseFailure
 
 
 class StoppedRebaseOutcome(Enum):
@@ -105,7 +106,7 @@ class StoppedRebaseEnder:
                 not saved.
             InitializationError: When the rebase had no application, the branch moved to the rebase time and holds no
                 schema hash. The branch is not saved.
-            RebaseNotRolledBackError: When a part of the rollback failed. The branch keeps the start time of the
+            RebaseNotEndedError: When a part of the rollback failed. The branch keeps the start time of the
                 rebase, so that another end rolls it back.
 
         """
@@ -129,7 +130,7 @@ class StoppedRebaseEnder:
                 not saved.
             InitializationError: When the rebase had no application, the branch moved to the rebase time and holds no
                 schema hash. The branch is not saved.
-            RebaseNotRolledBackError: When a part of the rollback failed. The branch keeps the start time of the
+            RebaseNotEndedError: When a part of the rollback failed. The branch keeps the start time of the
                 rebase, so that another end rolls it back.
 
         """
@@ -142,21 +143,22 @@ class StoppedRebaseEnder:
         async with self.lock_registry.global_graph_lock():
             return await self.end_under_graph_lock(branch=branch, failure=REBASE_STOPPED_FAILURE, user_id=user_id)
 
-    async def end_under_graph_lock(self, *, branch: Branch, failure: str, user_id: str) -> StoppedRebaseOutcome:
+    async def end_under_graph_lock(
+        self, *, branch: Branch, failure: RebaseFailure, user_id: str
+    ) -> StoppedRebaseOutcome:
         """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock.
 
         The branch object is changed and saved, unless there is nothing to end. A second call ends nothing.
 
         Args:
-            failure: What failed in the rebase, as one or more sentences, which the application of a rebase that is
-                rolled back stores.
+            failure: What failed in the rebase, which the application of a rebase that is rolled back stores.
 
         Raises:
             ValueError: When the branch holds the start time of a rebase and no status from before it. The branch is
                 not saved.
             InitializationError: When the rebase had no application, the branch moved to the rebase time and holds no
                 schema hash. The branch is not saved.
-            RebaseNotRolledBackError: When a part of the rollback failed. The branch keeps the start time of the
+            RebaseNotEndedError: When a part of the rollback failed. The branch keeps the start time of the
                 rebase, so that another end rolls it back.
 
         """
@@ -202,13 +204,13 @@ class StoppedRebaseEnder:
         return StoppedRebaseOutcome.FINISHED
 
     async def _roll_back(
-        self, *, branch: Branch, application: MergeApplicationRecord, failure: str, user_id: str
+        self, *, branch: Branch, application: MergeApplicationRecord, failure: RebaseFailure, user_id: str
     ) -> StoppedRebaseOutcome:
         """Revert a rebase whose application is not applied, and give the branch the state from before the rebase.
 
         Raises:
             ValueError: When the application holds no `branched_from` from before the rebase. Nothing is reverted.
-            RebaseNotRolledBackError: When a part of the rollback failed.
+            RebaseNotEndedError: When a part of the rollback failed.
 
         """
         branched_from = application.application.branched_from
@@ -229,11 +231,11 @@ class StoppedRebaseEnder:
             application=FailedMergeApplication(
                 record=application,
                 reverted_status=SchemaChangeApplicationStatus.ROLLED_BACK,
-                reverted_error=f"{failure} {REBASE_ROLLED_BACK_ADVICE}",
-                failed_error=f"{failure} {REBASE_NOT_ROLLED_BACK_ADVICE}",
+                reverted_error=failure.rolled_back_text,
+                failed_error=failure.not_rolled_back_text,
             ),
             user_id=user_id,
         )
         if not is_rolled_back:
-            raise RebaseNotRolledBackError(f"Branch '{branch.name}': {failure} {REBASE_NOT_ROLLED_BACK_ADVICE}")
+            raise RebaseNotEndedError(f"Branch '{branch.name}': {failure.not_rolled_back_text}")
         return StoppedRebaseOutcome.ROLLED_BACK

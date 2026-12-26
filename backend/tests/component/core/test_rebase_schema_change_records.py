@@ -7,7 +7,8 @@ last test of a class then changes that schema.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -25,13 +26,14 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
     SchemaChangeEdgeType,
     SchemaChangeRecordLabel,
     SchemaChangeSource,
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.factory import build_rebase_application_repository, build_schema_change_repository
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.database.validation import verify_graph
 from infrahub.workers.dependencies import build_database, get_cache
@@ -282,7 +284,32 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             OLDER_GRAPH_VERSION,
             refused.branched_from,
         )
-        assert await read_branch_schema_change_records(db=db, branch=refused.name) == refused_records_before
+        application = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=refused.name)
+        assert application is not None
+        assert (application.application.status, application.application.error) == (
+            SchemaChangeApplicationStatus.ROLLED_BACK,
+            "Failed to rebase branch 'upgrade-refused'. The schema changes of the branch upgrade-refused could not be "
+            "built from its schema during its rebase: The branch renamed the attributes 'color', 'finish' of "
+            "'TestingWidget' so that one of them took the name that another one had. The rebase was rolled back and "
+            "the branch is unchanged. Make the branch's changes again on a new branch, and make each change that "
+            "reuses a name in a separate schema load.",
+        )
+        refused_records = await read_branch_schema_change_records(db=db, branch=refused.name)
+        records_of_the_rebase = {
+            uuid: record for uuid, record in refused_records.items() if uuid not in refused_records_before
+        }
+        assert Counter(record.label for record in records_of_the_rebase.values()) == {
+            SchemaChangeRecordLabel.APPLICATION.value: 1,
+            SchemaChangeRecordLabel.STEP.value: len(SWAP_OF_TWO_ATTRIBUTE_NAMES),
+            SchemaChangeRecordLabel.MIGRATION.value: len(SWAP_OF_TWO_ATTRIBUTE_NAMES),
+        }
+        # The records of the rebase add edges to the schema changes and to their operations.
+        assert {
+            uuid: replace(
+                refused_records[uuid], edges=tuple(edge for edge in refused_records[uuid].edges if edge in before.edges)
+            )
+            for uuid, before in refused_records_before.items()
+        } == refused_records_before
         assert [stored.source for stored in await _applied_schema_changes(db=db, branch=refused)] == [
             SchemaChangeSource.USER
         ] * len(SWAP_OF_TWO_ATTRIBUTE_NAMES)

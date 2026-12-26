@@ -19,13 +19,13 @@ if TYPE_CHECKING:
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.models import SchemaBranchHash, SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.models import SchemaBranchHash, SchemaDiff
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
 
     from .branched_from_mover import BeforeMoveReading
-    from .combined_schema import SchemasBeforeRebase
+    from .refusals import RebaseFailure
     from .stopped_rebase_ender import StoppedRebaseOutcome
 
 
@@ -78,34 +78,6 @@ class OwnerListResolutionReader(Protocol):
 
     async def read(self, *, branch: Branch) -> list[OwnerDiffResolution]:
         """Return the holders whose conflict on an owner list or a source list is resolved for the branch."""
-        ...
-
-
-class SchemaRebaser(Protocol):
-    """Validates the data of one branch before its rebase, and migrates the branch afterwards."""
-
-    async def validate_constraints(self, *, diff: EnrichedDiffRootMetadata) -> None:
-        """Refuse the rebase for data that the schema after the rebase refuses.
-
-        Raises:
-            ValidationError: When a node violates a constraint, or when the validation of a constraint raised.
-
-        """
-        ...
-
-    async def read_schemas_before_move(self) -> SchemasBeforeRebase | None:
-        """Return the two schemas that the migrations start from, or none when the branch has the schema of the default branch."""
-        ...
-
-    async def migrate(
-        self, *, schemas: SchemasBeforeRebase | None, rebase_at: Timestamp, context: InfrahubContext, user_id: str
-    ) -> list[SchemaUpdateMigrationInfo]:
-        """Run the migrations that the rebased branch needs, and return them; with no schemas, nothing runs.
-
-        Raises:
-            MigrationError: When a migration failed.
-
-        """
         ...
 
 
@@ -243,12 +215,13 @@ class RebaseEnder(Protocol):
         """End the rebase whose start time the branch holds, for a caller that holds only the rebase lock of the branch."""
         ...
 
-    async def end_under_graph_lock(self, *, branch: Branch, failure: str, user_id: str) -> StoppedRebaseOutcome:
+    async def end_under_graph_lock(
+        self, *, branch: Branch, failure: RebaseFailure, user_id: str
+    ) -> StoppedRebaseOutcome:
         """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock.
 
         Args:
-            failure: What failed in the rebase, as one or more sentences, which the application of a rebase that is
-                rolled back stores.
+            failure: What failed in the rebase, which the application of a rebase that is rolled back stores.
 
         """
         ...

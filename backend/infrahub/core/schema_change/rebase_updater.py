@@ -125,8 +125,13 @@ class RebaseSchemaChangeUpdater:
             )
         except SCHEMA_DIFFERENCE_ERRORS as exc:
             raise RebaseSchemaChangeRecordsError(
-                f"The schema changes of the branch {branch.name} could not be built from its schema during its "
-                f"rebase: {self._difference_error_text(error=exc)}"
+                reason=(
+                    f"The schema changes of the branch {branch.name} could not be built from its schema during its "
+                    f"rebase: {self._difference_error_text(error=exc)}"
+                ),
+                advice=REUSED_NAME_REBASE_ADVICE
+                if isinstance(exc, SchemaAttributeRenameChainError | SchemaNameReusedError)
+                else None,
             ) from exc
 
         version = await self.version_resolver.resolve_first(branch=branch)
@@ -164,20 +169,18 @@ class RebaseSchemaChangeUpdater:
             raise self._write_error(branch=branch) from exc
 
     def _difference_error_text(self, *, error: Exception) -> str:
-        """Return the text of an error that building the difference raised, with the advice when the branch reused a name."""
+        """Return the text of an error that building the difference raised, which names the renames when the branch reused a name."""
         if isinstance(error, SchemaAttributeRenameChainError):
             attributes = ", ".join(f"'{name}'" for name in error.attributes)
-            renames = (
+            return (
                 f"The branch renamed the attributes {attributes} of '{error.kind}' so that one of them took the name "
                 "that another one had."
             )
-        elif isinstance(error, SchemaNameReusedError):
-            renames = f"The branch freed the kind name '{error.kind}' and gave it to another kind."
-        else:
-            return str(error)
-        return f"{renames} {REUSED_NAME_REBASE_ADVICE}"
+        if isinstance(error, SchemaNameReusedError):
+            return f"The branch freed the kind name '{error.kind}' and gave it to another kind."
+        return str(error)
 
     def _write_error(self, *, branch: Branch) -> RebaseSchemaChangeRecordsError:
         return RebaseSchemaChangeRecordsError(
-            f"The schema change records of the branch {branch.name} could not be written during its rebase."
+            reason=f"The schema change records of the branch {branch.name} could not be written during its rebase."
         )

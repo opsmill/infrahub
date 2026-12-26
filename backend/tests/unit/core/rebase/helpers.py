@@ -20,10 +20,10 @@ if TYPE_CHECKING:
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.models import SchemaBranchHash, SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.models import SchemaBranchHash, SchemaDiff
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
     from infrahub.core.rebase.branched_from_mover import BeforeMoveReading
-    from infrahub.core.rebase.combined_schema import SchemasBeforeRebase
+    from infrahub.core.rebase.refusals import RebaseFailure
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
@@ -40,15 +40,12 @@ OPEN_STATE_UNLESS_UPGRADE_NEEDED = "open_state_unless_upgrade_needed"
 ANNOUNCE_REFRESH = "announce_refresh"
 CHECK_GATE = "check_gate"
 APPLY_STEPS = "apply_steps"
-VALIDATE_CONSTRAINTS = "validate_constraints"
 READ_BRANCH_CHANGES = "read_branch_changes"
 READ_BEFORE_MOVE = "read_before_move"
-READ_SCHEMAS_BEFORE_MOVE = "read_schemas_before_move"
 MOVE_EDGES = "move_edges"
 RESTORE_START_TIMES = "restore_start_times"
 MOVE_BRANCHED_FROM = "move_branched_from"
 REFRESH_CACHED_BRANCH = "refresh_cached_branch"
-MIGRATE = "migrate"
 DELETE_CLOSED_EDGES = "delete_closed_edges"
 REMOVE_START_TIMES = "remove_start_times"
 ROLL_BACK = "roll_back"
@@ -239,7 +236,7 @@ class StoppedRebaseEnd:
 @dataclass(frozen=True)
 class FailedRebaseEnd:
     branch: Branch
-    failure: str
+    failure: RebaseFailure
     user_id: str
 
 
@@ -273,7 +270,9 @@ class RecordingStoppedRebaseEnder:
         branch.rebase_started_at = None
         return StoppedRebaseOutcome.FINISHED
 
-    async def end_under_graph_lock(self, *, branch: Branch, failure: str, user_id: str) -> StoppedRebaseOutcome:
+    async def end_under_graph_lock(
+        self, *, branch: Branch, failure: RebaseFailure, user_id: str
+    ) -> StoppedRebaseOutcome:
         self.calls.record(END_REBASE_UNDER_GRAPH_LOCK)
         self.ends_of_failed_rebases.append(FailedRebaseEnd(branch=branch, failure=failure, user_id=user_id))
         if self.error is not None:
@@ -314,14 +313,6 @@ class FixedBranchChangesReader:
         self.calls.record(READ_BRANCH_CHANGES)
         self.diffs.append(diff)
         return self.changes
-
-
-@dataclass(frozen=True)
-class MigrateCall:
-    schemas: SchemasBeforeRebase | None
-    rebase_at: Timestamp
-    context: InfrahubContext
-    user_id: str
 
 
 class FixedConflictLevelReader:
@@ -427,56 +418,6 @@ class RecordingStepApplier:
         if builder.error is not None:
             raise builder.error
         return None
-
-
-@dataclass(frozen=True)
-class SchemaRebaserResults:
-    """What the methods of a schema rebaser return."""
-
-    schemas: SchemasBeforeRebase | None
-    migrations: list[SchemaUpdateMigrationInfo]
-
-
-class RecordingCombinedSchemaRebaser:
-    """A schema rebaser that returns what it was built with and keeps each call; it reads and migrates nothing.
-
-    The validation of the constraints raises `validate_error` and the migrations raise `migrate_error`, when it has
-    them.
-    """
-
-    def __init__(
-        self,
-        *,
-        calls: CallLog,
-        results: SchemaRebaserResults,
-        validate_error: Exception | None = None,
-        migrate_error: Exception | None = None,
-    ) -> None:
-        self.calls = calls
-        self.results = results
-        self.validate_error = validate_error
-        self.migrate_error = migrate_error
-        self.validated_diffs: list[EnrichedDiffRootMetadata] = []
-        self.migrate_calls: list[MigrateCall] = []
-
-    async def validate_constraints(self, *, diff: EnrichedDiffRootMetadata) -> None:
-        self.calls.record(VALIDATE_CONSTRAINTS)
-        self.validated_diffs.append(diff)
-        if self.validate_error is not None:
-            raise self.validate_error
-
-    async def read_schemas_before_move(self) -> SchemasBeforeRebase | None:
-        self.calls.record(READ_SCHEMAS_BEFORE_MOVE)
-        return self.results.schemas
-
-    async def migrate(
-        self, *, schemas: SchemasBeforeRebase | None, rebase_at: Timestamp, context: InfrahubContext, user_id: str
-    ) -> list[SchemaUpdateMigrationInfo]:
-        self.calls.record(MIGRATE)
-        self.migrate_calls.append(MigrateCall(schemas=schemas, rebase_at=rebase_at, context=context, user_id=user_id))
-        if self.migrate_error is not None:
-            raise self.migrate_error
-        return self.results.migrations
 
 
 @dataclass(frozen=True)

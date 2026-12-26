@@ -62,6 +62,7 @@ from infrahub.core.schema_change.factory import (
     build_unstored_before_merge_check,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
+from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import EVERY_NODE_CHANGE
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
@@ -285,6 +286,7 @@ def build_rebase_orchestrator(
             lock_registry=lock.registry,
         ),
         schema_manager=registry.schema,
+        lineage_builder=SchemaNameLineageBuilder(),
         graph_rebaser=graph_rebaser,
         branched_from_mover=BranchedFromMover(
             db=db,

@@ -12,6 +12,7 @@ from infrahub.core.models import SchemaBranchHash
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.rebase_locker import RebaseLocker
+from infrahub.core.rebase.refusals import RebaseFailure
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -25,7 +26,7 @@ from infrahub.core.schema_change.merge_application_repository import MergeApplic
 from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeStep
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import InitializationError, RebaseNotRolledBackError
+from infrahub.exceptions import InitializationError, RebaseNotEndedError
 from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, get_lock_cache_key
 from infrahub.locks.cleaner import StaleLockCleaner
 from tests.adapters.cache import MemoryCache
@@ -305,7 +306,9 @@ async def test_end_under_graph_lock_rolls_back_a_rebase_whose_application_is_not
     ender = build_ender(application=application)
     branch = build_branch_in_a_rebase(branched_from=branched_from)
 
-    outcome = await ender.ender.end_under_graph_lock(branch=branch, failure=FAILURE, user_id=USER_ID)
+    outcome = await ender.ender.end_under_graph_lock(
+        branch=branch, failure=RebaseFailure(reason=FAILURE), user_id=USER_ID
+    )
 
     assert outcome is StoppedRebaseOutcome.ROLLED_BACK
     assert ender.calls.order == [ROLL_BACK]
@@ -345,7 +348,7 @@ async def test_end_raises_when_the_rollback_does_not_complete() -> None:
     branch = build_branch_in_a_rebase(branched_from=BRANCHED_FROM_AFTER_THE_MOVE)
 
     with pytest.raises(
-        RebaseNotRolledBackError,
+        RebaseNotEndedError,
         match=(
             rf"^Branch '{BRANCH_NAME}': The rebase stopped before it ended\. The rebase could not be rolled back, so "
             r"the branch accepts no write\. The merge watcher task, which runs each minute, rolls the rebase back, "

@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
-from infrahub.exceptions import MergeFinalCheckFailedError, MergeRefusedError, MergeSchemaStepFailedError
+from infrahub.exceptions import (
+    MergeFinalCheckFailedError,
+    MergeRefusedError,
+    MergeSchemaStepFailedError,
+    RebaseSchemaChangeRecordsError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -22,28 +28,62 @@ REBASE_UNRESOLVED_CONFLICT_ADVICE = (
 )
 """What a user does about a conflict on a schema property that has no selection, because a rebase keeps the side of the branch."""
 
-REBASE_STOPPED_FAILURE = "The rebase stopped before it ended."
-"""What failed in a rebase whose worker stopped."""
+REBASE_AGAIN_ADVICE = "Rebase the branch again."
+"""What a user does after a rebase that was undone, unless its failure names another action."""
 
-REBASE_ROLLED_BACK_ADVICE = "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
-"""What a user does after a rebase that Infrahub rolled back."""
-
-REBASE_NOT_ROLLED_BACK_ADVICE = (
+REBASE_NOT_ROLLED_BACK_OUTCOME = (
     "The rebase could not be rolled back, so the branch accepts no write. The merge watcher task, which runs each "
     "minute, rolls the rebase back, and so does the next rebase of the branch."
 )
 """What happens to a branch whose rebase Infrahub could not roll back."""
 
+REBASE_NOT_ENDED_OUTCOME = (
+    "The rebase could not be ended, so the branch accepts no write. The merge watcher task, which runs each minute, "
+    "ends the rebase, and so does the next rebase of the branch."
+)
+"""What happens to a branch whose rebase raised an error that Infrahub could neither undo nor finish."""
 
-def describe_failed_rebase(*, branch_name: str, error: BaseException) -> str:
-    """Return what failed in a rebase, with a reason only for a failed step or final check.
+
+@dataclass(frozen=True)
+class RebaseFailure:
+    """What failed in a rebase after its first write to the graph, in texts that hold no value of a node and no message of the database."""
+
+    reason: str
+    """What failed, as one or more sentences."""
+
+    advice: str = REBASE_AGAIN_ADVICE
+    """What a user does once the rebase was undone."""
+
+    @property
+    def rolled_back_text(self) -> str:
+        return f"{self.reason} The rebase was rolled back and the branch is unchanged. {self.advice}"
+
+    @property
+    def not_rolled_back_text(self) -> str:
+        return f"{self.reason} {REBASE_NOT_ROLLED_BACK_OUTCOME}"
+
+    @property
+    def not_ended_text(self) -> str:
+        return f"{self.reason} {REBASE_NOT_ENDED_OUTCOME}"
+
+
+REBASE_STOPPED_FAILURE = RebaseFailure(reason="The rebase stopped before it ended.")
+"""What failed in a rebase whose worker stopped."""
+
+
+def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseFailure:
+    """Return what failed in a rebase, with a reason only for a failed step, final check or write of the schema changes.
 
     The text of any other error is left out, because it can hold a value of a node or a message of the database.
     """
-    text = f"Failed to rebase branch '{branch_name}'"
+    failed = f"Failed to rebase branch '{branch_name}'"
+    if isinstance(error.__cause__, RebaseSchemaChangeRecordsError):
+        return RebaseFailure(
+            reason=f"{failed}. {error.__cause__.reason}", advice=error.__cause__.advice or REBASE_AGAIN_ADVICE
+        )
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
-        text = f"{text}: {error.message}"
-    return f"{text.removesuffix('.')}."
+        failed = f"{failed}: {error.message}"
+    return RebaseFailure(reason=f"{failed.removesuffix('.')}.")
 
 
 def refuse_rebase_for_data_constraints(
@@ -104,6 +144,15 @@ def describe_diff_that_ends_before_rebase(*, branch_name: str) -> str:
     return (
         f"The rebase of branch '{branch_name}' received a diff of the branch that ends before the rebase started, "
         "because other updates of that diff were in progress. The branch is unchanged. Rebase the branch again."
+    )
+
+
+def describe_validations_that_could_not_run(*, branch_name: str) -> str:
+    """Return the refusal of a rebase whose validations raised an error, so that nothing tells whether the branch can be rebased."""
+    return (
+        f"The rebase of branch '{branch_name}' could not run the validations of its schema changes and its data. "
+        "The branch is unchanged. Rebase the branch again. If the validations fail to run again, read the "
+        "error in the log of the rebase task."
     )
 
 

@@ -18,6 +18,7 @@ from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier, Step
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
@@ -26,12 +27,11 @@ from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, Sch
 from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
-from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaChangesRefusedError
+from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaChangesRefusedError, RebaseNotEndedError
 from tests.component.core.rebase.helpers import (
     USER_ID,
     DelegatingGraphRebaser,
     EnderOfAStoppedWorker,
-    RemovalStoppedError,
     build_context,
     build_ender,
     build_orchestrator,
@@ -82,6 +82,7 @@ BRANCH_NAMES = (
     FAILED_OPENING_BRANCH,
 )
 
+RENAMES_OF_THE_DEFAULT_BRANCH = {WIDGET_KIND: {"color": "shade"}, f"Profile{WIDGET_KIND}": {"color": "shade"}}
 ROLLED_BACK_TEXT = "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
 
 
@@ -327,7 +328,7 @@ class TestStepsOfARebase:
         await load_schema_on_branch(db=db, branch=main, schema=_widget_schema(shade, NUMBER))
         return changed_branches
 
-    async def test_rebase_whose_final_check_fails_raises_the_error_and_leaves_the_branch_as_before(
+    async def test_rebase_whose_final_check_fails_raises_that_it_was_rolled_back_and_leaves_the_branch_as_before(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -348,12 +349,18 @@ class TestStepsOfARebase:
             ),
         )
 
-        with pytest.raises(MergeFinalCheckFailedError, match=WIDGET_KIND) as exc_info:
+        expected_text = (
+            f"Failed to rebase branch '{ROLLED_BACK_BRANCH}': the final check failed. The stored schema differs from "
+            f"the planned schema for: '{WIDGET_KIND}'. {ROLLED_BACK_TEXT}"
+        )
+        with pytest.raises(RebaseRolledBackError, match=f"^{re.escape(expected_text)}$") as exc_info:
             await failing_orchestrator.rebase(
                 context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
             )
 
-        assert len(exc_info.value.step_timestamps) == 2
+        final_check_error = exc_info.value.__cause__
+        assert isinstance(final_check_error, MergeFinalCheckFailedError)
+        assert len(final_check_error.step_timestamps) == 2
         assert await read_branch_state(db=db, branch_name=ROLLED_BACK_BRANCH) == before
         assert await read_hash_of_schema_in_database(db=db, branch_name=ROLLED_BACK_BRANCH) == before.schema_hash.main
         assert registry.schema.get_schema_branch(name=ROLLED_BACK_BRANCH).get_hash() == before.schema_hash.main
@@ -365,8 +372,7 @@ class TestStepsOfARebase:
         application = (await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)).application
         assert (application.status, application.error) == (
             SchemaChangeApplicationStatus.ROLLED_BACK,
-            f"Failed to rebase branch '{ROLLED_BACK_BRANCH}': the final check failed. The stored schema differs from "
-            f"the planned schema for: '{WIDGET_KIND}'. {ROLLED_BACK_TEXT}",
+            expected_text,
         )
         await _assert_write_is_accepted(db=db, cache=memory_cache, branch_name=branch.name)
         await verify_graph(db=db)
@@ -402,7 +408,7 @@ class TestStepsOfARebase:
                 orchestrator.build_step_applier, final_check=FailingFinalCheck()
             ),
         )
-        with pytest.raises(MergeFinalCheckFailedError, match=WIDGET_KIND):
+        with pytest.raises(RebaseNotEndedError, match=WIDGET_KIND):
             await stopping_orchestrator.rebase(
                 context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
             )
@@ -461,8 +467,8 @@ class TestStepsOfARebase:
             )
             is None
         )
-        assert result.schema_diff is not None
-        assert WIDGET_KIND in result.schema_diff.changed
+        assert result.attributes_renamed_by_branch == {}
+        assert result.attributes_renamed_by_default_branch == RENAMES_OF_THE_DEFAULT_BRANCH
         await _assert_branch_is_rebased(
             db=db, changed=changed_branches[ROLLED_BACK_BRANCH], schema_changed_at_before=before.schema_changed_at
         )
@@ -487,7 +493,7 @@ class TestStepsOfARebase:
             branch=await Branch.get_by_name(db=db, name=APPLIED_BRANCH),
             cache=memory_cache,
         )
-        with pytest.raises(RemovalStoppedError, match=APPLIED_BRANCH):
+        with pytest.raises(RebaseNotEndedError, match=APPLIED_BRANCH):
             await orchestrator.rebase(context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID)
         registry.schema.set_schema_branch(name=APPLIED_BRANCH, schema=schema_before)
         stopped = await Branch.get_by_name(db=db, name=APPLIED_BRANCH)
@@ -527,8 +533,8 @@ class TestStepsOfARebase:
             f"The rebase of branch '{case.branch_name}' raised an error once the branch was rebased. The rebase was "
             "ended again without an error, so the work that follows a rebase runs"
         ) in caplog.messages
-        assert result.schema_diff is not None
-        assert WIDGET_KIND in result.schema_diff.changed
+        assert result.attributes_renamed_by_branch == {}
+        assert result.attributes_renamed_by_default_branch == RENAMES_OF_THE_DEFAULT_BRANCH
         await _assert_branch_is_rebased(
             db=db, changed=changed_branches[case.branch_name], schema_changed_at_before=before.schema_changed_at
         )

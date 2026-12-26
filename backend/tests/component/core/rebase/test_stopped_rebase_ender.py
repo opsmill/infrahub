@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -25,6 +24,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import RebaseNotEndedError
 from tests.component.core.rebase.helpers import (
     REBASE_DEADLINE_SECONDS,
     CarBranch,
@@ -34,7 +34,6 @@ from tests.component.core.rebase.helpers import (
     build_context,
     build_ender,
     build_orchestrator_whose_removal_stops,
-    describe_stopped_removal,
     read_hash_of_schema_in_database,
 )
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
@@ -358,10 +357,9 @@ class TestEndOfARebaseThatStoppedAfterTheBranchMoved:
             finally:
                 is_released.set()
                 await asyncio.wait_for(update_in_progress, timeout=LOCK_WAIT_TIMEOUT_SECONDS)
-            with pytest.raises(
-                RemovalStoppedError, match=f"^{re.escape(describe_stopped_removal(branch_name=branch_name))}$"
-            ):
+            with pytest.raises(RebaseNotEndedError, match=branch_name) as exc_info:
                 await asyncio.wait_for(rebase, timeout=REBASE_DEADLINE_SECONDS)
+            assert isinstance(exc_info.value.__cause__, RemovalStoppedError)
         finally:
             rebase.cancel()
             await asyncio.wait([rebase], timeout=LOCK_WAIT_TIMEOUT_SECONDS)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from operator import itemgetter
@@ -9,11 +10,7 @@ import pytest
 from infrahub_sdk.exceptions import GraphQLError
 
 from infrahub.core.branch import Branch
-from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations import MIGRATION_MAP
-from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
-from infrahub.core.migrations.shared import MigrationResult
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, SchemaRoot
 from infrahub.core.schema_change.constants import (
@@ -24,6 +21,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
+from tests.helpers.failing_migration import AttributeAddFailure, failing_attribute_add_migration
 from tests.helpers.schema import RACK_SCHEMA
 from tests.helpers.schema.rack import CARD, SLOT
 from tests.helpers.schema_change import ApplicationWithMigrations, read_applications_with_migrations
@@ -36,8 +34,6 @@ if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
     from infrahub.core.branch.enums import BranchStatus
-    from infrahub.core.migrations.query import MigrationBaseQuery
-    from infrahub.core.migrations.shared import MigrationInput
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryPage, SchemaOperationPage
     from infrahub.database import InfrahubDatabase
 
@@ -401,50 +397,14 @@ async def read_merge_application(
     )
 
 
-@dataclass(frozen=True)
-class AttributeAddFailure:
-    """The error that the migration adding an attribute reports on one kind, before or after it writes the nodes."""
-
-    kind: str
-    error: str
-    after_writes: bool = False
-
-
-def attribute_add_migration_that_fails(failure: AttributeAddFailure) -> type[NodeAttributeAddMigration]:
-    """Return a migration that adds an attribute as usual, and reports the error of the failure on its kind."""
-
-    class AttributeAddMigrationThatFails(NodeAttributeAddMigration):
-        async def execute(
-            self,
-            migration_input: MigrationInput,
-            branch: Branch,
-            queries: Sequence[type[MigrationBaseQuery]] | None = None,
-        ) -> MigrationResult:
-            if self.schema_path.schema_kind != failure.kind:
-                return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
-            if failure.after_writes:
-                await super().execute(migration_input=migration_input, branch=branch, queries=queries)
-            return MigrationResult(errors=[failure.error])
-
-    return AttributeAddMigrationThatFails
-
-
 class TestSchemaChangeBase(TestInfrahubApp):
     """Loads the rack schema on main, creates two power slots with a card each in a rack, then creates a branch."""
 
     @pytest.fixture
     def fail_attribute_add_migration(self) -> Iterator[Callable[[AttributeAddFailure], None]]:
         """Replaces the migration that adds an attribute with one that fails as the test asks, until the test ends."""
-        original_map = MIGRATION_MAP.copy()
-
-        def replace(failure: AttributeAddFailure) -> None:
-            MIGRATION_MAP[SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD] = attribute_add_migration_that_fails(failure)
-
-        try:
-            yield replace
-        finally:
-            MIGRATION_MAP.clear()
-            MIGRATION_MAP.update(original_map)
+        with contextlib.ExitStack() as failures:
+            yield lambda failure: failures.enter_context(failing_attribute_add_migration(failure=failure))
 
     @pytest.fixture(scope="class")
     def schema_base(self) -> dict[str, Any]:
