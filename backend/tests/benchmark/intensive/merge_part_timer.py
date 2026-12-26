@@ -1,4 +1,4 @@
-"""Time the parts of a merge and the flow calls that it makes, by observing calls through `sys.monitoring`."""
+"""Time the parts of a merge or of a rebase and the flow calls that it makes, by observing calls through `sys.monitoring`."""
 
 from __future__ import annotations
 
@@ -13,21 +13,30 @@ from typing import TYPE_CHECKING, Any, Self
 from prefect.context import TaskRunContext
 from prefect.flow_engine import run_flow_async
 
+from infrahub.core.branch import tasks as branch_tasks
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.merger import DiffMerger
+from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
 from infrahub.core.merge.schema_vertex_metadata import SchemaVertexMetadataRepository
-from infrahub.core.merge.steps_completion import MergeCompletion
+from infrahub.core.merge.steps_completion import LockedStepsCompletion
 from infrahub.core.merge.steps_final_check import MergeFinalCheck
 from infrahub.core.migrations.schema.tasks import schema_apply_migrations, schema_path_migrate
+from infrahub.core.rebase.branch_changes_reader import StoredDiffBranchChangesReader
+from infrahub.core.rebase.branched_from_mover import BranchedFromMover
+from infrahub.core.rebase.final_check import RebaseFinalCheck
+from infrahub.core.rebase.graph_rebaser import BranchGraphRebaser
+from infrahub.core.rebase.replaced_kind_deleter import ReplacedKindDeleter
+from infrahub.core.rebase.schema_difference_saver import DatabaseStoredSchemaStore
 from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
 from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY
+from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.validators.tasks import schema_path_validate, schema_validate_migrations
 
@@ -42,7 +51,7 @@ MONITORING_TOOL_NAME = "merge-part-timer"
 TIMED_EVENTS = sys.monitoring.events.PY_START | sys.monitoring.events.PY_RETURN
 
 UPDATE_DIFF = "update of the diff"
-SCHEMA_CHECKS = "schema checks before the graph merge"
+SCHEMA_CHECKS = "schema checks before the first graph write"
 PLAN = "plan of the steps"
 BEFORE_MERGE_VALIDATIONS = "validations of each step"
 READ_DATA_CONSTRAINTS = "reading constraints of the data diff"
@@ -55,7 +64,19 @@ STEP = "step"
 FINAL_CHECK = "final check"
 COMPLETION = "completion"
 FOLLOW_UPS = "follow-ups after the merge"
+DELETE_EARLIER_APPLICATION = "deletion of the application of the earlier rebase"
+READ_BRANCH_CHANGES = "read of the changes of the branch"
+MOVE_EDGES = "move of the edges of the branch"
+MOVE_BRANCHED_FROM = "move of `branched_from`"
+DELETE_REPLACED_KINDS = "deletion of the kinds that the default branch replaces"
+DELETE_CLOSED_EDGES = "deletion of the closed edges of the branch"
+REMOVE_START_TIMES = "removal of the stored start times"
+READ_DEFAULT_BRANCH_CHANGES = "diff of the changes of the default branch"
+GRAPH_MIGRATIONS = "graph migrations and refresh of the diffs"
+EVENTS = "events and recomputes"
 CANDIDATE_BUILD = "candidate build"
+STORED_SCHEMA_READ = "stored schema read"
+STORED_SCHEMA_SAVE = "stored schema save"
 FLOW_CALL = "flow call"
 MIGRATION = "migration"
 VALIDATION = "validation"
@@ -171,7 +192,7 @@ class FlowCallDetail:
     flow_name: str
     flow_run_id: str
     serialized_parameters: Callable[[], dict[str, Any]]
-    """Gives the parameters as Prefect serializes them for the flow run; called after the merge, because it is slow."""
+    """Gives the parameters as Prefect serializes them for the flow run; called after the operation, because it is slow."""
 
 
 def _flow_call_detail(frame: FrameType) -> FlowCallDetail:
@@ -194,48 +215,111 @@ def _step_label(frame: FrameType) -> str:
     return f"{step.direction.value} {step.schema_change.summary}"
 
 
-# A part with no public entry point is timed through its private method.
-MERGE_PARTS: dict[str, TimedFunction] = {
-    UPDATE_DIFF: TimedFunction(DiffCoordinator.update_branch_diff),
+@dataclass(frozen=True)
+class TimedOperation:
+    """What a report times of a kind of operation."""
+
+    name: str
+    functions: Mapping[str, TimedFunction]
+    """The functions that the report times, by the name of the part that each one does."""
+
+    sequential_parts: tuple[str, ...]
+    """The parts that run one after the other, in their order, among which the slowest one is named."""
+
+    schema_check_parts: tuple[str, ...]
+    """The parts of the schema checks, which can overlap."""
+
+    repeated_parts: tuple[str, ...]
+    """The parts that run several times inside the sequential parts, each reported with the number of its calls."""
+
+
+SHARED_FUNCTIONS: dict[str, TimedFunction] = {
     SCHEMA_CHECKS: TimedFunction(MergeSchemaGate.check),
     PLAN: TimedFunction(MergeSchemaPlanBuilder.build),
     BEFORE_MERGE_VALIDATIONS: TimedFunction(UnstoredBeforeMergeCheck.outcomes),
     READ_DATA_CONSTRAINTS: TimedFunction(MergeConstraintValidator.read_constraints),
     DATA_CONSTRAINTS: TimedFunction(MergeConstraintValidator.validate),
-    MIGRATION_COUNTS: TimedFunction(BeforeMergeMigrationCounter.count),
-    STORE_RESULT: TimedFunction(BeforeMergeResultRepository.store_done),
-    GRAPH_MERGE: TimedFunction(DiffMerger.merge_graph),
-    METADATA_COPY: TimedFunction(SchemaVertexMetadataRepository.copy_previous_metadata),
     STEP: TimedFunction(SchemaReplayStepRunner.run, capture=_step_label),
-    FINAL_CHECK: TimedFunction(MergeFinalCheck.check),
-    COMPLETION: TimedFunction(MergeCompletion.complete),
-    FOLLOW_UPS: TimedFunction(BranchMergeOrchestrator._run_post_merge),  # noqa: SLF001
+    COMPLETION: TimedFunction(LockedStepsCompletion.complete),
     CANDIDATE_BUILD: TimedFunction(SchemaCandidateBuilder.from_operations),
     FLOW_CALL: TimedFunction(run_flow_async, capture=_flow_call_detail),
     MIGRATION: TimedFunction(schema_path_migrate.fn, capture=_task_flow_run_id),
     VALIDATION: TimedFunction(schema_path_validate.fn, capture=_task_flow_run_id),
 }
-"""The functions that the merge report times, by the name of the part that each one does."""
+"""The functions that a merge and a rebase both run."""
 
-SEQUENTIAL_PARTS = (
-    UPDATE_DIFF,
-    SCHEMA_CHECKS,
-    GRAPH_MERGE,
-    METADATA_COPY,
-    STEP,
-    FINAL_CHECK,
-    COMPLETION,
-    FOLLOW_UPS,
+# A part with no public entry point is timed through its private function.
+MERGE = TimedOperation(
+    name="merge",
+    functions={
+        **SHARED_FUNCTIONS,
+        UPDATE_DIFF: TimedFunction(DiffCoordinator.update_branch_diff),
+        MIGRATION_COUNTS: TimedFunction(BeforeMergeMigrationCounter.count),
+        STORE_RESULT: TimedFunction(BeforeMergeResultRepository.store_done),
+        GRAPH_MERGE: TimedFunction(DiffMerger.merge_graph),
+        METADATA_COPY: TimedFunction(SchemaVertexMetadataRepository.copy_previous_metadata),
+        FINAL_CHECK: TimedFunction(MergeFinalCheck.check),
+        FOLLOW_UPS: TimedFunction(BranchMergeOrchestrator._run_post_merge),  # noqa: SLF001
+    },
+    sequential_parts=(
+        UPDATE_DIFF,
+        SCHEMA_CHECKS,
+        GRAPH_MERGE,
+        METADATA_COPY,
+        STEP,
+        FINAL_CHECK,
+        COMPLETION,
+        FOLLOW_UPS,
+    ),
+    schema_check_parts=(
+        PLAN,
+        READ_DATA_CONSTRAINTS,
+        BEFORE_MERGE_VALIDATIONS,
+        DATA_CONSTRAINTS,
+        MIGRATION_COUNTS,
+        STORE_RESULT,
+    ),
+    repeated_parts=(CANDIDATE_BUILD,),
 )
-"""The parts that run one after the other in a merge, in their order, among which the slowest one is named."""
 
-SCHEMA_CHECK_PARTS = (
-    PLAN,
-    READ_DATA_CONSTRAINTS,
-    BEFORE_MERGE_VALIDATIONS,
-    DATA_CONSTRAINTS,
-    MIGRATION_COUNTS,
-    STORE_RESULT,
+REBASE = TimedOperation(
+    name="rebase",
+    functions={
+        **SHARED_FUNCTIONS,
+        DELETE_EARLIER_APPLICATION: TimedFunction(MergeApplicationRepository.delete_merge_applications),
+        UPDATE_DIFF: TimedFunction(BranchDiffUpdateRequester.request),
+        READ_BRANCH_CHANGES: TimedFunction(StoredDiffBranchChangesReader.read),
+        MOVE_EDGES: TimedFunction(BranchGraphRebaser.move),
+        MOVE_BRANCHED_FROM: TimedFunction(BranchedFromMover.move),
+        DELETE_REPLACED_KINDS: TimedFunction(ReplacedKindDeleter.delete),
+        FINAL_CHECK: TimedFunction(RebaseFinalCheck.check),
+        DELETE_CLOSED_EDGES: TimedFunction(BranchGraphRebaser.delete_closed_edges),
+        REMOVE_START_TIMES: TimedFunction(BranchGraphRebaser.remove_start_times),
+        READ_DEFAULT_BRANCH_CHANGES: TimedFunction(DiffCoordinator.calculate_arbitrary_timeframe_diff),
+        GRAPH_MIGRATIONS: TimedFunction(branch_tasks._migrate_rebased_branch),  # noqa: SLF001
+        STORED_SCHEMA_READ: TimedFunction(DatabaseStoredSchemaStore.read),
+        STORED_SCHEMA_SAVE: TimedFunction(DatabaseStoredSchemaStore.save),
+        EVENTS: TimedFunction(branch_tasks._send_rebase_events),  # noqa: SLF001
+    },
+    sequential_parts=(
+        DELETE_EARLIER_APPLICATION,
+        UPDATE_DIFF,
+        READ_BRANCH_CHANGES,
+        SCHEMA_CHECKS,
+        MOVE_EDGES,
+        MOVE_BRANCHED_FROM,
+        DELETE_REPLACED_KINDS,
+        STEP,
+        FINAL_CHECK,
+        COMPLETION,
+        DELETE_CLOSED_EDGES,
+        REMOVE_START_TIMES,
+        READ_DEFAULT_BRANCH_CHANGES,
+        GRAPH_MIGRATIONS,
+        EVENTS,
+    ),
+    schema_check_parts=(PLAN, READ_DATA_CONSTRAINTS, BEFORE_MERGE_VALIDATIONS, DATA_CONSTRAINTS),
+    repeated_parts=(CANDIDATE_BUILD, STORED_SCHEMA_READ, STORED_SCHEMA_SAVE),
 )
 
 
@@ -281,7 +365,7 @@ class FlowCallsSummary:
 
 
 def summarize_flow_calls(timer: CallTimer) -> list[FlowCallsSummary]:
-    """Return, for each timed flow, the time of its calls in the merge and the time outside its migrations or validations."""
+    """Return, for each timed flow, the time of its calls in the operation and the time outside its migrations or validations."""
     summaries = []
     for flow_name, work_part in TIMED_FLOWS.items():
         calls = [
@@ -306,20 +390,19 @@ def summarize_flow_calls(timer: CallTimer) -> list[FlowCallsSummary]:
 
 
 @dataclass(frozen=True)
-class MergeReport:
-    """The duration of one merge, and of each of its parts that the timer recorded."""
+class OperationReport:
+    """The duration of one merge or rebase, and of each of its parts that the timer recorded."""
 
+    operation: TimedOperation
     title: str
     seconds: float
-    timer: CallTimer | None = None
-    """The timer of the parts, `None` when only the whole merge is timed."""
+    timer: CallTimer
+    """The timer of the functions of the operation."""
 
     def sequential_parts(self) -> list[tuple[str, float]]:
         """Return each part that runs one after the other, in order, with one entry for each step."""
-        if self.timer is None:
-            return []
         parts: list[tuple[str, float]] = []
-        for name in SEQUENTIAL_PARTS:
+        for name in self.operation.sequential_parts:
             calls = self.timer.calls[name]
             if name == STEP:
                 parts.extend(
@@ -332,10 +415,8 @@ class MergeReport:
     def render(self) -> str:
         lines = [
             f"{self.title} (SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY={SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY})",
-            report_line(name="whole merge", seconds=self.seconds),
+            report_line(name=f"whole {self.operation.name}", seconds=self.seconds),
         ]
-        if self.timer is None:
-            return "\n".join(lines)
         timer = self.timer
         parts = self.sequential_parts()
         for name, seconds in parts:
@@ -343,19 +424,19 @@ class MergeReport:
             if name == SCHEMA_CHECKS:
                 lines.extend(
                     report_line(name=part, seconds=sum(call.duration for call in timer.calls[part]), indent=4)
-                    for part in SCHEMA_CHECK_PARTS
+                    for part in self.operation.schema_check_parts
                 )
         lines.append(report_line(name=OTHER, seconds=self.seconds - sum(seconds for _, seconds in parts), indent=2))
         if parts:
             slowest_name, slowest_seconds = max(parts, key=itemgetter(1))
             lines.append(f"  slowest part: {slowest_name} ({slowest_seconds:.3f} s)")
-        candidate_builds = timer.calls[CANDIDATE_BUILD]
-        lines.append(
+        lines.extend(
             report_line(
-                name=f"{CANDIDATE_BUILD}s ({len(candidate_builds)} calls, inside the parts above)",
-                seconds=sum(call.duration for call in candidate_builds),
+                name=f"{part}s ({len(timer.calls[part])} calls, inside the parts above)",
+                seconds=sum(call.duration for call in timer.calls[part]),
                 indent=2,
             )
+            for part in self.operation.repeated_parts
         )
         lines.extend(summary.render() for summary in summarize_flow_calls(timer))
         return "\n".join(lines)

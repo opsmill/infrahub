@@ -11,8 +11,8 @@ from infrahub.core.registry import registry
 from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
-from .merge_part_timer import MERGE_PARTS, STEP, CallTimer, MergeReport
-from .staged_schema_generator import ADDED_ATTRIBUTE_DEFAULT_VALUE
+from .merge_part_timer import MERGE, STEP, CallTimer, OperationReport
+from .schema_change_scenario import NAMESPACE, benchmark_kind, create_nodes, load_kind
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,10 +20,6 @@ if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
     from infrahub.database import InfrahubDatabase
-
-SCHEMA_FILE_VERSION = "1.0"
-NAMESPACE = "Testing"
-DESCRIPTION_MAX_LENGTH = 1000
 
 
 @dataclass(frozen=True)
@@ -38,50 +34,6 @@ class MergeScenario:
             f"Merge of {self.branch_name}: {self.schema_changes} schema changes, "
             f"{self.nodes} nodes created on the default branch"
         )
-
-
-def benchmark_kind(name: str, schema_changes: int) -> dict[str, Any]:
-    """Return a kind as the branch defines it after `schema_changes` schema changes.
-
-    Each schema change adds an attribute with a default value, which runs a migration, and lowers the maximum length
-    of the description, which runs a validation.
-    """
-    description: dict[str, Any] = {"name": "description", "kind": "Text", "optional": True}
-    if schema_changes:
-        description["max_length"] = DESCRIPTION_MAX_LENGTH - schema_changes
-    return {
-        "name": name,
-        "namespace": NAMESPACE,
-        "attributes": [
-            {"name": "name", "kind": "Text", "unique": True},
-            description,
-            *(
-                {
-                    "name": f"added_{position}",
-                    "kind": "Text",
-                    "optional": True,
-                    "default_value": ADDED_ATTRIBUTE_DEFAULT_VALUE,
-                }
-                for position in range(1, schema_changes + 1)
-            ),
-        ],
-    }
-
-
-async def load_kind(client: InfrahubClient, kind: dict[str, Any], branch_name: str) -> None:
-    response = await client.schema.load(schemas=[{"version": SCHEMA_FILE_VERSION, "nodes": [kind]}], branch=branch_name)
-    assert response.errors == {}, response.errors
-    assert response.schema_updated
-
-
-async def create_nodes(client: InfrahubClient, kind: str, branch_name: str, names: list[str]) -> None:
-    await client.schema.get(kind=kind, branch=branch_name, refresh=True)
-    batch = await client.create_batch()
-    for name in names:
-        node = await client.create(kind=kind, branch=branch_name, name=name, description=name)
-        batch.add(task=node.save, node=node)
-    async for _ in batch.execute():
-        pass
 
 
 @pytest.mark.timeout(3600)  # Codspeed runs the setup and the merge of each case twice.
@@ -133,7 +85,7 @@ class TestBenchmarkMergeSchemaChanges(TestInfrahubApp):
         exec_async: Callable[..., Any],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        reports: list[MergeReport] = []
+        reports: list[OperationReport] = []
 
         def setup() -> tuple[tuple[MergeScenario], dict[str, Any]]:
             scenario = exec_async(
@@ -146,11 +98,11 @@ class TestBenchmarkMergeSchemaChanges(TestInfrahubApp):
             return (scenario,), {}
 
         def merge(scenario: MergeScenario) -> None:
-            with CallTimer(MERGE_PARTS) as timer:
+            with CallTimer(MERGE.functions) as timer:
                 started = perf_counter()
                 exec_async(client.branch.merge, branch_name=scenario.branch_name)
                 seconds = perf_counter() - started
-            reports.append(MergeReport(title=scenario.title, seconds=seconds, timer=timer))
+            reports.append(OperationReport(operation=MERGE, title=scenario.title, seconds=seconds, timer=timer))
 
         benchmark.pedantic(merge, setup=setup, rounds=1, iterations=1)
 
@@ -158,5 +110,4 @@ class TestBenchmarkMergeSchemaChanges(TestInfrahubApp):
             for report in reports:
                 print(f"\n{report.render()}")
         for report in reports:
-            assert report.timer is not None
             assert len(report.timer.calls[STEP]) == schema_changes
