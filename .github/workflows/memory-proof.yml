@@ -16,6 +16,7 @@ env:
   INFRAHUB_LOG_LEVEL: CRITICAL
   INFRAHUB_USE_TEST_CONTAINERS: 1
   BENCHMARKS: backend/tests/benchmark/test_reads_across_branches.py
+  STABLE_COMMIT: 2e7a1e4cd2  # the commit of stable that the pull request starts from
 
 jobs:
   compare-memory:
@@ -37,7 +38,7 @@ jobs:
 
       - name: "Use the queries of stable"
         run: |
-          git checkout origin/stable -- backend/infrahub/core/query/resource_manager.py backend/infrahub/core/query/agnostic_retention.py
+          git checkout "$STABLE_COMMIT" -- backend/infrahub/core/query/resource_manager.py backend/infrahub/core/query/agnostic_retention.py
           git diff --cached --stat
 
       - name: "Benchmarks with the queries of stable (every memory limit must fail)"
@@ -47,6 +48,7 @@ jobs:
           fi
 
       - name: "Compare"
+        shell: bash  # sets pipefail, so the step fails when the script does
         run: |
           python3 - <<'PYTHON' | tee -a "$GITHUB_STEP_SUMMARY"
           import sys
