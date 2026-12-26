@@ -66,7 +66,10 @@ from infrahub.core.rebase.factory import (
 )
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.refresh_announcer import MessageBusBranchRefreshAnnouncer, SilentBranchRefreshAnnouncer
-from infrahub.core.rebase.refusals import describe_validations_that_could_not_run
+from infrahub.core.rebase.refusals import (
+    describe_validations_that_could_not_run,
+    describe_work_left_out_of_finished_rebase,
+)
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
@@ -357,6 +360,8 @@ async def end_stopped_rebase(branch: str) -> None:
             f"Ended the stopped rebase of branch '{branch}': {outcome.value}. "
             f"The branch has the status '{stopped_branch.status.value}'"
         )
+        if outcome is StoppedRebaseOutcome.FINISHED:
+            log.warning(describe_work_left_out_of_finished_rebase(branch_name=branch))
 
 
 async def _refuse_rebase_during_merge(*, cache: InfrahubCache) -> None:

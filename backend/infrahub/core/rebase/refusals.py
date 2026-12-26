@@ -131,6 +131,16 @@ def describe_write_refused_until_rebase_ends(*, branch_name: str) -> str:
     return f"{_describe_rebase_that_runs_or_stopped(branch_name)} Send the request again once the rebase has ended."
 
 
+def describe_work_left_out_of_finished_rebase(*, branch_name: str) -> str:
+    """Return what the branch can lack once a process other than the one that ran the rebase finished it."""
+    return (
+        f"Infrahub finished the rebase of branch '{branch_name}' that had stopped, but the work that follows a rebase "
+        "did not run. The values that Infrahub calculates from the changes of the default branch (display labels, "
+        "human-friendly IDs and computed attributes) can be out of date on the branch. Another rebase of the branch "
+        "recomputes only the values that the branch's own changes affect."
+    )
+
+
 def describe_status_that_refuses_a_rebase(*, branch_name: str, status: str) -> str:
     """Return the refusal of a rebase of a branch that is merged, deleted or in one of these operations."""
     return (

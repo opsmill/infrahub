@@ -13,6 +13,7 @@ from .errors import RebaseRolledBackError
 from .refusals import (
     describe_diff_that_ends_before_rebase,
     describe_failed_rebase,
+    describe_work_left_out_of_finished_rebase,
 )
 from .stopped_rebase_ender import StoppedRebaseOutcome
 
@@ -206,6 +207,8 @@ class RebaseOrchestrator:
                 self.log.info(
                     f"Ended the rebase of branch '{self.branch.name}' that had stopped: {stopped_rebase_outcome.value}"
                 )
+                if stopped_rebase_outcome is StoppedRebaseOutcome.FINISHED:
+                    self.log.warning(describe_work_left_out_of_finished_rebase(branch_name=self.branch.name))
             try:
                 return await self._rebase_under_rebase_lock(context=context, user_id=user_id)
             finally:
