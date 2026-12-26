@@ -73,8 +73,16 @@ def branch_rename_plan(equivalence_base_schema: SchemaBranch) -> SchemaReplayPla
     return build_plan(base_schema=equivalence_base_schema, branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
 
 
-async def detect(plan: SchemaReplayPlan, diff_reader: FakeBranchDiffReader) -> list[RenamedFieldRefusal]:
-    detector = RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
+async def detect(
+    plan: SchemaReplayPlan,
+    diff_reader: FakeBranchDiffReader,
+    refused_rename_sides: frozenset[ConflictSide] = frozenset(ConflictSide),
+) -> list[RenamedFieldRefusal]:
+    detector = RenamedFieldChangeDetector(
+        diff_reader=diff_reader,
+        lineage_builder=SchemaNameLineageBuilder(),
+        refused_rename_sides=refused_rename_sides,
+    )
     return await detector.detect(plan=plan, branch=Branch(name=BRANCH_NAME))
 
 
@@ -235,6 +243,35 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
     )
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
     assert diff_reader.conflict_requests == [BRANCH_REQUEST]
+
+
+async def test_only_the_rename_of_the_default_branch_is_refused_when_the_rename_of_the_branch_is_accepted(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[rename_element(kind=DEVICE, section=ATTRIBUTES, name="part_number", new_name="sku")]],
+    )
+    diff_reader = FakeBranchDiffReader(
+        conflicts=[value_conflict(ATLANTA_ID, "part_number")],
+        field_summaries=[
+            NodeDiffFieldSummary(
+                kind=DEVICE, attribute_node_uuids={"manufacturer": {ATLANTA_ID}, "part_number": {ATLANTA_ID}}
+            )
+        ],
+    )
+
+    refusals = await detect(plan, diff_reader)
+    refusals_of_the_default_branch = await detect(
+        plan, diff_reader, refused_rename_sides=frozenset({ConflictSide.DEFAULT_BRANCH})
+    )
+
+    assert [(refusal.renamed_by, refusal.field) for refusal in refusals] == [
+        (ConflictSide.DEFAULT_BRANCH, attribute_key(DEVICE, "manufacturer")),
+        (ConflictSide.BRANCH, attribute_key(DEVICE, "part_number")),
+    ]
+    assert refusals_of_the_default_branch == refusals[:1]
 
 
 async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_the_total(
