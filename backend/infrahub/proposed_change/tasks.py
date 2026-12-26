@@ -156,7 +156,7 @@ from infrahub.workflows.catalogue import (
 from infrahub.workflows.utils import add_tags
 
 from .branch_diff import get_diff_summary_cache, get_modified_kinds
-from .checker import verify_proposed_change_is_mergeable
+from .checker import validator_blocks_merge, verify_proposed_change_is_mergeable
 
 if TYPE_CHECKING:
     from infrahub_sdk.client import InfrahubClient
@@ -289,12 +289,7 @@ async def merge_proposed_change(
         source_branch = await Branch.get_by_name(db=db, name=proposed_change.source_branch.value)
         validations = await proposed_change.validations.get_peers(db=db, peer_type=CoreValidator)
         for validation in validations.values():
-            validator_kind = validation.get_kind()
-            if (
-                validator_kind != InfrahubKind.DATAVALIDATOR
-                and validation.conclusion.value.value != ValidatorConclusion.SUCCESS.value
-            ):
-                # Ignoring Data integrity checks as they are handled again later
+            if validator_blocks_merge(validation):
                 await _proposed_change_transition_state(
                     proposed_change=proposed_change,
                     state=ProposedChangeState.OPEN,
@@ -302,7 +297,7 @@ async def merge_proposed_change(
                     user_id=context.account.account_id,
                 )
                 return Failed(message="Unable to merge proposed change containing failing checks")
-            if validator_kind == InfrahubKind.DATAVALIDATOR:
+            if validation.get_kind() == InfrahubKind.DATAVALIDATOR:
                 data_checks = await validation.checks.get_peers(db=db, peer_type=CoreDataCheck)
                 for check in data_checks.values():
                     if check.conflicts.value and not check.keep_branch.value:

@@ -8,7 +8,7 @@ from infrahub_sdk.utils import extract_fields_first_node
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreGenericAccount, CoreProposedChange
-from infrahub.proposed_change.action_checker import ACTION_RULES, ActionRulesEvaluator
+from infrahub.proposed_change.action_checker import build_action_rules_evaluator
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -58,7 +58,7 @@ class AvailableActions(ObjectType):
                 raise_on_error=True,
                 branch=graphql_context.branch,
             )
-            actions = await ActionRulesEvaluator(rules=ACTION_RULES).evaluate(
+            actions = await build_action_rules_evaluator(db=db).evaluate(
                 proposed_change=cast("CoreProposedChange", proposed_change),
                 db=db,
                 graphql_context=graphql_context,
