@@ -1,0 +1,27 @@
+backend/infrahub/core/schema/update_coordinator.py
+  s_7034631c3e793b::t_7af3d6e692eeec 111-112,232,245-254
+backend/tests/component/core/merge/test_cleared_schema_values.py
+  s_7034631c3e793b::t_96085435b6e6de 358
+backend/tests/component/core/test_branch_merge.py
+  s_7034631c3e793b::t_6e0d0558e4717c 2
+backend/tests/component/core/test_branch_rebase.py
+  s_7034631c3e793b::t_5160cb939f51f6 3,17,24,37,39,45,48,51,53,601-618,624,626-632,634-644,647,649-656,658-663,665-666,672,674-675,677,680-681,683,686-687,689-697,699-700,702-717,719-722
+backend/tests/integration/schema_lifecycle/test_schema_rebase.py
+  s_7034631c3e793b::t_f83d9db1c6b0f3 11,60-61,64-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9573a55d72a3c1695c9ec195ceb1f8a9fe9b7f9f",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
