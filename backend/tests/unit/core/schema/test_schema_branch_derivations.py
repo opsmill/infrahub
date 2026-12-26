@@ -20,7 +20,7 @@ from infrahub.core.schema import (
     RelationshipSchema,
     SchemaRoot,
 )
-from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef, inherit_from_value
 from infrahub.core.schema.schema_branch import SchemaBranch
 
 if TYPE_CHECKING:
@@ -890,9 +890,19 @@ def test_manage_object_template_schemas_returns_the_relationship_it_removes(
     assert schema.manage_object_template_schemas() == test_case.expected
 
 
-def _hierarchy_relationship(*, name: str, peer: str) -> RelationshipSchema:
+def _hierarchy_relationship(
+    *, name: str, peer: str, optional: bool = True, min_count: int = 0, inherited: bool = False
+) -> RelationshipSchema:
     cardinality = RelationshipCardinality.ONE if name == "parent" else RelationshipCardinality.MANY
-    return RelationshipSchema(name=name, peer=peer, kind=RelationshipKind.HIERARCHY, cardinality=cardinality)
+    return RelationshipSchema(
+        name=name,
+        peer=peer,
+        kind=RelationshipKind.HIERARCHY,
+        cardinality=cardinality,
+        optional=optional,
+        min_count=min_count,
+        inherited=inherited,
+    )
 
 
 def _location_relationship(element_name: str, property_name: str | None = None) -> SchemaValueRef:
@@ -962,6 +972,11 @@ def _site_in_hierarchy(*, parent: str, children: str, relationships: list[Relati
     return site
 
 
+PARENT_SOURCES = (_site_value(property_name="parent"), _site_value(property_name="hierarchy"))
+INHERITED_PARENT_OPTIONAL_SOURCES = (*PARENT_SOURCES, inherit_from_value(kind=SITE_KIND, generic_kind=LOCATION_KIND))
+OTHER_KIND_PARENT_OPTIONAL_SOURCES = (*PARENT_SOURCES, _site_value(property_name="inherit_from"))
+
+
 ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
     StepWithGenericsDerivationsTestCase(
         name="node_in_a_hierarchy_gets_parent_and_children",
@@ -970,7 +985,7 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         expected=[
             SchemaDerivation(
                 derived=_site_relationship(element_name="parent"),
-                sources=(_site_value(property_name="parent"), _site_value(property_name="hierarchy")),
+                sources=INHERITED_PARENT_OPTIONAL_SOURCES,
             ),
             SchemaDerivation(
                 derived=_site_relationship(element_name="children"),
@@ -1041,6 +1056,99 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         name="node_without_parent_or_children_is_left_as_it_is",
         generics=lambda: [_location(hierarchical=True)],
         nodes=lambda: [_site(inherit_from=[LOCATION_KIND])],
+        expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="inherited_parent_of_another_kind_becomes_mandatory",
+        generics=lambda: [_location(hierarchical=True)],
+        nodes=lambda: [
+            _site_in_hierarchy(
+                parent=PLACE_KIND,
+                children=LOCATION_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=PLACE_KIND, inherited=True),
+                    _hierarchy_relationship(name="children", peer=LOCATION_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="optional"),
+                sources=OTHER_KIND_PARENT_OPTIONAL_SOURCES,
+            ),
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="min_count"),
+                sources=OTHER_KIND_PARENT_OPTIONAL_SOURCES,
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="inherited_parent_of_the_hierarchy_becomes_optional",
+        generics=lambda: [_location(hierarchical=True)],
+        nodes=lambda: [
+            _site_in_hierarchy(
+                parent=LOCATION_KIND,
+                children=SITE_KIND,
+                relationships=[
+                    _hierarchy_relationship(
+                        name="parent", peer=LOCATION_KIND, optional=False, min_count=1, inherited=True
+                    ),
+                    _hierarchy_relationship(name="children", peer=SITE_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="optional"),
+                sources=INHERITED_PARENT_OPTIONAL_SOURCES,
+            ),
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="min_count"),
+                sources=INHERITED_PARENT_OPTIONAL_SOURCES,
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="retargeted_parent_takes_optional_from_the_hierarchy",
+        generics=lambda: [_location(hierarchical=True)],
+        nodes=lambda: [
+            _site_in_hierarchy(
+                parent=PLACE_KIND,
+                children=LOCATION_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=LOCATION_KIND),
+                    _hierarchy_relationship(name="children", peer=LOCATION_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="peer"),
+                sources=PARENT_SOURCES,
+            ),
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="optional"),
+                sources=OTHER_KIND_PARENT_OPTIONAL_SOURCES,
+            ),
+            SchemaDerivation(
+                derived=_site_relationship(element_name="parent", property_name="min_count"),
+                sources=OTHER_KIND_PARENT_OPTIONAL_SOURCES,
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="parent_that_the_schema_owner_wrote_keeps_its_optional",
+        generics=lambda: [_location(hierarchical=True)],
+        nodes=lambda: [
+            _site_in_hierarchy(
+                parent=PLACE_KIND,
+                children=LOCATION_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=PLACE_KIND),
+                    _hierarchy_relationship(name="children", peer=LOCATION_KIND),
+                ],
+            )
+        ],
         expected=[],
     ),
 ]
