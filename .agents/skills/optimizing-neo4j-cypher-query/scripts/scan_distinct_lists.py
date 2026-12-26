@@ -20,7 +20,8 @@ DEFAULT_FOLDER = Path("backend/infrahub")
 # These lists come from query fragments that several modules share. They hold one item per open branch.
 SHARED_LISTS = frozenset({"branch_windows", "deleting_branches"})
 
-COLLECTED = re.compile(r"\bcollect\s*\((?:[^()]|\([^()]*\))*\)\s*AS\s+(\w+)", re.IGNORECASE)
+# The list can be wrapped, as in `COALESCE(collect(n), []) AS nodes`.
+COLLECTED = re.compile(r"\bcollect\s*\((?:[^()]|\([^()]*\))*\)(?:\s*,\s*\[\]\s*\))?\s*AS\s+(\w+)", re.IGNORECASE)
 CONCATENATED = re.compile(r"\b(\w+)\s*\+\s*\w+\s+AS\s+(\w+)", re.IGNORECASE)
 DISTINCT_CLAUSE = re.compile(r"\b(?:WITH|RETURN)\s+DISTINCT\s+(?P<items>.*)", re.IGNORECASE)
 FUNCTION_CALL = re.compile(r"\w+\s*\([^()]*\)")
@@ -44,13 +45,22 @@ def _names_list(items: str, name: str) -> bool:
     return re.search(rf"(?<![\w.$]){name}\b(?!\s*[\[.(])", items) is not None
 
 
+def _joined_clause(lines: list[str], start: int) -> str:
+    """Return the line and the lines that continue it after a comma."""
+    end = start
+    while lines[end].rstrip().endswith(",") and end + 1 < len(lines):
+        end += 1
+    return " ".join(line.strip() for line in lines[start : end + 1])
+
+
 def scan(text: str) -> list[Candidate]:
     if "MATCH" not in text:
         return []
     names = sorted(collected_lists(text))
     candidates = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        clause = DISTINCT_CLAUSE.search(line)
+    lines = text.splitlines()
+    for number, line in enumerate(lines, start=1):
+        clause = DISTINCT_CLAUSE.search(_joined_clause(lines, start=number - 1))
         if clause is None:
             continue
         # `collect(x) AS xs` creates the list after the rows are distinct, and `size(xs)` reduces it to a number.

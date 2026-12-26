@@ -61,6 +61,17 @@ def test_keeps_a_query_without_a_name() -> None:
     assert entries[0].label.endswith(": MATCH (n) WHERE n.name IN $names RETURN n")
 
 
+def test_reads_undefined_as_no_name() -> None:
+    entries, _ = log.parse_log(entry(metadata="{name: 'undefined', infrahub_id: '0'}"))
+    assert entries[0].name is None
+
+
+def test_reads_an_entry_without_parameters() -> None:
+    entries, unknown = log.parse_log(entry().replace(" - {names: ['a', 'b']}", ""))
+    assert unknown == 0
+    assert entries[0].query == "MATCH (n)\nWHERE n.name IN $names\nRETURN n"
+
+
 def test_keeps_unnamed_queries_with_the_same_start_apart() -> None:
     start = "MATCH (pool:Node {uuid: $uuid})-[r:IS_RELATED]-(rel:Relationship)-[s:IS_RELATED]-(n)"
     read, write = (
@@ -132,10 +143,12 @@ def test_selects_one_of_two_queries_with_the_same_id_by_time() -> None:
     entries, _ = log.parse_log(f"{entry()}\n{entry().replace('04:41:48', '05:00:00')}")
     assert log.find_entries(entries, "7187") == entries
     assert log.find_entries(entries, "7187", time="2026-12-21 05:") == [entries[1]]
+    assert log.find_entries(entries, None, time="2026-12-21 05:") == [entries[1]]
 
 
 def test_removes_only_a_runtime_option() -> None:
     assert log.without_runtime_option("CYPHER runtime = parallel\nMATCH (n) RETURN n") == "MATCH (n) RETURN n"
+    assert log.without_runtime_option("CYPHER runtime = slotted MATCH (n) RETURN n") == "MATCH (n) RETURN n"
     assert log.without_runtime_option("MATCH (n)\nRETURN n") == "MATCH (n)\nRETURN n"
 
 

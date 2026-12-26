@@ -30,6 +30,11 @@ def test_reports_a_list_built_from_a_collected_list() -> None:
     assert reported("WITH collect(b) AS first\nWITH first + other AS every\nRETURN DISTINCT every") == [("every",)]
 
 
+def test_reports_a_wrapped_list_and_a_clause_over_several_lines() -> None:
+    query = "WITH n, COALESCE(collect(a), []) AS attrs\nWITH DISTINCT n,\n    n.kind AS kind,\n    attrs"
+    assert reported(query) == [("attrs",)]
+
+
 def test_reports_a_placeholder() -> None:
     assert reported("WITH DISTINCT pool, attr%(branch_variables)s") == [("%(branch_variables)s",)]
     assert reported("WITH DISTINCT {field_vertices}") == [("{field_vertices}",)]

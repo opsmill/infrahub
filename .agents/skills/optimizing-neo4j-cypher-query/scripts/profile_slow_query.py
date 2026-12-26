@@ -35,6 +35,9 @@ if TYPE_CHECKING:
 DEFAULT_CONTAINER = "infrahub-database-1"
 MEBIBYTE = 1024 * 1024
 UNNAMED_WIDTH = 48
+SHOWN_MATCHES = 20
+# Infrahub logs this name for a query that its caller did not name.
+UNNAMED = "undefined"
 
 # A query spans several lines, so an entry ends where the next timestamp starts a line.
 ENTRY_START = re.compile(r"(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+[+-]\d{4}\s+(?:INFO|WARN|ERROR)\s+")
@@ -52,12 +55,15 @@ METADATA = re.compile(r"^(?P<runtime>\w+) - (?P<metadata>\{[^}]*\})(?: - (?P<err
 NAME = re.compile(r"\bname: '(?P<name>[^']+)'")
 SPAN = re.compile(r"\binfrahub_id: '(?P<span>[0-9a-fA-F]+)'")
 
+# cypher-shell prints the message of the error, not its code.
+OUT_OF_MEMORY = re.compile(r"would use more than the limit|MemoryPoolOutOfMemory")
 PARAMETERS = re.compile(r" - (?=\{)")
 # The log does not escape an apostrophe, so a string ends at an apostrophe that the next item or a bracket follows.
 STRING = re.compile(r"'(?P<value>.*?)'(?=\]|\}|, (?:[\w`.-]+: |'|\[|\{|<null>|-?\d|true|false))", re.DOTALL)
 KEY = re.compile(r"(?P<key>[^:,{}\[\]']+): ")
 SCALAR = re.compile(r"[^,\[\]{}']+")
 # Neo4j refuses these queries inside an explicit transaction, so their writes cannot be rolled back.
+RUNTIME_OPTION = re.compile(r"^\s*CYPHER\s+runtime\s*=\s*\w+\s+", re.IGNORECASE)
 IN_TRANSACTIONS = re.compile(r"\bIN\s+(?:\S+\s+)?(?:CONCURRENT\s+)?TRANSACTIONS\b", re.IGNORECASE)
 
 
@@ -112,7 +118,7 @@ def parse_entry(entry: str) -> LogEntry | None:
         return None
     text, runtime, tail = entry[body.end() :].rpartition(RUNTIME)
     metadata = METADATA.search(tail)
-    if not runtime or not metadata or not PARAMETERS.search(text):
+    if not runtime or not metadata:
         return None
     name = NAME.search(metadata["metadata"])
     span = SPAN.search(metadata["metadata"])
@@ -126,7 +132,7 @@ def parse_entry(entry: str) -> LogEntry | None:
         page_hits=int(header["page_hits"]),
         text=text,
         runtime=metadata["runtime"],
-        name=name["name"] if name else None,
+        name=name["name"] if name and name["name"] != UNNAMED else None,
         span=span["span"].lower() if span and span["span"].strip("0") else None,
         error=metadata["error"] or ("failed" if header["level"] == "ERROR" else None),
     )
@@ -155,9 +161,11 @@ def cost_by_name(entries: Iterable[LogEntry]) -> dict[str, NameCost]:
     }
 
 
-def find_entries(entries: Iterable[LogEntry], identifier: str, time: str = "") -> list[LogEntry]:
-    """Find queries by bolt id, then by span id, because a span id can hold digits only."""
+def find_entries(entries: Iterable[LogEntry], identifier: str | None, time: str = "") -> list[LogEntry]:
+    """Find queries by bolt id, then by span id, because a span id can hold digits only. Without an id, use the time."""
     candidates = [entry for entry in entries if entry.time.startswith(time)]
+    if identifier is None:
+        return candidates
     matches = [entry for entry in candidates if identifier.isdigit() and entry.bolt_id == int(identifier)]
     return matches or [entry for entry in candidates if entry.span == identifier.lower()]
 
@@ -214,9 +222,8 @@ def split_parameters(text: str) -> tuple[str, str]:
 
 
 def without_runtime_option(query: str) -> str:
-    """Remove a leading `CYPHER runtime = ...` line, because the parallel runtime hides the cost of a single thread."""
-    first, _, rest = query.partition("\n")
-    return rest.lstrip() if re.match(r"(?i)\s*CYPHER\s+runtime\b", first) else query
+    """Remove a leading `CYPHER runtime = ...`, because the parallel runtime hides the cost of a single thread."""
+    return RUNTIME_OPTION.sub("", query)
 
 
 def _run(command: list[str], stdin: str | None = None) -> subprocess.CompletedProcess[str]:
@@ -306,9 +313,9 @@ def compare(args: argparse.Namespace) -> None:
     small = cost_by_name(_load(args.small, args.container))
     large = cost_by_name(_load(args.large, args.container))
     shared = [(name, small[name], large[name]) for name in small.keys() & large.keys()]
-    shared.sort(key=lambda item: -getattr(item[2], args.sort) / max(getattr(item[1], args.sort), 1))
+    shared.sort(key=lambda item: (-item[2].failed, -getattr(item[2], args.sort) / max(getattr(item[1], args.sort), 1)))
     _print_table(
-        ["query", "ms", "MiB", "page hits", "max ms", "max MiB", "max page hits"],
+        ["query", "ms", "MiB", "page hits", "max ms", "max MiB", "max page hits", "failed small", "failed large"],
         [
             [
                 name,
@@ -318,22 +325,26 @@ def compare(args: argparse.Namespace) -> None:
                 f"{after.ms:,}",
                 _mebibytes(after.memory),
                 f"{after.page_hits:,}",
+                str(before.failed),
+                str(after.failed),
             ]
             for name, before, after in shared[: args.limit]
         ],
     )
-    only_in_one = sorted(small.keys() ^ large.keys())
-    if only_in_one:
-        print(f"\nIn one of the two runs only: {', '.join(only_in_one)}")
+    for run, only in (("small", small.keys() - large.keys()), ("large", large.keys() - small.keys())):
+        if only:
+            print(f"\nOnly in the {run} run: {', '.join(sorted(only))}")
 
 
 def _entry_or_exit(args: argparse.Namespace) -> tuple[LogEntry, str, str]:
+    if args.identifier is None and not args.time:
+        sys.exit("error: give a bolt id, a span id or --time")
     entries = find_entries(_load(args.logs, args.container), identifier=args.identifier, time=args.time)
     if not entries:
-        sys.exit(f"error: no query with the bolt id or span id {args.identifier}")
+        sys.exit("error: no query with this id and time")
     if len(entries) > 1:
-        found = "\n".join(f"  {entry.time}  {entry.ms:>7} ms  {entry.label}" for entry in entries)
-        sys.exit(f"error: several queries have the id {args.identifier}. Select one with --time:\n{found}")
+        found = "\n".join(f"  {entry.time}  {entry.ms:>7} ms  {entry.label}" for entry in entries[:SHOWN_MATCHES])
+        sys.exit(f"error: {len(entries)} queries match. Select one with --time:\n{found}")
     try:
         query, parameters = split_parameters(entries[0].text)
     except ValueError as exc:
@@ -355,19 +366,26 @@ def profile(args: argparse.Namespace) -> None:
     entry, query, parameters = _entry_or_exit(args)
     if not args.keep_runtime:
         query = without_runtime_option(query)
-    if IN_TRANSACTIONS.search(query):
-        sys.stderr.write("note: a query with CALL IN TRANSACTIONS cannot be rolled back, so it is only planned\n")
-        script = f":params {parameters}\nEXPLAIN {query};\n"
-    else:
-        script = f":params {parameters}\n:begin\nPROFILE {query};\n:rollback\n"
     password = os.environ.get("NEO4J_PASSWORD", "admin")
     container = args.container or DEFAULT_CONTAINER
-    command = ["docker", "exec", "-i", container, "cypher-shell", "-u", "neo4j", "-p", password, "-d", entry.database]
-    result = _run([*command, "--format", "verbose"], stdin=script)
+    shell = ["docker", "exec", "-i", container, "cypher-shell", "-u", "neo4j", "-p", password, "-d", entry.database]
+    shell += ["--format", "verbose"]
+    explain = f":params {parameters}\nEXPLAIN {query};\n"
+    script = f":params {parameters}\n:begin\nPROFILE {query};\n:rollback\n"
+
+    if IN_TRANSACTIONS.search(query):
+        sys.stderr.write("note: a query with CALL IN TRANSACTIONS cannot be rolled back, so it is only planned\n")
+        script = explain
+    result = _run(shell, stdin=script)
+    if result.returncode and OUT_OF_MEMORY.search(result.stdout + result.stderr):
+        sys.stderr.write("note: the query runs out of memory, so it is only planned, without rows and database hits\n")
+        script = explain
+        result = _run(shell, stdin=script)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / f"bolt{entry.bolt_id}.cypher").write_text(script, encoding="utf-8")
-    plan = args.out / f"bolt{entry.bolt_id}.plan.txt"
+    file_name = f"bolt{entry.bolt_id}" if entry.bolt_id is not None else re.sub(r"\W+", "-", entry.time)
+    (args.out / f"{file_name}.cypher").write_text(script, encoding="utf-8")
+    plan = args.out / f"{file_name}.plan.txt"
     plan.write_text(result.stdout + result.stderr, encoding="utf-8")
     print(result.stdout)
     if result.returncode:
@@ -399,8 +417,8 @@ def build_parser() -> argparse.ArgumentParser:
     command.set_defaults(run=compare)
 
     selection = argparse.ArgumentParser(add_help=False)
-    selection.add_argument("identifier", help="bolt_id or span_id")
-    selection.add_argument("--time", default="", help="Start of the time of the query, when several have the same id")
+    selection.add_argument("identifier", nargs="?", help="bolt_id or span_id")
+    selection.add_argument("--time", default="", help="Start of the time, for a query without an id or with a used one")
 
     command = commands.add_parser("extract", parents=[selection], help="Print the text and parameters of one query")
     command.set_defaults(run=extract)

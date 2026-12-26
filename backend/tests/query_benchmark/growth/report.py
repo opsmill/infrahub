@@ -36,6 +36,8 @@ TRANSACTION_SHARE_OF_HEAP = 0.7
 SMALL_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * SMALL_HEAP_GIB * 1024 * MEBIBYTE)
 LARGE_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * LARGE_HEAP_GIB * 1024 * MEBIBYTE)
 NOTABLE_SHARE_OF_LIMIT = 0.1
+# The operators that keep their rows. A plan with the same ones needs comparable memory, whichever index it reads.
+HOLDS_ROWS = re.compile(r"^(Distinct|EagerAggregation|Eager|Sort|Top|.*HashJoin|Collect.*)$")
 # The Neo4j container of the test reads about 4 million records per second, so this takes about 5 seconds.
 SLOW_DB_HITS = 20_000_000
 
@@ -53,21 +55,25 @@ class Measurement:
     operators: tuple[str, ...] = ()
     out_of_memory: bool = False
 
+    @property
+    def holding_operators(self) -> tuple[str, ...]:
+        return tuple(operator for operator in self.operators if HOLDS_ROWS.match(operator))
+
 
 def project(small: float, large: float, step: float, target: float, same_plan: bool) -> float:
     """Extend a cost measured at size 1 and at size `step` to the size `target`.
 
     - A cost that grows faster than the size follows a power of the size.
     - A cost that grows slower has a fixed part, so its growth follows a straight line.
-    - When Neo4j chose another plan for the larger size, the two costs cannot be compared, and the
-      larger one is taken as proportional to the size.
+    - When the cost grows faster only because Neo4j chose another plan for the larger size, the larger
+      cost is taken as proportional to the size.
     """
-    if not same_plan:
-        return large * target / step
     if large <= small:
         return large
     if large <= small * step:
         return small + (large - small) * (target - 1) / (step - 1)
+    if not same_plan:
+        return large * target / step
     return small * target ** math.log(large / small, step)
 
 
@@ -101,22 +107,31 @@ class Growth:
         return self.more_branches.memory / self.more_nodes.memory
 
     @property
+    def plan_changed(self) -> bool:
+        return self.base.operators != self.more_nodes.operators
+
+    @property
     def projected_hits(self) -> int:
-        return self._project(self.base.db_hits, self.more_nodes.db_hits, self.more_branches.db_hits)
+        return self._project(
+            costs=(self.base.db_hits, self.more_nodes.db_hits, self.more_branches.db_hits),
+            plans=(self.base.operators, self.more_nodes.operators, self.more_branches.operators),
+        )
 
     @property
     def projected_memory(self) -> int:
-        return self._project(self.base.memory, self.more_nodes.memory, self.more_branches.memory)
+        sizes = (self.base, self.more_nodes, self.more_branches)
+        return self._project(
+            costs=(self.base.memory, self.more_nodes.memory, self.more_branches.memory),
+            plans=tuple(size.holding_operators for size in sizes),
+        )
 
-    def _project(self, base: int, more_nodes: int, more_branches: int) -> int:
+    def _project(self, costs: tuple[int, int, int], plans: tuple[tuple[str, ...], ...]) -> int:
+        base, more_nodes, more_branches = costs
         size = self.case.full_size / NODES_PER_UNIT[self.case.kind]
-        with_nodes = project(base, more_nodes, self.units, size, self.base.operators == self.more_nodes.operators)
+        branches = LARGE_INSTANCE_BRANCHES / BASE_BRANCHES
+        with_nodes = project(base, more_nodes, step=self.units, target=size, same_plan=plans[0] == plans[1])
         with_branches = project(
-            more_nodes,
-            more_branches,
-            BRANCH_FACTOR,
-            LARGE_INSTANCE_BRANCHES / BASE_BRANCHES,
-            self.more_nodes.operators == self.more_branches.operators,
+            more_nodes, more_branches, step=BRANCH_FACTOR, target=branches, same_plan=plans[1] == plans[2]
         )
         return int(with_nodes * with_branches / max(more_nodes, 1))
 
@@ -134,7 +149,11 @@ class Growth:
             findings.append("is slow")
         # The margins leave room for the part of a query that does not grow.
         if self.hits_ratio > self.units * 1.5:
-            findings.append("does work that grows faster than the data")
+            findings.append(
+                f"does much more work after Neo4j changes the plan at {self.units} times the nodes"
+                if self.plan_changed
+                else "does work that grows faster than the data"
+            )
         elif (
             self.hits_ratio > self.units / 2
             and self.more_nodes.rows == self.base.rows
@@ -187,7 +206,7 @@ async def measure(db: InfrahubDatabase, query: Query, counts_rows: bool) -> Meas
         db_hits=sum(operator["args"].get("DbHits", 0) for operator in operators),
         memory=profile["args"]["GlobalMemory"],
         plan=profile["args"]["string-representation"],
-        operators=tuple(operator["operatorType"] for operator in operators),
+        operators=tuple(operator["operatorType"].partition("@")[0] for operator in operators),
     )
 
 

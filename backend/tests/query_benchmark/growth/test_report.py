@@ -47,7 +47,8 @@ def _growth(
         pytest.param(10, 40, True, 1000, id="proportional"),
         pytest.param(100, 130, True, 1090, id="fixed-part"),
         pytest.param(10, 160, True, 100_000, id="square"),
-        pytest.param(1, 400, False, 10_000, id="other-plan"),
+        pytest.param(1, 400, False, 10_000, id="faster-after-another-plan"),
+        pytest.param(100, 101, False, 133, id="same-cost-with-another-plan"),
     ],
 )
 def test_project_extends_the_growth_between_two_sizes(
@@ -96,6 +97,15 @@ def test_project_extends_the_growth_between_two_sizes(
 )
 def test_findings(growth: Growth, expected: list[str]) -> None:
     assert growth.findings() == expected
+
+
+def test_reading_another_index_does_not_change_the_projected_memory() -> None:
+    def growth(leaf: str) -> Growth:
+        base = Measurement(rows=40, db_hits=500, memory=MEBIBYTE, operators=("Distinct", "NodeIndexScan"))
+        larger = Measurement(rows=40, db_hits=500, memory=10 * MEBIBYTE, operators=("Distinct", leaf))
+        return Growth(case=_case(), units=UNITS, base=base, more_nodes=larger, more_branches=larger)
+
+    assert growth("NodeIndexSeekByRange").projected_memory == growth("NodeIndexScan").projected_memory
 
 
 def test_report_keeps_the_figures_of_the_sizes_that_finished() -> None:

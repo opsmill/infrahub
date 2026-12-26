@@ -104,10 +104,11 @@ measurement ruled out, so nobody examines them again.
 2. **Find the query**: `python $SCRIPT find-slow`, with `--name <query name>` when you know it, or
    `--text <part of the query>` for a query without a name. Failed queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
    text is the problem, not the data.
-3. **Get its text and parameters**: `python $SCRIPT extract <bolt_id>`.
-4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a `parallel` runtime option
-   and rolls the transaction back, so profiling a write changes nothing. It only plans a query with
-   `CALL IN TRANSACTIONS`, because Neo4j cannot roll that back.
+3. **Get its text and parameters**: `python $SCRIPT extract <bolt_id>`. When the log has no ids, use
+   `--time` instead.
+4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a runtime option, such as
+   `parallel`, and rolls the transaction back, so profiling a write changes nothing. It only plans a
+   query that runs out of memory, or one with `CALL IN TRANSACTIONS`, which Neo4j cannot roll back.
 5. **Read the plan from the bottom up**. The last row of the table runs first: it is the entry point of
    the query. Compare the operators with `references/cypher-profile-anti-patterns.md`.
 6. **Change one thing and profile again**. Check that both versions return the same rows. When they do
