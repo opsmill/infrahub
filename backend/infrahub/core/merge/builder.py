@@ -17,6 +17,7 @@ from infrahub.core.diff.summary_serializer import DiffSummarySerializer
 from infrahub.core.regeneration.impact import FieldLevelImpactResolver
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.branch_synchronizer import BranchSchemaSynchronizer
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -164,6 +165,7 @@ async def build_branch_merge_orchestrator(
         graph_merger=graph_merger,
         schema_analyzer=schema_analyzer,
         schema_manager=registry.schema,
+        schema_synchronizer=BranchSchemaSynchronizer(db=db, schema_manager=registry.schema, logger=logger),
         schema_update_coordinator=schema_update_coordinator,
         rollback_handler=rollback_handler,
         post_merge_dispatcher=post_merge_dispatcher,

@@ -26,6 +26,7 @@ from infrahub.services.adapters.cache.redis import RedisCache
 from infrahub.workers.dependencies import build_cache
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema.snow import SNOW_INCIDENT, SNOW_REQUEST, SNOW_TASK
+from tests.helpers.schema_load import store_the_registry_schema_hash
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -100,7 +101,8 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
             upserter=upserter,
             range_store_factory=NumberPoolRepository,
         )
-        await snps.run()
+        result = await snps.run()
+        await store_the_registry_schema_hash(db=db, branch_names=result.updated_branches)
         graphql_registry.clear_cache()
 
     @pytest.fixture(scope="class")

@@ -20,6 +20,7 @@ from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynchronizer
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
 from infrahub.pools.scoped_number_pool_reader import ScopedNumberPoolReader
+from tests.helpers.schema_load import store_the_registry_schema_hash
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -173,7 +174,8 @@ class TestNumberPoolSingleInstanceAcrossBranches(TestInfrahubApp):
             upserter=upserter,
             range_store_factory=NumberPoolRepository,
         )
-        await synchronizer.run()
+        result = await synchronizer.run()
+        await store_the_registry_schema_hash(db=db, branch_names=result.updated_branches)
 
         # Query for all schema-type number pools
         pools = await NodeManager.query(
@@ -420,7 +422,8 @@ class TestInheritedNumberPoolReusesExistingPool(TestInfrahubApp):
             upserter=upserter,
             range_store_factory=NumberPoolRepository,
         )
-        await synchronizer.run()
+        result = await synchronizer.run()
+        await store_the_registry_schema_hash(db=db, branch_names=result.updated_branches)
 
         # Get the pool ID that was created
         pools = await NodeManager.query(
@@ -467,7 +470,8 @@ class TestInheritedNumberPoolReusesExistingPool(TestInfrahubApp):
             upserter=upserter,
             range_store_factory=NumberPoolRepository,
         )
-        await synchronizer.run()
+        result = await synchronizer.run()
+        await store_the_registry_schema_hash(db=db, branch_names=result.updated_branches)
 
     async def test_no_new_pool_created_for_inherited_attribute(
         self,
@@ -690,7 +694,8 @@ class TestAddNumberPoolToExistingGenericWithInheritingNode(TestInfrahubApp):
             upserter=upserter,
             range_store_factory=NumberPoolRepository,
         )
-        await synchronizer.run()
+        result = await synchronizer.run()
+        await store_the_registry_schema_hash(db=db, branch_names=result.updated_branches)
 
     async def test_only_one_pool_exists(
         self,

@@ -1,0 +1,1 @@
+Fixed a schema load, or a change to the choices of a dropdown or enum attribute, dropping a schema change that another API server or task worker had applied just before. The schema nodes that change added disappeared from the API servers and task workers until a restart, and a choice it added to the same attribute was removed.
