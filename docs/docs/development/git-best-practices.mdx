@@ -58,6 +58,7 @@ git pull --recurse-submodules
 # Alternative: pull main repo first, then sync submodules to recorded commits
 git pull
 git submodule update --init --recursive
+```
 
 **Important**: Always use `--recurse-submodules` when pulling to avoid submodule synchronization issues.
 
@@ -78,12 +79,17 @@ git checkout v1.10.0
 # Return to the main repository root
 cd ..
 
-# Stage the submodule update
-git add python_sdk
+# Update the lock file, which changes only when the SDK's requirements changed
+uv lock
+
+# Stage the submodule update and the lock file
+git add python_sdk uv.lock
 
 # Commit the submodule pointer update
 git commit -m "update python_sdk to v1.10.0"
 ```
+
+`uv lock` resolves the requirements of the Python SDK together with the versions that Infrahub pins, and fails when they contradict each other. Run `uv lock` after every change of the submodule commit, including after you resolve a submodule conflict.
 
 ### Manage merge conflicts in submodules
 
