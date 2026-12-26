@@ -121,7 +121,8 @@ values of each shape, and check each cell.
   or Any value (`{}` or `[]`) as `-`, because it shares the empty check with the table. The TextArea, ID, NodeKind and Checkbox
   kinds are out of scope.
 - HashedPassword was removed from the column picker on 2026-11-06 (Paul Leménager): its column would
-  fetch every row's hash only to show masked characters, and the detail view does not show it either.
+  fetch every row's hash only to show masked characters. The detail view shows it masked, with a
+  button that reveals the hash.
 - Password was removed from the column picker on 2026-11-12 (Paul Leménager): its column fetched
   every row's password in plain text only to show masked characters. Showing only whether a
   password is set needs a field that the GraphQL API does not have.
