@@ -92,13 +92,19 @@ async def aio_benchmark(benchmark: BenchmarkFixture, span_attributes: dict[str, 
 
 
 PEAK_MEMORY_ATTRIBUTE = "neo4j.peak_memory_bytes"
+PEAK_MEMORY_LIMIT_PROPERTY = "neo4j.peak_memory_limit_bytes"
 
 
 @pytest.fixture
 def check_peak_memory(
-    exec_async: Callable[..., Any], db: InfrahubDatabase, span_attributes: dict[str, int]
+    exec_async: Callable[..., Any],
+    db: InfrahubDatabase,
+    span_attributes: dict[str, int],
+    record_property: Callable[[str, object], None],
 ) -> Callable[[Query, int], None]:
-    """Fail when Neo4j needs more memory than `limit` bytes for the query, and add the memory to the telemetry run.
+    """Fail when Neo4j needs more memory than `limit` bytes for the query, and report the memory.
+
+    The memory is in the summary and the JUnit report of the test session, and in the CodSpeed telemetry run.
 
     CodSpeed measures the Python process, so it reports no change when only the memory of Neo4j grows.
     """
@@ -106,9 +112,26 @@ def check_peak_memory(
     def _check(query: Query, limit: int) -> None:
         peak_memory = exec_async(profile_peak_memory, db=db, query=query)
         span_attributes[PEAK_MEMORY_ATTRIBUTE] = peak_memory
+        record_property(PEAK_MEMORY_ATTRIBUTE, peak_memory)
+        record_property(PEAK_MEMORY_LIMIT_PROPERTY, limit)
         assert peak_memory <= limit, f"{query.name} used {peak_memory:,} bytes in Neo4j, the limit is {limit:,}"
 
     return _check
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """List the peak memory of each benchmark that checks it, also when the benchmark passes."""
+    lines = []
+    for report in [*terminalreporter.getreports("passed"), *terminalreporter.getreports("failed")]:
+        properties = dict(report.user_properties)
+        if report.when == "call" and PEAK_MEMORY_ATTRIBUTE in properties:
+            name = report.nodeid.rsplit("::", maxsplit=1)[-1]
+            memory, limit = properties[PEAK_MEMORY_ATTRIBUTE], properties[PEAK_MEMORY_LIMIT_PROPERTY]
+            lines.append(f"{name}: {memory:,} bytes, limit {limit:,}")
+    if lines:
+        terminalreporter.section("Peak memory in Neo4j")
+        for line in lines:
+            terminalreporter.write_line(line)
 
 
 CAR_OWNER_COUNT = 10
