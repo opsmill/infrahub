@@ -1,0 +1,26 @@
+backend/infrahub/core/rebase/factory.py
+  s_f95921530b966b::t_956d73a9b01f78 11,14-15,17,19,22,26,32-37,39-42,44,47-48,53-54,56-61,64,66-68,70,83-91,93,258,266-271,273,323-473
+  s_f95921530b966b::t_15b4001ed327b8 474-475
+backend/infrahub/core/rebase/schema_before_rebase_reader.py
+  s_f95921530b966b::t_956d73a9b01f78 1-29
+backend/infrahub/core/rebase/schema_vertex_metadata.py
+  s_f95921530b966b::t_956d73a9b01f78 1-13
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_f95921530b966b::t_e7b063e1169b1a 1-300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a2f3982de3dab099127c43370995a6681b25efb",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
