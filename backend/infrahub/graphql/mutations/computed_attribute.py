@@ -76,6 +76,7 @@ class UpdateComputedAttribute(Mutation):
         ):
             raise ValidationError(input_value=f"{node_schema.kind}.{target_attribute.name} is not a computed attribute")
 
+        # The mutation runs the change check on the attribute that it writes.
         graphql_context.active_permissions.raise_for_permission(
             permission=ObjectPermission(
                 namespace=node_schema.namespace,
@@ -84,7 +85,8 @@ class UpdateComputedAttribute(Mutation):
                 decision=PermissionDecision.ALLOW_DEFAULT.value
                 if graphql_context.branch.name == registry.default_branch
                 else PermissionDecision.ALLOW_OTHER.value,
-            )
+            ),
+            change_check_gets_every_write=True,
         )
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 

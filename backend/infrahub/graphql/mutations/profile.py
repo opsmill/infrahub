@@ -41,6 +41,10 @@ PROFILE_PEER_RELATIONSHIP_NAMES = ("related_nodes", "related_templates")
 
 class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls,
         schema: ProfileSchema,

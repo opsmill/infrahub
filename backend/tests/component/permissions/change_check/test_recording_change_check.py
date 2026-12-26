@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core.constants import PermissionAction
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.change_check.models import ChangeSet, ItemChange, Refusal
 from infrahub.permissions.manager import PermissionManager
 from infrahub.permissions.resolver import PermissionResolver
@@ -36,6 +37,8 @@ async def test_recording_change_check_is_the_change_check_of_the_process(
             permissions=AssignedPermissions(global_permissions=[], object_permissions=[]), default_branch_name="main"
         ),
         loaded_permissions=AssignedPermissions(global_permissions=[], object_permissions=[]),
+        branch=default_branch,
+        change_check=ChangeCheckCommunity(),
     )
 
     refusals = await get_change_check().check(

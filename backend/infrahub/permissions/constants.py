@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from enum import IntFlag, StrEnum, auto
 
-from infrahub.core.constants import GlobalPermissions
+from infrahub.core.constants import GlobalPermissions, PermissionAction
 
 
 class PermissionDecisionFlag(IntFlag):
@@ -20,6 +20,11 @@ class BranchRelativePermissionDecision(StrEnum):
     ALLOW_DEFAULT = auto()
     ALLOW_OTHER = auto()
 
+
+# The actions of a mutation that runs the change check on what it writes.
+CHANGE_CHECK_ACTIONS = frozenset(
+    {PermissionAction.CREATE.value, PermissionAction.UPDATE.value, PermissionAction.DELETE.value}
+)
 
 GLOBAL_PERMISSION_DENIAL_MESSAGE = {
     GlobalPermissions.EDIT_DEFAULT_BRANCH.value: "You are not allowed to change data in the default branch",

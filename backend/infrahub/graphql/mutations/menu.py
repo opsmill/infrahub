@@ -33,6 +33,10 @@ def validate_namespace(data: InputObjectType) -> None:
 
 class InfrahubCoreMenuMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls, schema: NodeSchema, _meta: Any | None = None, **options: dict[str, Any]
     ) -> None:

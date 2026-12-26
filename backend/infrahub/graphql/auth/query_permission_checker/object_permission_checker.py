@@ -9,6 +9,7 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.analyzer import GraphQLOperation, InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.initialization import GraphqlParams
+from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.permissions.constants import PermissionDecisionFlag
 from infrahub.utils import extract_camelcase_words
 
@@ -27,7 +28,7 @@ class ObjectPermissionChecker(GraphQLQueryPermissionCheckerInterface):
         account_session: AccountSession,  # noqa: ARG002
         analyzed_query: InfrahubGraphQLQueryAnalyzer,
         query_parameters: GraphqlParams,
-        branch: Branch,  # noqa: ARG002
+        branch: Branch,
     ) -> CheckerResolution:
         required_decision = (
             PermissionDecisionFlag.ALLOW_DEFAULT
@@ -61,9 +62,30 @@ class ObjectPermissionChecker(GraphQLQueryPermissionCheckerInterface):
                     )
                 )
 
-        query_parameters.context.active_permissions.raise_for_permissions(permissions=permissions)
+        query_parameters.context.active_permissions.raise_for_permissions(
+            permissions=permissions,
+            change_check_gets_every_write=self._change_check_gets_every_write(
+                analyzed_query=analyzed_query, branch=branch
+            ),
+        )
 
         return CheckerResolution.TERMINATE
+
+    def _change_check_gets_every_write(self, analyzed_query: InfrahubGraphQLQueryAnalyzer, branch: Branch) -> bool:
+        """Tell if every mutation of a kind in the query gives the change check every change that its input asks for.
+
+        The permissions of the kinds that a mutation changes through its peers come from the whole query, so one
+        mutation that does not decides for all of them.
+        """
+        mutation_names = [
+            query.mutation_name for query in analyzed_query.query_report.queries if query.mutation_name is not None
+        ]
+        if not mutation_names:
+            return False
+        manager = graphql_registry.get_manager_for_branch(
+            branch=branch, schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        )
+        return all(manager.change_check_gets_every_write(mutation_name=name) for name in mutation_names)
 
 
 class AccountManagerPermissionChecker(GraphQLQueryPermissionCheckerInterface):
