@@ -31,19 +31,25 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import RebaseNotEndedError
+from infrahub.workers.dependencies import build_cache
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
+from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.component import build_worker_component
+from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA
 from tests.helpers.schema_load import load_schema_on_branch
 from tests.helpers.stopped_rebase_move import (
     stop_rebase_after_the_first_batch_of_its_move,
     stop_removal_after_its_first_batch,
 )
+from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from fast_depends import Provider
 
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
@@ -250,6 +256,20 @@ async def build_orchestrator(
         branch_changes_reader=NoBranchChangesReader(),
         log=logging.getLogger(__name__),
     )
+
+
+async def rebase_branch(
+    *, db: InfrahubDatabase, default_branch: Branch, branch: Branch, dependency_provider: Provider
+) -> Branch:
+    """Rebase a branch on a memory cache, record the workflows that it submits, and return the stored branch."""
+    cache = MemoryCache()
+    with (
+        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
+    ):
+        orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=cache)
+        await orchestrator.rebase(context=build_context(default_branch=default_branch), user_id=USER_ID)
+    return await Branch.get_by_name(db=db, name=branch.name)
 
 
 class WorkerStoppedError(Exception):
