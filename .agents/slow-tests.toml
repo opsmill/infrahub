@@ -1,0 +1,25 @@
+# The frame of the analyzing-slow-tests skill for this repository.
+question = "Which backend tests should the platform-health agent make cheaper next?"
+
+repo = "opsmill/infrahub"
+branch = "develop"
+workflow = "ci.yml"
+event = "push"
+# The unit, E2E and benchmark jobs are left out.
+jobs = '^(backend-tests-(component|functional|integration)|backend-docker-integration)\b'
+days = 7
+
+# About 3% of the 182 minutes that these jobs take in one run.
+minimum_saving_minutes = 5
+guides = [
+  "dev/guides/backend/choosing-tests.md",
+  "dev/guidelines/backend/testing.md",
+  "dev/guides/backend/investigating-test-timeouts.md",
+]
+deliver_to = """
+One Tech Debt card in the Jira project INBOX, filed with the create-jira-platform-health skill.
+Labels: tdh, slow-tests, tdh-src-codebase, tdh-repo-infrahub, tdh-fp-slow-tests-<year>-w<week>, and the
+effort, value and fit labels that match the fixes. The agent that takes these cards leaves out
+tdh-effort-l, tdh-value-low and tdh-fit-low, so shorten a list that needs a large effort.
+Earlier proposals: project = INBOX AND (labels = "slow-tests" OR text ~ "component tests" OR text ~ "slow tests")
+"""

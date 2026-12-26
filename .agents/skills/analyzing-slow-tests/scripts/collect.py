@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Rank the backend tests by the CI time they take and compare them with earlier runs.
+"""Rank the tests of a project by the CI time they take and compare them with earlier runs.
 
-Reads the logs of the backend test jobs that passed on the newest pushes to a branch, and of the
-same jobs before the window. The time of a test is the time since the previous result line of the
-same pytest-xdist worker, so it covers the teardown of the previous test and the setup and call of
-this one. All times are machine time: the time of a worker divided by the workers of the job.
+Reads GitHub Actions logs in which pytest prints one result line per test, with or without
+pytest-xdist. The frame says which logs: it is a TOML file that names the repository, the branch, the
+workflow and the test jobs, and the question that the numbers must answer. Without a complete frame
+the script reads nothing.
+
+The time of a test is the time since the previous result line of the same worker, so it covers the
+teardown of the previous test and the setup and call of this one. All times are machine time: the
+time of a worker divided by the workers of the job.
 
 Only stdlib + the ``gh`` CLI (must be authenticated). Logs already on disk are not downloaded again.
 
 Usage:
-  collect.py [--repo OWNER/NAME] [--branch NAME] [--days N] [--runs N] [--top N] [--cache DIR]
+  collect.py [--frame FILE] [--days N] [--runs N] [--top N] [--cache DIR]
 
 Prints the report as JSON. Outputs (under <cache>/<owner>-<name>/test-times/):
   <date>.json        the report
@@ -26,21 +30,27 @@ import re
 import statistics
 import subprocess  # noqa: S404
 import sys
+import tomllib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
-TEST_JOB = re.compile(r"^(?:backend-tests-(?:component|functional|integration)|backend-docker-integration)\b")
+DEFAULT_FRAME = Path(".agents/slow-tests.toml")
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 OUTCOME = r"(?:PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR)"
-XDIST_RESULT = re.compile(rf"^\[(?P<worker>gw\d+)\]\s*\[\s*\d+%\]\s+{OUTCOME}\s+(?P<test>\S+::.*?)\s*$")
-SINGLE_PROCESS_RESULT = re.compile(rf"^(?P<test>\S+::.*?)\s+{OUTCOME}\s*\[\s*\d+%\]\s*$")
+TEST = r"(?P<test>\S+\.py::.*?)"
+PROGRESS = r"(?:\[\s*\d+(?:%|/\d+)\])?"
+XDIST_RESULT = re.compile(rf"^\[(?P<worker>gw\d+)\]\s*{PROGRESS}\s*{OUTCOME}\s+{TEST}\s*$")
+SINGLE_PROCESS_RESULT = re.compile(rf"^{TEST}\s+{OUTCOME}(?:\s+\(.*\))?\s*{PROGRESS}\s*$")
+# With ``pytest -s``, the output of a test stands between its name and its result.
+SINGLE_PROCESS_TEST = re.compile(r"^(?P<test>\S+\.py::[^\s\[]+(?:\[.*?\])?)(?:\s|$)")
+RESULT_AFTER_OUTPUT = re.compile(rf"^{OUTCOME}(?:\s+\(.*\))?\s*{PROGRESS}\s*$")
 SINGLE_PROCESS = "single"
 
 # How many windows before the current one are searched for runs to compare with.
@@ -58,6 +68,26 @@ MAX_RUNS_SEARCHED = 30
 SLOWEST_TESTS_PER_FILE = 3
 
 DOWNLOAD_THREADS = 8
+
+
+class FrameError(ValueError):
+    """The frame is missing, incomplete or not usable."""
+
+
+@dataclass(frozen=True)
+class Frame:
+    """The question that the numbers must answer, and where they come from."""
+
+    question: str
+    repo: str
+    branch: str
+    workflow: str
+    event: str
+    jobs: str
+    days: int
+    minimum_saving_minutes: float
+    guides: list[str]
+    deliver_to: str
 
 
 @dataclass(frozen=True)
@@ -94,6 +124,7 @@ class JobTimes:
     start_seconds: float
     first_tests: frozenset[str]
     results: list[TestTime]
+    sessions: int = 1
 
     @property
     def tests(self) -> set[str]:
@@ -170,6 +201,45 @@ class Report(TypedDict):
     slowest_files: list[FileTime]
 
 
+def load_frame(path: Path) -> Frame:
+    """Read the frame of the analysis.
+
+    Raises:
+        FrameError: If the file does not exist or is not TOML, or a field is missing, empty, unknown or not usable.
+
+    """
+    try:
+        values = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise FrameError(f"{path} does not exist") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise FrameError(f"{path} is not valid TOML: {exc}") from exc
+
+    names = [field.name for field in fields(Frame)]
+    missing = [name for name in names if name not in values or not str(values[name]).strip()]
+    unknown = sorted(values.keys() - set(names))
+    if missing:
+        raise FrameError(f"{path} is missing: {', '.join(missing)}")
+    if unknown:
+        raise FrameError(f"{path} has fields that are unknown: {', '.join(unknown)}")
+
+    frame = Frame(**values)
+    for name in ("question", "repo", "branch", "workflow", "event", "jobs", "deliver_to"):
+        if not isinstance(values[name], str):
+            raise FrameError(f"{path}: {name} must be text")
+    if type(frame.days) is not int or frame.days < 1:
+        raise FrameError(f"{path}: days must be a whole number of at least 1")
+    if type(frame.minimum_saving_minutes) not in {int, float}:
+        raise FrameError(f"{path}: minimum_saving_minutes must be a number")
+    if not isinstance(frame.guides, list):
+        raise FrameError(f"{path}: guides must be a list of paths, or [] when the project has none")
+    try:
+        re.compile(frame.jobs)
+    except re.error as exc:
+        raise FrameError(f"{path}: jobs is not a valid regular expression: {exc}") from exc
+    return frame
+
+
 def gh(args: list[str]) -> str:
     """Run a ``gh`` command and return its output.
 
@@ -183,10 +253,11 @@ def gh(args: list[str]) -> str:
     return res.stdout
 
 
-def list_runs(repo: str, branch: str, since: dt.date, until: dt.date) -> list[int]:
-    """List the newest finished CI runs of the pushes to a branch, without the cancelled runs."""
+def list_runs(frame: Frame, since: dt.date, until: dt.date) -> list[int]:
+    """List the newest finished CI runs of a branch, without the cancelled runs."""
     query = (
-        f"repos/{repo}/actions/workflows/ci.yml/runs?branch={branch}&event=push&status=completed"
+        f"repos/{frame.repo}/actions/workflows/{frame.workflow}/runs"
+        f"?branch={frame.branch}&event={frame.event}&status=completed"
         f"&created={since.isoformat()}..{until.isoformat()}&per_page={MAX_RUNS_SEARCHED}"
     )
     out = gh(["api", query, "--jq", '.workflow_runs[] | select(.conclusion != "cancelled") | .id'])
@@ -199,7 +270,7 @@ def list_jobs(repo: str, run: int) -> list[dict]:
     return [json.loads(line) for line in out.splitlines()]
 
 
-def pick_jobs(jobs_by_run: dict[int, list[dict]], runs_per_job: int) -> PickedJobs:
+def pick_jobs(jobs_by_run: dict[int, list[dict]], runs_per_job: int, test_jobs: re.Pattern[str]) -> PickedJobs:
     """Take the newest passed runs of each test job, because a failed job can stop before its last test.
 
     The newest run of a suite says which jobs the suite has. A push can start the jobs of one suite only.
@@ -207,10 +278,10 @@ def pick_jobs(jobs_by_run: dict[int, list[dict]], runs_per_job: int) -> PickedJo
     newest_run: dict[str, int] = {}
     picked: dict[str, list[PickedJob]] = defaultdict(list)
     for run in sorted(jobs_by_run, reverse=True):
-        test_jobs = [job for job in jobs_by_run[run] if TEST_JOB.match(job["name"]) and job["conclusion"] != "skipped"]
+        started = [job for job in jobs_by_run[run] if test_jobs.search(job["name"]) and job["conclusion"] != "skipped"]
         known_suites = {_suite(name) for name in newest_run}
-        newest_run |= {job["name"]: run for job in test_jobs if _suite(job["name"]) not in known_suites}
-        for job in test_jobs:
+        newest_run |= {job["name"]: run for job in started if _suite(job["name"]) not in known_suites}
+        for job in started:
             name = job["name"]
             if name in newest_run and job["conclusion"] == "success" and len(picked[name]) < runs_per_job:
                 picked[name].append(PickedJob(run=run, job_id=job["id"], name=name))
@@ -265,43 +336,52 @@ def _scope(test: str) -> str:
     return test.split("[", maxsplit=1)[0].rsplit("::", maxsplit=1)[0]
 
 
+def _result_lines(lines: Iterable[tuple[str, str]]) -> Iterator[tuple[float, str, str]]:
+    """Yield the time, the worker and the test of each result in the log lines of a job."""
+    unfinished_test: str | None = None
+    for stamp, message in lines:
+        match = XDIST_RESULT.match(message) or SINGLE_PROCESS_RESULT.match(message)
+        if match is not None:
+            yield _timestamp(stamp), match.groupdict().get("worker") or SINGLE_PROCESS, match["test"]
+            unfinished_test = None
+        elif unfinished_test is not None and RESULT_AFTER_OUTPUT.match(message):
+            yield _timestamp(stamp), SINGLE_PROCESS, unfinished_test
+            unfinished_test = None
+        elif (started := SINGLE_PROCESS_TEST.match(message)) is not None:
+            unfinished_test = started["test"]
+
+
 def parse_log(job: str, run: int, text: str) -> JobTimes:
     """Read the time of each test from the result lines of a job log.
 
-    The first result of a worker also contains the start of the containers, so it counts as start time.
+    The first result of a worker also contains what the worker starts once, such as containers, so it counts as
+    start time.
 
     Raises:
         ValueError: If the log has no test results.
 
     """
-    session_start: float | None = None
+    lines: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        stamp, _, message = ANSI.sub("", line).lstrip("\ufeff").partition(" ")
+        lines.append((stamp, message))
+    sessions = [index for index, (_, message) in enumerate(lines) if "test session starts" in message]
+
     last_result: dict[str, tuple[float, str]] = {}
     start_seconds = 0.0
     first_tests: set[str] = set()
     gaps: list[tuple[str, float, bool]] = []
-
-    for line in text.splitlines():
-        stamp, _, message = ANSI.sub("", line).lstrip("\ufeff").partition(" ")
-        if session_start is None:
-            if "test session starts" in message:
-                session_start = _timestamp(stamp)
-            continue
-        match = XDIST_RESULT.match(message) or SINGLE_PROCESS_RESULT.match(message)
-        if match is None:
-            continue
-        now = _timestamp(stamp)
-        test = match["test"]
-        worker = match.groupdict().get("worker") or SINGLE_PROCESS
+    for now, worker, test in _result_lines(lines[sessions[0] :] if sessions else []):
         if worker in last_result:
             previous, previous_test = last_result[worker]
             gaps.append((test, now - previous, _scope(test) != _scope(previous_test)))
         else:
-            start_seconds += now - session_start
+            start_seconds += now - _timestamp(lines[sessions[0]][0])
             first_tests.add(test)
         last_result[worker] = (now, test)
 
     if not last_result:
-        raise ValueError(f"no test results in the log of {job} in run {run}")
+        raise ValueError(f"no test results in the log of {job} in run {run}; check the jobs that the frame names")
     workers = len(last_result)
     return JobTimes(
         job=job,
@@ -313,6 +393,7 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
             TestTime(test=test, machine_seconds=seconds / workers, first_in_scope=first)
             for test, seconds, first in gaps
         ],
+        sessions=len(sessions),
     )
 
 
@@ -516,6 +597,29 @@ def _missing_data(period: Period, when: str) -> list[str]:
     ]
 
 
+def _repeated_tests(jobs: Iterable[JobTimes]) -> list[str]:
+    """Name the jobs of one run that repeat the same tests, such as the versions of a matrix."""
+    jobs_of_test: dict[tuple[int, str], set[str]] = defaultdict(set)
+    for job in jobs:
+        for test in job.tests:
+            jobs_of_test[job.run, test].add(job.job)
+    tests_of_jobs: dict[tuple[str, ...], set[str]] = defaultdict(set)
+    for (_, test), names in jobs_of_test.items():
+        if len(names) > 1:
+            tests_of_jobs[tuple(sorted(names))].add(test)
+    return [
+        f"{', '.join(names)} run the same {len(tests)} tests, and each time counts for one of these jobs only"
+        for names, tests in sorted(tests_of_jobs.items())
+    ]
+
+
+def _repeated_sessions(jobs: Iterable[JobTimes]) -> list[str]:
+    return [
+        f"{name} starts pytest more than once, and the time around each start counts for one test"
+        for name in sorted({job.job for job in jobs if job.sessions > 1})
+    ]
+
+
 def _not_compared(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[str]:
     """Name the files that both periods ran, but that have too few runs or no test with a time in every run."""
     compared = {
@@ -538,6 +642,8 @@ def build_report(current: Period, previous: Period, top: int) -> Report:
         "warnings": [
             *_missing_data(current, "in the window"),
             *_missing_data(previous, "before the window"),
+            *_repeated_tests(current.jobs),
+            *_repeated_sessions(current.jobs),
             *_not_compared(now, before),
         ],
         "suites": _suite_times(current.jobs, now, before),
@@ -560,42 +666,54 @@ def times_of_all_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--repo", default="opsmill/infrahub")
-    ap.add_argument("--branch", default="develop")
-    ap.add_argument("--days", type=int, default=7, help="length of the window in days")
+    ap.add_argument("--frame", type=Path, default=DEFAULT_FRAME, help=f"the frame (default: {DEFAULT_FRAME})")
+    ap.add_argument("--days", type=int, help="length of the window for this run, instead of the days of the frame")
     ap.add_argument("--runs", type=int, default=3, help="passed runs to read per job, on each side of the comparison")
     ap.add_argument("--top", type=int, default=20, help="longest list in the report")
     ap.add_argument("--cache", type=Path, default=Path.home() / "ci-cache")
     args = ap.parse_args()
 
+    try:
+        frame = load_frame(args.frame)
+    except FrameError as exc:
+        print(f"[collect] {exc}; set the frame first", file=sys.stderr)
+        return 2
+    if args.days:
+        frame = replace(frame, days=args.days)
+    test_jobs = re.compile(frame.jobs)
+
     today = dt.datetime.now(tz=dt.UTC).date()
-    window_start = today - dt.timedelta(days=args.days)
-    cache = args.cache / args.repo.replace("/", "-") / "test-times"
+    window_start = today - dt.timedelta(days=frame.days)
+    cache = args.cache / frame.repo.replace("/", "-") / "test-times"
 
     def read(job: PickedJob) -> JobTimes | None:
-        log = read_log(args.repo, job, cache)
+        log = read_log(frame.repo, job, cache)
         return None if log is None else parse_log(job.name, job.run, log)
 
     def read_period(since: dt.date, until: dt.date) -> Period:
-        runs = list_runs(args.repo, args.branch, since, until)
+        runs = list_runs(frame, since, until)
         with ThreadPoolExecutor(DOWNLOAD_THREADS) as pool:
-            jobs_by_run = dict(zip(runs, pool.map(lambda run: list_jobs(args.repo, run), runs), strict=True))
-            picked = pick_jobs(jobs_by_run, runs_per_job=args.runs)
+            jobs_by_run = dict(zip(runs, pool.map(lambda run: list_jobs(frame.repo, run), runs), strict=True))
+            picked = pick_jobs(jobs_by_run, runs_per_job=args.runs, test_jobs=test_jobs)
             print(f"[collect] {len(picked.jobs)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
             jobs = [job for job in pool.map(read, picked.jobs) if job is not None]
         return Period(jobs=jobs, newest_run=picked.newest_run)
 
-    earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * args.days)
+    earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * frame.days)
     with ThreadPoolExecutor(2) as pool:
         now = pool.submit(read_period, window_start, today)
         before = pool.submit(read_period, earlier_start, window_start - dt.timedelta(days=1))
         current, previous = now.result(), before.result()
     if not current.jobs:
-        print(f"[collect] no passed test job on {args.branch} since {window_start}", file=sys.stderr)
+        print(
+            f"[collect] since {window_start}, {frame.workflow} on {frame.branch} has no passed job "
+            f"with a name that matches {frame.jobs!r}; check the frame",
+            file=sys.stderr,
+        )
         return 1
 
     report = {
-        "branch": args.branch,
+        "frame": asdict(frame),
         "window": {"since": window_start.isoformat(), "until": today.isoformat()},
         "runs": sorted({job.run for job in current.jobs}, reverse=True),
         "previous_runs": sorted({job.run for job in previous.jobs}, reverse=True),

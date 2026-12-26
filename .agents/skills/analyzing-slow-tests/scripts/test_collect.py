@@ -7,6 +7,7 @@ Run them after a change to the script:
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -19,22 +20,36 @@ import collect
 XDIST_LOG = """\
 2026-12-22T17:20:00.0000000Z \x1b[1m===== test session starts =====\x1b[0m
 2026-12-22T17:20:01.0000000Z created: 2/2 workers\x1b[0m\x1b[1m
-2026-12-22T17:20:30.0000000Z [gw0]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestA::test_1\x20
-2026-12-22T17:20:40.0000000Z [gw1]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/b.py::test_1[main - x]\x20
-2026-12-22T17:20:32.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestA::test_2\x20
-2026-12-22T17:20:52.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[33mSKIPPED\x1b[0m backend/tests/component/a.py::TestB::test_1\x20
-2026-12-22T17:20:56.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/a.py::TestB::test_2\x20
-2026-12-22T17:20:46.0000000Z [gw1]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m backend/tests/component/b.py::test_2\x20
+2026-12-22T17:20:30.0000000Z [gw0]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m tests/integration/a.py::TestA::test_1\x20
+2026-12-22T17:20:40.0000000Z [gw1]\x1b[36m [  0%] \x1b[0m\x1b[32mPASSED\x1b[0m tests/integration/b.py::test_1[main - x]\x20
+2026-12-22T17:20:32.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m tests/integration/a.py::TestA::test_2\x20
+2026-12-22T17:20:52.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[33mSKIPPED\x1b[0m tests/integration/a.py::TestB::test_1\x20
+2026-12-22T17:20:56.0000000Z [gw0]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m tests/integration/a.py::TestB::test_2\x20
+2026-12-22T17:20:46.0000000Z [gw1]\x1b[36m [  1%] \x1b[0m\x1b[32mPASSED\x1b[0m tests/integration/b.py::test_2\x20
 """
 
 SINGLE_PROCESS_LOG = """\
 2026-12-22T17:21:00.0000000Z ===== test session starts =====
-2026-12-22T17:22:00.0000000Z backend/tests/integration_docker/c.py::TestC::test_1 PASSED [  1%]
-2026-12-22T17:22:08.0000000Z backend/tests/integration_docker/c.py::TestC::test_2 PASSED [  3%]
+2026-12-22T17:22:00.0000000Z tests/stack/c.py::TestC::test_1 PASSED [  1%]
+2026-12-22T17:22:08.0000000Z tests/stack/c.py::TestC::test_2 PASSED [  3%]
 """
 
 
-COMPONENT = "backend-tests-component (other)"
+INTEGRATION = "integration-tests (other)"
+TEST_JOBS = re.compile(r"^(integration|stack)-tests")
+
+FRAME = """\
+question = "Which tests should we make cheaper next?"
+repo = "acme/shop"
+branch = "main"
+workflow = "ci.yml"
+event = "push"
+jobs = "^integration-tests"
+days = 7
+minimum_saving_minutes = 5
+guides = []
+deliver_to = "Show it in the conversation."
+"""
 
 
 def job(name: str, results: dict[str, float], run: int = 1, first_tests: tuple[str, ...] = ()) -> collect.JobTimes:
@@ -65,10 +80,10 @@ def report_of(
 
 
 def test_parallel_log_divides_each_gap_by_the_number_of_workers() -> None:
-    parsed = collect.parse_log("backend-tests-component (other)", 1, XDIST_LOG)
+    parsed = collect.parse_log("integration-tests (other)", 1, XDIST_LOG)
 
     assert parsed.workers == 2
-    assert {r.test.split("component/")[1]: r.machine_seconds for r in parsed.results} == {
+    assert {r.test.split("integration/")[1]: r.machine_seconds for r in parsed.results} == {
         "a.py::TestA::test_2": 1.0,
         "a.py::TestB::test_1": 10.0,
         "a.py::TestB::test_2": 2.0,
@@ -77,38 +92,85 @@ def test_parallel_log_divides_each_gap_by_the_number_of_workers() -> None:
 
 
 def test_first_result_of_each_worker_counts_as_start_time() -> None:
-    parsed = collect.parse_log("backend-tests-component (other)", 1, XDIST_LOG)
+    parsed = collect.parse_log("integration-tests (other)", 1, XDIST_LOG)
 
     assert parsed.start_seconds == pytest.approx((30 + 40) / 2)
 
 
 def test_first_test_of_a_class_is_marked() -> None:
-    parsed = collect.parse_log("backend-tests-component (other)", 1, XDIST_LOG)
+    parsed = collect.parse_log("integration-tests (other)", 1, XDIST_LOG)
 
-    assert [r.test.split("component/")[1] for r in parsed.results if r.first_in_scope] == ["a.py::TestB::test_1"]
+    assert [r.test.split("integration/")[1] for r in parsed.results if r.first_in_scope] == ["a.py::TestB::test_1"]
 
 
 def test_single_process_log_uses_one_worker() -> None:
-    parsed = collect.parse_log("backend-docker-integration (a)", 1, SINGLE_PROCESS_LOG)
+    parsed = collect.parse_log("stack-tests (a)", 1, SINGLE_PROCESS_LOG)
 
     assert parsed.workers == 1
     assert [(r.test.rsplit("::", 1)[1], r.machine_seconds) for r in parsed.results] == [("test_2", 8.0)]
 
 
+@pytest.mark.parametrize(
+    "result",
+    [
+        pytest.param("a.py::test_2 PASSED", id="no progress column"),
+        pytest.param("a.py::test_2 PASSED [  3%]", id="percentage"),
+        pytest.param("a.py::test_2 PASSED [ 2/90]", id="count"),
+        pytest.param("a.py::test_2 SKIPPED (needs a license) [  3%]", id="skip reason"),
+        pytest.param("[gw0] PASSED a.py::test_2", id="parallel without progress column"),
+        pytest.param("[gw0] [ 2/90] PASSED a.py::test_2", id="parallel with count"),
+    ],
+)
+def test_result_lines_of_other_pytest_settings_are_read(result: str) -> None:
+    first = result.replace("test_2", "test_1")
+    log = (
+        "2026-12-22T17:21:00.0000000Z ===== test session starts =====\n"
+        f"2026-12-22T17:22:00.0000000Z {first}\n"
+        f"2026-12-22T17:22:08.0000000Z {result}\n"
+    )
+
+    parsed = collect.parse_log(INTEGRATION, 1, log)
+
+    assert [(r.test, r.machine_seconds) for r in parsed.results] == [("a.py::test_2", 8.0)]
+
+
+def test_result_after_the_output_of_a_test_is_read() -> None:
+    log = (
+        f"{SINGLE_PROCESS_LOG}"
+        "2026-12-22T17:22:09.0000000Z tests/stack/c.py::TestC::test_3[a b] starting the server\n"
+        "2026-12-22T17:22:10.0000000Z server is ready\n"
+        "2026-12-22T17:22:20.0000000Z PASSED [  5%]\n"
+    )
+
+    parsed = collect.parse_log(INTEGRATION, 1, log)
+
+    assert [(r.test.rsplit("::", 1)[1], r.machine_seconds) for r in parsed.results] == [
+        ("test_2", 8.0),
+        ("test_3[a b]", 12.0),
+    ]
+
+
+@pytest.mark.parametrize("line", ["FAILED a.py::test_1 - ValueError", "worker::pool ERROR", "a.py::test_1 "])
+def test_lines_that_are_not_a_result_are_ignored(line: str) -> None:
+    log = f"{SINGLE_PROCESS_LOG}2026-12-22T17:30:00.0000000Z {line}\n"
+
+    assert collect.parse_log(INTEGRATION, 1, log) == collect.parse_log(INTEGRATION, 1, SINGLE_PROCESS_LOG)
+
+
 def test_log_without_a_test_session_is_refused() -> None:
     with pytest.raises(ValueError, match="no test results"):
-        collect.parse_log("backend-tests-component (other)", 7, "2026-12-22T17:21:00.0000000Z nothing here")
+        collect.parse_log("integration-tests (other)", 7, "2026-12-22T17:21:00.0000000Z nothing here")
 
 
 def test_file_time_is_the_median_of_the_runs() -> None:
-    current = [job("backend-tests-component (other)", {"a.py::test_1": s}, run=i) for i, s in enumerate((10, 90, 12))]
+    current = [job("integration-tests (other)", {"a.py::test_1": s}, run=i) for i, s in enumerate((10, 90, 12))]
 
     report = report_of(current=current, previous=[])
 
     assert report["slowest_files"] == [
         {
             "file": "a.py",
-            "job": "backend-tests-component (other)",
+            "job": "integration-tests (other)",
             "workers": 2,
             "machine_seconds": 12,
             "previous_machine_seconds": None,
@@ -120,7 +182,7 @@ def test_file_time_is_the_median_of_the_runs() -> None:
 
 
 def test_first_test_time_is_unknown_when_it_counts_as_start_time() -> None:
-    parsed = collect.parse_log("backend-tests-component (other)", 1, XDIST_LOG)
+    parsed = collect.parse_log("integration-tests (other)", 1, XDIST_LOG)
 
     report = report_of(current=[parsed], previous=[])
 
@@ -131,7 +193,7 @@ def test_first_test_time_is_unknown_when_it_counts_as_start_time() -> None:
 
 
 def test_slower_file_needs_every_run_above_the_slowest_earlier_run() -> None:
-    name = "backend-tests-component (other)"
+    name = "integration-tests (other)"
     previous = [
         job(name, {"steady.py::test_1": 40, "slower.py::test_1": 40}, run=1),
         job(name, {"steady.py::test_1": 70, "slower.py::test_1": 45}, run=2),
@@ -148,7 +210,7 @@ def test_slower_file_needs_every_run_above_the_slowest_earlier_run() -> None:
 
 
 def test_slower_file_compares_only_the_tests_that_ran_before() -> None:
-    name = "backend-tests-component (other)"
+    name = "integration-tests (other)"
     previous = [job(name, {"a.py::test_1": 10, "a.py::test_removed": 50, "b.py::test_1": 10}, run=i) for i in (1, 2)]
     current = [job(name, {"a.py::test_1": 30, "b.py::test_1": 10, "b.py::test_added": 90}, run=i) for i in (3, 4)]
 
@@ -166,7 +228,7 @@ def test_slower_file_compares_only_the_tests_that_ran_before() -> None:
 
 
 def test_new_tests_are_grouped_by_file() -> None:
-    name = "backend-tests-component (other)"
+    name = "integration-tests (other)"
     previous = [job(name, {"a.py::test_1": 5})]
     current = [job(name, {"a.py::test_1": 5, "a.py::test_2": 7, "b.py::test_1[x]": 3, "b.py::test_1[y]": 9})]
 
@@ -180,7 +242,7 @@ def test_new_tests_are_grouped_by_file() -> None:
 
 
 def test_time_of_new_tests_is_the_median_of_the_runs() -> None:
-    name = "backend-tests-component (other)"
+    name = "integration-tests (other)"
     previous = [job(name, {"a.py::test_1": 5})]
     current = [
         job(name, {"b.py::test_1": 60, "b.py::test_2": 120}, run=2),
@@ -191,13 +253,13 @@ def test_time_of_new_tests_is_the_median_of_the_runs() -> None:
     report = report_of(current=current, previous=previous)
 
     assert report["new_tests"] == [{"file": "b.py", "tests": 2, "machine_seconds": 180}]
-    assert report["suites"]["backend-tests-component"]["new_test_minutes"] == pytest.approx(3)
+    assert report["suites"]["integration-tests"]["new_test_minutes"] == pytest.approx(3)
 
 
 def test_file_is_not_slower_when_there_is_only_one_run_to_compare() -> None:
     report = report_of(
-        current=[job(COMPONENT, {"a.py::test_1": 110}, run=i) for i in (3, 4)],
-        previous=[job(COMPONENT, {"a.py::test_1": 80}, run=1)],
+        current=[job(INTEGRATION, {"a.py::test_1": 110}, run=i) for i in (3, 4)],
+        previous=[job(INTEGRATION, {"a.py::test_1": 80}, run=1)],
     )
 
     assert report["slower_files"] == []
@@ -205,10 +267,10 @@ def test_file_is_not_slower_when_there_is_only_one_run_to_compare() -> None:
 
 def test_a_test_without_a_time_in_one_run_does_not_make_its_file_slower() -> None:
     previous = [
-        job(COMPONENT, {"a.py::test_2": 5}, run=1, first_tests=("a.py::test_1",)),
-        job(COMPONENT, {"a.py::test_2": 5}, run=2, first_tests=("a.py::test_1",)),
+        job(INTEGRATION, {"a.py::test_2": 5}, run=1, first_tests=("a.py::test_1",)),
+        job(INTEGRATION, {"a.py::test_2": 5}, run=2, first_tests=("a.py::test_1",)),
     ]
-    current = [job(COMPONENT, {"a.py::test_1": 40, "a.py::test_2": 5}, run=i) for i in (3, 4)]
+    current = [job(INTEGRATION, {"a.py::test_1": 40, "a.py::test_2": 5}, run=i) for i in (3, 4)]
 
     report = report_of(current=current, previous=previous)
 
@@ -218,37 +280,37 @@ def test_a_test_without_a_time_in_one_run_does_not_make_its_file_slower() -> Non
 
 def test_runs_that_timed_different_tests_do_not_make_a_file_slower() -> None:
     previous = [
-        job(COMPONENT, {"a.py::test_2": 5}, run=1, first_tests=("a.py::test_1",)),
-        job(COMPONENT, {"a.py::test_1": 40}, run=2, first_tests=("a.py::test_2",)),
+        job(INTEGRATION, {"a.py::test_2": 5}, run=1, first_tests=("a.py::test_1",)),
+        job(INTEGRATION, {"a.py::test_1": 40}, run=2, first_tests=("a.py::test_2",)),
     ]
-    current = [job(COMPONENT, {"a.py::test_1": 40, "a.py::test_2": 5}, run=i) for i in (3, 4)]
+    current = [job(INTEGRATION, {"a.py::test_1": 40, "a.py::test_2": 5}, run=i) for i in (3, 4)]
 
     assert report_of(current=current, previous=previous)["slower_files"] == []
 
 
 def test_tests_that_the_newest_run_no_longer_has_are_left_out() -> None:
     current = [
-        job(COMPONENT, {"deleted.py::test_1": 600, "a.py::test_1": 60}, run=1),
-        job(COMPONENT, {"a.py::test_1": 60}, run=2),
+        job(INTEGRATION, {"deleted.py::test_1": 600, "a.py::test_1": 60}, run=1),
+        job(INTEGRATION, {"a.py::test_1": 60}, run=2),
     ]
 
     report = report_of(current=current, previous=[])
 
     assert [f["file"] for f in report["slowest_files"]] == ["a.py"]
-    assert report["suites"]["backend-tests-component"]["machine_minutes"] == pytest.approx(1)
+    assert report["suites"]["integration-tests"]["machine_minutes"] == pytest.approx(1)
 
 
 def test_tests_that_only_the_newest_run_has_count_in_the_suite_total() -> None:
-    previous = [job(COMPONENT, {"a.py::test_1": 60}, run=1)]
+    previous = [job(INTEGRATION, {"a.py::test_1": 60}, run=1)]
     current = [
-        job(COMPONENT, {"a.py::test_1": 60}, run=2),
-        job(COMPONENT, {"a.py::test_1": 60}, run=3),
-        job(COMPONENT, {"a.py::test_1": 60, "b.py::test_1": 600}, run=4),
+        job(INTEGRATION, {"a.py::test_1": 60}, run=2),
+        job(INTEGRATION, {"a.py::test_1": 60}, run=3),
+        job(INTEGRATION, {"a.py::test_1": 60, "b.py::test_1": 600}, run=4),
     ]
 
     report = report_of(current=current, previous=previous)
 
-    assert report["suites"]["backend-tests-component"] == {
+    assert report["suites"]["integration-tests"] == {
         "machine_minutes": 11,
         "previous_machine_minutes": 1,
         "new_test_minutes": 10,
@@ -259,15 +321,15 @@ def test_tests_that_only_the_newest_run_has_count_in_the_suite_total() -> None:
 def test_splitting_a_job_does_not_change_the_suite_total() -> None:
     whole = {"a.py::test_1": 600.0, "b.py::test_1": 600.0}
     current = [
-        job(COMPONENT, whole, run=2),
-        job(COMPONENT, whole, run=3),
-        job(COMPONENT, {"a.py::test_1": 600}, run=4),
-        job("backend-tests-component (split)", {"b.py::test_1": 600}, run=4),
+        job(INTEGRATION, whole, run=2),
+        job(INTEGRATION, whole, run=3),
+        job(INTEGRATION, {"a.py::test_1": 600}, run=4),
+        job("integration-tests (split)", {"b.py::test_1": 600}, run=4),
     ]
 
-    report = report_of(current=current, previous=[job(COMPONENT, whole, run=1)])
+    report = report_of(current=current, previous=[job(INTEGRATION, whole, run=1)])
 
-    assert report["suites"]["backend-tests-component"] == {
+    assert report["suites"]["integration-tests"] == {
         "machine_minutes": 20,
         "previous_machine_minutes": 20,
         "new_test_minutes": 0,
@@ -276,28 +338,26 @@ def test_splitting_a_job_does_not_change_the_suite_total() -> None:
 
 
 def test_suite_with_a_job_that_never_passed_is_not_compared() -> None:
-    integration = "backend-tests-integration (a)"
-    graphql = "backend-tests-component (graphql)"
-    previous = [job(COMPONENT, {"a.py::test_1": 60}, run=1), job(integration, {"c.py::test_1": 60}, run=1)]
+    api = "api-tests (a)"
+    search = "integration-tests (search)"
+    previous = [job(INTEGRATION, {"a.py::test_1": 60}, run=1), job(api, {"c.py::test_1": 60}, run=1)]
     current = [
-        job(COMPONENT, {"a.py::test_1": 60}, run=2),
-        job(graphql, {"b.py::test_1": 60}, run=2),
-        job(integration, {"c.py::test_1": 60, "c.py::test_2": 60}, run=2),
+        job(INTEGRATION, {"a.py::test_1": 60}, run=2),
+        job(search, {"b.py::test_1": 60}, run=2),
+        job(api, {"c.py::test_1": 60, "c.py::test_2": 60}, run=2),
     ]
 
-    report = report_of(
-        current=current, previous=previous, previous_newest_run={COMPONENT: 1, graphql: 1, integration: 1}
-    )
+    report = report_of(current=current, previous=previous, previous_newest_run={INTEGRATION: 1, search: 1, api: 1})
 
-    assert f"{graphql} passed in no run before the window, so its suite is not compared" in report["warnings"]
+    assert f"{search} passed in no run before the window, so its suite is not compared" in report["warnings"]
     assert report["suites"] == {
-        "backend-tests-component": {
+        "integration-tests": {
             "machine_minutes": 2,
             "previous_machine_minutes": None,
             "new_test_minutes": None,
             "removed_test_minutes": None,
         },
-        "backend-tests-integration": {
+        "api-tests": {
             "machine_minutes": 2,
             "previous_machine_minutes": 1,
             "new_test_minutes": 1,
@@ -307,20 +367,54 @@ def test_suite_with_a_job_that_never_passed_is_not_compared() -> None:
     assert report["new_tests"] == [{"file": "c.py", "tests": 1, "machine_seconds": 60}]
 
 
-def test_job_that_failed_in_the_newest_run_is_named() -> None:
-    current = [job(COMPONENT, {"a.py::test_1": 60}, run=2)]
+def test_job_that_starts_pytest_more_than_once_is_named() -> None:
+    second_session = SINGLE_PROCESS_LOG.replace("17:2", "17:4").replace("c.py", "d.py")
 
-    report = report_of(current=current, previous=[], newest_run={COMPONENT: 3})
+    parsed = [collect.parse_log("stack-tests", run, SINGLE_PROCESS_LOG + second_session) for run in (1, 2)]
+
+    assert report_of(current=parsed, previous=[])["warnings"] == [
+        "stack-tests starts pytest more than once, and the time around each start counts for one test"
+    ]
+
+
+def test_jobs_of_one_run_that_repeat_the_same_tests_are_named() -> None:
+    repeated = {"a.py::test_1": 60.0, "a.py::test_2": 60.0}
+    current = [
+        job("unit-tests (3.13)", repeated, run=2),
+        job("unit-tests (3.14)", repeated, run=2),
+        job(INTEGRATION, {"b.py::test_1": 60}, run=2),
+    ]
+
+    report = report_of(current=current, previous=[])
 
     assert report["warnings"] == [
-        f"{COMPONENT} did not pass in run 3 in the window, so tests added or moved since run 2 are missing"
+        "unit-tests (3.13), unit-tests (3.14) run the same 2 tests, and each time counts for one of these jobs only"
+    ]
+
+
+def test_a_test_that_moved_to_another_job_is_not_a_repeated_test() -> None:
+    current = [
+        job("unit-tests (a)", {"a.py::test_1": 60}, run=1),
+        job("unit-tests (b)", {"a.py::test_1": 60}, run=2),
+    ]
+
+    assert report_of(current=current, previous=[])["warnings"] == []
+
+
+def test_job_that_failed_in_the_newest_run_is_named() -> None:
+    current = [job(INTEGRATION, {"a.py::test_1": 60}, run=2)]
+
+    report = report_of(current=current, previous=[], newest_run={INTEGRATION: 3})
+
+    assert report["warnings"] == [
+        f"{INTEGRATION} did not pass in run 3 in the window, so tests added or moved since run 2 are missing"
     ]
 
 
 def test_file_with_too_few_runs_to_compare_is_named() -> None:
     report = report_of(
-        current=[job(COMPONENT, {"a.py::test_1": 600}, run=3)],
-        previous=[job(COMPONENT, {"a.py::test_1": 10}, run=i) for i in (1, 2)],
+        current=[job(INTEGRATION, {"a.py::test_1": 600}, run=3)],
+        previous=[job(INTEGRATION, {"a.py::test_1": 10}, run=i) for i in (1, 2)],
     )
 
     assert report["slower_files"] == []
@@ -329,10 +423,10 @@ def test_file_with_too_few_runs_to_compare_is_named() -> None:
 
 def test_file_without_a_test_that_every_run_timed_is_named() -> None:
     previous = [
-        job(COMPONENT, {"b.py::test_1": 5}, run=1, first_tests=("a.py::test_1",)),
-        job(COMPONENT, {"a.py::test_1": 30, "b.py::test_1": 5}, run=2),
+        job(INTEGRATION, {"b.py::test_1": 5}, run=1, first_tests=("a.py::test_1",)),
+        job(INTEGRATION, {"a.py::test_1": 30, "b.py::test_1": 5}, run=2),
     ]
-    current = [job(COMPONENT, {"a.py::test_1": 300, "b.py::test_1": 5}, run=i) for i in (3, 4)]
+    current = [job(INTEGRATION, {"a.py::test_1": 300, "b.py::test_1": 5}, run=i) for i in (3, 4)]
 
     report = report_of(current=current, previous=previous)
 
@@ -342,7 +436,7 @@ def test_file_without_a_test_that_every_run_timed_is_named() -> None:
 def test_removing_the_first_test_of_a_class_does_not_make_its_file_slower() -> None:
     def class_job(run: int, times: list[tuple[str, float]]) -> collect.JobTimes:
         return collect.JobTimes(
-            job=COMPONENT,
+            job=INTEGRATION,
             run=run,
             workers=2,
             start_seconds=0.0,
@@ -364,11 +458,11 @@ def test_removing_the_first_test_of_a_class_does_not_make_its_file_slower() -> N
 
 def test_test_renamed_between_two_current_runs_counts_as_removed() -> None:
     report = report_of(
-        current=[job(COMPONENT, {"old.py::test_1": 600}, run=2), job(COMPONENT, {"new.py::test_1": 600}, run=3)],
-        previous=[job(COMPONENT, {"old.py::test_1": 600}, run=1)],
+        current=[job(INTEGRATION, {"old.py::test_1": 600}, run=2), job(INTEGRATION, {"new.py::test_1": 600}, run=3)],
+        previous=[job(INTEGRATION, {"old.py::test_1": 600}, run=1)],
     )
 
-    assert report["suites"]["backend-tests-component"] == {
+    assert report["suites"]["integration-tests"] == {
         "machine_minutes": 10,
         "previous_machine_minutes": 10,
         "new_test_minutes": 10,
@@ -378,11 +472,11 @@ def test_test_renamed_between_two_current_runs_counts_as_removed() -> None:
 
 def test_renamed_file_counts_as_new_and_as_removed() -> None:
     report = report_of(
-        current=[job(COMPONENT, {"new_name.py::test_1": 600}, run=2)],
-        previous=[job(COMPONENT, {"old_name.py::test_1": 600}, run=1)],
+        current=[job(INTEGRATION, {"new_name.py::test_1": 600}, run=2)],
+        previous=[job(INTEGRATION, {"old_name.py::test_1": 600}, run=1)],
     )
 
-    assert report["suites"]["backend-tests-component"] == {
+    assert report["suites"]["integration-tests"] == {
         "machine_minutes": 10,
         "previous_machine_minutes": 10,
         "new_test_minutes": 10,
@@ -391,7 +485,7 @@ def test_renamed_file_counts_as_new_and_as_removed() -> None:
 
 
 def test_no_new_or_slower_tests_are_reported_without_earlier_runs() -> None:
-    report = report_of(current=[job("backend-tests-component (other)", {"a.py::test_1": 5})], previous=[])
+    report = report_of(current=[job("integration-tests (other)", {"a.py::test_1": 5})], previous=[])
 
     assert report["new_tests"] is None
     assert report["slower_files"] is None
@@ -399,16 +493,16 @@ def test_no_new_or_slower_tests_are_reported_without_earlier_runs() -> None:
 
 def test_suite_total_adds_the_median_of_each_job() -> None:
     current = [
-        job("backend-tests-component (other)", {"a.py::test_1": 60}, run=1),
-        job("backend-tests-component (other)", {"a.py::test_1": 120}, run=2),
-        job("backend-tests-component (other)", {"a.py::test_1": 180}, run=3),
-        job("backend-tests-component (graphql)", {"b.py::test_1": 60}, run=1),
+        job("integration-tests (other)", {"a.py::test_1": 60}, run=1),
+        job("integration-tests (other)", {"a.py::test_1": 120}, run=2),
+        job("integration-tests (other)", {"a.py::test_1": 180}, run=3),
+        job("integration-tests (search)", {"b.py::test_1": 60}, run=1),
     ]
 
     report = report_of(current=current, previous=[])
 
     assert report["suites"] == {
-        "backend-tests-component": {
+        "integration-tests": {
             "machine_minutes": 3.0,
             "previous_machine_minutes": None,
             "new_test_minutes": None,
@@ -419,32 +513,32 @@ def test_suite_total_adds_the_median_of_each_job() -> None:
 
 def test_jobs_are_picked_from_the_newest_runs_that_passed() -> None:
     jobs_by_run = {
-        3: [{"id": 31, "name": "backend-tests-component (other)", "conclusion": "failure"}],
+        3: [{"id": 31, "name": "integration-tests (other)", "conclusion": "failure"}],
         2: [
-            {"id": 21, "name": "backend-tests-component (other)", "conclusion": "success"},
-            {"id": 22, "name": "frontend-tests", "conclusion": "success"},
+            {"id": 21, "name": "integration-tests (other)", "conclusion": "success"},
+            {"id": 22, "name": "lint", "conclusion": "success"},
         ],
-        1: [{"id": 11, "name": "backend-tests-component (other)", "conclusion": "success"}],
+        1: [{"id": 11, "name": "integration-tests (other)", "conclusion": "success"}],
     }
 
-    picked = collect.pick_jobs(jobs_by_run, runs_per_job=1)
+    picked = collect.pick_jobs(jobs_by_run, runs_per_job=1, test_jobs=TEST_JOBS)
 
-    assert picked.jobs == [collect.PickedJob(run=2, job_id=21, name="backend-tests-component (other)")]
+    assert picked.jobs == [collect.PickedJob(run=2, job_id=21, name="integration-tests (other)")]
 
 
 def test_newest_run_is_found_for_each_suite() -> None:
     jobs_by_run = {
-        3: [{"id": 31, "name": "backend-docker-integration (a)", "conclusion": "success"}],
+        3: [{"id": 31, "name": "stack-tests (a)", "conclusion": "success"}],
         2: [
-            {"id": 21, "name": COMPONENT, "conclusion": "failure"},
-            {"id": 22, "name": "backend-docker-integration", "conclusion": "skipped"},
+            {"id": 21, "name": INTEGRATION, "conclusion": "failure"},
+            {"id": 22, "name": "stack-tests", "conclusion": "skipped"},
         ],
-        1: [{"id": 11, "name": "backend-tests-component (removed)", "conclusion": "success"}],
+        1: [{"id": 11, "name": "integration-tests (removed)", "conclusion": "success"}],
     }
 
-    picked = collect.pick_jobs(jobs_by_run, runs_per_job=1)
+    picked = collect.pick_jobs(jobs_by_run, runs_per_job=1, test_jobs=TEST_JOBS)
 
-    assert picked.newest_run == {"backend-docker-integration (a)": 3, COMPONENT: 2}
+    assert picked.newest_run == {"stack-tests (a)": 3, INTEGRATION: 2}
     assert [picked_job.job_id for picked_job in picked.jobs] == [31]
 
 
@@ -455,7 +549,7 @@ def test_log_that_github_deleted_is_left_out(tmp_path: Path, monkeypatch: pytest
 
     monkeypatch.setattr(collect, "download_log", download)
 
-    assert collect.read_log("owner/name", collect.PickedJob(run=1, job_id=5, name=COMPONENT), tmp_path) is None
+    assert collect.read_log("owner/name", collect.PickedJob(run=1, job_id=5, name=INTEGRATION), tmp_path) is None
 
 
 def test_other_download_errors_stop_the_script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -465,11 +559,11 @@ def test_other_download_errors_stop_the_script(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(collect, "download_log", download)
 
     with pytest.raises(RuntimeError, match="rate limit"):
-        collect.read_log("owner/name", collect.PickedJob(run=1, job_id=5, name=COMPONENT), tmp_path)
+        collect.read_log("owner/name", collect.PickedJob(run=1, job_id=5, name=INTEGRATION), tmp_path)
 
 
 def test_empty_log_is_not_saved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    picked = collect.PickedJob(run=1, job_id=5, name=COMPONENT)
+    picked = collect.PickedJob(run=1, job_id=5, name=INTEGRATION)
     monkeypatch.setattr(collect, "download_log", lambda repo, job_id: "")  # noqa: ARG005
 
     with pytest.raises(RuntimeError, match="empty log"):
@@ -479,7 +573,7 @@ def test_empty_log_is_not_saved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_downloaded_log_is_read_from_disk_the_next_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    picked = collect.PickedJob(run=1, job_id=5, name=COMPONENT)
+    picked = collect.PickedJob(run=1, job_id=5, name=INTEGRATION)
     downloads: list[int] = []
 
     def download(repo: str, job_id: int) -> str:  # noqa: ARG001
@@ -491,3 +585,64 @@ def test_downloaded_log_is_read_from_disk_the_next_time(tmp_path: Path, monkeypa
     assert [collect.read_log("owner/name", picked, tmp_path) for _ in range(2)] == ["log", "log"]
     assert downloads == [5]
     assert [path.name for path in (tmp_path / "joblogs").iterdir()] == ["5.log"]
+
+
+def write_frame(directory: Path, text: str) -> Path:
+    path = directory / "slow-tests.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_frame_is_read_from_the_file(tmp_path: Path) -> None:
+    frame = collect.load_frame(write_frame(tmp_path, FRAME))
+
+    assert (frame.repo, frame.branch, frame.days, frame.guides) == ("acme/shop", "main", 7, [])
+
+
+@pytest.mark.parametrize("field", [line.split(" = ")[0] for line in FRAME.splitlines()])
+def test_frame_without_a_field_is_refused(tmp_path: Path, field: str) -> None:
+    text = "".join(line for line in FRAME.splitlines(keepends=True) if not line.startswith(f"{field} ="))
+
+    with pytest.raises(collect.FrameError, match=rf"missing: {field}$"):
+        collect.load_frame(write_frame(tmp_path, text))
+
+
+def test_frame_with_an_empty_answer_is_refused(tmp_path: Path) -> None:
+    text = FRAME.replace('"Which tests should we make cheaper next?"', '" "')
+
+    with pytest.raises(collect.FrameError, match=r"missing: question$"):
+        collect.load_frame(write_frame(tmp_path, text))
+
+
+def test_frame_with_an_unknown_field_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(collect.FrameError, match=r"unknown: day$"):
+        collect.load_frame(write_frame(tmp_path, FRAME + "day = 3\n"))
+
+
+@pytest.mark.parametrize(
+    ("valid", "invalid", "field"),
+    [
+        ("days = 7", 'days = "7"', "days"),
+        ("days = 7", "days = 0", "days"),
+        ("minimum_saving_minutes = 5", "minimum_saving_minutes = true", "minimum_saving_minutes"),
+        ("guides = []", 'guides = "docs/testing.md"', "guides"),
+        ('"^integration-tests"', '"(integration"', "jobs"),
+    ],
+)
+def test_frame_with_a_value_that_cannot_be_used_is_refused(
+    tmp_path: Path, valid: str, invalid: str, field: str
+) -> None:
+    with pytest.raises(collect.FrameError, match=field):
+        collect.load_frame(write_frame(tmp_path, FRAME.replace(valid, invalid)))
+
+
+def test_no_ci_run_is_read_without_a_frame(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(collect, "gh", calls.append)
+    monkeypatch.setattr(sys, "argv", ["collect.py", "--frame", str(tmp_path / "slow-tests.toml")])
+
+    assert collect.main() == 2
+    assert calls == []
+    assert "set the frame first" in capsys.readouterr().err
