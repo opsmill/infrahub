@@ -40,6 +40,7 @@ from infrahub.core.schema_change.factory import (
     build_unstored_before_merge_check,
 )
 from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
@@ -221,7 +222,10 @@ async def build_branch_merge_orchestrator(
     schema_reader = await component_registry.get_component(DatabaseStoredSchemaReader, db=db, branch=source_branch)
 
     schema_plan_builder = build_merge_schema_plan_builder(
-        current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema), db=db, schema_reader=schema_reader
+        current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
+        db=db,
+        schema_reader=schema_reader,
+        unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
     )
     graph_merger = GraphMerger(
         source_branch=source_branch,

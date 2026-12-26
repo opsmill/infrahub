@@ -35,6 +35,7 @@ from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchema
 from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion, StagedSchemaChangeState, StartedApply
@@ -229,7 +230,7 @@ PART_NUMBER_PASSED = replace(
 
 def plan_step(schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> PlannedStep:
     """Return the step that the planner of a staged schema change plans for the operations on the schema."""
-    (step,) = build_schema_replay_planner().plan_direction(
+    (step,) = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=SchemaChangeStepDirection.DIRECT,
         saves_schema=True,
         base_schema=schema,

@@ -30,6 +30,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import (
     SchemaConflictResolutions,
     SchemaPropertyResolution,
 )
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.core.timestamp import Timestamp
@@ -122,6 +123,7 @@ async def _build_plan(db: InfrahubDatabase, default_branch: Branch, branch: Bran
         current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
         db=counting_db,
         schema_reader=DatabaseStoredSchemaReader(db=counting_db, schema_manager=registry.schema),
+        unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
     )
     plan = await builder.build(branch=branch, default_branch=default_branch, at=at)
     return BuiltPlan(plan=plan, nbr_applied_list_queries=counting_db.count_for(APPLIED_LIST_QUERY))
@@ -303,6 +305,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
             schema_reader=await get_component_registry().get_component(
                 DatabaseStoredSchemaReader, db=db, branch=branch
             ),
+            unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
         )
 
         plan = await builder.build(branch=branch, default_branch=default_branch, at=Timestamp())

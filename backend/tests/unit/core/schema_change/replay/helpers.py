@@ -17,6 +17,7 @@ from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.protocols import BranchDiffReader, RenamedKindNodeChangeReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.replay.step_runner import StepRecordStore
@@ -204,7 +205,7 @@ def plan_schema_changes(
     branch_changes: Sequence[StoredSchemaChange],
 ) -> SchemaReplayPlan:
     """Plan the merge of a branch and a default branch that started from `base_schema` and applied these schema changes."""
-    return build_schema_replay_planner().plan(
+    return build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=base_schema,
         default_branch_schema=schema_after(schema=base_schema, schema_changes=default_branch_changes),
         branch_schema=schema_after(schema=base_schema, schema_changes=branch_changes),

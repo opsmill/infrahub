@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.constants import RelationshipCardinality, RelationshipKind
+from infrahub.core.rebase.refusals import REBASE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema import RelationshipSchema
 from infrahub.core.schema.attribute_parameters import (
     NumberAttributeParameters,
@@ -24,6 +25,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import (
     SchemaConflictResolutions,
     SchemaPropertyResolution,
 )
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
 from tests.helpers.schema import LOCATION_SCHEMA
 from tests.unit.core.schema_change.helpers import ItemCauses, ItemType, derived, item_causes, stated
@@ -122,7 +124,7 @@ def build_sides(
 
 
 def plan_sides(sides: Sides, resolutions: SchemaConflictResolutions = NO_CONFLICT) -> SchemaReplayPlan:
-    return build_schema_replay_planner().plan(
+    return build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=sides.base_schema,
         default_branch_schema=sides.default_branch_schema,
         branch_schema=sides.branch_schema,
@@ -2458,7 +2460,7 @@ def _plan_with_values_of_each_side(
         test_case.default_branch_values
     )
     assert {name: getattr(branch_attribute, name) for name in test_case.branch_values} == test_case.branch_values
-    return build_schema_replay_planner().plan(
+    return build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=sides.base_schema,
         default_branch_schema=default_branch_schema,
         branch_schema=branch_schema,
@@ -2538,7 +2540,7 @@ def test_kind_added_on_both_sides_is_compared_with_the_parameters_of_the_last_ki
     )
     assert (branch_attribute.kind, type(branch_attribute.parameters)) == ("Text", NumberAttributeParameters)
 
-    plan = build_schema_replay_planner().plan(
+    plan = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=equivalence_base_schema,
         default_branch_schema=default_branch_schema,
         branch_schema=branch_schema,
@@ -2581,7 +2583,7 @@ def _plan_with_a_number_pool_of_each_side(*, sides: Sides, kind: str) -> SchemaR
     )
     assert _number_pool_id(default_branch_schema, kind) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
     assert _number_pool_id(branch_schema, kind) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
-    return build_schema_replay_planner().plan(
+    return build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=sides.base_schema,
         default_branch_schema=default_branch_schema,
         branch_schema=branch_schema,
@@ -2762,7 +2764,7 @@ def test_change_of_a_property_without_update_support(
     changed_schema = schema_after(schema=equivalence_base_schema, schema_changes=[schema_change])
     is_default_on_branch = direction == DEFAULT_ON_BRANCH
 
-    plan = build_schema_replay_planner().plan(
+    plan = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=equivalence_base_schema,
         default_branch_schema=changed_schema if is_default_on_branch else equivalence_base_schema,
         branch_schema=equivalence_base_schema if is_default_on_branch else changed_schema,
@@ -2979,7 +2981,7 @@ def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
     plan = plan_that_leaves_operations_out
     is_default_on_branch = direction == DEFAULT_ON_BRANCH
 
-    steps = build_schema_replay_planner().plan_direction(
+    steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=direction,
         saves_schema=not is_default_on_branch,
         base_schema=sides.base_schema,
@@ -3044,7 +3046,7 @@ def test_schema_change_planned_directly_on_a_schema_applies_every_operation(
         operations=[set_device_attribute("vendor", "label", "Maker"), ASSET_TAG_TEXT, REMOVE_WEIGHT],
     )
 
-    steps = build_schema_replay_planner().plan_direction(
+    steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=SchemaChangeStepDirection.DIRECT,
         saves_schema=True,
         base_schema=default_branch_schema,
@@ -3083,7 +3085,7 @@ def test_schema_change_planned_directly_on_a_schema_that_lacks_an_element_it_nam
         version=1, operations=[LABEL_HEIGHT, set_device_attribute("serial", "label", "Serial")]
     )
 
-    steps = build_schema_replay_planner().plan_direction(
+    steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=SchemaChangeStepDirection.DIRECT,
         saves_schema=True,
         base_schema=equivalence_base_schema,
@@ -3111,7 +3113,7 @@ def test_schema_change_planned_directly_on_a_schema_is_refused_for_a_conflict_wi
 ) -> None:
     schema_change = stored_schema_change(version=1, operations=[BRANCH_LABEL])
 
-    steps = build_schema_replay_planner().plan_direction(
+    steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=SchemaChangeStepDirection.DIRECT,
         saves_schema=True,
         base_schema=equivalence_base_schema,
@@ -3126,6 +3128,32 @@ def test_schema_change_planned_directly_on_a_schema_is_refused_for_a_conflict_wi
     ]
 
 
+def test_refusal_of_a_conflict_without_a_selection_ends_with_the_advice_of_the_planner(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[DEFAULT_BRANCH_LABEL]],
+        branch_changes=[[BRANCH_LABEL]],
+    )
+
+    plan = build_schema_replay_planner(unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE).plan(
+        ancestor_schema=sides.base_schema,
+        default_branch_schema=sides.default_branch_schema,
+        branch_schema=sides.branch_schema,
+        default_branch_changes=sides.default_branch_changes,
+        branch_changes=sides.branch_changes,
+        resolutions=SchemaConflictResolutions(resolutions=(manufacturer_label_conflict(None),)),
+    )
+
+    refusal = (
+        "The conflict on the property 'label' of the attribute 'manufacturer' of 'TestingDevice' is not resolved. "
+        "Resolve this conflict in favor of the branch, in a proposed change or with the ResolveDiffConflict mutation, "
+        "or update the schema so that both branches agree. Then rebase the branch again."
+    )
+    assert [step.refusal for step in plan.refusals] == [refusal, refusal]
+
+
 def test_steps_follow_the_versions_of_the_schema_changes_whatever_their_order(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
@@ -3135,7 +3163,7 @@ def test_steps_follow_the_versions_of_the_schema_changes_whatever_their_order(
         branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
     )
 
-    steps = build_schema_replay_planner().plan_direction(
+    steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=BRANCH_ON_DEFAULT,
         saves_schema=True,
         base_schema=sides.base_schema,

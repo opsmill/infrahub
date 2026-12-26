@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRootMetadata
+from infrahub.core.merge.conflict_gate import DataConflictGate
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.lock import LockAction, LockTimeline
@@ -16,9 +17,7 @@ if TYPE_CHECKING:
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
-    from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
-    from infrahub.core.diff.model.path import ConflictLevel, EnrichedDiffConflict, EnrichedDiffRoot
-    from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
+    from infrahub.core.diff.model.path import ConflictLevel, EnrichedDiffConflict, EnrichedDiffRoot, TrackingId
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
     from infrahub.core.models import SchemaBranchHash, SchemaUpdateMigrationInfo
@@ -310,47 +309,37 @@ class MigrateCall:
     user_id: str
 
 
-class FixedConflictedDiffReader:
-    """Returns the conflicts and the conflicted diff it was built with for every diff; it reads nothing."""
+class FixedConflictLevelReader:
+    """Yields the conflicts it was built with for the diff of one branch, and none for another diff; it reads nothing."""
 
     def __init__(
-        self, *, conflicts: Sequence[tuple[str, ConflictLevel, EnrichedDiffConflict]], conflicted_diff: EnrichedDiffRoot
+        self, *, branch_name: str, conflicts: Sequence[tuple[str, ConflictLevel, EnrichedDiffConflict]]
     ) -> None:
+        self.branch_name = branch_name
         self.conflicts = conflicts
-        self.conflicted_diff = conflicted_diff
 
     async def get_all_conflicts_with_level_for_diff(
-        self, *, diff_branch_name: str, diff_id: str
+        self, *, diff_branch_name: str, tracking_id: TrackingId
     ) -> AsyncGenerator[tuple[str, ConflictLevel, EnrichedDiffConflict]]:
+        if diff_branch_name != self.branch_name or tracking_id != BranchTrackingId(name=self.branch_name):
+            return
         for conflict in self.conflicts:
             yield conflict
 
-    async def get_one(
-        self, *, diff_branch_name: str, diff_id: str, filters: EnrichedDiffQueryFilters
-    ) -> EnrichedDiffRoot:
-        return self.conflicted_diff
 
+class RecordingConflictGate(DataConflictGate):
+    """A conflict gate that keeps each branch, then raises `error` when it has one; it reads nothing."""
 
-class RecordingConflictChecker:
-    """A conflict checker that returns the owner list resolutions it was built with and keeps each diff; it reads nothing.
-
-    The check raises `error`, when it has one.
-    """
-
-    def __init__(
-        self, *, calls: CallLog, owner_list_resolutions: list[OwnerDiffResolution], error: Exception | None = None
-    ) -> None:
+    def __init__(self, *, calls: CallLog, error: Exception | None = None) -> None:
         self.calls = calls
-        self.owner_list_resolutions = owner_list_resolutions
         self.error = error
-        self.checked_diffs: list[EnrichedDiffRootMetadata] = []
+        self.checked_branches: list[Branch] = []
 
-    async def check(self, *, diff: EnrichedDiffRootMetadata) -> list[OwnerDiffResolution]:
+    async def check(self, *, branch: Branch) -> None:
         self.calls.record(CHECK_CONFLICTS)
-        self.checked_diffs.append(diff)
+        self.checked_branches.append(branch)
         if self.error is not None:
             raise self.error
-        return self.owner_list_resolutions
 
 
 @dataclass(frozen=True)
@@ -446,7 +435,6 @@ class RecordingBranchGraphRebaser:
 class BeforeMoveRead:
     branch: Branch
     previous_branched_from: Timestamp
-    owner_list_resolutions: list[OwnerDiffResolution]
     rebase_at: Timestamp
 
 
@@ -485,7 +473,6 @@ class RecordingBranchedFromMover:
         *,
         branch: Branch,
         previous_branched_from: Timestamp,
-        owner_list_resolutions: list[OwnerDiffResolution],
         rebase_at: Timestamp,
     ) -> BeforeMoveReading:
         self.calls.record(READ_BEFORE_MOVE)
@@ -493,7 +480,6 @@ class RecordingBranchedFromMover:
             BeforeMoveRead(
                 branch=branch,
                 previous_branched_from=previous_branched_from,
-                owner_list_resolutions=owner_list_resolutions,
                 rebase_at=rebase_at,
             )
         )

@@ -29,6 +29,7 @@ from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchema
 from infrahub.core.schema_change.impact_repository import build_waiting_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.timestamp import Timestamp
@@ -526,7 +527,11 @@ FAILED_STAGE_CASES: list[FailedStageCase] = [
     FailedStageCase(
         name="planning_a_step_with_no_candidate",
         error=PLANNING_ERROR,
-        setup=CalculationSetup(planner=CandidateDroppingStepPlanner(planner=build_schema_replay_planner())),
+        setup=CalculationSetup(
+            planner=CandidateDroppingStepPlanner(
+                planner=build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE)
+            )
+        ),
         logged=f"The step planned for the schema change {SCHEMA_CHANGE_ID} has no candidate",
     ),
     FailedStageCase(

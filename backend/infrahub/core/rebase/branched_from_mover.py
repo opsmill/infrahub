@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
+    from .protocols import OwnerListResolutionReader
+
 
 @dataclass(frozen=True)
 class BeforeMoveReading:
@@ -45,11 +47,13 @@ class BranchedFromMover:
         db: InfrahubDatabase,
         default_branch: Branch,
         schema_manager: SchemaManager,
+        owner_list_resolution_reader: OwnerListResolutionReader,
         log: Logger | LoggerAdapter[Logger],
     ) -> None:
         self.db = db
         self.default_branch = default_branch
         self.schema_manager = schema_manager
+        self.owner_list_resolution_reader = owner_list_resolution_reader
         self.log = log
 
     async def read_before_move(
@@ -57,7 +61,6 @@ class BranchedFromMover:
         *,
         branch: Branch,
         previous_branched_from: Timestamp,
-        owner_list_resolutions: list[OwnerDiffResolution],
         rebase_at: Timestamp,
     ) -> BeforeMoveReading:
         """Return what the move writes again or checks, read while the edges of the branch are still at their place.
@@ -65,8 +68,6 @@ class BranchedFromMover:
         Args:
             branch: The branch to rebase.
             previous_branched_from: The `branched_from` of the branch from before the rebase.
-            owner_list_resolutions: The holders whose conflict on an owner list or a source list is resolved for the
-                branch.
             rebase_at: The rebase time.
 
         """
@@ -74,10 +75,9 @@ class BranchedFromMover:
             db=self.db, branch_name=self.default_branch.name, from_time=previous_branched_from, to_time=rebase_at
         )
         await nodes_to_check_query.execute(db=self.db)
+        resolutions = await self.owner_list_resolution_reader.read(branch=branch)
         return BeforeMoveReading(
-            owner_lists=await self._read_branch_owner_lists(
-                branch=branch, resolutions=owner_list_resolutions, at=rebase_at
-            ),
+            owner_lists=await self._read_branch_owner_lists(branch=branch, resolutions=resolutions, at=rebase_at),
             node_uuids_to_check=nodes_to_check_query.get_node_uuids(),
         )
 

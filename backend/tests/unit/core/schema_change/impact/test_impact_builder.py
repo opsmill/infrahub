@@ -29,6 +29,7 @@ from infrahub.core.schema_change.impact.migration_dependency import MigrationCou
 from infrahub.core.schema_change.impact.records import build_impact_step_records
 from infrahub.core.schema_change.models import SchemaChangeStep
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from tests.constants import TestKind
@@ -91,7 +92,7 @@ def build_default_branch() -> Branch:
 
 def plan_directly(schema: SchemaBranch, *operations_by_schema_change: Sequence[SchemaOperation]) -> list[PlannedStep]:
     """Return the steps that apply these schema changes to the schema, one for each, as a staged schema change is planned."""
-    steps = build_schema_replay_planner().plan_direction(
+    steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=SchemaChangeStepDirection.DIRECT,
         saves_schema=True,
         base_schema=schema,

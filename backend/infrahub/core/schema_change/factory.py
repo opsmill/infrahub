@@ -64,7 +64,7 @@ from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.schema_change.recorder import SchemaChangeRecorder
 from infrahub.core.schema_change.replay.deciders.addition import AdditionDecider
-from infrahub.core.schema_change.replay.deciders.conflict import ConflictDecider
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE, ConflictDecider
 from infrahub.core.schema_change.replay.deciders.kind_reference import KindReferenceDecider
 from infrahub.core.schema_change.replay.deciders.number_pool import NumberPoolDecider
 from infrahub.core.schema_change.replay.deciders.removal import RemovalDecider
@@ -162,7 +162,13 @@ def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     )
 
 
-def build_schema_replay_planner() -> SchemaReplayPlanner:
+def build_schema_replay_planner(*, unresolved_conflict_advice: str) -> SchemaReplayPlanner:
+    """Build the planner of the steps of an operation.
+
+    Args:
+        unresolved_conflict_advice: What the user does about a conflict on a schema property that has no selection.
+
+    """
     candidate_builder = build_schema_candidate_builder()
     target_namer = SchemaReplayTargetNamer(name_mover=SchemaOperationNameMover())
     refusal_writer = ReplayRefusalWriter()
@@ -178,7 +184,7 @@ def build_schema_replay_planner() -> SchemaReplayPlanner:
             RemovalDecider(),
             RenameDecider(),
             TakenNameDecider(refusal_writer=refusal_writer),
-            ConflictDecider(),
+            ConflictDecider(unresolved_conflict_advice=unresolved_conflict_advice),
             NumberPoolDecider(),
             KindReferenceDecider(),
             RenamedKindFieldDecider(),
@@ -227,14 +233,24 @@ def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeReposito
 
 
 def build_merge_schema_plan_builder(
-    *, db: InfrahubDatabase, schema_reader: StoredSchemaReader, current_schemas: CurrentSchemaReader
+    *,
+    db: InfrahubDatabase,
+    schema_reader: StoredSchemaReader,
+    current_schemas: CurrentSchemaReader,
+    unresolved_conflict_advice: str,
 ) -> MergeSchemaPlanBuilder:
+    """Build the component that plans the steps of an operation on a branch.
+
+    Args:
+        unresolved_conflict_advice: What the user does about a conflict on a schema property that has no selection.
+
+    """
     return MergeSchemaPlanBuilder(
         current_schemas=current_schemas,
         schema_reader=schema_reader,
         records=build_schema_change_repository(db=db),
         selection_reader=SchemaConflictSelectionReader(db=db),
-        planner=build_schema_replay_planner(),
+        planner=build_schema_replay_planner(unresolved_conflict_advice=unresolved_conflict_advice),
     )
 
 
@@ -278,6 +294,7 @@ async def build_before_merge_calculation_runner(
         db=db,
         schema_reader=schema_reader,
         current_schemas=current_schemas,
+        unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
     )
     constraint_validator = build_merge_constraint_validator(
         db=db, source_branch=source_branch, diff_repository=diff_repository
@@ -536,7 +553,7 @@ def build_staged_impact_calculator(
             db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),
         operation_checker=build_staged_operation_checker(),
-        planner=build_schema_replay_planner(),
+        planner=build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE),
         step_validator=PlannedStepValidator(validation_runner=validation_runner),
         migration_counter=build_planned_step_migration_counter(migration_counter=migration_counter),
         lock_registry=lock_registry,

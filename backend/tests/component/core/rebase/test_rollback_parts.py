@@ -210,18 +210,31 @@ async def _change_both_sides(db: InfrahubDatabase, default_branch: Branch) -> Ch
     )
 
 
+class FixedOwnerListResolutionReader:
+    """Returns the resolutions it was built with for every branch; it reads no diff."""
+
+    def __init__(self, *, resolutions: list[OwnerDiffResolution]) -> None:
+        self.resolutions = resolutions
+
+    async def read(self, *, branch: Branch) -> list[OwnerDiffResolution]:
+        return self.resolutions
+
+
 async def _move_branch(
     db: InfrahubDatabase, default_branch: Branch, changed: ChangedBranch, rebase_at: Timestamp
 ) -> None:
     """Move the edges and the `branched_from` of the branch to the rebase time, with the writes of that transaction."""
     previous_branched_from = Timestamp(changed.branch.get_branched_from())
     mover = BranchedFromMover(
-        db=db, default_branch=default_branch, schema_manager=registry.schema, log=logging.getLogger(__name__)
+        db=db,
+        default_branch=default_branch,
+        schema_manager=registry.schema,
+        owner_list_resolution_reader=FixedOwnerListResolutionReader(resolutions=changed.owner_lists_of_the_branch),
+        log=logging.getLogger(__name__),
     )
     reading = await mover.read_before_move(
         branch=changed.branch,
         previous_branched_from=previous_branched_from,
-        owner_list_resolutions=changed.owner_lists_of_the_branch,
         rebase_at=rebase_at,
     )
     await BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE).move(branch=changed.branch, at=rebase_at)

@@ -284,7 +284,7 @@ async def build_orchestrator_whose_removal_stops(
         refresh_announcer=orchestrator.refresh_announcer,
         diff_update_requester=orchestrator.diff_update_requester,
         branch_changes_reader=orchestrator.branch_changes_reader,
-        conflict_checker=orchestrator.conflict_checker,
+        conflict_gate=orchestrator.conflict_gate,
         schema_rebaser=orchestrator.schema_rebaser,
         graph_rebaser=StoppingRemovalGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser),
         branched_from_mover=orchestrator.branched_from_mover,

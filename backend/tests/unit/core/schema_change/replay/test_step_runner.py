@@ -22,6 +22,7 @@ from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeSt
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_replay_planner
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.step_migrator import StepMigrator
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner, StepRun
 from infrahub.core.schema_change.replay.step_schema_saver import SchemaCandidateSaver
@@ -223,7 +224,7 @@ def plan_step(
     """Plan the one step of a schema change with these operations on a schema whose side made no schema change."""
     if direction is None:
         direction = BRANCH_ON_DEFAULT if saves_schema else DEFAULT_ON_BRANCH
-    (step,) = build_schema_replay_planner().plan_direction(
+    (step,) = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=direction,
         saves_schema=saves_schema,
         base_schema=schema,
@@ -239,7 +240,7 @@ def plan_step(
 def plan_step_without_operation(*, schema: SchemaBranch, saves_schema: bool) -> PlannedStep:
     """Plan the one step of a schema change that removes an attribute which the other side removed too."""
     removal = stored_schema_change(version=BRANCH_FIRST_VERSION, operations=[REMOVE_WEIGHT])
-    (step,) = build_schema_replay_planner().plan_direction(
+    (step,) = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=BRANCH_ON_DEFAULT if saves_schema else DEFAULT_ON_BRANCH,
         saves_schema=saves_schema,
         base_schema=schema,
@@ -433,7 +434,9 @@ async def test_step_that_only_migrates_compares_its_candidate_with_the_schema_of
     equivalence_base_schema: SchemaBranch,
     default_branch_registry: SchemaBranch,
 ) -> None:
-    first_step, second_step = build_schema_replay_planner().plan_direction(
+    first_step, second_step = build_schema_replay_planner(
+        unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE
+    ).plan_direction(
         direction=DEFAULT_ON_BRANCH,
         saves_schema=False,
         base_schema=equivalence_base_schema,
@@ -534,7 +537,7 @@ async def test_step_that_leaves_out_its_first_operation_saves_migrations_whose_c
 ) -> None:
     default_branch_changes = [stored_schema_change(version=1, operations=[REMOVE_WEIGHT])]
     default_branch_schema = schema_after(schema=equivalence_base_schema, schema_changes=default_branch_changes)
-    (step,) = build_schema_replay_planner().plan_direction(
+    (step,) = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=BRANCH_ON_DEFAULT,
         saves_schema=True,
         base_schema=equivalence_base_schema,
