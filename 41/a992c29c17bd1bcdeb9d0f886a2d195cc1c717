@@ -1,0 +1,29 @@
+dev/specs/ifc-3692-replay-migrations-on-rebase/contracts/internal-interfaces.md
+  s_8dbb9ffbba1b10::t_b75c9630252ee9 325-332,345-349,468-471
+dev/specs/ifc-3692-replay-migrations-on-rebase/plan.md
+  s_8dbb9ffbba1b10::t_b86178582a6421 558-560,599-605
+dev/specs/ifc-3692-replay-migrations-on-rebase/quickstart.md
+  s_8dbb9ffbba1b10::t_636b015c008d0b 103-107
+dev/specs/ifc-3692-replay-migrations-on-rebase/research.md
+  s_8dbb9ffbba1b10::t_2dc1ce6a69b98f 59-60,208-211,237-266,272,279-281,285-289,291-292,294-295,720-721,858-875
+dev/specs/ifc-3692-replay-migrations-on-rebase/spec.md
+  s_8dbb9ffbba1b10::t_2457afe936c918 222-227,302-323,604-607
+dev/specs/ifc-3692-replay-migrations-on-rebase/tasks.md
+  s_8dbb9ffbba1b10::t_979d148c39b98b 620-623,627-629,633,637-640,644,649-653,661,666-668,673-674,696-697,703-704,708,712-713,716,720,730,738,743,750-752,756,759-761,764-765,778-781,787,791,793,800,803,844-846,857,860,862,866,869
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41a992c29c17bd1bcdeb9d0f886a2d195cc1c717",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
