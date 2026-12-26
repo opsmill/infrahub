@@ -124,10 +124,10 @@ class RetireBranchAgnosticFieldsQuery(Query):
     still exist, and before the branch's own vertex goes, because the candidate bound reads them.
 
     Candidate Nodes are streamed and evaluated in batches of `batch_size`, each batch committing its
-    own closures. A batch expands every candidate to its global-edged fields and every field to
-    its linked peers before multiplying the rows by the branch count, so its transaction memory
-    scales with that fan-out rather than with `batch_size` alone. A Node that matches several candidate
-    bounds is evaluated once per bound; later passes find its edges already closed.
+    own closures. A batch closes the edges of every unretained field of its Nodes in one transaction,
+    so its memory scales with the number of those fields rather than with `batch_size` alone. A Node
+    that matches several candidate bounds is evaluated once per bound; later passes find its edges
+    already closed.
 
     The writes are batched, so this query cannot run inside an explicit transaction. A failure part
     way through leaves the earlier batches closed, which a re-run completes: retention does not come

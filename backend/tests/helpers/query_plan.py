@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -21,3 +22,24 @@ def _plan_operators(plan: dict[str, Any]) -> list[str]:
     return [operator] + [
         child_operator for child in plan.get("children", []) for child_operator in _plan_operators(child)
     ]
+
+
+async def profile_peak_memory(db: InfrahubDatabase, query: Query) -> int:
+    """Run the query once and return the peak memory that Neo4j reports for it, in bytes.
+
+    The memory of this Python process, and of the rows it reads, is not included.
+    """
+    rendered = query.render()
+    _, metadata = await db.execute_query_with_metadata(
+        query="PROFILE\n" + rendered.text, params=rendered.params, name=f"profile_{query.name}"
+    )
+    return metadata["profile"]["args"]["GlobalMemory"]
+
+
+def operators_comparing(operators: list[str], variable: str) -> list[str]:
+    """Return the `Distinct` operators and the aggregations that have `variable` as a key.
+
+    Neo4j counts the memory of the value of `variable` for each distinct row or group of these operators.
+    """
+    comparison = re.compile(rf"\w*(?:Distinct|Aggregation)\S*: (?:.*, )?{re.escape(variable)}(?:,|$)", re.DOTALL)
+    return [operator for operator in operators if comparison.match(operator)]
