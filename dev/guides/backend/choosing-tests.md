@@ -51,6 +51,8 @@ defect. Run the existing tests against the defect before you add one:
 
 1. List the ways the change can break, one line each. Leave out results the change cannot affect.
 2. For each one, introduce the defect in the changed code and run the existing tests that reach it.
+   Integration Docker tests run a prebuilt image, so they detect the defect only after you rebuild
+   that image with it.
 3. If an existing test fails and its output points to the cause, do not add a test. Otherwise extend
    an existing test or write a new one, and confirm that it fails on the defect.
 4. Restore the code.

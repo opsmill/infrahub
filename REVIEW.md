@@ -117,8 +117,8 @@ From `dev/guidelines/backend/testing.md`:
   database, not with fabricated `QueryResult` rows.
 - A unit test that asserts the text of a Cypher query is a Nit, with the behavior to test instead.
 - A test that only checks third-party behavior (Pydantic constraints, settings plumbing) is a Nit.
-- A new test that detects only failures that an existing test already detects is a Nit. Name the
-  existing test.
+- A new test that detects only failures an existing test detects as clearly is a Nit. Name that test,
+  and do not ask for tests like it.
 - A test name, comment or docstring that cites an issue number, a GitHub URL or a Jira ticket is a
   Nit.
 
