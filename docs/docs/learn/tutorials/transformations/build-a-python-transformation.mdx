@@ -504,16 +504,24 @@ To avoid repeating the same instructions, see [Connect a repository](../../../gi
 
 ## 8. Accessing the Transformation from the API
 
-Once the repository is synced to Infrahub you can access the Transformation from the API:
+Once the repository is synced to Infrahub you can access the Transformation from the API. Send an [API token](../../../deploy-manage/user-management/managing-api-tokens.mdx) in the `X-INFRAHUB-KEY` header, here from the `INFRAHUB_API_TOKEN` environment variable:
 
-```json title="❯ curl http://localhost:8000/api/transform/python/device_config_transform?name=switch2"
+```bash
+curl -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN" "http://localhost:8000/api/transform/python/device_config_transform?name=switch2"
+```
+
+```json title="Response for switch2"
 {
   "device_hostname":"switch2",
   "device_description":"*This is device switch2*"
 }
 ```
 
-```json title="❯ curl http://localhost:8000/api/transform/python/device_config_transform?name=switch3"
+```bash
+curl -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN" "http://localhost:8000/api/transform/python/device_config_transform?name=switch3"
+```
+
+```json title="Response for switch3"
 {
   "device_hostname":"switch3",
   "device_description":"*This is device switch3*"

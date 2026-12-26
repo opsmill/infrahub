@@ -179,6 +179,7 @@ async def test_info_endpoint(
     client_headers: dict[str, str],
     default_branch: Branch,
     register_core_models_schema: None,
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get("/api/info", headers=client_headers)
@@ -236,6 +237,7 @@ class TestInfoEndpointLicense:
         client_headers: dict[str, str],
         register_core_models_schema_scope_class: None,
         use_license_service: Callable[[LicenseService], None],
+        anonymous_access_allowed: None,
     ) -> None:
         service = RecordingLicenseService(status=EVALUATION_ENDED_STATUS)
         use_license_service(service)
@@ -305,7 +307,9 @@ def no_search_index_path() -> Generator[None]:
     internal.search_docs_loader = old_search_docs_loader
 
 
-async def test_search_docs(client: TestClient, override_search_index_path: None) -> None:
+async def test_search_docs(
+    client: TestClient, override_search_index_path: None, anonymous_access_allowed: None
+) -> None:
     with client:
         response = client.get("/api/search/docs?query=guid")
 
@@ -316,7 +320,9 @@ async def test_search_docs(client: TestClient, override_search_index_path: None)
     assert response_json[0]["title"] == "Guides"
 
 
-async def test_search_docs_limit(client: TestClient, override_search_index_path: None) -> None:
+async def test_search_docs_limit(
+    client: TestClient, override_search_index_path: None, anonymous_access_allowed: None
+) -> None:
     with client:
         response = client.get("/api/search/docs?query=a&limit=1")
 
@@ -327,7 +333,7 @@ async def test_search_docs_limit(client: TestClient, override_search_index_path:
     assert len(response_json) == 1
 
 
-async def test_no_search_docs(client: TestClient, no_search_index_path: None) -> None:
+async def test_no_search_docs(client: TestClient, no_search_index_path: None, anonymous_access_allowed: None) -> None:
     with client:
         response = client.get("/api/search/docs?query=guid")
 

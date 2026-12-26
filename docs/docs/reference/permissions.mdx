@@ -107,15 +107,13 @@ This role provides complete administrative control over the entire Infrahub syst
 
 #### Anonymous user
 
-When Infrahub is configured to allow anonymous access, a special role called **Anonymous User** is created. This role defines the permissions granted to unauthenticated users. The default configuration includes:
+The anonymous role defines the permissions granted to unauthenticated users when anonymous access is on. Its name is set by the `main.anonymous_access_role` configuration setting or the `INFRAHUB_ANONYMOUS_ACCESS_ROLE` environment variable, `Anonymous User` by default. Infrahub creates the role the first time it starts with an empty database, and only if anonymous access is on at that time. If anonymous access was off at that first start, create the role yourself before you turn it on, as described in [Anonymous access](../deploy-manage/user-management/authentication.mdx#anonymous-access). The role that Infrahub creates includes:
 
 | Permission                | Description                                                   |
 |---------------------------|---------------------------------------------------------------|
 | `object:*:*:any:deny`     | Explicitly denies all actions on all objects (for clarity)    |
 | `object:*:*:view:allow_all` | Grants read-only access to all objects across all branches  |
 
-This role can be customized by changing the `main.anonymous_access_role` configuration setting or the `INFRAHUB_ANONYMOUS_ACCESS_ROLE` environment variable.
-
 :::note
-Regardless of permissions assigned to the anonymous role, unauthenticated users can never make changes to data within Infrahub.
+Regardless of permissions assigned to the anonymous role, unauthenticated users can never make changes to data within Infrahub. Some REST endpoints that read data do not check the role's permissions; see [Anonymous access](../deploy-manage/user-management/authentication.mdx#anonymous-access).
 :::

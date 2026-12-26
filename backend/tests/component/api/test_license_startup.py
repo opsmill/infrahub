@@ -79,6 +79,7 @@ class TestApiServerLicenseStartup:
         register_core_models_schema_scope_class: None,
         use_license_service: Callable[[LicenseService], None],
         caplog: pytest.LogCaptureFixture,
+        anonymous_access_allowed: None,
     ) -> None:
         use_license_service(FailingLicenseService())
 

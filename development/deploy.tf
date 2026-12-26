@@ -67,7 +67,7 @@ infrahub:
         AWS_S3_ENDPOINT_URL: objectstore-minio:9000
         AWS_S3_USE_SSL: "false"
 
-        INFRAHUB_ALLOW_ANONYMOUS_ACCESS: "true"
+        INFRAHUB_ALLOW_ANONYMOUS_ACCESS: "false"
         INFRAHUB_DB_TYPE: neo4j
         INFRAHUB_LOG_LEVEL: INFO
         INFRAHUB_PRODUCTION: "false"

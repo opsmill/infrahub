@@ -58,6 +58,15 @@ def admin_headers() -> dict[str, str]:
 
 
 @pytest.fixture
+def anonymous_access_allowed() -> Generator[None]:
+    """Allow reads without credentials, for tests that send none or an invalid token, restoring the setting after."""
+    original = config.SETTINGS.main.allow_anonymous_access
+    config.SETTINGS.main.allow_anonymous_access = True
+    yield
+    config.SETTINGS.main.allow_anonymous_access = original
+
+
+@pytest.fixture
 def recorder_bus(helper: TestHelper, dependency_provider: Provider) -> Generator[BusRecorder]:
     original = config.OVERRIDE.message_bus
     bus = helper.get_message_bus_recorder()

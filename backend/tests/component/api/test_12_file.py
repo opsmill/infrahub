@@ -19,6 +19,7 @@ async def test_get_file(
     default_branch: Branch,
     rpc_bus: Any,
     register_core_models_schema: SchemaBranch,
+    anonymous_access_allowed: None,
 ) -> None:
     r1 = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
     await r1.new(db=db, name="repo01", location="git@github.com:user/repo01.git")

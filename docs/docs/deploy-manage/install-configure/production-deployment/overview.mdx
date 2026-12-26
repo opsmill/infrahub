@@ -34,7 +34,6 @@ Production environments require secure configuration settings that differ from d
 
 ```shell title=".env"
 # Environment settings
-INFRAHUB_ALLOW_ANONYMOUS_ACCESS=false
 INFRAHUB_PRODUCTION=true
 INFRAHUB_LOG_LEVEL=INFO
 
@@ -61,6 +60,8 @@ Never use default passwords or tokens in production. Generate strong unique valu
 :::
 
 `INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_TLS_ENABLED` apply to the connection of the message bus. With the Redis message bus driver, the default, this connection goes to Redis: use the password and the TLS settings of your Redis, or set `INFRAHUB_BROKER_URL`. See [Settings that connect Infrahub to the Redis message bus](../../maintain-upgrade/upgrade/message-bus-redis.mdx#settings-that-connect-infrahub-to-the-redis-message-bus).
+
+Anonymous read access is off unless you set `INFRAHUB_ALLOW_ANONYMOUS_ACCESS=true` on the Infrahub server, so every user and API client has to authenticate. See [Anonymous access](../../user-management/authentication.mdx#anonymous-access) before you turn it on.
 
 If your infrastructure uses a private certificate authority, mount its bundle into the containers, then set `INFRAHUB_TLS_CA_BUNDLE` to the mounted path. A component can override the bundle with its own `*_TLS_CA_FILE` or `*_TLS_CA_BUNDLE` setting. See [Trust a private CA](./private-ca.mdx) for the mount and verification steps.
 

@@ -531,20 +531,26 @@ async def anonymous_granted_role(
 
 @pytest.fixture
 def anonymous_access_granted(anonymous_granted_role: Node) -> Generator[None]:
-    """Point anonymous access at the role that grants the repository view, restoring the setting after."""
-    original = config.SETTINGS.main.anonymous_access_role
+    """Allow anonymous access through the role that grants the repository view, restoring the settings after."""
+    original_allowed = config.SETTINGS.main.allow_anonymous_access
+    original_role = config.SETTINGS.main.anonymous_access_role
+    config.SETTINGS.main.allow_anonymous_access = True
     config.SETTINGS.main.anonymous_access_role = ANONYMOUS_GRANTED_ROLE
     yield
-    config.SETTINGS.main.anonymous_access_role = original
+    config.SETTINGS.main.allow_anonymous_access = original_allowed
+    config.SETTINGS.main.anonymous_access_role = original_role
 
 
 @pytest.fixture
 def anonymous_access_without_a_role() -> Generator[None]:
-    """Point anonymous access at a role that does not exist, restoring the setting after."""
-    original = config.SETTINGS.main.anonymous_access_role
+    """Allow anonymous access through a role that does not exist, restoring the settings after."""
+    original_allowed = config.SETTINGS.main.allow_anonymous_access
+    original_role = config.SETTINGS.main.anonymous_access_role
+    config.SETTINGS.main.allow_anonymous_access = True
     config.SETTINGS.main.anonymous_access_role = ANONYMOUS_UNKNOWN_ROLE
     yield
-    config.SETTINGS.main.anonymous_access_role = original
+    config.SETTINGS.main.allow_anonymous_access = original_allowed
+    config.SETTINGS.main.anonymous_access_role = original_role
 
 
 @dataclass(frozen=True)

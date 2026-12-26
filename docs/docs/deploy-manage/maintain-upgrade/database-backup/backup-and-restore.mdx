@@ -335,10 +335,10 @@ Verify your restoration was successful:
 2. **Verify Infrahub API:**
 
    ```bash
-   curl http://localhost:8000/api/schema/summary
+   curl -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN" http://localhost:8000/api/schema/summary
    ```
 
-   You should receive a valid schema response.
+   Set `INFRAHUB_API_TOKEN` to an [API token](../../user-management/managing-api-tokens.mdx) first. You should receive a valid schema response.
 
 3. **Check task manager:**
 

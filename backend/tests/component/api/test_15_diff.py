@@ -154,6 +154,7 @@ async def test_diff_artifact(
     client: TestClient,
     client_headers: dict[str, str],
     car_person_data_artifact_diff: dict[str, Any],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(

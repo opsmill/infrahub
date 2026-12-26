@@ -157,7 +157,11 @@ class TestSchemaReadsWithStaged:
         assert current_schema["main"] == registry.schema.get_schema_branch(name=BRANCH_NAME).get_hash()
 
     async def test_return_the_staged_schema_to_a_reader_without_an_account(
-        self, db: InfrahubDatabase, branch: Branch, client: TestClient
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        client: TestClient,
+        anonymous_access_allowed: None,
     ) -> None:
         await stage(db=db, operations=[ADD_FINISH])
 

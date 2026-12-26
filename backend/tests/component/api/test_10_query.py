@@ -240,6 +240,7 @@ async def test_query_endpoint_wrong_query(
     default_branch: Branch,
     car_person_schema: SchemaBranch,
     register_core_models_schema: SchemaBranch,
+    anonymous_access_allowed: None,
 ) -> None:
     # Must execute in a with block to execute the startup/shutdown events
     with client:

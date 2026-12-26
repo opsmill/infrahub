@@ -41,6 +41,7 @@ async def test_schema_read_endpoint_default_branch(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(
@@ -74,6 +75,7 @@ async def test_schema_read_endpoint_visibility(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     """GET /api/schema exposes read-level fields and never leaks internal or unclassified fields.
 
@@ -141,6 +143,7 @@ async def test_schema_read_endpoint_branch1(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     await create_branch(branch_name="branch1", db=db)
 
@@ -242,6 +245,7 @@ async def test_schema_summary_default_branch(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(
@@ -266,6 +270,7 @@ async def test_schema_kind_default_branch(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(
@@ -290,6 +295,7 @@ async def test_json_schema_kind_default_branch(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(
@@ -318,6 +324,7 @@ async def test_json_schema_kind_with_list_attribute(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(f"/api/schema/json_schema/{InfrahubKind.GRAPHQLQUERY}", headers=client_headers)
@@ -335,6 +342,7 @@ async def test_schema_kind_not_valid(
     default_branch: Branch,
     car_person_schema_generics: SchemaRoot,
     car_person_data_generic: dict[str, Node],
+    anonymous_access_allowed: None,
 ) -> None:
     with client:
         response = client.get(

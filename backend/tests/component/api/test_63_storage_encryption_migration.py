@@ -364,6 +364,7 @@ async def test_account_without_the_super_admin_permission_is_refused_on_both_rou
     authentication_base: Node,
     unprivileged_account: Node,
     encryption_enabled: StorageKey,
+    anonymous_access_allowed: None,
 ) -> None:
     (local_storage_dir / LOOSE_ID).write_bytes(LOOSE)
 

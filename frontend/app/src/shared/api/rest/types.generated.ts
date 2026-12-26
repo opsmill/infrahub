@@ -2493,7 +2493,7 @@ export interface components {
             /**
              * Allow Anonymous Access
              * @description Indicates if the system allows anonymous read access
-             * @default true
+             * @default false
              */
             allow_anonymous_access: boolean;
             /**
