@@ -1,6 +1,6 @@
 ---
 name: optimizing-neo4j-cypher-query
-description: Use when an Infrahub page, API call, GraphQL query, branch operation or migration is slow, when Neo4j reports a MemoryPoolOutOfMemoryError, or when looking for the database queries that become slow or run out of memory on a large instance before a user reports one. For writing a new query, use neo4j-cypher-guide.
+description: Use when an Infrahub page, API call, GraphQL query, branch operation or migration is slow, when a query of the Infrahub backend is slow or its EXPLAIN or PROFILE plan has to be read, when Neo4j reports a MemoryPoolOutOfMemoryError, or when looking for the database queries that become slow or run out of memory on a large instance before a user reports one. For writing a new query, use neo4j-cypher-guide.
 ---
 
 # Find and fix expensive Cypher queries
@@ -11,6 +11,7 @@ graph can still fail on a large one.
 | You have | Start with |
 |---|---|
 | No report yet, and you want the queries that fail on a large instance | [Find queries that grow](#find-queries-that-grow) |
+| A question about one query, such as "does it run out of memory?" | [The growth check](#1-run-the-growth-check), with a case for that query |
 | A slow operation, or a query that ran out of memory | [Diagnose one query](#diagnose-one-query) |
 
 ## Find queries that grow
@@ -22,20 +23,36 @@ uv run pytest backend/tests/query_benchmark/growth
 ```
 
 It needs Docker and takes about a minute. It measures each query at a base size, with 4 times the
-nodes, then with 4 times the open branches, and projects the memory to a large instance. The
-projection can be wrong by a factor of two or more, so measure a result near the limit at full size.
+nodes, then with 4 times the open branches, and projects the database hits and the memory to a large
+instance.
 
 | Finding | Meaning |
 |---|---|
-| Runs out of memory on a large instance | One call needs more than Neo4j allows for all transactions together |
+| Runs out of memory | One call needs more than Neo4j allows for all transactions together |
 | 4 at the same time run out of memory | One call fits, but a few users at the same time do not |
-| Does N times the work for 4 times the nodes | The work grows faster than the data |
-| Reads N times as much to return the same rows | The query reads the whole kind for an answer of a fixed size |
+| Is slow | The user waits about 5 seconds or more |
+| Does work that grows faster than the data | An expansion or a check is repeated for every row |
+| Reads more to return the same rows | The query reads the whole kind for an answer of a fixed size |
 
-The check measures only the queries in `cases.py`. For each query in the area you examine, add a case
-that makes the call a user action makes. A case that returns no rows fails the test, because it does
-not reach the data. Set `reads_every_node` only when the query cannot avoid the read, and give the
-reason.
+The check stores the plan of each query in
+`backend/tests/query_benchmark/query_performance_results/growth/`. To measure one query closer to a
+large instance, select its case and a larger graph of up to 60 units. 40 units take about 2 minutes:
+
+```bash
+uv run pytest backend/tests/query_benchmark/growth -k report --growth-case "a namespace" --growth-units 40
+```
+
+The check measures only the queries in `cases.py`. For each query in the area you examine:
+
+1. Find the call: do the action once on a local instance and list its queries with `find-slow`, which
+   is described below. One action can run several queries, such as a page and its count. Add one case
+   for each.
+2. Use the arguments of that call, with the same order and limit. A query without them measures
+   something else.
+3. Set `reads_every_node` only when the query cannot avoid the read, such as for a sorted page or a
+   count, and give the reason.
+
+A case that returns no rows fails the test, because it does not reach the data.
 
 ### 2. Scan for lists in `DISTINCT` rows
 
@@ -76,7 +93,7 @@ measurement ruled out, so nobody examines them again.
 `--container` for another one. The Community edition writes no query log.
 
 1. **Reproduce the operation once** on a dataset where it is slow. For a query that is only slow on a
-   large instance, add a growth case instead of loading a large dataset.
+   large instance, add a growth case instead. The check stores its plan, so continue with reading it.
 2. **Find the query**: `python $SCRIPT find-slow`, with `--name <query name>` when you know it. Failed
    queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
    text is the problem, not the data.
@@ -113,8 +130,8 @@ Give one table, ordered by the effect on the user:
 ## Common mistakes
 
 - **Optimizing the first slow query in the log.** Rank by time multiplied by the number of calls.
-- **Comparing times.** The first run reads from disk and the second from memory. Compare database hits
-  and memory.
+- **Comparing the times of two runs.** The first run reads from disk and the second from memory. Compare
+  database hits and memory, and report the time of a repeated run for the user's view.
 - **Measuring memory with the default runtime on a small graph.** It reserves a fixed buffer, which
   hides the growth. The growth check uses `CYPHER runtime = slotted`.
 - **Calling a label scan a problem.** A scan of 1,000 nodes that returns 1,000 rows is correct. Compare

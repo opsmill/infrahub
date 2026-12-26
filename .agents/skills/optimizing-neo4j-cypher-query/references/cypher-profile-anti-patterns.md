@@ -62,6 +62,9 @@ WHERE peer.uuid IN $ids
 An IP namespace, a pool or a group can be related to every node of a kind. Start from the most
 selective condition, such as the attribute value, and check the relationship to the large node last.
 
+When the user opens the large node itself, the query has to read its relationships. Then remove the work
+that the answer does not need, such as the sort of a query that only counts.
+
 ### A function hides the index
 
 `toString(n.uuid) = $id` scans the label. `n.uuid = $id` uses the index. Convert the parameter in Python.

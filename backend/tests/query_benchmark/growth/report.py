@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -14,12 +15,13 @@ from tests.query_benchmark.growth.graph import NODES_PER_UNIT
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+    from pathlib import Path
 
     from infrahub.core.query import Query
     from infrahub.database import InfrahubDatabase
     from tests.query_benchmark.growth.cases import GrowthCase
 
-NODE_FACTOR = 4
+DEFAULT_UNITS = 4
 BRANCH_FACTOR = 4
 BASE_BRANCHES = 5
 LARGE_INSTANCE_BRANCHES = 100
@@ -28,10 +30,8 @@ MEBIBYTE = 1024 * 1024
 # Neo4j shares this limit, 70 % of a 4 GiB heap, between all the transactions that run at the same time.
 TRANSACTION_MEMORY_LIMIT = int(0.7 * 4 * 1024 * MEBIBYTE)
 CONCURRENT_QUERIES = 4
-
-# Hits that follow the data grow by NODE_FACTOR. The margins leave room for the fixed part of a query.
-FASTER_THAN_DATA = NODE_FACTOR * 1.5
-FOLLOWS_DATA = NODE_FACTOR / 2
+# The Neo4j container of the test reads about 4 million records per second, so this takes about 5 seconds.
+SLOW_DB_HITS = 20_000_000
 
 
 class _RollBackError(Exception):
@@ -43,14 +43,34 @@ class Measurement:
     rows: int = 0
     db_hits: int = 0
     memory: int = 0
+    plan: str = ""
+    operators: tuple[str, ...] = ()
     error: str | None = None
+
+
+def project(small: float, large: float, step: float, target: float, same_plan: bool) -> float:
+    """Extend a cost measured at size 1 and at size `step` to the size `target`.
+
+    - A cost that grows faster than the size follows a power of the size.
+    - A cost that grows slower has a fixed part, so its growth follows a straight line.
+    - When Neo4j chose another plan for the larger size, the two costs cannot be compared, and the
+      larger one is taken as proportional to the size.
+    """
+    if not same_plan:
+        return large * target / step
+    if large <= small:
+        return large
+    if large <= small * step:
+        return small + (large - small) * (target - 1) / (step - 1)
+    return small * target ** math.log(large / small, step)
 
 
 @dataclass(frozen=True)
 class Growth:
-    """One query at the base size, with more nodes, and with more nodes and more branches."""
+    """One query at the base size, with `units` times the nodes, and with more branches on top."""
 
     case: GrowthCase
+    units: int
     base: Measurement
     more_nodes: Measurement
     more_branches: Measurement
@@ -68,30 +88,44 @@ class Growth:
         return self.more_branches.memory / self.more_nodes.memory
 
     @property
+    def projected_hits(self) -> int:
+        return self._project(self.base.db_hits, self.more_nodes.db_hits, self.more_branches.db_hits)
+
+    @property
     def projected_memory(self) -> int:
-        """Extend the growth between the measured sizes to the size of a large instance."""
-        nodes = self.case.full_size / NODES_PER_UNIT[self.case.kind]
-        branches = LARGE_INSTANCE_BRANCHES / BASE_BRANCHES
-        by_nodes = math.log(max(self.more_nodes.memory / self.base.memory, 1), NODE_FACTOR)
-        by_branches = math.log(max(self.branch_memory_ratio, 1), BRANCH_FACTOR)
-        return int(self.base.memory * nodes**by_nodes * branches**by_branches)
+        return self._project(self.base.memory, self.more_nodes.memory, self.more_branches.memory)
+
+    def _project(self, base: int, more_nodes: int, more_branches: int) -> int:
+        size = self.case.full_size / NODES_PER_UNIT[self.case.kind]
+        with_nodes = project(base, more_nodes, self.units, size, self.base.operators == self.more_nodes.operators)
+        with_branches = project(
+            more_nodes,
+            more_branches,
+            BRANCH_FACTOR,
+            LARGE_INSTANCE_BRANCHES / BASE_BRANCHES,
+            self.more_nodes.operators == self.more_branches.operators,
+        )
+        return int(with_nodes * with_branches / max(more_nodes, 1))
 
     def findings(self) -> list[str]:
         if self.error:
             return [f"fails on the small graph: {self.error}"]
         findings = []
         if self.projected_memory > TRANSACTION_MEMORY_LIMIT:
-            findings.append("runs out of memory on a large instance")
+            findings.append("runs out of memory")
         elif self.projected_memory * CONCURRENT_QUERIES > TRANSACTION_MEMORY_LIMIT:
-            findings.append(f"{CONCURRENT_QUERIES} at the same time run out of memory on a large instance")
-        if self.hits_ratio > FASTER_THAN_DATA:
-            findings.append(f"does {self.hits_ratio:.1f} times the work for {NODE_FACTOR} times the nodes")
+            findings.append(f"{CONCURRENT_QUERIES} at the same time run out of memory")
+        if self.case.user_waits and self.projected_hits > SLOW_DB_HITS:
+            findings.append("is slow")
+        # The margins leave room for the part of a query that does not grow.
+        if self.hits_ratio > self.units * 1.5:
+            findings.append("does work that grows faster than the data")
         elif (
-            self.hits_ratio > FOLLOWS_DATA
+            self.hits_ratio > self.units / 2
             and self.more_nodes.rows == self.base.rows
             and self.case.reads_every_node is None
         ):
-            findings.append(f"reads {self.hits_ratio:.1f} times as much to return the same {self.base.rows} rows")
+            findings.append("reads more to return the same rows")
         return findings
 
 
@@ -126,26 +160,75 @@ async def measure(db: InfrahubDatabase, query: Query, counts_rows: bool) -> Meas
     except Neo4jError as exc:
         return Measurement(error=str(exc.message))
     profile = metadata["profile"]
+    operators = _operators(profile)
     return Measurement(
-        rows=len(records),
-        db_hits=sum(operator["args"].get("DbHits", 0) for operator in _operators(profile)),
+        rows=records[0]["count"] if counts_rows else len(records),
+        db_hits=sum(operator["args"].get("DbHits", 0) for operator in operators),
         memory=profile["args"]["GlobalMemory"],
+        plan=profile["args"]["string-representation"],
+        operators=tuple(operator["operatorType"] for operator in operators),
     )
+
+
+def write_plans(growths: list[Growth], folder: Path) -> None:
+    """Store the plan of each query on the graph with more nodes."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for growth in growths:
+        name = re.sub(r"\W+", "-", growth.case.name)
+        (folder / f"{name}.txt").write_text(growth.more_nodes.plan, encoding="utf-8")
+
+
+def _thousands(hits: int) -> str:
+    return f"{hits / 1000:,.0f}k"
+
+
+def _mebibytes(size: int) -> str:
+    return f"{size / MEBIBYTE:,.1f}"
 
 
 def render_report(growths: list[Growth]) -> str:
     """Return one line per query, the queries with findings first."""
-    lines = [f"{'query':<50} {'rows':>6} {'hits':>7} {'memory':>7} {'memory':>9} {'projected':>10}  finding"]
-    lines.append(f"{'':<50} {'':>6} {'nodes':>7} {'nodes':>7} {'branches':>9} {'memory':>10}")
+    units = growths[0].units
+    header = [
+        "query",
+        "rows",
+        "hits 1x",
+        f"hits {units}x",
+        "MiB 1x",
+        f"MiB {units}x",
+        "branches",
+        "large hits",
+        "large MiB",
+        "on a large instance",
+    ]
+    table = [header]
     for growth in sorted(growths, key=lambda item: not item.findings()):
-        finding = "; ".join(growth.findings()) or "-"
+        finding = ", ".join(growth.findings()) or "-"
         if growth.error:
-            lines.append(f"{growth.case.name:<50} {'':>6} {'':>7} {'':>7} {'':>9} {'':>10}  {finding}")
+            table.append([growth.case.name, *[""] * (len(header) - 2), finding])
             continue
-        lines.append(
-            f"{growth.case.name:<50} {growth.more_nodes.rows:>6} {growth.hits_ratio:>6.1f}x"
-            f" {growth.more_nodes.memory / growth.base.memory:>6.1f}x"
-            f" {growth.branch_memory_ratio:>8.1f}x"
-            f" {growth.projected_memory / MEBIBYTE:>6,.0f} MiB  {finding}"
+        table.append(
+            [
+                growth.case.name,
+                f"{growth.more_nodes.rows:,}",
+                _thousands(growth.base.db_hits),
+                _thousands(growth.more_nodes.db_hits),
+                _mebibytes(growth.base.memory),
+                _mebibytes(growth.more_nodes.memory),
+                f"{growth.branch_memory_ratio:.1f}x",
+                _thousands(growth.projected_hits),
+                _mebibytes(growth.projected_memory),
+                finding,
+            ]
         )
-    return "\n".join(lines)
+    widths = [max(len(row[index]) for row in table) for index in range(len(header))]
+    return "\n".join(
+        "  ".join(
+            [
+                row[0].ljust(widths[0]),
+                *(cell.rjust(width) for cell, width in zip(row[1:-1], widths[1:-1], strict=True)),
+                row[-1],
+            ]
+        )
+        for row in table
+    )

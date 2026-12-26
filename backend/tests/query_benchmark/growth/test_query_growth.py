@@ -6,16 +6,17 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.initialization import create_ipam_namespace
+from tests.query_benchmark.conftest import RESULTS_FOLDER
 from tests.query_benchmark.growth.cases import CASES
 from tests.query_benchmark.growth.graph import ADDRESS, DEVICE, INTERFACE, PREFIX, SCHEMA, VLAN, GrowingGraph
 from tests.query_benchmark.growth.report import (
     BASE_BRANCHES,
     BRANCH_FACTOR,
-    NODE_FACTOR,
     Growth,
     Measurement,
     measure,
     render_report,
+    write_plans,
 )
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
+PLANS = RESULTS_FOLDER / "growth"
 PREFIX_WITHOUT_ADDRESSES = "prefix-10.1.48.0/24"
 
 STORED_SHAPE = """
@@ -69,27 +71,32 @@ async def test_copied_nodes_are_stored_as_saved_nodes(db: InfrahubDatabase, grap
     assert await _stored_shape(db, vlan.get_id()) == await _stored_shape(db, "vlan-2")
 
 
-@pytest.mark.timeout(900)
+@pytest.mark.timeout(1800)
 async def test_report_the_queries_that_fail_on_a_large_instance(
-    db: InfrahubDatabase, graph: GrowingGraph, capsys: pytest.CaptureFixture[str]
+    db: InfrahubDatabase, graph: GrowingGraph, pytestconfig: pytest.Config, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    cases = [case for case in CASES if pytestconfig.getoption("growth_case") in case.name]
+    units = pytestconfig.getoption("growth_units")
+    assert cases, "No case has this text in its name"
+
     async def measure_all() -> list[Measurement]:
-        return [await measure(db=db, query=await case.build(graph), counts_rows=case.counts_rows) for case in CASES]
+        return [await measure(db=db, query=await case.build(graph), counts_rows=case.counts_rows) for case in cases]
 
     await graph.open_branches(BASE_BRANCHES)
     await graph.grow_to(1)
     base = await measure_all()
-    await graph.grow_to(NODE_FACTOR)
+    await graph.grow_to(units)
     more_nodes = await measure_all()
     await graph.open_branches(BASE_BRANCHES * BRANCH_FACTOR)
     more_branches = await measure_all()
 
     growths = [
-        Growth(case=case, base=first, more_nodes=nodes, more_branches=branches)
-        for case, first, nodes, branches in zip(CASES, base, more_nodes, more_branches, strict=True)
+        Growth(case=case, units=units, base=first, more_nodes=nodes, more_branches=branches)
+        for case, first, nodes, branches in zip(cases, base, more_nodes, more_branches, strict=True)
     ]
+    write_plans(growths, folder=PLANS)
     with capsys.disabled():
-        print(f"\n\n{render_report(growths)}\n")
+        print(f"\n\n{render_report(growths)}\n\nThe plans are in {PLANS}")
 
     empty = [
         growth.case.name

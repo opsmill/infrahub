@@ -53,6 +53,7 @@ SCHEMA = SchemaRoot(
         NodeSchema(
             name="Device",
             namespace="Testing",
+            order_by=["name__value"],
             attributes=[
                 AttributeSchema(name="name", kind="Text", unique=True),
                 AttributeSchema(name="description", kind="Text", optional=True),
@@ -70,6 +71,7 @@ SCHEMA = SchemaRoot(
         NodeSchema(
             name="Interface",
             namespace="Testing",
+            order_by=["name__value"],
             attributes=[
                 AttributeSchema(name="name", kind="Text"),
                 AttributeSchema(name="enabled", kind="Boolean", default_value=True),
@@ -101,6 +103,7 @@ SCHEMA = SchemaRoot(
         NodeSchema(
             name="Vlan",
             namespace="Testing",
+            order_by=["name__value"],
             attributes=[
                 AttributeSchema(name="name", kind="Text"),
                 AttributeSchema(name="vlan_id", kind="Number", optional=True),
@@ -257,7 +260,7 @@ class GrowingGraph:
         """Copy the templates until the graph holds `units` times `NODES_PER_UNIT`.
 
         Raises:
-            ValueError: When `units` is above the number of units the address plan has room for.
+            ValueError: When the address plan has no room for `units`.
 
         """
         if units > MAX_UNITS:

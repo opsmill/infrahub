@@ -7,13 +7,20 @@ from typing import TYPE_CHECKING
 
 from infrahub.constants.enums import OrderDirection
 from infrahub.core import registry
-from infrahub.core.constants import RelationshipDirection, RelationshipHierarchyDirection, SchemaPathType
+from infrahub.core.constants import (
+    InfrahubKind,
+    RelationshipDirection,
+    RelationshipHierarchyDirection,
+    SchemaPathType,
+)
 from infrahub.core.migrations.query.attribute_remove import AttributeRemoveQuery
 from infrahub.core.order import NodeMetaOrder, OrderModel
 from infrahub.core.path import SchemaPath
 from infrahub.core.query.dependent_nodes import DependentNodesQuery
 from infrahub.core.query.node import NodeGetHierarchyQuery, NodeGetListQuery, NodeListGetAttributeQuery
+from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.query.resource_manager import NumberPoolGetAllocated, NumberPoolGetFree
+from infrahub.core.relationship import Relationship
 from infrahub.core.validators.relationship.optional import RelationshipOptionalUpdateValidatorQuery
 from infrahub.core.validators.uniqueness.model import (
     NodeUniquenessQueryRequestValued,
@@ -21,7 +28,15 @@ from infrahub.core.validators.uniqueness.model import (
     QueryRelationshipPathValued,
 )
 from infrahub.core.validators.uniqueness.query.validation import UniquenessValidationQuery
-from tests.query_benchmark.growth.graph import ADDRESS, DEVICE_INTERFACES, HIGHEST_VLAN_ID, INTERFACE, PREFIX, VLAN
+from tests.query_benchmark.growth.graph import (
+    ADDRESS,
+    DEVICE,
+    DEVICE_INTERFACES,
+    HIGHEST_VLAN_ID,
+    INTERFACE,
+    PREFIX,
+    VLAN,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -34,10 +49,12 @@ PAGE_SIZE = 40
 
 @dataclass(frozen=True)
 class GrowthCase:
-    """One query, and the number of nodes of `kind` that a large instance holds.
+    """One query, and an estimate of how many nodes of `kind` a large instance holds.
 
+    `kind` is the kind whose number of nodes decides the cost of the query.
     `reads_every_node` gives the reason when the query has to read all of them for a small answer.
-    `returns_rows` is false for a check that returns nothing on valid data.
+    `returns_rows` is false for a check that returns nothing on valid data. `user_waits` is false for
+    a query that runs once, during a schema change or an upgrade.
     """
 
     name: str
@@ -47,6 +64,7 @@ class GrowthCase:
     counts_rows: bool = False
     reads_every_node: str | None = None
     returns_rows: bool = True
+    user_waits: bool = True
 
 
 async def _list_page(graph: GrowingGraph) -> Query:
@@ -142,6 +160,30 @@ async def _make_relationship_mandatory(graph: GrowingGraph) -> Query:
     )
 
 
+async def _related_nodes(graph: GrowingGraph, kind: str, node_id: str, relationship: str) -> Query:
+    return await RelationshipGetPeerQuery.init(
+        db=graph.db,
+        branch=graph.default_branch,
+        source_ids=[node_id],
+        source_kind=kind,
+        schema=registry.schema.get(name=kind, branch=graph.default_branch).get_relationship(relationship),
+        filters={},
+        rel=Relationship,
+        limit=PAGE_SIZE,
+        offset=0,
+    )
+
+
+async def _interfaces_of_one_device(graph: GrowingGraph) -> Query:
+    return await _related_nodes(graph, kind=DEVICE, node_id="device-0-7", relationship="interfaces")
+
+
+async def _addresses_of_one_namespace(graph: GrowingGraph) -> Query:
+    return await _related_nodes(
+        graph, kind=InfrahubKind.NAMESPACE, node_id=graph.namespace_id, relationship="ip_addresses"
+    )
+
+
 def _address_paths(graph: GrowingGraph) -> tuple[QueryRelationshipPathValued, QueryAttributePathValued]:
     schema = registry.schema.get(name=ADDRESS, branch=graph.default_branch)
     return (
@@ -223,6 +265,7 @@ CASES = [
         full_size=100_000,
         build=_remove_attribute,
         reads_every_node="the migration updates every node of the kind",
+        user_waits=False,
     ),
     GrowthCase(
         name="make a relationship mandatory",
@@ -231,6 +274,7 @@ CASES = [
         build=_make_relationship_mandatory,
         reads_every_node="the check covers every node of the kind",
         returns_rows=False,
+        user_waits=False,
     ),
     GrowthCase(
         name="save an address, unique by namespace and address",
@@ -243,5 +287,23 @@ CASES = [
         kind=ADDRESS,
         full_size=100_000,
         build=_save_checks_address_then_namespace,
+    ),
+    GrowthCase(
+        name="open the interfaces of a device", kind=INTERFACE, full_size=240_000, build=_interfaces_of_one_device
+    ),
+    GrowthCase(
+        name="open the addresses of a namespace",
+        kind=ADDRESS,
+        full_size=100_000,
+        build=_addresses_of_one_namespace,
+        reads_every_node="the page is sorted by address across the whole namespace",
+    ),
+    GrowthCase(
+        name="count the addresses of a namespace",
+        kind=ADDRESS,
+        full_size=100_000,
+        build=_addresses_of_one_namespace,
+        counts_rows=True,
+        reads_every_node="the count covers every address of the namespace",
     ),
 ]
