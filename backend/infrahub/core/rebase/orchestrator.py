@@ -46,6 +46,7 @@ if TYPE_CHECKING:
         StepApplierBuilder,
     )
     from .rebase_locker import RebaseLocker
+    from .replaced_kind_deleter import ReplacedKindDeleter
 
 ENDS_OF_A_REBASED_BRANCH = frozenset({StoppedRebaseOutcome.FINISHED, StoppedRebaseOutcome.NOTHING_TO_END})
 """What the end of a rebase that raised returns when the branch is rebased.
@@ -108,6 +109,7 @@ class RebaseOrchestrator:
         lineage_builder: SchemaNameLineageBuilder,
         graph_rebaser: GraphRebaser,
         branched_from_mover: BranchMover,
+        replaced_kind_deleter: ReplacedKindDeleter,
         clock: Callable[[], Timestamp],
         log: Logger | LoggerAdapter[Logger],
     ) -> None:
@@ -125,6 +127,8 @@ class RebaseOrchestrator:
                 holds once the rebase lock is taken.
             schema_manager: Holds the schema of each branch in this process.
             lineage_builder: Follows the names that the steps give to the attributes.
+            replaced_kind_deleter: Deletes the kinds that the branch stores and that the plan takes from the default
+                branch.
 
         """
         self.branch = branch
@@ -148,6 +152,7 @@ class RebaseOrchestrator:
         self.lineage_builder = lineage_builder
         self.graph_rebaser = graph_rebaser
         self.branched_from_mover = branched_from_mover
+        self.replaced_kind_deleter = replaced_kind_deleter
         self.clock = clock
         self.log = log
 
@@ -302,6 +307,9 @@ class RebaseOrchestrator:
 
         # The migrations of the steps can read the branch from the cache, which must hold the `branched_from` that moved.
         self.state_store.cache_branch_object(branch=self.branch)
+        await self.replaced_kind_deleter.delete(
+            branch=self.branch, plan=gate_result.plan, at=rebase_at, user_id=user_id
+        )
         await step_applier.apply(gate_result=gate_result, merge_at=rebase_at, context=context, user_id=user_id)
 
         await self.graph_rebaser.delete_closed_edges(branch=self.branch, at=rebase_at)

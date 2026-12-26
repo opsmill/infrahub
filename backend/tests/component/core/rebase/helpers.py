@@ -303,6 +303,7 @@ def replace_collaborators(
         lineage_builder=orchestrator.lineage_builder,
         graph_rebaser=graph_rebaser or orchestrator.graph_rebaser,
         branched_from_mover=orchestrator.branched_from_mover,
+        replaced_kind_deleter=orchestrator.replaced_kind_deleter,
         clock=orchestrator.clock,
         log=orchestrator.log,
     )

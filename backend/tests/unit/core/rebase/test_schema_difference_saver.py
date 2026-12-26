@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -10,7 +10,6 @@ from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.migrations.schema.node_scope import CreatedNodesScope
-from infrahub.core.rebase.protocols import StoredSchemaStore
 from infrahub.core.rebase.schema_difference_saver import SchemaDifferenceSaver
 from infrahub.core.rebase.step_migrator import RebaseStepMigrator
 from infrahub.core.rebase.stored_schema_updater import StoredSchemaUpdater
@@ -21,6 +20,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.migration_recorder import RecordingMigrationRecordCreator
 from tests.adapters.workflow import ExecutionRecordingWorkflow
+from tests.unit.core.rebase.helpers import RecordingStoredSchemaStore, change_kind
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     add_element,
@@ -34,10 +34,7 @@ from tests.unit.core.schema_change.replay.helpers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
-    from infrahub.core.models import SchemaDiff
     from infrahub.core.schema import GenericSchema, NodeSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -79,58 +76,6 @@ RENAME_MANUFACTURER = rename_element(kind=DEVICE, section=ATTRIBUTES, name="manu
 
 def label_height(label: str) -> SchemaOperation:
     return set_element_property(kind=DEVICE, section=ATTRIBUTES, name="height", property_name="label", value=label)
-
-
-@dataclass(frozen=True)
-class SchemaSave:
-    schema: SchemaBranch
-    changes: dict[str, set[str]]
-    branch: Branch
-    at: Timestamp
-    user_id: str
-
-
-def describe_changes(diff: SchemaDiff) -> dict[str, set[str]]:
-    """Return what a difference names, by kind: `+` marks an addition, `-` a removal, and a path a changed property."""
-    changes = {kind: {"+"} for kind in diff.added} | {kind: {"-"} for kind in diff.removed}
-    for kind, kind_diff in diff.changed.items():
-        changes[kind] = {name for name in kind_diff.changed if name not in {"attributes", "relationships"}}
-        for section in ("attributes", "relationships"):
-            section_diff = kind_diff.changed.get(section)
-            if section_diff is None:
-                continue
-            changes[kind] |= {f"+{section}.{name}" for name in section_diff.added}
-            changes[kind] |= {f"-{section}.{name}" for name in section_diff.removed}
-            changes[kind] |= {
-                f"{section}.{name}.{property_name}"
-                for name, element_diff in section_diff.changed.items()
-                if element_diff is not None
-                for property_name in element_diff.changed
-            }
-    return changes
-
-
-class RecordingStoredSchemaStore(StoredSchemaStore):
-    """Holds the stored schema of a branch in memory, and keeps each save."""
-
-    def __init__(self, schema: SchemaBranch) -> None:
-        self.schema = schema
-        self.saves: list[SchemaSave] = []
-
-    @override
-    async def read(self, *, branch: Branch) -> SchemaBranch:
-        return self.schema
-
-    @override
-    async def save(
-        self, *, schema: SchemaBranch, diff: SchemaDiff, branch: Branch, at: Timestamp, user_id: str
-    ) -> None:
-        self.saves.append(
-            SchemaSave(schema=schema, changes=describe_changes(diff), branch=branch, at=at, user_id=user_id)
-        )
-        self.schema = schema.duplicate()
-        for kind in diff.removed:
-            self.schema.delete(name=kind)
 
 
 @dataclass
@@ -185,12 +130,6 @@ def stored_form(schema: SchemaBranch) -> SchemaBranch:
         ]
         stored.set(name=kind, schema=node)
     return stored
-
-
-def change_kind(schema: SchemaBranch, kind: str, change: Callable[[NodeSchema | GenericSchema], None]) -> None:
-    node = schema.get_node_or_generic_schema(name=kind)
-    change(node)
-    schema.set(name=kind, schema=node)
 
 
 def planned_schema(step: PlannedStep) -> SchemaBranch:

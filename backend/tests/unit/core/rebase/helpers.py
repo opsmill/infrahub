@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 from uuid import uuid4
 
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRootMetadata
+from infrahub.core.rebase.protocols import StoredSchemaStore
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.lock import LockAction, LockTimeline
@@ -12,7 +13,7 @@ from tests.unit.core.merge.helpers import UPDATE_BRANCH_DIFF
 from tests.unit.core.schema_change.staging.helpers import ApplyStateReadCall
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
     from infrahub.core.rebase.branched_from_mover import BeforeMoveReading
     from infrahub.core.rebase.refusals import RebaseFailure
+    from infrahub.core.schema import GenericSchema, NodeSchema
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
@@ -611,3 +613,61 @@ def read_sequence(*, timeline: LockTimeline) -> list[str]:
         elif event.action in {LockAction.ACQUIRE, LockAction.RELEASE}:
             sequence.append(f"{event.action.value}:{event.name}")
     return sequence
+
+
+@dataclass(frozen=True)
+class SchemaSave:
+    schema: SchemaBranch
+    changes: dict[str, set[str]]
+    branch: Branch
+    at: Timestamp
+    user_id: str
+
+
+def describe_changes(diff: SchemaDiff) -> dict[str, set[str]]:
+    """Return what a difference names, by kind: `+` marks an addition, `-` a removal, and a path a changed property."""
+    changes = {kind: {"+"} for kind in diff.added} | {kind: {"-"} for kind in diff.removed}
+    for kind, kind_diff in diff.changed.items():
+        changes[kind] = {name for name in kind_diff.changed if name not in {"attributes", "relationships"}}
+        for section in ("attributes", "relationships"):
+            section_diff = kind_diff.changed.get(section)
+            if section_diff is None:
+                continue
+            changes[kind] |= {f"+{section}.{name}" for name in section_diff.added}
+            changes[kind] |= {f"-{section}.{name}" for name in section_diff.removed}
+            changes[kind] |= {
+                f"{section}.{name}.{property_name}"
+                for name, element_diff in section_diff.changed.items()
+                if element_diff is not None
+                for property_name in element_diff.changed
+            }
+    return changes
+
+
+class RecordingStoredSchemaStore(StoredSchemaStore):
+    """Holds the stored schema of a branch in memory, and keeps each save."""
+
+    def __init__(self, schema: SchemaBranch) -> None:
+        self.schema = schema
+        self.saves: list[SchemaSave] = []
+
+    @override
+    async def read(self, *, branch: Branch) -> SchemaBranch:
+        return self.schema
+
+    @override
+    async def save(
+        self, *, schema: SchemaBranch, diff: SchemaDiff, branch: Branch, at: Timestamp, user_id: str
+    ) -> None:
+        self.saves.append(
+            SchemaSave(schema=schema, changes=describe_changes(diff), branch=branch, at=at, user_id=user_id)
+        )
+        self.schema = schema.duplicate()
+        for kind in diff.removed:
+            self.schema.delete(name=kind)
+
+
+def change_kind(schema: SchemaBranch, kind: str, change: Callable[[NodeSchema | GenericSchema], None]) -> None:
+    node = schema.get_node_or_generic_schema(name=kind)
+    change(node)
+    schema.set(name=kind, schema=node)

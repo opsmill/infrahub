@@ -28,6 +28,7 @@ from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.orchestrator import RebaseOrchestrator, RebaseResult
 from infrahub.core.rebase.rebase_locker import RebaseLocker
 from infrahub.core.rebase.refusals import RebaseFailure
+from infrahub.core.rebase.replaced_kind_deleter import ReplacedKindDeleter
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
@@ -93,6 +94,7 @@ from tests.unit.core.rebase.helpers import (
     RecordingStagedSchemaChangeReader,
     RecordingStepApplierBuilder,
     RecordingStoppedRebaseEnder,
+    RecordingStoredSchemaStore,
     StateOpen,
     StateRestore,
     StateStart,
@@ -193,7 +195,7 @@ SCHEMA_AFTER_THE_STEPS = build_device_schema("name", "serial")
 
 
 def build_gate_result(*, application_id: str | None) -> MergeSchemaGateResult:
-    """Build what the gate returns for an accepted rebase; the orchestrator hands the plan on without reading it."""
+    """Build what the gate returns for an accepted rebase; the plan holds no step."""
     return MergeSchemaGateResult(
         plan=MergeSchemaPlan(
             plan=SchemaReplayPlan(default_on_branch=(), branch_on_default=(), final_schema=None),
@@ -477,6 +479,9 @@ def build_rebase(
         lineage_builder=SchemaNameLineageBuilder(),
         graph_rebaser=graph_rebaser,
         branched_from_mover=branched_from_mover,
+        replaced_kind_deleter=ReplacedKindDeleter(
+            schema_store=RecordingStoredSchemaStore(schema=SCHEMA_BEFORE_THE_STEPS)
+        ),
         clock=clock,
         log=logging.getLogger(LOGGER_NAME),
     )

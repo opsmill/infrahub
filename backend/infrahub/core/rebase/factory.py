@@ -33,6 +33,7 @@ from infrahub.core.rebase.refusals import (
     REBASE_UNRESOLVED_CONFLICT_ADVICE,
     refuse_rebase_for_data_constraints,
 )
+from infrahub.core.rebase.replaced_kind_deleter import ReplacedKindDeleter
 from infrahub.core.rebase.rollback_parts import RebaseGraphReverter, RebaseStateRestorer
 from infrahub.core.rebase.schema_before_rebase_reader import SchemaBeforeRebaseReader
 from infrahub.core.rebase.schema_difference_saver import DatabaseStoredSchemaStore, SchemaDifferenceSaver
@@ -297,6 +298,9 @@ def build_rebase_orchestrator(
                 exclusion_plan_builder=MergeExclusionPlanBuilder(),
             ),
             log=log,
+        ),
+        replaced_kind_deleter=ReplacedKindDeleter(
+            schema_store=DatabaseStoredSchemaStore(db=db, schema_manager=registry.schema)
         ),
         clock=Timestamp,
         log=log,
