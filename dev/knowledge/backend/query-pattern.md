@@ -319,7 +319,9 @@ visible = render_window_filter(edge="r")  # use inside any(window IN branch_wind
 
 Read `_build_allocated_values_in_windows_query` in `backend/infrahub/core/query/ipam.py` for a complete query built this way.
 
-Keep the list of windows, and any other list you collect, out of the keys of a `DISTINCT`, a `UNION` or a grouping that has many distinct rows or groups. Neo4j counts the memory of all the keys for each of them, so the memory grows with their number times the length of the list. Make the rows distinct in a subquery that does not import the list, or leave the list out of the `WITH DISTINCT` and read it again later. A `UNION` in a subquery compares its rows on the imported variables too, so use `UNION ALL` there and make the rows distinct afterwards.
+### Keep a collected list out of the keys of a `DISTINCT`, a `UNION` or a grouping
+
+Keep the list of branch windows, and any other list you collect, out of the keys of a `DISTINCT`, a `UNION` or a grouping that has many distinct rows or groups. Neo4j counts the memory of all the keys for each of them, so the memory grows with their number times the length of the list. Make the rows distinct in a subquery that does not import the list, or leave the list out of the `WITH DISTINCT` and read it again later. A `UNION` in a subquery compares its rows on the imported variables too, so use `UNION ALL` there and make the rows distinct afterwards.
 
 ```cypher
 // ❌ the list is a key of the DISTINCT
