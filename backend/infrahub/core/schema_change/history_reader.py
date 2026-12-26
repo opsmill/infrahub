@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, override
 
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
+from infrahub.core.schema_change.enums import SchemaChangeApplicationType
 from infrahub.core.schema_change.models import CausedMigration, CausedValidation
 
 if TYPE_CHECKING:
@@ -205,6 +206,21 @@ def _causes(edge: str) -> str:
     """ % {**CYPHER_NAMES, "edge": edge}
 
 
+def _application_in_history_of(schema_change: str) -> str:
+    """Return the end of a path from a step to its application, for the applications in the history of a schema change.
+
+    A rebase changes the rebased branch only, so it is in the history of the schema changes of that branch and of no other.
+
+    Args:
+        schema_change: The Cypher variable of the schema change.
+
+    """
+    return """
+        <-[:%(application_has_step)s]-(application:%(application_label)s)
+        WHERE application.application_type <> "%(rebase)s" OR application.target_branch = %(schema_change)s.branch
+    """ % {**CYPHER_NAMES, "rebase": SchemaChangeApplicationType.REBASE.value, "schema_change": schema_change}
+
+
 class RecordPageQuery(Query):
     """Count matching children per parent and fetch the requested page in the same read."""
 
@@ -279,12 +295,8 @@ class SchemaChangeStepWithApplicationPageQuery(RecordPageQuery):
     name = "schema-change-step-with-application-page"
     parent_label = CYPHER_NAMES["schema_change_label"]
     match_records = (
-        """
-        MATCH (parent)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
-            <-[:%(application_has_step)s]-(application:%(application_label)s)
-    """
-        % CYPHER_NAMES
-    )
+        "MATCH (parent)-[:%(schema_change_has_step)s]->(step:%(step_label)s)" % CYPHER_NAMES
+    ) + _application_in_history_of(schema_change="parent")
 
     @override
     def page(self, selection: PageSelection) -> str:
@@ -548,8 +560,8 @@ def _stored_link(value: CypherValue) -> StoredMigrationLink:
 class SchemaOperationMigrationPageQuery(Query):
     """Count the migrations caused by each operation and optionally return a page with their causes.
 
-    An operation is identified by its schema change and position. Include applications and the
-    schema change's own impact. Order applications by time and UUID, then list the impact last.
+    An operation is identified by its schema change and position. Include the applications in the history of the
+    schema change and the schema change's own impact. Order applications by time and UUID, then list the impact last.
     Within each application or impact, order by step and migration position. When requested,
     causes are ordered by operation position.
     """
@@ -569,6 +581,7 @@ class SchemaOperationMigrationPageQuery(Query):
         ]
         self.params["page_offset"] = self.offset or 0
         self.params["page_limit"] = self.limit
+        names = {**CYPHER_NAMES, "application_in_history": _application_in_history_of(schema_change="schema_change")}
         # An operation has no index, so the read starts from the index on the `uuid` of its schema change.
         query = (
             """
@@ -579,7 +592,7 @@ class SchemaOperationMigrationPageQuery(Query):
         CALL (schema_change, stored_operation) {
             CALL (schema_change, stored_operation) {
                 MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
-                    <-[:%(step_has_migration)s]-(:%(step_label)s)<-[:%(application_has_step)s]-(:%(application_label)s)
+                    <-[:%(step_has_migration)s]-(:%(step_label)s)%(application_in_history)s
                 RETURN counted
                 UNION ALL
                 MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
@@ -590,7 +603,7 @@ class SchemaOperationMigrationPageQuery(Query):
             RETURN count(counted) AS count
         }
         """
-            % CYPHER_NAMES
+            % names
         )
         self.add_to_query(query)
         if selection is PageSelection.COUNT:
@@ -611,8 +624,7 @@ class SchemaOperationMigrationPageQuery(Query):
         CALL (schema_change, stored_operation) {
             CALL (schema_change, stored_operation) {
                 MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
-                    <-[:%(step_has_migration)s]-(step:%(step_label)s)
-                    <-[:%(application_has_step)s]-(application:%(application_label)s)
+                    <-[:%(step_has_migration)s]-(step:%(step_label)s)%(application_in_history)s
                 RETURN link, record, step, 0 AS holder_order, application.at AS holder_at,
                     application.uuid AS holder_id
                 UNION ALL
@@ -629,7 +641,7 @@ class SchemaOperationMigrationPageQuery(Query):
             RETURN collect({link: link {.*}, migration: record {.*}, causes: %(causes)s}) AS links
         }
         """
-                % {**CYPHER_NAMES, "order": order, "read_causes": read_causes, "causes": causes}
+                % {**names, "order": order, "read_causes": read_causes, "causes": causes}
             )
         self.add_to_query(
             "RETURN schema_change.uuid AS schema_change_id, stored_operation.position AS position, count, links"
@@ -683,7 +695,7 @@ class SchemaChangeStepWithApplication:
 @dataclass(frozen=True)
 class SchemaChangeStepWithApplicationPage:
     count: int
-    """The number of steps of the schema change in an application, on all pages."""
+    """The number of steps of the schema change in an application, on all pages, without those of a rebase of another branch."""
 
     steps: list[SchemaChangeStepWithApplication]
 
@@ -849,7 +861,8 @@ class SchemaChangeHistoryReader:
     ) -> dict[str, SchemaChangeStepWithApplicationPage]:
         """Return one page of the steps of each schema change in an application, each with its application.
 
-        A page is in the order of the `at` of the application, then its `uuid`, then the position of the step.
+        The steps of a rebase of another branch than that of the schema change are left out, and are not counted. A page
+        is in the order of the `at` of the application, then its `uuid`, then the position of the step.
         """
         query = SchemaChangeStepWithApplicationPageQuery(
             selection=selection, parent_ids=schema_change_ids, limit=limit, offset=offset
@@ -1070,7 +1083,8 @@ class SchemaChangeHistoryReader:
     ) -> dict[SchemaOperationKey, SchemaOperationMigrationPage]:
         """Return one page of the migration records that each operation caused, with one query for all of them.
 
-        A page holds the records of the applications of the schema change, then the planned records of its impact.
+        A page holds the records of the applications of the schema change, then the planned records of its impact. The
+        records of a rebase of another branch than that of the schema change are left out, and are not counted.
         """
         positions: dict[str, set[int]] = {}
         for key in operations:

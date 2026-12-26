@@ -548,18 +548,18 @@ NESTED_PAGE_CASES: list[NestedPageCase] = [
     NestedPageCase(
         name="second_step_of_each_schema_change",
         variables={"steps_limit": 1, "steps_offset": 1},
-        expected={"applied_1": (3, [("later_1", 0, [])]), "failed": (1, []), "applied_2": (1, [])},
+        expected={"applied_1": (2, [("merge", 0, [])]), "failed": (1, []), "applied_2": (1, [])},
     ),
     NestedPageCase(
         name="steps_past_the_end",
         variables={"steps_offset": 3},
-        expected={"applied_1": (3, []), "failed": (1, []), "applied_2": (1, [])},
+        expected={"applied_1": (2, []), "failed": (1, []), "applied_2": (1, [])},
     ),
     NestedPageCase(
         name="second_migration_record_of_each_first_step",
         variables={"steps_limit": 1, "migrations_limit": 1, "migrations_offset": 1},
         expected={
-            "applied_1": (3, [("applied_1", 2, [1])]),
+            "applied_1": (2, [("applied_1", 2, [1])]),
             "failed": (1, [("failed", 2, [1])]),
             "applied_2": (1, [("applied_2", 2, [1])]),
         },
@@ -568,7 +568,7 @@ NESTED_PAGE_CASES: list[NestedPageCase] = [
         name="migration_records_past_the_end",
         variables={"steps_limit": 2, "migrations_offset": 2},
         expected={
-            "applied_1": (3, [("applied_1", 2, []), ("later_1", 0, [])]),
+            "applied_1": (2, [("applied_1", 2, []), ("merge", 0, [])]),
             "failed": (1, [("failed", 2, [])]),
             "applied_2": (1, [("applied_2", 2, [])]),
         },
@@ -588,11 +588,10 @@ class LaterApplication:
 class SeededQueryHistory:
     branches: dict[str, Branch]
     history: SeededSchemaChangeHistory
-    later_applications: list[LaterApplication]
-    """Two more applications that hold a step of the first schema change of main, in the order of their `at`.
+    later_merge: LaterApplication
+    """The merge of the branch with changes, which holds a step of the first schema change of main.
 
-    The first is the merge of the branch with changes, whose second step is skipped and has no schema change. The
-    second is a rebase of the branch without change that is running, whose only step is waiting.
+    Its second step is skipped and has no schema change.
     """
 
 
@@ -651,23 +650,6 @@ async def seeded_query_history(
     )
     first_main_change = main_history.on_branch(default_branch_scope_class.name)[0]
     merge_at = first_main_change.at.add(minutes=1)
-    rebase_at = first_main_change.at.add(minutes=2)
-    rebase = await seed_application_with_steps(
-        db=db,
-        branch=BRANCH_WITHOUT_CHANGE,
-        application_type="rebase",
-        status="running",
-        at=rebase_at,
-        branched_from=first_main_change.at,
-        steps=[
-            StepSeed(
-                direction="default_on_branch",
-                status="waiting",
-                schema_change_id=first_main_change.id,
-                summary=MAIN_SUMMARY,
-            )
-        ],
-    )
     merge = await seed_application_with_steps(
         db=db,
         branch=default_branch_scope_class.name,
@@ -694,10 +676,7 @@ async def seeded_query_history(
         ],
     )
     return SeededQueryHistory(
-        later_applications=[
-            LaterApplication(id=merge.id, at=merge_at, step_ids=[step.id for step in merge.steps]),
-            LaterApplication(id=rebase.id, at=rebase_at, step_ids=[step.id for step in rebase.steps]),
-        ],
+        later_merge=LaterApplication(id=merge.id, at=merge_at, step_ids=[step.id for step in merge.steps]),
         branches={
             default_branch_scope_class.name: default_branch_scope_class,
             BRANCH_WITH_CHANGES: branch_with_changes,
@@ -996,7 +975,7 @@ class TestSchemaChangeHistoryQuery:
         seeded_query_history: SeededQueryHistory,
     ) -> None:
         applied_1, failed, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
-        later_1, later_2 = seeded_query_history.later_applications
+        merge = seeded_query_history.later_merge
 
         data = await self._query_data(
             db=db,
@@ -1109,7 +1088,7 @@ class TestSchemaChangeHistoryQuery:
             for edge in data["edges"]
         } == {
             applied_1.id: {
-                "count": 3,
+                "count": 2,
                 "edges": [
                     load_step(
                         schema_change=first_schema_change,
@@ -1123,39 +1102,19 @@ class TestSchemaChangeHistoryQuery:
                         "position": 0,
                         "direction": "DEFAULT_ON_BRANCH",
                         "status": "APPLIED",
-                        "at": later_1.at,
+                        "at": merge.at,
                         "summary": MAIN_SUMMARY,
                         "schema_change": first_schema_change,
                         "application": {
-                            "id": later_1.id,
+                            "id": merge.id,
                             "type": "MERGE",
                             "status": "APPLIED",
                             "target_branch": "main",
                             "source_branch": BRANCH_WITH_CHANGES,
                             "branched_from": None,
-                            "at": later_1.at,
+                            "at": merge.at,
                             "error": None,
                             "steps": {"count": 2, "edges": [(0, "APPLIED"), (1, "SKIPPED")]},
-                        },
-                        "migrations": {"count": 0, "edges": []},
-                    },
-                    {
-                        "position": 0,
-                        "direction": "DEFAULT_ON_BRANCH",
-                        "status": "WAITING",
-                        "at": None,
-                        "summary": MAIN_SUMMARY,
-                        "schema_change": first_schema_change,
-                        "application": {
-                            "id": later_2.id,
-                            "type": "REBASE",
-                            "status": "RUNNING",
-                            "target_branch": BRANCH_WITHOUT_CHANGE,
-                            "source_branch": None,
-                            "branched_from": applied_1.at,
-                            "at": later_2.at,
-                            "error": None,
-                            "steps": {"count": 1, "edges": [(0, "WAITING")]},
                         },
                         "migrations": {"count": 0, "edges": []},
                     },
@@ -1209,7 +1168,7 @@ class TestSchemaChangeHistoryQuery:
         seeded_query_history: SeededQueryHistory,
     ) -> None:
         applied_1 = seeded_query_history.history.on_branch(default_branch_scope_class.name)[0]
-        merge, rebase = seeded_query_history.later_applications
+        merge = seeded_query_history.later_merge
 
         data = await self._query_data(
             db=db,
@@ -1232,7 +1191,6 @@ class TestSchemaChangeHistoryQuery:
         } == {
             applied_1.application_id: (1, []),
             merge.id: (2, [(merge.step_ids[1], 1)]),
-            rebase.id: (1, []),
         }
 
     async def test_steps_of_an_application_return_their_error_and_their_left_out_operations(
@@ -1243,7 +1201,7 @@ class TestSchemaChangeHistoryQuery:
         seeded_query_history: SeededQueryHistory,
     ) -> None:
         applied_1, failed, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
-        merge, rebase = seeded_query_history.later_applications
+        merge = seeded_query_history.later_merge
 
         data = await self._query_data(
             db=db,
@@ -1297,7 +1255,6 @@ class TestSchemaChangeHistoryQuery:
                     },
                 ],
             ),
-            (rebase.id, 0): (None, []),
             (failed.application_id, 0): (SEEDED_FAILURE_ERROR, []),
             (applied_2.application_id, 0): (None, []),
         }
@@ -1331,11 +1288,10 @@ class TestSchemaChangeHistoryQuery:
         test_case: NestedPageCase,
     ) -> None:
         applied_1, failed, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
-        later_1, later_2 = seeded_query_history.later_applications
+        merge = seeded_query_history.later_merge
         application_ids = {
             "applied_1": applied_1.application_id,
-            "later_1": later_1.id,
-            "later_2": later_2.id,
+            "merge": merge.id,
             "failed": failed.application_id,
             "applied_2": applied_2.application_id,
         }
@@ -1802,6 +1758,20 @@ query($source_branch: String!) {
     error
     steps { count edges { node { position direction status summary } } }
     final_validations { count edges { node { position constraint_name path result } } }
+  }
+}
+"""
+
+APPLICATIONS_OF_SCHEMA_CHANGES_QUERY = """
+query {
+  InfrahubSchemaChange {
+    edges {
+      node {
+        id
+        steps { count edges { node { id application { id type } } } }
+        operations { edges { node { migrations { count edges { node { id status } } } } } }
+      }
+    }
   }
 }
 """
@@ -3267,6 +3237,19 @@ class SeededRebases:
 
     branched_from: Timestamp
     rebase_at: Timestamp
+    main_history_before_the_rebases: list[dict[str, Any]]
+
+
+async def _applications_of_schema_changes(
+    db: InfrahubDatabase, branch: Branch, account_session: AccountSession
+) -> list[dict[str, Any]]:
+    """Return each schema change of the branch with its steps and the migrations that its operations caused."""
+    result = await _run_graphql(
+        db=db, branch=branch, account_session=account_session, query=APPLICATIONS_OF_SCHEMA_CHANGES_QUERY
+    )
+    assert result.errors is None, f"GraphQL errors: {result.errors}"
+    assert result.data
+    return [edge["node"] for edge in result.data["InfrahubSchemaChange"]["edges"]]
 
 
 def _color_outcome(*, result: SchemaChangeValidationResult, total: int = 0) -> ValidationOutcome:
@@ -3310,6 +3293,9 @@ class TestSchemaChangeRebaseApplicationQuery:
         )
         (main_change,) = history.on_branch(default_branch.name)
         branch_changes = {branch_name: history.on_branch(branch_name)[0] for branch_name in REBASED_BRANCHES}
+        main_history_before_the_rebases = await _applications_of_schema_changes(
+            db=db, branch=default_branch, account_session=session_admin_scope_class
+        )
         rebases = build_rebase_application_repository(db=db)
         records = build_schema_change_repository(db=db)
         rebase_at = Timestamp()
@@ -3405,6 +3391,7 @@ class TestSchemaChangeRebaseApplicationQuery:
             },
             branched_from=branched_from,
             rebase_at=rebase_at,
+            main_history_before_the_rebases=main_history_before_the_rebases,
         )
 
     async def _rebase_application(
@@ -3504,6 +3491,40 @@ class TestSchemaChangeRebaseApplicationQuery:
         assert from_another_branch is not None
         assert from_another_branch["id"] == seeded_rebases.application_ids[BRANCH_WITH_A_REFUSED_REBASE]
         assert from_another_branch == from_the_default_branch
+
+    async def test_schema_change_of_the_default_branch_lists_neither_the_steps_nor_the_migrations_of_the_rebase_of_a_branch(
+        self, db: InfrahubDatabase, session_admin_scope_class: AccountSession, seeded_rebases: SeededRebases
+    ) -> None:
+        (schema_change,) = history = await _applications_of_schema_changes(
+            db=db, branch=seeded_rebases.default_branch, account_session=session_admin_scope_class
+        )
+
+        assert history == seeded_rebases.main_history_before_the_rebases
+        assert schema_change["steps"]["count"] == 1
+        assert [step["node"]["application"] for step in schema_change["steps"]["edges"]] == [
+            {"id": seeded_rebases.main_change.application_id, "type": "LOAD"}
+        ]
+        assert [operation["node"]["migrations"]["count"] for operation in schema_change["operations"]["edges"]] == [1]
+
+    async def test_schema_change_of_a_rebased_branch_lists_the_step_and_the_migrations_of_the_rebase_of_its_branch(
+        self, db: InfrahubDatabase, session_admin_scope_class: AccountSession, seeded_rebases: SeededRebases
+    ) -> None:
+        (schema_change,) = await _applications_of_schema_changes(
+            db=db,
+            branch=await Branch.get_by_name(db=db, name=BRANCH_WITH_A_ROLLED_BACK_REBASE),
+            account_session=session_admin_scope_class,
+        )
+
+        change = seeded_rebases.branch_changes[BRANCH_WITH_A_ROLLED_BACK_REBASE]
+        assert schema_change["id"] == change.id
+        assert schema_change["steps"]["count"] == 2
+        assert [step["node"]["application"] for step in schema_change["steps"]["edges"]] == [
+            {"id": change.application_id, "type": "LOAD"},
+            {"id": seeded_rebases.application_ids[BRANCH_WITH_A_ROLLED_BACK_REBASE], "type": "REBASE"},
+        ]
+        (operation,) = schema_change["operations"]["edges"]
+        assert operation["node"]["migrations"]["count"] == 1
+        assert [edge["node"]["status"] for edge in operation["node"]["migrations"]["edges"]] == ["FAILED"]
 
     async def test_query_refuses_a_request_that_is_not_authenticated(
         self, db: InfrahubDatabase, seeded_rebases: SeededRebases

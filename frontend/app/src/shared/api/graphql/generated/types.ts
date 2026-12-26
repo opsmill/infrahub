@@ -20099,7 +20099,7 @@ export type InfrahubSchemaChangeNode = {
   parent: Maybe<InfrahubSchemaChangeParent>;
   source: SchemaChangeSource;
   status: SchemaChangeStatus;
-  /** The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
+  /** The steps of the schema change, one for each load, merge or apply that holds it and for the rebase of its branch, in the order of the `at` of their applications. Each step names its application in `application`. A rebase of another branch that applied the schema change to that branch is not listed: InfrahubSchemaChangeRebaseApplication returns it. */
   steps: InfrahubSchemaChangeSteps;
   summary: Scalars['String']['output'];
   /** Time of the last change of the record. */
@@ -20128,7 +20128,7 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
-  /** Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
+  /** Migrations that the operation caused: those of the `steps` of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
   migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
