@@ -35,7 +35,7 @@ from infrahub.core.utils import parse_node_kind
 from infrahub.exceptions import SchemaNotFoundError
 from infrahub.log import get_logger
 
-from .constants import IGNORE_FOR_NODE
+from .constants import IGNORE_FOR_NODE, StoredSchemaProcessing
 from .queries import SchemaSummary, SchemaSummaryQuery
 from .schema_branch import SchemaBranch
 
@@ -1052,7 +1052,7 @@ class SchemaManager(NodeManager):
         schema: SchemaBranch | None = None,
         schema_diff: SchemaBranchDiff | None = None,
         at: Timestamp | None = None,
-        validate_schema: bool = True,
+        processing: StoredSchemaProcessing = StoredSchemaProcessing.VALIDATED,
     ) -> SchemaBranch:
         """Query all the node of type NodeSchema and GenericSchema from the database and convert them to their respective type.
 
@@ -1061,6 +1061,8 @@ class SchemaManager(NodeManager):
             branch: Name of the branch to load the schema from. Defaults to None.
             schema: (Optional) If a schema is provided, it will be updated with the latest value, if not a new one will be created.
             schema_diff: (Optional). list of nodes, generics & groups to query
+            processing: What to do with the kinds that were read. A validated read raises when a path of the stored
+                schema names a field that its kind does not have.
 
         Returns:
             SchemaBranch
@@ -1126,7 +1128,8 @@ class SchemaManager(NodeManager):
                     schema=await self.convert_node_schema_to_schema(schema_node=schema_node, db=db),
                 )
 
-        schema.process(validate_schema=validate_schema)
+        if processing is not StoredSchemaProcessing.NONE:
+            schema.process(validate_schema=processing is StoredSchemaProcessing.VALIDATED)
 
         return schema
 
