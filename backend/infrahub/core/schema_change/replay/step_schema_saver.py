@@ -88,12 +88,14 @@ class SchemaCandidateSaver(StepSchemaSaver):
         if candidate.validation.errors:
             raise ValidationError("; ".join(error.to_string() for error in candidate.validation.errors))
         # A copy, because the save changes the schema of the registry in place and the migrations read the schema from before it.
-        origin_schema = registry_schema.duplicate()
+        origin_schema = registry_schema.duplicate_with_own_cache(name=target_branch.name)
+        # A refresh of the registry deletes from its shared cache the node schemas that no registered schema uses.
+        candidate_schema = candidate.schema.duplicate_with_own_cache(name=target_branch.name)
         await self.executor.execute(
             branch=target_branch,
             origin_schema=origin_schema,
             rollback_schema=origin_schema,
-            candidate_schema=candidate.schema,
+            candidate_schema=candidate_schema,
             at=at,
             context=context,
             diff=candidate.validation.diff,

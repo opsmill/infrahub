@@ -458,6 +458,22 @@ class SchemaBranch:
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
+    def move_to_cache(self, cache: dict) -> None:
+        """Add the node schemas that the kinds of this schema use to the given node cache, and use that cache from now on.
+
+        A node schema that the given cache holds already stays, except for the order of its choices, which this schema
+        gives. The node cache that this schema had is unchanged, because copies of this schema can share it.
+        """
+        if cache is self._cache:
+            return
+        previous_cache = self._cache
+        self._cache = cache
+        for hashes in (self.nodes, self.generics, self.profiles, self.templates):
+            for schema_hash in hashes.values():
+                schema = previous_cache[schema_hash]
+                self._add_to_cache(schema_hash=schema_hash, schema=schema)
+                self._replace_choice_order_in_cache(schema_hash=schema_hash, node=schema)
+
     def purge_unused_cache_entries(self) -> None:
         """Delete from the node cache every node schema that no kind of this schema uses.
 
@@ -476,15 +492,7 @@ class SchemaBranch:
         If a schema with the same name already exist, it will be replaced
         """
         schema_hash = schema.get_hash()
-        if schema_hash not in self._cache:
-            self._cache[schema_hash] = schema
-        else:
-            # The hash leaves out the ID of the generic's attribute that an inherited attribute comes from.
-            linked_schema = self._with_missing_source_attribute_ids(
-                cached_schema=self._cache[schema_hash], schema=schema
-            )
-            if linked_schema is not None:
-                self._cache[schema_hash] = linked_schema
+        self._add_to_cache(schema_hash=schema_hash, schema=schema)
 
         if "Node" in schema.__class__.__name__:
             self.nodes[name] = schema_hash
@@ -496,6 +504,15 @@ class SchemaBranch:
             self.templates[name] = schema_hash
 
         return schema_hash
+
+    def _add_to_cache(self, schema_hash: str, schema: MainSchemaTypes) -> None:
+        if schema_hash not in self._cache:
+            self._cache[schema_hash] = schema
+            return
+        # The hash leaves out the ID of the generic's attribute that an inherited attribute comes from.
+        linked_schema = self._with_missing_source_attribute_ids(cached_schema=self._cache[schema_hash], schema=schema)
+        if linked_schema is not None:
+            self._cache[schema_hash] = linked_schema
 
     def _with_missing_source_attribute_ids(
         self, cached_schema: MainSchemaTypes, schema: MainSchemaTypes
@@ -2072,14 +2089,19 @@ class SchemaBranch:
 
             if changed:
                 schema_hash = self.set(name=name, schema=node)
-                # The hash leaves out the order of the choices, so the sorted copy replaces a cached node that differs only in that order.
-                if self._differs_only_in_choice_order(cached_node=self._cache[schema_hash], node=node):
-                    self._cache[schema_hash] = node
+                self._replace_choice_order_in_cache(schema_hash=schema_hash, node=node)
         return derivations
+
+    def _replace_choice_order_in_cache(self, schema_hash: str, node: MainSchemaTypes) -> None:
+        # The hash leaves out the order of the choices, so the node replaces a cached node that differs only in that order.
+        if self._differs_only_in_choice_order(cached_node=self._cache[schema_hash], node=node):
+            self._cache[schema_hash] = node
 
     @staticmethod
     def _differs_only_in_choice_order(cached_node: MainSchemaTypes, node: MainSchemaTypes) -> bool:
-        if cached_node is node:
+        if cached_node is node or [attribute.choices for attribute in cached_node.attributes] == [
+            attribute.choices for attribute in node.attributes
+        ]:
             return False
         without_choices: dict[str, Any] = {"attributes": {"__all__": {"choices"}}}
         if cached_node.model_dump(exclude=without_choices) != node.model_dump(exclude=without_choices):
