@@ -1,0 +1,27 @@
+backend/tests/component/core/merge/test_merge_of_renames_that_reuse_a_name.py
+  s_7034631c3e793b::t_6fd3ecc8c4771f 1,10,18-28,56,316-407
+backend/tests/component/core/rebase/test_rebase_after_a_reused_name.py
+  s_7034631c3e793b::t_a4c7a86106db2e 1-113
+backend/tests/component/core/rebase/test_rebase_migration_scope.py
+  s_7034631c3e793b::t_dae945119d19a1 1-610
+backend/tests/functional/schema_change/test_rebase_then_merge_schema_changes.py
+  s_7034631c3e793b::t_502c22f585355b 36,39,60-62,64,152-163,185,188-210,296-328
+backend/tests/helpers/default_branch_changes.py
+  s_7034631c3e793b::t_91e771c54848a4 1-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c37039f7dcfe2f92fbd1ce7b1dc5626d1eb9b777",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
