@@ -1652,7 +1652,8 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 operation_positions=[0],
                 refusal=(
                     "The branch added the NumberPool attribute 'counter' to the kind 'TestingTag', which the default "
-                    "branch renamed to 'TestingMarker'. Rebase the branch."
+                    "branch renamed to 'TestingMarker'. Make the branch's changes again on a new branch created after "
+                    "the rename."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1669,7 +1670,8 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 operation_positions=[0],
                 refusal=(
                     "The default branch added the NumberPool attribute 'counter' to the kind 'TestingTag', which the "
-                    "branch renamed to 'TestingLabel'. Rebase the branch."
+                    "branch renamed to 'TestingLabel'. Make the branch's changes again on a new branch without the "
+                    "rename."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1703,7 +1705,7 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 refusal=(
                     "The branch added the NumberPool attribute 'counter' to the generic 'TestingInterface', and the "
                     "default branch renamed the kind 'TestingPhysicalInterface', which inherits from it, to "
-                    "'TestingPhysicalPort'. Rebase the branch."
+                    "'TestingPhysicalPort'. Make the branch's changes again on a new branch created after the rename."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1721,7 +1723,7 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 refusal=(
                     "The default branch added the NumberPool attribute 'counter' to the generic 'TestingInterface', and "
                     "the branch renamed the kind 'TestingPhysicalInterface', which inherits from it, to "
-                    "'TestingPhysicalPort'. Rebase the branch."
+                    "'TestingPhysicalPort'. Make the branch's changes again on a new branch without the rename."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1813,6 +1815,12 @@ def tag_inherits(generic: str) -> SchemaOperation:
 MOVE_DEVICE_TAGS_TO_SFP = set_element_property(
     kind=DEVICE, section=RELATIONSHIPS, name="tags", property_name="peer", value=SFP
 )
+
+
+def move_spare_sfps(peer: str) -> SchemaOperation:
+    return set_element_property(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", property_name="peer", value=peer)
+
+
 RENAME_INTERFACE_HOLDER_TO_CHASSIS = [
     rename_kind(kind=INTERFACE_HOLDER, namespace="Testing", name="Chassis"),
     set_kind_property(kind=DEVICE, property_name="inherit_from", value=[CHASSIS]),
@@ -1834,7 +1842,8 @@ ADD_PLUGGABLE = add_kind(
 
 DEVICE_TAGS_NAME_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
     "The relationship 'tags' of 'TestingDevice' refers to the kind 'TestingTag', which the default branch renamed to "
-    "'TestingMarker'. Rebase the branch."
+    "'TestingMarker'. Remove the relationship on the branch, or make the branch's changes again on a new branch created "
+    "after the rename."
 )
 DEVICE_TAGS_NAME_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
     "The relationship 'tags' of 'TestingDevice' refers to the kind 'TestingTag', which the branch renamed to "
@@ -1842,7 +1851,7 @@ DEVICE_TAGS_NAME_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
 )
 SHELF_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
     "The kind 'TestingShelf' refers to the kind 'TestingInterfaceHolder', which the default branch renamed to "
-    "'TestingChassis'. Rebase the branch."
+    "'TestingChassis'. Make the branch's changes again on a new branch created after the rename."
 )
 SHELF_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
     "The kind 'TestingShelf' refers to the kind 'TestingInterfaceHolder', which the branch renamed to "
@@ -1850,7 +1859,7 @@ SHELF_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
 )
 TAG_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
     "The kind 'TestingTag' refers to the kind 'TestingInterfaceHolder', which the default branch renamed to "
-    "'TestingChassis'. Rebase the branch."
+    "'TestingChassis'. Make the branch's changes again on a new branch created after the rename."
 )
 TAG_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
     "The kind 'TestingTag' refers to the kind 'TestingInterfaceHolder', which the branch renamed to "
@@ -1906,6 +1915,23 @@ KIND_REFERENCE_CASES: list[PlanCase] = [
         branch_changes=[[device_tags(TAG)], [MOVE_DEVICE_TAGS_TO_SFP]],
         default_on_branch=[applied(RENAME_TAG_TO_MARKER)],
         branch_on_default=[applied(device_tags(MARKER)), applied(MOVE_DEVICE_TAGS_TO_SFP)],
+    ),
+    PlanCase(
+        name="relationship_from_before_the_branch_that_the_branch_gave_a_peer_that_the_default_branch_renamed",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[move_spare_sfps(TAG)]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_TAG_TO_MARKER],
+                operation_positions=[0],
+                refusal=(
+                    "The relationship 'spare_sfps' of 'TestingDevice' refers to the kind 'TestingTag', which the "
+                    "default branch renamed to 'TestingMarker'. Make the branch's changes again on a new branch "
+                    "created after the rename."
+                ),
+            )
+        ],
+        branch_on_default=[applied(move_spare_sfps(MARKER))],
     ),
     PlanCase(
         name="relationship_added_on_the_default_branch_whose_peer_a_later_schema_change_of_the_default_branch_moves",
@@ -2168,7 +2194,7 @@ HIERARCHY_REFERENCE_CASES: list[PlanCase] = [
                 operation_positions=[0, 1, 2],
                 refusal=(
                     "The kind 'TestingCity' refers to the kind 'TestingCountry', which the default branch renamed to "
-                    "'TestingNation'. Rebase the branch."
+                    "'TestingNation'. Make the branch's changes again on a new branch created after the rename."
                 ),
             )
         ],

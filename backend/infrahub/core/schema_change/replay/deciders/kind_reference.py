@@ -13,7 +13,7 @@ from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOper
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.deciders.decider import Decider
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
-from infrahub.core.schema_change.replay.refusals import REBASE_ADVICE, SIDE_TEXTS, WITHOUT_THE_RENAME_ADVICE
+from infrahub.core.schema_change.replay.refusals import RENAMED_KIND_ADVICE, SIDE_TEXTS
 from infrahub.core.schema_change.replay.side_replay import Decisions
 
 if TYPE_CHECKING:
@@ -78,13 +78,25 @@ class KindReferenceDecider(Decider):
                 continue
             reference = references[operation.kind]
             description = reference.holder.description
-            advice = REBASE_ADVICE if replay.source_side == ConflictSide.DEFAULT_BRANCH else WITHOUT_THE_RENAME_ADVICE
             refusals.setdefault(
                 operation.change_index,
                 f"{description[0].upper()}{description[1:]} refers to the kind '{reference.kind}', which "
-                f"{SIDE_TEXTS[replay.source_side]} renamed to '{renamed_kinds[operation.kind].kind}'. {advice}",
+                f"{SIDE_TEXTS[replay.source_side]} renamed to '{renamed_kinds[operation.kind].kind}'. "
+                f"{self._advice(replay=replay, holder=reference.holder)}",
             )
         return Decisions(refusals=refusals)
+
+    def _advice(self, *, replay: Replay, holder: SchemaElementKey) -> str:
+        """Return what the user does about the reference of `holder` to a kind that the source side renamed."""
+        advice = RENAMED_KIND_ADVICE[replay.source_side]
+        is_relationship_added_on_the_branch = (
+            replay.target_side == ConflictSide.BRANCH
+            and holder.section == SchemaOperationSection.RELATIONSHIPS
+            and replay.target_lineage.origin(current=holder) is None
+        )
+        if is_relationship_added_on_the_branch:
+            return f"Remove the relationship on the branch, or {advice[0].lower()}{advice[1:]}"
+        return advice
 
     def _kind_references(self, *, schema: SchemaBranch) -> list[_KindReference]:
         """Return each value of a schema that names a kind, the kinds in the order of their names.

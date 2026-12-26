@@ -110,7 +110,8 @@ class TestMergeRefusals(TestInfrahubApp):
 
         expected = (
             "The default branch renamed the attribute 'description' of 'TestingTag' to 'summary', and the branch "
-            f"changed its value on 1 node ({tag_id}). Rebase the branch, then set the value again under the name "
+            f"changed its value on 1 node ({tag_id}). Set the value of 'description' on the branch back to its value when "
+            "the branch was created or last rebased, rebase the branch, then set the value again under the name "
             "'summary'."
         )
         # The text of the SDK error also holds the query and every field of each error, so only the refusal is matched.

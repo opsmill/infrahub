@@ -333,7 +333,8 @@ class TestBeforeMergeResult:
         assert impact["stage"] is None
         assert impact["refusals"] == [
             "The default branch renamed the attribute 'description' of 'DcimDevice' to 'notes', and the branch changed "
-            "its value on 2 nodes. Rebase the branch, then set the value again under the name 'notes'."
+            "its value on 2 nodes. Set the value of 'description' on the branch back to its value when the branch was "
+            "created or last rebased, rebase the branch, then set the value again under the name 'notes'."
         ]
         steps = impact["steps"]
         assert steps["count"] == 2

@@ -19,8 +19,13 @@ if TYPE_CHECKING:
 SIDE_TEXTS = {ConflictSide.BRANCH: "the branch", ConflictSide.DEFAULT_BRANCH: "the default branch"}
 
 WITHOUT_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch without the rename."
-REBASE_ADVICE = "Rebase the branch."
 AFTER_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch created after the rename."
+RENAMED_KIND_ADVICE = {
+    ConflictSide.BRANCH: WITHOUT_THE_RENAME_ADVICE,
+    ConflictSide.DEFAULT_BRANCH: AFTER_THE_RENAME_ADVICE,
+}
+"""What the user does when one side renamed a kind and the change of the other side cannot follow it, by the side that renamed it."""
+
 DIFFERENT_VALUES_ADVICE = "Set the same values on the branch, or rename the kind on the branch."
 
 UNAPPLICABLE_OPERATIONS_ERRORS = (

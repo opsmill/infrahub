@@ -52,14 +52,16 @@ class RenamedFieldRefusal:
             case ConflictSide.DEFAULT_BRANCH:
                 return (
                     f"The default branch renamed {self.field.description} to '{self.new_name}', and the branch changed "
-                    f"its value on {nodes}. Rebase the branch, then set the value again under the name '{self.new_name}'."
+                    f"its value on {nodes}. Set the value of '{self.field.name}' on the branch back to its value when "
+                    "the branch was created or last rebased, rebase the branch, then set the value again under the "
+                    f"name '{self.new_name}'."
                 )
             case ConflictSide.BRANCH:
                 return (
                     f"The branch renamed {self.field.description} to '{self.new_name}', and the default branch changed "
                     f"its value on {nodes}. Set the value of '{self.field.name}' on the default branch "
-                    f"back to its value when the branch was created, then set it under the name '{self.new_name}' on the "
-                    "branch."
+                    "back to its value when the branch was created or last rebased, then set it under the name "
+                    f"'{self.new_name}' on the branch."
                 )
 
 

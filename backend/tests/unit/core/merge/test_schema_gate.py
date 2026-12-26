@@ -151,8 +151,9 @@ RENAMED_ON_BOTH_BRANCHES_REFUSAL = (
 )
 RENAMED_FIELD_REFUSAL = (
     "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch changed its "
-    "value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the "
-    "name 'vendor'."
+    "value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' on the branch back to "
+    "its value when the branch was created or last rebased, rebase the branch, then set the value again under the name "
+    "'vendor'."
 )
 RENAMED_KIND_NODE_REFUSAL = (
     "The branch renamed the kind 'TestingTag' to 'TestingLabel', and the default branch deleted, added an attribute "
