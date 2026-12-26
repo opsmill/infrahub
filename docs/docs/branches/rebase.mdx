@@ -128,10 +128,13 @@ A rebase checks the schema changes against a schema that combines the schema of 
 <Tabs groupId="method" queryString>
   <TabItem value="web" label="Web interface" default>
 
-The web interface has two **Rebase** buttons, and they show the result differently:
+Where you select **Rebase** determines how the web interface shows the result.
 
 - **On the branch details page**, next to **Merge** and **Validate**. Selecting it starts the rebase as a background task and confirms that the request was sent. To see the outcome, check the `Rebase branch <name>` task under **Tasks** on the same page; it ends as failed when the rebase is refused. The button is disabled on a merged branch.
 - **On the Data tab** of a branch or of its Proposed Change, next to **Refresh diff**. Selecting it makes the web interface wait for the rebase. When the rebase succeeds, the web interface refreshes the diff. When the rebase is refused, it shows the server's message, which lists each conflict and what it needs. The message does not include the error code.
+- **In Schema Migrations**, next to the pre-merge schema checks. On a proposed change, this rebases its source branch.
+  After a successful rebase, Infrahub refreshes the diff and the stored check result. If the same completed result
+  is out of date or the data has changed, Infrahub [runs the checks again](../schema/migration.mdx) unless a schema change is staged.
 
 Choose the button on the **Data** tab when you want to see why a rebase was refused.
 

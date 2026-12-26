@@ -1,9 +1,9 @@
 import { Row } from "@/shared/components/container";
 import Accordion from "@/shared/components/display/accordion";
+import { DiffBadge } from "@/shared/components/display/diff";
 
 import type { ArtifactDiff } from "@/entities/diff/domain/use-cases/get-artifacts-diff";
 import { ArtifactContentDiff } from "@/entities/diff/ui/artifact-diff/artifact-content-diff";
-import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 
 interface ArtifactRepoDiffProps {
   diff: ArtifactDiff;

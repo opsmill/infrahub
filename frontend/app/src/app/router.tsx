@@ -9,6 +9,10 @@ import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
 import { RequireAuth } from "@/entities/authentication/ui/require-auth";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
 import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
+import {
+  SCHEMA_MIGRATIONS_PATH,
+  STAGED_SCHEMA_PATH,
+} from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
 
 export const router = createBrowserRouter([
@@ -79,6 +83,10 @@ export const router = createBrowserRouter([
                       {
                         path: "schema",
                         lazy: () => import("@/pages/branches/branch-details/schema-tab"),
+                      },
+                      {
+                        path: "schema-migrations",
+                        lazy: () => import("@/pages/branches/branch-details/schema-migrations-tab"),
                       },
                       {
                         // Redirect /branches/:branchName/<unknown> back to the branch's index tab.
@@ -245,6 +253,13 @@ export const router = createBrowserRouter([
                           import("@/pages/proposed-changes/proposed-change-details/schema"),
                       },
                       {
+                        path: "schema-migrations",
+                        lazy: () =>
+                          import(
+                            "@/pages/proposed-changes/proposed-change-details/schema-migrations"
+                          ),
+                      },
+                      {
                         path: "checks",
                         lazy: () =>
                           import("@/pages/proposed-changes/proposed-change-details/checks"),
@@ -348,6 +363,14 @@ export const router = createBrowserRouter([
                     lazy: () => import("@/pages/schema/graph"),
                   },
                 ],
+              },
+              {
+                path: STAGED_SCHEMA_PATH,
+                lazy: () => import("@/pages/staged-schema"),
+              },
+              {
+                path: SCHEMA_MIGRATIONS_PATH,
+                lazy: () => import("@/pages/schema-migrations"),
               },
               {
                 path: "ipam",

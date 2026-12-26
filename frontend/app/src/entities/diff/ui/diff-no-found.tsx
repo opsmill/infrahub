@@ -1,6 +1,5 @@
+import { DiffBadge } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
-
-import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 
 export interface DiffNoFoundProps {
   diffStatus: string;

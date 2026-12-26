@@ -1,0 +1,38 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { getStagedApplyProgress } from "@/entities/schema-changes/domain/use-cases/get-staged-apply-progress";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
+import { SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
+
+import { getSchemaChangePollInterval } from "./schema-change-poll-interval";
+
+interface StagedApplyProgressParams {
+  schemaChangeId: string;
+  stepId: string;
+  stepOffset: number;
+  updatedAt: string;
+}
+
+/** How many migrations of the running apply ended, read again until the apply ends. */
+export function useGetStagedApplyProgress({
+  schemaChangeId,
+  stepId,
+  stepOffset,
+  updatedAt,
+}: StagedApplyProgressParams) {
+  const branchName = useSchemaChangesBranchName();
+
+  return useQuery({
+    queryKey: schemaChangesQueryKeys.applyProgress({ branchName, schemaChangeId, stepId }),
+    queryFn: () =>
+      getStagedApplyProgress({
+        branchName,
+        schemaChangeId,
+        stepId,
+        stepOffset,
+        limit: SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT,
+      }),
+    refetchInterval: () => getSchemaChangePollInterval(updatedAt),
+  });
+}

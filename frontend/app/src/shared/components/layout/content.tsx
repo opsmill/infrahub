@@ -47,7 +47,17 @@ export const ContentTitle = ({
 };
 
 export const ContentCard = ({ className, ...props }: CardProps) => {
-  return <Card variant="secondary" className={classNames("overflow-auto", className)} {...props} />;
+  return (
+    <Card
+      variant="secondary"
+      // A view that fills the page down to its bottom needs every card around it to fill the page too.
+      className={classNames(
+        "overflow-auto has-data-fills-page:min-h-0 has-data-fills-page:grow",
+        className
+      )}
+      {...props}
+    />
+  );
 };
 
 export type ContentCardTitleProps = {

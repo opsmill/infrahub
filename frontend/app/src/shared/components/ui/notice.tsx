@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { CircleAlertIcon, type LucideIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, InfoIcon, type LucideIcon, TriangleAlertIcon } from "lucide-react";
 
 import { Row, type RowProps } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
@@ -7,6 +7,7 @@ import { classNames } from "@/shared/utils/common";
 const noticeVariants = cva("items-start px-3 py-2 text-sm", {
   variants: {
     variant: {
+      info: "border-info/30 bg-info-surface",
       warning: "border-warning-border bg-warning-surface",
       danger: "border-danger/30 bg-danger-surface",
     },
@@ -14,6 +15,7 @@ const noticeVariants = cva("items-start px-3 py-2 text-sm", {
 });
 
 const ICONS = {
+  info: { Icon: InfoIcon, className: "text-info" },
   warning: { Icon: TriangleAlertIcon, className: "text-warning" },
   danger: { Icon: CircleAlertIcon, className: "text-danger" },
 } as const;

@@ -1,12 +1,11 @@
 import { useParams } from "react-router";
 
 import { Row } from "@/shared/components/container";
+import { BadgeConflict, DiffBadge, DiffRow } from "@/shared/components/display/diff";
 
 import type { DiffPeer } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
-import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
 import { DiffThread } from "@/entities/diff/ui/node-diff/thread";
-import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import { DiffLineageMetadataRows, hasLineageMetadataConflict } from "./diff-lineage-metadata-rows";
 import { DiffNodeProperty } from "./node-property";

@@ -34,6 +34,7 @@ export const proposedChangeValidatorsKeys = {
 
 /** Outside the validators keys, so refreshing the validators keeps the runs requested from the page. */
 export const requestedRunsKeys = {
+  preMerge: (proposedChangeId: string) => ["requested-pre-merge", proposedChangeId] as const,
   all: ["proposed-change-requested-runs"] as const,
   ofProposedChange: (proposedChangeId: string) =>
     [...requestedRunsKeys.all, proposedChangeId] as const,
