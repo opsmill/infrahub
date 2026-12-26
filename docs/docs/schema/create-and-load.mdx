@@ -103,7 +103,7 @@ When the file renames a kind, an attribute or a relationship, the line names it 
 
 When the file sets `regex`, `min_length` or `max_length` directly on an attribute, the cause names `parameters.regex`, `parameters.min_length` or `parameters.max_length` instead of the property that your file sets.
 
-To resolve a failed validation, update the values of the nodes listed under its line, or change the schema file, then run the check again. When a failed schema validation blocks a merge, a rebase or a Proposed Change, Infrahub reports the messages without these lines.
+To resolve a failed validation, update the values of the nodes listed under its line, or change the schema file, then run the check again. When a failed schema validation blocks a Proposed Change, Infrahub reports the messages without these lines. When it blocks a merge or a rebase, the message gives the validation, the number of objects that fail and, for a schema change of the branch, the cause. It does not list the objects: see [Objects that do not comply with a schema change of the branch](../branches/merge.mdx#objects-that-do-not-comply-with-a-schema-change-of-the-branch) and [What blocks a rebase](../branches/rebase.mdx#what-blocks-a-rebase).
 
 ## Load a schema file
 

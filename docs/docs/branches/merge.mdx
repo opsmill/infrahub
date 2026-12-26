@@ -107,6 +107,8 @@ Schema change 'infrainterface_speed_update' (version 3): The validation attribut
 Fix the objects that fail these validations, and merge again.
 ```
 
+For a validation that could not run because it raised an error, the line ends with `could not run.` and names no object, and the message ends with `Merge again to run the validations that could not run.` If the validation fails to run again, read the error in the log of the `Validate schema migrations` task, under **Tasks** on the details page of the source branch.
+
 The merge message omits the objects and their values. If the message says that Infrahub could not save the details, run the pre-merge checks again. To find the objects, read `failing_nodes` for the failed validation in the [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. Change or delete the objects that do not comply, or change the schema on the branch, then merge again.
 
 The schema changes of the default branch are not validated before the merge writes. Infrahub checks them after the last schema change, with the schema changes of the branch.

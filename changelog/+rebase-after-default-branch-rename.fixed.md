@@ -1,0 +1,1 @@
+Fixed the rebase of a branch failing with `Unable to find the field` after the default branch renamed a kind, an attribute or a relationship: the rebase now moves the objects of the branch to the new name.

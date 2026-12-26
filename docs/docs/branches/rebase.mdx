@@ -62,13 +62,25 @@ Infrahub checks the branch before it changes the data of the branch, so a refuse
 
 1. Infrahub sets the branch status to `NEED_REBASE`, which blocks writes to the branch until the rebase ends. See [While a rebase runs](#while-a-rebase-runs).
 2. Infrahub refreshes the branch's diff against the default branch.
-3. If a conflict needs a resolution or a change to the data, Infrahub refuses the rebase. The error lists each conflict and what it needs. See [Resolve conflicts](./resolve-conflicts.mdx).
-4. Infrahub checks uniqueness and the other schema constraints against the data the branch would hold after the rebase, and refuses the rebase on a violation. When the branch changed the schema since it was created or last rebased, this includes each of those schema changes; see [Objects that do not comply with a schema change of the branch](./merge.mdx#objects-that-do-not-comply-with-a-schema-change-of-the-branch) and the [limits of these checks](#limits-of-the-schema-checks-at-rebase).
-5. Under the global graph lock, Infrahub sets the time of the current values of the branch's own changes to the end time of the diff from step 2. It writes them in batches, each in its own database transaction, so the memory limit of one database transaction does not limit the number of changes that a rebase can move. Then, in one database transaction, Infrahub moves `branched_from` to that time. In the same transaction, Infrahub updates the schema changes stored for the branch: an operation that names a kind, an attribute or a relationship that the default branch renamed since the previous `branched_from` takes the new name, so that a later merge applies it to the renamed element. The rebase does not update a [staged schema change](../schema/staged-schema-changes.mdx#actions-that-delete-or-keep-a-staged-schema-change) of the branch: its next calculation reports an operation that names a renamed element as `ELEMENT_REMOVED`. For a branch created on a version of Infrahub that did not store schema changes, the first rebase after the upgrade instead replaces the branch's schema changes with one or two schema changes built from the difference between the schema of the default branch and the schema of the branch: the first holds the renames, the second every other change.
-6. If the branch changed the schema, Infrahub then applies the schema migrations that follow from it.
-7. Infrahub drops the history of the branch's own changes from before the new `branched_from`, and sets the branch status to `OPEN`.
+3. Infrahub checks that each schema change made on one branch since the branch was created or last rebased can be applied after those of the other branch, and refuses the rebase when one cannot. See [Schema changes that a rebase refuses](#schema-changes-that-a-rebase-refuses).
+4. If a conflict needs a resolution or a change to the data, Infrahub refuses the rebase. The error lists each conflict and what it needs. See [Resolve conflicts](./resolve-conflicts.mdx).
+5. Infrahub validates each schema change of the branch against every object of its kind that the branch would hold after the rebase, including the objects created on the default branch; see [Objects that do not comply with a schema change of the branch](./merge.mdx#objects-that-do-not-comply-with-a-schema-change-of-the-branch). It also checks uniqueness and the other constraints of the schema on the data that the branch changed, against the schema that holds the changes of both branches. It refuses the rebase on a violation.
+6. Under the global graph lock, Infrahub sets the time of the current values of the branch's own changes to the end time of the diff from step 2. It writes them in batches, each in its own database transaction, so the memory limit of one database transaction does not limit the number of changes that a rebase can move. Then, in one database transaction, Infrahub moves `branched_from` to that time.
+7. If the branch or the default branch changed the schema, Infrahub applies the schema changes; see [Schema changes at rebase](#schema-changes-at-rebase).
+8. Infrahub drops the history of the branch's own changes from before the new `branched_from`, and sets the branch status to `OPEN`.
 
-When step 5 fails, Infrahub sets the changes of the branch back to the times that they had, and the branch gets back the `branched_from` and the status that it had before the rebase. When Infrahub cannot set them back, for example because the database does not answer, the branch keeps the status `NEED_REBASE`, and Infrahub ends the rebase as [A rebase that stopped](#a-rebase-that-stopped) describes. Another exception is a failure after the database stored the new `branched_from`, for example when the connection to the database drops before the database confirms the write: the rebase task fails, the branch stays rebased, and Infrahub runs step 7 without the schema migrations of step 6. When the schema migrations of step 6 fail, the rebase task fails, and the branch stays rebased and becomes `OPEN`. In both cases, a branch that had the status `NEED_UPGRADE_REBASE` before the rebase keeps that status instead, so rebase it again.
+When step 6, 7 or 8 fails, or when the rebase task is cancelled during one of them, Infrahub rolls the rebase back: the branch gets back its data, its schema, its `branched_from` and the status that it had before the rebase. The message says what to do:
+
+```text
+Failed to rebase branch 'add-interface-speed': the schema change 'infrainterface_speed_update' (version 3) failed in the migration attribute.kind.update on schema/InfraInterface/speed/kind. The rebase was rolled back and the branch is unchanged. Rebase the branch again.
+```
+
+The message names what failed only for a schema change, for the check after the last schema change, and for the update of the schema changes stored for the branch. For another error, read the log of the rebase task, because the error can hold a value of an object or a message of the database.
+
+Two cases differ:
+
+- When the rebase fails in step 8, after Infrahub applied every schema change, Infrahub completes the rebase instead of rolling it back. The same applies to a rebase with no schema change that fails after `branched_from` moved.
+- When Infrahub cannot roll the rebase back, for example because the database does not answer, the branch keeps the status `NEED_REBASE` and refuses writes. Infrahub ends the rebase as [A rebase that stopped](#a-rebase-that-stopped) describes.
 
 Rebases and merges both take the global graph lock, so they run one at a time.
 
@@ -80,28 +92,137 @@ or rebase of the
 branch running?"}
   G1 -->|no| D["Status NEED_REBASE,
 refresh the diff"]
-  D --> G2{"Conflict
-needing
-action?"}
-  G2 -->|no| G3{"Constraints
+  D --> G2{"Schema changes
+and conflicts
+accepted?"}
+  G2 -->|yes| G3{"Validations
 pass?"}
   G3 -->|yes| TX["Lock, move the
 changes and
 branched_from"]
-  TX --> MI["Schema
-migrations,
-if any"]
+  TX --> MI["Apply the schema
+changes one at a
+time, if any"]
   MI --> O["Status
 OPEN"]
+  MI -->|fails| RB["Rolled back,
+status restored"]
   G1 -->|yes| X1["Refused,
 nothing changes"]
-  G2 -->|yes| X2["Refused, error
-lists each conflict,
+  G2 -->|no| X2["Refused, error
+says what to do,
 status restored"]
-  G3 -->|no| X3["Refused,
-constraint violation,
+  G3 -->|no| X3["Refused, error
+names the validations,
 status restored"]
 ```
+
+## Schema changes at rebase
+
+Infrahub records each schema load, each change to the choices of a dropdown or enum attribute, and each apply of a staged schema change, as a schema change with a version number. A rebase applies the schema changes made on the default branch and on the branch since the branch was created or last rebased. It applies each one on its own, in the order of their versions, and writes only to the branch:
+
+1. It runs the data migrations of each schema change of the default branch on the objects that the branch created or changed. For example, when the default branch renamed an attribute, the objects of the branch hold their value under the new name.
+2. It applies each schema change of the branch after those of the default branch, and runs its data migrations on the objects created on the default branch since the branch was created or last rebased.
+3. It checks that the schema of the branch is the schema that holds the changes of both branches.
+4. It updates the schema changes stored for the branch: each operation takes the new name of a kind, an attribute or a relationship that the default branch renamed, and each schema change gets a version that follows the last schema change of the default branch, so that a later merge applies it to the renamed element. An operation that the rebase left out, because the default branch had already made the same change, is deleted. So is a schema change that has no operation left.
+
+When both branches added a kind with the same values, the branch keeps the kind of the default branch, and the objects that you created on the branch stay. The ID of the kind on the branch changes to the ID that the kind has on the default branch. Infrahub compares the values that it stores, so a kind that does not set `include_in_menu` has the same value as a kind that sets it to `true`.
+
+The rebase does not update a [staged schema change](../schema/staged-schema-changes.mdx#actions-that-delete-or-keep-a-staged-schema-change) of the branch: its next calculation reports an operation that names a renamed element as `ELEMENT_REMOVED`.
+
+For a branch created on a version of Infrahub that did not store schema changes, the first rebase after the upgrade instead replaces the branch's schema changes with one or two schema changes built from the difference between the schema of the default branch and the schema of the branch: the first holds the renames, the second every other change. The rebase does this only when it applies at least one schema change, which is the case when Infrahub stored a schema change for the default branch or for the branch after the upgrade.
+
+Infrahub stored no schema change for the changes that such a branch made to its schema before the upgrade. For a branch with such changes, the first rebase after the upgrade has one of these results:
+
+- **Infrahub stored a schema change for the default branch or for the branch after the upgrade.** The rebase fails with a message that holds `the final check failed. The stored schema differs from the planned schema for:` and the kinds that the branch changed. Infrahub rolls the rebase back, and the branch stays `NEED_UPGRADE_REBASE`, which blocks its merge. Make the branch's changes again on a new branch.
+- **Infrahub stored no schema change for either branch after the upgrade.** The rebase succeeds and stores no schema change for the branch. A later merge reports no error and does not apply the schema changes that the branch made before the upgrade. For example, after the branch renamed an attribute, the default branch keeps the previous name of the attribute in its schema, and the objects that existed on the branch hold no value for it. Do not merge such a branch: make its changes again on a new branch.
+
+### Values to check after a rebase
+
+In these cases, an object on the branch does not hold the value that you expect after the rebase. Check the objects, and set their values again on the branch, before you merge the branch. A merge has the same limits, except for branch-local objects, which it does not copy.
+
+- The default branch removed or renamed an attribute, then added another attribute with the same name. On the objects that the branch changed, the later attribute is empty after the rebase. When the default branch renamed the first attribute, the renamed attribute can hold the value of the later one.
+- The default branch added an attribute to a branch-agnostic or branch-local kind, and you created an object of that kind on the branch. That object does not have the new attribute after the rebase.
+
+### View what a rebase ran
+
+A rebase application records the status of the latest rebase of a branch, each schema change that the rebase applied, and the results of its validations. Query it with `InfrahubSchemaChangeRebaseApplication`, which needs an authenticated account:
+
+```graphql title="View the latest rebase of a branch"
+query RebaseOfBranch {
+  InfrahubSchemaChangeRebaseApplication(branch: "add-interface-speed") {
+    status
+    error
+    at
+    branched_from
+    steps(limit: 50) {
+      count
+      edges {
+        node {
+          position
+          direction
+          status
+          summary
+          error
+          left_out_operations {
+            reason
+            operation {
+              kind
+              element_name
+            }
+          }
+          validations {
+            edges {
+              node {
+                constraint_name
+                path
+                result
+                failing_nodes(limit: 10) {
+                  total
+                  hidden_count
+                  edges {
+                    node {
+                      id
+                      kind
+                      display_label
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    final_validations {
+      edges {
+        node {
+          constraint_name
+          path
+          result
+          failing_nodes(limit: 10) {
+            total
+            edges {
+              node {
+                id
+                kind
+                display_label
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+- `status` is `RUNNING`, `REFUSED`, `ROLLED_BACK`, `FAILED` or `APPLIED`, and `error` holds the reason of a refused, failed or rolled-back rebase. `FAILED` means that Infrahub has not finished the rollback.
+- `at` is the time of the rebase, and `branched_from` is the value that the branch had before the rebase.
+- Each step applies one schema change. Its `direction` is `DEFAULT_ON_BRANCH` for a schema change of the default branch, and `BRANCH_ON_DEFAULT` for a schema change of the branch. A step with no operation to apply stays `SKIPPED`.
+- `validations` of a step lists the validations of a schema change of the branch, and `final_validations` lists the validations of the data that the branch changed. `failing_nodes` lists only the objects of the kinds that you can view on the branch and on the default branch, and `hidden_count` counts the others.
+
+A branch has one rebase application at most: each rebase deletes the one of the rebase before it. The query returns `null` after a rebase that applied no schema change, and after the branch is deleted.
 
 ## While a rebase runs
 
@@ -120,21 +241,25 @@ When the worker that runs a rebase stops before the rebase ends, for example bec
 
 - Until the time set by [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main) (180 seconds by default) has passed since the rebase started, Infrahub reports the rebase as running.
 - After that time, the next rebase of the branch ends the stopped rebase before it rebases the branch. The merge watcher task, which runs each minute, also ends it: it starts a task named `End the stopped rebase` for the branch.
-- When the rebase stopped before it moved `branched_from`, Infrahub sets the changes of the branch back to the times that they had, and the branch gets back the status that it had before the rebase.
-- When the rebase stopped after it moved `branched_from`, Infrahub drops the history of the branch's own changes from before the new `branched_from` and sets the branch status to `OPEN`. It does not run the schema migrations that the stopped rebase had not run, and it does not complete a schema migration that was running when the rebase stopped, so that migration can have changed only some of the objects of a kind. A branch that had the status `NEED_UPGRADE_REBASE` before the rebase keeps that status instead, so rebase it again.
+- When the rebase stopped before it had applied every schema change, Infrahub rolls it back: the branch gets back its data, its schema, its `branched_from` and the status that it had before the rebase. When no schema change had to be applied, this is the case for a rebase that stopped before it moved `branched_from`.
+- When the rebase stopped later, Infrahub completes it: it drops the history of the branch's own changes from before the new `branched_from` and sets the branch status to `OPEN`. A branch that had the status `NEED_UPGRADE_REBASE` before the rebase keeps that status instead, so rebase it again.
 
 A rebase or a merge of another branch that needs the global graph lock waits until the stopped rebase is ended, which is about 4 minutes after the stopped rebase started with the default settings. When Infrahub ends the stopped rebase, it deletes the global locks that the stopped worker still holds.
 
-When a rebase stops or fails after it moved `branched_from`, Infrahub leaves out the work that follows a successful rebase, although the branch is rebased:
+When Infrahub completes a rebase whose worker stopped, it leaves out the work that follows a rebase, and writes a warning in the log of the task that completed the rebase:
 
 - It sends no event for the rebase or for the objects that the rebase changed, so the webhooks and the actions that these events trigger do not run.
-- It does not compute again the computed attributes, the values that Profiles give and the IP prefix hierarchies that depend on those objects.
+- It does not compute again the values that depend on the objects that the rebase changed: display labels, human-friendly IDs, computed attributes, the values that Profiles give and the IP prefix hierarchies. The ones that depend on a change of the default branch can be out of date on the branch.
+
+Another rebase of the branch computes again only the values that the branch's own changes affect.
+
+This work starts after the rebase has set the status of the branch to `OPEN`. When the worker stops during this work, the rebase itself is complete, so Infrahub does not end it, does not do the rest of the work and writes no warning. The values listed above can then be out of date in the same way.
 
 Until the stopped rebase is ended, Infrahub refuses the deletion of the branch with the message `A rebase of branch '<name>' stopped before it ended. The next rebase of the branch ends the stopped rebase, and so does the merge watcher task, which runs each minute. Then retry.` It accepts the deletion of a branch that already has the status `DELETING`, because Infrahub does not end the stopped rebase of such a branch. It also refuses a write to the branch, a merge of the branch, and the merge of a Proposed Change whose source branch it is, with the messages given in [While a rebase runs](#while-a-rebase-runs).
 
 ## What blocks a rebase
 
-Each refusal has its own fix. The message of a refused rebase names the conflicts and what each one needs.
+Each refusal has its own fix, and the message of a refused rebase says what to do. For the refusals that come from a schema change, see [Schema changes that a rebase refuses](#schema-changes-that-a-rebase-refuses).
 
 | Blocker | Why | Fix |
 |---|---|---|
@@ -149,22 +274,34 @@ Each refusal has its own fix. The message of a refused rebase names the conflict
 | Attribute value conflict | Both branches changed the value. A rebase keeps the branch's side, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch with the picker on the Proposed Change **Data** tab, or with the `ResolveDiffConflict` mutation. Or change the value to match the default branch |
 | Owner conflict | Both branches changed the owners of an object, of an attribute or of a relationship, or the owners that a Profile or an object template gives. A rebase keeps the branch's owners, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch with the picker on the Proposed Change **Data** tab, or with the `ResolveDiffConflict` mutation. Or change the owners on one of the branches so that both branches hold the same owners |
 | Source conflict | Both branches changed the sources of an object, of an attribute or of a relationship. A rebase keeps the branch's sources, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch with the picker on the Proposed Change **Data** tab, or with the `ResolveDiffConflict` mutation. Or change the sources on one of the branches so that both branches hold the same sources |
+| Schema conflict | Both branches changed the same property of the same schema element. A rebase keeps the branch's side, so it cannot apply a resolution in favor of the default branch | Resolve it in favor of the branch, in a Proposed Change or with the `ResolveDiffConflict` mutation. Or load the same value on the branch as on the default branch |
 | Attribute removed on the default branch | A rebase keeps the branch's side only for an attribute that still exists on the default branch | Update the data so that both branches agree |
 | Relationship conflict | A rebase cannot keep the branch's side of a relationship conflict | Update the data so that both branches agree |
 | Delete versus modify | One branch deleted an object that the other changed. Choosing a side does not clear it | Update the data so that both branches agree, for example by deleting the object on the branch as well |
 | Duplicate unique value | During the rebase, Infrahub checks uniqueness and the other constraints against the data the branch would hold after it | Change the value on one of the branches |
-| Schema change on the branch that objects on the default branch break | Infrahub checks each schema change made on the branch since it was created or last rebased against the data the branch would hold after the rebase, including objects created or changed on the default branch since then | Change or delete those objects on the default branch, or change the schema on the branch |
+| Schema change on the branch that an object does not comply with | Infrahub checks each schema change made on the branch since it was created or last rebased against the data the branch would hold after the rebase, including objects created or changed on the default branch since then, for example an object that holds a dropdown choice that the branch removed. The message names the schema change, the validation and the number of objects | Change or delete those objects, or change the schema on the branch. To find the objects, read `failing_nodes` in the [rebase application](#view-what-a-rebase-ran) |
+| Schema change on the default branch that an object of the branch does not comply with | Infrahub checks the objects that the branch created or changed against the schema that holds the changes of both branches, for example a value that does not match a regular expression that the default branch changed. The message starts with `Cannot rebase because data constraints failed.` and names each validation and its number of objects | Change those objects on the branch. To find them, read `failing_nodes` under `final_validations` in the [rebase application](#view-what-a-rebase-ran) |
+| Schema change that cannot be applied after those of the other branch | See [Schema changes that a rebase refuses](#schema-changes-that-a-rebase-refuses) | The message says what to do for each schema change |
+| A validation that could not run | The database or a validation raised an error, so Infrahub cannot tell whether the branch can be rebased. The message holds a line that ends with `could not run.` for one validation, or it is `The rebase of branch '<name>' could not run the validations of its schema changes and its data. The branch is unchanged. Rebase the branch again. If the validations fail to run again, read the error in the log of the rebase task.` | Rebase the branch again. If the validations fail to run again, read the error under **Tasks** on the branch details page. For a line that ends with `could not run.`, the log of the `Validate schema migrations` task holds the error. For the other message, the log of the `Rebase branch <name>` task holds it |
 | Attributes of a kind renamed so that one takes the name that another had, such as `a` to `b` and `b` to `a`, or a kind that takes the name of another kind, through a rename or through an addition after the branch deleted the other kind, on a branch created on a version of Infrahub that did not store schema changes | The first rebase after the upgrade builds the schema changes of the branch from its schema, and cannot state these changes as schema changes. The message names the kind and, for renamed attributes, the attributes, and advises making the branch's changes again on a new branch, and making each change that reuses a name in a separate schema load. A new branch stores the schema change of each schema load, and a merge applies them one at a time, in order. The branch stays `NEED_UPGRADE_REBASE`, which blocks its merge | Make the branch's changes again on a new branch, and make each change that reuses a name in a separate schema load. For a swap of `a` and `b`, rename `a` to a temporary name in one load, `b` to `a` in the next and the temporary name to `b` in a third |
 
 For each conflict type in more detail, see [Resolve conflicts](./resolve-conflicts.mdx).
 
-## Limits of the schema checks at rebase
+### Schema changes that a rebase refuses
 
-A rebase checks the schema changes against a schema that combines the schema of the branch with the schema of the default branch. A merge applies the schema changes one at a time instead, so these limits apply to a rebase only:
+A rebase refuses the combinations of schema changes that a merge refuses, before it writes. The message has the same form: it names each schema change by its summary and its version, says what the two branches did, and ends with what to do. See [Schema changes that a merge refuses](./merge.mdx#schema-changes-that-a-merge-refuses) for the list. A rebase differs from a merge in these points:
 
-- A dropdown choice removed on the branch is not checked against the objects created on the default branch after the branch was created or last rebased.
-- A schema change made on the default branch after the branch was created or last rebased is not always checked against the objects of the branch.
-- When the branch and the default branch both changed the same attribute after the branch was created or last rebased, the checks can refuse a rebase that would be valid. The checks use the branch's value for each property of that attribute, so a property that only the default branch changed is checked with its value from before that change.
+- **Conflict on a schema property.** The rebase accepts only a resolution in favor of the branch.
+- **Value changed on an attribute or relationship that the default branch renamed.** When the branch changed the value on an object that the branch did not create, the rebase is refused, and Infrahub reports no conflict that you can resolve. Set the value on the branch back to its value when the branch was created or last rebased, rebase the branch, then set the value again under the new name.
+- **Value changed on an attribute that the branch renamed.** When both branches changed the value, Infrahub reports an attribute value conflict. Resolve it in favor of the branch.
+- **Object changed of a kind that the default branch renamed.** For an object that existed when the branch was created or last rebased, the rebase is refused when the branch made one of these changes. Make the branch's changes again on a new branch created after the rename. A new value of an attribute does not refuse the rebase.
+  - It deleted the object.
+  - It added an attribute to the object or removed one from it.
+  - It changed the peers, the owners or the sources of the object.
+  - It changed an object that has this object as an owner or a source.
+- **Object changed of a kind that the branch renamed.** The changes that the default branch made to these objects refuse the rebase in the same cases as [a merge](./merge.mdx#objects-changed-of-a-renamed-kind).
+
+After you correct the schema changes that the message names, the next rebase can name others, because Infrahub does not check a schema change that follows a refused one on the same branch.
 
 ## How to rebase
 

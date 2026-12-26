@@ -1,0 +1,1 @@
+Fixed `infrahub upgrade --rebase-branches` stopping when the rebase of a branch raised an unexpected error or could not run its validations: the command now prints `FAILED` for that branch and continues with the next one. For an unexpected error, it also prints the traceback.

@@ -1,0 +1,1 @@
+Fixed the events and the changelogs of a rebase naming an attribute by its old name when the default branch or the branch had renamed it: they now give the name that the attribute has on the rebased branch.
