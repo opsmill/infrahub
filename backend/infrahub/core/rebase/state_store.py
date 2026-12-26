@@ -36,10 +36,10 @@ class RebaseBranchStateStore:
 
     The two properties are the start time of the rebase and the status of the branch from before the rebase. Each write
     is one statement on the `Branch` vertex, which decides on the values that the database holds, not on those of the
-    branch object, and sets only the status, the two properties, the schema hash at the end of a rebase that moved the
-    branch, the `branched_from` of a restore that is given one, and the time and the account of the write. A value
-    that another writer saved for another property of the branch therefore stays. After the statement, the branch
-    object holds the stored values of the properties that the statement sets.
+    branch object, and sets only the status, the two properties, the schema hash and the time of its change at the end
+    of a rebase that moved the branch, the `branched_from` of a restore that is given one, and the time and the account
+    of the write. A value that another writer saved for another property of the branch therefore stays. After the
+    statement, the branch object holds the stored values of the properties that the statement sets.
 
     Each write of a rebase then replaces the cached copy of the branch with a copy of the branch object, unless the
     cached copy has another schema hash: this worker has then not loaded the stored schema of the branch, and the next
@@ -116,6 +116,7 @@ class RebaseBranchStateStore:
     async def open(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None:
         """Set `OPEN` and the schema hash on the branch, and clear the start time and the status from before.
 
+        A schema hash other than the one of the branch object also sets the time of the last change of the schema.
         This is the end of a rebase that succeeded, which the graph migrations of the branch follow.
 
         Raises:
@@ -127,6 +128,7 @@ class RebaseBranchStateStore:
     async def open_unless_upgrade_needed(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None:
         """Set the schema hash on a branch that moved to the rebase time, and clear the start time and the status from before.
 
+        A schema hash other than the one of the branch object also sets the time of the last change of the schema.
         This is the end of a rebase that no graph migration of the branch follows. The branch becomes `OPEN`, unless
         the status that the database holds from before the rebase is `NEED_UPGRADE_REBASE`, which the branch then
         keeps until a rebase that succeeds.
@@ -204,11 +206,14 @@ class RebaseBranchStateStore:
         schema_hash: SchemaBranchHash,
         user_id: str,
     ) -> None:
+        ended_at = Timestamp()
+        is_schema_changed = branch.schema_hash is None or branch.schema_hash.main != schema_hash.main
         query = RebaseStateEndQuery(
             branch_uuid=str(branch.get_uuid()),
             schema_hash=schema_hash.model_dump_json(),
+            schema_changed_at=ended_at if is_schema_changed else None,
             kept_statuses_before_rebase=kept_statuses_before_rebase,
-            updated_at=Timestamp(),
+            updated_at=ended_at,
             updated_by=user_id,
         )
         await self._write(query=query)
@@ -219,6 +224,7 @@ class RebaseBranchStateStore:
         branch.schema_hash = (
             None if state.schema_hash is None else SchemaBranchHash.model_validate_json(state.schema_hash)
         )
+        branch.schema_changed_at = state.schema_changed_at
         self._cache(branch=branch)
 
     @retry_db_transaction(name="rebase_state_write")

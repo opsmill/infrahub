@@ -81,6 +81,7 @@ async def test_state_write_runs_again_after_a_transient_error(case: StateWriteCa
             "rebase_started_at": case.stored_started_at,
             "branched_from": BRANCHED_FROM,
             "schema_hash": SCHEMA_HASH.model_dump_json(),
+            "schema_changed_at": None,
             "updated_at": REBASE_STARTED_AT,
             "updated_by": USER_ID,
             **case.decisions,

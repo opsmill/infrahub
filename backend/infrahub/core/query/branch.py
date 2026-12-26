@@ -465,6 +465,7 @@ class BranchRebaseStateQueryResult:
     schema_hash: str | None
     """The schema hash of the branch, as the JSON text that the vertex stores."""
 
+    schema_changed_at: str | None
     updated_at: str | None
     updated_by: str | None
 
@@ -499,6 +500,7 @@ class BranchRebaseStateWriteQuery(Query):
             "n.rebase_started_at AS rebase_started_at",
             "n.branched_from AS branched_from",
             "n.schema_hash AS schema_hash",
+            "n.schema_changed_at AS schema_changed_at",
             "n.updated_at AS updated_at",
             "n.updated_by AS updated_by",
         ]
@@ -515,6 +517,7 @@ class BranchRebaseStateWriteQuery(Query):
             rebase_started_at=_read_stored_text(result=result, label="rebase_started_at"),
             branched_from=result.get_as_type(label="branched_from", return_type=str),
             schema_hash=_read_stored_text(result=result, label="schema_hash"),
+            schema_changed_at=_read_stored_text(result=result, label="schema_changed_at"),
             updated_at=_read_stored_text(result=result, label="updated_at"),
             updated_by=_read_stored_text(result=result, label="updated_by"),
         )
@@ -660,6 +663,7 @@ class RebaseStateEndQuery(BranchRebaseStateWriteQuery):
         self,
         branch_uuid: str,
         schema_hash: str,
+        schema_changed_at: Timestamp | None,
         kept_statuses_before_rebase: Sequence[BranchStatus],
         updated_at: Timestamp,
         updated_by: str,
@@ -669,6 +673,7 @@ class RebaseStateEndQuery(BranchRebaseStateWriteQuery):
         Args:
             branch_uuid: The ID of the branch.
             schema_hash: The schema hash of the branch after the rebase, as the JSON text that the vertex stores.
+            schema_changed_at: The time of the change of the schema, or none to keep the time that the branch stores.
             kept_statuses_before_rebase: The statuses from before the rebase that the branch gets back in place of
                 `OPEN`.
             updated_at: The time of the write.
@@ -677,11 +682,13 @@ class RebaseStateEndQuery(BranchRebaseStateWriteQuery):
         """
         super().__init__(branch_uuid=branch_uuid, updated_at=updated_at, updated_by=updated_by)
         self.params["schema_hash"] = schema_hash
+        self.params["schema_changed_at"] = None if schema_changed_at is None else schema_changed_at.to_string()
         self.params["kept_statuses"] = [status.value for status in kept_statuses_before_rebase]
         self.params["open_status"] = BranchStatus.OPEN.value
         self.add_to_query("""
         SET n.status = CASE WHEN n.status_before_rebase IN $kept_statuses THEN n.status_before_rebase ELSE $open_status END
         SET n.schema_hash = $schema_hash,
+            n.schema_changed_at = coalesce($schema_changed_at, n.schema_changed_at),
             n.status_before_rebase = $null_value,
             n.rebase_started_at = $null_value,
             n.updated_at = $updated_at,
