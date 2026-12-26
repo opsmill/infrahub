@@ -39,7 +39,8 @@ async def test_add_tags_merges_into_the_tags_the_run_started_with(prefect_client
     assert set(run.tags) == {"set-at-creation", *ADDED_TAGS}
 
 
-async def test_add_tags_updates_the_run_through_the_running_flow_client() -> None:
+async def _run_tagging_flow_recording_requests() -> tuple[list[httpx.Request], list[list[str]]]:
+    """Run the tagging flow and return the state changes and tag updates it sent for its run."""
     sent: list[httpx.Request] = []
 
     async def record(request: httpx.Request) -> None:
@@ -55,8 +56,21 @@ async def test_add_tags_updates_the_run_through_the_running_flow_client() -> Non
         for request in sent
         if request.method == "PATCH" and request.url.path.endswith(run_path) and b'"tags"' in request.content
     ]
+    return state_updates, tag_updates
+
+
+async def test_add_tags_updates_the_run_through_the_running_flow_client() -> None:
+    state_updates, tag_updates = await _run_tagging_flow_recording_requests()
 
     # The run's own state changes prove the recording client is the one the flow ran with.
     assert state_updates
     assert len(tag_updates) == 1
     assert set(tag_updates[0]) == ADDED_TAGS
+
+
+async def test_add_tags_sends_no_update_when_the_run_started_with_every_tag() -> None:
+    with tags(*ADDED_TAGS):
+        state_updates, tag_updates = await _run_tagging_flow_recording_requests()
+
+    assert state_updates
+    assert tag_updates == []

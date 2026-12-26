@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 
 from infrahub.context import InfrahubContext
+from infrahub.workflows.utils import render_tags
 
 
 class CheckArtifactCreate(BaseModel):
@@ -35,3 +36,8 @@ class CheckArtifactCreate(BaseModel):
         default=False,
         description="Store the file again when the content is unchanged but the stored copy is missing or refused",
     )
+
+    @property
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the flow run, set when the run is created so the flow sends no tag update of its own."""
+        return sorted(render_tags(branches=[self.branch_name], nodes=[self.target_id], namespace=False))

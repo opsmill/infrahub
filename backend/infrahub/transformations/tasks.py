@@ -6,7 +6,7 @@ from prefect.utilities.annotations import quote
 from infrahub.git.repository import get_initialized_repo
 from infrahub.log import get_logger
 from infrahub.workers.dependencies import get_client
-from infrahub.workflows.utils import add_branch_tag
+from infrahub.workflows.utils import add_tags
 
 from .models import TransformJinjaTemplateData, TransformPythonData
 
@@ -15,7 +15,7 @@ log = get_logger()
 
 @flow(name="transform_render_python", flow_run_name="Render transform python", persist_result=True)
 async def transform_python(message: TransformPythonData) -> Any:
-    await add_branch_tag(branch_name=message.branch)
+    await add_tags(others=message.flow_run_tags)
 
     client = get_client()
 
@@ -40,7 +40,7 @@ async def transform_python(message: TransformPythonData) -> Any:
 
 @flow(name="transform_render_jinja2_template", flow_run_name="Render transform Jinja2", persist_result=True)
 async def transform_render_jinja2_template(message: TransformJinjaTemplateData) -> str:
-    await add_branch_tag(branch_name=message.branch)
+    await add_tags(others=message.flow_run_tags)
 
     client = get_client()
 
