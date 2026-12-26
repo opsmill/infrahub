@@ -139,9 +139,8 @@ A stage update that finds no waiting or running impact does not stop the staged 
   reader pairs the new schema with the older hash. `read` returns a copy of the schema
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes the
   schema of the registry in place while the calculation awaits its validations. The copy shares the
-  node cache of the registry, so the schema that an apply builds from it and installs in the registry
-  is purged with the other branches. It also returns
-  the branch it read under that lock, and the calculation takes `branched_from` from it, so that
+  node cache of the registry, so a purge of the registry can delete the node schemas that only the copy
+  uses. It also returns the branch it read under that lock, and the calculation takes `branched_from` from it, so that
   `branched_from` and the hash of the schema come from one read. The local lock does not stop another
   worker from loading a schema during a reload, so the reader reads the branch again after each
   reload, and returns only a branch whose stored hash is the hash of the schema in the registry. It
@@ -211,7 +210,7 @@ step, because the counts would describe a schema that cannot exist. A schema err
 impact: `failed` means that the calculation raised an error, and a recalculation of a schema error
 gives the same schema error until the branch's schema or the staged schema change differs.
 
-A rebase does not update the names in a staged schema change, as it does for the applied ones
+A rebase does not update the operations of a staged schema change, as it does for the applied ones
 ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). A staged schema change that names
 a kind or a field that the default branch renamed is `out_of_date` after the rebase, and its
 recalculation reports `element_removed`.

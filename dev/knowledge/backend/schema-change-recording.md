@@ -15,11 +15,11 @@ when the diff is not empty. A load refused before that point stores nothing.
 
 The schema change, its application and its step are required records, so a load whose schema change
 cannot be recorded fails and is rolled back. A merge plans its steps from the applied schema changes
-of both branches, and a rebase rewrites the names in them ([What a rebase
-writes](schema-changes.md#what-a-rebase-writes)). The migration records are created before the
-migrations run, and a load whose migration records cannot be created fails and is rolled back,
-because a recovery reads them to tell whether a migration may still write. Their later status
-writes report progress and are best effort.
+of both branches. So does a rebase, which then writes the operations that its steps applied into the
+schema changes of the branch ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). The
+migration records are created before the migrations run, and a load whose migration records cannot
+be created fails and is rolled back, because a recovery reads them to tell whether a migration may
+still write. Their later status writes report progress and are best effort.
 
 1. `SchemaChangeRecorder.start` creates the schema change, one application and its one step, all
    `running`, with the operations, at the timestamp the coordinator then uses for every write. The
@@ -103,10 +103,9 @@ therefore needs a graph migration that processes and saves the schema again on e
 core schema of `processed_internal_and_core_schema.json` again and fails when the result differs;
 its message asks for that migration and gives the command that writes the file again.
 
-A rebase passes `step_id=None`, so its migrations use `NoRecordMigrationRecorder`, and it runs them
-with the `DIRECT` executor, in the process that runs the rebase ([The rebase lock and the state of a
-rebase](branch-status.md#the-rebase-lock-and-the-state-of-a-rebase)). Each step of a merge passes
-its own step ID, so its migrations are recorded under it.
+Each step of a merge or of a rebase passes its own step ID, so its migrations are recorded under it.
+A rebase runs them with the `DIRECT` executor, in the process that runs the rebase ([The rebase lock
+and the state of a rebase](branch-status.md#the-rebase-lock-and-the-state-of-a-rebase)).
 
 The core schema update of `infrahub upgrade` and `infrahub db update-core-schema`
 (`cli/db.py::update_core_schema`) records like a load, but takes no lock, so it must run while no
@@ -266,8 +265,8 @@ A schema change and its application stay `running` when:
 
 The coordinator rolls back only on an `Exception`, and `asyncio.CancelledError` is not one. A
 cancellation does not reach the coordinator during a load, because the runner shields the update. A
-schema update that calls the coordinator without the runner, such as a rebase or a step of a merge,
-is not shielded this way.
+schema update that calls the coordinator without the runner, such as a step of a merge, is not
+shielded this way.
 
 A migration record keeps an earlier status when one of its own writes fails after the retries, even
 when the load succeeds. After a failed load, `fail` closes every record that is `waiting` or
@@ -300,8 +299,9 @@ highest version of the default branch whose `applied_at` is at or before the bra
 a load runs its migrations counts that load. The schema lock is held around the resolve and the
 write, so two schema changes cannot take the same version.
 
-After a rebase, the next schema change of a branch takes the version after the branch's own last
-one, which can equal a version that the default branch applied after the branch was created. No code
-renumbers the schema changes of a branch. The copies of a merge take the versions after the last one
-of the default branch, and the `upgrade` schema changes of a rebase start from `resolve_first`
-([What a rebase writes](schema-changes.md#what-a-rebase-writes)).
+A rebase with steps gives the applied schema changes of its branch new versions and parents, which
+start from `resolve_first`: the version after the last one that the default branch had applied at
+the rebase time ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). So do the
+`upgrade` schema changes of a rebase. The next schema change of the branch takes the version after
+the branch's own last one, which can equal a version that the default branch applies after the
+rebase. The copies of a merge take the versions after the last one of the default branch.

@@ -1,11 +1,12 @@
 # Schema Checks at Merge and Rebase
 
-> Part of: `dev/knowledge/backend/` | Related: [query-pattern.md](query-pattern.md), [diff-conflicts.md](diff-conflicts.md), [schema-change-merge.md](schema-change-merge.md)
+> Part of: `dev/knowledge/backend/` | Related: [query-pattern.md](query-pattern.md), [diff-conflicts.md](diff-conflicts.md), [schema-change-merge.md](schema-change-merge.md), [schema-change-rebase.md](schema-change-rebase.md)
 
 The [pre-merge schema checks](schema-change-merge.md#the-before-merge-result) and a merge share
 the step and data validators. The merge skips validation when the plan, a rename, or a diff
 conflict [refuses the merge](schema-change-merge.md#the-checks-before-the-first-write).
-A rebase calculates its own candidate schema.
+A rebase runs the same validators with the same gate, on its own plan ([Schema Changes at
+Rebase](schema-change-rebase.md)).
 
 ## Two views of the default branch
 
@@ -70,43 +71,25 @@ validation.
   schema at `branched_from` and its schema after the steps. It checks every node on the default
   branch without a node list. Failure rolls back the merge. A plan with no steps skips this check.
 
-## Which constraints a rebase runs in which view
+## Which constraints a rebase runs
 
-Rebase (`CombinedSchemaRebaser.validate_constraints` in `core/rebase/combined_schema.py`) splits the
-constraints into two batches, keyed by constraint name and schema path. It computes the schema constraints only when
-`Branch.schema_differs_from_default_branch` is true:
+A rebase runs every validation before its first write, with the validators of the merge:
 
-- **Merge view**: the constraints of the branch's own schema changes since it was created or last
-  rebased, with the validators their migrations need (`MergeSchemaAnalyzer.calculate_source_validations`).
-  A node created on the default branch after branching that breaks one of these changes refuses the
-  rebase.
-- **Branch view**: every other constraint, from the data diff and from the three-way schema diff
-  (`MergeSchemaAnalyzer.calculate_validations`).
+- It validates each step that applies a schema change of the branch: the constraints of the step's
+  candidate, on every node, in the merge view (`is_isolated=False`). The candidate holds the schema
+  of the default branch, so a node of the default branch that breaks a schema change of the branch
+  refuses the rebase, for example a node that holds a dropdown choice that the branch removed.
+- It checks the constraints that the data diff raises, with their node lists, against the final
+  schema of the plan, in the branch view (`is_isolated=True`). The final schema holds the schema
+  changes of both branches, so a node of the branch that breaks a schema change of the default
+  branch refuses the rebase, for example a value that does not match a regular expression that the
+  default branch changed.
 
-Schema changes made on the default branch stay in the branch view, because the candidate schema cannot be trusted
-for them. `SchemaBranch.update` builds the candidate by copying the source branch's value of every scalar that
-differs, except where the source branch leaves the field unset, which keeps the default branch's value. So a value
-that only the default branch changed is replaced by the source branch's older value whenever the source branch sets
-that field. Checking that change against the default branch's current data would refuse nodes that the default
-branch's schema allows.
-
-For an allow-listed field (see [schema-load.md](schema-load.md)), `MergeSchemaAnalyzer.get_candidate_schema` gives
-the candidate the source branch's value, `None` included, when the default branch did not change the field since the
-branch was created, so a value cleared on the branch is not replaced by the default branch's value. It loads the
-default branch's schema at the creation of the branch for this only when the schemas differ.
+The final check of a rebase validates no data: it compares the stored schema of the branch with the
+planned one ([The final check](schema-change-rebase.md#the-final-check)).
 
 ## Limits
 
-- Rebase: a schema change made on the default branch is checked against the branch's data only through the
-  candidate schema, which can hold the branch's older value, so the check can miss nodes that break it.
-- Rebase: when both branches changed the same attribute, the branch's change is checked against a candidate
-  attribute that holds the branch's older value of each property only the default branch changed, so the check
-  can refuse a rebase that combining both changes would allow.
-- Rebase: a dropdown choice removed on the branch is not checked against the default branch's current data:
-  `SchemaBranch.update` merges lists of choices and keeps a choice that only the default branch still holds.
-- During a rebase, a field cleared on the branch keeps the default branch's value in the candidate
-  when the default branch changed that field since the branch was created. For `parameters`, a
-  change to any parameter counts. The diff reports the conflict.
 - A merge in which one side renamed an attribute or a relationship and the other side changed its value is refused
   before any write (`RenamedFieldChangeDetector`): when the default branch renamed it and the branch changed its
   value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
