@@ -319,6 +319,19 @@ visible = render_window_filter(edge="r")  # use inside any(window IN branch_wind
 
 Read `_build_allocated_values_in_windows_query` in `backend/infrahub/core/query/ipam.py` for a complete query built this way.
 
+Keep the list of windows, and any other list you collect, out of the keys of a `DISTINCT`, a `UNION` or a grouping when the query has many rows. Neo4j counts the memory of every key once per row, so the memory grows with the rows times the branches. Make the rows distinct in a subquery that does not import the list. A `UNION` in a subquery compares its rows on the imported variables too, so use `UNION ALL` there and make the rows distinct afterwards.
+
+```cypher
+// ❌ the list is a key of the DISTINCT
+MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+WITH DISTINCT n, attr, branch_windows
+// ✅ the list stays available after the subquery, and no row is compared on it
+CALL () {
+    MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+    RETURN DISTINCT n, attr
+}
+```
+
 ### Query performance
 
 `AttributeValueIndexed` values are stored natively typed (a number attribute's `av.value` is an integer). Compare `av.value` directly in `WHERE` predicates — wrapping the property in a function (`toInteger(av.value) >= $x`) prevents Neo4j from using the index, so the query scans every row of the kind instead of seeking the matching range.
