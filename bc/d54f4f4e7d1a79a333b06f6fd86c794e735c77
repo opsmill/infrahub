@@ -1,0 +1,20 @@
+backend/tests/component/core/rebase/test_rebase_after_a_rename.py
+  s_f95921530b966b::t_9680ca2f3f4585 14,45,56-74,194-198,225
+  s_f95921530b966b::t_99ed102ff00fd5 1-13,15-44,46-55,75-193,199-224,226-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcd54f4f4e7d1a79a333b06f6fd86c794e735c77",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

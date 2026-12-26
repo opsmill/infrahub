@@ -1,0 +1,27 @@
+docs/docs/schema/stage-a-schema-change.mdx
+  s_f95921530b966b::t_393954a7a6d5c9 531
+docs/docs/branches/merge.mdx
+  s_f95921530b966b::t_393954a7a6d5c9 110
+dev/knowledge/backend/schema-change-rebase.md
+  s_f95921530b966b::t_393954a7a6d5c9 116-126
+dev/knowledge/backend/schema-change-merge.md
+  s_f95921530b966b::t_393954a7a6d5c9 186-188
+docs/docs/branches/rebase.mdx
+  s_f95921530b966b::t_393954a7a6d5c9 129,278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ad5909bbf650b106be8c0097cfd259946552fcf",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
