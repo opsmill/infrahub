@@ -1,0 +1,34 @@
+backend/tests/benchmark/intensive/schema_change_scenario.py
+  s_f95921530b966b::t_ad928ff6384d46 1-60
+backend/tests/benchmark/intensive/merge_part_timer.py
+  s_f95921530b966b::t_524f7e4a0e39a6 1,19,26,29-33,39,54,67-76,195,218-231,234,236,243,249-281,284-298,303-321,368,393-394,396,399-400,405,418,427
+  s_f95921530b966b::t_1646b39623de58 16
+  s_f95921530b966b::t_4ed9c200537e3b 34,78-79,232-233,235,282,300-301,322,433,435-436,439
+  s_f95921530b966b::t_161a04171fa2b7 299,302
+backend/tests/benchmark/intensive/test_rebase_schema_changes.py
+  s_f95921530b966b::t_1646b39623de58 117-119
+  s_f95921530b966b::t_ad928ff6384d46 1-10,12-27,29-30,32-51,54,59,67-68,70-93,96-104,107-116,120-127,129-167
+  s_f95921530b966b::t_eb43ef318fb6c4 61-62,69,105-106,168-174
+  s_f95921530b966b::t_c45f64b924523d 128
+  s_f95921530b966b::t_54e69f6711324e 11,28,31,63-66
+  s_f95921530b966b::t_6f7d84171771ad 52-53,55-58,60,94-95
+backend/tests/benchmark/intensive/test_merge_schema_changes.py
+  s_f95921530b966b::t_ad928ff6384d46 15
+  s_f95921530b966b::t_524f7e4a0e39a6 14,88,101,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3550ee8b2c3e1abac7c95fee73e2f3d14448b8e",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

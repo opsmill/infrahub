@@ -1,0 +1,21 @@
+docs/docs/branches/rebase.mdx
+  s_7034631c3e793b::t_1d7bc04dadea8b 133-138
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_7034631c3e793b::t_2ee8c48ba37ac5 112,190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "376f5910091976e112f8b1e7a0aee6dc09e81a03",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
