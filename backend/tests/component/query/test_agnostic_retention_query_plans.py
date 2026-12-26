@@ -1,7 +1,7 @@
 """The memory of the queries that close the global edges no branch reads does not grow with the fields times the branches.
 
-Neo4j counts the memory of every key of a `Distinct` or an aggregation once per row, and holds every group of an
-aggregation until the last row.
+Neo4j counts the memory of every key for each distinct row of a `Distinct` and each group of an aggregation, and holds
+every group until the last row.
 """
 
 from __future__ import annotations

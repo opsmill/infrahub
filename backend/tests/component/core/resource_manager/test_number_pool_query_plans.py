@@ -1,7 +1,7 @@
 """The number pool queries read the live branches as one list, which they keep out of the keys Neo4j compares rows on.
 
-Neo4j counts the memory of every key of a `Distinct` or an aggregation once per row, so a key that holds one entry per
-branch makes the memory grow with the numbers of the pool times the branches.
+Neo4j counts the memory of every key for each distinct row of a `Distinct` and each group of an aggregation, so a key
+that holds one entry per branch makes the memory grow with the numbers of the pool times the branches.
 """
 
 from __future__ import annotations

@@ -1,1 +1,1 @@
-Fixed an out-of-memory error in the database when a schema update removed or renamed an attribute of a kind with many objects on an instance with many branches.
+Fixed a regression introduced in 1.11.3 for the removal of an attribute and in 1.12.0 for the renaming of an attribute: a schema update that removed or renamed an attribute of a kind with many objects could fail with an out-of-memory error in the database on an instance with many branches.

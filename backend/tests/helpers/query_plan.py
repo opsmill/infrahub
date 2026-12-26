@@ -25,9 +25,9 @@ def _plan_operators(plan: dict[str, Any]) -> list[str]:
 
 
 def operators_comparing(operators: list[str], variable: str) -> list[str]:
-    """Return the operators that compare rows on `variable`, for which Neo4j counts the memory of its value once per row.
+    """Return the `Distinct` operators and the aggregations that have `variable` as a key.
 
-    These are the `Distinct` operators and the aggregations that have `variable` as a key.
+    Neo4j counts the memory of the value of `variable` for each distinct row or group of these operators.
     """
     comparison = re.compile(rf"\w*(?:Distinct|Aggregation)\S*: (?:.*, )?{re.escape(variable)}(?:,|$)", re.DOTALL)
     return [operator for operator in operators if comparison.match(operator)]

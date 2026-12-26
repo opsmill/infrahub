@@ -13,7 +13,12 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
-from infrahub.core.query.resource_manager import NumberPoolGetAllocated, NumberPoolGetDivisions, NumberPoolGetFree
+from infrahub.core.query.resource_manager import (
+    NumberPoolAttributeBranchValuesQuery,
+    NumberPoolGetAllocated,
+    NumberPoolGetDivisions,
+    NumberPoolGetFree,
+)
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -35,6 +40,8 @@ class ManyBranchesData:
     branch: Branch
     pool: CoreNumberPool
     vlan_ids: list[str]
+    attribute_ids: list[str]
+    """The `vlan_id` attribute of each VLAN."""
 
 
 @pytest.fixture(scope="module")
@@ -71,6 +78,7 @@ async def many_branches_data(db: InfrahubDatabase) -> ManyBranchesData:
     await add_pool_range(db=db, pool=pool, start=1, end=POOL_END)
 
     vlan_ids = []
+    attribute_ids = []
     for index in range(VLAN_COUNT):
         vlan = await Node.init(db=db, schema=VLAN_KIND, branch=branch)
         await vlan.new(
@@ -82,11 +90,14 @@ async def many_branches_data(db: InfrahubDatabase) -> ManyBranchesData:
         )
         await vlan.save(db=db)
         vlan_ids.append(vlan.id)
+        attribute_id = vlan.get_attribute("vlan_id").id
+        assert attribute_id is not None
+        attribute_ids.append(attribute_id)
 
     for index in range(USER_BRANCH_COUNT):
         await create_branch(db=db, branch_name=f"branch-{index}")
 
-    return ManyBranchesData(branch=branch, pool=pool, vlan_ids=vlan_ids)
+    return ManyBranchesData(branch=branch, pool=pool, vlan_ids=vlan_ids, attribute_ids=attribute_ids)
 
 
 def test_page_of_the_numbers_a_pool_tracks(
@@ -161,6 +172,24 @@ def test_numbers_per_division_of_a_pool(
         exec_async(count_per_role)
 
     aio_benchmark(count_per_role)
+
+
+def test_number_each_branch_holds(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    many_branches_data: ManyBranchesData,
+) -> None:
+    async def read_values() -> int:
+        query = await NumberPoolAttributeBranchValuesQuery.init(db=db, attribute_ids=many_branches_data.attribute_ids)
+        await query.execute(db=db)
+        return len(query.get_data())
+
+    assert exec_async(read_values) == VLAN_COUNT * (USER_BRANCH_COUNT + 1)
+    for _ in range(NBR_WARMUP):
+        exec_async(read_values)
+
+    aio_benchmark(read_values)
 
 
 def test_branch_agnostic_values_that_a_branch_still_reads(
