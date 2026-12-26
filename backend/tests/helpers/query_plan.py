@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -21,3 +22,12 @@ def _plan_operators(plan: dict[str, Any]) -> list[str]:
     return [operator] + [
         child_operator for child in plan.get("children", []) for child_operator in _plan_operators(child)
     ]
+
+
+def operators_comparing(operators: list[str], variable: str) -> list[str]:
+    """Return the operators that compare rows on `variable`, for which Neo4j counts the memory of its value once per row.
+
+    These are the `Distinct` operators and the aggregations that have `variable` as a key.
+    """
+    comparison = re.compile(rf"\w*(?:Distinct|Aggregation)\S*: (?:.*, )?{re.escape(variable)}(?:,|$)", re.DOTALL)
+    return [operator for operator in operators if comparison.match(operator)]

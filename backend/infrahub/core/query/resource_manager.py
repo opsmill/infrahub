@@ -909,7 +909,7 @@ DIVISION_VALUE_FILTER_QUERY = """
     // Keep the values held on a branch on which their Node is in the division, reported on that branch
     // --------------
     %(held_branch)s
-    WITH res, attr, value, held_branch AS branch, deleting_branches, branch_windows
+    WITH res, attr, value, held_branch AS branch
 """ % {"held_branch": HELD_BRANCH}
 
 
@@ -1184,16 +1184,28 @@ class NumberPoolGetDivisions(Query):
         divisions_query, divisions_params = live_divisions_query(elements=self.elements)
         self.params.update(divisions_params)
 
+        # The branches are read again after the values are grouped, and the divisions are read in a subquery, so that no
+        # grouping or sort holds the lists of branches once per row.
         query = """
         %(reserved_values)s
         WHERE any(r IN $ranges WHERE toInteger(value) >= r[0] AND toInteger(value) <= r[1])
-        WITH DISTINCT attr, value, branch, deleting_branches, branch_windows
-        WITH attr, deleting_branches, branch_windows, collect({value: value, branch: branch}) AS held_values
-        %(divisions)s
+        WITH DISTINCT attr, value, branch
+        WITH attr, collect({value: value, branch: branch}) AS held_values
+        WITH collect({attr: attr, held_values: held_values}) AS held_attributes
+        %(live_branches)s
+        UNWIND held_attributes AS held_attribute
+        CALL (held_attribute, deleting_branches, branch_windows) {
+            WITH held_attribute.attr AS attr, held_attribute.held_values AS held_values
+            %(divisions)s
+            RETURN division_values, value, held_branch
+        }
         WITH division_values, value, collect(DISTINCT held_branch) AS branches
         WITH division_values, value, $default_branch_name IN branches AS on_default_branch
         """ % {
             "reserved_values": reserved_values,
+            "live_branches": render_branch_windows_clause(
+                carry=["held_attributes"], time_param="at", include_deleting=True
+            ),
             "divisions": divisions_query,
         }
         self.add_to_query(query)
@@ -1217,8 +1229,9 @@ class NumberPoolGetDivisions(Query):
         ]
 
 
-# Reads `attr`, `deleting_branches`, `branch_windows`, `$at` and `$default_branch_name`; each branch of the UNION
-# returns `value` and `branch`.
+# Reads `attr`, `deleting_branches`, `branch_windows`, `$at` and `$default_branch_name`; each branch of the UNION ALL
+# returns `value` and `branch`. The enclosing query removes the repeated rows, because a UNION compares its rows on every
+# variable in scope, and Neo4j then counts the memory of the lists of branches once per row.
 LIVE_ATTRIBUTE_VALUES_QUERY = """
         // --------------
         // Every value edge open now, on any branch that is not being deleted
@@ -1228,7 +1241,7 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
           AND hv.from <= $at AND (hv.to IS NULL OR hv.to > $at)
           AND NOT hv.branch IN deleting_branches
         RETURN av.value AS value, hv.branch AS branch
-        UNION
+        UNION ALL
         // --------------
         // For any edges closed on the default branch, check if they are still reachable
         // on other branches.
@@ -1262,7 +1275,7 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
 
 
 # Reads `attr`, `branch_windows`, `$at` and `$default_branch_name`, and returns `value` and `branch`; joined to
-# LIVE_ATTRIBUTE_VALUES_QUERY by a UNION, it adds the branches inheriting an open default-branch value.
+# LIVE_ATTRIBUTE_VALUES_QUERY by a UNION ALL, it adds the branches inheriting an open default-branch value.
 INHERITED_OPEN_VALUES_QUERY = """
             // --------------
             // A branch that forked while the default branch's edge was open, and has written no edge of its own
@@ -1303,8 +1316,9 @@ def reserved_values_query(
     `include_inherited_open_values` also reports a value on each branch inheriting a default-branch value that is
     still open, which otherwise counts on the default branch only.
 
-    Final values are res (IS_RESERVED edge), attr (the reserved Attribute), value (an active Attribute value),
-    branch (a branch holding the value), deleting_branches and branch_windows.
+    Final values are res (IS_RESERVED edge), attr (the reserved Attribute), value (an active Attribute value) and
+    branch (a branch holding the value). The lists of branches are left out, because Neo4j counts the memory of every
+    value the rows are made distinct on once per row.
     """
     params: dict[str, Any] = {
         "pool_id": pool_id,
@@ -1323,7 +1337,7 @@ def reserved_values_query(
     WHERE res.status = "active" AND res.from <= $at AND (res.to IS NULL OR res.to > $at)
 %(division)s    CALL (attr, deleting_branches, branch_windows) {
 %(live_values)s%(inherited_values)s    }
-%(division_values)s    WITH DISTINCT res, attr, value, branch, deleting_branches, branch_windows
+%(division_values)s    WITH DISTINCT res, attr, value, branch
     """ % {
         "number_pool": InfrahubKind.NUMBERPOOL,
         "division": division_filter,
@@ -1331,7 +1345,7 @@ def reserved_values_query(
         "division_values": DIVISION_VALUE_FILTER_QUERY if division_filter else "",
         "live_branches": render_branch_windows_clause(time_param="at", include_deleting=True),
         "live_values": LIVE_ATTRIBUTE_VALUES_QUERY,
-        "inherited_values": f"            UNION\n{INHERITED_OPEN_VALUES_QUERY}"
+        "inherited_values": f"            UNION ALL\n{INHERITED_OPEN_VALUES_QUERY}"
         if include_inherited_open_values
         else "",
     }
@@ -1378,7 +1392,7 @@ class NumberPoolAttributeBranchValuesQuery(Query):
         MATCH (attr:Attribute { uuid: attribute_id })
         CALL (attr, deleting_branches, branch_windows) {
 %(live_values)s
-            UNION
+            UNION ALL
 %(inherited_values)s        }
         WITH DISTINCT attr.uuid AS attribute_id, branch, value
         WHERE value <> $null_value
