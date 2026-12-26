@@ -1089,25 +1089,34 @@ class MergeSchemaStepFailedError(Error):
 
 
 class MergeFinalCheckFailedError(Error):
-    """Raised inside a merge when a validation of the check that follows its last step does not pass.
+    """Raised inside a merge or a rebase when the check that follows its last step does not pass.
 
-    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    It is not shown to a user: the operation raises its own error after its rollback, and takes its reason from this
     one.
     """
 
-    def __init__(self, outcomes: Sequence[ValidationOutcome], step_timestamps: Sequence[Timestamp]) -> None:
+    def __init__(
+        self,
+        outcomes: Sequence[ValidationOutcome],
+        differing_kinds: Sequence[str],
+        step_timestamps: Sequence[Timestamp],
+    ) -> None:
         """Build the error.
 
         Args:
-            outcomes: The validations that did not pass.
+            outcomes: The validations that did not pass; empty when the check runs none.
+            differing_kinds: The kinds whose stored schema is not the planned one; empty when the check compares none.
             step_timestamps: The timestamp of each step that started, which the rollback needs.
 
         """
         self.outcomes = tuple(outcomes)
+        self.differing_kinds = tuple(differing_kinds)
         self.step_timestamps = tuple(step_timestamps)
-        self.message = "the final check failed. " + " ".join(
-            outcome.describe(operations=()) for outcome in self.outcomes
-        )
+        failures = [outcome.describe(operations=()) for outcome in self.outcomes]
+        if self.differing_kinds:
+            kinds = ", ".join(f"'{kind}'" for kind in self.differing_kinds)
+            failures.append(f"The stored schema differs from the planned schema for: {kinds}.")
+        self.message = "the final check failed. " + " ".join(failures)
         super().__init__(self.message)
 
 

@@ -190,6 +190,7 @@ def test_a_failed_final_check_gives_a_reason_that_describes_each_failed_validati
             failed_outcome(constraint_name="attribute.optional.update", path=SERIAL_OPTIONAL_PATH, total=1),
             errored_outcome(constraint_name="node.uniqueness_constraints.update", path=DEVICE_UNIQUENESS_PATH),
         ],
+        differing_kinds=[],
         step_timestamps=[FIRST_STEP_AT],
     )
 

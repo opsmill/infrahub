@@ -75,4 +75,4 @@ class MergeFinalCheck(StepsFinalCheck):
             ) from exc
         failed = [outcome for outcome in outcomes if outcome.result != SchemaChangeValidationResult.PASSED]
         if failed:
-            raise MergeFinalCheckFailedError(outcomes=failed, step_timestamps=step_timestamps)
+            raise MergeFinalCheckFailedError(outcomes=failed, differing_kinds=(), step_timestamps=step_timestamps)
