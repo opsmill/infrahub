@@ -80,10 +80,10 @@ class OwnerFilter(ActiveEdgeFilter):
 WITH collect(DISTINCT n) AS {_PARAMS_PREFIX}owned
 MATCH (n:{self.kind})
 WHERE NOT n IN {_PARAMS_PREFIX}owned
-WITH n
 """
-        else:
-            query += "WITH DISTINCT n\n"
+        # `DISTINCT` keeps the memory low: it drops the list of nodes with owners before the next `MATCH`, while Neo4j plans
+        # a plain `WITH n` together with that `MATCH` and can count the memory of the whole list once per row.
+        query += "WITH DISTINCT n\n"
         return query, params
 
     def _inheriting_kinds(self) -> list[str]:

@@ -146,6 +146,25 @@ def test_lookup_by_exact_name(
     )
 
 
+def test_count_of_nodes_without_owner(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    filtered_lookup_data: FilteredLookupData,
+) -> None:
+    """No account group owns a car, so the filter keeps every car."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.count,
+        db=db,
+        branch=default_branch,
+        filters={"node_metadata__owners__isnull": True},
+        expected=CAR_COUNT,
+    )
+
+
 def test_lookup_by_owner_with_few_cars(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
