@@ -18,8 +18,9 @@ if TYPE_CHECKING:
     from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
-    from infrahub.core.models import SchemaBranchHash, SchemaUpdateMigrationInfo
+    from infrahub.core.models import SchemaBranchHash, SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
 
     from .branched_from_mover import BeforeMoveReading
@@ -104,6 +105,20 @@ class SchemaRebaser(Protocol):
             MigrationError: When a migration failed.
 
         """
+        ...
+
+
+class StoredSchemaStore(Protocol):
+    """Reads and changes the schema that the database holds for a branch."""
+
+    async def read(self, *, branch: Branch) -> SchemaBranch:
+        """Return the kinds of the branch with their stored values: no generated kind and no inherited field."""
+        ...
+
+    async def save(
+        self, *, schema: SchemaBranch, diff: SchemaDiff, branch: Branch, at: Timestamp, user_id: str
+    ) -> None:
+        """Write what the difference names, with its values in the schema, at the time given."""
         ...
 
 
