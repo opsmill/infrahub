@@ -30,6 +30,15 @@ def test_reports_a_list_built_from_a_collected_list() -> None:
     assert reported("WITH collect(b) AS first\nWITH first + other AS every\nRETURN DISTINCT every") == [("every",)]
 
 
+def test_reports_a_placeholder() -> None:
+    assert reported("WITH DISTINCT pool, attr%(branch_variables)s") == [("%(branch_variables)s",)]
+    assert reported("WITH DISTINCT {field_vertices}") == [("{field_vertices}",)]
+
+
+def test_ignores_a_placeholder_for_the_name_of_a_function() -> None:
+    assert reported("WITH DISTINCT n, %(id_func)s(n) AS node_id") == []
+
+
 def test_ignores_a_list_that_the_same_clause_collects() -> None:
     assert reported("WITH DISTINCT n, collect(DISTINCT a.name) AS names") == []
 

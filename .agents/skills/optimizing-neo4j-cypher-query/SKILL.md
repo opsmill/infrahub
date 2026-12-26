@@ -28,11 +28,16 @@ instance.
 
 | Finding | Meaning |
 |---|---|
-| Runs out of memory | One call needs more than Neo4j allows for all transactions together |
-| 4 at the same time run out of memory | One call fits, but a few users at the same time do not |
+| Runs out of memory on the small size, or on every documented size | One call needs more than Neo4j allows for all transactions together, with the heap of the sizes in the Enterprise installation guide |
+| Takes N% of the memory of the small size | One call fits, but a few users at the same time do not |
 | Is slow | The user waits about 5 seconds or more |
 | Does work that grows faster than the data | An expansion or a check is repeated for every row |
 | Reads more to return the same rows | The query reads the whole kind for an answer of a fixed size |
+| Runs out of the memory of the test container | The query failed during the measurement, which is a finding for its size |
+
+The projection can be wrong by a factor of two or more. It leaves out the cost of values that were
+changed on the open branches, because these branches are empty. It counts what Neo4j reads and holds,
+not the time it spends comparing values.
 
 The check stores the plan of each query in
 `backend/tests/query_benchmark/query_performance_results/growth/`. To measure one query closer to a
@@ -74,7 +79,9 @@ python $SCRIPT --logs <folder> summary --sort memory
 python $SCRIPT compare <folder of the small run> <folder of the large run> --sort memory
 ```
 
-A query that is missing from the log was not called. That does not mean it is fast.
+Queries that Infrahub runs inside a transaction have no name in the log. They appear as `unnamed` with
+the start of their text. A query that is missing from the log was not called, which does not mean that
+it is fast.
 
 ### 4. Read the code for what the tools do not see
 
@@ -94,12 +101,13 @@ measurement ruled out, so nobody examines them again.
 
 1. **Reproduce the operation once** on a dataset where it is slow. For a query that is only slow on a
    large instance, add a growth case instead. The check stores its plan, so continue with reading it.
-2. **Find the query**: `python $SCRIPT find-slow`, with `--name <query name>` when you know it. Failed
-   queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
+2. **Find the query**: `python $SCRIPT find-slow`, with `--name <query name>` when you know it, or
+   `--text <part of the query>` for a query without a name. Failed queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
    text is the problem, not the data.
 3. **Get its text and parameters**: `python $SCRIPT extract <bolt_id>`.
 4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a `parallel` runtime option
-   and rolls the transaction back, so profiling a write changes nothing.
+   and rolls the transaction back, so profiling a write changes nothing. It only plans a query with
+   `CALL IN TRANSACTIONS`, because Neo4j cannot roll that back.
 5. **Read the plan from the bottom up**. The last row of the table runs first: it is the entry point of
    the query. Compare the operators with `references/cypher-profile-anti-patterns.md`.
 6. **Change one thing and profile again**. Check that both versions return the same rows. When they do
@@ -110,7 +118,8 @@ measurement ruled out, so nobody examines them again.
 - Rewrite the query to use an index that exists before you propose a new one. Search
   `backend/infrahub/core/graph/index.py` first: a function around the property, such as `toString()`,
   hides an index that is already there.
-- Ask before you add an index. It is a database change that every installation has to migrate.
+- Ask before you add an index, because every write to that label or relationship type also updates it.
+  `dev/knowledge/backend/database-indexes.md` describes how to add one.
 - Cover the fix with a component test on the rows the query returns, and see
   `dev/guides/backend/writing-benchmarks.md` for the benchmark.
 

@@ -11,7 +11,8 @@ Subcommands:
   extract <bolt_id|span_id>      Print the text and parameters of one query
   profile <bolt_id|span_id>      Run one query again with PROFILE and store the plan
 
-`bolt_id` is the number after `id:` in the log. `span_id` is only present when tracing is enabled.
+`bolt_id` is the number after `id:` in the log. Neo4j starts again at 0 after a restart, so select one
+of several queries with `--time`. `span_id` is only present when tracing is enabled.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import os
 import re
 import subprocess  # noqa: S404
 import sys
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
@@ -38,36 +40,54 @@ UNNAMED_WIDTH = 48
 ENTRY_START = re.compile(r"(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+[+-]\d{4}\s+(?:INFO|WARN|ERROR)\s+")
 STARTED = re.compile(r"^\S+ \S+\s+\w+\s+Query started: ")
 # <time> <level>  id:<n> - transaction id:<n> - <n> ms: (planning: ...) - <n> B - <n> page hits, <n> page faults - ...
+# The id is missing when the server logs only the queries above a threshold.
 HEADER = re.compile(
-    r"^\S+ \S+\s+(?P<level>\w+)\s+id:(?P<bolt_id>\d+) - transaction id:-?\d+ - (?P<ms>\d+) ms: "
+    r"^(?P<time>\S+ [\d:.]+)\S*\s+(?P<level>\w+)\s+(?:id:(?P<bolt_id>\d+) - )?(?:transaction id:-?\d+ - )?(?P<ms>\d+) ms: "
     r"\(planning: (?P<planning_ms>\d+)[^)]*\) - (?P<memory>-?\d+) B - (?P<page_hits>\d+) page hits, \d+ page faults - "
 )
 # ... <session details>> <database> - <user> - <query> - <parameters> - runtime=<name> - <metadata>[ - <error>]
-BODY = re.compile(r">\s+\S+ - \S* - ")
+BODY = re.compile(r">\s+(?P<database>\S+) - \S* - ")
 RUNTIME = " - runtime="
 METADATA = re.compile(r"^(?P<runtime>\w+) - (?P<metadata>\{[^}]*\})(?: - (?P<error>.*))?$", re.DOTALL)
 NAME = re.compile(r"\bname: '(?P<name>[^']+)'")
 SPAN = re.compile(r"\binfrahub_id: '(?P<span>[0-9a-fA-F]+)'")
 
+PARAMETERS = re.compile(r" - (?=\{)")
+# The log does not escape an apostrophe, so a string ends at an apostrophe that the next item or a bracket follows.
+STRING = re.compile(r"'(?P<value>.*?)'(?=\]|\}|, (?:[\w`.-]+: |'|\[|\{|<null>|-?\d|true|false))", re.DOTALL)
+KEY = re.compile(r"(?P<key>[^:,{}\[\]']+): ")
+SCALAR = re.compile(r"[^,\[\]{}']+")
+# Neo4j refuses these queries inside an explicit transaction, so their writes cannot be rolled back.
+IN_TRANSACTIONS = re.compile(r"\bIN\s+(?:\S+\s+)?(?:CONCURRENT\s+)?TRANSACTIONS\b", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class LogEntry:
-    bolt_id: int
+    time: str
+    database: str
+    bolt_id: int | None
     ms: int
     planning_ms: int
     memory: int
     page_hits: int
-    query: str
-    params: str
+    text: str
     runtime: str
     name: str | None
     span: str | None
     error: str | None
 
     @property
+    def query(self) -> str:
+        """The query text, up to the first text that can start the parameters."""
+        return PARAMETERS.split(self.text, maxsplit=1)[0].strip()
+
+    @property
     def label(self) -> str:
-        """The name of the query, or the start of its text when Infrahub gave it no name."""
-        return self.name or f"unnamed: {' '.join(self.query.split())[:UNNAMED_WIDTH]}"
+        """The name of the query, or a checksum and the start of its text when it has no name."""
+        if self.name:
+            return self.name
+        checksum = zlib.crc32(self.query.encode()) & 0xFFFF
+        return f"unnamed {checksum:04x}: {' '.join(self.query.split())[:UNNAMED_WIDTH]}"
 
 
 @dataclass(frozen=True)
@@ -92,19 +112,19 @@ def parse_entry(entry: str) -> LogEntry | None:
         return None
     text, runtime, tail = entry[body.end() :].rpartition(RUNTIME)
     metadata = METADATA.search(tail)
-    query, parameters, params = text.rpartition(" - {")
-    if not runtime or not metadata or not parameters:
+    if not runtime or not metadata or not PARAMETERS.search(text):
         return None
     name = NAME.search(metadata["metadata"])
     span = SPAN.search(metadata["metadata"])
     return LogEntry(
-        bolt_id=int(header["bolt_id"]),
+        time=header["time"],
+        database=body["database"],
+        bolt_id=int(header["bolt_id"]) if header["bolt_id"] else None,
         ms=int(header["ms"]),
         planning_ms=int(header["planning_ms"]),
         memory=int(header["memory"]),
         page_hits=int(header["page_hits"]),
-        query=query.strip(),
-        params="{" + params.strip(),
+        text=text,
         runtime=metadata["runtime"],
         name=name["name"] if name else None,
         span=span["span"].lower() if span and span["span"].strip("0") else None,
@@ -135,12 +155,62 @@ def cost_by_name(entries: Iterable[LogEntry]) -> dict[str, NameCost]:
     }
 
 
-def find_entry(entries: Iterable[LogEntry], identifier: str) -> LogEntry | None:
-    """Find a query by bolt id, then by span id, because a span id can hold digits only."""
-    candidates = list(entries)
+def find_entries(entries: Iterable[LogEntry], identifier: str, time: str = "") -> list[LogEntry]:
+    """Find queries by bolt id, then by span id, because a span id can hold digits only."""
+    candidates = [entry for entry in entries if entry.time.startswith(time)]
     matches = [entry for entry in candidates if identifier.isdigit() and entry.bolt_id == int(identifier)]
-    matches = matches or [entry for entry in candidates if entry.span == identifier.lower()]
-    return max(matches, key=lambda entry: entry.ms) if matches else None
+    return matches or [entry for entry in candidates if entry.span == identifier.lower()]
+
+
+def _read_items(text: str, position: int, closing: str) -> tuple[list[str], int]:
+    items: list[str] = []
+    while text[position : position + 1] != closing:
+        if items:
+            if not text.startswith(", ", position):
+                raise ValueError(f"unexpected text at {position}")
+            position += 2
+        key = ""
+        if closing == "}":
+            match = KEY.match(text, position)
+            if match is None:
+                raise ValueError(f"no key at {position}")
+            key = f"`{match['key'].strip('`')}`: "
+            position = match.end()
+        value, position = _read_value(text, position)
+        items.append(f"{key}{value}")
+    return items, position + 1
+
+
+def _read_value(text: str, position: int) -> tuple[str, int]:
+    opening = text[position : position + 1]
+    if opening == "{":
+        items, end = _read_items(text, position + 1, closing="}")
+        return f"{{{', '.join(items)}}}", end
+    if opening == "[":
+        items, end = _read_items(text, position + 1, closing="]")
+        return f"[{', '.join(items)}]", end
+    if string := STRING.match(text, position):
+        return "'" + string["value"].replace("'", r"\'") + "'", string.end()
+    if scalar := SCALAR.match(text, position):
+        return "null" if scalar[0] == "<null>" else scalar[0], scalar.end()
+    raise ValueError(f"no value at {position}")
+
+
+def split_parameters(text: str) -> tuple[str, str]:
+    """Split the logged text into the query and its parameters, written as a Cypher map.
+
+    Raises:
+        ValueError: When a value holds text that cannot be told apart from the layout of the log.
+
+    """
+    for start in PARAMETERS.finditer(text):
+        try:
+            parameters, end = _read_value(text, start.end())
+        except ValueError:
+            continue
+        if end == len(text):
+            return text[: start.start()].strip(), parameters
+    raise ValueError("the parameters of this query cannot be read from the log")
 
 
 def without_runtime_option(query: str) -> str:
@@ -167,12 +237,12 @@ def _read_container(container: str) -> str:
     return result.stdout
 
 
-def _load(folder: Path | None, container: str) -> list[LogEntry]:
-    entries, unknown = parse_log(_read_folder(folder) if folder else _read_container(container))
+def _load(folder: Path | None, container: str | None) -> list[LogEntry]:
+    entries, unknown = parse_log(_read_folder(folder) if folder else _read_container(container or DEFAULT_CONTAINER))
     if unknown:
         sys.stderr.write(f"warning: {unknown} entries have an unknown layout and are left out\n")
     if not entries:
-        sys.exit("error: no finished query in the log. The Community edition of Neo4j writes no query log.")
+        sys.exit("error: no query in the log. The Community edition of Neo4j leaves the query log empty.")
     return entries
 
 
@@ -187,14 +257,22 @@ def _mebibytes(size: int) -> str:
 
 
 def find_slow(args: argparse.Namespace) -> None:
+    every = _load(args.logs, args.container)
     entries = [
         entry
-        for entry in _load(args.logs, args.container)
-        if (args.name is None or entry.name == args.name) and (entry.ms >= args.min_ms or entry.error)
+        for entry in every
+        if (args.name is None or entry.name == args.name)
+        and (args.text is None or args.text in entry.query)
+        and (entry.ms >= args.min_ms or entry.error)
     ]
+    unnamed = sum(entry.name is None for entry in every)
+    if args.name and unnamed:
+        sys.stderr.write(
+            f"note: {unnamed} queries have no name, such as those in a transaction. Use --text for them.\n"
+        )
     entries.sort(key=lambda entry: (entry.error is None, -getattr(entry, args.sort)))
     _print_table(
-        ["query", "ms", "planning ms", "MiB", "page hits", "bolt_id", "span_id", "result"],
+        ["query", "ms", "planning ms", "MiB", "page hits", "bolt_id", "span_id", "time", "result"],
         [
             [
                 entry.label,
@@ -202,8 +280,9 @@ def find_slow(args: argparse.Namespace) -> None:
                 f"{entry.planning_ms:,}",
                 _mebibytes(entry.memory),
                 f"{entry.page_hits:,}",
-                str(entry.bolt_id),
+                "-" if entry.bolt_id is None else str(entry.bolt_id),
                 entry.span or "-",
+                entry.time,
                 "FAILED" if entry.error else "ok",
             ]
             for entry in entries[: args.limit]
@@ -248,27 +327,42 @@ def compare(args: argparse.Namespace) -> None:
         print(f"\nIn one of the two runs only: {', '.join(only_in_one)}")
 
 
-def _entry_or_exit(args: argparse.Namespace) -> LogEntry:
-    entry = find_entry(_load(args.logs, args.container), args.identifier)
-    if entry is None:
+def _entry_or_exit(args: argparse.Namespace) -> tuple[LogEntry, str, str]:
+    entries = find_entries(_load(args.logs, args.container), identifier=args.identifier, time=args.time)
+    if not entries:
         sys.exit(f"error: no query with the bolt id or span id {args.identifier}")
-    return entry
+    if len(entries) > 1:
+        found = "\n".join(f"  {entry.time}  {entry.ms:>7} ms  {entry.label}" for entry in entries)
+        sys.exit(f"error: several queries have the id {args.identifier}. Select one with --time:\n{found}")
+    try:
+        query, parameters = split_parameters(entries[0].text)
+    except ValueError as exc:
+        sys.exit(f"error: {exc}. The logged text is:\n{entries[0].text}")
+    return entries[0], query, parameters
 
 
 def extract(args: argparse.Namespace) -> None:
-    entry = _entry_or_exit(args)
+    entry, query, parameters = _entry_or_exit(args)
     print(f"// {entry.label}: {entry.ms} ms, {_mebibytes(entry.memory)} MiB, {entry.page_hits:,} page hits")
     if entry.error:
         print(f"// {entry.error}")
-    print(f":params {entry.params}\n{entry.query};")
+    print(f":params {parameters}\n{query};")
 
 
 def profile(args: argparse.Namespace) -> None:
-    entry = _entry_or_exit(args)
-    query = entry.query if args.keep_runtime else without_runtime_option(entry.query)
-    script = f":params {entry.params}\n:begin\nPROFILE {query};\n:rollback\n"
+    if args.logs and not args.container:
+        sys.exit("error: with --logs, name the database container that holds the same data with --container")
+    entry, query, parameters = _entry_or_exit(args)
+    if not args.keep_runtime:
+        query = without_runtime_option(query)
+    if IN_TRANSACTIONS.search(query):
+        sys.stderr.write("note: a query with CALL IN TRANSACTIONS cannot be rolled back, so it is only planned\n")
+        script = f":params {parameters}\nEXPLAIN {query};\n"
+    else:
+        script = f":params {parameters}\n:begin\nPROFILE {query};\n:rollback\n"
     password = os.environ.get("NEO4J_PASSWORD", "admin")
-    command = ["docker", "exec", "-i", args.container, "cypher-shell", "-u", "neo4j", "-p", password]
+    container = args.container or DEFAULT_CONTAINER
+    command = ["docker", "exec", "-i", container, "cypher-shell", "-u", "neo4j", "-p", password, "-d", entry.database]
     result = _run([*command, "--format", "verbose"], stdin=script)
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -283,7 +377,7 @@ def profile(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--container", default=DEFAULT_CONTAINER, help="Database container (default: %(default)s)")
+    parser.add_argument("--container", help=f"Database container (default: {DEFAULT_CONTAINER})")
     parser.add_argument("--logs", type=Path, help="Read query.log* files under this folder, not from the container")
     commands = parser.add_subparsers(dest="command", required=True)
     ranking = argparse.ArgumentParser(add_help=False)
@@ -293,6 +387,7 @@ def build_parser() -> argparse.ArgumentParser:
     command = commands.add_parser("find-slow", parents=[ranking], help="List the most expensive queries")
     command.add_argument("--min-ms", type=int, default=0)
     command.add_argument("--name", help="Only this query name, such as diff_property_paths")
+    command.add_argument("--text", help="Only queries whose text contains this")
     command.set_defaults(run=find_slow)
 
     command = commands.add_parser("summary", parents=[ranking], help="Show the worst cost of each query name")
@@ -303,12 +398,14 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("large", type=Path)
     command.set_defaults(run=compare)
 
-    command = commands.add_parser("extract", help="Print the text and parameters of one query")
-    command.add_argument("identifier", help="bolt_id or span_id")
+    selection = argparse.ArgumentParser(add_help=False)
+    selection.add_argument("identifier", help="bolt_id or span_id")
+    selection.add_argument("--time", default="", help="Start of the time of the query, when several have the same id")
+
+    command = commands.add_parser("extract", parents=[selection], help="Print the text and parameters of one query")
     command.set_defaults(run=extract)
 
-    command = commands.add_parser("profile", help="Run one query again with PROFILE, then roll back")
-    command.add_argument("identifier", help="bolt_id or span_id")
+    command = commands.add_parser("profile", parents=[selection], help="Run one query again, then roll back")
     command.add_argument("--keep-runtime", action="store_true", help="Keep a leading CYPHER runtime option")
     command.add_argument("--out", type=Path, default=Path("profile-out"))
     command.set_defaults(run=profile)

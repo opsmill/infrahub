@@ -14,6 +14,7 @@ from tests.query_benchmark.growth.report import (
     BRANCH_FACTOR,
     Growth,
     Measurement,
+    describe_large_instance,
     measure,
     render_report,
     write_plans,
@@ -96,11 +97,11 @@ async def test_report_the_queries_that_fail_on_a_large_instance(
     ]
     write_plans(growths, folder=PLANS)
     with capsys.disabled():
-        print(f"\n\n{render_report(growths)}\n\nThe plans are in {PLANS}")
+        print(f"\n\n{render_report(growths)}\n\n{describe_large_instance()}\nThe plans are in {PLANS}")
 
     empty = [
         growth.case.name
         for growth in growths
-        if growth.case.returns_rows and not growth.error and growth.base.rows == 0
+        if growth.case.returns_rows and not growth.base.out_of_memory and growth.base.rows == 0
     ]
     assert not empty, "A case that returns no rows does not reach the data it should measure"

@@ -27,9 +27,15 @@ BASE_BRANCHES = 5
 LARGE_INSTANCE_BRANCHES = 100
 
 MEBIBYTE = 1024 * 1024
-# Neo4j shares this limit, 70 % of a 4 GiB heap, between all the transactions that run at the same time.
-TRANSACTION_MEMORY_LIMIT = int(0.7 * 4 * 1024 * MEBIBYTE)
-CONCURRENT_QUERIES = 4
+OUT_OF_MEMORY = "Neo.TransientError.General.MemoryPoolOutOfMemoryError"
+# The heap of the smallest and the largest size that the Enterprise installation guide documents.
+SMALL_HEAP_GIB = 8
+LARGE_HEAP_GIB = 31
+# Neo4j shares this part of the heap between all the transactions that run at the same time.
+TRANSACTION_SHARE_OF_HEAP = 0.7
+SMALL_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * SMALL_HEAP_GIB * 1024 * MEBIBYTE)
+LARGE_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * LARGE_HEAP_GIB * 1024 * MEBIBYTE)
+NOTABLE_SHARE_OF_LIMIT = 0.1
 # The Neo4j container of the test reads about 4 million records per second, so this takes about 5 seconds.
 SLOW_DB_HITS = 20_000_000
 
@@ -45,7 +51,7 @@ class Measurement:
     memory: int = 0
     plan: str = ""
     operators: tuple[str, ...] = ()
-    error: str | None = None
+    out_of_memory: bool = False
 
 
 def project(small: float, large: float, step: float, target: float, same_plan: bool) -> float:
@@ -76,8 +82,15 @@ class Growth:
     more_branches: Measurement
 
     @property
-    def error(self) -> str | None:
-        return self.base.error or self.more_nodes.error or self.more_branches.error
+    def failed_at(self) -> str | None:
+        """The first size at which the query ran out of the memory of the test container."""
+        if self.base.out_of_memory:
+            return "the base size"
+        if self.more_nodes.out_of_memory:
+            return f"{self.units} times the nodes"
+        if self.more_branches.out_of_memory:
+            return f"{BRANCH_FACTOR} times the branches"
+        return None
 
     @property
     def hits_ratio(self) -> float:
@@ -108,13 +121,15 @@ class Growth:
         return int(with_nodes * with_branches / max(more_nodes, 1))
 
     def findings(self) -> list[str]:
-        if self.error:
-            return [f"fails on the small graph: {self.error}"]
+        if self.failed_at:
+            return [f"runs out of the memory of the test container with {self.failed_at}"]
         findings = []
-        if self.projected_memory > TRANSACTION_MEMORY_LIMIT:
-            findings.append("runs out of memory")
-        elif self.projected_memory * CONCURRENT_QUERIES > TRANSACTION_MEMORY_LIMIT:
-            findings.append(f"{CONCURRENT_QUERIES} at the same time run out of memory")
+        if self.projected_memory > LARGE_MEMORY_LIMIT:
+            findings.append("runs out of memory on every documented size")
+        elif self.projected_memory > SMALL_MEMORY_LIMIT:
+            findings.append("runs out of memory on the small size")
+        elif self.projected_memory > SMALL_MEMORY_LIMIT * NOTABLE_SHARE_OF_LIMIT:
+            findings.append(f"takes {self.projected_memory / SMALL_MEMORY_LIMIT:.0%} of the memory of the small size")
         if self.case.user_waits and self.projected_hits > SLOW_DB_HITS:
             findings.append("is slow")
         # The margins leave room for the part of a query that does not grow.
@@ -146,6 +161,10 @@ async def measure(db: InfrahubDatabase, query: Query, counts_rows: bool) -> Meas
 
     The slotted runtime counts the memory of the rows it holds. The default runtime reserves a fixed
     buffer, which hides the growth on a small graph.
+
+    Raises:
+        Neo4jError: When the query fails for another reason than a lack of memory.
+
     """
     rendered = query.render()
     text = query.get_count_query() if counts_rows else rendered.text
@@ -158,7 +177,9 @@ async def measure(db: InfrahubDatabase, query: Query, counts_rows: bool) -> Meas
                 type=QueryType.WRITE,
             )
     except Neo4jError as exc:
-        return Measurement(error=str(exc.message))
+        if exc.code != OUT_OF_MEMORY:
+            raise
+        return Measurement(out_of_memory=True)
     profile = metadata["profile"]
     operators = _operators(profile)
     return Measurement(
@@ -171,11 +192,14 @@ async def measure(db: InfrahubDatabase, query: Query, counts_rows: bool) -> Meas
 
 
 def write_plans(growths: list[Growth], folder: Path) -> None:
-    """Store the plan of each query on the graph with more nodes."""
+    """Store the plan of each query, from the largest graph on which it finished."""
     folder.mkdir(parents=True, exist_ok=True)
     for growth in growths:
+        plan = growth.more_nodes.plan or growth.base.plan
+        if not plan:
+            continue
         name = re.sub(r"\W+", "-", growth.case.name)
-        (folder / f"{name}.txt").write_text(growth.more_nodes.plan, encoding="utf-8")
+        (folder / f"{name}.txt").write_text(plan, encoding="utf-8")
 
 
 def _thousands(hits: int) -> str:
@@ -184,6 +208,26 @@ def _thousands(hits: int) -> str:
 
 def _mebibytes(size: int) -> str:
     return f"{size / MEBIBYTE:,.1f}"
+
+
+def _measured(growth: Growth) -> list[str]:
+    base, larger = growth.base, growth.more_nodes
+    return [
+        "-" if larger.out_of_memory else f"{larger.rows:,}",
+        "-" if base.out_of_memory else _thousands(base.db_hits),
+        "-" if larger.out_of_memory else _thousands(larger.db_hits),
+        "-" if base.out_of_memory else _mebibytes(base.memory),
+        "-" if larger.out_of_memory else _mebibytes(larger.memory),
+    ]
+
+
+def describe_large_instance() -> str:
+    return (
+        f"A large instance has the number of nodes of each case and {LARGE_INSTANCE_BRANCHES} open branches without"
+        f" changes. Neo4j allows {_mebibytes(SMALL_MEMORY_LIMIT)} MiB for all transactions with the {SMALL_HEAP_GIB} GiB"
+        f" heap of the small size, and {_mebibytes(LARGE_MEMORY_LIMIT)} MiB with the {LARGE_HEAP_GIB} GiB heap of the"
+        " large size."
+    )
 
 
 def render_report(growths: list[Growth]) -> str:
@@ -204,20 +248,13 @@ def render_report(growths: list[Growth]) -> str:
     table = [header]
     for growth in sorted(growths, key=lambda item: not item.findings()):
         finding = ", ".join(growth.findings()) or "-"
-        if growth.error:
-            table.append([growth.case.name, *[""] * (len(header) - 2), finding])
-            continue
         table.append(
             [
                 growth.case.name,
-                f"{growth.more_nodes.rows:,}",
-                _thousands(growth.base.db_hits),
-                _thousands(growth.more_nodes.db_hits),
-                _mebibytes(growth.base.memory),
-                _mebibytes(growth.more_nodes.memory),
-                f"{growth.branch_memory_ratio:.1f}x",
-                _thousands(growth.projected_hits),
-                _mebibytes(growth.projected_memory),
+                *_measured(growth),
+                "-" if growth.failed_at else f"{growth.branch_memory_ratio:.1f}x",
+                "-" if growth.failed_at else _thousands(growth.projected_hits),
+                "-" if growth.failed_at else _mebibytes(growth.projected_memory),
                 finding,
             ]
         )
