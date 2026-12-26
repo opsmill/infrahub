@@ -1,0 +1,73 @@
+backend/infrahub/core/branch/tasks.py
+  s_7034631c3e793b::t_4f852a7364b262 44,69,75,85,188,190-195,197,199-202,205,207,210,283-285,398-401,425-430,507
+backend/infrahub/core/changelog/builder.py
+  s_7034631c3e793b::t_a2da26d27287b9 16,41,47-48,59
+backend/infrahub/core/changelog/diff.py
+  s_7034631c3e793b::t_3b58e62cc35a51 37,73,81-82,91,140,145,152
+backend/infrahub/core/rebase/errors.py
+  s_7034631c3e793b::t_a90bab9eb748eb 1-20
+backend/infrahub/core/rebase/factory.py
+  s_7034631c3e793b::t_907860c982f2bd 65,289
+backend/infrahub/core/rebase/orchestrator.py
+  s_7034631c3e793b::t_0aae02419174e6 7,9,12-16,20,29,32,73-77,108,127,148,178-180,184,260-261,263-264,271,277-282,319-321,328-329,332,336,344-347
+backend/infrahub/core/rebase/protocols.py
+  s_7034631c3e793b::t_579f4486577ad7 22,28,218-220,224
+backend/infrahub/core/rebase/refusals.py
+  s_7034631c3e793b::t_c72c8730652792 3,7-12,31-32,34,40-63,65-75,79-83,85-86,150-158
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_7034631c3e793b::t_a3890799dab818 10,15,29,109,133,146-148,154,161,207,213,234-235,240
+backend/infrahub/core/schema_change/rebase_updater.py
+  s_7034631c3e793b::t_a8c4b93012acfb 128-134,172,175,179-181,185
+backend/infrahub/core/schema_change/replay/attribute_renames.py
+  s_7034631c3e793b::t_d99ac118719592 1-50
+backend/infrahub/exceptions.py
+  s_7034631c3e793b::t_c80903810b4810 857-858,860-876
+backend/tests/component/core/changelog/test_enrichment.py
+  s_7034631c3e793b::t_3b618c6d724177 20,31,548,569-572,578,582-583
+backend/tests/component/core/rebase/helpers.py
+  s_7034631c3e793b::t_42497a277f925b 33,52,269,303,353,384,386
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_7034631c3e793b::t_9b3d9f9aab6ff1 7,17,19-20,23,42,45,63,87-90,259-375
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_7034631c3e793b::t_72e3f75eb53995 15,20,297,313-317,322,356
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_7034631c3e793b::t_b6b006d2bee4f2 21,30,85,331,352-356,361-363,375,411,470-471,496,536-537
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_7034631c3e793b::t_cc0bdaffd64ed9 27,360,362
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_7034631c3e793b::t_a481152b54211d 10-11,29,36,287-312
+backend/tests/functional/schema_change/shared.py
+  s_7034631c3e793b::t_93d4cbf062a025 3,24,406-407
+backend/tests/functional/schema_change/test_rebase_then_merge_schema_changes.py
+  s_7034631c3e793b::t_f449077797888e 8,178-191
+backend/tests/helpers/failing_migration.py
+  s_7034631c3e793b::t_350076662a6119 3,5-56
+backend/tests/unit/core/rebase/helpers.py
+  s_7034631c3e793b::t_8cecaa3ef27aae 23,26,239,273-275
+backend/tests/unit/core/rebase/test_errors.py
+  s_7034631c3e793b::t_a31dd1f7bedf76 1-16
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_7034631c3e793b::t_eb09f85719d046 26,30,37,46,477,568-569,582,888-892,899,901,916,923,930,937-938,945,950-951,954,957,987,995-998,1002,1006,1042-1043,1047-1057,1063-1065
+backend/tests/unit/core/rebase/test_refusals.py
+  s_7034631c3e793b::t_22a5d52d681d92 1-45
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_7034631c3e793b::t_effe11e1646d0d 15,29,309-311,351
+backend/tests/unit/core/schema_change/replay/test_attribute_renames.py
+  s_7034631c3e793b::t_a7879b52a38d6b 1-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5edc7f0fbd4e41091b4c8fd00eb641ca7573b56c",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
