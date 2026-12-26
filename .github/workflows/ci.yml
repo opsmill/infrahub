@@ -553,7 +553,7 @@ jobs:
           exit 1
       - name: Debounce push events
         # Wait for a newer release push to cancel this run before it takes a huge runner.
-        # Each stable and develop push has its own concurrency group (#11926), so waiting saves no work.
+        # Each stable and develop push has its own concurrency group, so waiting saves no work.
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-')
         run: sleep "$PUSH_DEBOUNCE_SECONDS"
 
