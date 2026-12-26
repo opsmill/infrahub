@@ -96,21 +96,13 @@ Use the [redundancy review procedure](../../guides/backend/choosing-tests.md#rev
 to compare failure modes before deleting coverage. The rules for third-party behavior above and
 [independent expected values](#assert-exact-expectations) still apply.
 
+### Replaced library methods
+
+When Infrahub replaces a method of a library with its own function, add a unit test that compares the two signatures with `inspect.signature`. An upgrade that changes the parameters then fails in CI, not at runtime with a `TypeError`. `backend/tests/unit/workers/test_infrahub_async.py` compares the names, kinds and defaults of the parameters.
+
 ## Async tests
 
-The project sets `asyncio_mode = "auto"` in `pyproject.toml`, so any `async def test_*` function is automatically driven by `pytest-asyncio`. **Do not** wrap async code in `asyncio.run(...)` inside synchronous tests — declare the test function `async` and `await` directly:
-
-```python
-# Good
-async def test_returns_config() -> None:
-    cfg = await get_config()
-    assert cfg.ldap.enabled is False
-
-# Bad — wraps the event loop unnecessarily
-def test_returns_config() -> None:
-    cfg = asyncio.run(get_config())
-    assert cfg.ldap.enabled is False
-```
+Declare the test function `async` and `await` directly. Never call `asyncio.run(...)` in a synchronous test: `asyncio_mode = "auto"` in `pyproject.toml` already runs every `async def test_*` function.
 
 ## One database session per concurrent path
 
@@ -132,7 +124,9 @@ Code that opens a session of its own is safe to race: flows do, pinned by [`test
 
 Search for an existing schema before defining one in a test, and search by the shape the test needs (an optional cardinality-one relationship to a generic, a hierarchy), not by name. Shared schemas live in two places:
 
-- [`tests/helpers/schema/`](../../../backend/tests/helpers/schema/): node and generic constants (`CAR`, `DEVICE`, `TAG`, `PERSON`) and `SchemaRoot` bundles (`CAR_SCHEMA`, `DEVICE_SCHEMA`, `LOCATION_SCHEMA`), registered with the `load_schema` helper
+- [`tests/helpers/schema/`](../../../backend/tests/helpers/schema/): node and generic constants (`CAR`, `DEVICE`, `TAG`, `PERSON`) and `SchemaRoot` bundles (`CAR_SCHEMA`, `DEVICE_SCHEMA`, `LOCATION_SCHEMA`), registered with a helper from the same package:
+  - `load_schema` when the test only needs the schema in the registry
+  - `save_schema` when the test reads the schema from the database. It writes only the kinds of the schema you pass; `load_schema(..., update_db=True)` without a `limit` also writes the whole core schema, which is much slower
 - the schema fixtures in `backend/tests/conftest.py` and `backend/tests/component/conftest.py`, such as `car_person_schema`, `generic_car_person_schema` and `hierarchical_location_schema`
 
 ```python

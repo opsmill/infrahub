@@ -210,10 +210,11 @@ The parent layout owns loading/error states for its data fetch. Children mount o
 
 ```tsx
 function ParentLayout() {
-  const { data, isPending, error } = useFeatureQuery();
+  const { data, isPending } = useFeatureQuery();
 
   if (isPending) return <LoadingIndicator />;
-  if (error || !data) return <ErrorState />;
+  // A failed refetch keeps `data`, so the open tab stays on screen
+  if (data === undefined) return <ErrorState />;
 
   return (
     <Card>

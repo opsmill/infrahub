@@ -62,7 +62,7 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 
 ### Guides (How to do X)
 
-- `dev/guides/frontend/writing-unit-tests.md` - Unit tests for TypeScript functions
-- `dev/guides/frontend/writing-component-tests.md` - React component tests
+- `dev/guides/frontend/writing-unit-tests.md` - Unit tests for TypeScript functions — load before adding, changing or reviewing a `.test.ts` file, and check the test against its *Quality Checklist*
+- `dev/guides/frontend/writing-component-tests.md` - React component tests — load before adding, changing or reviewing a `.test.tsx` file, and check the test against its *Quality Checklist*
 - `dev/guides/frontend/writing-e2e-tests.md` - E2E tests (pytest-playwright)
 - `dev/guides/frontend/adding-an-auth-method.md` - Step-by-step recipe for adding a new login method
