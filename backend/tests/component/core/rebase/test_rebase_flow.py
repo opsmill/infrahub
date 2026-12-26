@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -11,7 +11,6 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.rollback_handler import PreMergeState
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
@@ -29,10 +28,12 @@ from tests.component.core.rebase.helpers import (
     STOPPED_WORKER_ID,
     USER_ID,
     CarBranch,
+    DelegatingGraphRebaser,
     RebaseStopper,
     assert_branch_is_rebased,
     build_context,
     build_orchestrator,
+    replace_collaborators,
 )
 from tests.component.core.schema_change.staging.helpers import leave_stopped_apply_on_branch
 from tests.helpers.branch_edges import has_end_time, read_edges
@@ -60,6 +61,24 @@ def read_edges_of_name(edges: dict[str, StoredEdge], name: str) -> list[StoredEd
         for edge in edges.values()
         if edge.edge_type == DatabaseEdgeType.HAS_VALUE.value and edge.end.properties.get("value") == name
     ]
+
+
+class MoveFailedError(Exception):
+    """The error of a move of the edges that failed."""
+
+
+class FailingMoveGraphRebaser(DelegatingGraphRebaser):
+    """A graph rebaser whose move raises once its first batch has committed."""
+
+    nbr_moved_edges = 0
+    """The number of edges that held the rebase time as their start time when the move raised."""
+
+    @override
+    async def move(self, *, branch: Branch, at: Timestamp) -> int:
+        await stop_move_after_its_first_batch(db=self.db, branch=branch, at=at)
+        edges = await read_edges(db=self.db, branch_name=branch.name)
+        self.nbr_moved_edges = len([edge for edge in edges.values() if edge.properties["from"] == at.to_string()])
+        raise MoveFailedError("The move of the edges failed")
 
 
 @pytest.fixture
@@ -120,7 +139,7 @@ STOPPED_REBASE_CASES = [
 
 
 class TestRebaseFlow:
-    """The tests share one database, and each test rebases a branch of its own or rolls back its rebase.
+    """The tests share one database, and each test rebases a branch of its own.
 
     The test that changes a car of the default branch that every branch renames runs last.
     """
@@ -274,46 +293,34 @@ class TestRebaseFlow:
         assert {key: await memory_cache.get(key=key) for key in locks_of_the_apply} == locks_of_the_apply
         await verify_graph(db=db)
 
-    async def test_rollback_leaves_the_branch_as_before_a_move_that_stopped_after_its_first_batch(
+    async def test_rebase_whose_move_fails_after_its_first_batch_raises_the_error_and_leaves_the_branch_as_before(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         car_branch_factory: Callable[[str], Awaitable[CarBranch]],
         memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
     ) -> None:
-        branch_name = "move-rolled-back"
+        branch_name = "move-that-fails"
         branch = (await car_branch_factory(branch_name)).branch
         before = await read_branch_state(db=db, branch_name=branch_name)
-        stored_before = await Branch.get_by_name(db=db, name=branch_name)
         orchestrator = await build_orchestrator(
             db=db, default_branch=default_branch_scope_class, branch=branch, cache=memory_cache
         )
-        rebase_at = Timestamp()
-        pre_state = PreMergeState(
-            captured_at=rebase_at,
-            target_schema_changed_at=branch.schema_changed_at,
-            source_branched_from=branch.get_branched_from(),
-        )
-        await orchestrator.state_store.start(branch=branch, at=rebase_at)
-        await stop_move_after_its_first_batch(db=db, branch=branch, at=rebase_at)
-        stopped = await read_branch_state(db=db, branch_name=branch_name)
-        moved_edges = [edge for edge in stopped.edges.values() if edge.properties["from"] == rebase_at.to_string()]
-        assert len(moved_edges) == NBR_EDGES_OF_THE_FIRST_BATCH
-        assert stopped.status is BranchStatus.NEED_REBASE
+        graph_rebaser = FailingMoveGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser)
 
-        is_rolled_back = await orchestrator.rollback_handler.rollback(
-            step_timestamps=[], pre_merge_state=pre_state, application=None, user_id=USER_ID
-        )
+        with pytest.raises(MoveFailedError, match=r"^The move of the edges failed$"):
+            await replace_collaborators(orchestrator, graph_rebaser=graph_rebaser).rebase(
+                context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
+            )
 
-        assert is_rolled_back is True
+        assert graph_rebaser.nbr_moved_edges == NBR_EDGES_OF_THE_FIRST_BATCH
         assert await read_branch_state(db=db, branch_name=branch_name) == before
         assert (before.status, before.rebase_started_at, before.status_before_rebase) == (
             BranchStatus.OPEN,
             None,
             None,
         )
-        stored = await Branch.get_by_name(db=db, name=branch_name)
-        assert stored.schema_changed_at == stored_before.schema_changed_at
         await verify_graph(db=db)
 
     async def test_rebase_refused_for_a_conflict_leaves_the_branch_with_the_status_that_it_had(

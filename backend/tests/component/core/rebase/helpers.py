@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -48,8 +48,8 @@ if TYPE_CHECKING:
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateMigrationInfo
-    from infrahub.core.rebase.protocols import GraphRebaser
-    from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder
+    from infrahub.core.rebase.protocols import GraphRebaser, RebaseEnder, RebaseStateStore, StepApplierBuilder
+    from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
     from tests.helpers.branch_state import BranchState
@@ -157,6 +157,7 @@ async def assert_branch_is_rebased(
     assert [edge for edge in edges.values() if holds_previous_start_time(edge) or has_end_time(edge)] == []
     assert before.schema_hash is not None
     assert stored.active_schema_hash.main == before.schema_hash.main
+    assert stored.schema_changed_at == before.schema_changed_at
     assert await read_hash_of_schema_in_database(db=db, branch_name=branch_name) == before.schema_hash.main
     await verify_graph(db=db)
 
@@ -244,6 +245,67 @@ async def build_orchestrator(
     )
 
 
+class WorkerStoppedError(Exception):
+    """The error of the end of a rebase whose worker stopped."""
+
+
+class EnderOfAStoppedWorker:
+    """An ender that ends nothing for a rebase that failed, as when the worker of that rebase stopped.
+
+    The end of an earlier rebase runs as the ender that is given runs it.
+    """
+
+    def __init__(self, *, ender: RebaseEnder) -> None:
+        self.ender = ender
+
+    async def end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
+        return await self.ender.end(branch=branch, user_id=user_id)
+
+    async def end_under_graph_lock(
+        self,
+        *,
+        branch: Branch,
+        failure: str,
+        user_id: str,
+    ) -> StoppedRebaseOutcome:
+        raise WorkerStoppedError(f"The worker of the rebase of branch '{branch.name}' stopped")
+
+
+def replace_collaborators(
+    orchestrator: RebaseOrchestrator,
+    *,
+    stopped_rebase_ender: RebaseEnder | None = None,
+    state_store: RebaseStateStore | None = None,
+    graph_rebaser: GraphRebaser | None = None,
+    build_step_applier: StepApplierBuilder | None = None,
+) -> RebaseOrchestrator:
+    """Return an orchestrator with the collaborators that are given in place of those of `orchestrator`."""
+    return RebaseOrchestrator(
+        branch=orchestrator.branch,
+        default_branch=orchestrator.default_branch,
+        apply_gate=orchestrator.apply_gate,
+        rebase_gate=orchestrator.rebase_gate,
+        rebase_locker=orchestrator.rebase_locker,
+        stopped_rebase_ender=stopped_rebase_ender or orchestrator.stopped_rebase_ender,
+        lock_cleaner=orchestrator.lock_cleaner,
+        global_locks_to_clear=orchestrator.global_locks_to_clear,
+        lock_registry=orchestrator.lock_registry,
+        diff_locker=orchestrator.diff_locker,
+        state_store=state_store or orchestrator.state_store,
+        refresh_announcer=orchestrator.refresh_announcer,
+        diff_update_requester=orchestrator.diff_update_requester,
+        branch_changes_reader=orchestrator.branch_changes_reader,
+        merge_applications=orchestrator.merge_applications,
+        schema_gate=orchestrator.schema_gate,
+        build_step_applier=build_step_applier or orchestrator.build_step_applier,
+        schema_manager=orchestrator.schema_manager,
+        graph_rebaser=graph_rebaser or orchestrator.graph_rebaser,
+        branched_from_mover=orchestrator.branched_from_mover,
+        clock=orchestrator.clock,
+        log=orchestrator.log,
+    )
+
+
 class RemovalStoppedError(Exception):
     """The error of a removal of the stored start times whose statement was terminated."""
 
@@ -252,11 +314,8 @@ def describe_stopped_removal(branch_name: str) -> str:
     return f"The removal of the stored start times of branch '{branch_name}' stopped"
 
 
-class StoppingRemovalGraphRebaser:
-    """A graph rebaser whose removal of the stored start times stops once its first batch has committed.
-
-    The three other passes run as the graph rebaser that is given runs them.
-    """
+class DelegatingGraphRebaser:
+    """A graph rebaser that runs each pass as the graph rebaser that is given runs it."""
 
     def __init__(self, *, db: InfrahubDatabase, graph_rebaser: GraphRebaser) -> None:
         self.db = db
@@ -272,6 +331,14 @@ class StoppingRemovalGraphRebaser:
         return await self.graph_rebaser.delete_closed_edges(branch=branch, at=at)
 
     async def remove_start_times(self, *, branch: Branch) -> int:
+        return await self.graph_rebaser.remove_start_times(branch=branch)
+
+
+class StoppingRemovalGraphRebaser(DelegatingGraphRebaser):
+    """A graph rebaser whose removal of the stored start times stops once its first batch has committed."""
+
+    @override
+    async def remove_start_times(self, *, branch: Branch) -> int:
         await stop_removal_after_its_first_batch(db=self.db, branch=branch)
         raise RemovalStoppedError(describe_stopped_removal(branch_name=branch.name))
 
@@ -279,33 +346,16 @@ class StoppingRemovalGraphRebaser:
 async def build_orchestrator_whose_removal_stops(
     db: InfrahubDatabase, default_branch: Branch, branch: Branch, cache: MemoryCache
 ) -> RebaseOrchestrator:
-    """Build the orchestrator of a rebase that raises `RemovalStoppedError` once the first batch of its removal has committed.
+    """Build the orchestrator of a rebase whose worker stops once the first batch of its removal has committed.
 
-    Every other collaborator is the one that the factory of the orchestrator builds.
+    The rebase raises `RemovalStoppedError` and leaves the branch as it is at that point. Every other collaborator is
+    the one that the factory of the orchestrator builds.
     """
     orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=cache)
-    return RebaseOrchestrator(
-        branch=orchestrator.branch,
-        default_branch=orchestrator.default_branch,
-        apply_gate=orchestrator.apply_gate,
-        rebase_gate=orchestrator.rebase_gate,
-        rebase_locker=orchestrator.rebase_locker,
-        stopped_rebase_ender=orchestrator.stopped_rebase_ender,
-        lock_cleaner=orchestrator.lock_cleaner,
-        global_locks_to_clear=orchestrator.global_locks_to_clear,
-        lock_registry=orchestrator.lock_registry,
-        diff_locker=orchestrator.diff_locker,
-        state_store=orchestrator.state_store,
-        refresh_announcer=orchestrator.refresh_announcer,
-        diff_update_requester=orchestrator.diff_update_requester,
-        branch_changes_reader=orchestrator.branch_changes_reader,
-        conflict_gate=orchestrator.conflict_gate,
-        schema_rebaser=orchestrator.schema_rebaser,
+    return replace_collaborators(
+        orchestrator,
+        stopped_rebase_ender=EnderOfAStoppedWorker(ender=orchestrator.stopped_rebase_ender),
         graph_rebaser=StoppingRemovalGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser),
-        branched_from_mover=orchestrator.branched_from_mover,
-        rollback_handler=orchestrator.rollback_handler,
-        clock=orchestrator.clock,
-        log=orchestrator.log,
     )
 
 

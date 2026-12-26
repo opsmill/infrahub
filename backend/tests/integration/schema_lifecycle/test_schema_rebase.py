@@ -12,6 +12,7 @@ from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.schema import SchemaRoot
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 WIDGET_KIND = "TestingWidget"
@@ -56,6 +57,7 @@ class TestSchemaRebase(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def rebased_branch(self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient) -> str:
+        await store_default_branch_schema(db=db)
         response = await client.schema.load(schemas=[_widget_schema("name")])
         assert not response.errors
 

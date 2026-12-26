@@ -155,8 +155,9 @@ class TestSchemaLifecycleValidatorRebase(TestSchemaLifecycleBase):
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
-        assert little_john.id in exc.value.message
-        assert "Attribute-level 'regex' constraint violation" in exc.value.message
+        assert (
+            f"The validation attribute.regex.update of the attribute 'name' of '{PERSON_KIND}' failed for 1 object."
+        ) in exc.value.message
 
     async def test_step_02_node_unique_rebase_failure(
         self,
@@ -186,9 +187,9 @@ class TestSchemaLifecycleValidatorRebase(TestSchemaLifecycleBase):
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
-        assert initial_dataset["accord"] in exc.value.message
-        assert another_civic.id in exc.value.message
-        assert "node.uniqueness_constraints.update" in exc.value.message
+        assert (
+            f"The validation node.uniqueness_constraints.update of the kind '{CAR_KIND}' failed for 2 objects."
+        ) in exc.value.message
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
         await verify_graph(db=db)

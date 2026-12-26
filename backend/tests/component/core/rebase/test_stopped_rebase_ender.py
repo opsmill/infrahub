@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub import lock
 from infrahub.cli.db import mark_branches_needing_rebase
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
@@ -18,21 +17,14 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.query.branch import REBASE_PREVIOUS_FROM_PROPERTY
-from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
-from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.graph_rebaser import BranchGraphRebaser
-from infrahub.core.rebase.rebase_locker import RebaseLocker
-from infrahub.core.rebase.refresh_announcer import SilentBranchRefreshAnnouncer
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
-from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.locks.cleaner import StaleLockCleaner
-from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.component.core.rebase.helpers import (
     REBASE_DEADLINE_SECONDS,
     CarBranch,
@@ -134,29 +126,22 @@ def graph_rebaser(db: InfrahubDatabase) -> BranchGraphRebaser:
 
 @pytest.fixture
 def ender(
-    graph_rebaser: BranchGraphRebaser, state_store: RebaseBranchStateStore, memory_cache: MemoryCache
+    db: InfrahubDatabase, graph_rebaser: BranchGraphRebaser, state_store: RebaseBranchStateStore
 ) -> StoppedRebaseEnder:
     """The ender for a caller that holds the rebase lock, which reads no worker and sends no message."""
-    worker_liveness = StaticWorkerLiveness(active_worker_ids=set())
-    lock_cleaner = StaleLockCleaner(cache=memory_cache, worker_liveness=worker_liveness)
+    ender = build_ender(db=db)
     return StoppedRebaseEnder(
-        rebase_gate=RebaseGate(
-            state_reader=StagedApplyStateReader(
-                cache=memory_cache,
-                worker_liveness=worker_liveness,
-                grace_period_seconds=0,
-                lock_namespace=BRANCH_REBASE_LOCK_NAMESPACE,
-            ),
-            clock=Timestamp,
-        ),
-        rebase_locker=RebaseLocker(
-            lock_cleaner=lock_cleaner, lock_registry=lock.registry, branch_refresher=state_store
-        ),
-        lock_cleaner=lock_cleaner,
-        lock_registry=lock.registry,
-        refresh_announcer=SilentBranchRefreshAnnouncer(),
+        rebase_gate=ender.rebase_gate,
+        rebase_locker=ender.rebase_locker,
+        lock_cleaner=ender.lock_cleaner,
+        lock_registry=ender.lock_registry,
+        refresh_announcer=ender.refresh_announcer,
         graph_rebaser=graph_rebaser,
         state_store=state_store,
+        merge_applications=ender.merge_applications,
+        build_rollback_handler=ender.build_rollback_handler,
+        schema_reader=ender.schema_reader,
+        schema_manager=ender.schema_manager,
     )
 
 
@@ -417,8 +402,7 @@ class TestEndOfARebaseThatStoppedAfterTheBranchMoved:
         assert Timestamp(stopped.get_branched_from()) > Timestamp(stopped.rebase_started_at)
         edges_after_stop = await read_edges(db=db, branch_name=branch_name)
         assert len([edge for edge in edges_after_stop.values() if holds_previous_start_time(edge)]) > 0
-        hash_after_stop = stopped.active_schema_hash.main
-        assert hash_after_stop != before.schema_hash.main
+        assert stopped.active_schema_hash.main == before.schema_hash.main
 
         outcome = await build_ender(db=db).end(branch=stopped, user_id=USER_ID)
 
@@ -429,7 +413,6 @@ class TestEndOfARebaseThatStoppedAfterTheBranchMoved:
         assert stored.status_before_rebase is None
         edges = await read_edges(db=db, branch_name=branch_name)
         assert [edge for edge in edges.values() if holds_previous_start_time(edge) or has_end_time(edge)] == []
-        assert stored.active_schema_hash.main == hash_after_stop
         assert stored.active_schema_hash.main == await read_hash_of_schema_in_database(db=db, branch_name=branch_name)
         assert stored.active_schema_hash.main == default_branch_scope_class.active_schema_hash.main
         await verify_graph(db=db)
