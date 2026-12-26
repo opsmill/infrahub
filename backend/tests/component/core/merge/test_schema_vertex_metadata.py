@@ -1,7 +1,8 @@
 """The copy of the metadata of the schema vertices, and what a rollback restores on them after a schema save.
 
 The tests of the first class share one default branch, on which the metadata is copied inside a transaction, a schema
-change is saved and then rolled back. The second class copies the metadata of a new default branch in batches.
+change is saved and then rolled back; the same change is then saved and rolled back on another branch, with no copy.
+The second class copies the metadata of a new default branch in batches.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.initialization import create_branch
 from infrahub.core.merge.schema_vertex_metadata import SchemaVertexMetadataCopyQuery, SchemaVertexMetadataRepository
 from infrahub.core.node import Node
 from infrahub.core.query.rollback import RollbackScope
@@ -177,7 +179,8 @@ class TestSchemaVertexMetadataCopy:
         person = await Node.init(db=db, schema=PERSON_KIND, branch=default_branch)
         await person.new(db=db, name="John", height=180)
         await person.save(db=db)
-        origin_schema = registry.schema.get_schema_branch(name=default_branch.name)
+        # A save changes the registry schema in place, so the schema to restore is a copy.
+        origin_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
         car_schema = origin_schema.get(name=CAR_KIND, duplicate=False)
         color_attribute_vertex_id = await _vertex_id(db=db, uuid=car_schema.get_attribute(name="color").get_id())
         tag_vertex_id = await _vertex_id(db=db, uuid=origin_schema.get(name=TAG_KIND, duplicate=False).get_id())
@@ -269,6 +272,49 @@ class TestSchemaVertexMetadataCopy:
     async def test_graph_is_valid_after_the_rollback(
         self, db: InfrahubDatabase, rolled_back_save: RolledBackSave
     ) -> None:
+        await verify_graph(db=db)
+
+    async def test_save_and_rollback_on_another_branch_keep_the_metadata_of_every_schema_vertex_without_a_copy(
+        self, db: InfrahubDatabase, rolled_back_save: RolledBackSave
+    ) -> None:
+        branch = await create_branch(branch_name="schema-save", db=db)
+        origin_schema = registry.schema.get_schema_branch(name=branch.name).duplicate()
+        candidate = build_schema_candidate_builder().from_operations(
+            branch_schema=origin_schema,
+            operations=[RELABEL_COLOR, ADD_NBR_DOORS, REMOVE_TAG],
+            default_branch_schema=origin_schema,
+        )
+        assert candidate.validation.errors == []
+        before_save = await _schema_vertex_metadata(db=db)
+        save_at = Timestamp()
+
+        await build_direct_coordinator(db=db).execute(
+            branch=branch,
+            origin_schema=origin_schema,
+            rollback_schema=origin_schema,
+            candidate_schema=candidate.schema,
+            at=save_at,
+            diff=candidate.validation.diff,
+            limit=candidate.validation.diff.all,
+            user_id=SAVE_USER_ID,
+            manage_rollback=False,
+            step_id=None,
+        )
+
+        saved_schema = registry.schema.get_schema_branch(name=branch.name)
+        saved_car = saved_schema.get_node(name=CAR_KIND, duplicate=False)
+        assert saved_car.get_attribute(name="color").label == "Paint"
+        assert "nbr_doors" in saved_car.attribute_names
+        assert not saved_schema.has(name=TAG_KIND)
+        after_save = await _schema_vertex_metadata(db=db)
+        created_vertex_ids = after_save.keys() - before_save.keys()
+        assert created_vertex_ids
+        assert {after_save[vertex_id].current for vertex_id in created_vertex_ids} == {(None, None)}
+        assert {vertex_id: after_save[vertex_id] for vertex_id in before_save} == before_save
+
+        await GraphRollbacker(db=db).rollback(target_branch=branch, ats=[save_at], scope=RollbackScope.AT_TIMESTAMP)
+
+        assert await _schema_vertex_metadata(db=db) == before_save
         await verify_graph(db=db)
 
     @pytest.mark.parametrize("in_transaction", [False, True], ids=["in_batches", "inside_a_transaction"])

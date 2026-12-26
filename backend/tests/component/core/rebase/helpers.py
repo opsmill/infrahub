@@ -12,6 +12,7 @@ from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
@@ -22,6 +23,8 @@ from infrahub.core.rebase.factory import build_rebase_orchestrator, build_stoppe
 from infrahub.core.rebase.orchestrator import RebaseOrchestrator
 from infrahub.core.rebase.refresh_announcer import SilentBranchRefreshAnnouncer
 from infrahub.core.registry import registry
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
@@ -37,8 +40,13 @@ from tests.helpers.stopped_rebase_move import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
+    from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.rebase.protocols import GraphRebaser
     from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
     from tests.helpers.branch_state import BranchState
 
@@ -147,6 +155,40 @@ async def assert_branch_is_rebased(
     assert stored.active_schema_hash.main == before.schema_hash.main
     assert await read_hash_of_schema_in_database(db=db, branch_name=branch_name) == before.schema_hash.main
     await verify_graph(db=db)
+
+
+@dataclass(frozen=True)
+class SchemaChangeOfDefaultBranch:
+    origin_schema: SchemaBranch
+    candidate_schema: SchemaBranch
+    migrations: list[SchemaUpdateMigrationInfo]
+
+
+async def run_migrations_of_step(
+    db: InfrahubDatabase,
+    branch: Branch,
+    schema_change: SchemaChangeOfDefaultBranch,
+    migrations: list[SchemaUpdateMigrationInfo],
+    at: Timestamp,
+    node_scope: MigrationNodeScope | None,
+    operation_ats: Sequence[Timestamp],
+) -> None:
+    """Run migrations of a schema change of the default branch on a rebased branch, as a step after the rebase does."""
+    errors, exception = await SchemaUpdateMigrationRunner(
+        executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+    ).run(
+        branch=branch,
+        origin_schema=schema_change.origin_schema,
+        candidate_schema=schema_change.candidate_schema,
+        at=at,
+        migrations=migrations,
+        context=None,
+        user_id=SYSTEM_USER_ID,
+        step_id=None,
+        node_scope=node_scope,
+        operation_ats=operation_ats,
+    )
+    assert (errors, exception) == ([], None)
 
 
 def build_context(default_branch: Branch) -> InfrahubContext:
