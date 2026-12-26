@@ -24,7 +24,7 @@ artifact_definitions:
     transformation: "switch-config-template"
 ```
 
-When the group's membership changes, the next artifact generation run picks up the new members automatically. See [artifacts](../artifacts/overview) for the full specification.
+Group membership decides which objects an artifact definition covers, not when Infrahub generates their artifacts. A new member gets its artifact at the next run that covers it. See [when artifacts regenerate](../artifacts/overview#when-artifacts-regenerate) for what starts a run.
 
 ## Target a group from a Transformation
 
