@@ -78,8 +78,9 @@ from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
 from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import (
-    BranchNodeChange,
+    ADDED_ATTRIBUTE_CHANGES,
     RenamedKindNodeChangeDetector,
+    UncarriedNodeChanges,
 )
 from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
 from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
@@ -204,12 +205,18 @@ def build_planned_kind_renames() -> PlannedKindRenames:
 
 
 def build_renamed_kind_node_change_detector(
-    db: InfrahubDatabase, default_branch_name: str
+    *, db: InfrahubDatabase, default_branch_name: str, branch_changes: UncarriedNodeChanges
 ) -> RenamedKindNodeChangeDetector:
+    """Build the detector of the changed nodes of the kinds that one side of an operation renamed.
+
+    Args:
+        branch_changes: The changes of the branch that refuse the operation when the default branch renamed the kind.
+
+    """
     return RenamedKindNodeChangeDetector(
         node_change_reader=KindNodeChangeRepository(db=db, default_branch=default_branch_name),
         kind_renames=build_planned_kind_renames(),
-        branch_changes=frozenset({BranchNodeChange.ADDED_ATTRIBUTE}),
+        branch_changes=branch_changes,
     )
 
 
@@ -336,7 +343,11 @@ def build_before_merge_reader(
     return BeforeMergeReader(
         plan_builder=plan_builder,
         renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
-        renamed_kind_detector=build_renamed_kind_node_change_detector(db=db, default_branch_name=default_branch_name),
+        renamed_kind_detector=build_renamed_kind_node_change_detector(
+            db=db,
+            default_branch_name=default_branch_name,
+            branch_changes=ADDED_ATTRIBUTE_CHANGES,
+        ),
         schema_changes=build_schema_change_repository(db=db),
         constraint_reader=constraint_reader,
         scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),

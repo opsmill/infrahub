@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import NodeEdgeStatuses
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import (
         StagedSchemaChange,
@@ -91,10 +92,16 @@ class RenamedKindNodeChangeReader(Protocol):
         """Return the nodes that the default branch deleted, gave an attribute or gave a peer; a peer that it removed is not read."""
         ...
 
-    async def get_nodes_given_an_attribute_on_branch(
-        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    async def get_nodes_changed_on_branch(
+        self,
+        *,
+        kinds: Sequence[str],
+        branch: str,
+        branched_from: Timestamp,
+        edge_statuses: NodeEdgeStatuses,
+        max_listed: int,
     ) -> list[KindNodeChanges]:
-        """Return the nodes to which the branch added an attribute."""
+        """Return the nodes whose vertex has an edge of the branch with one of these types and statuses, each node once."""
         ...
 
 

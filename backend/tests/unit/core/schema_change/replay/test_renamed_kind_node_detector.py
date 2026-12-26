@@ -7,7 +7,8 @@ from infrahub.core.schema_change.factory import build_planned_kind_renames
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import (
-    BranchNodeChange,
+    ADDED_ATTRIBUTE_CHANGES,
+    EVERY_NODE_CHANGE,
     RenamedKindNodeChangeDetector,
     RenamedKindNodeRefusal,
 )
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import UncarriedNodeChanges
 
 BRANCH_NAME = "branch-1"
 BRANCHED_FROM = "2026-12-08T09:00:00.000000Z"
@@ -64,12 +66,15 @@ def build_plan(
 
 
 async def detect(
-    plan: SchemaReplayPlan, reader: FakeRenamedKindNodeChangeReader, ancestor_schema: SchemaBranch
+    plan: SchemaReplayPlan,
+    reader: FakeRenamedKindNodeChangeReader,
+    ancestor_schema: SchemaBranch,
+    branch_changes: UncarriedNodeChanges = ADDED_ATTRIBUTE_CHANGES,
 ) -> list[RenamedKindNodeRefusal]:
     detector = RenamedKindNodeChangeDetector(
         node_change_reader=reader,
         kind_renames=build_planned_kind_renames(),
-        branch_changes=frozenset({BranchNodeChange.ADDED_ATTRIBUTE}),
+        branch_changes=branch_changes,
     )
     return await detector.detect(
         plan=plan, ancestor_schema=ancestor_schema, branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM)
@@ -107,6 +112,26 @@ async def test_attribute_that_the_branch_added_to_a_node_of_a_kind_that_the_defa
         "new branch created after the rename."
     )
     assert reader.requests == [request(BRANCH_NAME)]
+
+
+async def test_nodes_that_the_branch_changed_are_refused_when_every_change_counts(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_TAG_TO_LABEL]])
+    reader = FakeRenamedKindNodeChangeReader(
+        branch_changes=[KindNodeChanges(kind=TAG, node_ids=tuple(ELEVEN_NODE_IDS[:2]), total=2)]
+    )
+
+    refusals = await detect(plan, reader, equivalence_base_schema, branch_changes=EVERY_NODE_CHANGE)
+
+    assert [refusal.message for refusal in refusals] == [
+        "The default branch renamed the kind 'TestingTag' to 'TestingLabel', and the branch changed 2 nodes of that kind "
+        "(18a2cd60-0001-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0002-4a6b-9c3d-2e4f6a8b0c1d): it deleted them, added or removed "
+        "an attribute, changed their peers, owners or sources, or changed the nodes that have them as an owner or a "
+        "source. Make the branch's changes again on a new branch created after the rename."
+    ]
+    assert reader.requests == [request(BRANCH_NAME)]
+    assert reader.requested_edge_statuses == [EVERY_NODE_CHANGE.edge_statuses]
 
 
 async def test_nodes_that_the_default_branch_changed_of_a_kind_that_the_branch_renamed_are_refused_with_the_first_ten(
