@@ -1,0 +1,47 @@
+backend/tests/component/core/rebase/changes_on_both_sides.py
+  s_7034631c3e793b::t_994673a9f8ebaa 12,24-30,40-49,61-63,98-108
+backend/tests/component/core/rebase/helpers.py
+  s_7034631c3e793b::t_0b81dd729c9d9d 11,21,23,32,37,45,47,50,57,61,163-186,408-464,493-513,519-528,531-536,538
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_7034631c3e793b::t_3ce03b3c2d79c8 42,284-285
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_7034631c3e793b::t_66daf6771fb104 5,32-33,46
+backend/tests/component/core/rebase/test_rebase_rollback.py
+  s_7034631c3e793b::t_8e9ec740e477b2 1-341
+backend/tests/component/core/rebase/test_rebase_with_steps.py
+  s_7034631c3e793b::t_5bea39868b9f26 20-21,241-245
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_7034631c3e793b::t_df4d77f023d087 14,17,29,34,41,147,261,314-315
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_7034631c3e793b::t_f558fab3c01bf7 4-5,12,25-26,39,42-43,48,51,54,56,58-59,65,71,430-702
+backend/tests/component/core/test_branch_rebase.py
+  s_7034631c3e793b::t_d34714430edea9 48,708
+backend/tests/functional/branch/test_requests_during_a_rebase.py
+  s_7034631c3e793b::t_3763340680c026 5,14,19-20,27-28,31,38-39,53-60,113-153,156,158,165,169,177-178,180-181,193-195,201-203,221-223,264-266,289-291,313-347
+backend/tests/functional/schema_change/shared.py
+  s_7034631c3e793b::t_e1042f554fcfea 24,404,407
+backend/tests/functional/schema_change/test_schema_change_history.py
+  s_7034631c3e793b::t_e4cb2c3dcc2d92 36,650,652
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_7034631c3e793b::t_1c86b1f4571eea 38,527,529
+backend/tests/helpers/failing_migration.py
+  s_7034631c3e793b::t_32b24549e9ff51 5,13,17,21-22,27-29,32-33,35,42-44,50,54-60,64-73
+backend/tests/helpers/paused_migration.py
+  s_7034631c3e793b::t_ce88d8ca7fd662 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad1223f821fab709daa705038b1a9ef95df0a0bf",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
