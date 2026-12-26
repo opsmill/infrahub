@@ -660,6 +660,7 @@ def build_direct_planned_step(*, schema_change_id: str, operations: Sequence[Sch
         left_out=(),
         origin_schema=None,
         candidate=None,
+        last_schema=None,
         replaced_constraints=frozenset(),
         refusal=None,
         checked=True,

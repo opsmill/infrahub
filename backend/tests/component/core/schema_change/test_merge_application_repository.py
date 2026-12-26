@@ -171,6 +171,7 @@ def planned_step(
         left_out=tuple(left_out),
         origin_schema=None,
         candidate=None,
+        last_schema=None,
         replaced_constraints=frozenset(),
         refusal=None,
         checked=True,

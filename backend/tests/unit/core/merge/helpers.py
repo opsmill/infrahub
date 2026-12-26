@@ -629,6 +629,7 @@ def planned_step(
         left_out=(),
         origin_schema=None,
         candidate=None,
+        last_schema=None,
         replaced_constraints=frozenset(),
         refusal=refusal,
         checked=True,

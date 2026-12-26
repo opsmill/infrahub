@@ -43,8 +43,15 @@ class SchemaReplayStepBuilder:
         A schema change that cannot be applied gives its step a refusal, and the steps after it are not checked.
         """
         steps = self._build_steps(replay=replay, decisions=decisions, saves_schema=saves_schema)
+        # No step after a refused step is checked, so the last step has a candidate only when no step is refused.
+        last_candidate = steps[-1].candidate if steps else None
+        last_schema = None if last_candidate is None else last_candidate.schema
         return tuple(
-            replace(step, replaced_constraints=self._replaced_constraints(step=step, later_steps=steps[index + 1 :]))
+            replace(
+                step,
+                last_schema=last_schema,
+                replaced_constraints=self._replaced_constraints(step=step, later_steps=steps[index + 1 :]),
+            )
             for index, step in enumerate(steps)
         )
 
@@ -98,6 +105,7 @@ class SchemaReplayStepBuilder:
                     ),
                     origin_schema=schema if checked else None,
                     candidate=candidate,
+                    last_schema=None,
                     replaced_constraints=frozenset(),
                     refusal=refusal,
                     checked=checked,
