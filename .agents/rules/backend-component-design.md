@@ -10,7 +10,7 @@ Applies when creating a new backend component or making significant changes to a
 
 - Collaborators arrive through `__init__` as required parameters: no optional collaborator in a new component (a step that some runs skip is a no-op implementation of its interface, not `None`), no defaulted factory that reads settings, no late `set_*`/`register_*` call or attribute assignment, and a required `list[...]` when there can be zero or more.
 - Build the whole component graph near the entry point, in one pass, before the work starts; a Prefect `@flow` resolves singleton getters at its top, builds the component and delegates to it.
-- Resolve settings and out-of-domain clients in the factory, never inside the component, which takes plain values; invalid wiring raises while the graph is built.
+- Resolve settings in the factory, never inside the component, which takes plain values; the factory takes out-of-domain clients (cache, Prefect client) as parameters from the entry point instead of calling a getter, so a resolver passes `graphql_context.active_service.cache`; invalid wiring raises while the graph is built.
 - Expose a single entry method that takes only the entities being operated on: long-lived collaborators such as `db` go in the constructor, transient work items in the method.
 - Give each component one reason to change, and make a reused component's `initialize()`/`reset()` clear everything derived from the previous input.
 - Put new persistence behind a `Repository` that takes `db` and `Query` classes that return a `*QueryResult`; a model gets no persistence methods.

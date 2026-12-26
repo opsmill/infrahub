@@ -32,7 +32,7 @@ origin: NodeMutationOrigin | None = None
 
 The annotation alone does not reject a bad value at runtime — a validation layer enforces it (a Pydantic model, or an explicit `NodeMutationOrigin(value)` conversion at the boundary for plain dataclasses/adapters). For a value exposed over GraphQL, reuse the existing Python-enum → GraphQL-enum conversion rather than re-declaring the values as strings in the GraphQL layer.
 
-The same applies on the read side: where an enum exists, branch on the member (`if rel.cardinality == RelationshipCardinality.MANY`), never on its string value — a comparison or query literal that hardcodes the value drifts silently when the enum changes.
+The same applies on the read side: where an enum exists, branch on the member (`if rel.cardinality == RelationshipCardinality.MANY`), never on its string value — a comparison or query literal that hardcodes the value drifts silently when the enum changes. To map each member to a value (a message, a state), write a `match` with a `case` per member and `assert_never` in the last one, not a dict: the type checker then flags a new member, where a dict raises `KeyError` at runtime, and inside an `except` block that `KeyError` replaces the error being handled.
 
 ## A struct of mode flags is a union of dataclasses
 
