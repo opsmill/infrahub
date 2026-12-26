@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
@@ -33,9 +34,10 @@ if TYPE_CHECKING:
     )
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
+    from infrahub.database.dialect import DatabaseDialect
 
 
-def _source_branch_property_edges(field_label: str, edge_types: list[str]) -> str:
+def _source_branch_property_edges(field_label: str, edge_types: list[str], dialect: DatabaseDialect) -> str:
     """Return a subquery that returns `field`, `src` and `child` for each open property edge of the source branch.
 
     Reading each edge type through its `branch` index limits the read to the edges of the source branch, which a
@@ -53,13 +55,23 @@ def _source_branch_property_edges(field_label: str, edge_types: list[str]) -> st
         edge_reads.append(
             f"""
     MATCH ({field})-[src:{edge_type}]->(child)
-    USING INDEX SEEK src:{edge_type}(branch)
+    {dialect.index_hint(variable="src", label=edge_type, prop="branch", seek=True)}
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN field, src, child
 """
         )
     return "CALL () {%s}" % "    UNION ALL".join(edge_reads)
+
+
+_PROPERTY_EDGE_UPDATES = """
+    SET new_e = properties(src)
+    SET new_e.branch = $target_branch,
+        new_e.branch_level = $branch_level,
+        new_e.from = $at,
+        new_e.to = NULL,
+        new_e.to_user_id = NULL
+    """
 
 
 class BulkMergeNodeExistenceQuery(Query):
@@ -353,7 +365,7 @@ CALL (n, a, src) {
     SET a.created_at = $at, a.created_by = COALESCE(earliest_by, src.from_user_id)
 }
         """ % {"holder_list_edges": HOLDER_LIST_EDGES, "lineage_set_edges": LINEAGE_SET_EDGES}
-        self.add_to_query(query=query)
+        self.add_to_query(query=db.dialect.adapt_index_hints(query))
 
 
 class BulkMergeRelationshipEdgesQuery(Query):
@@ -556,7 +568,7 @@ CALL (rel) {
 }
 SET rel.created_at = $at, rel.created_by = COALESCE(earliest_by, from_user_id)
         """
-        self.add_to_query(query=query)
+        self.add_to_query(query=db.dialect.adapt_index_hints(query))
 
 
 class BulkMergeCardinalityOneResolutionQuery(Query):
@@ -843,8 +855,8 @@ WITH DISTINCT n, field, src, child,
 // (or the same child if this is a delete)
 // -------------------------
 CALL (field, child, edge_type, prop_status, prop_from_user_id) {
-    OPTIONAL MATCH (field)-[tgt:$(edge_type)]->(other_child)
-    WHERE tgt.branch = $target_branch
+    OPTIONAL MATCH (field)-[tgt%(dynamic_edge_type)s]->(other_child)
+    WHERE %(edge_type_filter_tgt)s tgt.branch = $target_branch
     AND tgt.status = "active"
     AND tgt.to IS NULL
     AND (other_child <> child OR prop_status = "deleted")
@@ -865,30 +877,34 @@ CALL (n) {
     ORDER BY ipo.from DESC
     LIMIT 1
 }
-WITH field, child, src, edge_type, prop_from_user_id, parent_is_alive
+WITH %(distinct)sfield, child, src, edge_type, prop_from_user_id, parent_is_alive
 WHERE parent_is_alive = TRUE
 // -------------------------
 // Create new property edge on target branch if not already present
 // -------------------------
 CALL (field, src, child, edge_type, prop_from_user_id) {
-    OPTIONAL MATCH (field)-[existing:$(edge_type) {branch: $target_branch, status: "active"}]->(child)
-    WHERE existing.to IS NULL
+    OPTIONAL MATCH (field)-[existing%(dynamic_edge_type)s {branch: $target_branch, status: "active"}]->(child)
+    WHERE %(edge_type_filter_existing)s existing.to IS NULL
     WITH field, src, child, edge_type, prop_from_user_id, existing
     WHERE existing IS NULL
-    CREATE (field)-[new_e:$(edge_type)]->(child)
-    SET new_e = properties(src)
-    SET new_e.branch = $target_branch,
-        new_e.branch_level = $branch_level,
-        new_e.from = $at,
-        new_e.to = NULL,
-        new_e.to_user_id = NULL
+    %(create_property_edges)s
 }
         """ % {
             "property_edges": _source_branch_property_edges(
                 field_label="Attribute",
                 # The sources of an attribute are a set of edges, which the merge of owner edges copies
                 edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES),
-            )
+                dialect=db.dialect,
+            ),
+            "dynamic_edge_type": db.dialect.relationship_type("edge_type"),
+            "distinct": "DISTINCT " if db.db_type is DatabaseType.MEMGRAPH else "",
+            "edge_type_filter_tgt": db.dialect.relationship_type_filter(variable="tgt", expression="edge_type"),
+            "edge_type_filter_existing": db.dialect.relationship_type_filter(
+                variable="existing", expression="edge_type"
+            ),
+            "create_property_edges": db.dialect.create_property_edges(
+                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES), property_updates=_PROPERTY_EDGE_UPDATES
+            ),
         }
         self.add_to_query(query=query)
 
@@ -993,8 +1009,8 @@ WITH DISTINCT n, field, src, child,
 // (or the same child if this is a delete)
 // -------------------------
 CALL (field, child, edge_type, prop_status, prop_from_user_id) {
-    OPTIONAL MATCH (field)-[tgt:$(edge_type)]->(other_child)
-    WHERE tgt.branch = $target_branch
+    OPTIONAL MATCH (field)-[tgt%(dynamic_edge_type)s]->(other_child)
+    WHERE %(edge_type_filter_tgt)s tgt.branch = $target_branch
     AND tgt.status = "active"
     AND tgt.to IS NULL
     AND (other_child <> child OR prop_status = "deleted")
@@ -1047,30 +1063,35 @@ CALL (child) {
     ORDER BY c_ipo.from DESC
     LIMIT 1
 }
-WITH field, child, src, edge_type, prop_from_user_id, child_is_alive
+WITH %(distinct)sfield, child, src, edge_type, prop_from_user_id, child_is_alive
 WHERE child_is_alive = TRUE
 // -------------------------
 // Create new property edge on target branch if not already present
 // -------------------------
 CALL (field, src, child, edge_type, prop_from_user_id) {
-    OPTIONAL MATCH (field)-[existing:$(edge_type) {branch: $target_branch, status: "active"}]->(child)
-    WHERE existing.to IS NULL
+    OPTIONAL MATCH (field)-[existing%(dynamic_edge_type)s {branch: $target_branch, status: "active"}]->(child)
+    WHERE %(edge_type_filter_existing)s existing.to IS NULL
     WITH field, src, child, edge_type, prop_from_user_id, existing
     WHERE existing IS NULL
-    CREATE (field)-[new_e:$(edge_type)]->(child)
-    SET new_e = properties(src)
-    SET new_e.branch = $target_branch,
-        new_e.branch_level = $branch_level,
-        new_e.from = $at,
-        new_e.to = NULL,
-        new_e.to_user_id = NULL
+    %(create_property_edges)s
 }
         """ % {
             "property_edges": _source_branch_property_edges(
                 field_label="Relationship",
                 # A link holds one source, which a branch replaces with its own edge
                 edge_types=[DatabaseEdgeType.HAS_SOURCE.value, DatabaseEdgeType.IS_PROTECTED.value],
-            )
+                dialect=db.dialect,
+            ),
+            "create_property_edges": db.dialect.create_property_edges(
+                edge_types=[DatabaseEdgeType.HAS_SOURCE.value, DatabaseEdgeType.IS_PROTECTED.value],
+                property_updates=_PROPERTY_EDGE_UPDATES,
+            ),
+            "dynamic_edge_type": db.dialect.relationship_type("edge_type"),
+            "distinct": "DISTINCT " if db.db_type is DatabaseType.MEMGRAPH else "",
+            "edge_type_filter_tgt": db.dialect.relationship_type_filter(variable="tgt", expression="edge_type"),
+            "edge_type_filter_existing": db.dialect.relationship_type_filter(
+                variable="existing", expression="edge_type"
+            ),
         }
         self.add_to_query(query=query)
 
@@ -1280,11 +1301,11 @@ CALL (holder, src, child, edge_type) {
     WHERE existing IS NULL
     CREATE (holder)-[new_e:$(edge_type)]->(child)
     SET new_e = properties(src)
-    SET new_e.branch = $target_branch,
-        new_e.branch_level = $branch_level,
-        new_e.from = $at,
-        new_e.to = NULL,
-        new_e.to_user_id = NULL
+    SET new_e.branch = $target_branch
+    SET new_e.branch_level = $branch_level
+    SET new_e.from = $at
+    SET new_e.to = NULL
+    SET new_e.to_user_id = NULL
 }
         """ % {
             "patterns": "\n    UNION ALL".join(patterns),

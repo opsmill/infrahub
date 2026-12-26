@@ -392,6 +392,7 @@ class TestKindNodeChangeRepository:
 
         assert changes == [KindNodeChanges(kind=STICKER, node_ids=dataset.sorted_ids("sticker-one"), total=1)]
 
+    @pytest.mark.neo4j
     @pytest.mark.parametrize("case", EDGE_READ_CASES, ids=lambda case: case.name)
     async def test_read_starts_from_the_nodes_of_the_kinds(
         self,

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import ujson
 
 from infrahub import config
+from infrahub.constants.database import DatabaseType
 from infrahub.constants.enums import OrderDirection
 from infrahub.core import registry
 from infrahub.core.constants import (
@@ -294,7 +295,7 @@ class NodeCreateAllQuery(NodeQuery):
         rel_edge_prop_str = "{ branch: rel.branch, branch_level: rel.branch_level, status: rel.status, from: $at, from_user_id: $user_id }"
         rel_edge_prop_str_hierarchy = (
             "{ branch: rel.branch, branch_level: rel.branch_level, "
-            "status: rel.status, hierarchy: rel.hierarchical, from: $at, from_user_id: $user_id }"
+            "status: rel.status, from: $at, from_user_id: $user_id }"
         )
         has_pool_reservation = any(
             attr.pool_prop for attr in attributes + attributes_indexed + attributes_iphost + attributes_ipnetwork
@@ -321,7 +322,7 @@ class NodeCreateAllQuery(NodeQuery):
                 UNWIND attr.pool_prop AS prop
                 // Without the hint, Neo4j can plan a read of the whole uuid index instead of a seek
                 MATCH (pool:Node:%(number_pool)s { uuid: prop.peer_id })
-                USING INDEX SEEK pool:Node(uuid)
+                %(pool_index_hint)s
                 // -------------------
                 // Lock the NumberPool vertex, so concurrent writes do not deadlock adding IS_RESERVED
                 // -------------------
@@ -330,7 +331,11 @@ class NodeCreateAllQuery(NodeQuery):
                 CREATE (pool)-[reserved:IS_RESERVED $pool_rel_prop]->(a)
                 SET reserved.allocated_values = CASE WHEN prop.allocated_value IS NULL THEN [] ELSE [prop.allocated_value] END
                 %(stamp_pool)s
-            }""" % {"number_pool": InfrahubKind.NUMBERPOOL, "stamp_pool": stamp_pool}
+            }""" % {
+                "number_pool": InfrahubKind.NUMBERPOOL,
+                "stamp_pool": stamp_pool,
+                "pool_index_hint": db.dialect.index_hint(variable="pool", label="Node", prop="uuid", seek=True),
+            }
 
         rel_vertex_prop_str = "{ uuid: rel.uuid, name: rel.name, branch_support: rel.branch_support"
         if self.branch.is_default or self.branch.is_global:
@@ -506,8 +511,8 @@ class NodeCreateAllQuery(NodeQuery):
                 )
             )
             // r.status is a tie-breaker when there are nodes with the same UUID added/deleted at the same time
-            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             WITH dest_node, r
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
             WITH dest_node, r
             WHERE r.status = "active"
@@ -521,8 +526,9 @@ class NodeCreateAllQuery(NodeQuery):
         %(dest_node_subquery)s
         CALL (n, rel, dest_node) {
             CREATE (rl:Relationship %(rel_vertex)s)
-            CREATE (n)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
-            CREATE (dest_node)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (n)-[src_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (dest_node)-[dst_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            SET src_rel.hierarchy = rel.hierarchical, dst_rel.hierarchy = rel.hierarchical
             MERGE (ip:Boolean { value: rel.is_protected })
             WITH rl, ip
             LIMIT 1
@@ -545,8 +551,9 @@ class NodeCreateAllQuery(NodeQuery):
         %(dest_node_subquery)s
         CALL (n, rel, dest_node) {
             CREATE (rl:Relationship %(rel_vertex)s)
-            CREATE (n)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
-            CREATE (dest_node)<-[:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
+            CREATE (n)-[src_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (dest_node)<-[dst_rel:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
+            SET src_rel.hierarchy = rel.hierarchical, dst_rel.hierarchy = rel.hierarchical
             MERGE (ip:Boolean { value: rel.is_protected })
             WITH rl, ip
             LIMIT 1
@@ -569,8 +576,9 @@ class NodeCreateAllQuery(NodeQuery):
         %(dest_node_subquery)s
         CALL (n, rel, dest_node) {
             CREATE (rl:Relationship %(rel_vertex)s)
-            CREATE (n)<-[:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
-            CREATE (dest_node)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (n)<-[src_rel:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
+            CREATE (dest_node)-[dst_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            SET src_rel.hierarchy = rel.hierarchical, dst_rel.hierarchy = rel.hierarchical
             MERGE (ip:Boolean { value: rel.is_protected })
             WITH rl, ip
             LIMIT 1
@@ -677,6 +685,7 @@ WHERE r.status = "active"
         # set the to time/user_id if the active IS_PART_OF edge is on this branch
         query = """
 MATCH (root:Root)
+WITH n, r, root
 LIMIT 1
 CREATE (n)-[delete_edge:IS_PART_OF { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]->(root)
 WITH r
@@ -1291,8 +1300,8 @@ WITH *, rel.updated_at AS updated_at, rel.updated_by AS updated_by
 CALL (rel) {
     // don't use IS_RELATED edges to handle the case when at least one of the
     // peers is a migrated-kind node
-    MATCH (rel)-[r:!IS_RELATED]->(property)
-    WHERE %(branch_filter)s
+    MATCH (rel)-[r]->(property)
+    WHERE type(r) <> "IS_RELATED" AND %(branch_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -2188,7 +2197,11 @@ WITH %(tracked_vars)s,
                 schema_branch=db.schema.get_schema_branch(name=self.branch.name),
                 kind=self.schema.kind,
             )
-            owner_query, owner_params = owner_filter.render(filters=self.filters or {})
+            if db.db_type is DatabaseType.MEMGRAPH:
+                # Memgraph has no quantified path pattern, so the walk runs before this query
+                owner_query, owner_params = await owner_filter.render_walked(db=db, filters=self.filters or {})
+            else:
+                owner_query, owner_params = owner_filter.render(filters=self.filters or {})
             self.add_to_query(owner_query)
             self.params.update(owner_params)
 
@@ -2238,9 +2251,13 @@ WITH %(tracked_vars)s,
             """ % {
                 "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
                 "node_labels": node_labels,
-                "scan_hint": ""
-                if node_ids_where or has_ownership_filter(filters=self.filters)
-                else f"USING SCAN n:{self.schema.kind}",
+                "scan_hint": (
+                    f"USING SCAN n:{self.schema.kind}"
+                    if db.db_type is DatabaseType.NEO4J
+                    and not node_ids_where
+                    and not has_ownership_filter(filters=self.filters)
+                    else ""
+                ),
             }
             self.add_to_query(topquery)
 

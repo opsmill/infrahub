@@ -1,3 +1,5 @@
+import pytest
+
 from infrahub.core.branch.models import Branch
 from infrahub.core.migrations.graph.m049_remove_is_visible_relationship import Migration049
 from infrahub.core.migrations.shared import MigrationInput
@@ -6,6 +8,7 @@ from infrahub.core.timestamp import current_timestamp
 from infrahub.database import InfrahubDatabase
 
 
+@pytest.mark.neo4j
 async def test_migration_049(
     db: InfrahubDatabase, default_branch: Branch, person_john_main: Node, car_accord_main: Node
 ) -> None:

@@ -30,6 +30,7 @@ MATCH (n:TestPerson)-[e:IS_PART_OF]->(:Root)
 WITH DISTINCT n, e.branch AS branch
 CALL (n, branch) {
     MATCH (n)-[e:IS_PART_OF {branch: branch}]->(:Root)
+    WITH e
     ORDER BY e.from DESC
     RETURN e
     LIMIT 1

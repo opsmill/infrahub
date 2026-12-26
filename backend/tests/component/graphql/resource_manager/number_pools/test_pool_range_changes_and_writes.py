@@ -238,6 +238,7 @@ async def test_a_range_deletion_waits_for_a_write_into_the_range_and_is_refused(
     assert await range_bounds(db=db, pool_id=two_range_pool.pool.get_id()) == [(1, 10), (20, 30)]
 
 
+@pytest.mark.neo4j
 @pytest.mark.parametrize("case", RANGE_WRITE_CASES, ids=[case.name for case in RANGE_WRITE_CASES])
 async def test_a_write_waits_for_a_range_deletion_and_reads_the_remaining_range(
     db: InfrahubDatabase,

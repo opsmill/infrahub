@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.graph.m047_backfill_or_null_display_label import Migration047
@@ -132,6 +134,7 @@ class TestMigration047(TestInfrahubApp):
         second_values = await self.get_attribute_values_from_db(db=db, branch=default_branch, node_ids=node_ids)
         assert second_values[car_accord_main.id] == first_value
 
+    @pytest.mark.neo4j
     async def test_migration_047_execute_against_branch(
         self,
         db: InfrahubDatabase,
@@ -178,6 +181,7 @@ class TestMigration047(TestInfrahubApp):
         assert default_values[person_john_main.id] is None
         assert default_values[person_jane_main.id] is None
 
+    @pytest.mark.neo4j
     async def test_migration_047_execute_against_branch_after_main(
         self,
         db: InfrahubDatabase,
@@ -221,6 +225,7 @@ class TestMigration047(TestInfrahubApp):
         assert branch_values[person_john_main.id] == "John"
         assert branch_values[person_jane_main.id] == "Jane"
 
+    @pytest.mark.neo4j
     async def test_migration_047_execute_against_branch_with_name_change(
         self, db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, person_john_main: Node
     ) -> None:

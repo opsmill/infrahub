@@ -23,7 +23,8 @@ async def test_migration_014(
 
     if db.db_type is DatabaseType.MEMGRAPH:
         index_manager = IndexManagerMemgraph(db=db)
-    index_manager = IndexManagerNeo4j(db=db)
+    else:
+        index_manager = IndexManagerNeo4j(db=db)
     index_manager.init(nodes=indexes, rels=[])
     await index_manager.add()
     nbr_indexes_before = len(await index_manager.list())

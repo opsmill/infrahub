@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Unpack
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core import registry
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
@@ -468,6 +469,7 @@ class NumberPoolGetReserved(Query):
             MATCH (pool)-[r:IS_RESERVED]->(attr)
             WHERE ($identifier IS NULL OR r.identifier = $identifier)
             AND r.from <= $at AND (r.to IS NULL OR r.to > $at)
+            WITH r
             ORDER BY r.from DESC, r.status ASC
             RETURN r.status = "active" AS is_active, r.identifier AS identifier
             LIMIT 1
@@ -477,6 +479,7 @@ class NumberPoolGetReserved(Query):
         CALL (attr) {
             MATCH (attr)-[r:HAS_VALUE]->(av)
             WHERE %(branch_filter)s
+            WITH r, av
             ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             RETURN av.value AS value, r.status = "active" AS is_active
             LIMIT 1
@@ -559,6 +562,9 @@ class NumberPoolGetTrackingPool(Query):
         WITH pool_id
         WHERE is_active = TRUE
         """ % {"number_pool": InfrahubKind.NUMBERPOOL}
+        if db.db_type is DatabaseType.MEMGRAPH:
+            query = query.replace("ORDER BY r.from DESC", "WITH pool, r\n            ORDER BY r.from DESC")
+            query = query.replace("WITH pool_id\n", "WITH pool_id, is_active\n")
         self.add_to_query(query)
         self.return_labels = ["pool_id"]
 

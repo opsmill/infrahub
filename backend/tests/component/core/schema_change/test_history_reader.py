@@ -514,6 +514,7 @@ class TestSchemaChangeHistoryReader:
 
         assert (page.count, _ids(page), count) == (0, [], 0)
 
+    @pytest.mark.neo4j
     async def test_list_and_count_by_id_start_from_the_index_of_the_schema_change_id(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
     ) -> None:

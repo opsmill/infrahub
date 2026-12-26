@@ -13,11 +13,13 @@ from .constants import (
     SOURCES_IDS_FILTER,
 )
 from .queries import ActiveEdgeFilter, parent_relationships_by_kind
+from .walk import NodeIdsReadQuery, walk_levels
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
+    from infrahub.database import InfrahubDatabase
 
 OWNER_FILTERS = (OWNERS_IDS_FILTER, OWNERS_ISNULL_FILTER)
 OWNERSHIP_FILTERS = (*OWNER_FILTERS, SOURCES_IDS_FILTER)
@@ -56,23 +58,8 @@ class OwnerFilter(ActiveEdgeFilter):
 
         The Cypher checks that the owners and the edges are active. It does not check that `n` is active.
         """
-        owner_ids: list[str] | None = filters.get(OWNERS_IDS_FILTER)
-        without_owner: bool = filters.get(OWNERS_ISNULL_FILTER) is True
-        if without_owner and owner_ids is not None:
-            # No node has both an owner of the list and no owner.
-            owner_ids = []
-
-        kinds = self._inheriting_kinds()
-        _, params = self.branch.get_query_filter_path(at=self.at, params_prefix=_PARAMS_PREFIX)
-        params |= {
-            f"{_PARAMS_PREFIX}parents": self.parents,
-            f"{_PARAMS_PREFIX}kinds": kinds,
-            f"{_PARAMS_PREFIX}identifiers": sorted({self.parents[kind]["identifier"] for kind in kinds}),
-            f"{_PARAMS_PREFIX}profile_identifier": PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
-            f"{_PARAMS_PREFIX}priority_name": PROFILE_PRIORITY_ATTRIBUTE,
-        }
-        if owner_ids is not None:
-            params[f"{_PARAMS_PREFIX}ids"] = owner_ids
+        owner_ids, without_owner = self._requested(filters=filters)
+        params = self._params(owner_ids=owner_ids)
 
         query = self._nodes_with_owners(filter_owners=owner_ids is not None)
         if without_owner and owner_ids is None:
@@ -85,6 +72,60 @@ WITH n
         else:
             query += "WITH DISTINCT n\n"
         return query, params
+
+    async def render_walked(self, db: InfrahubDatabase, filters: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Do as `render` on a database without quantified path patterns.
+
+        The nodes that have an owner are read before the query, one level of children for each query.
+        """
+        owner_ids, without_owner = self._requested(filters=filters)
+        params = self._params(owner_ids=owner_ids)
+        roots = NodeIdsReadQuery(
+            name="ownership_filter_roots",
+            query=f"{self._nodes_that_take_owners(filter_owners=owner_ids is not None)}\nWITH h.uuid AS node_id",
+            params=params,
+        )
+        await roots.execute(db=db)
+        node_ids = await walk_levels(db=db, start_ids=roots.get_node_ids(), step=self._child_step(), params=params)
+
+        params[f"{_PARAMS_PREFIX}node_ids"] = node_ids
+        if without_owner and owner_ids is None:
+            query = f"""
+MATCH (n:{self.kind})
+WHERE NOT n.uuid IN ${_PARAMS_PREFIX}node_ids
+WITH n
+"""
+        else:
+            query = f"""
+UNWIND ${_PARAMS_PREFIX}node_ids AS {_PARAMS_PREFIX}node_id
+MATCH (n:Node {{uuid: {_PARAMS_PREFIX}node_id}})
+WHERE n:{self.kind}
+WITH DISTINCT n
+"""
+        return query, params
+
+    def _requested(self, filters: dict[str, Any]) -> tuple[list[str] | None, bool]:
+        """Return the owners to filter on, and True when the filter asks for the nodes without owner."""
+        owner_ids: list[str] | None = filters.get(OWNERS_IDS_FILTER)
+        without_owner: bool = filters.get(OWNERS_ISNULL_FILTER) is True
+        if without_owner and owner_ids is not None:
+            # No node has both an owner of the list and no owner.
+            owner_ids = []
+        return owner_ids, without_owner
+
+    def _params(self, owner_ids: list[str] | None) -> dict[str, Any]:
+        kinds = self._inheriting_kinds()
+        _, params = self.branch.get_query_filter_path(at=self.at, params_prefix=_PARAMS_PREFIX)
+        params |= {
+            f"{_PARAMS_PREFIX}parents": self.parents,
+            f"{_PARAMS_PREFIX}kinds": kinds,
+            f"{_PARAMS_PREFIX}identifiers": sorted({self.parents[kind]["identifier"] for kind in kinds}),
+            f"{_PARAMS_PREFIX}profile_identifier": PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
+            f"{_PARAMS_PREFIX}priority_name": PROFILE_PRIORITY_ATTRIBUTE,
+        }
+        if owner_ids is not None:
+            params[f"{_PARAMS_PREFIX}ids"] = owner_ids
+        return params
 
     def _inheriting_kinds(self) -> list[str]:
         """Return the kinds that inherit on the way from an owner down to the kind of the list."""
@@ -103,7 +144,42 @@ WITH n
         return sorted(name for name in visited if name in self.parents)
 
     def _nodes_with_owners(self, filter_owners: bool) -> str:
-        """Return the Cypher that walks down to the nodes of the kind, from each node that takes live owners.
+        """Return the Cypher that walks down to the nodes of the kind, from each node that takes live owners."""
+        return f"""{self._nodes_that_take_owners(filter_owners=filter_owners)}
+MATCH (h) (
+    (p:Node)-[r2:IS_RELATED]-(rl:Relationship)-[r1:IS_RELATED]-(c:Node)
+    WHERE {self._step_conditions()}
+){{0,{MAX_INHERITANCE_DEPTH}}} (n:{self.kind})
+"""
+
+    def _child_step(self) -> str:
+        """Return the Cypher that gives as `node_id` the children of the nodes of `$frontier_ids`."""
+        return f"""
+UNWIND $frontier_ids AS frontier_id
+MATCH (p:Node {{uuid: frontier_id}})-[r2:IS_RELATED]-(rl:Relationship)-[r1:IS_RELATED]-(c:Node)
+WHERE {self._step_conditions()}
+WITH c.uuid AS node_id
+"""
+
+    def _step_conditions(self) -> str:
+        """Return the condition that the node `p` passes its owners down to the node `c`."""
+        prefix = _PARAMS_PREFIX
+        return f"""rl.name IN ${prefix}identifiers AND c.kind IN ${prefix}kinds
+    AND rl.name = ${prefix}parents[c.kind].identifier AND c <> p
+    AND {self._active("r1", "(c)-[%s:IS_RELATED]-(rl)")}
+    AND {self._active("r2", "(rl)-[%s:IS_RELATED]-(p)")}
+    AND (
+        (${prefix}parents[c.kind].direction = "bidirectional" AND startNode(r1) = c AND startNode(r2) = p)
+        OR (${prefix}parents[c.kind].direction = "outbound" AND startNode(r1) = c AND startNode(r2) = rl)
+        OR (${prefix}parents[c.kind].direction = "inbound" AND startNode(r1) = rl AND startNode(r2) = p)
+    )
+    AND NOT {self._holds_owner_edges(node="c")}
+    AND NOT EXISTS {{
+        {self._giving_profiles(node="c")}
+    }}"""
+
+    def _nodes_that_take_owners(self, filter_owners: bool) -> str:
+        """Return the Cypher that binds `h` to each node that takes live owners from its own state or its profiles.
 
         A node takes owners from its own state, else from the first of its profiles that gives owners, else from
         its copy of the owners of an object template.
@@ -158,24 +234,7 @@ CALL () {{
     WITH h, profiles, first_profile
     WHERE first_profile IN profiles
     RETURN h
-}}
-MATCH (h) (
-    (p:Node)-[r2:IS_RELATED]-(rl:Relationship)-[r1:IS_RELATED]-(c:Node)
-    WHERE rl.name IN ${prefix}identifiers AND c.kind IN ${prefix}kinds
-    AND rl.name = ${prefix}parents[c.kind].identifier AND c <> p
-    AND {self._active("r1", "(c)-[%s:IS_RELATED]-(rl)")}
-    AND {self._active("r2", "(rl)-[%s:IS_RELATED]-(p)")}
-    AND (
-        (${prefix}parents[c.kind].direction = "bidirectional" AND startNode(r1) = c AND startNode(r2) = p)
-        OR (${prefix}parents[c.kind].direction = "outbound" AND startNode(r1) = c AND startNode(r2) = rl)
-        OR (${prefix}parents[c.kind].direction = "inbound" AND startNode(r1) = rl AND startNode(r2) = p)
-    )
-    AND NOT {self._holds_owner_edges(node="c")}
-    AND NOT EXISTS {{
-        {self._giving_profiles(node="c")}
-    }}
-){{0,{MAX_INHERITANCE_DEPTH}}} (n:{self.kind})
-"""
+}}"""
 
     def _giving_profiles(self, node: str) -> str:
         """Return the Cypher that binds `gp` to each profile of a node that gives owners or "no owner" to its nodes."""

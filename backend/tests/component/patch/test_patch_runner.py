@@ -308,6 +308,7 @@ RETURN e
         snapshotter = DbSnapshotter(db=db)
         return await snapshotter.snapshot()
 
+    @pytest.mark.neo4j
     async def test_apply_and_revert(
         self,
         db: InfrahubDatabase,
@@ -432,6 +433,7 @@ RETURN e
         # compare to old snapshot
         assert hash(before_snapshot) == hash(reverted_snapshot)
 
+    @pytest.mark.neo4j
     async def test_patch_runner_crash_during_revert(
         self,
         db: InfrahubDatabase,
