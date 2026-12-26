@@ -44,9 +44,9 @@ declare module 'gql.tada' {
     /** @gql.tada/hash sha256:7ebbf92b66a6d81cfe2b2e6a29850cb0 */
     "\n  mutation BRANCH_CREATE($name: String!, $description: String, $sync_with_git: Boolean) {\n    BranchCreate(data: { name: $name, description: $description, sync_with_git: $sync_with_git }) {\n      object {\n        id\n        name\n        description\n        origin_branch\n        branched_from\n        created_at\n        status\n        sync_with_git\n        is_default\n        status\n        schema_differs_from_default_branch\n      }\n    }\n  }\n":
       TadaDocumentNode<{ BranchCreate: { object: { id: string; name: string; description: string | null; origin_branch: string | null; branched_from: string | null; created_at: string | null; status: "DELETING" | "MERGED" | "MERGE_FAILED" | "MERGING" | "NEED_REBASE" | "NEED_UPGRADE_REBASE" | "OPEN"; sync_with_git: boolean | null; is_default: boolean | null; schema_differs_from_default_branch: boolean | null; } | null; } | null; }, { sync_with_git?: boolean | null | undefined; description?: string | null | undefined; name: string; }, void>;
-    /** @gql.tada/hash sha256:6471fa1ae187af3ac981f974ac04c9ef */
-    "\n  mutation BRANCH_DELETE($name: String, $deleteFromGit: Boolean) {\n    BranchDelete(data: { name: $name, delete_from_git: $deleteFromGit }) {\n      ok\n    }\n  }\n":
-      TadaDocumentNode<{ BranchDelete: { ok: boolean | null; } | null; }, { deleteFromGit?: boolean | null | undefined; name?: string | null | undefined; }, void>;
+    /** @gql.tada/hash sha256:83abf497dd8bf4e1ad10e5a89892e86f */
+    "\n  mutation BRANCH_DELETE($name: String, $deleteFromGit: Boolean) {\n    BranchDelete(wait_until_completion: false, data: { name: $name, delete_from_git: $deleteFromGit }) {\n      ok\n      task {\n        id\n      }\n    }\n  }\n":
+      TadaDocumentNode<{ BranchDelete: { ok: boolean | null; task: { id: string | null; } | null; } | null; }, { deleteFromGit?: boolean | null | undefined; name?: string | null | undefined; }, void>;
     /** @gql.tada/hash sha256:d8f285ca4573234e83eaecf82f9fa71d */
     "\n  mutation BRANCH_MERGE($name: String) {\n    BranchMerge(wait_until_completion: false, data: { name: $name }) {\n      ok\n      task {\n        id\n      }\n    }\n  }\n":
       TadaDocumentNode<{ BranchMerge: { ok: boolean | null; task: { id: string | null; } | null; } | null; }, { name?: string | null | undefined; }, void>;

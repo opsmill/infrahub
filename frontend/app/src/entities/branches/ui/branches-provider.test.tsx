@@ -245,6 +245,30 @@ describe("BranchesProvider", () => {
     await expect.element(component.getByText("Branches are unreachable")).toBeVisible();
   });
 
+  test("keeps its children when a later fetch of the branches fails", async () => {
+    // GIVEN
+    const { advanceList } = mockBranchesQuery(
+      { data: [defaultBranch, featureBranch], isPending: false, error: null },
+      {
+        data: [defaultBranch, featureBranch],
+        isPending: false,
+        error: new Error("Branches are unreachable"),
+      }
+    );
+    const component = await render(
+      <BranchesProvider>
+        <BranchProbe />
+      </BranchesProvider>
+    );
+
+    // WHEN
+    await actOnQuery(advanceList);
+
+    // THEN
+    await expect.element(component.getByText("Current branch: primary")).toBeVisible();
+    expect(component.getByText("Branches are unreachable").query()).toBeNull();
+  });
+
   test("drops the branch parameter when switching to the default branch", async () => {
     // GIVEN
     mockFetchedBranches();

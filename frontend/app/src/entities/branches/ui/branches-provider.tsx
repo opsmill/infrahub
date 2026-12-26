@@ -75,7 +75,7 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     return <InfrahubLoading>Loading branches...</InfrahubLoading>;
   }
 
-  if (error) {
+  if (error && !currentBranch) {
     return <ErrorScreen message={error.message} />;
   }
 

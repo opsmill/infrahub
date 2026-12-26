@@ -1,16 +1,11 @@
 import { Button } from "@infrahub/ui";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
-import { toast } from "react-toastify";
 
 import { Icon } from "@/shared/components/display/icon";
-import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { useNavigateAfterBranchRemoval } from "@/entities/branches/ui/hooks/use-navigate-after-branch-removal";
 import { DELETE_BRANCH_SCOPE, ModalDeleteBranch } from "@/entities/branches/ui/modal-delete-branch";
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
 import { ToolbarDivider } from "@/entities/nodes/object/ui/object-table/toolbar/toolbar-divider";
@@ -22,39 +17,14 @@ export interface BranchesToolbarProps {
 
 export function BranchesToolbar({ selectedBranches, onClose }: BranchesToolbarProps) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [searchParams] = useSearchParams();
   const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation();
-  const { clearBranchIfCurrent } = useNavigateAfterBranchRemoval();
 
   const deletableBranches = selectedBranches.filter((branch) => !branch.is_default);
 
   const handleDelete = async (deleteFromGit: boolean) => {
     const branchNames = deletableBranches.map((branch) => branch.name);
 
-    const currentBranch = searchParams.get(QSP.BRANCH);
-    if (currentBranch && branchNames.includes(currentBranch)) {
-      clearBranchIfCurrent(currentBranch);
-    }
-
-    try {
-      const result = await deleteBranches({ names: branchNames, deleteFromGit });
-
-      if (result.failed.length > 0) {
-        toast(
-          <Alert
-            type={ALERT_TYPES.ERROR}
-            message={`Failed to delete ${result.failed.length === 1 ? "branch" : "branches"}: ${result.failed.join(", ")}`}
-          />
-        );
-      }
-    } catch {
-      toast(
-        <Alert
-          type={ALERT_TYPES.ERROR}
-          message={`Failed to delete ${branchNames.length === 1 ? "branch" : "branches"}: ${branchNames.join(", ")}`}
-        />
-      );
-    }
+    await deleteBranches({ names: branchNames, deleteFromGit });
 
     setShowDeleteModal(false);
     onClose();
