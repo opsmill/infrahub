@@ -1,0 +1,21 @@
+backend/infrahub/cli/db.py
+  s_7034631c3e793b::t_f769bad36f6e21 1080-1082,1133-1137
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_7034631c3e793b::t_260498c20fdf80 11,21,377-414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5fa6f82b6a54e0d63e4d855a1162c8ba87340de",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
