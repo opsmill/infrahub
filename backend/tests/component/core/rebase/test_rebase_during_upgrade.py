@@ -8,6 +8,7 @@ from prefect.context import FlowRunContext
 
 from infrahub.cli.db import trigger_rebase_branches
 from infrahub.core.branch import Branch
+from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch_during_upgrade
 from infrahub.core.graph import GRAPH_VERSION
@@ -17,7 +18,7 @@ from infrahub.core.rebase.factory import build_rebase_gate
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
-from infrahub.core.schema_change.factory import build_rebase_application_repository
+from infrahub.core.schema_change.factory import build_rebase_application_repository, build_schema_change_repository
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.tasks import schema_validate_migrations
@@ -370,6 +371,44 @@ class TestRebaseDuringUpgrade:
             not_validated_after.graph_version,
             not_validated_after.rebase_started_at,
         ) == (BranchStatus.NEED_UPGRADE_REBASE, OLDER_GRAPH_VERSION, None)
+        rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
+        assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
+        await verify_graph(db=db)
+
+    async def test_upgrade_prints_the_unexpected_error_of_a_branch_and_rebases_the_next_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A user deletes the first branch after the upgrade listed the branches to rebase."""
+        branch_name = "deleted-during-the-upgrade"
+        next_branch_name = "after-the-deleted-branch"
+        await car_branch_factory(branch_name)
+        await create_branch(db=db, branch_name=next_branch_name)
+        deleted = await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
+        rebased = await mark_for_upgrade_rebase(db=db, branch_name=next_branch_name)
+        await BranchDataDeleter(
+            db=db, batch_size=100, schema_change_records=build_schema_change_repository(db=db)
+        ).delete(branch=await Branch.get_by_name(db=db, name=branch_name))
+        capsys.readouterr()
+
+        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
+            await trigger_rebase_branches(
+                db=db, branches=[deleted, rebased], heartbeat=build_command_heartbeat(cache=memory_cache)
+            )
+
+        report = " ".join(capsys.readouterr().out.split())
+        assert UPGRADE_REBASE_RESULT.findall(report) == [
+            (branch_name, str(deleted.uuid), "FAILED"),
+            (next_branch_name, str(rebased.uuid), "SUCCESS"),
+        ]
+        assert "Traceback (most recent call last)" in report
+        assert f"BranchNotFoundError: Branch: {branch_name} not found." in report
         rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
         assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
         await verify_graph(db=db)

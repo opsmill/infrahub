@@ -1077,6 +1077,9 @@ async def mark_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
 async def trigger_rebase_branches(db: InfrahubDatabase, branches: Sequence[Branch], heartbeat: WorkerHeartbeat) -> None:
     """Trigger rebase of non-default branches, also triggering migrations in the process.
 
+    A branch whose rebase raises an error is reported as failed, and the next branch is rebased. The traceback of an
+    error that is neither a refusal nor a failed migration is printed too.
+
     Args:
         db: The database connection that loads the schema of each branch.
         branches: The branches to rebase.
@@ -1126,6 +1129,11 @@ async def _rebase_branch_and_report(db: InfrahubDatabase, branch: Branch) -> Non
             ),
         )
     except (ValidationError, MigrationFailureError):
+        console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {FAILED_BADGE}")
+    # The rebase of a branch can raise any error, and the other branches do not depend on it.
+    except Exception:  # noqa: BLE001
+        # The command can hide the internal logs, so the console is the only place that always shows the error.
+        console.print_exception()
         console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {FAILED_BADGE}")
     else:
         console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {SUCCESS_BADGE}")
