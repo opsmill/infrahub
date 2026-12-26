@@ -46,7 +46,6 @@ Used with no change:
 - `core/schema_change/before_merge/step_validator.py::BeforeMergeStepValidator`,
   `core/schema_change/replay/validation_runner.py::StepValidationRunner` and
   `core/merge/constraints.py::MergeConstraintValidator` for FR-013.
-- `core/schema_change/replay/renamed_field_detector.py::RenamedFieldChangeDetector`.
 - `core/migrations/schema/node_scope.py::BranchDiffNodesScope`, `CreatedNodesScope` and
   `MigrationScopeSelector`.
 - `core/rollback.py::GraphRollbacker`, `core/merge/application_closer.py::MergeApplicationCloser`
@@ -57,6 +56,8 @@ Used with no change:
 Used with a new value. The merge passes the value that keeps today's behaviour, except for the
 time of a reading, which every caller now gives (R15):
 
+- `core/schema_change/replay/renamed_field_detector.py::RenamedFieldChangeDetector`, with the sides
+  whose rename refuses the operation (R4).
 - `core/schema_change/before_merge/reader.py::BeforeMergeReader.read` and
   `core/merge/schema_plan_builder.py::MergeSchemaPlanBuilder.build`: the time of the reading, as
   a required argument (R15). The reader's staged schema change reader and scope resolver are
@@ -204,10 +205,10 @@ this under "Decisions that the sources do not state".
   (decision 8 of the owner).
 - FR-004, "the default branch renamed a kind, and the branch changed the peers of a node of that
   kind": `core/schema_change/kind_node_change_repository.py::KindNodeChangeRepository` gets a
-  read of the nodes of a kind, on the default branch at `branched_from`, for which the branch
-  holds a relationship edge. `RenamedKindNodeChangeDetector` takes the changes of the branch
-  that count for such a kind, as a set of change types. The merge passes the added attribute,
-  which is its rule today. The rebase passes the added attribute and the changed peer.
+  read of the nodes of a kind, on the default branch at `branched_from`, whose vertex has an open
+  edge of the branch. `RenamedKindNodeChangeDetector` takes the edge types and statuses that count
+  for such a kind. The merge passes the added attribute, which is its rule today. The rebase passes
+  every edge type that a node vertex can hold.
 
 **Rationale**: run 2 of the specification shows that the read that the merge's rule uses
 (`get_nodes_given_an_attribute_on_branch`) returns no node for a changed peer.
@@ -233,41 +234,65 @@ kind is refused when nothing carries it to the new vertex of the node. What is c
 Carrying the branch's edges to the new vertex in a rebase would make the two accept the same
 cases. The specification lists it as out of scope (owner, 2026-12-22).
 
-**Not verified**: the default branch renamed a kind, and the branch deleted a node of that kind.
-By the same rule nothing carries the deletion to the new vertex in a rebase. Run 2 did not hold
-this case. PR 4 starts with a test of it, and the set of the rebase gains the deletion if the
-branch reads the node after the rebase.
+**The default branch renamed a kind, and the branch deleted a node of that kind**: nothing carries
+the deletion to the new vertex in a rebase, so the set of changes of the rebase also holds the
+deletion. The merge does not count it, because the graph merge applies the deletion to the node.
 
-**Order of the two checks**: a rename refusal comes before the conflict gate, as in a merge. Run
-1 shows that a renamed attribute with a changed value is also a conflict of the diff; the user
-gets the rename refusal, which names the element and both names.
+- Local component tests show that the branch reads the node again after today's rebase, under the
+  new name of the kind, with an empty name and no peer. The diff holds no conflict, so the conflict
+  rule does not refuse the rebase. A merge after that rebase deletes the node on the default branch.
+- A change of the namespace of the kind gives the same result.
+- When the default branch changed `inherit_from` of the kind instead, the diff holds a conflict on the
+  node, and the conflict rule refuses the rebase and the merge.
+- `KindNodeChangesQuery` finds the node when it reads the `IS_PART_OF` edges of the branch whose status is
+  deleted. A deleted node that had a peer also holds `IS_RELATED` edges of the branch, so the read of the
+  changed peers returns it too. The refusal must count such a node once.
+
+**An attribute that one side renamed while the other side changed its value** (owner, 2026-12-25):
+
+- The default branch renamed it: the rebase refuses the branch whatever the selection, with the text
+  of the merge. The text gives steps that work: set the value on the branch back to its value when the
+  branch was created, rebase the branch, then set the value again under the new name. A local
+  component test shows that setting the value back clears the refusal of `RenamedFieldChangeDetector`
+  in a merge. The same steps in a rebase with steps are not verified (T125).
+- The branch renamed it: `RenamedFieldChangeDetector` gives no refusal in a rebase, and the conflict
+  rule decides. The merge keeps its refusal. The detector takes the sides whose rename refuses the
+  operation, as a set of `ConflictSide`: the merge passes both, and the rebase passes the default
+  branch only (T117).
+
+**Order of the two checks**: a rename refusal comes before the conflict gate, as in a merge. An
+attribute that the default branch renamed and the branch changed gives the rename refusal, which
+names the element and both names. An attribute that the branch renamed and the default branch changed
+is a conflict of the diff (run 1), and the conflict gate accepts or refuses it.
 
 ## R5. The node sets and the timestamps of the steps
 
 **Decision**:
 
-- Both node sets are resolved before the graph rebase (FR-006):
+- Both node sets are described with the `branched_from` from before the graph rebase (FR-006):
   - `BranchDiffNodesScope(diff_branch=<branch>)` for the default branch's steps;
   - `CreatedNodesScope` for the default branch and the global branch, from the old
     `branched_from` to the rebase time, for the branch's steps.
 - `BeforeMergeReader.read` returns both scopes (`default_on_branch_scope` and
   `branch_on_default_scope`) from its scope resolver. The rebase gives it a resolver that returns
   the two scopes above. `MergeSchemaStepApplier` asks its scope resolver for the scopes when it
-  runs the steps, which is after the move. The resolver of the rebase is built before the move,
-  resolves both sets to node IDs then, and returns the resolved sets.
+  runs the steps, which is after the move. `RebaseScopeResolver` holds the `branched_from` from
+  before the move, so both descriptions are the same before and after it, and each one gives the
+  same node IDs (T093).
 - Each step has a timestamp later than the rebase time and than the step before it. The
   `operation_ats` of a step are the rebase time and the timestamps of the steps before it, as in
   a merge.
-- A relationship removal and a migration of branch-local or branch-agnostic data run on every
-  node, as `MigrationScopeSelector` decides for a merge.
+- In a step of the branch, a relationship removal and a migration of branch-local or branch-agnostic
+  data run on every node, as `MigrationScopeSelector` decides for a merge. In a step of the default
+  branch, every migration runs on the nodes of the diff only. The owner decided one rule for both
+  directions, but it is not in the code: it makes a loss of values worse
+  ([IFC-3814](https://opsmill.atlassian.net/browse/IFC-3814)).
 
-**Rationale**: after the move every edge of the branch starts at the rebase time, so a set
-resolved later cannot tell the branch's nodes from the others (FR-006). The local test of run 2
-used a resolver with fixed node IDs for the same reason.
+**Rationale**: the move changes `branched_from`, from which `MigrationNodeScopeResolver.merge_scopes`
+builds the window of the created nodes. A set built from the new value holds no node.
 
-**Not verified**: whether `MigrationNodeScopeResolver.merge_scopes` already returns these two
-scopes for a rebase, in which case the rebase needs no resolver of its own. PR 4 starts with a
-test of the two sets for the five node rows of FR-006.
+**Verified**: `backend/tests/component/core/rebase/test_scope_resolver.py` reads both sets before the
+move, after it, and after an update of the diff.
 
 ## R6. The application of a rebase
 
@@ -692,8 +717,8 @@ five properties of run 3. The first task of PR 4 tests it on the branches of run
 
 **Decision**: the rebase does not close them, because the accepted cases do not leave one.
 
-- Attribute rename with a changed value, and kind rename with a changed peer: refused by FR-004
-  (R4).
+- A rename by the default branch of an attribute whose value the branch changed, and of a kind whose
+  peer the branch changed: refused by FR-004 (R4).
 - Kind removed: refused by the conflict rule (Point 6).
 - Attribute removed with a changed value: refused by the conflict rule. Run 5 of the
   specification, made for this plan on 2026-12-22, shows that the diff holds a conflict in which
@@ -830,15 +855,28 @@ still returns the same rows.
   R9, R10, R11 and R14.
 - The four passes in batches at the sizes of run 4, with the graph rebase in one transaction beside
   them (2026-12-23, Point 8).
+- Which migrations write schema vertices, and what they do on the stored schema of a rebased branch
+  (T091, 2026-12-25, code of PR 3 and T090, testcontainers Neo4j):
+  - Of the six modules, a step reaches only `node_kind_update.py`, through `node_duplicate.py`.
+    Graph migrations of an upgrade use the others: `schema_attribute_update.py` and
+    `relationship_duplicate.py` (m012), `delete_element_in_schema.py` (m012, m013),
+    `bulk_rewrite_schema_attribute.py` (m073). `node_duplicate.py` selects the vertices of the
+    changed kind only, and a user cannot change a kind of the namespace `Schema`.
+  - A step whose schema change changes kinds of the user leaves the stored schema of the branch as it
+    was: `test_steps_with_closed_edges.py` compares its hash before and after 12 migration types.
+  - A step of the core schema update can hold a migration of the kinds `SchemaNode`, `SchemaGeneric`,
+    `SchemaAttribute` or `SchemaRelationship`, for example `node.attribute.add` for a property that a
+    version adds to them. None of the six modules names this case. Run on every node, as today's rebase
+    does, the migration adds the attribute to the schema vertices that the branch created. With
+    `BranchDiffNodesScope` (R5) it does not, because that scope leaves out the schema kinds. A later
+    load on the branch that sets the property of such a kind then raises nothing, and the stored
+    schema does not hold the value.
+  - The local file `backend/tests/component/core/rebase/test_local_ifc3692_schema_vertices.py`
+    holds these runs, with a run of today's whole rebase after a core schema update.
 
 Runs that the plan listed and that were not made. Each is the first task of a pull request:
 
 - The stored schema read without processing (Point 4, PR 4).
-- Which migrations write schema vertices, and what they do on the stored schema of a rebased
-  branch (PR 4). `core/migrations/schema/node_kind_update.py` and
-  `core/migrations/query/` (`schema_attribute_update.py`, `bulk_rewrite_schema_attribute.py`,
-  `delete_element_in_schema.py`, `node_duplicate.py`, `relationship_duplicate.py`) name schema
-  vertex labels.
 - The texts that the gate can raise (R3, PR 4).
 - A rebase with steps followed by a merge (R11, PR 4).
 - The steps on a branch that still holds the edges that it closed before the rebase (Point 8,

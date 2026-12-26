@@ -555,6 +555,9 @@ The owner also said, with decision 4, that a merge may need a change so that it 
 application of a rebase. The plan of a merge does not read it
 ([research.md](research.md), R11).
 
+14. The `steps` of a schema change of the default branch do not list the rebases of other
+    branches, because a rebase changes the branch of the user and not the default branch.
+
 ## Decisions that the sources do not state
 
 The plan made these. Each can be reversed without a change to the rest.
@@ -593,10 +596,13 @@ The plan made these. Each can be reversed without a change to the rest.
 - Whether the texts of `MergeConstraintsViolatedError` and of the advice constants of
   `core/merge/schema_gate.py` fit a rebase once the advice is a value. The first task of PR 4
   lists every text that the gate can raise.
-- Whether the two profile cases of run 2 (an attribute set to read-only, a changed uniqueness
-  constraint) are refused by the conflict rule, as the removed attribute is (run 5). PR 4
-  holds a test for each. If one is accepted, a second test merges the branch after the
-  rebase and decides whether a step must close the edge that stays open.
+- Whether PR 4 closes an edge that stays open on a removed attribute. The conflict rule refuses the
+  two profile cases of run 2 (an attribute set to read-only, a changed uniqueness constraint) with
+  no selection and with the branch selected, as it refuses the removed attribute (run 5). When the
+  user sets the value on the branch back to its earlier value, the diff holds no conflict and the
+  rebase is accepted. The merge that follows then leaves an open value edge on the removed attribute
+  of the default branch. A merge with no rebase before it does the same. The plan assumes that no step
+  closes the edge.
 - Which migrations write schema vertices, and what they do on the stored schema of a rebased
   branch. `core/migrations/schema/node_kind_update.py` and five queries of
   `core/migrations/query/` name schema vertex labels. PR 4 starts with this check.
@@ -604,9 +610,6 @@ The plan made these. Each can be reversed without a change to the rest.
   the rebase, whose start time is earlier than the new `branched_from`. A schema load on a branch
   runs the same migrations on a branch that holds closed edges, but their start time is later
   than `branched_from`. PR 4 starts with a test of a branch that changed one value twice.
-- Whether `core/schema_change/history_reader.py::SchemaChangeHistoryReader` should leave the steps
-  of a rebase of another branch out of the `steps` of a schema change of the default branch. With
-  decision 4 a schema change of the default branch holds at most one such step for each branch.
 - Where the end of a stopped rebase reads the `schema_changed_at` of the branch from before the
   rebase, which the rollback handler needs ([research.md](research.md), R7). PR 4 tests whether a
   step changes that value in the database. A new property of the `Branch` vertex is an "ask first"

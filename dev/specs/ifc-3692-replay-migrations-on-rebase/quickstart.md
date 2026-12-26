@@ -100,6 +100,11 @@ Level: component, one test for each refusal:
 
 - each refusal of the plan (FR-002);
 - each case and direction of FR-004, with the removed kind that has relationships;
+- the default branch renamed an attribute whose value the branch changed: refused whatever the
+  selection, and accepted after the value was set back on the branch;
+- the branch renamed an attribute whose value the default branch changed (FR-003): refused with no
+  selection and with the default branch selected, and accepted with the branch selected. A merge of the
+  rebased branch then gives the branch's value to the default branch;
 - a schema conflict with no selection, with the default branch selected, and with the branch
   selected (FR-003): the first two are refused and the third is accepted;
 - a node that the branch created and that breaks a constraint that the default branch added

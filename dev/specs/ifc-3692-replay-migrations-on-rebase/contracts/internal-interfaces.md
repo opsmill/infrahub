@@ -322,6 +322,14 @@ lock namespace is fixed in the class.
 No change. `MergeApplicationCloser` works on the records of the repository, which is built for
 the type `rebase`.
 
+### `core/schema_change/replay/renamed_field_detector.py::RenamedFieldChangeDetector`
+
+- New constructor value, which PR 4 adds: the sides whose rename refuses the operation, as a set of
+  `ConflictSide`. The merge passes both sides, which is its rule today. The rebase passes the default
+  branch only, because the conflict rule of FR-003 decides when the branch renamed the attribute
+  ([../research.md](../research.md), R4).
+- The detector reads the conflicts of the diff only when the set holds the branch.
+
 ### `core/schema_change/replay/renamed_kind_node_detector.py::RenamedKindNodeChangeDetector`
 
 The detector refuses a change to a node of a renamed kind when nothing carries that change to
@@ -334,11 +342,11 @@ differs ([../research.md](../research.md), R4).
   added an attribute, because the graph merge carries the branch's other changes to the new
   vertex. A rebase has no graph merge.
 - New constructor value: the changes of the branch that count for a kind that the default branch
-  renamed, as a set of change types. The merge passes the added attribute. The rebase passes the
-  added attribute and the changed peer. The value selects the read and the words of the refusal
-  text.
-- `core/schema_change/kind_node_change_repository.py::KindNodeChangeRepository` gets the read of
-  the nodes for which the branch holds a relationship edge.
+  renamed, as edge types with their statuses and the words of the refusal text. The merge passes
+  the added attribute. The rebase passes every edge type that a node vertex can hold.
+- `core/schema_change/kind_node_change_repository.py::KindNodeChangeRepository` reads the nodes
+  whose vertex has an open edge of the branch with one of these types and statuses, in either
+  direction.
 
 ### `core/schema_change/queries/branch_deletion.py::SchemaChangeDeleteByBranchQuery`
 
@@ -457,8 +465,10 @@ others.
 - `RebaseConflictGate` (`DataConflictGate`): the rule of FR-003, moved from
   `RebaseConflictChecker` (`_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message`),
   with the same texts.
-- `RebaseScopeResolver` (`MergeScopeResolver`): the two node sets of FR-006.
-- `RebaseValidationRecorder` (`GateValidationRecorder`).
+- `RebaseScopeResolver` (`MergeScopeResolver`): the two node sets of FR-006. It takes the resolver of
+  the merge and the `branched_from` from before the rebase.
+- `RebaseValidationRecorder` (`GateValidationRecorder`): it stores the outcomes of each step under the
+  step, and the outcomes of the data under the application.
 - `SchemaDifferenceSaver` (`StepSchemaSaver`).
 - `RebaseFinalCheck` (`StepsFinalCheck`).
 - `RebaseCompletion` (`StepsCompletion`).

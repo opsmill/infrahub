@@ -219,7 +219,12 @@ branch and read the steps of the merge.
   part of the node that already has the new form, and migrates what the branch wrote, when the
   default branch's migration kept the vertex that the branch's edges are attached to. It does not
   reach the branch's edges when the migration replaced that vertex, which a rename of an attribute
-  and a rename of a kind do. FR-004 refuses both cases.
+  and a rename of a kind do. FR-004 refuses both cases, for a rename that the default branch made.
+- The branch renamed an attribute, and the default branch changed the value of that attribute on a
+  node that existed at `branched_from`. The diff holds a conflict on the value under the old name of
+  the attribute (run 1), so the rule for data conflicts applies (FR-003). With the branch selected,
+  the rebase is accepted and the branch reads its own value under the new name. Otherwise the rebase
+  is refused with the error for a conflict. A merge refuses this case whatever the selection.
 - The default branch removed an attribute, and the branch changed the value of that attribute on a
   node that existed at `branched_from`. The rebase is refused before any write, whether or not the
   branch is selected for the conflict: the diff holds a conflict on the value in which the default
@@ -294,8 +299,28 @@ schema changes.
   below. The error names the element, both names and the nodes, where the merge's error for the
   same case does.
   - Both sides renamed the same element, as the merge refuses it.
-  - One side renamed an attribute or a relationship, and the other side changed its value or its
-    peers on a node.
+  - The default branch renamed an attribute or a relationship, and the branch changed its value or
+    its peers on a node that the branch did not create. The rebase is refused whatever the
+    selection, because the value of the branch would stay on the old attribute, and the branch would
+    read the value of the default branch (run 2). The error gives these steps: set the value on the
+    branch back to its value when the branch was created, rebase the branch, then set the value
+    again under the new name. The merge refuses the same case with the same text (owner, 2026-12-25).
+  - The opposite direction is not a case of FR-004: the branch renamed an attribute, and the default
+    branch changed its value on a node. The merge refuses it. A rebase follows the conflict rule of
+    FR-003 (owner, 2026-12-25): it is accepted when the conflict on the value is resolved in favour of
+    the branch, and refused otherwise with the error of FR-003. The branch then reads its own value
+    under the new name (run 1), and a merge of the rebased branch gives that value to the default
+    branch.
+  - For a relationship that the branch renamed and whose peer the default branch changed, the rebase
+    gives no refusal for the rename either. A conflict on a relationship refuses the rebase whatever
+    the selection (FR-003, "every other conflict"). When the diff holds no conflict, the rebase is
+    accepted, as the merge is, unless a validation refuses it (FR-013).
+    - Run on 2026-12-25, for a relationship of cardinality one: the diff held no conflict. The rebase
+      and the merge were accepted when only the default branch changed the peer, and the branch then
+      read the peer of the default branch. Both were refused by the validation of the number of peers
+      when both sides changed the peer.
+    - Not verified: a relationship of cardinality many, and a diff that holds a conflict on a
+      relationship that the branch renamed.
   - One side renamed a kind, and the other side changed nodes of that kind in a way that the merge
     refuses.
   - The branch renamed a kind, and the default branch added a reference to that kind.
@@ -576,10 +601,10 @@ then set the value to `blue`.
 What this changes in the specification:
 
 - The diff holds a conflict on the renamed attribute when the branch renamed it and the default
-  branch changed its value. The merge's rule for this direction reads that conflict, so FR-004 can
-  apply the same rule to the rebase.
-- FR-004 refuses the rename case whatever the selection. Today a selection in favour of the branch
-  lets the rebase complete, so this is a change for the schema owner.
+  branch changed its value. The merge's rule for this direction reads that conflict and refuses the
+  merge whatever the selection.
+- A rebase does not apply that rule of the merge. It applies the conflict rule of FR-003, so a
+  selection in favour of the branch lets the rebase complete, as it does today (FR-004).
 - The kind change is an ordinary data conflict, as the brief expected (see "Edge Cases").
 
 Two observations of defects of a schema load on a branch, which FR-015 and FR-016 now cover. Both
