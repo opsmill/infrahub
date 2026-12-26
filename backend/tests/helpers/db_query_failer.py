@@ -57,6 +57,40 @@ class FailingQueryInfrahubDatabase(InfrahubDatabase):
         )
 
 
+class StoppingQueryInfrahubDatabase(FailingQueryInfrahubDatabase):
+    """Database that runs a number of queries, then raises instead of running each later one, as when its worker stops."""
+
+    def __init__(self, nbr_queries_before_the_stop: int, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.nbr_queries_left = nbr_queries_before_the_stop
+
+    @classmethod
+    def after_queries(cls, db: InfrahubDatabase, nbr_queries: int) -> StoppingQueryInfrahubDatabase:
+        """Build a stopping database on the driver of an existing one."""
+        return cls.from_db(db=db, failing_query_names=set(), nbr_queries_before_the_stop=nbr_queries)
+
+    def get_context(self) -> dict[str, Any]:
+        ctx = super().get_context()
+        ctx["nbr_queries_before_the_stop"] = self.nbr_queries_left
+        return ctx
+
+    async def execute_query_with_metadata(
+        self,
+        query: str,
+        params: dict[str, Any] | None = None,
+        name: str = "undefined",
+        context: dict[str, str] | None = None,
+        type: QueryType | None = None,
+        timeout_seconds: float | None = None,
+    ) -> tuple[list[Record], dict[str, Any]]:
+        if self.nbr_queries_left == 0:
+            raise InjectedQueryError(f"The database stopped before query '{name}'")
+        self.nbr_queries_left -= 1
+        return await super().execute_query_with_metadata(
+            query=query, params=params, name=name, context=context, type=type, timeout_seconds=timeout_seconds
+        )
+
+
 class DatabaseErrorQueryInfrahubDatabase(FailingQueryInfrahubDatabase):
     """Database that raises an error of the Neo4j driver, with the given message, instead of running the queries with the given names."""
 

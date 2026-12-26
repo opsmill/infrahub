@@ -226,7 +226,9 @@ def build_rebase_orchestrator(
     )
     rollback_handler = MergeRollbackHandler(
         target_branch=branch,
-        graph_reverter=RebaseGraphReverter(graph_rebaser=graph_rebaser, branch=branch),
+        graph_reverter=RebaseGraphReverter(
+            rollbacker=GraphRollbacker(db=db), graph_rebaser=graph_rebaser, branch=branch
+        ),
         schema_manager=registry.schema,
         schema_realigner=DestinationSchemaRealigner(
             db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
