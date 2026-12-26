@@ -13,6 +13,8 @@ import { generateBranch } from "../../../../tests/fake/branch";
 
 vi.mock("@/entities/branches/ui/queries/get-branches.query");
 
+const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
+
 const mockBranches = (branches: Array<BranchListItem>) => {
   vi.mocked(useGetBranchesPaginated).mockReturnValue({
     data: { pages: [branches] },
@@ -32,8 +34,9 @@ const branchesToRebase = ["first", "second"].map((prefix) =>
 );
 
 describe("BranchSelector", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.resetAllMocks();
+    await page.viewport(DEFAULT_VIEWPORT.width, DEFAULT_VIEWPORT.height);
   });
 
   test("keeps each status badge inside its own row", async () => {
@@ -78,7 +81,24 @@ describe("BranchSelector", () => {
     );
   });
 
-  test("shows the whole name of a current branch that needs a rebase after an upgrade", async () => {
+  test("keeps the list of branches inside a window narrower than the list", async () => {
+    // GIVEN
+    mockBranches(branchesToRebase);
+    await page.viewport(375, DEFAULT_VIEWPORT.height);
+    await render(<BranchSelector />);
+
+    // WHEN
+    await page.getByTestId("branch-selector-trigger").click();
+
+    // THEN
+    const list = page.getByRole("dialog");
+    await expect.element(list).toBeVisible();
+    const { left, right } = list.element().getBoundingClientRect();
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  test("shows the whole name and status of a current branch that needs a rebase", async () => {
     // GIVEN
     const currentBranch = generateBranch({
       name: "feature/new-site-paris",
@@ -93,14 +113,7 @@ describe("BranchSelector", () => {
     );
 
     // THEN
-    await expect
-      .element(
-        component.getByRole("button", {
-          name: "feature/new-site-paris Rebase needed (upgrade)",
-          exact: true,
-        })
-      )
-      .toBeVisible();
+    await expect.element(component.getByText("Rebase needed (upgrade)")).toBeVisible();
     const name = component.getByText("feature/new-site-paris").element();
     expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
   });

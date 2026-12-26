@@ -55,7 +55,7 @@ export function BranchSelector() {
       <Button
         variant="outline"
         size="sm"
-        className="w-64 data-pressed:scale-100"
+        className="min-w-64 max-w-2/5 data-pressed:scale-100"
         data-testid="branch-selector-trigger"
       >
         <Row className="grow gap-1.5 overflow-hidden">
@@ -63,7 +63,7 @@ export function BranchSelector() {
           <span className="min-w-0 truncate" title={currentBranch.name}>
             {currentBranch.name}
           </span>
-          <BranchStatusBadge status={currentBranch.status} compact className="ml-auto shrink-0" />
+          <BranchStatusBadge status={currentBranch.status} className="ml-auto shrink-0" />
         </Row>
 
         <Separator orientation="vertical" />
