@@ -1,4 +1,4 @@
-"""The merge of a branch that changed an attribute or a relationship that the default branch also changed."""
+"""The merge of a branch that changed an attribute, a relationship or a kind that the default branch also changed."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from tests.helpers.schema_load import (
     renamed_attribute,
     schema_file,
     store_default_branch_schema,
+    without_menu_value,
 )
 from tests.node_creation import create_and_save
 
@@ -45,6 +46,8 @@ SUPPLIER = "TestingSupplier"
 EMPLOYEE = "TestingEmployee"
 VENDOR = "TestingVendor"
 INTERIOR = "TestingInterior"
+ASSET = "TestingAsset"
+RACK = "TestingRack"
 REMOVAL_BRANCH = "removal-on-both"
 
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
@@ -90,6 +93,9 @@ class MergedBranches:
     dataset: FieldsDataset
     field_ids: dict[str, str]
     """The ID that the default branch gave each field before the merge, by `<kind>.<name>`."""
+
+    kind_ids: dict[str, str | None]
+    """The ID that the default branch gave each kind that both branches added, before the merge."""
 
 
 @dataclass(frozen=True)
@@ -290,6 +296,24 @@ async def _merge_a_relationship_added_under_the_name_of_a_rename_of_the_default_
     await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
 
 
+async def _merge_a_generic_and_a_kind_that_inherits_from_it_that_both_branches_add(
+    db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider
+) -> dict[str, str | None]:
+    """Return the IDs that the default branch gives both kinds; each branch loads the same file and creates a rack."""
+    branch = await create_branch(branch_name="same-kinds", db=db)
+    kinds = schema_file(
+        without_menu_value(kind_definition("Rack", attributes=[DESCRIPTION], inherit_from=[ASSET])),
+        generics=[without_menu_value(kind_definition("Asset", attributes=[NAME]))],
+    )
+    for changed_branch, rack_name in ((default_branch, "atl1"), (branch, "ord1")):
+        await load_schema_file(db=db, branch=changed_branch, schema_file=kinds)
+        await create_and_save(db=db, branch=changed_branch, schema=RACK, name=rack_name)
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    kind_ids = {kind: schema.get(name=kind, duplicate=False).id for kind in (ASSET, RACK)}
+    await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
+    return kind_ids
+
+
 @dataclass(frozen=True)
 class FieldCase:
     name: str
@@ -360,10 +384,14 @@ class TestMergeOfFieldsThatBothBranchesChange:
         await _merge_a_relationship_added_under_the_name_of_a_rename_of_the_default_branch(
             db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class, dataset=dataset
         )
+        kind_ids = await _merge_a_generic_and_a_kind_that_inherits_from_it_that_both_branches_add(
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class
+        )
         return MergedBranches(
             default_branch=default_branch,
             dataset=dataset,
             field_ids={f"{SUPPLIER}.asset_tag": asset_tag_id, f"{VENDOR}.contacts": contacts_id},
+            kind_ids=kind_ids,
         )
 
     async def test_step_applies_the_addition_and_leaves_out_the_removal_that_the_default_branch_already_made(
@@ -460,3 +488,27 @@ class TestMergeOfFieldsThatBothBranchesChange:
             name: await _peer_ids(db=db, branch=default_branch, node_id=dataset.interior_id, relationship_name=name)
             for name in ("links", "owners")
         } == {"links": [dataset.car_id], "owners": [dataset.person_id]}
+
+    async def test_kinds_that_both_branches_add_alike_are_stored_once_with_the_nodes_of_both_branches(
+        self, db: InfrahubDatabase, merged_branches: MergedBranches
+    ) -> None:
+        default_branch = merged_branches.default_branch
+
+        stored_ids = {
+            kind: [
+                vertex.id
+                for vertex in await NodeManager.query(
+                    db=db,
+                    schema=schema_kind,
+                    branch=default_branch,
+                    filters={"namespace__value": "Testing", "name__value": kind.removeprefix("Testing")},
+                )
+            ]
+            for kind, schema_kind in ((ASSET, "SchemaGeneric"), (RACK, "SchemaNode"))
+        }
+
+        assert stored_ids == {kind: [kind_id] for kind, kind_id in merged_branches.kind_ids.items()}
+        assert await _attribute_values(db=db, branch=default_branch, kind=RACK, names=("description",)) == {
+            "atl1": (None,),
+            "ord1": (None,),
+        }

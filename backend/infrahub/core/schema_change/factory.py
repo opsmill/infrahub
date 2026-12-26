@@ -179,7 +179,7 @@ def build_schema_replay_planner(*, unresolved_conflict_advice: str) -> SchemaRep
         # An earlier decider wins where two decide the same operation or schema change.
         deciders=[
             AdditionDecider(
-                candidate_builder=candidate_builder,
+                applier=candidate_builder.applier,
                 target_namer=target_namer,
                 refusal_writer=refusal_writer,
             ),

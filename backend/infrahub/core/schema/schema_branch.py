@@ -65,6 +65,7 @@ from infrahub.core.schema.attribute_parameters import (
 )
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
 from infrahub.core.schema.definitions.core import core_profile_schema_definition
+from infrahub.core.schema.definitions.internal import generic_schema, node_schema
 from infrahub.core.schema.derivation import (
     SchemaDerivation,
     SchemaValueRef,
@@ -760,9 +761,9 @@ class SchemaBranch:
     ) -> dict[str, JsonValue]:
         """Return the processed definition of a node or a generic, or of its attribute or relationship, empty when the schema does not hold it.
 
-        Each attribute in the definition of a kind has the parameters of its own kind, as a schema read from the
-        database holds them: a schema in memory keeps the parameters of the first kind of an attribute whose kind was
-        changed.
+        The definition of a kind holds the values that a schema read from the database holds. Each attribute has the
+        parameters of its own kind, because a schema in memory keeps the parameters of the first kind of an attribute
+        whose kind was changed. An empty field that the database stores with a default holds that default.
         """
         if not self.has_node_or_generic(name=name):
             return {}
@@ -775,6 +776,10 @@ class SchemaBranch:
                 .model_dump(mode="json")
                 for attribute in node.attributes
             ]
+            fields = generic_schema if isinstance(node, GenericSchema) else node_schema
+            for field, default_value in fields.database_defaults_of_empty_fields.items():
+                if definition.get(field) is None:
+                    definition[field] = default_value
             return definition
         element = find_element(node=node, section=section, name=field_name)
         if element is None:
