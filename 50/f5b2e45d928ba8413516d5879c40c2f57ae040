@@ -1,0 +1,43 @@
+backend/infrahub/core/rebase/branched_from_mover.py
+  s_7034631c3e793b::t_dda6b147cda6c0 87,89-91,103
+backend/infrahub/core/schema_change/factory.py
+  s_7034631c3e793b::t_a2a2bf5c3489c7 66,200-214,359-361
+backend/infrahub/core/schema_change/queries/rebase.py
+  s_7034631c3e793b::t_7ea21b2ce665e8 7,15-16,18,20-38,40-52,60-62,72-73,75-78,80-99,107-134,139-140,151-152,159
+backend/infrahub/core/schema_change/rebase_updater.py
+  s_7034631c3e793b::t_a1a6cd7ba23428 7,16,22,37,39-40,68,80-81,83,85-89,93,97,100,103,105-112,115-117,148-149,151,153-158
+backend/infrahub/core/schema_change/repository.py
+  s_7034631c3e793b::t_aeda831f437481 48,50,71,181-203,821-822,824,826-830,832-835,838-844,847-848,852-855,857-863,866,871,874,877
+backend/infrahub/graphql/types/schema_change.py
+  s_7034631c3e793b::t_8adf0271094a3b 675-676
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_7034631c3e793b::t_54e75c7bdad5ee 1,23,31,34,37-38,63,98-101,107-108,111,119-121,127-131,134-135,137,206-212,215-218,283,288-293,299-377,380,385,387-396,398-405,407-409,411,425-431,433-434,437,439-440,442-448,450-460,463-479,482-490,492-493,495-500,502-506
+backend/tests/component/core/schema_change/test_repository.py
+  s_7034631c3e793b::t_fc229e9385c1b7 4,20,36,54,61,1130,1134-1136,1138-1143,1147-1167,1170,1172,1174-1187,1191-1196,1198-1213,1215-1221,1223-1224,1226-1229
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_7034631c3e793b::t_b7b128af903b5d 1,4,344-377
+backend/tests/unit/core/schema_change/helpers.py
+  s_7034631c3e793b::t_accbea3fb2e342 71,854,859,861,865-866,869,871-873,904-905,907-909
+backend/tests/unit/core/schema_change/test_rebase_updater.py
+  s_7034631c3e793b::t_f2257758f0f988 16-19,34,45-47,59,96-97,142-143,147,164-186,205,208-212,214,219,222,226,235,240-241,243-246,250,252,256,259-266,269-273,275-279,281-288,293-295,297-300,302,304,309,311-312,324,329,332-336,338,350,433,453
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_7034631c3e793b::t_e27e322dee2d2d 20208
+schema/schema.graphql
+  s_7034631c3e793b::t_f2b417ee95041e 11157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50f5b2e45d928ba8413516d5879c40c2f57ae040",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
