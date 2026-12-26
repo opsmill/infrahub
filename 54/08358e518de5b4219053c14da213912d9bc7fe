@@ -1,0 +1,65 @@
+backend/infrahub/core/merge/builder.py
+  s_7034631c3e793b::t_f984d8ef7c87a8 43,225-228
+backend/infrahub/core/rebase/branched_from_mover.py
+  s_7034631c3e793b::t_8df3c244ec07bb 24-25,50,56,78,80
+backend/infrahub/core/rebase/conflict_gate.py
+  s_7034631c3e793b::t_d3111801162ac6 6-8,12,14,17-18,20-21,23-24,27-28,34-35,42,44-46,61,65
+backend/infrahub/core/rebase/factory.py
+  s_7034631c3e793b::t_29a084d141fbfe 17,23,266,270-278
+backend/infrahub/core/rebase/orchestrator.py
+  s_7034631c3e793b::t_b168558319dcec 22,83,115,199
+backend/infrahub/core/rebase/owner_list_resolution_reader.py
+  s_7034631c3e793b::t_04846cd7bb7967 1-52
+backend/infrahub/core/rebase/protocols.py
+  s_7034631c3e793b::t_ef5f4e4af62803 16,54-55,58,63-66,68,74-75,77-78
+backend/infrahub/core/schema_change/factory.py
+  s_7034631c3e793b::t_597f4a716cbd5c 67,165-171,187,236-240,242-247,253,297,556
+backend/infrahub/core/schema_change/replay/deciders/conflict.py
+  s_7034631c3e793b::t_ae75f9f53864cf 22,25,31-39,51
+backend/tests/component/core/diff/test_coordinator_lock.py
+  s_7034631c3e793b::t_28badfa12c608e 32,118
+backend/tests/component/core/merge/test_schema_plan_builder.py
+  s_7034631c3e793b::t_2cff7292c369a7 33,126,308
+backend/tests/component/core/rebase/helpers.py
+  s_7034631c3e793b::t_f5072ea50095be 287
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_7034631c3e793b::t_2de679c5fd1fed 213-222,229-233
+backend/tests/unit/core/merge/test_schema_plan_builder.py
+  s_7034631c3e793b::t_e932c7ed035800 14,57
+backend/tests/unit/core/rebase/helpers.py
+  s_7034631c3e793b::t_2d0575e3ce03fe 8,20,312-313,316,318,322,324-325,330-331,333,336,338,340
+backend/tests/unit/core/rebase/test_conflict_gate.py
+  s_7034631c3e793b::t_195138349b18c5 10-13,17-18,30-47,49,54,57-58,64-71,77-84,90,96,102-108,112,114,116-135,138-145
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_7034631c3e793b::t_9696c13562229f 73,148-150,230,390,431,453,477,840,881
+backend/tests/unit/core/schema_change/impact/test_impact_builder.py
+  s_7034631c3e793b::t_5fb28e74123107 32,95
+backend/tests/unit/core/schema_change/replay/helpers.py
+  s_7034631c3e793b::t_4afafa368b7c2a 20,208
+backend/tests/unit/core/schema_change/replay/test_planner.py
+  s_7034631c3e793b::t_8aa5c9be8d1af5 9,28,127,2463,2543,2586,2767,2984,3049,3088,3116,3131-3156,3166
+backend/tests/unit/core/schema_change/replay/test_step_runner.py
+  s_7034631c3e793b::t_4e8128d7a5fc2b 25,227,243,437-439,540
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_7034631c3e793b::t_e763c022f39d0c 35,1171-1173
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_7034631c3e793b::t_a0d70b4b7899b5 32,530-534
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_7034631c3e793b::t_b376bb9f2a01e3 38,233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5408358e518de5b4219053c14da213912d9bc7fe",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
