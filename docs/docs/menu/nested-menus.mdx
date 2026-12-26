@@ -154,7 +154,7 @@ A group inside a section can also open a list view. Give it a `kind` as well as 
 
 ## Start a group collapsed
 
-Groups start expanded. To start a group collapsed, set `collapsed: true` on it. A group still opens when the current page is under the path of one of its items, even when its menu file sets `collapsed: true`. For an item with a `kind`, that covers the list view of the kind and the detail page of each node. For a generic `kind`, the detail page of a node does not open the group, because its URL uses the node's own kind. The key has no effect on top-level items or on items without `children`.
+Groups start expanded. To start a group collapsed, set `collapsed: true` on it. A group still opens when the current page is under the path of one of its items, even when its menu file sets `collapsed: true`. For an item with a `kind`, that covers the list view of the kind and the detail page of each object. For a generic `kind`, the detail page of an object does not open the group, because its URL uses the object's own kind. The key has no effect on top-level items, on items without `children`, or on items in the internal section.
 
 ```yaml
 apiVersion: infrahub.app/v1

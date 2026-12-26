@@ -99,8 +99,13 @@ class MenuRepository:
         parent: CoreMenuItem | None,
     ) -> None:
         attrs_to_update = existing_menu_item.diff_attributes(new_menu_item)
+        # A node whose schema predates the collapsed attribute cannot store it.
+        if "collapsed" not in node.get_schema().attribute_names:
+            attrs_to_update.pop("collapsed", None)
         for attr_name, value in attrs_to_update.items():
-            attr = getattr(node, attr_name)
+            # The menu item model and the stored node name this one field differently.
+            node_attr_name = "required_permissions" if attr_name == "permissions" else attr_name
+            attr = getattr(node, node_attr_name)
             attr.value = value
         await node.parent.update(data=parent, db=self.db)  # type: ignore[arg-type]
         await node.save(db=self.db)
