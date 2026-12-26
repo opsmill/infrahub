@@ -1,0 +1,27 @@
+backend/tests/component/core/rebase/refused_rebase.py
+  s_7034631c3e793b::t_3f22ba4c697681 1-143
+backend/tests/component/core/rebase/test_profile_cases.py
+  s_7034631c3e793b::t_852b4925f456fe 22,131
+backend/tests/component/core/rebase/test_rebase_refusals.py
+  s_7034631c3e793b::t_b836850319604d 1-695
+backend/tests/component/core/rebase/test_rebase_schema_conflicts.py
+  s_7034631c3e793b::t_a9822166faaa2c 1-233
+backend/tests/component/core/rebase/test_rebase_validations.py
+  s_7034631c3e793b::t_eb800b03df88f0 1-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5b120869a90181d1dfdea48028e03554a361387",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
