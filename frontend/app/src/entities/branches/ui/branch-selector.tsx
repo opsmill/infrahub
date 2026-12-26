@@ -71,7 +71,7 @@ export function BranchSelector() {
         <ChevronsUpDownIcon className="ml-0.5" />
       </Button>
 
-      <Popover placement="bottom start" width="min-trigger">
+      <Popover placement="bottom start" className="w-md">
         <PopoverDialog>
           {({ close }) =>
             isCreating ? (
@@ -134,7 +134,7 @@ function BranchList({ closePopover, openCreateForm }: BranchListProps) {
                   {branch.name}
                 </span>
 
-                <Row className="ml-auto">
+                <Row className="ml-auto shrink-0">
                   {currentBranch.name === branch.name && <CheckIcon className="size-4 shrink-0" />}
                   {branch.is_default && <BranchDefaultBadge />}
                   {branch.sync_with_git && <Icon icon="mdi:source-branch-sync" />}
