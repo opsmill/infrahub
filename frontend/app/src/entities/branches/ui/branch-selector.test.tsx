@@ -21,32 +21,59 @@ const mockBranches = (branches: Array<BranchListItem>) => {
   } as unknown as ReturnType<typeof useGetBranchesPaginated>);
 };
 
+const branchesToRebase = ["first", "second"].map((prefix) =>
+  generateBranch({
+    id: prefix,
+    name: `${prefix}-branch-with-a-name-longer-than-the-selector`,
+    status: BranchStatus.NEED_UPGRADE_REBASE,
+    sync_with_git: true,
+  })
+);
+
 describe("BranchSelector", () => {
   afterEach(() => {
     vi.resetAllMocks();
   });
 
-  test("keeps the status badges of long branch names apart", async () => {
+  test("keeps each status badge inside its own row", async () => {
     // GIVEN
-    mockBranches(
-      ["first", "second"].map((prefix) =>
-        generateBranch({
-          id: prefix,
-          name: `${prefix}-branch-with-a-name-longer-than-the-selector`,
-          status: BranchStatus.NEED_UPGRADE_REBASE,
-          sync_with_git: true,
-        })
-      )
-    );
+    mockBranches(branchesToRebase);
     await render(<BranchSelector />);
 
     // WHEN
     await page.getByTestId("branch-selector-trigger").click();
 
     // THEN
-    const badges = page.getByText("Rebase needed (upgrade)");
-    await expect.element(badges.nth(1)).toBeVisible();
-    const [first, second] = badges.elements().map((badge) => badge.getBoundingClientRect());
-    expect(first?.bottom).toBeLessThan(second?.top ?? 0);
+    const firstRow = page.getByRole("option", { name: "first-branch" });
+    const secondRow = page.getByRole("option", { name: "second-branch" });
+    await expect
+      .poll(
+        () =>
+          secondRow.element().getBoundingClientRect().top -
+          firstRow.element().getBoundingClientRect().bottom
+      )
+      .toBeGreaterThanOrEqual(0);
+    const badge = firstRow.getByText("Rebase needed (upgrade)");
+    expect(badge.element().getBoundingClientRect().height).toBeLessThan(
+      firstRow.element().getBoundingClientRect().height
+    );
+  });
+
+  test("gives a long branch name more room than its status badge", async () => {
+    // GIVEN
+    mockBranches(branchesToRebase);
+    await render(<BranchSelector />);
+
+    // WHEN
+    await page.getByTestId("branch-selector-trigger").click();
+
+    // THEN
+    const row = page.getByRole("option", { name: "first-branch" });
+    const name = row.getByTitle("first-branch");
+    const badge = row.getByText("Rebase needed (upgrade)");
+    await expect.element(badge).toBeVisible();
+    expect(name.element().getBoundingClientRect().width).toBeGreaterThan(
+      badge.element().getBoundingClientRect().width
+    );
   });
 });

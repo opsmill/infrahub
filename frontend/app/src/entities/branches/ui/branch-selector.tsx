@@ -71,7 +71,11 @@ export function BranchSelector() {
         <ChevronsUpDownIcon className="ml-0.5" />
       </Button>
 
-      <Popover placement="bottom start" className="w-md">
+      <Popover
+        placement="bottom start"
+        // biome-ignore lint/nursery/noTailwindArbitraryValue: calc: the popover keeps a margin to both edges of a narrow window
+        className="w-md max-w-[calc(100vw-1.5rem)]"
+      >
         <PopoverDialog>
           {({ close }) =>
             isCreating ? (
@@ -129,7 +133,11 @@ function BranchList({ closePopover, openCreateForm }: BranchListProps) {
         >
           <Collection items={branches}>
             {(branch) => (
-              <ListBoxItem textValue={branch.name} onAction={() => handleBranchChange(branch)}>
+              <ListBoxItem
+                textValue={branch.name}
+                onAction={() => handleBranchChange(branch)}
+                className="h-7.5"
+              >
                 <span className="truncate" title={branch.name}>
                   {branch.name}
                 </span>
