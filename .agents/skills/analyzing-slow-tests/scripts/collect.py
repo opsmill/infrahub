@@ -397,17 +397,20 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
     )
 
 
-def _sum_per_job(jobs: Iterable[JobTimes], key: Callable[[TestTime], str | None]) -> dict[str, list[float]]:
-    """Add up the times that share a key in each job, and return one total per job."""
-    totals: dict[str, list[float]] = defaultdict(list)
+def _sum_per_run(jobs: Iterable[JobTimes], key: Callable[[TestTime], str | None]) -> dict[str, list[float]]:
+    """Add up the times that share a key in each run, and return one total per run.
+
+    A test that several jobs of a run repeat counts once.
+    """
+    times: dict[tuple[str, int], dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for job in jobs:
-        in_job: dict[str, float] = defaultdict(float)
         for result in job.results:
             name = key(result)
             if name is not None:
-                in_job[name] += result.machine_seconds
-        for name, seconds in in_job.items():
-            totals[name].append(seconds)
+                times[name, job.run][result.test].append(result.machine_seconds)
+    totals: dict[str, list[float]] = defaultdict(list)
+    for (name, _), tests in times.items():
+        totals[name].append(sum(statistics.median(seconds) for seconds in tests.values()))
     return totals
 
 
@@ -423,13 +426,32 @@ def _newest_jobs(jobs: Iterable[JobTimes]) -> list[JobTimes]:
     return list(newest.values())
 
 
+def _current_tests(jobs: Sequence[JobTimes]) -> set[str]:
+    """Return the tests that the newest run of each job has.
+
+    When a job is missing from the newest run of its suite, the tests of the newest complete run count too, because
+    CI can have moved them to the missing job.
+    """
+    jobs_of_suite: dict[str, set[str]] = defaultdict(set)
+    jobs_of_run: dict[tuple[str, int], set[str]] = defaultdict(set)
+    for job in jobs:
+        jobs_of_suite[_suite(job.job)].add(job.job)
+        jobs_of_run[_suite(job.job), job.run].add(job.job)
+    newest_complete_run: dict[str, int] = {}
+    for (suite, run), names in jobs_of_run.items():
+        if names == jobs_of_suite[suite]:
+            newest_complete_run[suite] = max(run, newest_complete_run.get(suite, run))
+    complete = [job for job in jobs if newest_complete_run.get(_suite(job.job)) == job.run]
+    return {test for job in [*_newest_jobs(jobs), *complete] for test in job.tests}
+
+
 def median_test_times(jobs: Sequence[JobTimes]) -> dict[str, float]:
-    """Return the median time of each test that the newest run of a job still has, slowest first."""
-    in_newest_run = {test for job in _newest_jobs(jobs) for test in job.tests}
+    """Return the median time of each current test, slowest first."""
+    current = _current_tests(jobs)
     seconds: dict[str, list[float]] = defaultdict(list)
     for job in jobs:
         for result in job.results:
-            if result.test in in_newest_run:
+            if result.test in current:
                 seconds[result.test].append(result.machine_seconds)
     times = {test: statistics.median(values) for test, values in seconds.items()}
     return dict(sorted(times.items(), key=lambda item: -item[1]))
@@ -460,7 +482,7 @@ def _suite_minutes(jobs: Sequence[JobTimes]) -> dict[str, float]:
 def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[FileTime]:
     times = median_test_times(current)
     earlier = _sum_per_file(median_test_times(previous))
-    first_tests = _sum_per_job(current, lambda r: r.file if r.first_in_scope else None)
+    first_tests = _sum_per_run(current, lambda r: r.file if r.first_in_scope else None)
     job_of_file = _job_of_file(current)
     tests_of_file: dict[str, list[SlowTest]] = defaultdict(list)
     for test, seconds in times.items():
@@ -488,8 +510,13 @@ def _timed_in_every_run(jobs: Iterable[JobTimes]) -> set[tuple[str, bool]]:
 
     The first test of a class pays for the setup, so a test counts only when it was the first in every run or in none.
     """
-    runs_of_file = Counter(file for job in jobs for file in job.files)
-    runs_of_test = Counter((r.test, r.first_in_scope) for job in jobs for r in job.results)
+    runs_of_file: dict[str, set[int]] = defaultdict(set)
+    runs_of_test: dict[tuple[str, bool], set[int]] = defaultdict(set)
+    for job in jobs:
+        for file in job.files:
+            runs_of_file[file].add(job.run)
+        for result in job.results:
+            runs_of_test[result.test, result.first_in_scope].add(job.run)
     return {key for key, runs in runs_of_test.items() if runs == runs_of_file[_file(key[0])]}
 
 
@@ -514,8 +541,8 @@ def _times_per_run(
 ) -> dict[str, tuple[list[float], list[float]]]:
     """Return the time of each file in every run, now and before, over the tests that both periods ran."""
     common = _timed_in_every_run(current) & _timed_in_every_run(previous)
-    now = _sum_per_job(current, lambda r: r.file if (r.test, r.first_in_scope) in common else None)
-    before = _sum_per_job(previous, lambda r: r.file if (r.test, r.first_in_scope) in common else None)
+    now = _sum_per_run(current, lambda r: r.file if (r.test, r.first_in_scope) in common else None)
+    before = _sum_per_run(previous, lambda r: r.file if (r.test, r.first_in_scope) in common else None)
     return {file: (seconds, before[file]) for file, seconds in now.items()}
 
 
@@ -541,14 +568,16 @@ def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> l
     return sorted(rows, key=lambda row: row["previous_machine_seconds"] - row["machine_seconds"])
 
 
-def _only_in_first(first: Sequence[JobTimes], second: Sequence[JobTimes]) -> dict[str, float]:
-    """Return the times of the tests of the first period that the second period does not have."""
-    others = {test for job in second for test in job.tests}
-    return {test: seconds for test, seconds in median_test_times(first).items() if test not in others}
+def _times_without(jobs: Sequence[JobTimes], others: set[str]) -> dict[str, float]:
+    return {test: seconds for test, seconds in median_test_times(jobs).items() if test not in others}
+
+
+def _all_tests(jobs: Iterable[JobTimes]) -> set[str]:
+    return {test for job in jobs for test in job.tests}
 
 
 def new_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[NewTests]:
-    new = _only_in_first(current, previous)
+    new = _times_without(current, _all_tests(previous))
     tests_of_file = Counter(_file(test) for test in new)
     rows: list[NewTests] = [
         {"file": file, "tests": tests_of_file[file], "machine_seconds": round(seconds, 1)}
@@ -569,8 +598,8 @@ def _suite_times(
     all_current: Sequence[JobTimes], current: Sequence[JobTimes], previous: Sequence[JobTimes]
 ) -> dict[str, SuiteTime]:
     earlier = _suite_minutes(previous)
-    new = _minutes_per_suite(_only_in_first(current, previous), current)
-    removed = _minutes_per_suite(_only_in_first(previous, _newest_jobs(current)), previous)
+    new = _minutes_per_suite(_times_without(current, _all_tests(previous)), current)
+    removed = _minutes_per_suite(_times_without(previous, _current_tests(current)), previous)
     return {
         suite: {
             "machine_minutes": round(minutes, 1),
@@ -589,8 +618,7 @@ def _missing_data(period: Period, when: str) -> list[str]:
     return [
         *(f"{job} passed in no run {when}, so its suite is not compared" for job in period.never_passed),
         *(
-            f"{job} did not pass in run {period.newest_run[job]} {when}, "
-            f"so tests added or moved since run {run} are missing"
+            f"{job} did not pass in run {period.newest_run[job]} {when}, so tests added since run {run} can be missing"
             for job, run in sorted(newest_passed.items())
             if run < period.newest_run.get(job, 0)
         ),
@@ -627,9 +655,7 @@ def _not_compared(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> 
         for file, (now, before) in _times_per_run(current, previous).items()
         if min(len(now), len(before)) >= MIN_RUNS_TO_COMPARE
     }
-    in_both = {file for job in _newest_jobs(current) for file in job.files} & {
-        file for job in previous for file in job.files
-    }
+    in_both = {_file(test) for test in _current_tests(current)} & {_file(test) for test in _all_tests(previous)}
     return [f"slower_files leaves out {file}: too few runs to compare" for file in sorted(in_both - compared)]
 
 

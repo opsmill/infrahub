@@ -407,7 +407,7 @@ def test_job_that_failed_in_the_newest_run_is_named() -> None:
     report = report_of(current=current, previous=[], newest_run={INTEGRATION: 3})
 
     assert report["warnings"] == [
-        f"{INTEGRATION} did not pass in run 3 in the window, so tests added or moved since run 2 are missing"
+        f"{INTEGRATION} did not pass in run 3 in the window, so tests added since run 2 can be missing"
     ]
 
 
@@ -431,6 +431,98 @@ def test_file_without_a_test_that_every_run_timed_is_named() -> None:
     report = report_of(current=current, previous=previous)
 
     assert report["warnings"] == ["slower_files leaves out a.py: too few runs to compare"]
+
+
+def test_file_whose_classes_run_in_different_jobs_can_be_slower() -> None:
+    def run_jobs(run: int, seconds: float) -> list[collect.JobTimes]:
+        return [
+            job("tests (1)", {"a.py::TestA::test_1": seconds}, run=run),
+            job("tests (2)", {"a.py::TestB::test_1": seconds}, run=run),
+        ]
+
+    report = report_of(
+        current=[*run_jobs(3, 50), *run_jobs(4, 50)],
+        previous=[*run_jobs(1, 10), *run_jobs(2, 10)],
+    )
+
+    assert report["warnings"] == []
+    assert report["slower_files"] is not None
+    assert [(f["file"], f["machine_seconds"], f["previous_machine_seconds"]) for f in report["slower_files"]] == [
+        ("a.py", 100, 20)
+    ]
+
+
+def test_class_that_moves_to_another_job_between_runs_is_compared() -> None:
+    def run_jobs(run: int, seconds: float) -> list[collect.JobTimes]:
+        moved, other = ("tests (1)", "tests (2)") if run % 2 else ("tests (2)", "tests (1)")
+        return [
+            job(moved, {"a.py::TestA::test_1": seconds, "a.py::TestB::test_1": seconds}, run=run),
+            job(other, {"b.py::TestC::test_1": 10}, run=run),
+        ]
+
+    report = report_of(
+        current=[*run_jobs(3, 50), *run_jobs(4, 50)],
+        previous=[*run_jobs(1, 10), *run_jobs(2, 10)],
+    )
+
+    assert report["slower_files"] is not None
+    assert [(f["file"], f["machine_seconds"]) for f in report["slower_files"]] == [("a.py", 100)]
+    assert report["warnings"] == []
+
+
+def test_first_test_time_adds_up_the_jobs_of_a_run() -> None:
+    def class_job(name: str, test: str, run: int) -> collect.JobTimes:
+        return collect.JobTimes(
+            job=name,
+            run=run,
+            workers=2,
+            start_seconds=0.0,
+            first_tests=frozenset(),
+            results=[collect.TestTime(test=test, machine_seconds=20, first_in_scope=True)],
+        )
+
+    current = [
+        class_job(name, test, run)
+        for run in (1, 2)
+        for name, test in (("tests (1)", "a.py::TestA::test_1"), ("tests (2)", "a.py::TestB::test_1"))
+    ]
+
+    assert report_of(current=current, previous=[])["slowest_files"][0]["first_test_seconds"] == 40
+
+
+def test_tests_that_moved_to_a_failed_job_still_count() -> None:
+    everything = {"a.py::test_1": 600.0, "b.py::test_1": 600.0, "c.py::test_1": 600.0}
+    current = [
+        job("tests (1)", {"a.py::test_1": 600, "b.py::test_1": 600}, run=2),
+        job("tests (2)", {"c.py::test_1": 600}, run=2),
+        job("tests (1)", {"a.py::test_1": 600, "c.py::test_1": 600}, run=3),
+    ]
+
+    report = report_of(
+        current=current,
+        previous=[job("tests (1)", everything, run=1)],
+        newest_run={"tests (1)": 3, "tests (2)": 3},
+    )
+
+    assert report["suites"]["tests"] == {
+        "machine_minutes": 30,
+        "previous_machine_minutes": 30,
+        "new_test_minutes": 0,
+        "removed_test_minutes": 0,
+    }
+
+
+def test_jobs_that_repeat_the_same_tests_count_once_in_a_slower_file() -> None:
+    def run_jobs(run: int, seconds: float) -> list[collect.JobTimes]:
+        return [job(f"tests ({version})", {"a.py::test_1": seconds}, run=run) for version in ("3.13", "3.14")]
+
+    report = report_of(
+        current=[*run_jobs(3, 50), *run_jobs(4, 50)],
+        previous=[*run_jobs(1, 10), *run_jobs(2, 10)],
+    )
+
+    assert report["slower_files"] is not None
+    assert [f["machine_seconds"] for f in report["slower_files"]] == [50]
 
 
 def test_removing_the_first_test_of_a_class_does_not_make_its_file_slower() -> None:
