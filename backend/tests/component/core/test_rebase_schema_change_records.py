@@ -1,7 +1,7 @@
-"""What the rebase of a branch stores when the branch was created before schema changes were recorded.
+"""What the rebase of a branch leaves of its stored schema changes.
 
 Each test rebases a branch of its own after the same schema of the default branch, stored whole in the database; the
-last test then changes that schema.
+last test of a class then changes that schema.
 """
 
 from __future__ import annotations
@@ -341,3 +341,37 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         assert [_target(operation) for operation in stored.operations] == [
             (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
         ]
+
+
+class TestRebaseOfABranchWithStoredSchemaChanges:
+    async def test_rebase_moves_the_schema_changes_after_the_last_one_of_the_default_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_schema: DefaultBranchSchema,
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+    ) -> None:
+        default_branch = default_branch_schema.branch
+        branch = await create_branch(branch_name="with-stored-schema-changes", db=db)
+        await load_schema_file(
+            db=db, branch=branch, schema_file=widget_file([_with_id(branch, COLOR, label="Paint colour")])
+        )
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([WEIGHT]))
+        label, weight = await _applied_schema_changes(db=db, branch=branch)
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([SIZE]))
+        _, added_size = await _applied_schema_changes(db=db, branch=default_branch)
+
+        await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+
+        rebased = await _applied_schema_changes(db=db, branch=branch)
+        assert [(stored.schema_change_id, stored.version) for stored in rebased] == [
+            (label.schema_change_id, added_size.version + 1),
+            (weight.schema_change_id, added_size.version + 2),
+        ]
+        assert [stored.operations for stored in rebased] == [label.operations, weight.operations]
+        assert (await _stored_records(db=db, branch=branch)).parents == {
+            label.schema_change_id: [added_size.schema_change_id],
+            weight.schema_change_id: [label.schema_change_id],
+        }
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)

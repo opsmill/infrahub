@@ -20205,7 +20205,7 @@ export type InfrahubSchemaChangeStep = {
   migrations: InfrahubSchemaChangeMigrations;
   /** Order inside the application or the impact, from 0. */
   position: Scalars['Int']['output'];
-  /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted. */
+  /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose schema change was deleted, by the deletion of its branch or by a rebase that left out all its operations. */
   schema_change: Maybe<InfrahubSchemaChangeStepSchemaChange>;
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */

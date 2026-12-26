@@ -63,6 +63,7 @@ from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.schema_change.recorder import SchemaChangeRecorder
+from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.deciders.addition import AdditionDecider
 from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE, ConflictDecider
 from infrahub.core.schema_change.replay.deciders.kind_reference import KindReferenceDecider
@@ -196,8 +197,21 @@ def build_schema_replay_planner(*, unresolved_conflict_advice: str) -> SchemaRep
     )
 
 
-def build_renamed_field_change_detector(diff_reader: BranchDiffReader) -> RenamedFieldChangeDetector:
-    return RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
+def build_renamed_field_change_detector(
+    *, diff_reader: BranchDiffReader, refused_rename_sides: frozenset[ConflictSide]
+) -> RenamedFieldChangeDetector:
+    """Build the detector of the changed values of the fields that one side of an operation renamed.
+
+    Args:
+        refused_rename_sides: The sides whose rename of a field refuses the operation when the other side changed its
+            value.
+
+    """
+    return RenamedFieldChangeDetector(
+        diff_reader=diff_reader,
+        lineage_builder=SchemaNameLineageBuilder(),
+        refused_rename_sides=refused_rename_sides,
+    )
 
 
 def build_planned_kind_renames() -> PlannedKindRenames:
@@ -342,7 +356,9 @@ def build_before_merge_reader(
 ) -> BeforeMergeReader:
     return BeforeMergeReader(
         plan_builder=plan_builder,
-        renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
+        renamed_field_detector=build_renamed_field_change_detector(
+            diff_reader=diff_repository, refused_rename_sides=frozenset(ConflictSide)
+        ),
         renamed_kind_detector=build_renamed_kind_node_change_detector(
             db=db,
             default_branch_name=default_branch_name,
@@ -474,8 +490,6 @@ def build_rebase_schema_change_updater(
         store=repository,
         version_resolver=SchemaChangeVersionResolver(repository=repository, default_branch_name=default_branch_name),
         schema_reader=schema_reader,
-        name_mover=SchemaOperationNameMover(),
-        lineage_builder=SchemaNameLineageBuilder(),
         difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     )

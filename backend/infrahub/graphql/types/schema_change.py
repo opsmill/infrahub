@@ -672,7 +672,8 @@ class InfrahubSchemaChangeStep(ObjectType):
         required=False,
         description=(
             "The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT "
-            "returns the default branch's copy. Null for a skipped step whose branch was deleted."
+            "returns the default branch's copy. Null for a skipped step whose schema change was deleted, by the deletion "
+            "of its branch or by a rebase that left out all its operations."
         ),
         resolver=schema_change_step_schema_change_resolver,
     )
