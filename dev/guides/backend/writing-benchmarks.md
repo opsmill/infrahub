@@ -54,6 +54,25 @@ def test_lookup_by_owner_with_few_cars(
 fixture. `backend/tests/benchmark/test_graphql_query.py` has GraphQL reads, and
 `backend/tests/benchmark/intensive/test_batch_create.py` has an intensive benchmark.
 
+## Limit the memory of Neo4j
+
+CodSpeed measures the Python process, so a query that starts to use much more memory in Neo4j still
+reports "no change". If the query makes rows distinct, groups or sorts them, or collects a list, also
+check its memory:
+
+1. Take the `check_peak_memory` fixture and call it before `aio_benchmark`, with the query and a limit in bytes. It runs the query once with `PROFILE`, fails above the limit, and adds the memory to the CodSpeed telemetry run as `neo4j.peak_memory_bytes`.
+2. Call `refresh_planner_statistics` (`backend/tests/helpers/planner_statistics.py`) at the end of the dataset fixture. Without it, the plan can come from the data of an earlier module, and the memory changes with the order of the modules.
+3. Set the limit to about twice the value of a run, and create enough branches and nodes that the query you want to prevent goes over it.
+
+```python
+check_peak_memory(exec_async(build_query), PAGE_MEMORY_LIMIT)
+aio_benchmark(read_page)
+```
+
+When a benchmark fails on its limit, look for a list in the keys of a `DISTINCT`, a `UNION` or a
+grouping before you raise it: [Query Pattern](../../knowledge/backend/query-pattern.md#keep-a-collected-list-out-of-the-keys-of-a-distinct-a-union-or-a-grouping).
+`backend/tests/benchmark/test_reads_across_branches.py` has complete examples.
+
 ## Verify
 
 Run the benchmark locally from the repository root:

@@ -24,6 +24,18 @@ def _plan_operators(plan: dict[str, Any]) -> list[str]:
     ]
 
 
+async def profile_peak_memory(db: InfrahubDatabase, query: Query) -> int:
+    """Run the query once and return the peak memory that Neo4j reports for it, in bytes.
+
+    The memory of this Python process, and of the rows it reads, is not included.
+    """
+    rendered = query.render()
+    _, metadata = await db.execute_query_with_metadata(
+        query="PROFILE\n" + rendered.text, params=rendered.params, name=f"profile_{query.name}"
+    )
+    return metadata["profile"]["args"]["GlobalMemory"]
+
+
 def operators_comparing(operators: list[str], variable: str) -> list[str]:
     """Return the `Distinct` operators and the aggregations that have `variable` as a key.
 

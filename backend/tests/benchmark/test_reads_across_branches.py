@@ -12,6 +12,7 @@ from infrahub.core.constants import BranchSupportType, InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
+from infrahub.core.query import Query
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
 from infrahub.core.query.resource_manager import (
     NumberPoolAttributeBranchValuesQuery,
@@ -25,6 +26,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.pools.scope import DivisionElementPath
 from tests.benchmark.conftest import NBR_WARMUP, reset_database
 from tests.helpers.number_pool import add_pool_range
+from tests.helpers.planner_statistics import refresh_planner_statistics
 
 VLAN_KIND = "TestVlan"
 VLAN_COUNT = 100
@@ -33,6 +35,13 @@ USER_BRANCH_COUNT = 20
 ROLES = ("access", "core")
 POOL_END = 4094
 PAGE_SIZE = 10
+
+# In bytes, about twice what Neo4j Enterprise reports for each query on this data.
+PAGE_MEMORY_LIMIT = 5_000_000
+NEXT_FREE_MEMORY_LIMIT = 150_000
+DIVISIONS_MEMORY_LIMIT = 3_000_000
+BRANCH_VALUES_MEMORY_LIMIT = 4_000_000
+RETENTION_MEMORY_LIMIT = 3_500_000
 
 
 @dataclass(frozen=True)
@@ -96,6 +105,8 @@ async def many_branches_data(db: InfrahubDatabase) -> ManyBranchesData:
 
     for index in range(USER_BRANCH_COUNT):
         await create_branch(db=db, branch_name=f"branch-{index}")
+    # The memory of a query depends on its plan, which must not come from the data of an earlier benchmark module.
+    await refresh_planner_statistics(db=db)
 
     return ManyBranchesData(branch=branch, pool=pool, vlan_ids=vlan_ids, attribute_ids=attribute_ids)
 
@@ -103,13 +114,14 @@ async def many_branches_data(db: InfrahubDatabase) -> ManyBranchesData:
 def test_page_of_the_numbers_a_pool_tracks(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
     db: InfrahubDatabase,
     many_branches_data: ManyBranchesData,
 ) -> None:
     """Count the tracked numbers and read one page of them, with one row per number and branch holding it."""
 
-    async def read_page() -> tuple[int, int]:
-        query = await NumberPoolGetAllocated.init(
+    async def build_query() -> NumberPoolGetAllocated:
+        return await NumberPoolGetAllocated.init(
             db=db,
             branch=many_branches_data.branch,
             pool=many_branches_data.pool,
@@ -117,6 +129,9 @@ def test_page_of_the_numbers_a_pool_tracks(
             offset=0,
             limit=PAGE_SIZE,
         )
+
+    async def read_page() -> tuple[int, int]:
+        query = await build_query()
         count = await query.count(db=db)
         await query.execute(db=db)
         return count, len(query.get_data())
@@ -125,19 +140,24 @@ def test_page_of_the_numbers_a_pool_tracks(
     for _ in range(NBR_WARMUP):
         exec_async(read_page)
 
+    check_peak_memory(exec_async(build_query), PAGE_MEMORY_LIMIT)
     aio_benchmark(read_page)
 
 
 def test_next_free_number_of_a_pool(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
     db: InfrahubDatabase,
     many_branches_data: ManyBranchesData,
 ) -> None:
-    async def find_free() -> int | None:
-        query = await NumberPoolGetFree.init(
+    async def build_query() -> NumberPoolGetFree:
+        return await NumberPoolGetFree.init(
             db=db, branch=many_branches_data.branch, pool=many_branches_data.pool, min_value=1, max_value=POOL_END
         )
+
+    async def find_free() -> int | None:
+        query = await build_query()
         await query.execute(db=db)
         return query.get_result_value()
 
@@ -145,25 +165,30 @@ def test_next_free_number_of_a_pool(
     for _ in range(NBR_WARMUP):
         exec_async(find_free)
 
+    check_peak_memory(exec_async(build_query), NEXT_FREE_MEMORY_LIMIT)
     aio_benchmark(find_free)
 
 
 def test_numbers_per_division_of_a_pool(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
     db: InfrahubDatabase,
     many_branches_data: ManyBranchesData,
 ) -> None:
     """Count the numbers held for each role, as for a pool that allocates per role."""
 
-    async def count_per_role() -> dict[Any, int]:
-        query = await NumberPoolGetDivisions.init(
+    async def build_query() -> NumberPoolGetDivisions:
+        return await NumberPoolGetDivisions.init(
             db=db,
             branch=many_branches_data.branch,
             pool=many_branches_data.pool,
             ranges=[[1, POOL_END]],
             elements=[DivisionElementPath(name="role", value_indexed=True)],
         )
+
+    async def count_per_role() -> dict[Any, int]:
+        query = await build_query()
         await query.execute(db=db)
         return {division.values[0]: division.used for division in query.get_data()}
 
@@ -171,17 +196,22 @@ def test_numbers_per_division_of_a_pool(
     for _ in range(NBR_WARMUP):
         exec_async(count_per_role)
 
+    check_peak_memory(exec_async(build_query), DIVISIONS_MEMORY_LIMIT)
     aio_benchmark(count_per_role)
 
 
 def test_number_each_branch_holds(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
     db: InfrahubDatabase,
     many_branches_data: ManyBranchesData,
 ) -> None:
+    async def build_query() -> NumberPoolAttributeBranchValuesQuery:
+        return await NumberPoolAttributeBranchValuesQuery.init(db=db, attribute_ids=many_branches_data.attribute_ids)
+
     async def read_values() -> int:
-        query = await NumberPoolAttributeBranchValuesQuery.init(db=db, attribute_ids=many_branches_data.attribute_ids)
+        query = await build_query()
         await query.execute(db=db)
         return len(query.get_data())
 
@@ -189,20 +219,25 @@ def test_number_each_branch_holds(
     for _ in range(NBR_WARMUP):
         exec_async(read_values)
 
+    check_peak_memory(exec_async(build_query), BRANCH_VALUES_MEMORY_LIMIT)
     aio_benchmark(read_values)
 
 
 def test_branch_agnostic_values_that_a_branch_still_reads(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
     db: InfrahubDatabase,
     many_branches_data: ManyBranchesData,
 ) -> None:
     """Look for the branch-agnostic values that no branch reads. Every branch reads them, so each round writes nothing."""
     at = Timestamp()
 
+    async def build_query() -> RetireNodeAgnosticFieldsQuery:
+        return await RetireNodeAgnosticFieldsQuery.init(db=db, node_uuids=many_branches_data.vlan_ids, at=at)
+
     async def retire() -> int:
-        query = await RetireNodeAgnosticFieldsQuery.init(db=db, node_uuids=many_branches_data.vlan_ids, at=at)
+        query = await build_query()
         await query.execute(db=db)
         return query.get_data().edges_closed
 
@@ -210,4 +245,5 @@ def test_branch_agnostic_values_that_a_branch_still_reads(
     for _ in range(NBR_WARMUP):
         exec_async(retire)
 
+    check_peak_memory(exec_async(build_query), RETENTION_MEMORY_LIMIT)
     aio_benchmark(retire)

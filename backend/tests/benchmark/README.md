@@ -27,7 +27,8 @@ them to the benchmark. The simulation run exports nothing, so the measurements d
   parent span per measured call with `measure` of `infrahub_testcontainers.otel` (the helper that the
   other test suites use), named after the called function, such as `graphql`, so its
   duration is the duration of the whole call, such as one GraphQL query. The runs that measure
-  leave the span out, so the measured code does not change.
+  leave the span out, so the measured code does not change. A benchmark that calls `check_peak_memory`
+  also gets `neo4j.peak_memory_bytes` on that span: the peak memory that Neo4j reports for its query.
 - Logs: the records at the `info` level and above, except for two loggers set higher: the test
   setup sets `prefect` to WARNING and Infrahub sets `httpx` to ERROR. The message of an Infrahub
   record is the text of its structlog event dict, such as
