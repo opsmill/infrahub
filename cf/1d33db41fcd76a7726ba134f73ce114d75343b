@@ -1,0 +1,23 @@
+backend/infrahub/core/branch/tasks.py
+  s_7034631c3e793b::t_3682ea1ea40a4f 69-72,363-364
+backend/infrahub/core/rebase/orchestrator.py
+  s_7034631c3e793b::t_63a4df9561a754 16,210-211
+backend/infrahub/core/rebase/refusals.py
+  s_7034631c3e793b::t_109e83a0d443e2 134-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf1d33db41fcd76a7726ba134f73ce114d75343b",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
