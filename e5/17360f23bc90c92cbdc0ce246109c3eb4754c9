@@ -1,0 +1,33 @@
+backend/infrahub/core/schema_change/factory.py
+  s_7034631c3e793b::t_5ecb9725adfe7b 81,83,208,210-215,219,346-350
+backend/infrahub/core/schema_change/kind_node_change_repository.py
+  s_7034631c3e793b::t_4c0ffdf68cdee0 12,14,18,41-43,62,88-92,98-101,138-145,147,153,164,167
+backend/infrahub/core/schema_change/protocols.py
+  s_7034631c3e793b::t_936f90e257eefb 40,95-102,104
+backend/infrahub/core/schema_change/replay/renamed_kind_node_detector.py
+  s_7034631c3e793b::t_a90d7c04ea8555 6-8,19,29-30,33-38,40-57,62,73-74,90-91,101,103,106,113,118,137,139,143,212
+backend/tests/benchmark/test_renamed_kind_node_changes.py
+  s_7034631c3e793b::t_d2909e4b613d1e 1-56
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_7034631c3e793b::t_feebe8c94b0b03 15,25,31,46,56,230-236,261,279-283,306,319-326,330-334,339-340,361-380,382-387,440,444,450-480
+backend/tests/unit/core/schema_change/replay/helpers.py
+  s_7034631c3e793b::t_5a60c1ac6e96a1 47,334-337,348,360-367,369
+backend/tests/unit/core/schema_change/replay/test_renamed_kind_node_detector.py
+  s_7034631c3e793b::t_f0a9fd88b2c1e0 10-11,34,69-72,77,117-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e517360f23bc90c92cbdc0ce246109c3eb4754c9",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
