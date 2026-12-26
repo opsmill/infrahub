@@ -138,7 +138,7 @@ MATCH (start:Account {id: 'A123'})
       ((a1:Account)-[t:TRANSFER]->(a2:Account)
        WHERE t.amount > 10000 AND NOT a2.flagged){1,}
       (end:Account WHERE end.flagged = true)
-RETURN start, end, count(t) AS hops
+RETURN start, end, size(t) AS hops
 ```
 
 ### Using EXISTS in QPP
@@ -156,9 +156,8 @@ RETURN a, b
 
 ### Early Pruning
 
-Neo4j checks a condition during traversal only when the condition covers one node, one relationship
-or one hop. A condition that indexes into or slices `nodes(path)` is checked after every path is
-expanded:
+A condition written inside the hop is checked during traversal. A condition on `nodes(path)` can be
+checked after every path is expanded:
 
 ```cypher
 // BAD - Expands every path, then compares the nodes by position
@@ -171,9 +170,14 @@ MATCH path = (a:Site {name: $name})((x)-[:LINK]->(y) WHERE y.rank > x.rank){1,5}
 RETURN path
 ```
 
-`all(n IN nodes(path) WHERE n.active)` and `all(r IN relationships(path) WHERE r.weight > 0.5)` are
-also checked during traversal, so they do not need a rewrite. Compare the `PROFILE` totals of both
-forms before you rewrite a path query for speed.
+`all(n IN nodes(path) WHERE n.active)` is also checked during traversal, and needs no rewrite, when
+both of these are true:
+
+- The path is one variable-length relationship. In `(a)-[:LINK*1..5]->(b)-[:OWNS]->(c)`, Neo4j
+  expands every path first
+- The condition does not use the end node, does not index into `nodes(path)` and does not slice it
+
+Compare the `PROFILE` totals of both forms before you rewrite a path query for speed.
 
 ### Combining with Indexes
 

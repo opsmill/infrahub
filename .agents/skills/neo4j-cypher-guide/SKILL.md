@@ -60,6 +60,16 @@ ORDER BY n.value DESC
 
 Cypher has no `NULLS LAST` or `NULLS FIRST`: both are syntax errors.
 
+An unset Infrahub attribute is not a Cypher null. Its `AttributeValue` holds the text of the
+`NULL_VALUE` constant, so `IS NULL` does not match it. Pass the constant as a parameter:
+
+```cypher
+// Unset attributes last
+MATCH (a:Attribute {name: $name})-[:HAS_VALUE]->(av:AttributeValue)
+RETURN a.uuid, av.value
+ORDER BY av.value = $null_value, av.value DESC
+```
+
 ## Query Pattern Selection Guide
 
 ### For Simple Queries
@@ -201,8 +211,8 @@ Before finalizing any generated query:
 ## Performance Tips
 
 1. **Start with indexed properties** - Always anchor patterns with indexed lookups
-2. **Write path conditions per hop** - A condition that indexes into or slices `nodes(path)` expands
-   every path first, see `references/qpp.md`
+2. **Write path conditions per hop** - A condition on `nodes(path)` can make Neo4j expand every path
+   first, see `references/qpp.md`
 3. **Limit expansion depth** - Use reasonable upper bounds in quantifiers
 4. **Use EXISTS for existence checks** - More efficient than counting
 5. **Profile queries** - Use PROFILE to identify bottlenecks
