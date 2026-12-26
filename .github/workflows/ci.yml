@@ -2,7 +2,7 @@
 # yamllint disable rule:truthy rule:line-length
 name: "CI"
 on:
-  pull_request:
+  workflow_dispatch:  # throwaway branch: only memory-proof.yml runs here
   push:
     branches:
       - develop

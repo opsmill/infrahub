@@ -1,0 +1,74 @@
+---
+# yamllint disable rule:truthy rule:line-length
+# Throwaway: runs the same benchmarks with the queries of the pull request and with the queries of stable.
+name: "Memory proof"
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  INFRAHUB_DB_TYPE: neo4j
+  INFRAHUB_DB_USERNAME: neo4j
+  INFRAHUB_DB_PASSWORD: admin
+  INFRAHUB_DB_PROTOCOL: bolt
+  INFRAHUB_LOG_LEVEL: CRITICAL
+  INFRAHUB_USE_TEST_CONTAINERS: 1
+  BENCHMARKS: backend/tests/benchmark/test_reads_across_branches.py
+
+jobs:
+  compare-memory:
+    name: Compare the memory in Neo4j with stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
+        with:
+          python-version: "3.14"
+      - run: uv sync --all-groups
+
+      - name: "Benchmarks with the queries of the pull request (must pass)"
+        run: uv run pytest -vvv "$BENCHMARKS" --codspeed --junitxml=pull-request.xml
+
+      - name: "Use the queries of stable"
+        run: |
+          git checkout origin/stable -- backend/infrahub/core/query/resource_manager.py backend/infrahub/core/query/agnostic_retention.py
+          git diff --cached --stat
+
+      - name: "Benchmarks with the queries of stable (every memory limit must fail)"
+        run: |
+          if uv run pytest -vvv "$BENCHMARKS" --codspeed --junitxml=stable.xml; then
+            echo "The benchmarks passed with the queries of stable" && exit 1
+          fi
+
+      - name: "Compare"
+        run: |
+          python3 - <<'PYTHON' | tee -a "$GITHUB_STEP_SUMMARY"
+          import sys
+          import xml.etree.ElementTree as ET
+
+          def read(path):
+              rows = {}
+              for case in ET.parse(path).iter("testcase"):
+                  values = {p.get("name"): int(p.get("value")) for p in case.iter("property")}
+                  if "neo4j.peak_memory_bytes" in values:
+                      rows[case.get("name")] = (values["neo4j.peak_memory_bytes"], values["neo4j.peak_memory_limit_bytes"], case.find("failure") is None)
+              return rows
+
+          before, after = read("stable.xml"), read("pull-request.xml")
+          mb = lambda value: f"{value / 1e6:.2f} MB"
+          print("## Peak memory that Neo4j reports for each query\n")
+          print("| Benchmark | Queries of stable | Queries of the pull request | Difference | Limit |")
+          print("|---|---|---|---|---|")
+          for name, (new, limit, _) in after.items():
+              old = before[name][0]
+              print(f"| {name} | {mb(old)} | {mb(new)} | {(new - old) / old:+.0%} | {mb(limit)} |")
+          ok = len(after) == 5 and all(row[2] for row in after.values()) and not any(row[2] for row in before.values())
+          print("\nEvery limit passes with the pull request and fails with stable." if ok else "\nUnexpected result.")
+          sys.exit(0 if ok else 1)
+          PYTHON
