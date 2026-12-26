@@ -11,6 +11,7 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.core.validators.uniqueness.checker import UniquenessChecker
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 class TestUniquenessChecker:
@@ -684,7 +685,7 @@ class TestUniquenessChecker:
         branch: Branch,
         default_branch: Branch,
     ) -> None:
-        await branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch)
         car_accord_main.color.value = "#111111"
         car_accord_main.nbr_seats.value = 3
         await car_accord_main.save(db=db)

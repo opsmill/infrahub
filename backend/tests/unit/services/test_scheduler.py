@@ -5,6 +5,7 @@ import time
 
 from infrahub.components import ComponentType
 from infrahub.services import InfrahubServices
+from infrahub.services.component import WorkerHeartbeatWriter
 from infrahub.services.heartbeat import WorkerHeartbeat, build_heartbeat_cache
 from infrahub.services.scheduler import InfrahubScheduler, Schedule
 from infrahub.tasks.recurring import trigger_branch_refresh, trigger_resource_refresh
@@ -76,7 +77,9 @@ async def test_services_builds_a_heartbeat_only_for_worker_processes() -> None:
     for component_type in (ComponentType.API_SERVER, ComponentType.GIT_AGENT):
         service = await InfrahubServices.new(component_type=component_type)
         assert service.scheduler.heartbeat is not None
-        assert service.scheduler.heartbeat.component_type == component_type
+        writer = service.scheduler.heartbeat.writer
+        assert isinstance(writer, WorkerHeartbeatWriter)
+        assert writer.component_type == component_type
 
     service = await InfrahubServices.new(component_type=ComponentType.NONE)
     assert service.scheduler.heartbeat is None
@@ -89,7 +92,10 @@ async def test_scheduler_starts_and_stops_the_heartbeat_thread() -> None:
         return cache
 
     heartbeat = WorkerHeartbeat(
-        component_type=ComponentType.GIT_AGENT, cache_factory=cache_factory, interval_seconds=0.05
+        writer=WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT),
+        cache_factory=cache_factory,
+        log=FakeLogger(),
+        interval_seconds=0.05,
     )
     scheduler = InfrahubScheduler(component_type=ComponentType.GIT_AGENT, heartbeat=heartbeat)
     scheduler.schedules = []
@@ -111,7 +117,10 @@ async def test_scheduler_starts_and_stops_the_heartbeat_thread() -> None:
 
 async def test_scheduler_does_not_start_the_heartbeat_when_not_running() -> None:
     heartbeat = WorkerHeartbeat(
-        component_type=ComponentType.GIT_AGENT, cache_factory=build_heartbeat_cache, interval_seconds=0.05
+        writer=WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT),
+        cache_factory=build_heartbeat_cache,
+        log=FakeLogger(),
+        interval_seconds=0.05,
     )
     scheduler = InfrahubScheduler(component_type=ComponentType.GIT_AGENT, heartbeat=heartbeat)
     scheduler.schedules = []

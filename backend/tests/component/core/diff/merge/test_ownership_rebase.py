@@ -9,6 +9,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.ownership.queries import NoOwnerVertexCreateQuery
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.ownership import (
     OWNERS_FIELD,
     OwnerDataset,
@@ -37,7 +38,7 @@ async def test_owner_change_of_a_branch_stays_in_the_diff_after_a_rebase(
     await set_owners(db=db, branch=default_branch, node_id=rack_id, owner_ids=dataset.owners(("network-emea",)))
     assert await read_owners(db=db, branch=branch, node_id=rack_id) is None
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     assert await read_owners(db=db, branch=branch, node_id=tenant_id) == dataset.owners(("security",))
     assert await read_owners(db=db, branch=branch, node_id=rack_id) == dataset.owners(("network-emea",))
@@ -68,7 +69,7 @@ async def test_rebase_after_both_branches_set_the_same_owners(
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
     assert diff.get_all_conflicts() == {}
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     assert await read_owners(db=db, branch=branch, node_id=tenant_id) == owner_ids
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
@@ -101,7 +102,7 @@ async def test_rebase_changelog_leaves_out_owners_that_the_branch_changed_and_se
     await _rename(db=db, branch=branch, node_id=tenant_id, name="tenant-renamed")
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
     assert owner_property(diff=diff, node_id=tenant_id).action is DiffAction.UNCHANGED
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
 
@@ -124,7 +125,7 @@ async def test_rebase_changelog_leaves_out_a_closed_template_mark_when_the_defau
         await set_owners(db=db, branch=branch, node_id=site_id, owner_ids=dataset.owners(("dc-emea",)))
     await set_owners(db=db, branch=default_branch, node_id=changed_site_id, owner_ids=dataset.owners(("security",)))
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
 
@@ -149,7 +150,7 @@ async def test_rebase_changelog_leaves_out_the_owners_of_a_template_that_the_bra
     await template.delete(db=db)
     await set_owners(db=db, branch=branch, node_id=kept_site_id, owner_ids=dataset.owners(("dc-emea",)))
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     changelogs = await build_diff_changelog_collector(diff=diff, db=db, branch=branch).collect_changelogs()
 
@@ -170,7 +171,7 @@ async def test_rebase_keeps_the_new_global_owners_of_a_branch_agnostic_node(
     await set_owners(db=db, branch=branch, node_id=dataset.ids["tenant-a"], owner_ids=dataset.owners(("dc-emea",)))
     edges = await holder_edges(db=db, node_id=group_id)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     assert await holder_edges(db=db, node_id=group_id) == edges
     assert await read_owners(db=db, branch=branch, node_id=group_id) == dataset.owners(("network-emea",))
@@ -191,7 +192,7 @@ async def test_rebase_keeps_the_no_owner_vertex_when_the_branch_closed_its_only_
     await set_owners(db=db, branch=branch, node_id=tenant_id, owner_ids=())
     await set_owners(db=db, branch=branch, node_id=tenant_id, owner_ids=dataset.owners(("security",)))
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
 
     assert await _count_no_owner_vertices(db=db) == 1
 

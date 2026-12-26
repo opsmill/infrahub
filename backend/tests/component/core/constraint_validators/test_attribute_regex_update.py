@@ -14,6 +14,7 @@ from infrahub.core.validators.attribute.regex import AttributeRegexChecker, Attr
 from infrahub.core.validators.enum import ConstraintIdentifier
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 async def test_query(
@@ -102,7 +103,7 @@ async def test_query_update_on_branch(
     person_john_main.name.value = "little john"
     await person_john_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_john = await NodeManager.get_one(db=db, id=person_john_main.id, branch=branch)
     person_john.name.value = "BIGJOHN"
     await person_john.save(db=db)
@@ -134,7 +135,7 @@ async def test_query_node_deleted_on_branch(
     person_john_main.name.value = "little john"
     await person_john_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_john = await NodeManager.get_one(db=db, id=person_john_main.id, branch=branch)
     await person_john.delete(db=db)
     person = await Node.init(db=db, schema="TestPerson", branch=branch)

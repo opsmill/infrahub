@@ -15,6 +15,7 @@ from infrahub.core.protocols import CoreRepository
 from infrahub.core.query.repository import RepositoryBranchAttributesQuery
 from infrahub.core.repository_branch_status.reader import RepositoryBranchAttributesReader
 from infrahub.core.timestamp import Timestamp
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
 if TYPE_CHECKING:
@@ -200,7 +201,7 @@ class TestRepositoryBranchAttributesReader:
         b2 = await create_branch(branch_name="rbap-rebase-b2", db=db)
 
         await _import_commit(db=db, repository_id=repository.id, branch_name=b1.name, commit="c3")
-        await b2.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=b2)
 
         result = await _reader(db=db).read(
             repository_ids=[repository.id],

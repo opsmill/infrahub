@@ -26,6 +26,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from tests.helpers.agnostic_edges import create_gadget, create_widget
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.number_pool import add_pool_range, create_range_only_pool
 from tests.helpers.ownership import add_node, load_owner_dataset, set_owners
 from tests.helpers.schema import TICKET, load_schema
@@ -255,7 +256,7 @@ async def test_count_matches_after_a_merge_and_a_rebase(
     await merger.merge_graph(at=Timestamp())
     timeline.mark()
 
-    await rebased_branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=rebased_branch)
     timeline.mark()
 
     john_rebased = await NodeManager.get_one(db=db, id=person_john_main.id, branch=rebased_branch, raise_on_error=True)

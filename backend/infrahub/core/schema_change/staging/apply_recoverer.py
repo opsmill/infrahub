@@ -160,9 +160,7 @@ class StagedApplyRecoverer:
         now = self.clock()
         stopped: list[tuple[RunningStagedApply, str | None]] = []
         for apply in await self.repository.list_running_staged_applies(branch=branch_name):
-            state = await self.state_reader.read(
-                branch=apply.branch, running_apply_started_at=apply.started_at, now=now
-            )
+            state = await self.state_reader.read(branch=apply.branch, operation_started_at=apply.started_at, now=now)
             match state:
                 case StagedApplyState.NONE | StagedApplyState.RUNNING | StagedApplyState.LEFT_RUNNING:
                     continue

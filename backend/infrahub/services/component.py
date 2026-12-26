@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from attr import Factory, dataclass
 
@@ -12,6 +12,8 @@ from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
 from infrahub.log import get_logger
 from infrahub.message_bus.types import KVTTL
+from infrahub.services.heartbeat import HEARTBEAT_EXPIRY
+from infrahub.services.protocols import HeartbeatWriter, WorkerLiveness
 from infrahub.telemetry.resources import (
     RESOURCE_READ_FAILURES,
     ProcessResources,
@@ -25,8 +27,16 @@ if TYPE_CHECKING:
     from infrahub.services import InfrahubCache
     from infrahub.services.adapters.message_bus import InfrahubMessageBus
 
+# Each key that a process writes about itself starts with this prefix, so one pattern finds the keys of every process.
+PROCESS_KEY_PREFIX = "workers:"
+PROCESS_KEY_PATTERN = f"{PROCESS_KEY_PREFIX}*"
+
 PRIMARY_API_SERVER = "workers:primary:api_server"
 WORKER_MATCH = re.compile(r":worker:([^:]+)")
+
+# The key of a command has no ":worker:" part, so the lists of workers and their schema hashes leave the command out.
+COMMAND_HEARTBEAT_KEY_PREFIX = f"{PROCESS_KEY_PREFIX}command:active:"
+COMMAND_HEARTBEAT_MATCH = re.compile(re.escape(COMMAND_HEARTBEAT_KEY_PREFIX) + r"([^:]+)$")
 
 # Writing, finding and parsing the resource keys all start from this prefix, so the three cannot drift apart.
 RESOURCE_KEY_PREFIX = "workers:resources:"
@@ -54,30 +64,6 @@ def get_component_names(component_type: ComponentType) -> list[str]:
     elif component_type == ComponentType.GIT_AGENT:
         names.append(COMPONENT_GIT_AGENT)
     return names
-
-
-async def refresh_worker_heartbeat(cache: InfrahubCache, component_type: ComponentType) -> None:
-    """Publish this worker's liveness to the cache.
-
-    Writes the ``workers:active:*`` key whose 15-second expiry defines the active-worker set, keeps
-    the primary API-server election alive, and refreshes the two-hour ``workers:worker:*`` presence
-    key. The function only touches ``cache``, so it can run on any event loop as long as ``cache``
-    was created on that loop; ``WorkerHeartbeat`` relies on this to beat from its own thread.
-
-    Args:
-        cache: Cache connection to write through.
-        component_type: Type of the running process, which selects the keys to write.
-
-    """
-    for component in get_component_names(component_type):
-        await cache.set(
-            key=f"workers:active:{component}:worker:{WORKER_IDENTITY}",
-            value=Timestamp().to_string(),
-            expires=KVTTL.FIFTEEN,
-        )
-    if component_type == ComponentType.API_SERVER:
-        await _set_primary_api_server(cache=cache)
-    await cache.set(key=f"workers:worker:{WORKER_IDENTITY}", value=Timestamp().to_string(), expires=KVTTL.TWO_HOURS)
 
 
 async def _set_primary_api_server(cache: InfrahubCache) -> None:
@@ -130,36 +116,17 @@ class InfrahubComponent:
         return primary_identity == WORKER_IDENTITY
 
     async def list_workers(self, branch: str, schema_hash: bool) -> list[WorkerInfo]:
-        keys = await self.cache.list_keys(filter_pattern="workers:*")
-
-        workers: dict[str, WorkerInfo] = {}
-        for key in keys:
-            if match := WORKER_MATCH.search(key):
-                identity = match.group(1)
-                if identity not in workers:
-                    workers[identity] = WorkerInfo(identity=identity)
-                workers[identity].add_key(key=key)
-
-        response = []
-        schema_hash_keys = []
+        reader = WorkerHeartbeatReader(cache=self.cache)
         if schema_hash:
-            schema_hash_keys = [key for key in keys if f":schema_hash:branch:{branch}" in key]
-            response = await self.cache.get_values(keys=schema_hash_keys)
-
-        for key, value in zip(schema_hash_keys, response, strict=False):
-            if match := WORKER_MATCH.search(key):
-                identity = match.group(1)
-                workers[identity].add_value(key=key, value=value)
-        return list(workers.values())
+            return await reader.list_workers_with_schema_hash(branch=branch)
+        return await reader.list_workers()
 
     async def list_active_worker_ids(self) -> set[str]:
-        """Return the ids of the workers currently reporting an active heartbeat.
+        """Return the ids of the processes that currently report an active heartbeat: the workers, and a command.
 
         Liveness is global: the active set is the same for every branch, so this takes no branch.
         """
-        # ``branch`` only scopes the schema-hash lookup, which is skipped here, so its value is inert.
-        workers = await self.list_workers(branch=registry.default_branch, schema_hash=False)
-        return {worker.id for worker in workers if worker.active}
+        return await WorkerHeartbeatReader(cache=self.cache).list_active_worker_ids()
 
     async def refresh_schema_hash(self, branches: list[str] | None = None) -> None:
         branches = branches or list(registry.branch.keys())
@@ -192,7 +159,7 @@ class InfrahubComponent:
         at startup, before that thread exists. The worker's CPU and memory figures are stored after
         its liveness, so a failure to store them cannot hide a live worker.
         """
-        await refresh_worker_heartbeat(cache=self.cache, component_type=self.component_type)
+        await WorkerHeartbeatWriter(component_type=self.component_type).write(cache=self.cache)
         await self.refresh_resources()
 
     async def refresh_resources(self) -> None:
@@ -257,6 +224,100 @@ class InfrahubComponent:
                 continue
             grouped.setdefault(match.group(1), []).append(reading)
         return grouped
+
+
+class WorkerHeartbeatWriter(HeartbeatWriter):
+    """Writes the heartbeat of an API server or of a task worker.
+
+    A write sets the ``workers:active:*`` key whose expiry defines the set of the active workers, keeps the
+    election of the primary API server alive, and refreshes the ``workers:worker:*`` presence key, which stays for
+    two hours.
+    """
+
+    def __init__(self, component_type: ComponentType) -> None:
+        self.component_type = component_type
+
+    @override
+    async def write(self, cache: InfrahubCache) -> None:
+        for component in get_component_names(self.component_type):
+            await cache.set(
+                key=f"workers:active:{component}:worker:{WORKER_IDENTITY}",
+                value=Timestamp().to_string(),
+                expires=HEARTBEAT_EXPIRY,
+            )
+        if self.component_type == ComponentType.API_SERVER:
+            await _set_primary_api_server(cache=cache)
+        await cache.set(key=f"workers:worker:{WORKER_IDENTITY}", value=Timestamp().to_string(), expires=KVTTL.TWO_HOURS)
+
+
+class CommandHeartbeatWriter(HeartbeatWriter):
+    """Writes the heartbeat of a command that holds locks while workers run.
+
+    The key tells the workers that the holder of these locks runs. The command stores no schema hash and serves no
+    request, so its key differs from the key of a worker, and no list of workers holds the command.
+    """
+
+    @override
+    async def write(self, cache: InfrahubCache) -> None:
+        await cache.set(
+            key=f"{COMMAND_HEARTBEAT_KEY_PREFIX}{WORKER_IDENTITY}",
+            value=Timestamp().to_string(),
+            expires=HEARTBEAT_EXPIRY,
+        )
+
+
+class WorkerHeartbeatReader(WorkerLiveness):
+    """Reads the keys that each process writes about itself in the cache, which tell which processes are active.
+
+    A process that has no worker component can use the reader, because it needs the cache only.
+    """
+
+    def __init__(self, cache: InfrahubCache) -> None:
+        self.cache = cache
+
+    async def list_workers(self) -> list[WorkerInfo]:
+        """Return each worker that has a key in the cache, active or not, without its schema hash.
+
+        A command that writes a heartbeat is not a worker, so the list leaves it out.
+        """
+        keys = await self.cache.list_keys(filter_pattern=PROCESS_KEY_PATTERN)
+        return list(self._group_by_worker(keys=keys).values())
+
+    async def list_workers_with_schema_hash(self, branch: str) -> list[WorkerInfo]:
+        """Return each worker that has a key in the cache, active or not, with the schema hash that it stored for the branch.
+
+        A command that writes a heartbeat is not a worker, so the list leaves it out.
+
+        Args:
+            branch: The ID of the branch whose schema hash is read for each worker, or the name of the branch when it
+                has no ID.
+
+        """
+        keys = await self.cache.list_keys(filter_pattern=PROCESS_KEY_PATTERN)
+        workers = self._group_by_worker(keys=keys)
+        schema_hash_keys = [key for key in keys if f":schema_hash:branch:{branch}" in key]
+        values = await self.cache.get_values(keys=schema_hash_keys)
+        for key, value in zip(schema_hash_keys, values, strict=False):
+            if match := WORKER_MATCH.search(key):
+                workers[match.group(1)].add_value(key=key, value=value)
+        return list(workers.values())
+
+    @override
+    async def list_active_worker_ids(self) -> set[str]:
+        keys = await self.cache.list_keys(filter_pattern=PROCESS_KEY_PATTERN)
+        worker_ids = {worker.id for worker in self._group_by_worker(keys=keys).values() if worker.active}
+        command_ids = {match.group(1) for key in keys if (match := COMMAND_HEARTBEAT_MATCH.match(key))}
+        return worker_ids | command_ids
+
+    def _group_by_worker(self, keys: list[str]) -> dict[str, WorkerInfo]:
+        workers: dict[str, WorkerInfo] = {}
+        for key in keys:
+            if match := WORKER_MATCH.search(key):
+                identity = match.group(1)
+                if identity not in workers:
+                    workers[identity] = WorkerInfo(identity=identity)
+                workers[identity].add_key(key=key)
+        return workers
 
 
 class WorkerInfo:

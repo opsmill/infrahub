@@ -16,6 +16,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.attribute.choices import AttributeChoicesChecker
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 async def test_new_choice_value(db: InfrahubDatabase, default_branch: Branch, criticality_schema: NodeSchema) -> None:
@@ -144,7 +145,7 @@ async def test_attribute_update_on_branch(
     criticality_low.status.value = "passive"
     await criticality_low.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     crit_low = await NodeManager.get_one(id=criticality_low.id, db=db, branch=branch)
     crit_low.status.value = "active"
     await crit_low.save(db=db)
@@ -207,7 +208,7 @@ async def test_node_delete_on_branch(
     criticality_low.status.value = "passive"
     await criticality_low.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     crit_low = await NodeManager.get_one(id=criticality_low.id, db=db, branch=branch)
     await crit_low.delete(db=db)
     crit_med = await NodeManager.get_one(id=criticality_medium.id, db=db, branch=branch)
@@ -266,7 +267,7 @@ async def test_validator(
     criticality_low: Node,
     criticality_medium: Node,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     crit_low = await NodeManager.get_one(id=criticality_low.id, db=db, branch=branch)
     crit_low.status.value = "active"
     await crit_low.save(db=db)
@@ -326,7 +327,7 @@ async def test_validator_checks_only_the_listed_nodes(
     criticality_low: Node,
     criticality_medium: Node,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     crit_med = await NodeManager.get_one(id=criticality_medium.id, db=db, branch=branch)
     crit_med.status.value = "passive"
     await crit_med.save(db=db)

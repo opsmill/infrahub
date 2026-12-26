@@ -1,9 +1,31 @@
-from typing import Any, Protocol
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from infrahub.services.adapters.cache import InfrahubCache
 
 
 class WorkerLiveness(Protocol):
     async def list_active_worker_ids(self) -> set[str]:
-        """Return the ids of the workers currently reporting an active heartbeat."""
+        """Return the ids of the processes that currently report an active heartbeat.
+
+        A process is a worker, or a command that writes a heartbeat because it holds locks while workers run.
+        """
+        ...
+
+
+class HeartbeatWriter(Protocol):
+    async def write(self, cache: InfrahubCache) -> None:
+        """Write the keys that tell the other processes that this process runs.
+
+        The connection is an argument of each call, not of the constructor, because the thread that writes the
+        heartbeat creates the connection on its own event loop and replaces it after a write that failed.
+
+        Args:
+            cache: Cache connection to write through, created on the event loop that awaits this call.
+
+        """
         ...
 
 

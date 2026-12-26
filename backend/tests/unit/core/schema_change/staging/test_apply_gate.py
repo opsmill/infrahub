@@ -91,9 +91,7 @@ GATE_READ_CASES: list[GateReadCase] = [
         staged=STAGED_WITH_A_RUNNING_APPLY,
         holds_apply_lock=False,
         expected=GatedStagedSchemaChange(staged=STAGED_WITH_A_RUNNING_APPLY, refusal=APPLY_STOPPED),
-        expected_state_reads=[
-            ApplyStateReadCall(branch=BRANCH_NAME, running_apply_started_at=APPLY_STARTED_AT, now=NOW)
-        ],
+        expected_state_reads=[ApplyStateReadCall(branch=BRANCH_NAME, operation_started_at=APPLY_STARTED_AT, now=NOW)],
     ),
     GateReadCase(
         name="running_apply_read_under_the_apply_lock",

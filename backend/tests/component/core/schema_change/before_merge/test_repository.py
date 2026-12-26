@@ -29,8 +29,8 @@ from tests.component.core.schema_change.helpers import (
     build_built_impact,
     build_direct_planned_step,
     store_applied_schema_change,
-    wait_for_a_blocked_transaction,
 )
+from tests.helpers.blocked_transactions import wait_for_a_blocked_transaction
 from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
 
 if TYPE_CHECKING:

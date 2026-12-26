@@ -55,7 +55,7 @@ def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> s
 
 
 class StagedApplyStateReader:
-    """Tells whether the apply of the staged schema change of a branch runs, or stopped with its worker."""
+    """Tells whether the operation that takes the lock of a branch in a namespace runs, or stopped with its worker."""
 
     def __init__(
         self,
@@ -70,25 +70,23 @@ class StagedApplyStateReader:
         self.grace_period_seconds = grace_period_seconds
         self.lock_namespace = lock_namespace
 
-    async def read(
-        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
-    ) -> StagedApplyState:
-        """Return the state of the apply of the staged schema change of a branch.
+    async def read(self, *, branch: str, operation_started_at: Timestamp | None, now: Timestamp) -> StagedApplyState:
+        """Return the state of the operation on a branch.
 
-        An apply stopped when its records are still running, the grace period since it started has passed, and no
-        active worker holds the apply lock of the branch. A lock that is absent or whose token cannot be read is held
-        by no worker.
+        An operation stopped when it has a start time, the grace period since it started has passed, and no active
+        worker holds the lock of the branch in the namespace of the reader. A lock that is absent or whose token cannot
+        be read is held by no worker.
 
         Args:
-            running_apply_started_at: The time of the running application of an apply of the staged schema change, or
-                none when no application of it is running.
+            operation_started_at: The time at which the operation started on the branch, or none when no operation
+                runs on it.
             now: The time to measure the grace period against.
 
         """
-        if running_apply_started_at is None:
+        if operation_started_at is None:
             return StagedApplyState.NONE
         # A worker that just started may not have reported its first heartbeat yet.
-        if running_apply_started_at.add(seconds=self.grace_period_seconds) >= now:
+        if operation_started_at.add(seconds=self.grace_period_seconds) >= now:
             return StagedApplyState.RUNNING
         holder_worker_id = get_worker_id_from_lock_token(
             await self.cache.get(key=get_lock_cache_key(name=branch, namespace=self.lock_namespace))

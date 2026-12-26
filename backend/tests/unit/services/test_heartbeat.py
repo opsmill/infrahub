@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Callable
 import pytest
 
 from infrahub.components import ComponentType
+from infrahub.services.component import CommandHeartbeatWriter, WorkerHeartbeatReader, WorkerHeartbeatWriter
 from infrahub.services.heartbeat import WorkerHeartbeat
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache
@@ -92,7 +93,24 @@ def build_heartbeat(cache: RecordingCache, log: FakeLogger | None = None) -> Wor
         return cache
 
     return WorkerHeartbeat(
-        component_type=ComponentType.GIT_AGENT, cache_factory=cache_factory, interval_seconds=BEAT_INTERVAL, log=log
+        writer=WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT),
+        cache_factory=cache_factory,
+        log=log or FakeLogger(),
+        interval_seconds=BEAT_INTERVAL,
+    )
+
+
+def build_command_heartbeat(cache: RecordingCache, first_beat_timeout_seconds: float) -> WorkerHeartbeat:
+
+    async def cache_factory() -> RecordingCache:
+        return cache
+
+    return WorkerHeartbeat(
+        writer=CommandHeartbeatWriter(),
+        cache_factory=cache_factory,
+        log=FakeLogger(),
+        interval_seconds=BEAT_INTERVAL,
+        first_beat_timeout_seconds=first_beat_timeout_seconds,
     )
 
 
@@ -141,7 +159,7 @@ async def test_heartbeat_logs_and_retries_a_failed_refresh() -> None:
     async with running(heartbeat):
         await wait_until(lambda: ACTIVE_KEY in cache.storage)
 
-    assert log.exception_logs == ["Worker heartbeat refresh failed"] * 2
+    assert log.exception_logs == ["Heartbeat refresh failed"] * 2
 
 
 async def test_heartbeat_retries_opening_the_cache_connection() -> None:
@@ -157,17 +175,17 @@ async def test_heartbeat_retries_opening_the_cache_connection() -> None:
         return cache
 
     heartbeat = WorkerHeartbeat(
-        component_type=ComponentType.GIT_AGENT,
+        writer=WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT),
         cache_factory=flaky_cache_factory,
-        interval_seconds=BEAT_INTERVAL,
         log=log,
+        interval_seconds=BEAT_INTERVAL,
     )
 
     async with running(heartbeat):
         await wait_until(lambda: ACTIVE_KEY in cache.storage)
 
     assert attempts == 2
-    assert log.exception_logs == ["Worker heartbeat refresh failed"]
+    assert log.exception_logs == ["Heartbeat refresh failed"]
     assert cache.closed
 
 
@@ -182,7 +200,10 @@ async def test_heartbeat_reconnects_after_a_failed_refresh() -> None:
         return next(caches)
 
     heartbeat = WorkerHeartbeat(
-        component_type=ComponentType.GIT_AGENT, cache_factory=cache_factory, interval_seconds=BEAT_INTERVAL, log=log
+        writer=WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT),
+        cache_factory=cache_factory,
+        log=log,
+        interval_seconds=BEAT_INTERVAL,
     )
 
     async with running(heartbeat):
@@ -190,7 +211,7 @@ async def test_heartbeat_reconnects_after_a_failed_refresh() -> None:
 
     assert first_cache.closed
     assert second_cache.closed
-    assert log.exception_logs == ["Worker heartbeat refresh failed"]
+    assert log.exception_logs == ["Heartbeat refresh failed"]
 
 
 async def test_stop_keeps_the_thread_while_it_is_still_finishing() -> None:
@@ -240,7 +261,10 @@ async def test_a_beat_that_never_returns_is_abandoned_and_its_connection_replace
         return next(caches)
 
     heartbeat = WorkerHeartbeat(
-        component_type=ComponentType.GIT_AGENT, cache_factory=cache_factory, interval_seconds=BEAT_INTERVAL, log=log
+        writer=WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT),
+        cache_factory=cache_factory,
+        log=log,
+        interval_seconds=BEAT_INTERVAL,
     )
 
     async with running(heartbeat):
@@ -248,4 +272,54 @@ async def test_a_beat_that_never_returns_is_abandoned_and_its_connection_replace
 
     assert not heartbeat.running, "the stop request ended the thread rather than timing out"
     assert hanging_cache.closed
-    assert log.exception_logs == ["Worker heartbeat refresh failed"]
+    assert log.exception_logs == ["Heartbeat refresh failed"]
+
+
+async def test_beating_runs_the_thread_inside_the_block_after_the_first_beat_and_stops_it_after_the_block() -> None:
+    cache = RecordingCache()
+    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=2)
+
+    async with heartbeat.beating() as has_beaten:
+        is_running_inside_the_block = heartbeat.running
+        active_worker_ids = await WorkerHeartbeatReader(cache=cache).list_active_worker_ids()
+
+    assert (has_beaten, is_running_inside_the_block, active_worker_ids) == (True, True, {WORKER_IDENTITY})
+    assert not heartbeat.running
+    assert cache.closed
+
+
+async def fail_while_beating(heartbeat: WorkerHeartbeat) -> None:
+    async with heartbeat.beating():
+        raise RuntimeError("the block failed")
+
+
+async def test_beating_stops_the_thread_when_the_block_raises() -> None:
+    cache = RecordingCache()
+    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=2)
+
+    with pytest.raises(RuntimeError, match=r"^the block failed$"):
+        await fail_while_beating(heartbeat=heartbeat)
+
+    assert not heartbeat.running
+    assert set(cache.storage) == {f"workers:command:active:{WORKER_IDENTITY}"}
+    assert cache.closed
+
+
+async def test_beating_tells_the_block_that_no_heartbeat_was_written_and_waits_for_it_off_the_event_loop() -> None:
+    cache = HangingCache()
+    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=BEAT_INTERVAL)
+    event_loop_ran_during_the_wait = asyncio.Event()
+
+    async def record_that_the_event_loop_ran() -> None:
+        event_loop_ran_during_the_wait.set()
+
+    recorder = asyncio.create_task(record_that_the_event_loop_ran())
+
+    async with heartbeat.beating() as has_beaten:
+        assert event_loop_ran_during_the_wait.is_set()
+        assert heartbeat.running
+    await recorder
+
+    assert not has_beaten
+    assert not heartbeat.running
+    assert cache.storage == {}

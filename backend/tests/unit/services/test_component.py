@@ -6,19 +6,19 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
-from neo4j import AsyncGraphDatabase
 
 from infrahub.components import ComponentType
-from infrahub.database import InfrahubDatabase
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
 from infrahub.services.component import (
     COMPONENT_API_SERVER,
     COMPONENT_GIT_AGENT,
     RESOURCE_KEY_PREFIX,
+    CommandHeartbeatWriter,
     InfrahubComponent,
+    WorkerHeartbeatReader,
+    WorkerHeartbeatWriter,
     WorkerInfo,
-    refresh_worker_heartbeat,
 )
 from infrahub.tasks.recurring import trigger_resource_refresh
 from infrahub.telemetry.resources import ProcessResources, WorkerResourceReading
@@ -28,11 +28,14 @@ from tests.adapters.machine import FixedMachine
 from tests.adapters.message_bus import BusRecorder
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import Awaitable, Callable
+
+    from infrahub.database import InfrahubDatabase
 
 RESOURCE_KEY = f"{RESOURCE_KEY_PREFIX}{COMPONENT_GIT_AGENT}:worker:{WORKER_IDENTITY}"
 ACTIVE_KEY = f"workers:active:{COMPONENT_GIT_AGENT}:worker:{WORKER_IDENTITY}"
 API_RESOURCE_KEY = f"{RESOURCE_KEY_PREFIX}{COMPONENT_API_SERVER}:worker:{WORKER_IDENTITY}"
+COMMAND_ACTIVE_KEY = f"workers:command:active:{WORKER_IDENTITY}"
 
 
 @dataclass
@@ -93,9 +96,156 @@ def test_worker_is_attributed_to_the_component_its_keys_name(case: AttributionCa
 async def test_heartbeat_writes_liveness_and_no_resource_reading() -> None:
     cache = MemoryCache()
 
-    await refresh_worker_heartbeat(cache=cache, component_type=ComponentType.GIT_AGENT)
+    await WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT).write(cache=cache)
 
     assert set(cache.storage) == {ACTIVE_KEY, f"workers:worker:{WORKER_IDENTITY}"}
+
+
+@dataclass
+class ActiveWorkerCase:
+    name: str
+    keys: list[str]
+    expected_active_worker_ids: set[str]
+
+
+ACTIVE_WORKER_CASES = [
+    ActiveWorkerCase(
+        name="heartbeats_of_a_task_worker_and_of_an_api_server",
+        keys=[
+            "workers:active:git_agent:worker:w1",
+            "workers:worker:w1",
+            "workers:active:api_server:worker:w2",
+            "workers:worker:w2",
+        ],
+        expected_active_worker_ids={"w1", "w2"},
+    ),
+    ActiveWorkerCase(name="no_key_of_a_worker", keys=[], expected_active_worker_ids=set()),
+    ActiveWorkerCase(
+        # The heartbeat key expires after 15 seconds, and the other keys of the worker stay for two hours.
+        name="keys_that_a_stopped_worker_left_after_its_heartbeat_expired",
+        keys=[
+            "workers:worker:w1",
+            "workers:schema_hash:branch:3f2a-branch:git_agent:worker:w1",
+            "workers:resources:git_agent:worker:w1",
+        ],
+        expected_active_worker_ids=set(),
+    ),
+    ActiveWorkerCase(
+        name="one_worker_with_a_heartbeat_beside_a_stopped_worker",
+        keys=["workers:active:git_agent:worker:w1", "workers:worker:w1", "workers:worker:w2"],
+        expected_active_worker_ids={"w1"},
+    ),
+]
+
+
+@pytest.mark.parametrize("case", ACTIVE_WORKER_CASES, ids=[case.name for case in ACTIVE_WORKER_CASES])
+async def test_heartbeat_reader_and_component_list_the_same_active_workers(
+    case: ActiveWorkerCase, unconnected_db: InfrahubDatabase
+) -> None:
+    cache = MemoryCache()
+    for key in case.keys:
+        await cache.set(key=key, value="2026-01-01T00:00:00Z")
+    component = InfrahubComponent(
+        cache=cache, db=unconnected_db, message_bus=BusRecorder(), component_type=ComponentType.GIT_AGENT
+    )
+
+    assert await WorkerHeartbeatReader(cache=cache).list_active_worker_ids() == case.expected_active_worker_ids
+    assert await component.list_active_worker_ids() == case.expected_active_worker_ids
+
+
+async def test_heartbeat_reader_lists_the_worker_whose_heartbeat_was_written() -> None:
+    cache = MemoryCache()
+    reader = WorkerHeartbeatReader(cache=cache)
+    assert await reader.list_active_worker_ids() == set()
+
+    await WorkerHeartbeatWriter(component_type=ComponentType.GIT_AGENT).write(cache=cache)
+
+    assert await reader.list_active_worker_ids() == {WORKER_IDENTITY}
+
+
+async def test_heartbeat_of_a_command_makes_its_process_active_and_expires_15_seconds_after_the_last_write(
+    unconnected_db: InfrahubDatabase,
+) -> None:
+    cache = MemoryCache()
+    reader = WorkerHeartbeatReader(cache=cache)
+    component = InfrahubComponent(
+        cache=cache, db=unconnected_db, message_bus=BusRecorder(), component_type=ComponentType.GIT_AGENT
+    )
+    assert await reader.list_active_worker_ids() == set()
+
+    await CommandHeartbeatWriter().write(cache=cache)
+
+    assert await reader.list_active_worker_ids() == {WORKER_IDENTITY}
+    assert await component.list_active_worker_ids() == {WORKER_IDENTITY}
+    assert cache.expiries == {COMMAND_ACTIVE_KEY: KVTTL.FIFTEEN}
+
+
+async def test_lists_of_workers_hold_no_command_that_wrote_a_heartbeat(unconnected_db: InfrahubDatabase) -> None:
+    """A command stores no schema hash, so a list that held it would never show one schema hash for the active workers."""
+    cache = MemoryCache()
+    cache.storage.update(
+        {
+            "workers:active:git_agent:worker:w1": "2026-01-01T00:00:00Z",
+            "workers:schema_hash:branch:branch-1:git_agent:worker:w1": "hash-of-branch-1",
+        }
+    )
+    await CommandHeartbeatWriter().write(cache=cache)
+    reader = WorkerHeartbeatReader(cache=cache)
+    component = InfrahubComponent(
+        cache=cache, db=unconnected_db, message_bus=BusRecorder(), component_type=ComponentType.GIT_AGENT
+    )
+
+    assert await reader.list_active_worker_ids() == {"w1", WORKER_IDENTITY}
+    workers_of_each_list = [
+        await reader.list_workers(),
+        await reader.list_workers_with_schema_hash(branch="branch-1"),
+        await component.list_workers(branch="branch-1", schema_hash=True),
+    ]
+    assert [[worker.to_dict() for worker in workers] for workers in workers_of_each_list] == [
+        [{"id": "w1", "active": True, "schema_hash": None}],
+        [{"id": "w1", "active": True, "schema_hash": "hash-of-branch-1"}],
+        [{"id": "w1", "active": True, "schema_hash": "hash-of-branch-1"}],
+    ]
+
+
+async def test_heartbeat_reader_and_component_read_the_schema_hash_that_each_worker_stored_for_the_branch(
+    unconnected_db: InfrahubDatabase,
+) -> None:
+    cache = MemoryCache()
+    cache.storage.update(
+        {
+            "workers:active:git_agent:worker:w1": "2026-01-01T00:00:00Z",
+            "workers:schema_hash:branch:branch-1:git_agent:worker:w1": "hash-of-branch-1",
+            "workers:schema_hash:branch:branch-2:git_agent:worker:w1": "hash-of-branch-2",
+            "workers:schema_hash:branch:branch-1:git_agent:worker:w2": "hash-of-a-stopped-worker",
+        }
+    )
+    reader = WorkerHeartbeatReader(cache=cache)
+    component = InfrahubComponent(
+        cache=cache, db=unconnected_db, message_bus=BusRecorder(), component_type=ComponentType.GIT_AGENT
+    )
+    with_schema_hash = [
+        {"id": "w1", "active": True, "schema_hash": "hash-of-branch-1"},
+        {"id": "w2", "active": False, "schema_hash": None},
+    ]
+    without_schema_hash = [
+        {"id": "w1", "active": True, "schema_hash": None},
+        {"id": "w2", "active": False, "schema_hash": None},
+    ]
+
+    workers_of_each_list = [
+        await reader.list_workers_with_schema_hash(branch="branch-1"),
+        await component.list_workers(branch="branch-1", schema_hash=True),
+        await reader.list_workers(),
+        await component.list_workers(branch="branch-1", schema_hash=False),
+    ]
+
+    assert [[worker.to_dict() for worker in workers] for workers in workers_of_each_list] == [
+        with_schema_hash,
+        with_schema_hash,
+        without_schema_hash,
+        without_schema_hash,
+    ]
 
 
 THREAD_TEST_READING = WorkerResourceReading(
@@ -135,14 +285,6 @@ RESOURCE_REFRESH_CASES = [
     ResourceRefreshCase(name="startup_heartbeat", refresh=refresh_at_startup),
     ResourceRefreshCase(name="recurring_schedule", refresh=refresh_on_schedule),
 ]
-
-
-@pytest.fixture
-async def unconnected_db() -> AsyncIterator[InfrahubDatabase]:
-    # Building a driver opens no connection, and the resource refresh never queries the database.
-    driver = AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused"))
-    yield InfrahubDatabase(driver=driver)
-    await driver.close()
 
 
 @pytest.mark.parametrize("case", RESOURCE_REFRESH_CASES, ids=[case.name for case in RESOURCE_REFRESH_CASES])

@@ -436,7 +436,7 @@ class SequencedStagedSchemaChangeReader(StagedSchemaChangeReader):
 @dataclass(frozen=True)
 class ApplyStateReadCall:
     branch: str
-    running_apply_started_at: Timestamp | None
+    operation_started_at: Timestamp | None
     now: Timestamp
 
 
@@ -447,10 +447,8 @@ class FixedApplyStateReader(ApplyStateReader):
         self.state = state
         self.calls: list[ApplyStateReadCall] = []
 
-    async def read(
-        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
-    ) -> StagedApplyState:
-        self.calls.append(ApplyStateReadCall(branch=branch, running_apply_started_at=running_apply_started_at, now=now))
+    async def read(self, *, branch: str, operation_started_at: Timestamp | None, now: Timestamp) -> StagedApplyState:
+        self.calls.append(ApplyStateReadCall(branch=branch, operation_started_at=operation_started_at, now=now))
         return self.state
 
 

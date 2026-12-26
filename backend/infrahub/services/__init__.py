@@ -12,6 +12,7 @@ from infrahub.tls.registry import TlsContextRegistry
 from .adapters.event import InfrahubEventService
 from .adapters.http.httpx import HttpxAdapter
 from .adapters.workflow.worker import WorkflowWorkerExecution
+from .component import WorkerHeartbeatWriter
 from .heartbeat import WorkerHeartbeat, build_heartbeat_cache
 from .scheduler import HEARTBEAT_COMPONENT_TYPES, InfrahubScheduler
 
@@ -96,9 +97,14 @@ class InfrahubServices:
 
         """
         component_type = component_type or ComponentType.NONE
+        log = log or get_logger()
 
         heartbeat = (
-            WorkerHeartbeat(component_type=component_type, cache_factory=build_heartbeat_cache)
+            WorkerHeartbeat(
+                writer=WorkerHeartbeatWriter(component_type=component_type),
+                cache_factory=build_heartbeat_cache,
+                log=log,
+            )
             if component_type in HEARTBEAT_COMPONENT_TYPES
             else None
         )
@@ -109,7 +115,7 @@ class InfrahubServices:
             database=database,
             message_bus=message_bus,
             workflow=workflow,
-            log=log or get_logger(),
+            log=log,
             component=component,
             component_type=component_type,
             scheduler=scheduler,

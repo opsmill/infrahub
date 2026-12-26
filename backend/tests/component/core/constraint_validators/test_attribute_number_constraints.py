@@ -13,6 +13,7 @@ from infrahub.core.validators.attribute.min_max import AttributeNumberChecker, A
 from infrahub.core.validators.enum import ConstraintIdentifier
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 @pytest.mark.parametrize(("min_value", "max_value"), [(None, None), (None, 300), (1, None), (10, 300)])
@@ -147,7 +148,7 @@ async def test_query_update_on_branch(
     person_john_main.height.value = 400
     await person_john_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_john = await NodeManager.get_one(db=db, id=person_john_main.id, branch=branch)
     person_john.height.value = 180
     await person_john.save(db=db)
@@ -181,7 +182,7 @@ async def test_query_delete_on_branch(
     person_john_main.height.value = 200
     await person_john_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_john = await NodeManager.get_one(db=db, id=person_john_main.id, branch=branch)
     await person_john.delete(db=db)
 
@@ -222,7 +223,7 @@ async def test_validator_min_max(
     person_john_main: Node,
     person_jane_main: Node,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_schema = registry.schema.get(name="TestPerson", branch=branch)
     height_attr = person_schema.get_attribute(name="height")
     height_attr.parameters.min_value = 100
@@ -283,7 +284,7 @@ async def test_validator_excluded_values(
     person_jane_main: Node,
     excluded_values: str,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     person_schema = registry.schema.get(name="TestPerson", branch=branch)
     height_attr = person_schema.get_attribute(name="height")
     height_attr.parameters.excluded_values = excluded_values

@@ -25,6 +25,7 @@ from infrahub.database import InfrahubDatabase
 from tests.component.core.agnostic_retirement.support import rebase_branch
 from tests.component.core.resource_manager.conftest import delete_branch, mark_branches_deleting
 from tests.helpers.agnostic_edges import pool_reservation_edges
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.number_pool import (
     add_pool_range,
     pool_allocated_rows,
@@ -346,7 +347,7 @@ class TestOlderBranchLiveness:
         await ticket.delete(db=db)
         assert held in await pool_used_numbers(db=db, pool=pool, branch=default_branch_scope_class)
 
-        await older.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=older)
 
         assert held not in await pool_used_numbers(db=db, pool=pool, branch=default_branch_scope_class), (
             "once the older branch forks after the delete, no branch holds the number"
