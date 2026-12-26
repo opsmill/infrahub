@@ -1,16 +1,11 @@
 import asyncio
 from contextlib import suppress
-from uuid import UUID
 
 import pytest
 from prefect.client.orchestration import PrefectClient
-from prefect.client.schemas.filters import FlowRunFilter, FlowRunFilterDeploymentId
-from prefect.client.schemas.objects import FlowRun, StateType, WorkPool
+from prefect.client.schemas.objects import StateType, WorkPool
 from prefect.client.schemas.schedules import CronSchedule
 
-from infrahub.auth.session import AccountSession
-from infrahub.auth.types import AuthType
-from infrahub.context import BranchContext, InfrahubContext
 from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from infrahub.tasks.dummy import DUMMY_FLOW, DummyInput
 from infrahub.tls.registry import TlsContextRegistry
@@ -18,7 +13,6 @@ from infrahub.workers.infrahub_async import InfrahubWorkerAsync
 from infrahub.workflows.catalogue import CLEAN_UP_DEADLOCKS, INFRAHUB_WORKER_POOL
 from infrahub.workflows.constants import WorkflowPriority
 from infrahub.workflows.initialization import setup_work_queues
-from infrahub.workflows.models import WorkflowDefinition
 from tests.helpers.test_worker import TestWorkerInfrahubAsync
 from tests.integration.services.adapters.workflow.fixture_flows import (
     PRIORITY_CHILD,
@@ -30,13 +24,13 @@ from tests.integration.services.adapters.workflow.fixture_flows import (
     PRIORITY_PARENT_HIGH_DEFAULT_CHILD,
     PRIORITY_PARENT_OVERRIDING,
 )
-
-
-def build_context() -> InfrahubContext:
-    return InfrahubContext(
-        branch=BranchContext(name="main", id="1111aaaa-0000-0000-0000-000000000000"),
-        account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id="account-a"),
-    )
+from tests.integration.services.adapters.workflow.helpers import (
+    assert_linked_as_subflow,
+    build_context,
+    deployment_run_ids,
+    dispatched_run,
+    wait_for_dispatched_run,
+)
 
 
 class TestWorkflowPriority(TestWorkerInfrahubAsync):
@@ -48,39 +42,6 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
     async def priority_deployments(self, priority_work_queues: None, prefect_client: PrefectClient) -> None:
         for workflow in [DUMMY_FLOW, CLEAN_UP_DEADLOCKS, *PRIORITY_FIXTURE_WORKFLOWS]:
             await workflow.save(client=prefect_client, work_pool=INFRAHUB_WORKER_POOL)
-
-    @classmethod
-    async def deployment_run_ids(cls, client: PrefectClient, workflow: WorkflowDefinition) -> set[UUID]:
-        deployment = await client.read_deployment_by_name(name=workflow.full_name)
-        runs = await client.read_flow_runs(
-            flow_run_filter=FlowRunFilter(deployment_id=FlowRunFilterDeploymentId(any_=[deployment.id]))
-        )
-        return {run.id for run in runs}
-
-    @classmethod
-    async def dispatched_run(cls, client: PrefectClient, workflow: WorkflowDefinition, seen_ids: set[UUID]) -> FlowRun:
-        """Return the single flow run of the deployment that appeared since ``seen_ids`` was captured."""
-        new_ids = await cls.deployment_run_ids(client=client, workflow=workflow) - seen_ids
-        assert len(new_ids) == 1
-        return await client.read_flow_run(flow_run_id=new_ids.pop())
-
-    @classmethod
-    async def wait_for_dispatched_run(
-        cls, client: PrefectClient, workflow: WorkflowDefinition, seen_ids: set[UUID]
-    ) -> FlowRun:
-        """Poll until the single new flow run of the deployment appears since ``seen_ids`` was captured.
-
-        Raises:
-            TimeoutError: When no new flow run appears within 30 seconds.
-
-        """
-        async with asyncio.timeout(30):
-            while True:
-                new_ids = await cls.deployment_run_ids(client=client, workflow=workflow) - seen_ids
-                if new_ids:
-                    assert len(new_ids) == 1
-                    return await client.read_flow_run(flow_run_id=new_ids.pop())
-                await asyncio.sleep(0.5)
 
     async def test_setup_creates_priority_queues_with_converged_precedence(
         self,
@@ -151,8 +112,8 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        child_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_CHILD)
-        grandchild_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_GRANDCHILD)
+        child_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_CHILD)
+        grandchild_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_GRANDCHILD)
 
         workflow_info = await service.submit_workflow(
             workflow=PRIORITY_PARENT, context=build_context(), priority=WorkflowPriority.HIGH
@@ -161,11 +122,12 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         assert parent_run.work_queue_name == WorkflowPriority.HIGH.queue_name
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=parent_run)
-        child_run = await self.dispatched_run(client=prefect_client, workflow=PRIORITY_CHILD, seen_ids=child_seen)
+        child_run = await dispatched_run(client=prefect_client, workflow=PRIORITY_CHILD, seen_ids=child_seen)
         assert child_run.work_queue_name == WorkflowPriority.HIGH.queue_name
+        await assert_linked_as_subflow(client=prefect_client, child_run=child_run, parent_run=parent_run)
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=child_run)
-        grandchild_run = await self.dispatched_run(
+        grandchild_run = await dispatched_run(
             client=prefect_client, workflow=PRIORITY_GRANDCHILD, seen_ids=grandchild_seen
         )
         assert grandchild_run.work_queue_name == WorkflowPriority.HIGH.queue_name
@@ -177,7 +139,7 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        leaf_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT)
+        leaf_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT)
 
         workflow_info = await service.submit_workflow(
             workflow=PRIORITY_PARENT_HIGH_DEFAULT_CHILD, context=build_context(), priority=WorkflowPriority.LOW
@@ -186,9 +148,7 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         assert parent_run.work_queue_name == WorkflowPriority.LOW.queue_name
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=parent_run)
-        leaf_run = await self.dispatched_run(
-            client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT, seen_ids=leaf_seen
-        )
+        leaf_run = await dispatched_run(client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT, seen_ids=leaf_seen)
         assert leaf_run.work_queue_name == WorkflowPriority.LOW.queue_name
 
     async def test_explicit_override_mid_tree_reroots_its_subtree(
@@ -198,8 +158,8 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        child_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_CHILD)
-        grandchild_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_GRANDCHILD)
+        child_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_CHILD)
+        grandchild_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_GRANDCHILD)
 
         workflow_info = await service.submit_workflow(
             workflow=PRIORITY_PARENT_OVERRIDING, context=build_context(), priority=WorkflowPriority.HIGH
@@ -208,11 +168,11 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         assert parent_run.work_queue_name == WorkflowPriority.HIGH.queue_name
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=parent_run)
-        child_run = await self.dispatched_run(client=prefect_client, workflow=PRIORITY_CHILD, seen_ids=child_seen)
+        child_run = await dispatched_run(client=prefect_client, workflow=PRIORITY_CHILD, seen_ids=child_seen)
         assert child_run.work_queue_name == WorkflowPriority.LOW.queue_name
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=child_run)
-        grandchild_run = await self.dispatched_run(
+        grandchild_run = await dispatched_run(
             client=prefect_client, workflow=PRIORITY_GRANDCHILD, seen_ids=grandchild_seen
         )
         assert grandchild_run.work_queue_name == WorkflowPriority.LOW.queue_name
@@ -224,14 +184,14 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        child_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_CHILD)
+        child_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_CHILD)
 
         workflow_info = await service.submit_workflow(workflow=PRIORITY_PARENT, context=build_context())
         parent_run = await prefect_client.read_flow_run(flow_run_id=workflow_info.id)
         assert parent_run.work_queue_name == WorkflowPriority.MEDIUM.queue_name
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=parent_run)
-        child_run = await self.dispatched_run(client=prefect_client, workflow=PRIORITY_CHILD, seen_ids=child_seen)
+        child_run = await dispatched_run(client=prefect_client, workflow=PRIORITY_CHILD, seen_ids=child_seen)
         assert child_run.work_queue_name == WorkflowPriority.MEDIUM.queue_name
 
     async def test_default_priority_tree_keeps_high_default_leaf_in_medium(
@@ -241,7 +201,7 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        leaf_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT)
+        leaf_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT)
 
         workflow_info = await service.submit_workflow(
             workflow=PRIORITY_PARENT_HIGH_DEFAULT_CHILD, context=build_context()
@@ -250,9 +210,7 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         assert parent_run.work_queue_name == WorkflowPriority.MEDIUM.queue_name
 
         await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=parent_run)
-        leaf_run = await self.dispatched_run(
-            client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT, seen_ids=leaf_seen
-        )
+        leaf_run = await dispatched_run(client=prefect_client, workflow=PRIORITY_LEAF_HIGH_DEFAULT, seen_ids=leaf_seen)
         assert leaf_run.work_queue_name == WorkflowPriority.MEDIUM.queue_name
 
     async def test_blocking_dispatch_child_inherits_root_priority(
@@ -262,7 +220,7 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        child_seen = await self.deployment_run_ids(client=prefect_client, workflow=PRIORITY_GRANDCHILD)
+        child_seen = await deployment_run_ids(client=prefect_client, workflow=PRIORITY_GRANDCHILD)
 
         workflow_info = await service.submit_workflow(
             workflow=PRIORITY_PARENT_BLOCKING, context=build_context(), priority=WorkflowPriority.HIGH
@@ -276,7 +234,7 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
             self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=parent_run)
         )
         try:
-            child_run = await self.wait_for_dispatched_run(
+            child_run = await wait_for_dispatched_run(
                 client=prefect_client, workflow=PRIORITY_GRANDCHILD, seen_ids=child_seen
             )
             assert child_run.work_queue_name == WorkflowPriority.HIGH.queue_name
@@ -291,3 +249,4 @@ class TestWorkflowPriority(TestWorkerInfrahubAsync):
         parent_after = await prefect_client.read_flow_run(flow_run_id=parent_run.id)
         assert parent_after.state is not None
         assert parent_after.state.type == StateType.COMPLETED
+        await assert_linked_as_subflow(client=prefect_client, child_run=child_run, parent_run=parent_run)
