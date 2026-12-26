@@ -313,7 +313,10 @@ RETURN sum(nbr_edges_of_row) AS nbr_edges
 
 
 class RebaseClosedEdgesDeleteQuery(RebaseEdgePassQuery):
-    """Delete each edge of a branch that ends before the rebase time, and each vertex that this leaves with no edge.
+    """Delete each edge of a branch that ends at or before the rebase time, and each vertex that this leaves with no edge.
+
+    The move sets the start time of an edge that ends at the rebase time to that same time, so such an edge holds nothing
+    that a read of the rebased branch returns.
 
     The batch that deletes the last edge of a vertex deletes the vertex, so a run that stops leaves no vertex without
     an edge for the next run. Each batch of edges commits on its own, so the query needs an auto-commit transaction.
@@ -342,7 +345,7 @@ CALL (r, s, d) {
     RETURN count(v) AS nbr_vertices_of_row
 } IN TRANSACTIONS OF $batch_size ROWS
 RETURN count(*) AS nbr_edges
-        """ % {"edge_reads": _branch_edge_reads(edge_filter="AND r.to < $at", returned="r, s, d")}
+        """ % {"edge_reads": _branch_edge_reads(edge_filter="AND r.to <= $at", returned="r, s, d")}
         self.add_to_query(query)
         self.return_labels = ["nbr_edges"]
 

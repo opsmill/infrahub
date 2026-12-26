@@ -250,7 +250,7 @@ async def test_move_leaves_an_edge_that_starts_at_or_after_the_rebase_time(
     assert await read_edges(db=db, branch_name=BRANCH_NAME) == edges_before
 
 
-async def test_move_changes_and_deletion_keeps_an_edge_that_ends_at_the_rebase_time(
+async def test_move_changes_and_deletion_deletes_an_edge_that_ends_at_the_rebase_time(
     db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
 ) -> None:
     """The branch changes a value three times, the last time at the rebase time, which ends the edge of the second change at that time."""
@@ -296,20 +296,14 @@ async def test_move_changes_and_deletion_keeps_an_edge_that_ends_at_the_rebase_t
 
     nbr_deleted = await graph_rebaser.delete_closed_edges(branch=branch, at=rebase_at)
 
-    assert nbr_deleted == 1
-    assert await read_edges(db=db, branch_name=BRANCH_NAME) == {
-        edge_id: edge for edge_id, edge in edges_after_move.items() if edge_id != id_of_edge_ended_before
-    }
+    assert nbr_deleted == 2
+    edges_after_deletion = {id_of_edge_started_at_rebase_time: edges_before[id_of_edge_started_at_rebase_time]}
+    assert await read_edges(db=db, branch_name=BRANCH_NAME) == edges_after_deletion
 
     nbr_changed = await graph_rebaser.remove_start_times(branch=branch)
 
-    assert nbr_changed == 1
-    assert await read_edges(db=db, branch_name=BRANCH_NAME) == {
-        id_of_edge_ended_at_rebase_time: replace(
-            edge_ended_at_rebase_time, properties={**edge_ended_at_rebase_time.properties, "from": rebase_time}
-        ),
-        id_of_edge_started_at_rebase_time: edges_before[id_of_edge_started_at_rebase_time],
-    }
+    assert nbr_changed == 0
+    assert await read_edges(db=db, branch_name=BRANCH_NAME) == edges_after_deletion
     await verify_graph(db=db)
 
 
