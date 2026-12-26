@@ -31,8 +31,8 @@ This plan changes the rebase as follows:
 - A rebase with steps is one application of the type `rebase`. A branch holds at most one, the
   latest. A new query returns it.
 - Every rebase moves the edges of the branch in batches, and stores the start time of each edge
-  that it moves in a temporary edge property. A failed rebase restores the start times, deletes
-  the writes of its steps, restores `branched_from` and the status, and closes its application as
+  that it moves in a temporary edge property. A failed rebase deletes the writes of its steps,
+  restores the start times, `branched_from` and the status, and closes its application as
   `rolled_back`. A rebase with no step runs the same passes and records no application.
 - An application names the branch that its schema changes come from and the branch that they are
   applied to, in `source_branch` and `target_branch`. The field `branch` of an application is
@@ -50,21 +50,30 @@ Every rebase follows this order. A rebase with no step on either side skips the 
 "with steps".
 
 1. The worker takes the rebase lock of the branch. The lock has no expiry and its token names the
-   worker. A rebase is refused while an active worker holds the lock.
+   worker. A rebase is refused while an active worker holds the lock. It is also refused while an
+   apply of a staged schema change of the branch is not finished, because the recovery of that apply
+   rolls back edges that a rebase moves. Before it takes the lock, the worker deletes the two
+   diff-update locks of the branch when their holder is not an active worker, because a stopped
+   rebase can hold them. A rebase that an upgrade runs also deletes the global graph lock and the
+   global schema lock then, because no worker runs the task that deletes the locks of a stopped
+   worker.
 2. If `rebase_started_at` is set on the branch, an earlier rebase stopped. The worker ends it
-   first ([research.md](research.md), R8). It then removes the application of the earlier rebase
+   first ([research.md](research.md), R8): it deletes the global graph lock and the global schema
+   lock when their holder is not an active worker, then takes the global graph lock while it ends
+   that rebase. It then removes the application of the earlier rebase
    of the branch.
 3. The worker saves the status `NEED_REBASE`, `rebase_started_at` and `status_before_rebase`, and
    sends the refresh of the branches. The other workers replace their cached status and reload no
    schema, because the stored schema hash of the branch is unchanged.
 4. The worker updates the diff of the branch. The rebase time is the end time of the diff, as
-   today.
+   today. When another update of the diff was in progress, the diff can end before the rebase
+   started; the worker then requests the update once more.
 5. The gate reads the plan at the rebase time and stops at the first refusal: a refused step or a
    rename rule, then the conflict rule of FR-003, then the validations of FR-013. A refusal closes
    an application as `refused`, restores the status and clears `rebase_started_at`. With steps,
    an accepted plan creates the application `running`, with its steps `waiting` and the
    validation records of each step. With no step, the gate creates no application.
-6. Under the global graph lock:
+6. Under the global graph lock, which the worker holds until step 11:
    - with steps, the worker resolves both node sets;
    - the worker moves the edges of the branch in batches, each batch in its own transaction. For
      each edge that is open at the rebase time, a batch stores the start time of the edge and
@@ -113,8 +122,8 @@ dependency
 - two properties on the `Branch` vertex.
 
 No graph migration is expected: a new index needs none
-(`dev/knowledge/backend/database-indexes.md`), and a missing property reads as null. The first
-task of PR 3 confirms this for the `Branch` vertex. The renamed property gets no migration
+(`dev/knowledge/backend/database-indexes.md`), and a missing property reads as null. A test of PR 3
+confirms this for the `Branch` vertex. The renamed property gets no migration
 either: the type `InfrahubSchemaChangeApplication` is in the GraphQL schema of `develop` and not
 in the one of `stable` (read on 2026-12-22), and a database of `develop` needs no migration.
 
@@ -125,14 +134,16 @@ mutations and the query, and integration tests with the full stack in
 
 **Target Platform**: Linux server (API workers and task workers)
 
-**Project Type**: web service (backend only; no front end, SDK or CLI change)
+**Project Type**: web service (backend, and one command; no front end or SDK change). The command
+`infrahub upgrade --rebase-branches` writes a heartbeat in the cache while it rebases the branches, so
+that a running worker keeps the locks of the command. When the command cannot write its first heartbeat
+within 15 seconds, it rebases no branch and exits with code 1.
 
 **Performance Goals**: no rebase has a limit from the memory of one transaction. Every rebase
 stores and removes the start times, so a rebase with no schema change takes longer than today's
 (SC-008, changed by decision 9). Run 4 of the specification measured both in one transaction: the
 graph rebase that stores start times took 25% to 30% longer than today's, and the removal pass
-53% to 61% of today's graph rebase. The passes in batches are not measured yet; PR 3 starts
-with that measurement.
+53% to 61% of today's graph rebase. "PR 3" below gives the times of the passes in batches.
 
 **Constraints**:
 
@@ -175,7 +186,7 @@ query; changes to `BranchRebase`, `BranchDelete` and the merge watcher.
   browser test, because the feature has no front end.
 - **V. Query Performance & Efficiency**: pass. The applications of a branch are selected through
   the new index. Each pass over the edges of a branch starts from the index on the `branch`
-  property of each edge type, as `RebaseBranchQuery` does, and runs in batches.
+  property of each edge type, and runs in batches.
 - **VI. Security & Input Boundaries**: pass. The new query requires an authenticated account, as
   `InfrahubSchemaChangeMergeApplication` does. A refusal text holds no value of an object.
 - **VII. Simplicity & Maintainability**: pass. The rebase runs the classes of the merge and adds
@@ -198,8 +209,10 @@ Items that `AGENTS.md` and `backend/AGENTS.md` list as "ask first":
 - New GraphQL query `InfrahubSchemaChangeRebaseApplication`: approved by the owner on 2026-12-22
   (decision 5).
 - Temporary edge property and the edge from an application to the schema changes that it owns:
-  listed in the specification ("Governance gates crossed"). The owner has not approved their names
-  yet; [data-model.md](data-model.md) proposes them.
+  listed in the specification ("Governance gates crossed"). The owner approved the names
+  `rebase_previous_from`, `branch-rebase` (lock namespace) and `branch-rebase-end-stopped`
+  (workflow) on 2026-12-24. The name of the edge, `OWNS_SCHEMA_CHANGE`, is not approved yet;
+  [data-model.md](data-model.md) proposes it.
 
 ## Project Structure
 
@@ -225,7 +238,16 @@ dev/specs/ifc-3692-replay-migrations-on-rebase/
 backend/infrahub/core/rebase/                     # new package
 ├── orchestrator.py          # the order of a rebase (steps 1 to 11)
 ├── graph_rebaser.py         # the move, the restore, the deletion and the removal, in batches
+├── branched_from_mover.py   # the transaction that moves `branched_from`
 ├── state_store.py           # the status and the two properties of the branch
+├── gate.py                  # whether a rebase runs or stopped, and each refusal
+├── refusals.py              # the texts of the refusals
+├── rebase_locker.py         # the rebase lock of a branch
+├── deletion_guard.py        # holds the rebase lock during the deletion of a branch
+├── refresh_announcer.py     # tells the other workers to read the branches again
+├── branch_changes_reader.py # the changes of the branch that the events of a rebase use
+├── conflict_checker.py      # the conflict rule until PR 4, which moves it to conflict_gate.py
+├── combined_schema.py       # the combined calculation until PR 4, which deletes it
 ├── conflict_gate.py         # the rule of FR-003, as a DataConflictGate
 ├── scope_resolver.py        # the node sets of FR-006
 ├── validation_recorder.py   # writes the validation records on the steps
@@ -234,13 +256,17 @@ backend/infrahub/core/rebase/                     # new package
 ├── completion.py            # stored schema changes of the branch, application `applied`
 ├── rollback_parts.py        # graph reverter and state restorer of the shared rollback handler
 ├── stopped_rebase_ender.py  # ends a stopped rebase: roll back, finish, or restore the status
+├── stopped_rebase_scanner.py    # submits one task for each stopped rebase, for the watcher
+├── protocols.py             # the collaborators that the unit tests replace
+├── constants.py             # the lock namespace, the batch sizes, the grace period of an upgrade
 └── factory.py               # builds the components for the flow, the watcher and the mutation
 
 backend/infrahub/core/branch/
-├── tasks.py                 # rebase_branch builds the orchestrator and delegates to it
+├── tasks.py                 # rebase_branch, rebase_branch_during_upgrade, end_stopped_rebase
 └── models.py                # Branch: rebase_started_at, status_before_rebase
 
 backend/infrahub/core/query/branch.py             # the batch queries of the four passes
+backend/infrahub/core/diff/update_requester.py    # requests a diff again when it ends too early
 backend/infrahub/core/query/node.py               # FR-015
 backend/infrahub/core/migrations/query/attribute_rename.py   # FR-016
 backend/infrahub/core/diff/enricher/labels.py     # removed kind with relationships
@@ -269,9 +295,10 @@ backend/infrahub/graphql/
 ├── types/schema_change.py            # target_branch; descriptions that name the rebase
 ├── queries/schema_change.py          # InfrahubSchemaChangeRebaseApplication
 ├── resolvers/schema_change.py
-└── mutations/branch.py               # BranchRebase and BranchDelete refusals
+└── mutations/                        # refusals of BranchRebase, BranchDelete and the merges
 backend/infrahub/tasks/merge_watcher.py           # also ends stopped rebases
-backend/infrahub/cli/db.py                        # trigger_rebase_branches: the errors it catches
+backend/infrahub/services/                        # heartbeat of a command that holds locks
+backend/infrahub/cli/                             # upgrade and trigger_rebase_branches
 
 backend/tests/
 ├── unit/core/rebase/
@@ -291,7 +318,13 @@ keep their names in this work; a rename to names that fit both operations is a s
 
 ## Delivery order
 
-The work is delivered in five pull requests (decision 13). The five are released together.
+The work is delivered in the five pull requests of decision 13. PR 3 is divided into two, because it
+holds more than 10,000 changed lines. All of them are released together.
+
+- Merged into `develop`: PR 1 ([#12198](https://github.com/opsmill/infrahub/pull/12198)) and PR 2
+  ([#12201](https://github.com/opsmill/infrahub/pull/12201)).
+- Written and not merged: PR 3.
+- Not started: PR 4 and PR 5.
 
 Rules for every pull request:
 
@@ -302,7 +335,8 @@ Rules for every pull request:
 - Its tests pass. A pull request can leave a behaviour that a later one replaces, because none
   is released alone.
 
-The sizes below are estimates and not measurements. They assume about 4,000 lines of production
+The sizes of PR 1, PR 2, PR 4 and PR 5 below are estimates. The size of PR 3 is counted from its diff.
+The estimates assume about 4,000 lines of production
 code, and two to three lines of test for each line of production code, which is the proportion of
 the pull requests of [IFC-3623](https://opsmill.atlassian.net/browse/IFC-3623) and
 [IFC-3714](https://opsmill.atlassian.net/browse/IFC-3714).
@@ -355,7 +389,9 @@ assertion change, and no other:
   ([contracts/internal-interfaces.md](contracts/internal-interfaces.md), `MergeSchemaGate`). Six
   tests of `backend/tests/unit/core/merge/test_schema_gate.py` assert this order.
 
-### PR 3. A rebase in batches, with a restore (about 4,500 lines)
+### PR 3. A rebase in batches, with a restore (12,934 lines, in two pull requests)
+
+What the two pull requests hold together:
 
 - The rebase lock, the two properties of the branch, the status `NEED_REBASE` from the start,
   and the state reader built with the lock namespace of the rebase.
@@ -365,16 +401,49 @@ assertion change, and no other:
   rebase, for a failure before `branched_from` moves.
 - The ender of a stopped rebase and the watcher that calls it, for a rebase with no
   application.
-- The refusals of `BranchRebase` and `BranchDelete`.
-- Knowledge document: `dev/knowledge/backend/branch-status.md`.
+- The refusals of `BranchRebase`, `BranchDelete`, `BranchMerge` and the merge of a proposed change.
+- The rebase of an upgrade, with the heartbeat of the upgrade command.
+- Knowledge documents: `branch-status.md`, `database-schema.md`, `async-tasks.md` and
+  `merge-failure-recovery.md`, in `dev/knowledge/backend/`.
+
+The division:
+
+- **First pull request, 4,179 lines.** The parts that a rebase needs, and that it does not call yet:
+  - the heartbeat for a command that holds locks;
+  - the changes to the classes of the merge and of the staged apply that a rebase uses;
+  - the two properties of the branch, the state store, the four passes, the rollback parts and
+    `RebaseGate`, whose refusals no request calls yet;
+  - the tests and the benchmarks of these parts.
+
+  The flow still calls `Branch.rebase`, so a user notices no change.
+- **Second pull request, 8,755 lines.** The orchestrator, the end of a stopped rebase, the flows, the
+  refusals, the rebase of an upgrade, the documents and the changelog fragments. It removes
+  `Branch.rebase` and `RebaseBranchQuery`.
+
+A division by behaviour, with the rebase in batches first and the end of a stopped rebase second, would
+leave `develop` with stopped rebases that nothing ends.
 
 What a rebase does after this pull request: steps 1 to 4, 6 and 10 to 12 of "What a rebase does,
 in order". The schema part is today's: the conflict rule and the combined calculation before the
 move, the update of the stored schema changes in the transaction that moves `branched_from`, and
-the migrations of the combined calculation afterwards. A failure of those migrations leaves the
-branch moved, as today, until PR 4.
+the migrations of the combined calculation afterwards.
 
-It starts with the measurement of the four passes at the sizes of run 4.
+Limits that PR 4 removes:
+
+- A failure of those migrations leaves the branch moved, as today.
+- A rebase that stopped after `branched_from` moved is finished without the migrations that it had
+  not run, and each process keeps the schema that it held for the branch.
+
+Times of the passes at the sizes of run 4, with a heap of 1 GiB, a page cache of 512 MiB and batches of
+10,000 edges (2026-12-23, median of 5 runs):
+
+| Edges on the branch | Graph rebase in one transaction | Move in batches | Move, deletion and removal in batches |
+| --- | --- | --- | --- |
+| 20,000 | 0.20 s | 0.24 s | 0.61 s |
+| 200,000 | 2.07 s | 2.71 s | 4.59 s |
+| 400,000 | Fails with `MemoryPoolOutOfMemoryError` | 5.58 s | 9.29 s |
+
+The move alone took 29.88 s at 2,000,000 edges.
 
 ### PR 4. Ordered schema changes at rebase (about 7,000 lines)
 
@@ -386,10 +455,13 @@ It starts with the measurement of the four passes at the sizes of run 4.
 - The steps: the saver of schema differences, the final check and the completion, with the step
   runner and the step applier of the merge.
 - The rollback of the steps, and the end of a stopped rebase that has an application.
+- The rollback of a rebase that fails after `branched_from` moved, in place of the end that PR 3
+  gives it. The orchestrator and the ender of a stopped rebase then use the same rollback, which is
+  the one of a merge.
 - The removal of the combined calculation (FR-011).
 - The integration tests of a rebase with steps, of a rebase that rolls back, and of a rebase
   followed by a merge.
-- Knowledge documents: `schema-changes.md`, `merge-schema-checks.md` and a new
+- Knowledge documents: `branch-status.md`, `schema-changes.md`, `merge-schema-checks.md` and a new
   `schema-change-rebase.md`, in `dev/knowledge/backend/`.
 
 If this pull request passes 10,000 lines, it is divided in two: the gate and the application
@@ -401,7 +473,8 @@ FR-010, with its component and integration tests.
 
 ### Order
 
-PR 1 depends on none. PR 3 needs PR 2, PR 4 needs PR 3, and PR 5 needs PR 4.
+PR 1 depends on none. PR 3 needs PR 2, the second pull request of PR 3 needs its first, PR 4 needs
+PR 3, and PR 5 needs PR 4.
 
 The collaborators that PR 2 adds have the merge's implementation only until PR 3 and PR 4 add
 the rebase's.
@@ -419,8 +492,8 @@ the rebase's.
   state. Their result changes only when a schema change is applied between their time and the
   read ([research.md](research.md), R15).
 - **A rebase with no schema change takes longer than today.** It stores and removes one
-  property on each edge of the branch (decision 9). PR 3 measures the time at the sizes of
-  run 4, with today's rebase beside it.
+  property on each edge of the branch (decision 9). At 200,000 edges the passes take about 2.2 times
+  as long as the graph rebase in one transaction (4.59 s and 2.07 s, "PR 3" above).
 - **A rebase stops while a part of the branch's edges is moved.** The restore pass selects the
   edges that hold a stored start time, so it restores a branch that is partly moved. Until then a
   read of the branch can choose between a moved edge and an edge that is not moved yet, and
@@ -513,8 +586,7 @@ The plan made these. Each can be reversed without a change to the rest.
   is to delete them in batches before the move, with the earlier text of the specification.
 - **The new index is on `target_branch`** ([research.md](research.md), R14). The read of the
   rebase application of a branch selects by `target_branch`, which has no index today.
-- **Names**: the edge property `rebase_previous_from`, the edge `OWNS_SCHEMA_CHANGE`, the lock
-  namespace `branch-rebase`. See [data-model.md](data-model.md).
+- **Name**: the edge `OWNS_SCHEMA_CHANGE`. See [data-model.md](data-model.md).
 
 ## Open points of the plan
 
@@ -535,4 +607,10 @@ The plan made these. Each can be reversed without a change to the rest.
 - Whether `core/schema_change/history_reader.py::SchemaChangeHistoryReader` should leave the steps
   of a rebase of another branch out of the `steps` of a schema change of the default branch. With
   decision 4 a schema change of the default branch holds at most one such step for each branch.
+- Where the end of a stopped rebase reads the `schema_changed_at` of the branch from before the
+  rebase, which the rollback handler needs ([research.md](research.md), R7). PR 4 tests whether a
+  step changes that value in the database. A new property of the `Branch` vertex is an "ask first"
+  item.
+- What the upgrade rebase builds for a branch that keeps `NEED_UPGRADE_REBASE` after the end of a
+  stopped rebase finished it ([research.md](research.md), R12). The first task of PR 5 records it.
 - The key of the separate Jira issue of decision 3 is not known.
