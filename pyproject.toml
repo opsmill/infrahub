@@ -125,6 +125,7 @@ dev = [
     "coverage==7.14.1",
     "pytest-playwright-asyncio>=0.8.0",
     "zizmor>=1.30.0",
+    "pytest-split>=0.11,<0.12",
 ]
 
 # test-scale = [
@@ -165,7 +166,8 @@ filterwarnings = [
     "ignore:pkg_resources is deprecated as an API",          # Remove on https://github.com/open-telemetry/opentelemetry-python-contrib/pull/2181 has been fixed
 ]
 addopts = "-v --cov-report term-missing --cov-report xml --dist loadscope --junitxml=pytest-junit.xml"
-junit_duration_report = "call"
+# The CI split reads these durations back from Codecov, so they include the fixture setup and teardown.
+junit_duration_report = "total"
 
 [tool.pytest_env]
 PREFECT_LOGGING_LEVEL = "CRITICAL"
@@ -709,6 +711,11 @@ allow-dunder-method-names = [
     "S105",     # Possible hardcoded password assigned to variable
     "S404",     # Suspicious use of the subprocess module
     "SLF001",   # Private member accessed
+]
+
+"utilities/ci_split/tests/**.py" = [
+    "PLR2004", # Magic value used in comparison
+    "S101",    # Use of assert detected
 ]
 
 "backend/tests/**.py" = [

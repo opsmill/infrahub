@@ -43,7 +43,7 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **When to use:** Testing individual components that require external services — database state, cache behavior, lock coordination, message bus interactions, or any business logic that depends on infrastructure. See the [Key Root Fixtures](#key-root-fixtures) and [Test Adapters](#test-adapters) sections below for available test infrastructure.
 
-**Changing the CI shards.** CI runs the component tests in the shards defined by `COMPONENT_TEST_SHARDS` in `tasks/backend.py`, and the shard named by `COMPONENT_TEST_CATCHALL_SHARD` runs every test that no other shard owns. Other repositories import both, but keep their own copy of the logic that turns a shard into pytest paths and their own CI job list. When you add, rename, split or move a shard, change the `backend-tests-component` matrix in `.github/workflows/ci.yml`, or change how a shard ignores paths that another shard owns (`owned_elsewhere` in `_component_shard_targets`), announce the change to the Infrahub Enterprise maintainers so they make the same change.
+**Splitting the suite in CI.** CI runs the component tests in several jobs, see [How CI splits a suite](#how-ci-splits-a-suite).
 
 **Testing invariant — duplicate-UUID nodes.** Any query or component test that filters or resolves Node vertices by UUID must include a case with a stale same-UUID duplicate left by a kind/inheritance migration alongside the current active one — see [Database Schema — Schema Migration](database-schema.md#schema-migration-namenamespaceinheritance). Skipping this case has caused real bugs; testing only the single-vertex case isn't sufficient coverage for UUID-based queries.
 
@@ -208,6 +208,39 @@ Two consequences worth remembering:
 - Test ordering under `--dist loadscope` (set in `addopts`) is not stable across pytest-xdist
   releases — scopes are sorted largest-first, so which modules run concurrently can change on an
   upgrade. Tests must not depend on what else is or is not running.
+
+### How CI splits a suite
+
+CI runs the component tests and the integration tests in several jobs each. No file lists which tests
+a job runs: the split is computed on each CI run from the durations of earlier runs, so a new test
+directory needs no change.
+
+1. The `backend-test-timings` job runs `utilities/ci_split/fetch_timings.py`. It reads
+   [Codecov Test Analytics](https://docs.codecov.com/docs/test-analytics) for the base commit of the
+   pull request, or for the previous commit of a push, and walks back through older commits until it
+   has results from three of them.
+2. It uploads one durations file as a workflow artifact. Every job of the split reads that file: with
+   different files, a test can run in two jobs or in none.
+3. Each job loads `utilities/ci_split/plugin.py`, which keeps a test class, or the functions of a
+   module outside a class, in one job. It distributes these scopes with the `least_duration` algorithm
+   of [`pytest-split`](https://github.com/jerry-git/pytest-split).
+
+When Codecov cannot be read, the durations file holds only what was read before the failure. When it
+holds nothing, the suite is split by number of tests. Both cases show a warning on the workflow run.
+
+The number of jobs is the number of entries in the `matrix.group` list of the job in
+`.github/workflows/ci.yml`. To run one group locally, add `--splits <jobs> --group <number>` to
+`invoke backend.test-component` or `invoke backend.test-integration`, with a `.test_durations` file
+downloaded from the workflow run.
+
+`junit_duration_report = "total"` in `pyproject.toml` is what makes the recorded durations include the
+fixture setup and teardown.
+
+The tests of these two modules are in `utilities/ci_split/tests/`, and `invoke backend.test-unit` runs
+them.
+
+Infrahub Enterprise imports `utilities/ci_split/`: announce a change to its options to the Infrahub
+Enterprise maintainers.
 
 ### One process, several Prefect servers
 

@@ -23,108 +23,21 @@ from .utils import ESCAPED_REPO_PATH, REPO_BASE
 MAIN_DIRECTORY = "backend"
 NAMESPACE = "BACKEND"
 
-COMPONENT_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/component"
-
-# Component test shards used by CI to run backend.test-component in parallel jobs.
-# Directories listed here are run by their named shard; everything else falls into the
-# "other" catch-all shard, which ignores exactly the directories assigned below so new
-# test directories are picked up automatically. The partition is verified by
-# backend.validate-component-shards.
-#
-# Shard names are labels, not a taxonomy: contents are balanced from measured CI
-# durations so the jobs finish together, which is why suites unrelated to a shard's
-# name sit in it. The catch-all is the one that grows; rebalance when it pulls ahead.
-#
-# Other repositories reuse these shards: announce any shard change to the Infrahub Enterprise maintainers.
-COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
-    "graphql": ["graphql", "pools"],
-    "core-diff": ["core/diff", "core/migrations", "core/changelog", "merge_recompute_coalescing"],
-    "core-schema": [
-        "core/schema",
-        "core/schema_manager",
-        "core/constraint_validators",
-        "core/ipam",
-        "core/convert_object_type",
-        "core/profiles",
-        "core/node",
-        "core/hierarchy",
-        "core/graph",
-        "core/merge",
-        "api",
-        "computed_attribute",
-    ],
-    "resource-manager-git": ["core/resource_manager", "graphql/resource_manager", "git"],
-}
-COMPONENT_TEST_CATCHALL_SHARD = "other"
+DURATIONS_FILE = ".test_durations"
 
 
-def _component_shard_targets(shard: str) -> str:
-    """Build the pytest path arguments for a component test shard.
-
-    The catch-all shard must be expressed with --ignore flags only: pytest drops an
-    explicit child path when an ancestor path is also passed positionally. A named shard
-    ignores the paths that other shards own inside its own paths, so those tests run once.
+def _split_options(splits: str | int | None, group: str | int | None, durations: str) -> str:
+    """Build the pytest options that run one group of a split suite.
 
     Raises:
-        ValueError: If the shard name is unknown.
+        ValueError: If only one of ``splits`` and ``group`` is set.
 
     """
-    if shard == COMPONENT_TEST_CATCHALL_SHARD:
-        ignored = [path for paths in COMPONENT_TEST_SHARDS.values() for path in paths]
-        ignore_args = " ".join(f"--ignore={COMPONENT_TEST_DIRECTORY}/{path}" for path in ignored)
-        return f"{COMPONENT_TEST_DIRECTORY} {ignore_args}"
-    if shard not in COMPONENT_TEST_SHARDS:
-        valid_shards = ", ".join([*COMPONENT_TEST_SHARDS, COMPONENT_TEST_CATCHALL_SHARD])
-        raise ValueError(f"Unknown component test shard '{shard}', expected one of: {valid_shards}")
-    paths = COMPONENT_TEST_SHARDS[shard]
-    owned_elsewhere = [
-        other_path
-        for other_shard, other_paths in COMPONENT_TEST_SHARDS.items()
-        if other_shard != shard
-        for other_path in other_paths
-        if any(other_path.startswith(f"{path}/") for path in paths)
-    ]
-    targets = [f"{COMPONENT_TEST_DIRECTORY}/{path}" for path in paths]
-    ignore_args = [f"--ignore={COMPONENT_TEST_DIRECTORY}/{path}" for path in owned_elsewhere]
-    return " ".join([*targets, *ignore_args])
-
-
-INTEGRATION_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/integration"
-
-# Integration test shards run by CI in parallel jobs (see backend-tests-integration).
-# Paths (directories or test files) listed here run under their named shard; everything
-# else falls into the catch-all shard, which ignores exactly the paths assigned below so
-# new test directories are picked up automatically. The partition is verified by
-# backend.validate-integration-shards. Shard contents are sized from measured durations,
-# rebalance when they drift apart.
-#
-# One test class runs on one xdist worker, so the slowest class of a shard is the floor
-# of its duration: the named shard carries the longest git classes and fills its other
-# workers with shorter files.
-INTEGRATION_TEST_SHARDS: dict[str, list[str]] = {
-    "a": ["git", "schema_lifecycle/test_generic_migrations.py"],
-}
-INTEGRATION_TEST_CATCHALL_SHARD = "b"
-
-
-def _integration_shard_targets(shard: str) -> str:
-    """Build the pytest path arguments for an integration test shard.
-
-    The catch-all shard must be expressed with --ignore flags only: pytest drops an
-    explicit child path when an ancestor path is also passed positionally.
-
-    Raises:
-        ValueError: If the shard name is unknown.
-
-    """
-    if shard == INTEGRATION_TEST_CATCHALL_SHARD:
-        ignored = [path for paths in INTEGRATION_TEST_SHARDS.values() for path in paths]
-        ignore_args = " ".join(f"--ignore={INTEGRATION_TEST_DIRECTORY}/{path}" for path in ignored)
-        return f"{INTEGRATION_TEST_DIRECTORY} {ignore_args}"
-    if shard not in INTEGRATION_TEST_SHARDS:
-        valid_shards = ", ".join([*INTEGRATION_TEST_SHARDS, INTEGRATION_TEST_CATCHALL_SHARD])
-        raise ValueError(f"Unknown integration test shard '{shard}', expected one of: {valid_shards}")
-    return " ".join(f"{INTEGRATION_TEST_DIRECTORY}/{path}" for path in INTEGRATION_TEST_SHARDS[shard])
+    if splits is None and group is None:
+        return ""
+    if splits is None or group is None:
+        raise ValueError("--splits and --group go together")
+    return f" -p utilities.ci_split.plugin --scope-splits {splits} --scope-group {group} --durations-path {durations}"
 
 
 # ----------------------------------------------------------------------------
@@ -196,57 +109,32 @@ def lint(context: Context) -> None:
     print(f" - [{NAMESPACE}] All tests have passed!")
 
 
-@task(optional=["database"])
-def test_component(context: Context, database: str = INFRAHUB_DATABASE, shard: str | None = None) -> Result | None:
-    """Run backend component tests, optionally restricted to a single shard."""
-    targets = _component_shard_targets(shard) if shard else f"{MAIN_DIRECTORY}/tests/component"
+@task(
+    optional=["database"],
+    help={
+        "splits": "Number of groups CI splits the suite into.",
+        "group": "Group to run, starting at 1.",
+        "durations": "Durations file written by utilities/ci_split/fetch_timings.py.",
+    },
+)
+def test_component(
+    context: Context,
+    database: str = INFRAHUB_DATABASE,
+    splits: str | int | None = None,
+    group: str | int | None = None,
+    durations: str = DURATIONS_FILE,
+) -> Result | None:
+    """Run backend component tests, optionally restricted to one group of a split."""
+    split_options = _split_options(splits=splits, group=group, durations=durations)
     with context.cd(ESCAPED_REPO_PATH):
-        exec_cmd = f"uv run pytest -n {NBR_WORKERS} -v --cov=infrahub --durations=20 {targets}"
+        exec_cmd = f"uv run pytest -n {NBR_WORKERS} -v --cov=infrahub --durations=20{split_options} {MAIN_DIRECTORY}/tests/component"
+        if split_options:
+            # ``-p`` imports the plugin before pytest extends ``sys.path``.
+            exec_cmd = f"PYTHONPATH=. {exec_cmd}"
         if database == "neo4j":
             exec_cmd += " --neo4j"
         print(f"{exec_cmd}")
         return execute_command(context=context, command=f"{exec_cmd}")
-
-
-@task
-def validate_component_shards(context: Context) -> None:
-    """Verify that the component test shards cover the full component test suite exactly once.
-
-    Raises:
-        RuntimeError: If test collection fails or the shards do not partition the full suite.
-
-    """
-
-    def collect(targets: str) -> list[str]:
-        result = execute_command(
-            context=context,
-            command=f"uv run pytest --collect-only -qq -p no:cacheprovider {targets}",
-            hide=True,
-        )
-        if result is None:
-            raise RuntimeError(f"Failed to collect tests for: {targets}")
-        return [line for line in result.stdout.splitlines() if line.startswith(f"{COMPONENT_TEST_DIRECTORY}/")]
-
-    with context.cd(ESCAPED_REPO_PATH):
-        full_suite = sorted(collect(COMPONENT_TEST_DIRECTORY))
-        all_shards = [*COMPONENT_TEST_SHARDS, COMPONENT_TEST_CATCHALL_SHARD]
-        sharded = sorted(test for shard in all_shards for test in collect(_component_shard_targets(shard)))
-
-    if full_suite != sharded:
-        full_set = set(full_suite)
-        shard_set = set(sharded)
-        missing = sorted(full_set - shard_set)
-        duplicated = sorted({test for test in sharded if sharded.count(test) > 1} | (shard_set - full_set))
-        msg = f"Component test shards do not match the full suite ({len(sharded)} vs {len(full_suite)} tests)."
-        if missing:
-            msg += f"\nMissing from all shards ({len(missing)}): " + ", ".join(missing[:10])
-        if duplicated:
-            msg += f"\nCollected more than once ({len(duplicated)}): " + ", ".join(duplicated[:10])
-        raise RuntimeError(msg)
-
-    print(
-        f" - [{NAMESPACE}] Component test shards are consistent ({len(full_suite)} tests across {len(all_shards)} shards)"
-    )
 
 
 @task(help={"coverage": "Measure code coverage; pass --no-coverage for a faster run that reports none."})
@@ -254,7 +142,8 @@ def test_unit(context: Context, coverage: bool = True) -> Result | None:
     """Run backend unit tests."""
     with context.cd(ESCAPED_REPO_PATH):
         coverage_option = " --cov=infrahub" if coverage else ""
-        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit"
+        # The CI split tooling keeps its tests beside it, out of the tree that Infrahub Enterprise runs.
+        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit utilities/ci_split/tests"
         print(f"{exec_cmd}")
         return execute_command(context=context, command=f"{exec_cmd}")
 
@@ -270,57 +159,31 @@ def test_core(context: Context, database: str = INFRAHUB_DATABASE) -> Result | N
         return execute_command(context=context, command=f"{exec_cmd}")
 
 
-@task(optional=["database"])
-def test_integration(context: Context, database: str = INFRAHUB_DATABASE, shard: str | None = None) -> Result | None:
-    """Run backend integration tests, optionally restricted to a single shard."""
-    targets = _integration_shard_targets(shard) if shard else INTEGRATION_TEST_DIRECTORY
+@task(
+    optional=["database"],
+    help={
+        "splits": "Number of groups CI splits the suite into.",
+        "group": "Group to run, starting at 1.",
+        "durations": "Durations file written by utilities/ci_split/fetch_timings.py.",
+    },
+)
+def test_integration(
+    context: Context,
+    database: str = INFRAHUB_DATABASE,
+    splits: str | int | None = None,
+    group: str | int | None = None,
+    durations: str = DURATIONS_FILE,
+) -> Result | None:
+    """Run backend integration tests, optionally restricted to one group of a split."""
+    split_options = _split_options(splits=splits, group=group, durations=durations)
     with context.cd(ESCAPED_REPO_PATH):
-        exec_cmd = f"uv run pytest -n {NBR_WORKERS} -v --cov=infrahub {targets}"
+        exec_cmd = f"uv run pytest -n {NBR_WORKERS} -v --cov=infrahub{split_options} {MAIN_DIRECTORY}/tests/integration"
+        if split_options:
+            exec_cmd = f"PYTHONPATH=. {exec_cmd}"
         if database == "neo4j":
             exec_cmd += " --neo4j"
         print(f"{exec_cmd=}")
         return execute_command(context=context, command=f"{exec_cmd}")
-
-
-@task
-def validate_integration_shards(context: Context) -> None:
-    """Verify that the integration test shards cover the full integration test suite exactly once.
-
-    Raises:
-        RuntimeError: If test collection fails or the shards do not partition the full suite.
-
-    """
-
-    def collect(targets: str) -> list[str]:
-        result = execute_command(
-            context=context,
-            command=f"uv run pytest --collect-only -qq -p no:cacheprovider --neo4j {targets}",
-            hide=True,
-        )
-        if result is None:
-            raise RuntimeError(f"Failed to collect tests for: {targets}")
-        return [line for line in result.stdout.splitlines() if line.startswith(f"{INTEGRATION_TEST_DIRECTORY}/")]
-
-    with context.cd(ESCAPED_REPO_PATH):
-        full_suite = sorted(collect(INTEGRATION_TEST_DIRECTORY))
-        all_shards = [*INTEGRATION_TEST_SHARDS, INTEGRATION_TEST_CATCHALL_SHARD]
-        sharded = sorted(test for shard in all_shards for test in collect(_integration_shard_targets(shard)))
-
-    if full_suite != sharded:
-        full_set = set(full_suite)
-        shard_set = set(sharded)
-        missing = sorted(full_set - shard_set)
-        duplicated = sorted({test for test in sharded if sharded.count(test) > 1} | (shard_set - full_set))
-        msg = f"Integration test shards do not match the full suite ({len(sharded)} vs {len(full_suite)} tests)."
-        if missing:
-            msg += f"\nMissing from all shards ({len(missing)}): " + ", ".join(missing[:10])
-        if duplicated:
-            msg += f"\nCollected more than once ({len(duplicated)}): " + ", ".join(duplicated[:10])
-        raise RuntimeError(msg)
-
-    print(
-        f" - [{NAMESPACE}] Integration test shards are consistent ({len(full_suite)} tests across {len(all_shards)} shards)"
-    )
 
 
 @task(optional=["database"])
