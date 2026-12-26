@@ -6,13 +6,17 @@ from copy import deepcopy
 from typing import TYPE_CHECKING
 
 import pytest
+from starlette.datastructures import UploadFile
 
+from infrahub import config
 from infrahub.core import registry
 from infrahub.core.account import ObjectPermission
 from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
 from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot
+from infrahub.graphql.initialization import prepare_graphql_params
 from tests.adapters.storage import DummyObjectStorage
+from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema import FILE_CONTRACT
 from tests.helpers.test_app import TestInfrahubApp
@@ -23,6 +27,9 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from tests.helpers.test_client import InfrahubTestClient
+
+CONTRACT = b"%PDF-1.7 maintenance contract"
+MODIFIED_CONTRACT = b"%PDF-1.7 maintenance contract with another bank account"
 
 
 class TestFileObjectDownload(TestInfrahubApp):
@@ -78,6 +85,10 @@ class TestFileObjectDownload(TestInfrahubApp):
         registry._storage = storage
         yield storage
         registry._storage = original_storage
+
+    @pytest.fixture
+    def checksum_check_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(config.SETTINGS.storage, "verify_artifact_checksum", True)
 
     @pytest.fixture(scope="class")
     async def file_contract_schema(
@@ -474,3 +485,78 @@ class TestFileObjectDownload(TestInfrahubApp):
 
         assert response.status_code == 403
         assert response.json()["detail"] == f"Use /api/storage/files/by-storage-id/{storage_id} instead."
+
+    @staticmethod
+    async def create_modified_contract(db: InfrahubDatabase, dummy_storage: DummyObjectStorage, name: str) -> Node:
+        """Create a file object that records the checksum of CONTRACT, with another content in the storage."""
+        node = await Node.init(db=db, schema="TestingFileContract")
+        await node.new(
+            db=db,
+            file_name=f"{name}.pdf",
+            file_size=len(CONTRACT),
+            file_type="application/pdf",
+            checksum=hashlib.sha1(CONTRACT, usedforsecurity=False).hexdigest(),
+            storage_id=f"{name}-storage-id",
+        )
+        await node.save(db=db)
+        dummy_storage.store(identifier=f"{name}-storage-id", content=io.BytesIO(MODIFIED_CONTRACT))
+        return node
+
+    async def test_modified_file_is_refused_by_every_download_endpoint(
+        self,
+        db: InfrahubDatabase,
+        test_client: InfrahubTestClient,
+        admin_headers: dict[str, str],
+        file_contract_schema: None,
+        dummy_storage: DummyObjectStorage,
+        checksum_check_enabled: None,
+    ) -> None:
+        node = await self.create_modified_contract(db=db, dummy_storage=dummy_storage, name="modified")
+        urls = [
+            f"/api/storage/files/{node.id}",
+            "/api/storage/files/by-storage-id/modified-storage-id",
+            "/api/storage/files/by-hfid/TestingFileContract?hfid=modified.pdf",
+        ]
+
+        responses = [await test_client.get(url, headers=admin_headers) for url in urls]
+
+        message = (
+            "The stored file of this file object (modified-storage-id) does not match the checksum recorded for it, "
+            "so it was not served. Upload the file again to restore it."
+        )
+        assert [(response.status_code, response.json()) for response in responses] == [
+            (409, {"data": None, "errors": [{"message": message, "extensions": {"code": 409}}]})
+        ] * 3
+
+    async def test_refused_file_is_restored_by_uploading_it_again(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        test_client: InfrahubTestClient,
+        admin_headers: dict[str, str],
+        file_contract_schema: None,
+        dummy_storage: DummyObjectStorage,
+        checksum_check_enabled: None,
+    ) -> None:
+        node = await self.create_modified_contract(db=db, dummy_storage=dummy_storage, name="restored")
+        refused = await test_client.get(f"/api/storage/files/{node.id}", headers=admin_headers)
+
+        default_branch.update_schema_hash()
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch)
+        upload = await graphql(
+            schema=gql_params.schema,
+            source="""
+            mutation UploadAgain($id: String!, $file: Upload) {
+                TestingFileContractUpdate(data: { id: $id }, file: $file) {
+                    ok
+                }
+            }
+            """,
+            context_value=gql_params.context,
+            variable_values={"id": node.id, "file": UploadFile(file=io.BytesIO(CONTRACT), filename="restored.pdf")},
+        )
+        restored = await test_client.get(f"/api/storage/files/{node.id}", headers=admin_headers)
+
+        assert refused.status_code == 409
+        assert (upload.errors, upload.data) == (None, {"TestingFileContractUpdate": {"ok": True}})
+        assert (restored.status_code, restored.content) == (200, CONTRACT)

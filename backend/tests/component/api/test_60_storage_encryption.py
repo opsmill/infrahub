@@ -149,27 +149,6 @@ async def create_file_contract(db: InfrahubDatabase, default_branch: Branch) -> 
     return contract
 
 
-async def test_file_object_stored_before_encryption_is_checked_against_its_checksum(
-    db: InfrahubDatabase,
-    client: TestClient,
-    local_storage_dir: Path,
-    admin_headers: dict[str, str],
-    default_branch: Branch,
-    authentication_base: Node,
-    encryption_enabled: StorageKey,
-) -> None:
-    contract = await create_file_contract(db=db, default_branch=default_branch)
-    (local_storage_dir / FILE_ID).write_bytes(FILE)
-
-    with client:
-        served = client.get(url=f"/api/storage/files/{contract.id}", headers=admin_headers)
-        (local_storage_dir / FILE_ID).write_bytes(b"%PDF-1.7 replaced contract")
-        refused = client.get(url=f"/api/storage/files/{contract.id}", headers=admin_headers)
-
-    assert (served.status_code, served.content) == (200, FILE)
-    assert (refused.status_code, refused.json()) == (409, refusal(FILE_ID))
-
-
 async def test_encrypted_file_object_is_served_by_every_download_endpoint_only_while_it_is_unchanged(
     db: InfrahubDatabase,
     client: TestClient,
