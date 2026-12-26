@@ -95,11 +95,14 @@ function ResourceSelector({
                   <ListBox virtualized items={resources} onAction={close}>
                     {(resource) => (
                       <ListBoxItem
+                        textValue={resource.display_label}
                         href={constructPath(
                           `/resource-manager/${resourcePoolId}/resources/${resource.id}`
                         )}
                       >
-                        {resource.display_label}
+                        <span className="truncate" title={resource.display_label}>
+                          {resource.display_label}
+                        </span>
                       </ListBoxItem>
                     )}
                   </ListBox>

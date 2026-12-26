@@ -5,6 +5,7 @@ import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchSelector } from "@/entities/branches/ui/branch-selector";
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useGetBranchesPaginated } from "@/entities/branches/ui/queries/get-branches.query";
 
 import { render } from "../../../../tests/components/render";
@@ -75,5 +76,32 @@ describe("BranchSelector", () => {
     expect(name.element().getBoundingClientRect().width).toBeGreaterThan(
       badge.element().getBoundingClientRect().width
     );
+  });
+
+  test("shows the whole name of a current branch that needs a rebase after an upgrade", async () => {
+    // GIVEN
+    const currentBranch = generateBranch({
+      name: "feature/new-site-paris",
+      status: BranchStatus.NEED_UPGRADE_REBASE,
+    });
+
+    // WHEN
+    const component = await render(
+      <BranchContext value={{ currentBranch, setCurrentBranch: () => {} }}>
+        <BranchSelector />
+      </BranchContext>
+    );
+
+    // THEN
+    await expect
+      .element(
+        component.getByRole("button", {
+          name: "feature/new-site-paris Rebase needed (upgrade)",
+          exact: true,
+        })
+      )
+      .toBeVisible();
+    const name = component.getByText("feature/new-site-paris").element();
+    expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
   });
 });

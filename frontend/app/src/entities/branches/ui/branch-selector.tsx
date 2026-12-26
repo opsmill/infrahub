@@ -63,7 +63,7 @@ export function BranchSelector() {
           <span className="min-w-0 truncate" title={currentBranch.name}>
             {currentBranch.name}
           </span>
-          <BranchStatusBadge status={currentBranch.status} className="ml-auto shrink-0" />
+          <BranchStatusBadge status={currentBranch.status} compact className="ml-auto shrink-0" />
         </Row>
 
         <Separator orientation="vertical" />
