@@ -79,7 +79,6 @@ async def _add_car_attribute(
         diff=update.diff,
         migrations=update.migrations,
         limit=update.diff.all,
-        update_db=True,
         user_id=MIGRATION_USER_ID,
         step_id=None,
         operation_ats=operation_ats,
@@ -129,7 +128,6 @@ async def test_schema_update_with_a_node_scope_migrates_only_the_nodes_of_the_sc
         diff=update.diff,
         migrations=update.migrations,
         limit=update.diff.all,
-        update_db=True,
         step_id=None,
         node_scope=CreatedNodesScope(
             branches=[default_branch.name, GLOBAL_BRANCH_NAME], created_from=window_start, created_to=window_end

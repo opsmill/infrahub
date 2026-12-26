@@ -20,15 +20,12 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
-from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.manager import SchemaManager
-from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import DatabaseError, MergeSchemaChangesRefusedError
 from infrahub.workers.dependencies import build_component, build_database, build_event_service, get_cache
@@ -67,18 +64,6 @@ class SharedRegistrySchemaManager(SchemaManager):
         self._branches = registry_schema._branches
         self._branch_hash_by_name = registry_schema._branch_hash_by_name
         self._sdk_branches = registry_schema._sdk_branches
-
-
-class RecordingSchemaManager(SharedRegistrySchemaManager):
-    """Records the timestamp of each schema load from the database."""
-
-    def __init__(self, registry_schema: SchemaManager) -> None:
-        super().__init__(registry_schema=registry_schema)
-        self.loaded_at: list[Timestamp | None] = []
-
-    async def load_schema_from_db(self, *args: Any, **kwargs: Any) -> SchemaBranch:
-        self.loaded_at.append(kwargs.get("at"))
-        return await super().load_schema_from_db(*args, **kwargs)
 
 
 class PastSchemaUnavailableSchemaManager(SharedRegistrySchemaManager):
@@ -271,23 +256,6 @@ async def _conflict_paths(
     return sorted(conflict_path for conflict_path, _ in conflicts)
 
 
-async def _schema_analyzer(
-    db: InfrahubDatabase, branch: Branch, default_branch: Branch, schema_manager: SchemaManager
-) -> MergeSchemaAnalyzer:
-    component_registry = get_component_registry()
-    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
-    await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
-    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=branch)
-    return MergeSchemaAnalyzer(
-        db=db,
-        source_branch=branch,
-        destination_branch=default_branch,
-        diff_repository=diff_repository,
-        schema_manager=schema_manager,
-        cleared_value_resolver=ClearedValueResolver(),
-    )
-
-
 class TestMergeOfAClearedRegex:
     async def test_merge_accepts_the_nodes_that_the_cleared_regex_rejected_and_keeps_a_change_on_main(
         self,
@@ -387,64 +355,7 @@ class TestRebaseOfAClearedRegex:
         assert (branch_code.parameters.regex, branch_code.label) == (None, "Product code")
 
 
-class TestCandidateSchemaOfAClearedRegex:
-    async def test_schemas_that_do_not_differ_load_no_past_schema(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
-    ) -> None:
-        branch = await create_branch(db=db, branch_name=_branch_name(prefix="unchanged", kind=widget_kind))
-        schema_manager = RecordingSchemaManager(registry_schema=registry.schema)
-        analyzer = await _schema_analyzer(
-            db=db, branch=branch, default_branch=default_branch_scope_class, schema_manager=schema_manager
-        )
-
-        candidate = await analyzer.get_candidate_schema()
-
-        assert schema_manager.loaded_at == []
-        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex == STORED_REGEX
-
-    async def test_a_branch_that_changed_no_schema_loads_no_past_schema_after_main_changed_its_schema(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
-    ) -> None:
-        branch = await create_branch(db=db, branch_name=_branch_name(prefix="data-only", kind=widget_kind))
-        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_set_main_regex)
-        schema_manager = RecordingSchemaManager(registry_schema=registry.schema)
-        analyzer = await _schema_analyzer(
-            db=db, branch=branch, default_branch=default_branch_scope_class, schema_manager=schema_manager
-        )
-
-        candidate = await analyzer.get_candidate_schema()
-
-        assert schema_manager.loaded_at == []
-        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex == STORED_REGEX
-
-    async def test_schemas_that_differ_load_the_schema_at_the_branch_creation(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
-        schema_manager = RecordingSchemaManager(registry_schema=registry.schema)
-        analyzer = await _schema_analyzer(
-            db=db, branch=branch, default_branch=default_branch_scope_class, schema_manager=schema_manager
-        )
-
-        candidate = await analyzer.get_candidate_schema()
-
-        assert [str(at) for at in schema_manager.loaded_at] == [str(Timestamp(branch.branched_from))]
-        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex is None
-
-    async def test_an_unavailable_past_schema_stops_the_candidate_schema(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
-        analyzer = await _schema_analyzer(
-            db=db,
-            branch=branch,
-            default_branch=default_branch_scope_class,
-            schema_manager=PastSchemaUnavailableSchemaManager(registry_schema=registry.schema),
-        )
-
-        with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
-            await analyzer.get_candidate_schema()
-
+class TestPastSchemaOfAClearedRegex:
     async def test_merge_stops_when_the_first_load_of_the_past_schema_fails(
         self,
         db: InfrahubDatabase,

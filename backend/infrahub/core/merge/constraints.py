@@ -120,18 +120,6 @@ def build_merge_constraint_result(
     return MergeConstraintValidationResult(violations=all_violations, validations=tuple(validations))
 
 
-def without_constraints(
-    constraints: list[SchemaUpdateConstraintInfo], excluded: list[SchemaUpdateConstraintInfo]
-) -> list[SchemaUpdateConstraintInfo]:
-    """Return the constraints that ``excluded`` does not hold, matched by constraint name and schema path."""
-    excluded_keys = {(constraint.constraint_name, constraint.path.get_path()) for constraint in excluded}
-    return [
-        constraint
-        for constraint in constraints
-        if (constraint.constraint_name, constraint.path.get_path()) not in excluded_keys
-    ]
-
-
 class MergeConstraintValidator:
     """Validate that the data changes of a branch will not violate any constraint of the schema on the destination.
 

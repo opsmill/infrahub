@@ -143,7 +143,6 @@ class TestSchemaUpdateAndRollback:
             at=schema_update_at,
             diff=diff,
             migrations=validation_result.migrations,
-            update_db=True,
             step_id=None,
         )
 
@@ -279,7 +278,6 @@ class TestSchemaUpdateAndRollback:
                 candidate_schema=candidate_schema,
                 at=Timestamp(),
                 diff=diff,
-                update_db=True,
                 step_id=None,
             )
 
@@ -342,7 +340,6 @@ class TestSchemaUpdateAndRollback:
                 diff=diff,
                 migrations=validation_result.migrations,
                 limit=diff.all,
-                update_db=True,
                 step_id=None,
                 final_step=failing_final_step,
             )
@@ -406,7 +403,6 @@ class TestSchemaUpdateAndRollback:
                 diff=diff,
                 migrations=validation_result.migrations,
                 limit=diff.all,
-                update_db=True,
                 step_id=None,
             )
 

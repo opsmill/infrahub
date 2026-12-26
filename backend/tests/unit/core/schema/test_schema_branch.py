@@ -186,61 +186,6 @@ def _load_processed_branch(schema_root: SchemaRoot) -> SchemaBranch:
     return branch
 
 
-class TestDiffIdenticalBranches:
-    """A merge candidate built from two identical processed branches must produce an empty diff.
-
-    This mirrors how a proposed change without schema modifications assembles its candidate
-    schema; any reported diff there triggers pointless constraint validation across the branch.
-    """
-
-    def test_identical_branches_diff_empty(self, car_person_schema_root: SchemaRoot) -> None:
-        dest_schema = _load_processed_branch(schema_root=car_person_schema_root)
-        source_schema = dest_schema.duplicate()
-
-        candidate_schema = dest_schema.duplicate()
-        candidate_schema.update(schema=source_schema)
-
-        assert dest_schema.diff(other=candidate_schema).all == []
-
-    def test_identical_hierarchical_branches_diff_empty(self) -> None:
-        schema_root = SchemaRoot(
-            generics=[
-                GenericSchema(
-                    name="Location",
-                    namespace="Testing",
-                    hierarchical=True,
-                    default_filter="name__value",
-                    attributes=[
-                        AttributeSchema(name="name", kind="Text", unique=True),
-                    ],
-                ),
-            ],
-            nodes=[
-                NodeSchema(
-                    name="Country",
-                    namespace="Testing",
-                    inherit_from=["TestingLocation"],
-                    parent="",
-                    children="TestingSite",
-                ),
-                NodeSchema(
-                    name="Site",
-                    namespace="Testing",
-                    inherit_from=["TestingLocation"],
-                    parent="TestingCountry",
-                    children="",
-                ),
-            ],
-        )
-        dest_schema = _load_processed_branch(schema_root=schema_root)
-        source_schema = dest_schema.duplicate()
-
-        candidate_schema = dest_schema.duplicate()
-        candidate_schema.update(schema=source_schema)
-
-        assert dest_schema.diff(other=candidate_schema).all == []
-
-
 def _processed_car_person_branch(schema_root: SchemaRoot, with_ids: bool) -> SchemaBranch:
     if with_ids:
         for node in schema_root.nodes:

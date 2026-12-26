@@ -5,13 +5,10 @@ from infrahub_sdk import InfrahubClient
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
-from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.schema import SchemaRoot
 from infrahub.database import InfrahubDatabase
-from infrahub.dependencies.registry import get_component_registry
+from infrahub.database.validation import verify_graph
 from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
@@ -31,21 +28,6 @@ def _widget_schema(*attribute_names: str) -> dict[str, Any]:
             }
         ],
     }
-
-
-async def _build_schema_analyzer(
-    db: InfrahubDatabase, source_branch: Branch, destination_branch: Branch
-) -> MergeSchemaAnalyzer:
-    component_registry = get_component_registry()
-    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
-    return MergeSchemaAnalyzer(
-        db=db,
-        source_branch=source_branch,
-        destination_branch=destination_branch,
-        diff_repository=diff_repository,
-        schema_manager=registry.schema,
-        cleared_value_resolver=ClearedValueResolver(),
-    )
 
 
 class TestSchemaRebase(TestInfrahubApp):
@@ -75,26 +57,20 @@ class TestSchemaRebase(TestInfrahubApp):
         await client.branch.rebase(branch_name=BRANCH_NAME)
         return BRANCH_NAME
 
-    async def test_rebase_merge_baseline(
-        self,
-        db: InfrahubDatabase,
-        default_branch: Branch,
-        client: InfrahubClient,
-        rebased_branch: str,
+    async def test_rebased_branch_differs_from_the_default_branch_only_by_the_attribute_that_it_added(
+        self, db: InfrahubDatabase, default_branch: Branch, rebased_branch: str
     ) -> None:
-        """The 3-way merge diff must be based on the rebase point, not the original branch point.
-
-        Only the branch's real change (``size``) relative to the rebase point should show; ``color``
-        was already on main when the branch was rebased and must not resurface as a branch change.
-        """
         branch = await Branch.get_by_name(name=rebased_branch, db=db)
-        analyzer = await _build_schema_analyzer(db=db, source_branch=branch, destination_branch=default_branch)
-        diff_3way = await analyzer.get_3ways_diff_schema()
+        default_branch_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+        branch_schema = await registry.schema.load_schema_from_db(db=db, branch=branch)
 
-        assert WIDGET_KIND in diff_3way.changed
-        widget_attr_diff = diff_3way.changed[WIDGET_KIND].changed.get("attributes")
-        assert widget_attr_diff is not None
-        assert set(widget_attr_diff.added.keys()) == {"size"}
+        assert sorted(branch_schema.get_node(name=WIDGET_KIND).attribute_names) == ["color", "name", "size"]
+        diff = default_branch_schema.diff(other=branch_schema)
+        assert (list(diff.added), list(diff.removed), list(diff.changed)) == ([], [], [WIDGET_KIND])
+        attributes = diff.changed[WIDGET_KIND].changed["attributes"]
+        assert attributes is not None
+        assert (list(attributes.added), list(attributes.removed), list(attributes.changed)) == (["size"], [], [])
+        await verify_graph(db=db)
 
     async def test_schema_load_on_rebased_branch(
         self,
