@@ -1,0 +1,21 @@
+backend/tests/benchmark/conftest.py
+  s_7034631c3e793b::t_1df5dbbd8c6556 15,205-210,217,227-229
+backend/tests/benchmark/test_schema_change_records.py
+  s_7034631c3e793b::t_580724d85241ab 1-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ddb5972e212ebb6cbecf1558ff9f1f3f0c7861f7",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
