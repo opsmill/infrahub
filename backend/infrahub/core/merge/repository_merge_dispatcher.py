@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from infrahub.core.constants import InfrahubKind, RepositoryInternalStatus
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreReadOnlyRepository, CoreRepository
+from infrahub.core.timestamp import Timestamp
 from infrahub.git.commit_id import readable_commit
 from infrahub.git.merge_readiness import GitMergeTarget, nothing_to_merge_in_git
 from infrahub.git.models import GitRepositoryMerge
@@ -65,14 +66,38 @@ class RepositoryMergeDispatcher:
         await self.merge_core_repositories(context=context)
 
     async def merge_core_read_only_repositories(self, *, context: InfrahubContext) -> None:
-        repos_in_main_list = await NodeManager.query(schema=CoreReadOnlyRepository, db=self.db)
+        repos_in_main_list = await NodeManager.query(
+            schema=CoreReadOnlyRepository, db=self.db, branch=self.destination_branch
+        )
         repos_in_main = {repo.id: repo for repo in repos_in_main_list}
 
         repos_in_branch_list = await NodeManager.query(
             schema=CoreReadOnlyRepository, db=self.db, branch=self.source_branch
         )
-        for repo in repos_in_branch_list:
-            if repo.id not in repos_in_main:
+        shared_repos = [repo for repo in repos_in_branch_list if repo.id in repos_in_main]
+        if not shared_repos:
+            return
+
+        repos_at_branch_point_list = await NodeManager.query(
+            schema=CoreReadOnlyRepository,
+            db=self.db,
+            branch=self.destination_branch,
+            at=Timestamp(self.source_branch.get_branched_from()),
+            filters={"ids": [repo.id for repo in shared_repos]},
+        )
+        repos_at_branch_point = {repo.id: repo for repo in repos_at_branch_point_list}
+
+        for repo in shared_repos:
+            repo_in_main = repos_in_main[repo.id]
+            if repo.ref.value == repo_in_main.ref.value and repo.commit.value == repo_in_main.commit.value:
+                continue
+
+            repo_at_branch_point = repos_at_branch_point.get(repo.id)
+            if (
+                repo_at_branch_point is not None
+                and repo.ref.value == repo_at_branch_point.ref.value
+                and repo.commit.value == repo_at_branch_point.commit.value
+            ):
                 continue
 
             model = GitRepositoryMerge(
