@@ -1246,21 +1246,20 @@ async def generate_request_artifact_definition(
     async for _, _ in batch.execute():
         pass
 
-    # A full pass over the definition also cleans up artifacts whose target is no
-    # longer a member of the target group; a limited run only regenerates the
-    # requested artifacts and must not delete anything else. The cleanup runs
-    # after the regeneration is dispatched and tolerates individual failures:
-    # a stale artifact that cannot be deleted must not block the regeneration
-    # of current members.
-    if model.evaluates_every_member:
+    # The cleanup runs last and tolerates individual failures, so that a stale artifact that
+    # cannot be deleted does not block the regeneration of the current members.
+    if model.deletes_stale_artifacts:
         log = get_run_logger()
         for artifact in stale_artifacts:
+            target_id = artifact.object.id
+            reason = (
+                f"its target {target_id} is no longer a member of the definition's targets"
+                if target_id
+                else "its target was deleted"
+            )
             try:
                 await artifact.delete()
-                log.info(
-                    f"Deleted artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}: "
-                    f"its target {artifact.object.id} is no longer a member of the definition's targets"
-                )
+                log.info(f"Deleted artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}: {reason}")
             except Exception:
                 log.warning(
                     f"Failed to delete stale artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}",

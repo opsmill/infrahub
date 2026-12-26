@@ -368,6 +368,15 @@ NARROWING_TEST_CASES: list[NarrowingTestCase] = [
         expected_generator_run=_generator_run(definition_id="gd-x", target_members=("target-1",)),
     ),
     NarrowingTestCase(
+        name="a_kept_cleanup_generates_no_artifact_at_its_release",
+        kept_artifact=_artifact_generate(definition_id="ad-x", name="ad-x-before-the-import").model_copy(
+            update={"cleanup_only": True}
+        ),
+        kept_generator_run=None,
+        expected_artifact=_artifact_generate(definition_id="ad-x").model_copy(update={"cleanup_only": True}),
+        expected_generator_run=_generator_run(definition_id="gd-x"),
+    ),
+    NarrowingTestCase(
         name="a_missing_request_releases_every_member",
         kept_artifact=None,
         kept_generator_run=None,
