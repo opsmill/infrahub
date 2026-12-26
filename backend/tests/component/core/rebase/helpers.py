@@ -17,14 +17,17 @@ from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
 from infrahub.core.rebase.branch_changes_reader import NoBranchChangesReader
 from infrahub.core.rebase.factory import build_rebase_orchestrator, build_stopped_rebase_ender
 from infrahub.core.rebase.orchestrator import RebaseOrchestrator
 from infrahub.core.rebase.refresh_announcer import SilentBranchRefreshAnnouncer
+from infrahub.core.rebase.refusals import REBASE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.registry import registry
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.factory import build_merge_schema_plan_builder, build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
@@ -42,6 +45,7 @@ from tests.helpers.stopped_rebase_move import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.rebase.protocols import GraphRebaser
@@ -189,6 +193,17 @@ async def run_migrations_of_step(
         operation_ats=operation_ats,
     )
     assert (errors, exception) == ([], None)
+
+
+async def plan_rebase(db: InfrahubDatabase, branch: Branch, default_branch: Branch) -> MergeSchemaPlan:
+    """Plan the steps of a rebase of the branch now, from the schemas of the registry and the stored schema changes."""
+    plan_builder = build_merge_schema_plan_builder(
+        db=db,
+        schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema),
+        current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
+        unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE,
+    )
+    return await plan_builder.build(branch=branch, default_branch=default_branch, at=Timestamp())
 
 
 def build_context(default_branch: Branch) -> InfrahubContext:
