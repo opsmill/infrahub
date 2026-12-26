@@ -3,6 +3,9 @@
 Use this guide when a test is slow, when a test reaches its timeout, and when you measure whether a change
 makes the tests faster.
 
+To find out which tests take the most CI time, and which became slower in the last week, use the
+`analyzing-slow-tests` skill in [`.agents/skills/`](../../../.agents/skills/analyzing-slow-tests/SKILL.md).
+
 Treat a timeout as a performance investigation as well as a correctness failure. Keep the test and
 its assertions enabled, and spend time finding and reducing unnecessary work before proposing a
 larger timeout. Use the [testing standards](../../guidelines/backend/testing.md) and
