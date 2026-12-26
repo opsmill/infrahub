@@ -13,6 +13,8 @@ from .generated.node_schema import GeneratedNodeSchema
 from .generic_schema import GenericSchema
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
@@ -49,7 +51,7 @@ class NodeSchema(GeneratedNodeSchema):
         """Return whether a node is a derivative of built-in file objects."""
         return InfrahubKind.FILEOBJECT in self.inherit_from
 
-    def validate_inheritance(self, interface: GenericSchema) -> None:
+    def validate_inheritance(self, interface: GenericSchema, previous_interfaces: Sequence[GenericSchema] = ()) -> None:
         """Perform checks specific to inheritance from Generics.
 
         Checks:
@@ -72,7 +74,10 @@ class NodeSchema(GeneratedNodeSchema):
 
                 interface_attr = interface.get_attribute(attribute.name)
                 # Check existing inherited attribute kind is the same as the incoming inherited attribute
-                if attribute.kind != interface_attr.kind:
+                # An attribute inherited in an earlier load is refreshed from the generic (update_from_generic),
+                # so its stored kind only has to match when another generic of this node already provided it
+                already_provided = any(attribute.name in previous.attribute_names for previous in previous_interfaces)
+                if (not attribute.inherited or already_provided) and attribute.kind != interface_attr.kind:
                     raise ValueError(
                         f"{self.kind}.{attribute.name} inherited from {interface.namespace}{interface.name} must be the same kind "
                         f'["{interface_attr.kind}", "{attribute.kind}"]'
