@@ -48,7 +48,13 @@ if TYPE_CHECKING:
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateMigrationInfo
-    from infrahub.core.rebase.protocols import GraphRebaser, RebaseEnder, RebaseStateStore, StepApplierBuilder
+    from infrahub.core.rebase.protocols import (
+        GraphRebaser,
+        RebaseEnder,
+        RebaseStateStore,
+        SchemaGate,
+        StepApplierBuilder,
+    )
     from infrahub.core.rebase.refusals import RebaseFailure
     from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -279,6 +285,7 @@ def replace_collaborators(
     state_store: RebaseStateStore | None = None,
     graph_rebaser: GraphRebaser | None = None,
     build_step_applier: StepApplierBuilder | None = None,
+    schema_gate: SchemaGate | None = None,
 ) -> RebaseOrchestrator:
     """Return an orchestrator with the collaborators that are given in place of those of `orchestrator`."""
     return RebaseOrchestrator(
@@ -297,7 +304,7 @@ def replace_collaborators(
         diff_update_requester=orchestrator.diff_update_requester,
         branch_changes_reader=orchestrator.branch_changes_reader,
         merge_applications=orchestrator.merge_applications,
-        schema_gate=orchestrator.schema_gate,
+        schema_gate=schema_gate or orchestrator.schema_gate,
         build_step_applier=build_step_applier or orchestrator.build_step_applier,
         schema_manager=orchestrator.schema_manager,
         lineage_builder=orchestrator.lineage_builder,
