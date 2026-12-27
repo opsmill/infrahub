@@ -70,6 +70,12 @@ class ReusedNameCase:
     """Whether the plan also refuses the stored schema changes: it refuses a kind that takes the name of a removed one."""
 
 
+NEW_BRANCH_ADVICE = (
+    f"Make the changes of the branch '{FEATURE}' again on a new branch, which starts with the current schema of the "
+    "default branch."
+)
+"""What the user does when the default branch reused the name."""
+
 REUSED_NAME_CASES = [
     ReusedNameCase(
         name="attribute_rename_then_rename_another_to_the_freed_name",
@@ -304,7 +310,7 @@ async def test_name_reused_before_the_upgrade_is_refused_whatever_the_later_chan
                 stored_from=UPGRADED_AT,
                 graph_version=RECORDS_GRAPH_VERSION - 1,
             )
-        assert raised.value.message.endswith(test_case.advice)
+        assert raised.value.message.endswith(test_case.advice if changed_branch == FEATURE else NEW_BRANCH_ADVICE)
         for name in (changed_branch, *test_case.names):
             assert f"'{name}'" in raised.value.message
 

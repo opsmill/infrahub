@@ -92,9 +92,28 @@ UNSTATED_SCHEMA_CHANGES_CASES = [
 def test_refusal_for_schema_changes_that_were_not_stored_names_the_branch_the_reason_and_the_advice(
     test_case: UnstatedSchemaChangesCase,
 ) -> None:
-    refusal = refuse_rebase_for_unstated_schema_changes(branch_name="atlanta", error=test_case.error)
+    refusal = refuse_rebase_for_unstated_schema_changes(
+        changed_branch_name="atlanta", rebased_branch_name="atlanta", error=test_case.error
+    )
 
     assert refusal.message == (
         "Infrahub did not store the schema changes that the branch 'atlanta' made before the upgrade of Infrahub, and "
         f"cannot calculate them from the schema of the branch. {test_case.reason} {test_case.advice}"
+    )
+
+
+def test_refusal_for_schema_changes_of_the_default_branch_tells_the_user_to_make_those_of_the_rebased_branch_again() -> (
+    None
+):
+    refusal = refuse_rebase_for_unstated_schema_changes(
+        changed_branch_name="main",
+        rebased_branch_name="atlanta",
+        error=SchemaAttributeRenameChainError(kind="TestCar", attributes=["color", "finish"]),
+    )
+
+    assert refusal.message == (
+        "Infrahub did not store the schema changes that the branch 'main' made before the upgrade of Infrahub, and "
+        "cannot calculate them from the schema of the branch. The branch 'main' renamed the attributes 'color', "
+        "'finish' of 'TestCar' so that one of them took the name that another one had. Make the changes of the branch "
+        "'atlanta' again on a new branch, which starts with the current schema of the default branch."
     )

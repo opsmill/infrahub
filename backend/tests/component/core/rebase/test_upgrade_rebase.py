@@ -239,6 +239,8 @@ class RefusedRebaseCase:
     reused_names: list[str]
     """The names that the refusal gives, so that the user finds the change that reuses one."""
 
+    advice: str = REUSED_NAME_ADVICE
+
 
 REFUSED_REBASE_CASES = [
     RefusedRebaseCase(
@@ -264,6 +266,10 @@ REFUSED_REBASE_CASES = [
         branch_name=NAMES_EXCHANGED_ON_THE_DEFAULT_BRANCH,
         branch_whose_changes_cannot_be_stated="main",
         reused_names=["TestingShelf", "left", "right"],
+        advice=(
+            f"Make the changes of the branch '{NAMES_EXCHANGED_ON_THE_DEFAULT_BRANCH}' again on a new branch, which "
+            "starts with the current schema of the default branch."
+        ),
     ),
 ]
 
@@ -567,7 +573,7 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
             dependency_provider=dependency_provider,
         )
 
-        assert REUSED_NAME_ADVICE in refusal
+        assert case.advice in refusal
         names = [case.branch_whose_changes_cannot_be_stated, *case.reused_names]
         assert [name for name in names if not re.search(rf"(?<![\w-]){name}(?![\w-])", refusal)] == []
         application = await _read_application(db=db, branch_name=case.branch_name)

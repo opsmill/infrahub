@@ -126,15 +126,28 @@ def _as_stored(*, schema: SchemaBranch, id_prefix: str) -> SchemaBranch:
 
 
 class _SchemaHistoryReader(StoredSchemaReader):
-    """Returns the schema that a branch held at the time asked for."""
+    """Returns the schema that a branch held at the time asked for, or raises for a schema that this version does not accept."""
 
-    def __init__(self, states: Mapping[str, BranchState]) -> None:
+    def __init__(
+        self, states: Mapping[str, BranchState], unaccepted: Mapping[tuple[str, Timestamp], Exception] | None = None
+    ) -> None:
+        """Build the reader.
+
+        Args:
+            unaccepted: What reading the schema of a branch at a time raises.
+
+        """
         self.states = states
+        self.unaccepted = unaccepted or {}
 
     @override
     async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
         state = self.states[branch.name]
-        return state.schema if at is None else state.schema_at(at)
+        if at is None:
+            return state.schema
+        if error := self.unaccepted.get((branch.name, at)):
+            raise error
+        return state.schema_at(at)
 
 
 class _SchemaChangesSince(StoredSchemaChangeReader):
@@ -168,12 +181,17 @@ class _SchemaChangesSince(StoredSchemaChangeReader):
         )
 
 
-def build_changes_reader(*, states: Mapping[str, BranchState], stored_from: Timestamp) -> UpgradeSchemaChangesReader:
+def build_changes_reader(
+    *,
+    states: Mapping[str, BranchState],
+    stored_from: Timestamp,
+    unaccepted: Mapping[tuple[str, Timestamp], Exception] | None = None,
+) -> UpgradeSchemaChangesReader:
     return UpgradeSchemaChangesReader(
         stored_schema_changes_reader=StoredSchemaChangesReader(
             records=_SchemaChangesSince(states=states, stored_from=stored_from)
         ),
-        schema_reader=_SchemaHistoryReader(states=states),
+        schema_reader=_SchemaHistoryReader(states=states, unaccepted=unaccepted),
         difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         records_graph_version=RECORDS_GRAPH_VERSION,
     )

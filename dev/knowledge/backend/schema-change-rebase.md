@@ -124,14 +124,17 @@ owns](schema-changes.md#schema-changes-that-an-application-owns)). The rest of t
 rollback and a later merge are those of any other branch.
 
 The rebase is refused before any step is planned, with an application that has no step, when one of the
-differences cannot be stated as operations. The branch stays `NEED_UPGRADE_REBASE`. The refusal names
-the branch that made the changes, which can be the default branch:
+differences cannot be stated as operations, or when this version of Infrahub does not accept one of the
+schemas that the differences start or end with. The branch stays `NEED_UPGRADE_REBASE`. The refusal names
+the branch that made the changes. When the default branch made them, or when the schema that both
+branches started from is not accepted, the refusal tells the user to make the changes of the rebased
+branch again on a new branch. When the rebased branch made them:
 
-| What that branch did before the upgrade | What the refusal tells the user to do |
+| What the branch did before the upgrade | What the refusal tells the user to do |
 | --- | --- |
 | It renamed attributes of a kind so that one took the name that another one had, as in an exchange of two names | Make the branch's changes again on a new branch, and make each change that reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`) |
 | It gave the name of a kind that it renamed or removed to another kind, by a rename or by an addition | The same, with the three loads that reuse the name of a removed kind (`REUSED_KIND_NAME_REBASE_ADVICE`, [Known limits](#known-limits)) |
-| Any other difference that the builder or the processing of the schema refuses | Make the branch's changes again on a new branch (`CURRENT_SCHEMA_ADVICE`) |
+| Any other difference that the builder refuses, or a schema that this version does not accept | Make the branch's changes again on a new branch (`CURRENT_SCHEMA_ADVICE`) |
 
 A new branch solves the refusal for changes of the default branch too, because it starts with the
 schema that holds them.

@@ -7,6 +7,7 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection
+from infrahub.exceptions import MergeRefusedError
 from tests.unit.core.rebase.upgrade_change_cases import (
     ADD_SIZE,
     RENAME_FINISH_TO_COATING,
@@ -217,6 +218,64 @@ async def test_only_the_stored_changes_are_returned_for_a_branch_that_stored_eac
         for schema_change in default_branch.schema_changes
         if schema_change.applied_at > test_case.branched_from
     )
+
+
+@dataclass(frozen=True)
+class UnacceptedSchemaCase:
+    name: str
+    branch_name: str
+    at: Timestamp
+    reason: str
+
+
+NEW_BRANCH_ADVICE = "again on a new branch, which starts with the current schema of the default branch."
+UNACCEPTED_SCHEMA_CASES = [
+    UnacceptedSchemaCase(
+        name="schema_that_both_branches_started_from",
+        branch_name=MAIN,
+        at=BRANCHED_FROM,
+        reason="This version of Infrahub does not accept the schema that the branch 'main' had",
+    ),
+    UnacceptedSchemaCase(
+        name="schema_of_the_default_branch_before_the_core_schema_update",
+        branch_name=MAIN,
+        at=UPGRADED_AT.subtract(microseconds=1),
+        reason="Infrahub did not store the schema changes that the branch 'main' made before the upgrade",
+    ),
+    UnacceptedSchemaCase(
+        name="schema_of_the_branch_before_its_first_stored_load",
+        branch_name=FEATURE,
+        at=FIRST_STORED_LOAD_AT.subtract(microseconds=1),
+        reason=f"Infrahub did not store the schema changes that the branch '{FEATURE}' made before the upgrade",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNACCEPTED_SCHEMA_CASES])
+async def test_schema_that_this_version_does_not_accept_refuses_the_rebase_with_the_error_and_an_advice(
+    base_schema: SchemaBranch, test_case: UnacceptedSchemaCase
+) -> None:
+    states = {
+        MAIN: branch_state(name=MAIN, schema=base_schema).load(
+            MAKE_COLOR_BRANCH_AGNOSTIC, at=UPGRADED_AT, source=SchemaChangeSource.CORE_SCHEMA_UPDATE
+        ),
+        FEATURE: branch_state(name=FEATURE, schema=base_schema)
+        .load(ADD_EXTRA, at=FIRST_LOAD_AT)
+        .load(LABEL_EXTRA, at=FIRST_STORED_LOAD_AT),
+    }
+    error = ValueError("TestingDevice.order_by: 'missing' is not a valid path")
+    reader = build_changes_reader(
+        states=states, stored_from=UPGRADED_AT, unaccepted={(test_case.branch_name, test_case.at): error}
+    )
+
+    with pytest.raises(MergeRefusedError) as raised:
+        await reader.read(
+            branch=feature_branch(graph_version=OLDER_GRAPH_VERSION), default_branch=Branch(name=MAIN), at=REBASED_AT
+        )
+
+    assert raised.value.message.startswith(test_case.reason)
+    assert str(error) in raised.value.message
+    assert raised.value.message.endswith(NEW_BRANCH_ADVICE)
 
 
 def _describe_steps(steps: Sequence[PlannedStep]) -> list[tuple[SchemaChangeSource, list[str]]]:

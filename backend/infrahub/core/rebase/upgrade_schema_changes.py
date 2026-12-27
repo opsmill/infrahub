@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING, override
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.merge.schema_plan_builder import SchemaChangesOfBothBranches, SchemaChangesReader
-from infrahub.core.rebase.refusals import refuse_rebase_for_unstated_schema_changes
+from infrahub.core.rebase.refusals import (
+    refuse_rebase_for_unreadable_start_schema,
+    refuse_rebase_for_unstated_schema_changes,
+)
 from infrahub.core.schema_change.difference_builder import SCHEMA_DIFFERENCE_ERRORS
 from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.operations import build_schema_change_summary
@@ -56,20 +59,33 @@ class UpgradeSchemaChangesReader(SchemaChangesReader):
         is the one of the records or a later one.
 
         Raises:
-            MergeRefusedError: When the missing schema changes of a branch cannot be stated as one or two schema changes.
+            MergeRefusedError: When this version does not accept a schema from before the upgrade, or when the missing
+                schema changes of a branch cannot be stated as one or two schema changes.
 
         """
         stored = await self.stored_schema_changes_reader.read(branch=branch, default_branch=default_branch, at=at)
         if branch.graph_version is not None and branch.graph_version >= self.records_graph_version:
             return stored
         branched_from = Timestamp(branch.get_branched_from())
-        ancestor_schema = await self.schema_reader.load_schema(branch=default_branch, at=branched_from)
+        try:
+            ancestor_schema = await self.schema_reader.load_schema(branch=default_branch, at=branched_from)
+        except SCHEMA_DIFFERENCE_ERRORS as exc:
+            refusal = refuse_rebase_for_unreadable_start_schema(
+                default_branch_name=default_branch.name, rebased_branch_name=branch.name, error=exc
+            )
+            raise refusal from exc
         return SchemaChangesOfBothBranches(
             branch=await self._with_missing_schema_changes(
-                branch=branch, stored=stored.branch, ancestor_schema=ancestor_schema, branched_from=branched_from, at=at
+                branch=branch,
+                rebased_branch=branch,
+                stored=stored.branch,
+                ancestor_schema=ancestor_schema,
+                branched_from=branched_from,
+                at=at,
             ),
             default_branch=await self._with_missing_schema_changes(
                 branch=default_branch,
+                rebased_branch=branch,
                 stored=stored.default_branch,
                 ancestor_schema=ancestor_schema,
                 branched_from=branched_from,
@@ -81,6 +97,7 @@ class UpgradeSchemaChangesReader(SchemaChangesReader):
         self,
         *,
         branch: Branch,
+        rebased_branch: Branch,
         stored: AppliedSchemaChanges,
         ancestor_schema: SchemaBranch,
         branched_from: Timestamp,
@@ -89,7 +106,8 @@ class UpgradeSchemaChangesReader(SchemaChangesReader):
         """Put the schema changes that a branch made after `branched_from` and did not store before its stored ones.
 
         Raises:
-            MergeRefusedError: When these schema changes cannot be stated as one or two schema changes.
+            MergeRefusedError: When this version does not accept the last schema that the branch had before its first
+                stored schema change, or when these schema changes cannot be stated as one or two schema changes.
 
         """
         end_at = at
@@ -99,11 +117,13 @@ class UpgradeSchemaChangesReader(SchemaChangesReader):
                 # Only an earlier rebase stores one at that time, and it stores every schema change of the branch.
                 return stored
             end_at = first_applied_at.subtract(microseconds=1)
-        end_schema = await self.schema_reader.load_schema(branch=branch, at=end_at)
         try:
+            end_schema = await self.schema_reader.load_schema(branch=branch, at=end_at)
             operation_groups = self.difference_builder.build(start_schema=ancestor_schema, end_schema=end_schema)
         except SCHEMA_DIFFERENCE_ERRORS as exc:
-            refusal = refuse_rebase_for_unstated_schema_changes(branch_name=branch.name, error=exc)
+            refusal = refuse_rebase_for_unstated_schema_changes(
+                changed_branch_name=branch.name, rebased_branch_name=rebased_branch.name, error=exc
+            )
             raise refusal from exc
         built = tuple(
             StoredSchemaChange(

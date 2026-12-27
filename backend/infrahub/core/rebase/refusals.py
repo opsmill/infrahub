@@ -126,19 +126,48 @@ def _advise_on_schema_difference_error(*, error: Exception) -> str:
             return CURRENT_SCHEMA_ADVICE
 
 
-def refuse_rebase_for_unstated_schema_changes(*, branch_name: str, error: Exception) -> MergeRefusedError:
+def _advise_new_branch(*, rebased_branch_name: str) -> str:
+    return (
+        f"Make the changes of the branch '{rebased_branch_name}' again on a new branch, which starts with the current "
+        "schema of the default branch."
+    )
+
+
+def refuse_rebase_for_unstated_schema_changes(
+    *, changed_branch_name: str, rebased_branch_name: str, error: Exception
+) -> MergeRefusedError:
     """Refuse a rebase because the changes that a branch made to its schema before the upgrade cannot be stated as schema changes.
 
     Args:
-        branch_name: The branch that made these changes, which is the rebased branch or the default branch.
-        error: What building the difference between the two schemas of that branch raised.
+        changed_branch_name: The branch that made these changes, which is the rebased branch or the default branch.
+        rebased_branch_name: The branch whose changes the user makes again.
+        error: What reading the last schema from before the upgrade, or building the difference that leads to it, raised.
 
     """
-    reason = _describe_schema_difference_error(branch_name=branch_name, error=error)
+    reason = _describe_schema_difference_error(branch_name=changed_branch_name, error=error)
+    if changed_branch_name == rebased_branch_name:
+        advice = _advise_on_schema_difference_error(error=error)
+    else:
+        advice = _advise_new_branch(rebased_branch_name=rebased_branch_name)
     return MergeRefusedError(
-        f"Infrahub did not store the schema changes that the branch '{branch_name}' made before the upgrade of "
-        f"Infrahub, and cannot calculate them from the schema of the branch. {reason.removesuffix('.')}. "
-        f"{_advise_on_schema_difference_error(error=error)}"
+        f"Infrahub did not store the schema changes that the branch '{changed_branch_name}' made before the upgrade of "
+        f"Infrahub, and cannot calculate them from the schema of the branch. {reason.removesuffix('.')}. {advice}"
+    )
+
+
+def refuse_rebase_for_unreadable_start_schema(
+    *, default_branch_name: str, rebased_branch_name: str, error: Exception
+) -> MergeRefusedError:
+    """Refuse a rebase because this version of Infrahub does not accept the schema that both branches started from.
+
+    Args:
+        error: What reading that schema raised.
+
+    """
+    return MergeRefusedError(
+        f"This version of Infrahub does not accept the schema that the branch '{default_branch_name}' had when the "
+        f"branch '{rebased_branch_name}' was created or last rebased. {str(error).removesuffix('.')}. "
+        f"{_advise_new_branch(rebased_branch_name=rebased_branch_name)}"
     )
 
 
