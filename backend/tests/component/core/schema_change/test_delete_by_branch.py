@@ -31,6 +31,7 @@ from tests.component.core.schema_change.helpers import (
     ValidationRecordSeed,
     apply_record_ids,
     build_direct_planned_step,
+    build_planned_step_of_built_change,
     seed_application_with_steps,
     seed_impact_with_steps,
     stage_with_completed_impact,
@@ -808,34 +809,51 @@ class TestDeleteStagedSchemaChangeByBranch:
         assert await read_schema_change_records(db=db) == context.kept_before
 
 
-async def test_deletion_of_a_rebased_branch_without_a_schema_change_leaves_only_those_of_the_default_branch(
+async def test_deletion_of_a_rebased_branch_deletes_the_schema_changes_that_its_rebase_owns_and_keeps_the_others(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     operations = build_seeded_operations(nbr_operations=1)
     change = await store_applied_schema_change(
         repository=build_schema_change_repository(db=db), branch=MAIN, operations=operations, version=1
     )
-    before_rebase = await read_schema_change_records(db=db)
     step = replace(
         build_direct_planned_step(schema_change_id=change.schema_change_id, operations=operations),
         direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH,
     )
     rebase_at = Timestamp()
-    await store_applied_rebase(
-        db=db,
-        default_branch=MAIN,
-        branch=DELETED_BRANCH,
-        branched_from=rebase_at.subtract(hours=1),
-        at=rebase_at,
-        steps=[step],
-    )
-    after_rebase = await read_schema_change_records(db=db)
+
+    async def rebase(branch: str) -> dict[str, StoredSchemaChangeRecord]:
+        await store_applied_rebase(
+            db=db,
+            default_branch=MAIN,
+            branch=branch,
+            branched_from=rebase_at.subtract(hours=1),
+            at=rebase_at,
+            steps=[
+                step,
+                *(
+                    build_planned_step_of_built_change(
+                        direction=direction, operations=build_seeded_operations(nbr_operations=NBR_OPERATIONS)
+                    )
+                    for direction in (
+                        SchemaChangeStepDirection.DEFAULT_ON_BRANCH,
+                        SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
+                    )
+                ),
+            ],
+        )
+        return await read_schema_change_records(db=db)
+
+    before_rebase = await rebase(branch=OTHER_BRANCH)
+    after_rebase = await rebase(branch=DELETED_BRANCH)
     assert Counter(after_rebase[uuid].label for uuid in after_rebase.keys() - before_rebase.keys()) == Counter(
         {
             "SchemaChangeApplication": 1,
-            "SchemaChangeStep": 1,
-            "SchemaChangeMigration": 1,
-            "SchemaChangeValidation": 2,
+            "SchemaChangeStep": 3,
+            "SchemaChangeMigration": 3,
+            "SchemaChangeValidation": 4,
+            "SchemaChange": 2,
+            "SchemaChangeOperation": 2 * NBR_OPERATIONS,
         }
     )
 

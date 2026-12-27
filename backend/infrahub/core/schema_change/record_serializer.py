@@ -105,6 +105,10 @@ class SchemaChangeRecordSerializer:
             }
         )
 
+    def owned_schema_change_to_properties(self, record: SchemaChange) -> RecordProperties:
+        """Return the properties of a schema change that an application owns, without its branch, so that no read of a branch selects it."""
+        return {key: value for key, value in self.schema_change_to_properties(record=record).items() if key != "branch"}
+
     def schema_change_from_properties(self, properties: Mapping[str, CypherValue]) -> SchemaChange:
         """Build a schema change from the properties of its vertex.
 

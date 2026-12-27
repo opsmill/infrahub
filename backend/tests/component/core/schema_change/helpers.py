@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
@@ -651,6 +651,7 @@ def build_direct_planned_step(*, schema_change_id: str, operations: Sequence[Sch
         schema_change=StoredSchemaChange(
             schema_change_id=schema_change_id,
             version=0,
+            applied_at=Timestamp(),
             summary=build_schema_change_summary(operations=operations),
             source=SchemaChangeSource.USER,
             operations=tuple(operations),
@@ -665,6 +666,18 @@ def build_direct_planned_step(*, schema_change_id: str, operations: Sequence[Sch
         refusal=None,
         checked=True,
         saves_schema=True,
+    )
+
+
+def build_planned_step_of_built_change(
+    *, direction: SchemaChangeStepDirection, operations: Sequence[SchemaOperation]
+) -> PlannedStep:
+    """Return the planned step of a schema change that is not stored, built from the difference between two schemas."""
+    step = build_direct_planned_step(schema_change_id=str(UUIDT()), operations=operations)
+    return replace(
+        step,
+        direction=direction,
+        schema_change=replace(step.schema_change, version=None, source=SchemaChangeSource.UPGRADE),
     )
 
 

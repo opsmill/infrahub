@@ -17,6 +17,7 @@ CYPHER_NAMES = {
     "impact_has_schema_change": SchemaChangeEdgeType.SCHEMA_IMPACT_HAS_SCHEMA_CHANGE.value,
     "step_has_migration": SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value,
     "step_has_validation": SchemaChangeEdgeType.SCHEMA_STEP_HAS_VALIDATION.value,
+    "application_has_schema_change": SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE.value,
     "application_has_validation": SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_VALIDATION.value,
     "caused_migration": SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value,
     "caused_validation": SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_VALIDATION.value,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from operator import itemgetter
 from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
@@ -792,31 +793,43 @@ class SchemaChangeRepository:
         await query.execute(db=self.db)
         return {
             row.branch: AppliedSchemaChanges(
-                schema_changes=tuple(
-                    sorted(
-                        (self._stored_schema_change(stored=stored) for stored in row.schema_changes),
-                        key=lambda schema_change: schema_change.version,
-                    )
-                ),
+                schema_changes=self._in_version_order(stored_schema_changes=row.schema_changes),
                 highest_version=row.highest_version,
                 highest_version_at_or_before=row.highest_version_at_or_before,
             )
             for row in query.get_data()
         }
 
-    def _stored_schema_change(self, stored: StoredSchemaChangeProperties) -> StoredSchemaChange:
-        schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
-        if schema_change.version is None:
-            raise ValueError(f"The applied schema change {schema_change.uuid} has no version")
-        return StoredSchemaChange(
-            schema_change_id=schema_change.uuid,
-            version=schema_change.version,
-            summary=schema_change.summary,
-            source=schema_change.source,
-            operations=self.serializer.operations_from_properties(
-                schema_change_id=schema_change.uuid, properties=stored.operations
-            ),
-        )
+    def _in_version_order(
+        self, stored_schema_changes: Sequence[StoredSchemaChangeProperties]
+    ) -> tuple[StoredSchemaChange, ...]:
+        """Return the applied schema changes of one branch, in the order of their versions.
+
+        Raises:
+            ValueError: When one of them has no version or no `applied_at`.
+
+        """
+        by_version: list[tuple[int, StoredSchemaChange]] = []
+        for stored in stored_schema_changes:
+            schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
+            if schema_change.version is None or schema_change.applied_at is None:
+                raise ValueError(f"The applied schema change {schema_change.uuid} has no version or no `applied_at`")
+            by_version.append(
+                (
+                    schema_change.version,
+                    StoredSchemaChange(
+                        schema_change_id=schema_change.uuid,
+                        version=schema_change.version,
+                        applied_at=Timestamp(schema_change.applied_at),
+                        summary=schema_change.summary,
+                        source=schema_change.source,
+                        operations=self.serializer.operations_from_properties(
+                            schema_change_id=schema_change.uuid, properties=stored.operations
+                        ),
+                    ),
+                )
+            )
+        return tuple(schema_change for _, schema_change in sorted(by_version, key=itemgetter(0)))
 
     async def rewrite_applied_schema_changes(
         self, *, branch: str, schema_changes: Sequence[RebasedSchemaChange], version: int, parent_id: str | None
@@ -946,12 +959,14 @@ class SchemaChangeRepository:
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int:
         """Delete the schema changes of a branch, its loads, its rebases, its merges that were not applied and its impacts.
 
+        The schema changes that one of these applications owns are deleted with it.
+
         An applied merge of the branch is kept with its steps. The deletion must run outside a transaction, because it
         commits each batch of `batch_size` records on its own; a transient error runs it again, and the run deletes
         what the batches already committed did not.
 
         Returns:
-            The number of schema changes deleted.
+            The number of schema changes of the branch deleted, without those that an application owned.
 
         """
         query = await SchemaChangeDeleteByBranchQuery.init(db=self.db, branch_name=branch, batch_size=batch_size)

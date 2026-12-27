@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.branch import Branch
+from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
@@ -29,6 +30,7 @@ from infrahub.core.schema_change.models import (
 from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.protocols import MergeApplicationStore
 from infrahub.core.schema_change.queries.impact import WRITE_STEP_VALIDATIONS_SUBQUERY
+from infrahub.core.schema_change.queries.owned import branch_of_schema_change, delete_owned_schema_changes
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError
@@ -43,7 +45,7 @@ if TYPE_CHECKING:
         SchemaChangeRecordSerializer,
         ValidationCreateParameter,
     )
-    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.database import InfrahubDatabase
 
@@ -96,10 +98,25 @@ def _optional_record_properties(value: CypherValue, label: str) -> Mapping[str, 
     return _record_properties(value=value, label=label)
 
 
-class MergeApplicationCreateQuery(Query):
-    """Create the application of a merge and its steps, each linked to its schema change.
+class StoredSchemaChangeStepParameter(TypedDict):
+    """A step to create for a schema change that is stored."""
 
-    Nothing is created, and the query returns no row, when a schema change of a step is not stored.
+    properties: RecordProperties
+    schema_change_id: str
+
+
+class OwnedSchemaChangeStepParameter(TypedDict):
+    """A step to create with its schema change, which the application of the step owns."""
+
+    properties: RecordProperties
+    schema_change: RecordProperties
+    operations: list[RecordProperties]
+
+
+class MergeApplicationCreateQuery(Query):
+    """Create the application of a merge or a rebase, the schema changes that it owns, and its steps, each linked to its schema change.
+
+    Nothing is created, and the query returns no row, when the schema change of a step of `stored_steps` is not stored.
     """
 
     name = "schema-change-merge-application-create"
@@ -108,27 +125,41 @@ class MergeApplicationCreateQuery(Query):
     raise_error_if_empty = True
 
     def __init__(
-        self, application_properties: RecordProperties, steps: Sequence[Mapping[str, object]], **kwargs: Any
+        self,
+        application_properties: RecordProperties,
+        stored_steps: Sequence[StoredSchemaChangeStepParameter],
+        owned_steps: Sequence[OwnedSchemaChangeStepParameter],
+        **kwargs: Any,
     ) -> None:
-        """Build the query.
-
-        Args:
-            steps: Each step as its `properties` and the `schema_change_id` of the schema change to link it to.
-
-        """
         super().__init__(**kwargs)
         self.params["application"] = application_properties
-        self.params["steps"] = [dict(step) for step in steps]
+        self.params["stored_steps"] = list(stored_steps)
+        self.params["owned_steps"] = list(owned_steps)
         query = (
             """
-        UNWIND $steps AS planned
+        UNWIND $stored_steps AS planned
         MATCH (schema_change:%(schema_change_label)s {uuid: planned.schema_change_id})
-        WITH collect({schema_change: schema_change, properties: planned.properties}) AS found
-        WHERE size(found) = size($steps)
+        WITH collect({schema_change: schema_change, properties: planned.properties}) AS stored
+        WHERE size(stored) = size($stored_steps)
         CREATE (application:%(application_label)s $application)
-        WITH application, found
-        CALL (application, found) {
-            UNWIND found AS item
+        WITH application, stored
+        CALL (application) {
+            UNWIND $owned_steps AS planned
+            CREATE (schema_change:%(schema_change_label)s)
+            SET schema_change = planned.schema_change
+            CREATE (application)-[:%(application_has_schema_change)s]->(schema_change)
+            WITH schema_change, planned
+            CALL (schema_change, planned) {
+                UNWIND planned.operations AS operation_properties
+                CREATE (operation:%(operation_label)s)
+                SET operation = operation_properties
+                CREATE (schema_change)-[:%(has_operation)s]->(operation)
+            }
+            RETURN collect({schema_change: schema_change, properties: planned.properties}) AS owned
+        }
+        WITH application, stored + owned AS items
+        CALL (application, items) {
+            UNWIND items AS item
             WITH application, item.schema_change AS schema_change, item.properties AS properties
             CREATE (step:%(step_label)s)
             SET step = properties
@@ -258,7 +289,7 @@ class MergeStepLinkQueryResult:
 
 
 class MergeStepLinkQuery(Query):
-    """Return each step of an application with the schema change that it is linked to."""
+    """Return each step of an application with the schema change that it is linked to and its branch."""
 
     name = "schema-change-merge-step-link"
     type = QueryType.READ
@@ -268,15 +299,16 @@ class MergeStepLinkQuery(Query):
     def __init__(self, application_id: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["application_id"] = application_id
-        query = (
-            """
-        MATCH (:%(application_label)s {uuid: $application_id})-[:%(application_has_step)s]->(step:%(step_label)s)
+        query = """
+        MATCH (application:%(application_label)s {uuid: $application_id})
+            -[:%(application_has_step)s]->(step:%(step_label)s)
         OPTIONAL MATCH (step)<-[:%(schema_change_has_step)s]-(schema_change:%(schema_change_label)s)
-        RETURN step {.*} AS step_record, schema_change {.*} AS schema_change_record,
+        RETURN step {.*} AS step_record, schema_change {.*, branch: %(branch)s} AS schema_change_record,
             COUNT { (schema_change)-[:%(has_operation)s]->(:%(operation_label)s) } AS nbr_operations
-        """
-            % CYPHER_NAMES
-        )
+        """ % {
+            **CYPHER_NAMES,
+            "branch": branch_of_schema_change(schema_change="schema_change", step="step", application="application"),
+        }
         self.add_to_query(query)
         self.return_labels = ["step_record", "schema_change_record", "nbr_operations"]
 
@@ -524,12 +556,39 @@ class MergeApplicationCloseQuery(Query):
         return self.get_result() is not None
 
 
+class OwnedSchemaChangeBranchUpdateQuery(Query):
+    """Set the branch of some schema changes that an application owns, and end the ownership; the others are left as they are."""
+
+    name = "schema-change-owned-branch-update"
+    type = QueryType.WRITE
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, application_id: str, schema_change_ids: Sequence[str], branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["application_id"] = application_id
+        self.params["schema_change_ids"] = list(schema_change_ids)
+        self.params["branch_name"] = branch_name
+        query = (
+            """
+        MATCH (:%(application_label)s {uuid: $application_id})
+            -[owned:%(application_has_schema_change)s]->(schema_change:%(schema_change_label)s)
+        WHERE schema_change.uuid IN $schema_change_ids
+        SET schema_change.branch = $branch_name
+        DELETE owned
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+
+
 class MergeApplicationDeleteQuery(Query):
     """Delete the applications of a scope for a branch that have one of the statuses given, with every record under them.
 
     In this order, each in batches that commit on their own: the migration and validation records of their steps, the
-    validation records that hang from them, their steps, then the applications. A deletion that stops part way leaves
-    no record that the next run does not reach. It needs an auto-commit transaction.
+    validation records that hang from them, their steps, the operations of the schema changes that they own, those
+    schema changes, then the applications. A deletion that stops part way leaves no record that the next run does not
+    reach. It needs an auto-commit transaction.
     """
 
     name = "schema-change-merge-application-delete"
@@ -550,36 +609,41 @@ class MergeApplicationDeleteQuery(Query):
         self.params["application_type"] = scope.application_type.value
         self.params["batch_size"] = batch_size
         self.params["statuses"] = [status.value for status in statuses]
-        query = """
+        match_applications = """
         MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
         WHERE application.application_type = $application_type AND application.status IN $statuses
+        """ % {**CYPHER_NAMES, "branch_property": scope.branch_property.value}
+        query = """
+        %(match_applications)s
         MATCH (application)-[:%(application_has_step)s]->(:%(step_label)s)
             -[:%(step_has_migration)s|%(step_has_validation)s]->(step_record)
         CALL (step_record) {
             DETACH DELETE step_record
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_step_records
-        MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status IN $statuses
+        %(match_applications)s
         MATCH (application)-[:%(application_has_validation)s]->(validation:%(validation_label)s)
         CALL (validation) {
             DETACH DELETE validation
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_validations
-        MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status IN $statuses
+        %(match_applications)s
         MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
         CALL (step) {
             DETACH DELETE step
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_steps
-        MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status IN $statuses
+        %(delete_owned_schema_changes)s
+        %(match_applications)s
         CALL (application) {
             DETACH DELETE application
         } IN TRANSACTIONS OF $batch_size ROWS
         RETURN count(*) AS nbr_deleted
-        """ % {**CYPHER_NAMES, "branch_property": scope.branch_property.value}
+        """ % {
+            **CYPHER_NAMES,
+            "match_applications": match_applications,
+            "delete_owned_schema_changes": delete_owned_schema_changes(match_applications=match_applications),
+        }
         self.add_to_query(query)
         self.return_labels = ["nbr_deleted"]
 
@@ -781,6 +845,9 @@ class MergeApplicationRepository(MergeApplicationStore):
         A step that applies no operation is stored as skipped, and every other step as waiting. Each step is linked
         to the schema change that it reads, and stores the operations that it leaves out.
 
+        A schema change with no version is not stored yet: it is created with its operations, and the application owns
+        it.
+
         Args:
             target_branch: The branch that the operation writes: the default branch for a merge, the rebased branch
                 for a rebase.
@@ -790,7 +857,7 @@ class MergeApplicationRepository(MergeApplicationStore):
                 a rebase stores it.
 
         Raises:
-            QueryError: When the schema change of a step is not stored; nothing is created.
+            QueryError: When the schema change of a step has a version and is not stored; nothing is created.
 
         """
         created_at = Timestamp().to_string()
@@ -826,20 +893,84 @@ class MergeApplicationRepository(MergeApplicationStore):
             )
             for position, step in enumerate(steps)
         ]
+        stored_steps: list[StoredSchemaChangeStepParameter] = []
+        owned_steps: list[OwnedSchemaChangeStepParameter] = []
+        for step, record in zip(steps, records, strict=True):
+            properties = self.serializer.step_to_properties(record=record)
+            if step.schema_change.version is None:
+                is_default_branch_change = step.direction is SchemaChangeStepDirection.DEFAULT_ON_BRANCH
+                owned_steps.append(
+                    self._owned_step_parameter(
+                        step_properties=properties,
+                        schema_change=step.schema_change,
+                        branch=source_branch if is_default_branch_change else target_branch,
+                        updated_at=created_at,
+                    )
+                )
+            else:
+                stored_steps.append(
+                    StoredSchemaChangeStepParameter(
+                        properties=properties, schema_change_id=step.schema_change.schema_change_id
+                    )
+                )
         query = MergeApplicationCreateQuery(
             application_properties=self.serializer.application_to_properties(record=application),
-            steps=[
-                {
-                    "schema_change_id": record.source_schema_change_id,
-                    "properties": self.serializer.step_to_properties(record=record),
-                }
-                for record in records
-            ],
+            stored_steps=stored_steps,
+            owned_steps=owned_steps,
         )
         await self._write(query=query)
         return CreatedMergeApplication(
             application_id=application.uuid, step_ids=tuple(record.uuid for record in records)
         )
+
+    def _owned_step_parameter(
+        self, *, step_properties: RecordProperties, schema_change: StoredSchemaChange, branch: str, updated_at: str
+    ) -> OwnedSchemaChangeStepParameter:
+        """Return a step with the records of its schema change, created and applied when its branch got its operations."""
+        applied_at = schema_change.applied_at.to_string()
+        record = SchemaChange(
+            uuid=schema_change.schema_change_id,
+            branch=branch,
+            status=SchemaChangeStatus.APPLIED,
+            source=schema_change.source,
+            summary=schema_change.summary,
+            format_version=SCHEMA_OPERATION_FORMAT_VERSION,
+            created_at=applied_at,
+            created_by=SYSTEM_USER_ID,
+            updated_at=updated_at,
+            updated_by=SYSTEM_USER_ID,
+            applied_at=applied_at,
+        )
+        return OwnedSchemaChangeStepParameter(
+            properties=step_properties,
+            schema_change=self.serializer.owned_schema_change_to_properties(record=record),
+            operations=[
+                self.serializer.operation_to_properties(
+                    record=self.serializer.operation_to_record(
+                        uuid=str(UUIDT()),
+                        position=position,
+                        operation=operation,
+                        created_at=applied_at,
+                        created_by=SYSTEM_USER_ID,
+                    )
+                )
+                for position, operation in enumerate(schema_change.operations)
+            ],
+        )
+
+    async def give_built_schema_changes_to_branch(
+        self, *, application_id: str, schema_change_ids: Sequence[str], branch: str
+    ) -> None:
+        """Set the branch of some schema changes that an application owns; the application does not own them any more.
+
+        A schema change of `schema_change_ids` that the application does not own is left as it is.
+        """
+        if schema_change_ids:
+            await self._write(
+                query=OwnedSchemaChangeBranchUpdateQuery(
+                    application_id=application_id, schema_change_ids=schema_change_ids, branch_name=branch
+                )
+            )
 
     async def mark_step_running(self, *, step_id: str, at: Timestamp) -> bool:
         """Set a step of an application to running, with `at` as the timestamp of its graph writes.

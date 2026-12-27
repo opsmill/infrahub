@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
+from infrahub.core.schema_change.queries.owned import delete_owned_schema_changes
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -31,7 +32,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
 
     1. the applications that wrote to the branch, which are its loads, the applies of its staged schema change and its
        rebases, and the merges of the branch that are not applied: the records of their steps, the validation records
-       that hang from them, their steps, then the applications;
+       that hang from them, their steps, the schema changes that they own with their operations, then the applications;
     2. the records of the steps of each impact, its data validations, its steps, then the impact;
     3. the operations of the schema changes of the branch, then the schema changes.
 
@@ -72,6 +73,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
             DETACH DELETE application_step
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_application_steps
+        %(delete_owned_schema_changes)s
         %(branch_applications)s
         CALL (application) {
             DETACH DELETE application
@@ -108,12 +110,16 @@ class SchemaChangeDeleteByBranchQuery(Query):
             DETACH DELETE schema_change
         } IN TRANSACTIONS OF $batch_size ROWS
         RETURN count(*) AS nbr_deleted
-        """ % {**CYPHER_NAMES, "branch_applications": BRANCH_APPLICATIONS_SUBQUERY}
+        """ % {
+            **CYPHER_NAMES,
+            "branch_applications": BRANCH_APPLICATIONS_SUBQUERY,
+            "delete_owned_schema_changes": delete_owned_schema_changes(match_applications=BRANCH_APPLICATIONS_SUBQUERY),
+        }
         self.add_to_query(query)
         self.return_labels = ["nbr_deleted"]
 
     def get_data(self) -> int:
-        """Return the number of schema changes deleted."""
+        """Return the number of schema changes of the branch deleted, without those that an application owned."""
         result = self.get_result()
         if result is None:
             return 0

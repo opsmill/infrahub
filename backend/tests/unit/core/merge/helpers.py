@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from tests.adapters.lock import LockTimeline
 
 BRANCHED_FROM = "2026-12-01T08:00:00.000000Z"
+SCHEMA_CHANGE_APPLIED_AT = Timestamp("2026-12-01T09:00:00.000000Z")
 
 COPY_PREVIOUS_METADATA = "copy_previous_metadata"
 VALIDATE_CONSTRAINTS = "validate_constraints"
@@ -620,6 +621,7 @@ def planned_step(
         schema_change=StoredSchemaChange(
             schema_change_id=schema_change_id,
             version=version,
+            applied_at=SCHEMA_CHANGE_APPLIED_AT,
             summary=summary,
             source=SchemaChangeSource.USER,
             operations=operations,

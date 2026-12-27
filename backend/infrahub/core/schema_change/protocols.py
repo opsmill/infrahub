@@ -429,7 +429,7 @@ class SchemaChangeStepPlanner(Protocol):
         changes: Sequence[StoredSchemaChange],
         resolutions: SchemaConflictResolutions,
     ) -> tuple[PlannedStep, ...]:
-        """Return one step for each schema change of `changes`, in version order."""
+        """Return one step for each schema change of `changes`, in their order; both lists are in the order in which their side applied them."""
         ...
 
 

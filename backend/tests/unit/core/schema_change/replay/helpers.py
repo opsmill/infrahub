@@ -24,6 +24,7 @@ from infrahub.core.schema_change.replay.step_runner import StepRecordStore
 from infrahub.core.schema_change.replay.step_schema_saver import StepSchemaUpdateExecutor
 from infrahub.core.schema_change.replay.validation_runner import MigrationValidator
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import DatabaseError
 from tests.unit.core.schema_change.helpers import RecordingSchemaChangeApplier
 
@@ -45,7 +46,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage
     from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
     from infrahub.core.schema_change.replay.renamed_kind_node_detector import NodeEdgeStatuses
-    from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.models.validate_migration import (
         SchemaValidateMigrationData,
         SchemaValidatorPathResponseData,
@@ -59,6 +59,8 @@ MARK_STEP_APPLIED = "mark_step_applied"
 APPLY_OPERATIONS = "apply_operations"
 EXECUTE_SCHEMA_UPDATE = "execute_schema_update"
 STEP_RECORD_STORE_ERROR = "Unable to connect to the database"
+
+FIRST_SCHEMA_CHANGE_APPLIED_AT = Timestamp("2026-12-01T09:00:00.000000Z")
 
 
 def kind_key(kind: str) -> SchemaElementKey:
@@ -137,10 +139,11 @@ def rename_element(*, kind: str, section: SchemaOperationSection, name: str, new
 def stored_schema_change(
     *, version: int, operations: Sequence[SchemaOperation], source: SchemaChangeSource = SchemaChangeSource.USER
 ) -> StoredSchemaChange:
-    """Return an applied schema change whose ID and summary are made from its version."""
+    """Return an applied schema change whose ID, summary and time are made from its version."""
     return StoredSchemaChange(
         schema_change_id=f"schema-change-{version}",
         version=version,
+        applied_at=FIRST_SCHEMA_CHANGE_APPLIED_AT.add(minutes=version),
         summary=f"schema_change_{version}",
         source=source,
         operations=tuple(operations),

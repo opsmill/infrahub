@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -297,7 +297,7 @@ def test_before_refuses_a_schema_change_that_the_lineage_does_not_hold() -> None
         lineage.before(schema_change_id="schema-change-7")
 
 
-def test_the_schema_changes_are_read_in_version_order() -> None:
+def test_schema_changes_with_no_version_are_read_in_the_order_given() -> None:
     first = stored_schema_change(
         version=1, operations=[rename_element(kind=CAR, section=ATTRIBUTES, name="model", new_name="hw_model")]
     )
@@ -306,7 +306,9 @@ def test_the_schema_changes_are_read_in_version_order() -> None:
         operations=[rename_element(kind=CAR, section=ATTRIBUTES, name="hw_model", new_name="hardware_model")],
     )
 
-    lineage = SchemaNameLineageBuilder().build(schema_changes=[second, first])
+    lineage = SchemaNameLineageBuilder().build(
+        schema_changes=[replace(schema_change, version=None) for schema_change in (first, second)]
+    )
 
     assert lineage.current(origin=attribute_key(CAR, "model")) == attribute_key(CAR, "hardware_model")
     assert lineage.before(schema_change_id=second.schema_change_id).current(

@@ -50,21 +50,22 @@ class SchemaReplaySideReader:
         changes: Sequence[StoredSchemaChange],
         resolutions: SchemaConflictResolutions,
     ) -> Replay:
-        """Return the replay of `changes` on the target side, the schema changes in version order.
+        """Return the replay of `changes` on the target side, the schema changes in the order given.
 
         Args:
             direction: With the direction `direct`, the schema changes are read as those of the branch and the
                 schema as that of the default branch.
             base_schema: The schema that both sides started from.
             target_schema: The schema now of the side that the schema changes are applied to.
-            target_changes: The schema changes that this side applied after `base_schema`.
+            target_changes: The schema changes that this side applied after `base_schema`, in the order in which it
+                applied them.
+            changes: The schema changes to apply, in the order in which their side applied them.
 
         """
-        ordered = tuple(sorted(changes, key=lambda schema_change: schema_change.version))
-        source_lineage = self.lineage_builder.build(schema_changes=ordered)
+        source_lineage = self.lineage_builder.build(schema_changes=changes)
         own_names = tuple(
             OwnSideNames.around(lineage=source_lineage, schema_change_id=schema_change.schema_change_id)
-            for schema_change in ordered
+            for schema_change in changes
         )
         source_side, target_side = DIRECTION_SIDES[direction]
         return Replay(
@@ -73,12 +74,12 @@ class SchemaReplaySideReader:
             target_side=target_side,
             base_schema=base_schema,
             target_schema=target_schema,
-            changes=ordered,
+            changes=tuple(changes),
             own_names=own_names,
             source_lineage=source_lineage,
             target_lineage=self.lineage_builder.build(schema_changes=target_changes),
             operations=self._side_operations(
-                changes=ordered, names_before=[names.before for names in own_names], base_schema=base_schema
+                changes=changes, names_before=[names.before for names in own_names], base_schema=base_schema
             ),
             resolutions=resolutions,
         )

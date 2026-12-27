@@ -191,13 +191,17 @@ class SchemaNameLineageBuilder:
     """Builds the name lineage of one side from its applied schema changes."""
 
     def build(self, *, schema_changes: Sequence[StoredSchemaChange]) -> SchemaNameLineage:
-        """Read the schema changes in version order, each with the names that the side had before it."""
-        ordered = sorted(schema_changes, key=lambda schema_change: schema_change.version)
+        """Read the schema changes in the order given, each with the names that the side had before it.
+
+        Args:
+            schema_changes: The schema changes of the side, in the order in which it applied them.
+
+        """
         names = [_SideNames()]
-        for schema_change in ordered:
+        for schema_change in schema_changes:
             names.append(self._names_after(before=names[-1], operations=schema_change.operations))
         return SchemaNameLineage(
-            schema_change_ids=[schema_change.schema_change_id for schema_change in ordered], names=names
+            schema_change_ids=[schema_change.schema_change_id for schema_change in schema_changes], names=names
         )
 
     def _names_after(self, *, before: _SideNames, operations: Sequence[SchemaOperation]) -> _SideNames:

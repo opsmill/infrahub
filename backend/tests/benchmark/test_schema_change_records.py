@@ -19,7 +19,11 @@ from infrahub.core.schema_change.factory import build_rebase_application_reposit
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.benchmark.conftest import NBR_WARMUP, reset_database
-from tests.component.core.schema_change.helpers import build_direct_planned_step, store_applied_rebase
+from tests.component.core.schema_change.helpers import (
+    build_direct_planned_step,
+    build_planned_step_of_built_change,
+    store_applied_rebase,
+)
 from tests.helpers.schema_change import (
     STAGING_ACCOUNT_ID,
     BranchHistorySeed,
@@ -34,6 +38,7 @@ from tests.helpers.schema_change import (
 
 DEFAULT_BRANCH_CHANGES = 10
 BRANCH_CHANGES = 3
+BUILT_CHANGE_OPERATIONS = 3
 REBASED_BRANCHES = 30
 DELETION_ROUNDS = 5
 
@@ -44,7 +49,7 @@ query {
     edges {
       node {
         id
-        steps { count edges { node { id status application { id type } } } }
+        steps { count edges { node { id status application { id type } schema_change { id branch } } } }
         operations { edges { node { position migrations { count edges { node { migration_name status } } } } } }
       }
     }
@@ -66,7 +71,7 @@ class RebasedHistory:
 async def rebase_new_branch(
     db: InfrahubDatabase, default_branch: Branch, default_branch_changes: list[SeededSchemaChange], branch_name: str
 ) -> None:
-    """Store the schema changes of a branch, then its rebase on the schema changes of the default branch."""
+    """Store the schema changes of a branch, then its rebase, which also owns a schema change built for each branch."""
     history = await seed_schema_change_history(
         db=db,
         branches=[
@@ -87,14 +92,23 @@ async def rebase_new_branch(
         branched_from=rebase_at.subtract(hours=1),
         at=rebase_at,
         steps=[
-            replace(
-                build_direct_planned_step(schema_change_id=change.id, operations=change.operations), direction=direction
-            )
+            step
             for changes, direction in (
                 (default_branch_changes, SchemaChangeStepDirection.DEFAULT_ON_BRANCH),
                 (history.schema_changes, SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
             )
-            for change in changes
+            for step in (
+                build_planned_step_of_built_change(
+                    direction=direction, operations=build_seeded_operations(nbr_operations=BUILT_CHANGE_OPERATIONS)
+                ),
+                *(
+                    replace(
+                        build_direct_planned_step(schema_change_id=change.id, operations=change.operations),
+                        direction=direction,
+                    )
+                    for change in changes
+                ),
+            )
         ],
     )
 
@@ -152,7 +166,9 @@ def test_read_of_the_schema_changes_of_the_default_branch(run_graphql: Callable[
         for edge in data["InfrahubSchemaChange"]["edges"]:
             steps = edge["node"]["steps"]
             assert steps["count"] == 1
-            assert [step["node"]["application"]["type"] for step in steps["edges"]] == ["LOAD"]
+            assert [
+                (step["node"]["application"]["type"], step["node"]["schema_change"]["id"]) for step in steps["edges"]
+            ] == [("LOAD", edge["node"]["id"])]
             [operation] = edge["node"]["operations"]["edges"]
             assert operation["node"]["migrations"]["count"] == 1
 

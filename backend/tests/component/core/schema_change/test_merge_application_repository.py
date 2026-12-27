@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -29,13 +30,16 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_schema_change_version_resolver,
 )
+from infrahub.core.schema_change.history_reader import SchemaOperationKey
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationQuery, SchemaChangeCopy
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.planner import LeftOutOperation, PlannedStep, StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 from tests.component.core.schema_change.helpers import (
+    build_planned_step_of_built_change,
     set_schema_change_status,
     store_applied_rebase,
     store_applied_schema_change,
@@ -82,6 +86,7 @@ HAS_VALIDATION = "SCHEMA_STEP_HAS_VALIDATION"
 APPLICATION_HAS_VALIDATION = "SCHEMA_APPLICATION_HAS_VALIDATION"
 HAS_OPERATION = "SCHEMA_CHANGE_HAS_OPERATION"
 HAS_PARENT = "SCHEMA_CHANGE_HAS_PARENT"
+OWNS_SCHEMA_CHANGE = "SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE"
 CAUSED_MIGRATION = "SCHEMA_OPERATION_CAUSED_MIGRATION"
 CAUSED_VALIDATION = "SCHEMA_OPERATION_CAUSED_VALIDATION"
 
@@ -147,6 +152,7 @@ async def store_change(
         stored=StoredSchemaChange(
             schema_change_id=created.schema_change_id,
             version=version,
+            applied_at=Timestamp(str(records[created.schema_change_id].properties["applied_at"])),
             summary=str(records[created.schema_change_id].properties["summary"]),
             source=SchemaChangeSource.USER,
             operations=tuple(operations),
@@ -655,6 +661,7 @@ class TestMergeApplicationOfFourSteps:
             stored=StoredSchemaChange(
                 schema_change_id=MISSING_ID,
                 version=5,
+                applied_at=FIRST_STEP_AT,
                 summary="testcar_label_update",
                 source=SchemaChangeSource.USER,
                 operations=(SET_CAR_LABEL,),
@@ -1480,11 +1487,14 @@ async def create_closed_merge(
 
 
 def records_under(records: dict[str, StoredSchemaChangeRecord], application_id: str) -> set[str]:
-    """Return an application with its steps, their migration records and the validation records under it."""
+    """Return an application with its steps, their migration records, the validation records under it and what it owns."""
     step_ids = records[application_id].peers(APPLICATION_HAS_STEP)
+    owned_ids = records[application_id].peers(OWNS_SCHEMA_CHANGE)
     return {
         application_id,
         *step_ids,
+        *owned_ids,
+        *(record_id for owned_id in owned_ids for record_id in records[owned_id].peers(HAS_OPERATION)),
         *records[application_id].peers(APPLICATION_HAS_VALIDATION),
         *(record_id for step_id in step_ids for record_id in records[step_id].peers(HAS_MIGRATION)),
         *(record_id for step_id in step_ids for record_id in records[step_id].peers(HAS_VALIDATION)),
@@ -1623,8 +1633,16 @@ async def test_two_repositories_of_one_branch_read_and_delete_only_the_applicati
 
 @dataclass(frozen=True)
 class StoredRebases:
+    main_change: StoredChange
+    branch_change: StoredChange
+    built_main_step: PlannedStep
+    """The step of a schema change built for the default branch."""
+
+    built_branch_step: PlannedStep
+    """The step of a schema change built for `branch-1`, which leaves out its second operation."""
+
     applied: CreatedMergeApplication
-    """An applied rebase of `branch-1` at `MERGE_AT`, with a step of each of its two branches."""
+    """An applied rebase of `branch-1` at `MERGE_AT`, with a stored and a built schema change of each of its two branches."""
 
     refused: CreatedMergeApplication
     """A refused rebase of `branch-1` at `THIRD_STEP_AT`, with no step."""
@@ -1648,6 +1666,23 @@ class TestRebaseApplicationsOfABranch:
             (SchemaChangeApplicationStatus.REFUSED, FIRST_STEP_AT),
         ):
             await create_closed_merge(db=db, source_branch=BRANCH, at=at, status=status, change=branch_change)
+        built_main_step = build_planned_step_of_built_change(
+            direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH, operations=MODEL_OPERATIONS
+        )
+        built_branch_step = replace(
+            build_planned_step_of_built_change(
+                direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT, operations=[SET_CAR_LABEL, REMOVE_NBR_SEATS]
+            ),
+            operations=(SET_CAR_LABEL,),
+            operation_positions=(0,),
+            left_out=(
+                LeftOutOperation(
+                    position=1,
+                    operation=REMOVE_NBR_SEATS,
+                    reason=SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH,
+                ),
+            ),
+        )
         applied, _ = [
             await store_applied_rebase(
                 db=db, default_branch=MAIN, branch=branch, branched_from=BRANCHED_FROM, at=MERGE_AT, steps=steps
@@ -1656,7 +1691,9 @@ class TestRebaseApplicationsOfABranch:
                 (
                     BRANCH,
                     [
+                        built_main_step,
                         whole_step(change=main_change, direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH),
+                        built_branch_step,
                         whole_step(change=branch_change, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
                     ],
                 ),
@@ -1678,7 +1715,15 @@ class TestRebaseApplicationsOfABranch:
             error=REFUSAL,
             user_id=USER_ID,
         )
-        return StoredRebases(applied=applied, refused=refused, records=await read_schema_change_records(db=db))
+        return StoredRebases(
+            main_change=main_change,
+            branch_change=branch_change,
+            built_main_step=built_main_step,
+            built_branch_step=built_branch_step,
+            applied=applied,
+            refused=refused,
+            records=await read_schema_change_records(db=db),
+        )
 
     async def test_application_of_a_rebase_holds_both_branches_its_time_and_the_earlier_branched_from(
         self, stored: StoredRebases
@@ -1697,6 +1742,162 @@ class TestRebaseApplicationsOfABranch:
             "status": "applied",
             "at": "2026-12-07T10:00:00.000000Z",
         }
+
+    async def test_schema_change_with_no_version_is_stored_with_every_operation_under_the_application_and_without_a_branch(
+        self, stored: StoredRebases
+    ) -> None:
+        records = stored.records
+        steps = (stored.built_main_step, stored.built_branch_step)
+
+        assert sorted(records[stored.applied.application_id].peers(OWNS_SCHEMA_CHANGE)) == sorted(
+            step.schema_change.schema_change_id for step in steps
+        )
+        for step, step_id, summary in (
+            (stored.built_main_step, stored.applied.step_ids[0], "testcar_model_update_and_2_more"),
+            (stored.built_branch_step, stored.applied.step_ids[2], "testcar_label_update_and_1_more"),
+        ):
+            schema_change_id = step.schema_change.schema_change_id
+            applied_at = step.schema_change.applied_at.to_string()
+            record = records[schema_change_id]
+            assert record.label == "SchemaChange"
+            assert {key: value for key, value in record.properties.items() if key != "updated_at"} == {
+                "uuid": schema_change_id,
+                "status": "applied",
+                "source": "upgrade",
+                "summary": summary,
+                "format_version": 1,
+                "applied_at": applied_at,
+                "created_at": applied_at,
+                "created_by": SYSTEM_USER_ID,
+                "updated_by": SYSTEM_USER_ID,
+            }
+            assert record.peers(HAS_STEP) == [step_id]
+            assert record.peers(HAS_PARENT) == []
+            assert records[step_id].properties["source_schema_change_id"] == schema_change_id
+            [migration_id] = records[step_id].peers(HAS_MIGRATION)
+            first_operation_id = operation_ids(records, schema_change_id)[0]
+            assert records[first_operation_id].causes(CAUSED_MIGRATION) == [(migration_id, "stated")]
+        branch_operations = operation_ids(records, stored.built_branch_step.schema_change.schema_change_id)
+        applied_at = stored.built_branch_step.schema_change.applied_at.to_string()
+        assert [
+            {key: value for key, value in records[branch_operations[position]].properties.items() if key != "uuid"}
+            for position in sorted(branch_operations)
+        ] == [
+            {
+                "position": 0,
+                "operation_type": "node_property",
+                "kind": "TestCar",
+                "property_name": "label",
+                "value": '"Car"',
+                "created_at": applied_at,
+                "created_by": SYSTEM_USER_ID,
+            },
+            {
+                "position": 1,
+                "operation_type": "element_remove",
+                "kind": "TestCar",
+                "section": "attributes",
+                "element_name": "nbr_seats",
+                "created_at": applied_at,
+                "created_by": SYSTEM_USER_ID,
+            },
+        ]
+
+    async def test_read_through_a_step_gives_an_owned_schema_change_the_branch_whose_schema_it_changed(
+        self, db: InfrahubDatabase, stored: StoredRebases
+    ) -> None:
+        schema_changes = await build_schema_change_history_reader(db=db).list_step_schema_changes(
+            step_ids=stored.applied.step_ids
+        )
+
+        assert [
+            (schema_changes[step_id].uuid, schema_changes[step_id].branch, schema_changes[step_id].version)
+            for step_id in stored.applied.step_ids
+        ] == [
+            (stored.built_main_step.schema_change.schema_change_id, "main", None),
+            (stored.main_change.id, "main", 1),
+            (stored.built_branch_step.schema_change.schema_change_id, "branch-1", None),
+            (stored.branch_change.id, "branch-1", 2),
+        ]
+
+    async def test_reads_of_the_schema_changes_of_a_branch_leave_out_the_owned_ones(
+        self, db: InfrahubDatabase, stored: StoredRebases
+    ) -> None:
+        reader = build_schema_change_history_reader(db=db)
+        ids = [
+            stored.main_change.id,
+            stored.branch_change.id,
+            stored.built_main_step.schema_change.schema_change_id,
+            stored.built_branch_step.schema_change.schema_change_id,
+        ]
+
+        pages = {
+            branch: await reader.list_schema_changes(branch=branch, limit=10, offset=0, ids=ids)
+            for branch in (MAIN, BRANCH)
+        }
+        applied = await build_schema_change_repository(db=db).list_applied_schema_changes(
+            ranges=[AppliedSchemaChangeRange(branch=branch) for branch in (MAIN, BRANCH)]
+        )
+
+        expected = {MAIN: stored.main_change, BRANCH: stored.branch_change}
+        assert {
+            branch: (page.count, [entry.schema_change.uuid for entry in page.entries]) for branch, page in pages.items()
+        } == {branch: (1, [change.id]) for branch, change in expected.items()}
+        assert {branch: changes.schema_changes for branch, changes in applied.items()} == {
+            branch: (change.stored,) for branch, change in expected.items()
+        }
+
+    async def test_history_of_an_owned_schema_change_holds_the_rebase_only_when_it_changed_the_rebased_branch(
+        self, db: InfrahubDatabase, stored: StoredRebases
+    ) -> None:
+        reader = build_schema_change_history_reader(db=db)
+        main_id = stored.built_main_step.schema_change.schema_change_id
+        branch_id = stored.built_branch_step.schema_change.schema_change_id
+        [migration_id] = stored.records[stored.applied.step_ids[2]].peers(HAS_MIGRATION)
+
+        steps = await reader.list_schema_change_steps(schema_change_ids=[main_id, branch_id], limit=10, offset=0)
+        migrations = await reader.list_operation_migrations(
+            operations=[
+                SchemaOperationKey(schema_change_id=schema_change_id, position=0)
+                for schema_change_id in (main_id, branch_id)
+            ],
+            limit=10,
+            offset=0,
+        )
+
+        assert {
+            schema_change_id: (page.count, [entry.step.uuid for entry in page.steps])
+            for schema_change_id, page in steps.items()
+        } == {main_id: (0, []), branch_id: (1, [stored.applied.step_ids[2]])}
+        assert {
+            key.schema_change_id: (page.count, [link.migration.uuid for link in page.links])
+            for key, page in migrations.items()
+        } == {main_id: (0, []), branch_id: (1, [migration_id])}
+
+    async def test_built_schema_change_is_not_stored_when_the_schema_change_of_another_step_is_not_stored(
+        self, db: InfrahubDatabase, stored: StoredRebases
+    ) -> None:
+        missing = replace(
+            stored.branch_change, stored=replace(stored.branch_change.stored, schema_change_id=MISSING_ID)
+        )
+        before = await read_schema_change_records(db=db)
+
+        with pytest.raises(QueryError, match=QUERY_ERROR):
+            await build_rebase_application_repository(db=db).create_merge_application(
+                target_branch=BRANCH,
+                source_branch=MAIN,
+                branched_from=BRANCHED_FROM,
+                at=MERGE_AT,
+                steps=[
+                    build_planned_step_of_built_change(
+                        direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH, operations=[SET_CAR_LABEL]
+                    ),
+                    whole_step(change=missing, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
+                ],
+                user_id=USER_ID,
+            )
+
+        assert await read_schema_change_records(db=db) == before
 
     async def test_read_of_the_rebase_of_a_branch_starts_from_the_index_on_the_target_branch(
         self, db: InfrahubDatabase, stored: StoredRebases
@@ -1724,13 +1925,41 @@ class TestRebaseApplicationsOfABranch:
         assert record is not None
         assert record.application.uuid == stored.refused.application_id
 
-    async def test_delete_merge_applications_deletes_the_rebases_of_the_branch_whatever_their_status(
+    async def test_schema_change_given_to_the_branch_is_not_owned_and_the_other_ones_are_left_as_they_are(
         self, db: InfrahubDatabase, stored: StoredRebases
     ) -> None:
-        expected_deleted = records_under(stored.records, stored.applied.application_id) | {
-            stored.refused.application_id
+        given_id = stored.built_branch_step.schema_change.schema_change_id
+        application_id = stored.applied.application_id
+        given = stored.records[given_id]
+        application = stored.records[application_id]
+
+        await build_rebase_application_repository(db=db).give_built_schema_changes_to_branch(
+            application_id=application_id, schema_change_ids=[given_id, stored.main_change.id], branch=BRANCH
+        )
+
+        assert await read_schema_change_records(db=db) == {
+            **stored.records,
+            given_id: replace(given, properties={**given.properties, "branch": "branch-1"}),
+            application_id: replace(
+                application,
+                edges=tuple(edge for edge in application.edges if edge[:2] != (OWNS_SCHEMA_CHANGE, given_id)),
+            ),
         }
-        assert len(expected_deleted) == 9
+
+    async def test_delete_merge_applications_deletes_the_rebases_of_the_branch_with_the_schema_changes_that_they_own(
+        self, db: InfrahubDatabase, stored: StoredRebases
+    ) -> None:
+        """The schema change that the test before this one gave to the branch is kept."""
+        before = await read_schema_change_records(db=db)
+        expected_deleted = records_under(before, stored.applied.application_id) | {stored.refused.application_id}
+        assert Counter(before[record_id].label for record_id in expected_deleted) == {
+            "SchemaChangeApplication": 2,
+            "SchemaChangeStep": 4,
+            "SchemaChangeMigration": 4,
+            "SchemaChangeValidation": 5,
+            "SchemaChange": 1,
+            "SchemaChangeOperation": len(MODEL_OPERATIONS),
+        }
 
         nbr_deleted = await build_rebase_application_repository(db=db).delete_merge_applications(
             branch=BRANCH, batch_size=2
@@ -1739,7 +1968,7 @@ class TestRebaseApplicationsOfABranch:
         assert nbr_deleted == 2
         assert await read_schema_change_records(db=db) == {
             record_id: replace(record, edges=tuple(edge for edge in record.edges if edge[1] not in expected_deleted))
-            for record_id, record in stored.records.items()
+            for record_id, record in before.items()
             if record_id not in expected_deleted
         }
 

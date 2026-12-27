@@ -1034,6 +1034,7 @@ class TestListAppliedSchemaChanges:
                     StoredSchemaChange(
                         schema_change_id=seeded.id,
                         version=version,
+                        applied_at=seeded.at,
                         summary="testcar_color_update_and_1_more",
                         source=SchemaChangeSource.USER,
                         operations=operations,
@@ -1048,6 +1049,7 @@ class TestListAppliedSchemaChanges:
                     StoredSchemaChange(
                         schema_change_id=seeded.id,
                         version=version,
+                        applied_at=seeded.at,
                         summary="testcar_color_update_and_1_more",
                         source=SchemaChangeSource.USER,
                         operations=operations,
@@ -1336,6 +1338,7 @@ async def test_replace_with_upgrade_schema_change_deletes_the_records_of_the_bra
             StoredSchemaChange(
                 schema_change_id=renames_id,
                 version=UPGRADE_VERSION,
+                applied_at=at,
                 summary="testcar_color_update",
                 source=SchemaChangeSource.UPGRADE,
                 operations=(UPGRADE_RENAME,),
@@ -1343,6 +1346,7 @@ async def test_replace_with_upgrade_schema_change_deletes_the_records_of_the_bra
             StoredSchemaChange(
                 schema_change_id=others_id,
                 version=UPGRADE_VERSION + 1,
+                applied_at=at,
                 summary="testcar_paint_update_and_1_more",
                 source=SchemaChangeSource.UPGRADE,
                 operations=(UPGRADE_KIND_CHANGE, UPGRADE_REMOVAL),
