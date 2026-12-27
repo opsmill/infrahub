@@ -11,6 +11,7 @@ import pytest
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.checks.instances import CheckInstanceDefinition
+from infrahub.checks.members import CheckMemberLoader
 from infrahub.checks.models import CheckDefinitionModel
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import InfrahubKind, ValidatorConclusion, ValidatorState
@@ -23,6 +24,7 @@ from infrahub.core.registry import registry
 from infrahub.exceptions import ValidationError
 from infrahub.message_bus.types import ProposedChangeBranchDiff
 from infrahub.proposed_change.branch_diff import set_diff_summary_cache
+from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.proposed_change.models import (
     RequestProposedChangeUserChecks,
     RequestUserCheckDefinitionCheck,
@@ -36,11 +38,13 @@ from tests.component.checks._base import CheckInstanceStoreTestBase, build_store
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Sequence
 
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
+    from infrahub_sdk.node import InfrahubNode
 
+    from infrahub.checks.members import GroupMember
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
@@ -258,13 +262,16 @@ class TestScopedUserCheckRun(CheckInstanceStoreTestBase):
         validator_state: ValidatorState = ValidatorState.COMPLETED,
         validator_conclusion: str = FAILURE,
         stale_result: bool = False,
+        proposed_change_state: str = ProposedChangeState.OPEN.value,
     ) -> SeededValidator:
         definition = await self.create_definition_model(
             db=db, dataset=dataset, scoped_dataset=scoped_dataset, name=name
         )
         await create_branch(db=db, branch_name=name)
         proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
-        await proposed_change.new(db=db, name=name, source_branch=name, destination_branch=default_branch.name)
+        await proposed_change.new(
+            db=db, name=name, source_branch=name, destination_branch=default_branch.name, state=proposed_change_state
+        )
         await proposed_change.save(db=db)
         validator_id, result_ids, instance_ids, stale_result_id = await self.seed_validator(
             db=db,
@@ -666,6 +673,122 @@ class TestScopedUserCheckRun(CheckInstanceStoreTestBase):
         assert workflow_recorder.member_runs() == []
         assert await self.snapshot(db=db, proposed_change_id=seeded.model.proposed_change) == before
 
+    async def test_a_run_of_requested_results_keeps_a_failure_that_no_result_explains(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        scoped_dataset: dict[str, Any],
+        workflow_recorder: MemberOutcomeWorkflow,
+        context: InfrahubContext,
+    ) -> None:
+        """A member check that raised fails the validator without storing a failed result."""
+        seeded = await self.seed(
+            db=db,
+            client=client,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            dataset=dataset,
+            scoped_dataset=scoped_dataset,
+            name="scoped-untracked-failure",
+            results={"red": SUCCESS, "green": SUCCESS},
+            scope=None,
+        )
+        green_only = seeded.model.model_copy(
+            update={"scope": UserCheckScope(validator_id=seeded.validator_id, check_ids=[seeded.result_ids["green"]])}
+        )
+
+        await validate_user_check_definition(model=green_only, context=context)
+
+        after_some_members = await self.snapshot(db=db, proposed_change_id=green_only.proposed_change)
+        assert [run.name for run in workflow_recorder.member_runs()] == ["green"]
+        assert (after_some_members.state, after_some_members.conclusion) == (ValidatorState.COMPLETED.value, FAILURE)
+
+        # A run of the validator covers every member that a full run would run, so it can end that failure.
+        workflow_recorder.reset()
+        whole = seeded.model.model_copy(update={"scope": UserCheckScope(validator_id=seeded.validator_id)})
+        await validate_user_check_definition(model=whole, context=context)
+
+        after_validator = await self.snapshot(db=db, proposed_change_id=whole.proposed_change)
+        assert sorted(run.name for run in workflow_recorder.member_runs()) == ["blue", "green", "red"]
+        assert (after_validator.state, after_validator.conclusion) == (ValidatorState.COMPLETED.value, SUCCESS)
+
+    async def test_a_member_whose_node_is_gone_does_not_run_and_keeps_its_failed_result_against_the_validator(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        scoped_dataset: dict[str, Any],
+        workflow_recorder: MemberOutcomeWorkflow,
+        context: InfrahubContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        seeded = await self.seed(
+            db=db,
+            client=client,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            dataset=dataset,
+            scoped_dataset=scoped_dataset,
+            name="scoped-node-gone",
+            results={"red": FAILURE, "blue": FAILURE},
+            scope=UserCheckScope(retry_failed_only=True, validator_id=""),
+        )
+        blue_id = dataset["tags"]["blue"].id
+        load_member_nodes = CheckMemberLoader.load_member_nodes
+
+        async def load_without_blue(
+            loader: CheckMemberLoader, *, members: Sequence[GroupMember], parameters: Any
+        ) -> dict[str, InfrahubNode]:
+            nodes = await load_member_nodes(loader, members=members, parameters=parameters)
+            return {member_id: node for member_id, node in nodes.items() if member_id != blue_id}
+
+        monkeypatch.setattr(CheckMemberLoader, "load_member_nodes", load_without_blue)
+
+        await validate_user_check_definition(model=seeded.model, context=context)
+
+        after = await self.snapshot(db=db, proposed_change_id=seeded.model.proposed_change)
+        assert [run.name for run in workflow_recorder.member_runs()] == ["red"]
+        assert after.results[seeded.result_ids["blue"]] == (FAILURE, seeded.instance_ids["blue"])
+        assert (after.state, after.conclusion) == (ValidatorState.COMPLETED.value, FAILURE)
+
+    async def test_a_run_is_refused_when_the_proposed_change_is_not_open(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        scoped_dataset: dict[str, Any],
+        workflow_recorder: MemberOutcomeWorkflow,
+        context: InfrahubContext,
+    ) -> None:
+        seeded = await self.seed(
+            db=db,
+            client=client,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            dataset=dataset,
+            scoped_dataset=scoped_dataset,
+            name="scoped-closed-proposed-change",
+            results={"red": FAILURE},
+            scope=UserCheckScope(retry_failed_only=True, validator_id=""),
+            proposed_change_state=ProposedChangeState.CLOSED.value,
+        )
+        before = await self.snapshot(db=db, proposed_change_id=seeded.model.proposed_change)
+
+        with pytest.raises(
+            ValidationError, match=r"^Unable to trigger check on proposed changes that aren't in the open state$"
+        ):
+            await validate_user_check_definition(model=seeded.model, context=context)
+
+        assert workflow_recorder.member_runs() == []
+        assert await self.snapshot(db=db, proposed_change_id=seeded.model.proposed_change) == before
+
     async def seed_two_definitions(
         self,
         *,
@@ -677,6 +800,7 @@ class TestScopedUserCheckRun(CheckInstanceStoreTestBase):
         scoped_dataset: dict[str, Any],
         name: str,
         results_by_definition: dict[str, dict[str, str]],
+        states_by_definition: dict[str, ValidatorState] | None = None,
     ) -> tuple[RequestProposedChangeUserChecks, dict[str, SeededValidator]]:
         definitions = {
             suffix: await self.create_definition_model(
@@ -700,6 +824,7 @@ class TestScopedUserCheckRun(CheckInstanceStoreTestBase):
                 proposed_change_id=proposed_change.id,
                 branch_name=name,
                 results=results,
+                validator_state=(states_by_definition or {}).get(suffix, ValidatorState.COMPLETED),
             )
             seeded[suffix] = SeededValidator(
                 model=RequestUserCheckDefinitionCheck(
@@ -794,6 +919,42 @@ class TestScopedUserCheckRun(CheckInstanceStoreTestBase):
         assert [(model.check_definition.definition_name, model.scope) for model in submitted] == [
             (
                 "pipeline-failed-only-second",
+                UserCheckScope(retry_failed_only=True, validator_id=seeded["second"].validator_id),
+            )
+        ]
+
+    async def test_a_retry_of_failed_results_leaves_out_a_validator_that_still_runs(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        scoped_dataset: dict[str, Any],
+        workflow_recorder: MemberOutcomeWorkflow,
+        context: InfrahubContext,
+    ) -> None:
+        request, seeded = await self.seed_two_definitions(
+            db=db,
+            client=client,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            dataset=dataset,
+            scoped_dataset=scoped_dataset,
+            name="pipeline-one-running",
+            results_by_definition={"first": {"red": FAILURE}, "second": {"red": FAILURE}},
+            states_by_definition={"first": ValidatorState.IN_PROGRESS},
+        )
+
+        await request_proposed_change_user_checks(
+            model=request.model_copy(update={"scope": UserCheckScope(retry_failed_only=True)}), context=context
+        )
+
+        assert [
+            (model.check_definition.definition_name, model.scope) for model in self.submitted(workflow_recorder)
+        ] == [
+            (
+                "pipeline-one-running-second",
                 UserCheckScope(retry_failed_only=True, validator_id=seeded["second"].validator_id),
             )
         ]

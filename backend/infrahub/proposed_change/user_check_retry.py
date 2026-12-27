@@ -10,7 +10,7 @@ from infrahub.exceptions import ValidationError
 from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from infrahub.checks.instances import CheckInstanceSet
     from infrahub.core.regeneration.models import MemberSelection
@@ -37,8 +37,8 @@ class UserCheckRunPlan:
     decisions: list[MemberDecision]
     """The members to run, in the order of the target group."""
 
-    keeps_failure: bool
-    """An unresolved result remains that this run neither updates nor deletes."""
+    covers_every_member: bool
+    """The run covers the members that a full run would run, as a run of the validator does."""
 
 
 class UserCheckRunPlanner:
@@ -56,8 +56,10 @@ class UserCheckRunPlanner:
         member_ids: Sequence[str],
         instances: CheckInstanceSet,
         results: Sequence[UserCheckResultState],
+        validator_failed: bool,
     ) -> None:
         self.definition_name = definition_name
+        self._validator_failed = validator_failed
         self._member_ids = list(member_ids)
         self._instance_ids_by_member: dict[str, str] = {}
         for member_id in self._member_ids:
@@ -82,7 +84,7 @@ class UserCheckRunPlanner:
                 f"No member of {self.definition_name} runs for the current changes of the branch. "
                 "Run the user checks to refresh them."
             )
-        return self._plan(decisions=decisions)
+        return UserCheckRunPlan(decisions=decisions, covers_every_member=True)
 
     def plan_requested(self, *, requested: Sequence[UserCheckResultState], failed_only: bool) -> UserCheckRunPlan:
         """Plan a run of the members of the requested results, or of the unresolved ones among them.
@@ -101,7 +103,9 @@ class UserCheckRunPlanner:
         selected = [result for result in requested if result.is_unresolved] if failed_only else list(requested)
         if not selected:
             raise self._no_failed_result()
-        return self._plan(decisions=self._decisions_of(results=selected, failed_only=failed_only))
+        return UserCheckRunPlan(
+            decisions=self._decisions_of(results=selected, failed_only=failed_only), covers_every_member=False
+        )
 
     def plan_failed(self) -> UserCheckRunPlan:
         """Plan a run of the members whose result failed or did not finish.
@@ -118,7 +122,19 @@ class UserCheckRunPlanner:
             raise ValidationError(
                 f"No failed user check of {self.definition_name} matches a current member. Run the user checks again."
             )
-        return self._plan(decisions=decisions)
+        return UserCheckRunPlan(decisions=decisions, covers_every_member=False)
+
+    def keeps_failure(self, *, plan: UserCheckRunPlan, running_instance_ids: Collection[str]) -> bool:
+        """Tell whether the validator stays failed after the run, given the check instances that really run.
+
+        A planned member can drop out before its check starts, so the answer cannot come from the plan alone.
+        A validator that failed with no unresolved result, as when a member check raised, can only recover from a run
+        that covers every member.
+        """
+        unresolved = [result for result in self._results if result.is_unresolved]
+        if any(result.check_instance_id not in running_instance_ids for result in unresolved):
+            return True
+        return self._validator_failed and not unresolved and not plan.covers_every_member
 
     def _no_failed_result(self) -> ValidationError:
         return ValidationError(f"No failed user check was found for {self.definition_name}. Run the user checks again.")
@@ -137,14 +153,3 @@ class UserCheckRunPlanner:
             for member_id in self._member_ids
             if member_id in member_ids
         ]
-
-    def _plan(self, *, decisions: list[MemberDecision]) -> UserCheckRunPlan:
-        running_instance_ids = {
-            self._instance_ids_by_member[decision.member_id]
-            for decision in decisions
-            if decision.member_id in self._instance_ids_by_member
-        }
-        keeps_failure = any(
-            result.is_unresolved and result.check_instance_id not in running_instance_ids for result in self._results
-        )
-        return UserCheckRunPlan(decisions=decisions, keeps_failure=keeps_failure)

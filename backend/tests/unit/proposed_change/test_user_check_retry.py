@@ -18,6 +18,7 @@ from infrahub.proposed_change.user_check_retry import (
 DEFINITION_ID = "definition-1"
 DEFINITION_NAME = "check-tags"
 MEMBER_IDS = ["tag-1", "tag-2", "tag-3", "tag-4"]
+INSTANCE_IDS = {"tag-1": "instance-1", "tag-2": "instance-2", "tag-3": "instance-3"}
 
 
 def _instance(member_id: str | None, instance_id: str) -> StoredCheckInstance:
@@ -28,9 +29,7 @@ def _instance(member_id: str | None, instance_id: str) -> StoredCheckInstance:
 
 INSTANCES = CheckInstanceSet(
     kept={
-        "tag-1": _instance("tag-1", "instance-1"),
-        "tag-2": _instance("tag-2", "instance-2"),
-        "tag-3": _instance("tag-3", "instance-3"),
+        **{member_id: _instance(member_id, instance_id) for member_id, instance_id in INSTANCE_IDS.items()},
         # The tag that left the target group keeps its instance until a run over every member deletes it.
         "tag-gone": _instance("tag-gone", "instance-gone"),
     }
@@ -45,13 +44,14 @@ FAILED_WITHOUT_INSTANCE = UserCheckResultState(result_id="result-old", check_ins
 FAILED_AGAIN = UserCheckResultState(result_id="result-1b", check_instance_id="instance-1", conclusion="failure")
 
 
-def _planner(*results: UserCheckResultState) -> UserCheckRunPlanner:
+def _planner(*results: UserCheckResultState, validator_failed: bool = True) -> UserCheckRunPlanner:
     return UserCheckRunPlanner(
         definition_name=DEFINITION_NAME,
         targeted=True,
         member_ids=MEMBER_IDS,
         instances=INSTANCES,
         results=results,
+        validator_failed=validator_failed,
     )
 
 
@@ -59,43 +59,56 @@ def _requested(member_id: str, detail: str = REQUESTED_DETAIL) -> MemberDecision
     return MemberDecision(member_id=member_id, runs=True, reason=MemberRunReason.REQUESTED, detail=detail)
 
 
+def _keeps_failure(planner: UserCheckRunPlanner, plan: UserCheckRunPlan) -> bool:
+    """Tell whether the validator stays failed when every planned member runs."""
+    running_instance_ids = {INSTANCE_IDS[decision.member_id] for decision in plan.decisions}
+    return planner.keeps_failure(plan=plan, running_instance_ids=running_instance_ids)
+
+
 @dataclass(frozen=True)
 class PlanCase:
     name: str
     results: tuple[UserCheckResultState, ...]
-    expected: UserCheckRunPlan
+    expected_decisions: list[MemberDecision]
+    expected_keeps_failure: bool
 
 
 FAILED_ONLY_CASES = [
     PlanCase(
         name="runs_the_members_of_failed_and_unfinished_results",
         results=(FAILED, UNFINISHED, PASSED),
-        expected=UserCheckRunPlan(
-            decisions=[_requested("tag-1", FAILED_RESULT_DETAIL), _requested("tag-2", FAILED_RESULT_DETAIL)],
-            keeps_failure=False,
-        ),
+        expected_decisions=[_requested("tag-1", FAILED_RESULT_DETAIL), _requested("tag-2", FAILED_RESULT_DETAIL)],
+        expected_keeps_failure=False,
     ),
     PlanCase(
         name="keeps_the_validator_failed_for_a_failed_result_of_a_member_that_left_the_group",
         results=(FAILED, FAILED_OF_LEFT_MEMBER),
-        expected=UserCheckRunPlan(decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)], keeps_failure=True),
+        expected_decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)],
+        expected_keeps_failure=True,
     ),
     PlanCase(
         name="keeps_the_validator_failed_for_a_failed_result_without_a_check_instance",
         results=(FAILED, FAILED_WITHOUT_INSTANCE),
-        expected=UserCheckRunPlan(decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)], keeps_failure=True),
+        expected_decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)],
+        expected_keeps_failure=True,
     ),
     PlanCase(
         name="runs_a_member_once_when_it_has_two_failed_results",
         results=(FAILED, FAILED_AGAIN),
-        expected=UserCheckRunPlan(decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)], keeps_failure=False),
+        expected_decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)],
+        expected_keeps_failure=False,
     ),
 ]
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FAILED_ONLY_CASES])
 def test_failed_retry_runs_the_members_of_unresolved_results(case: PlanCase) -> None:
-    assert _planner(*case.results).plan_failed() == case.expected
+    planner = _planner(*case.results)
+
+    plan = planner.plan_failed()
+
+    assert plan.decisions == case.expected_decisions
+    assert _keeps_failure(planner, plan) is case.expected_keeps_failure
 
 
 def test_failed_retry_refuses_when_no_result_is_unresolved() -> None:
@@ -116,25 +129,28 @@ def test_failed_retry_refuses_when_no_unresolved_result_matches_a_current_member
 def test_requested_results_run_their_members_and_keep_the_validator_failed_for_the_other_unresolved_results() -> None:
     planner = _planner(FAILED, UNFINISHED, PASSED)
 
-    assert planner.plan_requested(requested=[PASSED], failed_only=False) == UserCheckRunPlan(
-        decisions=[_requested("tag-3")], keeps_failure=True
-    )
+    plan = planner.plan_requested(requested=[PASSED], failed_only=False)
+
+    assert plan.decisions == [_requested("tag-3")]
+    assert _keeps_failure(planner, plan) is True
 
 
 def test_requested_results_that_cover_every_unresolved_result_leave_nothing_to_keep() -> None:
     planner = _planner(FAILED, UNFINISHED, PASSED)
 
-    assert planner.plan_requested(requested=[UNFINISHED, FAILED], failed_only=False) == UserCheckRunPlan(
-        decisions=[_requested("tag-1"), _requested("tag-2")], keeps_failure=False
-    )
+    plan = planner.plan_requested(requested=[UNFINISHED, FAILED], failed_only=False)
+
+    assert plan.decisions == [_requested("tag-1"), _requested("tag-2")]
+    assert _keeps_failure(planner, plan) is False
 
 
 def test_requested_results_with_failed_only_run_only_the_unresolved_ones() -> None:
     planner = _planner(FAILED, UNFINISHED, PASSED)
 
-    assert planner.plan_requested(requested=[FAILED, PASSED], failed_only=True) == UserCheckRunPlan(
-        decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)], keeps_failure=True
-    )
+    plan = planner.plan_requested(requested=[FAILED, PASSED], failed_only=True)
+
+    assert plan.decisions == [_requested("tag-1", FAILED_RESULT_DETAIL)]
+    assert _keeps_failure(planner, plan) is True
 
 
 def test_requested_results_with_failed_only_refuse_when_all_of_them_passed() -> None:
@@ -162,6 +178,31 @@ def test_a_requested_result_without_a_check_instance_is_refused() -> None:
         _planner(FAILED_WITHOUT_INSTANCE).plan_requested(requested=[FAILED_WITHOUT_INSTANCE], failed_only=False)
 
 
+def test_a_planned_member_that_does_not_run_leaves_its_unresolved_result_to_keep_the_validator_failed() -> None:
+    planner = _planner(FAILED, UNFINISHED)
+    plan = planner.plan_failed()
+
+    # The node of the member of the second result was deleted after the group was read, so its check does not start.
+    assert planner.keeps_failure(plan=plan, running_instance_ids={"instance-1"}) is True
+    assert planner.keeps_failure(plan=plan, running_instance_ids={"instance-1", "instance-2"}) is False
+
+
+def test_a_validator_that_failed_without_an_unresolved_result_stays_failed_after_a_run_of_some_members() -> None:
+    planner = _planner(PASSED, validator_failed=True)
+
+    plan = planner.plan_requested(requested=[PASSED], failed_only=False)
+
+    assert _keeps_failure(planner, plan) is True
+
+
+def test_a_validator_that_passed_is_not_kept_failed_by_a_run_of_some_members() -> None:
+    planner = _planner(PASSED, validator_failed=False)
+
+    plan = planner.plan_requested(requested=[PASSED], failed_only=False)
+
+    assert _keeps_failure(planner, plan) is False
+
+
 def _selection(*run_member_ids: str) -> MemberSelection:
     return MemberSelection(
         decisions=[
@@ -177,26 +218,32 @@ def _selection(*run_member_ids: str) -> MemberSelection:
 
 
 def test_a_selected_run_keeps_the_validator_failed_for_an_unresolved_result_of_a_member_it_does_not_run() -> None:
-    plan = _planner(FAILED, UNFINISHED, PASSED).plan_selected(selection=_selection("tag-1", "tag-3"))
+    planner = _planner(FAILED, UNFINISHED, PASSED)
 
-    assert plan == UserCheckRunPlan(
-        decisions=[
-            MemberDecision(
-                member_id="tag-1", runs=True, reason=MemberRunReason.IMPACTED, detail="impacted by the change"
-            ),
-            MemberDecision(
-                member_id="tag-3", runs=True, reason=MemberRunReason.IMPACTED, detail="impacted by the change"
-            ),
-        ],
-        keeps_failure=True,
-    )
+    plan = planner.plan_selected(selection=_selection("tag-1", "tag-3"))
+
+    assert plan.decisions == [
+        MemberDecision(member_id="tag-1", runs=True, reason=MemberRunReason.IMPACTED, detail="impacted by the change"),
+        MemberDecision(member_id="tag-3", runs=True, reason=MemberRunReason.IMPACTED, detail="impacted by the change"),
+    ]
+    assert _keeps_failure(planner, plan) is True
 
 
 def test_a_selected_run_that_covers_every_unresolved_result_keeps_nothing() -> None:
-    plan = _planner(FAILED, UNFINISHED, PASSED).plan_selected(selection=_selection("tag-1", "tag-2"))
+    planner = _planner(FAILED, UNFINISHED, PASSED)
+
+    plan = planner.plan_selected(selection=_selection("tag-1", "tag-2"))
 
     assert [decision.member_id for decision in plan.decisions] == ["tag-1", "tag-2"]
-    assert plan.keeps_failure is False
+    assert _keeps_failure(planner, plan) is False
+
+
+def test_a_selected_run_ends_a_failure_that_no_result_explains_because_it_covers_every_selected_member() -> None:
+    planner = _planner(PASSED, validator_failed=True)
+
+    plan = planner.plan_selected(selection=_selection("tag-1", "tag-3"))
+
+    assert _keeps_failure(planner, plan) is False
 
 
 def test_a_selected_run_without_a_member_to_run_is_refused() -> None:
@@ -216,8 +263,10 @@ def test_a_global_check_is_planned_through_the_instance_without_a_member() -> No
         member_ids=[DEFINITION_ID],
         instances=global_instances,
         results=[result],
+        validator_failed=True,
     )
 
-    assert planner.plan_failed() == UserCheckRunPlan(
-        decisions=[_requested(DEFINITION_ID, FAILED_RESULT_DETAIL)], keeps_failure=False
-    )
+    plan = planner.plan_failed()
+
+    assert plan.decisions == [_requested(DEFINITION_ID, FAILED_RESULT_DETAIL)]
+    assert planner.keeps_failure(plan=plan, running_instance_ids={"instance-global"}) is False

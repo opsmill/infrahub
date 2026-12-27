@@ -288,9 +288,11 @@ time that the reviewer did not ask for.
 - **FR-027**: A scoped re-run MUST NOT delete a result, a check instance or a validator (FR-006). A
   result that it does not run stays, even when its member left the target group or the branch no
   longer selects it. Only a full run removes them.
-- **FR-028**: A scoped re-run MUST be refused while the validator has not completed. It MUST leave
-  the validator failed while a failed or unknown result remains that the run does not run, so that a
-  run of passing members never turns a failed validator into a success.
+- **FR-028**: A scoped re-run MUST be refused while the validator has not completed, and when the
+  proposed change is not open. It MUST leave the validator failed while a failed or unknown result
+  remains that the run does not run, and while the validator failed with no such result and the run
+  covers only some members, so that a run of passing members never turns a failed validator into a
+  success. A member whose node no longer exists does not run, so its result remains.
 - **FR-029**: A scoped re-run MUST store an unknown result for each member it runs before it starts
   the checks, so that a check that never starts stays findable by a later retry of failed results.
   A full run does not do this: it saves each result once, with its final state.
@@ -477,8 +479,9 @@ split in FR-023, which also changes what a retry of Repository checks runs.
   menu of a user validator and the card of a check use it.
 - Tagging a run of a check definition with the members it runs for, so that it appears in the Tasks
   tab of each member. On Prefect 3.9.8 a flow run accepted 200,000 tags in a test, but the events of
-  its state changes carry at most 100 related resources and leave out tags first, and a target group
-  has no upper size, so the number of tags cannot be bounded.
+  its state changes carry a limited number of related resources (100 by default, 500 in the Infrahub
+  image) and leave out tags first, and a target group has no upper size, so the number of tags cannot
+  be bounded.
 - UI or API runs that update proposed change validators, and retrying one member from the task log
   (INFP-161).
 - Re-running checks when the branch changes after the pipeline ran (INFP-523).

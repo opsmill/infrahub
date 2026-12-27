@@ -1,1 +1,1 @@
-Added the option to run one user-defined check again, only its failed members, or one member, from the CI Pipeline tab of a proposed change and through the `CoreProposedChangeRunCheck` mutation with `check_type` set to `USER`.
+Added the option to run the checks of one user-defined check definition again, only its failed checks, or chosen checks, from the CI Pipeline tab of a proposed change and through the `CoreProposedChangeRunCheck` mutation with `check_type` set to `USER`.

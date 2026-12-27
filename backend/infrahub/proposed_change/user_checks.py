@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub_sdk.protocols import CoreCheckDefinition, CoreStandardCheck, CoreUserValidator
+from infrahub_sdk.protocols import CoreCheckDefinition, CoreProposedChange, CoreStandardCheck, CoreUserValidator
 
 from infrahub.checks.instances import CheckInstanceDefinition, CheckInstanceSet
 from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
@@ -35,7 +35,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.checks_runner import complete_validator_as_failed, run_checks_until_drained
 from infrahub.exceptions import ValidationError
 from infrahub.git.models import UserCheckData, UserCheckValidation
-from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS
+from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS, ProposedChangeState
 from infrahub.proposed_change.models import (
     RequestProposedChangeUserChecks,
     RequestUserCheckDefinitionCheck,
@@ -71,7 +71,7 @@ NO_QUERY_DETAIL = "the check definition has no query"
 NO_FINGERPRINT_DETAIL = "the check definition has no fingerprint"
 NOT_SELECTED_DETAIL = "the branch changes nothing the check definition depends on"
 MEMBERS_FIELD = "members"
-PENDING_MESSAGE = "The check is running"
+PENDING_MESSAGE = "The check has not reported a result yet"
 
 
 class DefinitionSelector(Protocol):
@@ -758,11 +758,13 @@ class UserCheckDefinitionValidation:
         The run changes nothing before it is accepted: a refusal or a failure to plan leaves the validator as it was.
 
         Raises:
-            ValidationError: when the validator is missing, is not the requested one, is still running, or when no
-                member of the scope can run.
+            ValidationError: when the proposed change is not open, the validator is missing, is not the requested one,
+                is still running, or when no member of the scope can run.
 
         """
         definition = model.check_definition
+        proposed_change = await self.client.get(kind=CoreProposedChange, id=model.proposed_change)
+        ProposedChangeState(proposed_change.state.value).validate_state_check_run()
         validator = self._require_finished_validator(previous=previous, scope=scope, definition=definition)
         stored = await self.validators.load_results(validator_id=validator.id)
         members, instances, added_member_ids = await self._load_state(definition=definition)
@@ -774,6 +776,7 @@ class UserCheckDefinitionValidation:
             else [definition.definition_id],
             instances=instances,
             results=[_result_state(result) for result in stored],
+            validator_failed=validator.conclusion.value == ValidatorConclusion.FAILURE.value,
         )
         if scope.check_ids is not None:
             plan = planner.plan_requested(
@@ -790,10 +793,10 @@ class UserCheckDefinitionValidation:
             )
             plan = planner.plan_selected(selection=selection)
         self.log.info(describe_member_decisions(plan.decisions))
-        if plan.keeps_failure:
-            self.log.info("The validator stays failed: a failed result that this run does not run remains")
 
-        await self._run_scoped_members(model=model, validator=validator, plan=plan, members=members, stored=stored)
+        await self._run_scoped_members(
+            model=model, validator=validator, planner=planner, plan=plan, members=members, stored=stored
+        )
 
     @staticmethod
     def _require_finished_validator(
@@ -830,6 +833,7 @@ class UserCheckDefinitionValidation:
         *,
         model: RequestUserCheckDefinitionCheck,
         validator: CoreUserValidator,
+        planner: UserCheckRunPlanner,
         plan: UserCheckRunPlan,
         members: Sequence[GroupMember],
         stored: Sequence[CoreStandardCheck],
@@ -851,13 +855,19 @@ class UserCheckDefinitionValidation:
             self.log.exception(f"The checks of {definition.definition_name} could not start")
             await self._fail_validator(validator=started, proposed_change_id=model.proposed_change)
             raise
+        # A planned member whose node no longer exists does not run, so the answer comes from the checks that do.
+        keeps_failure = planner.keeps_failure(
+            plan=plan, running_instance_ids={check.check_instance_id for check in checks}
+        )
+        if keeps_failure:
+            self.log.info("The validator stays failed: a failed result that this run does not run remains")
         await run_checks_until_drained(
             checks=self._executions(checks=checks),
             validator=started,
             context=self.context,
             event_service=self.event_service,
             proposed_change_id=model.proposed_change,
-            keeps_failure=plan.keeps_failure,
+            keeps_failure=keeps_failure,
         )
 
     async def _fail_without_run(
@@ -1148,10 +1158,18 @@ class UserCheckPipeline:
             if not targets:
                 raise ValidationError("The user validator does not belong to this proposed change.")
         else:
-            targets = await self._validators_with_unresolved_results(validators=validators)
+            with_failures = await self._validators_with_unresolved_results(validators=validators)
+            targets = [
+                validator for validator in with_failures if validator.state.value == ValidatorState.COMPLETED.value
+            ]
+            for validator in with_failures:
+                if validator not in targets:
+                    self.log.info(f"The validator {validator.id} does not run again: it has not completed")
             if not targets:
                 raise ValidationError(
                     "No failed user check was found in this proposed change. Run the user checks again."
+                    if not with_failures
+                    else "The user validators with a failed check have not completed. Run the failed checks again when they have."
                 )
 
         definitions = {

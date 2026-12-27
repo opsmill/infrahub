@@ -151,16 +151,18 @@ a retry of failed artifacts takes the shorter `RETRY_ARTIFACTS` route (`pipeline
 | `retry_failed_only` and `check_ids` | the members of the unresolved results among those (`plan_requested`) | `REQUESTED` |
 
 - `UserCheckPipeline._plan_scoped` picks the definitions: the one of `validator_id`, or without it the
-  definition of every user validator of the proposed change that has an unresolved result, found in
-  one read of `CoreStandardCheck` filtered by conclusion. It does not use the branch changes, deletes no
-  validator and submits one `RequestUserCheckDefinitionCheck` with the scope for each definition.
+  definition of every completed user validator of the proposed change that has an unresolved result, found in
+  one read of `CoreStandardCheck` filtered by conclusion (a validator that still runs is logged and left out).
+  It does not use the branch changes, deletes no validator and submits one `RequestUserCheckDefinitionCheck`
+  with the scope for each definition.
 - `UserCheckDefinitionValidation._validate_scoped` runs under the same `user-check-validation` lock as
-  a full run. It refuses the run, before it changes anything, when the validator is missing, is not the
-  one in the scope, has not completed, or when no member can run (`ValidationError`). The pipeline task
+  a full run. It refuses the run, before it changes anything, when the proposed change is not open, the
+  validator is missing, is not the one in the scope, has not completed, or when no member can run
+  (`ValidationError`). The pipeline task
   has already returned by then, so a client sees the refusal in the task log only.
 - A result belongs to its member through `check_instance_id` and the check instance's `object`
   (`UserCheckRunPlanner` reads the instances loaded for the definition), never through its name.
-- A scoped run deletes nothing: no result, check instance or validator (FR-006, FR-027). A failed result
+- A scoped run deletes nothing: no result, check instance or validator. A failed result
   that the run does not run, for example one of a member that left the target group, stays and keeps the
   validator failed until a full run removes it.
 - Before a scoped run starts its checks, `UserValidatorStore.mark_pending` stores an unknown result for
@@ -169,14 +171,18 @@ a retry of failed artifacts takes the shorter `RETRY_ARTIFACTS` route (`pipeline
   of failed results would find it. A full run does not write it, because every save of a result is an event.
 - `run_checks_until_drained(keeps_failure=True)` sets the validator conclusion to `failure` before the
   checks start, so the validator completes as failed whatever the checks of the run report. The
-  artifact flow passes the same argument. `UserCheckRunPlan.keeps_failure` is true when an unresolved
-  result belongs to a check instance that the run does not run.
+  artifact flow passes the same argument. `UserCheckRunPlanner.keeps_failure` decides it after the member
+  checks are built, from the check instances that really run, because a planned member whose node was
+  deleted since the group was read does not run. It is true when an unresolved result, including one with no
+  check instance, belongs to a check instance that does not run. It is also true when the validator failed
+  with no unresolved result, as when a member check raised, and the run covers only some members: only a run
+  of the validator, which covers every member a full run would run, can end that failure.
 
-A run of a check definition is not tagged with its members. Prefect 3.9.8 accepted 200,000 tags on a
-flow run in a test (the update took 0.13 s and a tag filter 0.5 s on SQLite), but a state-change event
-carries at most `PREFECT_EVENTS_MAXIMUM_RELATED_RESOURCES` (100) related resources and leaves tags out
-first, the task list turns every `node/` tag into a related node of the task, and a target group has no
-upper size. Each member run is already tagged with its check instance (`run_user_check`).
+A run of a check definition is not tagged with its members. Prefect 3.9.8 accepted 200,000 tags on one flow
+run in a test, and updating and filtering by tag stayed fast, but a state-change event carries at most
+`PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES` related resources (100 by default, 500 in the Infrahub image) and
+leaves tags out first, the task list turns every `node/` tag into a related node of the task, and a target
+group has no upper size. Each member run is already tagged with its check instance (`run_user_check`).
 
 ## Locks
 

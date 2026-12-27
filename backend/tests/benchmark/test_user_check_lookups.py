@@ -214,7 +214,12 @@ def test_plan_failed_retry_of_a_large_definition(benchmark: BenchmarkFixture) ->
 
     def plan() -> list[str]:
         planner = UserCheckRunPlanner(
-            definition_name="naming", targeted=True, member_ids=member_ids, instances=instances, results=results
+            definition_name="naming",
+            targeted=True,
+            member_ids=member_ids,
+            instances=instances,
+            results=results,
+            validator_failed=False,
         )
         return [decision.member_id for decision in planner.plan_failed().decisions]
 

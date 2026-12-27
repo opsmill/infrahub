@@ -226,7 +226,11 @@ export function useCheckActions({
       }),
   };
 
-  /** A definition runs on its own, while another validator runs with every validator of its check type. */
+  /**
+   * The run of an artifact definition waits only for that definition, while the run of another validator covers every
+   * validator of its check type, so it waits for all of them. The retry and the run again of a user validator are
+   * scoped to it and wait only for that validator.
+   */
   const unavailableReasonOf = (v: ValidatorItem) => {
     if (!isKnownKind(v.__typename)) return UNSUPPORTED;
     const isWaiting = isArtifactValidator(v)
@@ -235,12 +239,29 @@ export function useCheckActions({
     return isWaiting ? WAIT_FOR_RUN : undefined;
   };
 
-  const validatorActions = (v: ValidatorItem): ScopeAction[] => {
+  const retryActionOf = (
+    v: ValidatorItem,
+    { description, unavailable }: { description: string; unavailable?: string }
+  ): ScopeAction => {
     const failed = failedCountOf(v);
+    const retryKey = `validator:${v.id}:retry`;
+    return {
+      key: "retry",
+      label: retryLabel(failed),
+      description,
+      reason: reasonFor(
+        retryKey,
+        unavailable ??
+          (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
+      ),
+      onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),
+    };
+  };
+
+  const validatorActions = (v: ValidatorItem): ScopeAction[] => {
     const unavailable = unavailableReasonOf(v);
     const runKey = `validator:${v.id}:run`;
-    const retryKey = `validator:${v.id}:retry`;
-    // The backend has no request that retries only the failed checks of another check type.
+    // The backend retries only the failed checks of an artifact definition or of a user validator.
     if (!isArtifactValidator(v)) {
       const text = rowRunTextOf(v);
       const runAll: ScopeAction = {
@@ -279,17 +300,7 @@ export function useCheckActions({
               message: () => `Running ${nameOf(v)} again.`,
             }),
         },
-        {
-          key: "retry",
-          label: retryLabel(failed),
-          description: RUNS_FAILED,
-          reason: reasonFor(
-            retryKey,
-            ownUnavailable ??
-              (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
-          ),
-          onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),
-        },
+        retryActionOf(v, { description: RUNS_FAILED, unavailable: ownUnavailable }),
       ];
     }
     return [
@@ -301,17 +312,7 @@ export function useCheckActions({
         reason: reasonFor(runKey, unavailable),
         onPress: () => setConfirmRunAll(v),
       },
-      {
-        key: "retry",
-        label: retryLabel(failed),
-        description: RENDERS_FAILED,
-        reason: reasonFor(
-          retryKey,
-          unavailable ??
-            (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
-        ),
-        onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),
-      },
+      retryActionOf(v, { description: RENDERS_FAILED, unavailable }),
     ];
   };
 
