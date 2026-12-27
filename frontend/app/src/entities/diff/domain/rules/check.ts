@@ -21,6 +21,18 @@ export const isArtifactValidator = <T extends { __typename: ValidatorKind }>(
 ): validator is Extract<T, { __typename: "CoreArtifactValidator" }> =>
   validator.__typename === "CoreArtifactValidator";
 
+export const isUserValidator = <T extends { __typename: ValidatorKind }>(
+  validator: T
+): validator is Extract<T, { __typename: "CoreUserValidator" }> =>
+  validator.__typename === "CoreUserValidator";
+
+/**
+ * The backend runs one validator of these types on its own, and retries only its failed checks or only some of
+ * its checks; the other types run with every validator of their check type.
+ */
+export const runsOnItsOwn = <T extends { __typename: ValidatorKind }>(validator: T) =>
+  isArtifactValidator(validator) || isUserValidator(validator);
+
 /** The API can return a validator type added after this page was built, which has no check type to request. */
 export const isKnownKind = (kind: string): kind is ValidatorKind =>
   Object.hasOwn(CHECK_TYPES, kind);

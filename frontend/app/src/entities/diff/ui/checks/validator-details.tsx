@@ -246,6 +246,7 @@ function ValidatorChecks({
               key={check.id}
               check={check}
               artifactName={artifactNameOf(validator)}
+              runVerb={isArtifactValidator(validator) ? "Render" : "Run"}
               isRunning={running}
               runState={runStateOf(check)}
               action={withPinnedPage(checkAction(check))}

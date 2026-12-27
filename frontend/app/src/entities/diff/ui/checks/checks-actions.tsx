@@ -15,7 +15,7 @@ import { classNames } from "@/shared/utils/common";
 import type { StateTone } from "./checks-text";
 
 export type ScopeAction = {
-  key: "retry" | "run";
+  key: "retry" | "run" | "rerun";
   label: string;
   /** What the action runs, when the label alone does not say it. */
   description?: string;

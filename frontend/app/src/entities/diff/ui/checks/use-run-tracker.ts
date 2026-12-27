@@ -11,7 +11,7 @@ import { RUN_START_WINDOW_MS } from "@/entities/diff/ui/queries/get-validators.q
 export type RunState = "queued" | "running";
 
 export type RunScope = {
-  /** Set for a run of one artifact definition, the only run whose row and cards can show it before the API does. */
+  /** Set for a run of one artifact definition or user validator, the runs whose row and cards can show it before the API does. */
   validatorId?: string;
   /** For a run of whole check types, as the backend has no request for one validator of the other types. */
   checkTypes?: CheckType[];

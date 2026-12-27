@@ -51,9 +51,18 @@ interface CheckCardProps {
   /** The state of a run requested for this check, which the check's own result does not show yet. */
   runState?: RunState;
   action?: ScopeAction;
+  /** What the action of a passed check does to it, for its label: artifacts render, other checks run. */
+  runVerb?: "Render" | "Run";
 }
 
-export function CheckCard({ check, isRunning, runState, action, artifactName }: CheckCardProps) {
+export function CheckCard({
+  check,
+  isRunning,
+  runState,
+  action,
+  artifactName,
+  runVerb = "Render",
+}: CheckCardProps) {
   const [showMessage, setShowMessage] = React.useState(false);
   const schemaKindLabel = useAtomValue(schemaKindLabelState);
   const state = stateOf(check, isRunning, runState);
@@ -112,8 +121,8 @@ export function CheckCard({ check, isRunning, runState, action, artifactName }: 
               variant={action.key === "retry" ? "outline" : "ghost"}
               className={action.key === "retry" ? undefined : HIT_AREA}
               reason={action.reason}
-              tooltip={action.key === "retry" ? undefined : "Render again"}
-              aria-label={action.key === "retry" ? `Retry ${target}` : `Render ${target} again`}
+              tooltip={action.key === "retry" ? undefined : `${runVerb} again`}
+              aria-label={action.key === "retry" ? `Retry ${target}` : `${runVerb} ${target} again`}
               onPress={action.onPress}
             >
               <Icon icon="mdi:reload" />

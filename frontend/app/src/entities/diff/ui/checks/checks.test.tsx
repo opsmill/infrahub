@@ -245,7 +245,7 @@ describe("CI Pipeline tab", () => {
     ).toBeNull();
   });
 
-  test("offers no retry for a failed user-defined check and no action on its checks", async () => {
+  test("offers Run again and Retry in the menu of a failed user-defined check, and an action on its checks", async () => {
     // GIVEN
     givenValidators([
       generateOtherValidator("CoreUserValidator", {
@@ -266,8 +266,201 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(component.getByRole("menuitem", { name: /^Run all user-defined checks/ }))
       .toBeVisible();
-    expect(component.getByRole("menuitem", { name: /^Retry/ }).query()).toBeNull();
-    expect(component.getByRole("button", { name: /^(Retry|Render) naming/ }).query()).toBeNull();
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Run again/ })
+          .getByText(
+            "Runs again the members of this check definition that this branch selects, including those that passed. It removes no result"
+          )
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Retry 1 failed/ })
+          .getByText("Runs again only the members whose check failed or did not finish")
+      )
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Retry naming: leaf-01" }))
+      .toBeVisible();
+  });
+
+  test("runs one user-defined check again from its menu, as a request limited to its validator", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", { id: "user-1", display_label: "Check: naming" }),
+    ]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Actions for naming" }).first().click();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: /^Run again/ }).click();
+
+    // THEN
+    await expect
+      .poll(sentRequests)
+      .toEqual([
+        { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "USER", validatorId: "user-1" },
+      ]);
+    await expect.element(component.getByText("Running naming again.")).toBeVisible();
+  });
+
+  test("retries only the failed members of a user-defined check from its menu", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 2 },
+      }),
+    ]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Actions for naming" }).first().click();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: /^Retry 2 failed/ }).click();
+
+    // THEN
+    await expect.poll(sentRequests).toEqual([
+      {
+        proposedChangeId: PROPOSED_CHANGE_ID,
+        checkType: "USER",
+        validatorId: "user-1",
+        retryFailedOnly: true,
+      },
+    ]);
+    await expect.element(component.getByText("Retrying 2 failed checks of naming.")).toBeVisible();
+  });
+
+  test("disables Retry of a user-defined check that recorded no failed result, and says to use Run all", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 0 },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for naming" }).first().click();
+
+    // THEN
+    const retry = component.getByRole("menuitem", { name: /^Retry failed/ });
+    await expect.element(retry).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(retry.getByText("It recorded no failed check to retry; use Run all"))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: /^Run again/ }))
+      .not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("disables Run again and Retry of a user-defined check while it runs, and says to wait", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        state: { value: "in_progress" },
+        failed_checks: { count: 1 },
+      }),
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-2",
+        display_label: "Check: vlans",
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for naming" }).first().click();
+
+    // THEN
+    for (const name of [/^Run again/, /^Retry/]) {
+      const item = component.getByRole("menuitem", { name });
+      await expect.element(item).toHaveAttribute("aria-disabled", "true");
+      await expect.element(item.getByText("Wait for the current run to finish")).toBeVisible();
+    }
+  });
+
+  test("keeps Run again of a user-defined check available while another user-defined check runs", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        state: { value: "in_progress" },
+      }),
+      generateOtherValidator("CoreUserValidator", { id: "user-2", display_label: "Check: vlans" }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for vlans" }).first().click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: /^Run again/ }))
+      .not.toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(component.getByRole("menuitem", { name: /^Run all user-defined checks/ }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("retries one failed user check from its card", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 1 },
+      }),
+    ]);
+    givenChecks([generateUserCheck({ id: "check-1", conclusion: { value: "failure" } })]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Retry naming: leaf-01" }).click();
+
+    // THEN
+    await expect.poll(sentRequests).toEqual([
+      {
+        proposedChangeId: PROPOSED_CHANGE_ID,
+        checkType: "USER",
+        validatorId: "user-1",
+        checkIds: ["check-1"],
+        retryFailedOnly: true,
+      },
+    ]);
+  });
+
+  test("runs one passed user check again from its card", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", { id: "user-1", display_label: "Check: naming" }),
+    ]);
+    givenChecks([generateUserCheck({ id: "check-2", name: { value: "naming: leaf-02" } })]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Run naming: leaf-02 again" }).click();
+
+    // THEN
+    await expect.poll(sentRequests).toEqual([
+      {
+        proposedChangeId: PROPOSED_CHANGE_ID,
+        checkType: "USER",
+        validatorId: "user-1",
+        checkIds: ["check-2"],
+      },
+    ]);
+    await expect.element(component.getByText("Running naming: leaf-02 again.")).toBeVisible();
   });
 
   test("runs all user-defined checks from the menu of one of them, as one request of that type", async () => {

@@ -28786,13 +28786,13 @@ export type ProposedChangeRequestRunCheck = {
 };
 
 export type ProposedChangeRequestRunCheckInput = {
-  /** Limit artifact checks to the targets of these existing checks. Requires validator_id. */
+  /** Limit the run to the targets or members of these existing checks of the validator. Requires validator_id. */
   check_ids?: InputMaybe<Array<Scalars['String']['input']>>;
   check_type?: InputMaybe<CheckType>;
   id: Scalars['String']['input'];
-  /** Retry only the artifact targets whose latest check failed or did not finish. Requires check_type ARTIFACT. The scheduled run of a definition is refused when its previous run did not complete. */
+  /** Retry only the artifact targets or the user check members whose latest result failed or did not finish. Requires check_type ARTIFACT or USER. The scheduled run of a definition is refused when its previous run did not complete. */
   retry_failed_only?: InputMaybe<Scalars['Boolean']['input']>;
-  /** Limit artifact checks to this proposed change's artifact validator. Requires check_type ARTIFACT. */
+  /** Limit the run to this proposed change's artifact validator or user validator. Requires check_type ARTIFACT or USER. A scoped run of user checks deletes no result and no validator. */
   validator_id?: InputMaybe<Scalars['String']['input']>;
 };
 

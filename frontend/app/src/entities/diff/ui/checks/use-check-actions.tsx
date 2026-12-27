@@ -18,7 +18,9 @@ import {
   isArtifactValidator,
   isKnownKind,
   isUnresolved,
+  isUserValidator,
   isValidatorRunning,
+  runsOnItsOwn,
 } from "@/entities/diff/domain/rules/check";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
@@ -51,6 +53,9 @@ const UNSUPPORTED = "This page cannot run this check type on its own";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
 const RETRIES_ARTIFACTS_ONLY = `${RENDERS_FAILED}. To run other checks again, use Run all.`;
+const RERUNS_DEFINITION =
+  "Runs again the members of this check definition that this branch selects, including those that passed. It removes no result";
+const RUNS_FAILED = "Runs again only the members whose check failed or did not finish";
 
 const NO_VALIDATORS: ValidatorItem[] = [];
 
@@ -162,20 +167,19 @@ export function useCheckActions({
     blocked ?? (isOutOfDate ? NOT_REFRESHED : pendingKeys.includes(key) ? SENDING : reason);
 
   const isBusy = (v: ValidatorItem) => isValidatorRunning(v) || tracker.isAwaited(v);
-  const canRetryNow = (v: ValidatorItem) =>
-    isArtifactValidator(v) && canRetry(v) && !tracker.isAwaited(v);
+  const canRetryNow = (v: ValidatorItem) => runsOnItsOwn(v) && canRetry(v) && !tracker.isAwaited(v);
   const retryableCountOf = (scope: ValidatorItem[]) =>
     sumBy(scope.filter(canRetryNow), (v) => v.failed_checks.count);
 
   /**
-   * The backend retries only the failed checks of an artifact definition, one request per definition, so a definition
-   * that is still running is left out.
+   * The backend retries only the failed checks of an artifact definition or of a user validator, one request per
+   * validator, so a validator that is still running is left out.
    */
   const retry = (scope: ValidatorItem[], key: string, what: string) =>
     send({
       key,
       entries: scope.filter(canRetryNow).map((v) => ({
-        request: { checkType: "ARTIFACT", validatorId: v.id, retryFailedOnly: true },
+        request: { checkType: checkTypeOf(v), validatorId: v.id, retryFailedOnly: true },
         scope: { validatorId: v.id, checkCount: v.failed_checks.count, failedOnly: true },
       })),
       message: (accepted) =>
@@ -239,19 +243,52 @@ export function useCheckActions({
     // The backend has no request that retries only the failed checks of another check type.
     if (!isArtifactValidator(v)) {
       const text = rowRunTextOf(v);
+      const runAll: ScopeAction = {
+        key: "run",
+        label: runLabelOf(v),
+        description: text?.description,
+        reason: reasonFor(runKey, unavailable),
+        onPress: () =>
+          text &&
+          send({
+            key: runKey,
+            entries: [runOfType(checkTypeOf(v))],
+            message: () => text.notification,
+          }),
+      };
+      if (!isUserValidator(v)) return [runAll];
+      // A user validator also runs on its own, and only this validator has to be idle for that.
+      const ownUnavailable = isBusy(v) ? WAIT_FOR_RUN : undefined;
+      const rerunKey = `validator:${v.id}:rerun`;
       return [
+        runAll,
         {
-          key: "run",
-          label: runLabelOf(v),
-          description: text?.description,
-          reason: reasonFor(runKey, unavailable),
+          key: "rerun",
+          label: "Run again",
+          description: RERUNS_DEFINITION,
+          reason: reasonFor(rerunKey, ownUnavailable),
           onPress: () =>
-            text &&
             send({
-              key: runKey,
-              entries: [runOfType(checkTypeOf(v))],
-              message: () => text.notification,
+              key: rerunKey,
+              entries: [
+                {
+                  request: { checkType: "USER", validatorId: v.id },
+                  scope: { validatorId: v.id, checkCount: 0, failedOnly: false },
+                },
+              ],
+              message: () => `Running ${nameOf(v)} again.`,
             }),
+        },
+        {
+          key: "retry",
+          label: retryLabel(failed),
+          description: RUNS_FAILED,
+          reason: reasonFor(
+            retryKey,
+            ownUnavailable ??
+              (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
+          ),
+          onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),
         },
       ];
     }
@@ -335,15 +372,18 @@ export function useCheckActions({
     ];
   };
 
-  /** A failed artifact retries alone, and a passed one renders again while this branch still changes it. */
+  /**
+   * A failed check retries alone, and a passed artifact renders again while this branch still changes it, as a
+   * passed user check runs again.
+   */
   const checkAction = (v: ValidatorItem, check: CheckItem): ScopeAction | undefined => {
-    if (!isArtifactValidator(v)) return;
+    if (!runsOnItsOwn(v)) return;
     const key = `check:${check.id}`;
     const reason = reasonFor(key, isBusy(v) ? WAIT_FOR_RUN : undefined);
     const target = targetOf(check, artifactNameOf(v));
     const failedOnly = isUnresolved(check);
     const request: RunEntry["request"] = {
-      checkType: "ARTIFACT",
+      checkType: checkTypeOf(v),
       validatorId: v.id,
       checkIds: [check.id],
     };
@@ -366,7 +406,10 @@ export function useCheckActions({
               },
             },
           ],
-          message: () => (failedOnly ? `Retrying ${target}.` : `Rendering ${target} again.`),
+          message: () =>
+            failedOnly
+              ? `Retrying ${target}.`
+              : `${isArtifactValidator(v) ? "Rendering" : "Running"} ${target} again.`,
         }),
     };
   };
