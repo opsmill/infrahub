@@ -5,13 +5,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.artifacts.checks import artifact_check_name, artifact_target_name
-from infrahub.core.constants import ValidatorConclusion
 from infrahub.exceptions import ValidationError
+from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-
-UNRESOLVED_CHECK_CONCLUSIONS = (ValidatorConclusion.FAILURE.value, ValidatorConclusion.UNKNOWN.value)
 
 
 @dataclass(frozen=True)

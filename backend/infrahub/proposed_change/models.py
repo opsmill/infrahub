@@ -11,6 +11,16 @@ from infrahub.message_bus import InfrahubMessage
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition, ProposedChangeBranchDiff
 
 
+class UserCheckScope(BaseModel):
+    """Limits a run of user checks to one validator, to some of its results, or to the results that did not pass."""
+
+    retry_failed_only: bool = Field(default=False, description="Run only the members whose result failed or is unknown")
+    validator_id: str | None = Field(default=None, description="The user validator whose check definition runs")
+    check_ids: list[str] | None = Field(
+        default=None, description="The results of the validator whose members run; requires a validator ID"
+    )
+
+
 class BaseProposedChangeWithDiffMessage(InfrahubMessage):
     """Sent trigger the refresh of artifacts that are impacted by the proposed change."""
 
@@ -41,6 +51,9 @@ class RequestProposedChangeRepositoryChecks(BaseProposedChangeWithDiffMessage):
 
     run_internal_checks: bool = Field(..., description="Whether to run the internal checks of each repository")
     run_user_checks: bool = Field(..., description="Whether to run the user checks of the repositories")
+    user_check_scope: UserCheckScope | None = Field(
+        default=None, description="Limits the user checks to one validator or to some of its results"
+    )
 
 
 class RequestProposedChangeUserTests(BaseProposedChangeWithDiffMessage):
@@ -66,6 +79,10 @@ class RequestArtifactDefinitionCheck(BaseModel):
 class RequestProposedChangeUserChecks(BaseProposedChangeWithDiffMessage):
     """Sent to select the check definitions a proposed change affects and run their checks."""
 
+    scope: UserCheckScope | None = Field(
+        default=None, description="Runs only the check definitions and members of this scope, and deletes nothing"
+    )
+
 
 class RequestUserCheckDefinitionCheck(BaseProposedChangeWithDiffMessage):
     """Sent to run the checks of one check definition selected for a proposed change."""
@@ -74,6 +91,9 @@ class RequestUserCheckDefinitionCheck(BaseProposedChangeWithDiffMessage):
     check_definition: ProposedChangeCheckDefinition = Field(..., description="The check definition to run")
     selection_reasons: list[RegenerationTrigger] = Field(
         ..., description="Why the check definition was selected for this proposed change"
+    )
+    scope: UserCheckScope | None = Field(
+        default=None, description="Runs only the members of this scope, and deletes nothing"
     )
 
 

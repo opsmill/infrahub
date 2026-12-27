@@ -47,12 +47,14 @@ class FakeValidator:
         self.started_at = _Attr()
         self.completed_at = _Attr()
         self.save_count = 0
+        self.saved_conclusions: list[object | None] = []
 
     def get_kind(self) -> str:
         return self._kind
 
     async def save(self) -> None:
         self.save_count += 1
+        self.saved_conclusions.append(self.conclusion.value)
 
 
 async def _check(result: ValidatorConclusion | Exception) -> ValidatorConclusion:
@@ -187,3 +189,68 @@ async def test_run_checks_until_drained_runs_no_check_when_the_validator_cannot_
         )
 
     assert started == []
+
+
+@dataclass
+class KeepsFailureCase:
+    name: str
+    check_results: list[ValidatorConclusion | Exception]
+    keeps_failure: bool
+    expected_conclusion: str
+    expected_events: list[type]
+
+
+KEEPS_FAILURE_CASES = [
+    KeepsFailureCase(
+        name="passing_checks_keep_a_failure_that_remains_outside_the_run",
+        check_results=[ValidatorConclusion.SUCCESS, ValidatorConclusion.SUCCESS],
+        keeps_failure=True,
+        expected_conclusion=ValidatorConclusion.FAILURE.value,
+        expected_events=[ValidatorFailedEvent],
+    ),
+    KeepsFailureCase(
+        name="no_check_keeps_a_failure_that_remains_outside_the_run",
+        check_results=[],
+        keeps_failure=True,
+        expected_conclusion=ValidatorConclusion.FAILURE.value,
+        expected_events=[ValidatorFailedEvent],
+    ),
+    KeepsFailureCase(
+        name="a_failing_check_and_a_kept_failure_emit_one_failed_event",
+        check_results=[ValidatorConclusion.FAILURE],
+        keeps_failure=True,
+        expected_conclusion=ValidatorConclusion.FAILURE.value,
+        expected_events=[ValidatorFailedEvent],
+    ),
+    KeepsFailureCase(
+        name="passing_checks_conclude_success_without_a_kept_failure",
+        check_results=[ValidatorConclusion.SUCCESS, ValidatorConclusion.SUCCESS],
+        keeps_failure=False,
+        expected_conclusion=ValidatorConclusion.SUCCESS.value,
+        expected_events=[ValidatorPassedEvent],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", KEEPS_FAILURE_CASES, ids=lambda case: case.name)
+async def test_run_checks_until_drained_keeps_the_validator_failed_while_a_failed_result_remains(
+    case: KeepsFailureCase,
+) -> None:
+    event_service = MemoryInfrahubEvent()
+    validator = FakeValidator(validator_id="18b00000-0000-0000-0000-0000000000a1", kind="CoreUserValidator")
+
+    await run_checks_until_drained(
+        checks=[_check(result) for result in case.check_results],
+        validator=cast("CoreValidator", validator),
+        context=_make_context(),
+        event_service=event_service,
+        proposed_change_id="18b00000-0000-0000-0000-0000000000a2",
+        keeps_failure=case.keeps_failure,
+    )
+
+    assert [type(event) for event in event_service.events] == case.expected_events
+    assert validator.state.value == ValidatorState.COMPLETED.value
+    assert validator.conclusion.value == case.expected_conclusion
+    if case.keeps_failure:
+        # The validator already shows the kept failure while its checks run.
+        assert validator.saved_conclusions[0] == ValidatorConclusion.FAILURE.value

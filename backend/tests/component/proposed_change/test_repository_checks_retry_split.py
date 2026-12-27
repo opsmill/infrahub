@@ -22,6 +22,7 @@ from infrahub.proposed_change.models import (
     RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
     RequestProposedChangeUserChecks,
+    UserCheckScope,
 )
 from infrahub.proposed_change.tasks import repository_checks, run_generators, run_proposed_change_pipeline
 from infrahub.workflows.catalogue import (
@@ -133,6 +134,7 @@ def _expected_user_check_request(request: RequestProposedChangeRepositoryChecks)
         source_branch_sync_with_git=request.source_branch_sync_with_git,
         destination_branch=request.destination_branch,
         branch_diff=request.branch_diff,
+        scope=request.user_check_scope,
     )
 
 
@@ -249,6 +251,35 @@ class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
         assert submitted.user_check_requests == (
             [_expected_user_check_request(request=request)] if case.user_checks else []
         )
+
+    async def test_a_scoped_user_run_carries_its_scope_to_the_user_checks_and_runs_no_repository_check(
+        self,
+        dataset: RetrySplitDataset,
+        workflow_recorder: WorkflowRecorder,
+        default_branch: Branch,
+        admin_account: CoreAccount,
+    ) -> None:
+        context = self._make_context(admin_account, default_branch)
+        await run_proposed_change_pipeline(
+            model=RequestProposedChangePipeline(
+                proposed_change=dataset.proposed_change_id,
+                source_branch=CLEAN_BRANCH,
+                source_branch_sync_with_git=True,
+                destination_branch="main",
+                check_type=CheckType.USER,
+                retry_failed_only=True,
+                validator_id="validator-1",
+                check_ids=["result-1", "result-2"],
+            ),
+            context=context,
+        )
+
+        request, submitted = await self._run_repository_checks(workflow_recorder=workflow_recorder, context=context)
+        scope = UserCheckScope(retry_failed_only=True, validator_id="validator-1", check_ids=["result-1", "result-2"])
+        assert request.user_check_scope == scope
+        assert submitted.internal_by_repository == {}
+        assert submitted.user_check_requests == [_expected_user_check_request(request=request)]
+        assert submitted.user_check_requests[0].scope == scope
 
     async def test_full_run_through_generators_runs_internal_and_user_checks(
         self,

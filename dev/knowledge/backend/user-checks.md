@@ -133,6 +133,51 @@ without an artifact; check definitions do.
 
 Each deletion is logged with its reason in the task that made it.
 
+## Scoped runs in a proposed change
+
+`CoreProposedChangeRunCheck` with `check_type: USER` accepts the three scope inputs of the artifact
+retry. `proposed_change/check_scope.py` validates them for the mutation and for
+`run_proposed_change_pipeline`, so the rules live in one place, and builds the `UserCheckScope` that
+travels in `RequestProposedChangeRepositoryChecks.user_check_scope`, `RequestProposedChangeUserChecks.scope`
+and `RequestUserCheckDefinitionCheck.scope`. A scoped user run takes the same route as a full run
+(Git conflict check, diff, diff summary), so a repository with merge conflicts still stops it. Only
+a retry of failed artifacts takes the shorter `RETRY_ARTIFACTS` route (`pipeline.is_artifact_retry`).
+
+| Input | Members that run | Member reason |
+|---|---|---|
+| `validator_id` | the members the branch selects, as in a full run (`UserCheckRunPlanner.plan_selected`) | the reason of the selection |
+| `validator_id` and `check_ids` | the members of those results, selected or not (`plan_requested`) | `REQUESTED` |
+| `retry_failed_only` | the members of the results whose conclusion is `failure` or `unknown` (`plan_failed`) | `REQUESTED` |
+| `retry_failed_only` and `check_ids` | the members of the unresolved results among those (`plan_requested`) | `REQUESTED` |
+
+- `UserCheckPipeline._plan_scoped` picks the definitions: the one of `validator_id`, or without it the
+  definition of every user validator of the proposed change that has an unresolved result, found in
+  one read of `CoreStandardCheck` filtered by conclusion. It does not use the branch changes, deletes no
+  validator and submits one `RequestUserCheckDefinitionCheck` with the scope for each definition.
+- `UserCheckDefinitionValidation._validate_scoped` runs under the same `user-check-validation` lock as
+  a full run. It refuses the run, before it changes anything, when the validator is missing, is not the
+  one in the scope, has not completed, or when no member can run (`ValidationError`). The pipeline task
+  has already returned by then, so a client sees the refusal in the task log only.
+- A result belongs to its member through `check_instance_id` and the check instance's `object`
+  (`UserCheckRunPlanner` reads the instances loaded for the definition), never through its name.
+- A scoped run deletes nothing: no result, check instance or validator (FR-006, FR-027). A failed result
+  that the run does not run, for example one of a member that left the target group, stays and keeps the
+  validator failed until a full run removes it.
+- Before a scoped run starts its checks, `UserValidatorStore.mark_pending` stores an unknown result for
+  each member that runs, updating the result it has or creating one. `run_user_check` writes the result
+  after the run, so a member whose run never starts would otherwise keep an earlier success and no retry
+  of failed results would find it. A full run does not write it, because every save of a result is an event.
+- `run_checks_until_drained(keeps_failure=True)` sets the validator conclusion to `failure` before the
+  checks start, so the validator completes as failed whatever the checks of the run report. The
+  artifact flow passes the same argument. `UserCheckRunPlan.keeps_failure` is true when an unresolved
+  result belongs to a check instance that the run does not run.
+
+A run of a check definition is not tagged with its members. Prefect 3.9.8 accepted 200,000 tags on a
+flow run in a test (the update took 0.13 s and a tag filter 0.5 s on SQLite), but a state-change event
+carries at most `PREFECT_EVENTS_MAXIMUM_RELATED_RESOURCES` (100) related resources and leaves tags out
+first, the task list turns every `node/` tag into a related node of the task, and a target group has no
+upper size. Each member run is already tagged with its check instance (`run_user_check`).
+
 ## Locks
 
 | Namespace | Name | Taken by |
@@ -227,7 +272,9 @@ of each definition until it is rebased again, unless an import on the branch wri
 | `checks/runner.py`, `planner.py`, `tasks.py` | `request-check-definition-run` and `trigger-check-definition-run` |
 | `checks/repository.py` | The repository and commit a check runs from; raises when the repository has no commit |
 | `checks/members.py` | `CheckMemberLoader`: target group members, member nodes for the parameters |
-| `proposed_change/user_checks.py` | Selection, member planning, result deletion, validator store |
+| `proposed_change/user_checks.py` | Selection, member planning, result deletion, validator store, the scoped run |
+| `proposed_change/user_check_retry.py` | `UserCheckRunPlanner`: the members of a scoped run and whether it keeps the validator failed |
+| `proposed_change/check_scope.py` | The scope inputs of the run mutation, shared by the mutation and the pipeline flow |
 | `proposed_change/tasks.py` | `request_proposed_change_user_checks`, `validate_user_check_definition` |
 | `core/regeneration/member_selection.py`, `members.py` | `MemberSelector`, `member_run_reason` |
 | `core/regeneration/definitions.py` | `GATHER_CHECK_DEFINITIONS`, `parse_check_definitions` |

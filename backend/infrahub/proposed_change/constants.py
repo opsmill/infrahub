@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from infrahub.core.constants import ValidatorConclusion
 from infrahub.exceptions import ValidationError
 from infrahub.utils import InfrahubStringEnum
+
+UNRESOLVED_CHECK_CONCLUSIONS = (ValidatorConclusion.FAILURE.value, ValidatorConclusion.UNKNOWN.value)
 
 
 class ProposedChangeApprovalDecision(InfrahubStringEnum):

@@ -120,8 +120,8 @@ below was checked against the code on this branch.
   takes `run_internal_checks` and `run_user_checks`). The user asked for the scope at every level. Today the user row
   notification says `Running all ${name} checks again.` with the definition's name, which names a scope the action
   does not run.
-- **FR-020** already holds: `use-check-actions.tsx` offers retry and check-card actions for artifact validators only;
-  tests pin it.
+- **FR-020** held while the backend refused these runs: `use-check-actions.tsx` offered retry and check-card actions
+  for artifact validators only. IFC-3781 replaces it, and the same file now offers them for user validators too.
 
 ## R7. Fixture check and end-to-end race
 
