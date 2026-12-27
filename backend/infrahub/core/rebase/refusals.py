@@ -43,7 +43,7 @@ REUSED_NAME_REBASE_ADVICE = (
 """What a user does about schema changes that reuse a name, which the difference between two schemas cannot state."""
 
 REBASE_AGAIN_ADVICE = "Rebase the branch again."
-"""What a user does after a rebase that was undone, unless its failure names another action."""
+"""What a user does after a rebase that was undone."""
 
 REBASE_NOT_ROLLED_BACK_OUTCOME = (
     "The rebase could not be rolled back, so the branch accepts no write. The merge watcher task, which runs each "
@@ -65,12 +65,9 @@ class RebaseFailure:
     reason: str
     """What failed, as one or more sentences."""
 
-    advice: str = REBASE_AGAIN_ADVICE
-    """What a user does once the rebase was undone."""
-
     @property
     def rolled_back_text(self) -> str:
-        return f"{self.reason} The rebase was rolled back and the branch is unchanged. {self.advice}"
+        return f"{self.reason} The rebase was rolled back and the branch is unchanged. {REBASE_AGAIN_ADVICE}"
 
     @property
     def not_rolled_back_text(self) -> str:
@@ -92,30 +89,22 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
     """
     failed = f"Failed to rebase branch '{branch_name}'"
     if isinstance(error.__cause__, RebaseSchemaChangeRecordsError):
-        return RebaseFailure(
-            reason=f"{failed}. {error.__cause__.reason}", advice=error.__cause__.advice or REBASE_AGAIN_ADVICE
-        )
+        return RebaseFailure(reason=f"{failed}. {error.__cause__.message}")
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         failed = f"{failed}: {error.message}"
     return RebaseFailure(reason=f"{failed.removesuffix('.')}.")
 
 
-def describe_schema_difference_error(*, subject: str, error: Exception) -> str:
-    """Return why the difference between two schemas of a branch cannot be stated as schema changes, with the names that were reused.
-
-    Args:
-        subject: The branch whose schema changed, as the first words of a sentence.
-        error: What building the difference raised.
-
-    """
+def _describe_schema_difference_error(*, branch_name: str, error: Exception) -> str:
+    """Return why the difference between two schemas of a branch cannot be stated as schema changes, with the names that were reused."""
     if isinstance(error, SchemaAttributeRenameChainError):
         attributes = ", ".join(f"'{name}'" for name in error.attributes)
         return (
-            f"{subject} renamed the attributes {attributes} of '{error.kind}' so that one of them took the name "
-            "that another one had."
+            f"The branch '{branch_name}' renamed the attributes {attributes} of '{error.kind}' so that one of them "
+            "took the name that another one had."
         )
     if isinstance(error, SchemaNameReusedError):
-        return f"{subject} freed the kind name '{error.kind}' and gave it to another kind."
+        return f"The branch '{branch_name}' freed the kind name '{error.kind}' and gave it to another kind."
     return str(error)
 
 
@@ -127,7 +116,7 @@ def refuse_rebase_for_unstated_schema_changes(*, branch_name: str, error: Except
         error: What building the difference between the two schemas of that branch raised.
 
     """
-    reason = describe_schema_difference_error(subject=f"The branch '{branch_name}'", error=error)
+    reason = _describe_schema_difference_error(branch_name=branch_name, error=error)
     is_name_reused = isinstance(error, SchemaAttributeRenameChainError | SchemaNameReusedError)
     return MergeRefusedError(
         f"Infrahub did not store the schema changes that the branch '{branch_name}' made before the upgrade of "

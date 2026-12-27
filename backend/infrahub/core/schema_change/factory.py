@@ -39,13 +39,11 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
-    SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
-from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
@@ -488,16 +486,12 @@ def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_na
     )
 
 
-def build_rebase_schema_change_updater(
-    db: InfrahubDatabase, default_branch_name: str, schema_reader: StoredSchemaReader
-) -> RebaseSchemaChangeUpdater:
+def build_rebase_schema_change_updater(db: InfrahubDatabase, default_branch_name: str) -> RebaseSchemaChangeUpdater:
     repository = build_schema_change_repository(db=db)
     return RebaseSchemaChangeUpdater(
         store=repository,
+        built_change_store=build_rebase_application_repository(db=db),
         version_resolver=SchemaChangeVersionResolver(repository=repository, default_branch_name=default_branch_name),
-        schema_reader=schema_reader,
-        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
-        records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     )
 
 

@@ -14,6 +14,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.initialization import create_branch
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (
@@ -24,6 +25,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeSource,
     SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
 )
 from infrahub.core.schema_change.factory import (
     build_rebase_application_repository,
@@ -36,7 +38,9 @@ from infrahub.database.validation import verify_graph
 from tests.component.core.agnostic_retirement.support import rebase_branch
 from tests.component.core.rebase.helpers import USER_ID, RebaseStopper, build_ender, plan_rebase
 from tests.component.core.rebase.refused_rebase import BranchEditor, rebase_and_read_refusal
+from tests.helpers.failing_migration import MigrationFailure, failing_migration
 from tests.helpers.open_branches_at_upgrade import GRAPH_VERSION_BEFORE_THE_UPGRADE, upgrade_with_open_branches
+from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import kind_definition, store_default_branch_schema
 from tests.helpers.stored_attributes import read_stored_attribute_values
 from tests.node_creation import create_and_save
@@ -75,6 +79,7 @@ CHANGED_ON_BOTH_BRANCHES = "changed-on-both-branches"
 CHANGED_BEFORE_THE_CORE_SCHEMA_UPDATE = "changed-before-the-core-schema-update"
 LOADED_AFTER_THE_UPGRADE = "loaded-after-the-upgrade"
 REMOVED_AFTER_THE_UPGRADE = "removed-after-the-upgrade"
+ROLLED_BACK = "rolled-back-after-its-first-step"
 STOPPED = "stopped-after-its-completion"
 NAME_TAKEN = "attribute-takes-a-name"
 NAMES_EXCHANGED = "attributes-exchange-their-names"
@@ -329,7 +334,7 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
         await open_branch(UNCHANGED, finish=COATING)
         for name in (CHANGED, CHANGED_BEFORE_THE_CORE_SCHEMA_UPDATE, STOPPED):
             await _rename_color_and_add_extra(await open_branch(name, finish=COATING))
-        for name in (LOADED_AFTER_THE_UPGRADE, REMOVED_AFTER_THE_UPGRADE):
+        for name in (LOADED_AFTER_THE_UPGRADE, REMOVED_AFTER_THE_UPGRADE, ROLLED_BACK):
             editor = await open_branch(name, finish=COATING)
             await editor.load(kind_definition("Widget", attributes=[EXTRA]))
         await _rename_attributes(
@@ -489,6 +494,71 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
             database=upgraded_database,
             branch_name=branch.name,
             attributes={"color": "red", "coating": "matt", "size": 3},
+        )
+
+    async def test_rebase_that_fails_after_a_built_step_leaves_the_schema_changes_of_the_branch_as_they_were(
+        self, db: InfrahubDatabase, upgraded_database: UpgradedDatabase, dependency_provider: Provider
+    ) -> None:
+        """The step of the schema change that was built is applied, then the step of the load that the branch stored fails."""
+        branch = upgraded_database.branches[ROLLED_BACK]
+        await BranchEditor(db=db, branch=branch).load(kind_definition("Widget", attributes=[LATE]))
+        before = await Branch.get_by_name(db=db, name=branch.name)
+        applied_before = await _read_applied_changes(db=db, branch_name=branch.name)
+        [loaded] = applied_before.values()
+
+        with (
+            failing_migration(
+                failure=MigrationFailure(
+                    kind=WIDGET_KIND, field_name="late", error="The migration failed on purpose", after_writes=True
+                )
+            ),
+            pytest.raises(RebaseRolledBackError, match=branch.name),
+        ):
+            await rebase_branch(
+                db=db,
+                default_branch=upgraded_database.default_branch,
+                branch=branch,
+                dependency_provider=dependency_provider,
+            )
+
+        application = await _read_application(db=db, branch_name=branch.name)
+        assert application is not None
+        assert application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK
+        assert [step.status for step in application.steps] == [
+            SchemaChangeStepStatus.ROLLED_BACK,
+            SchemaChangeStepStatus.FAILED,
+        ]
+        [(_, rolled_back), (_, not_applied)] = await _read_changes_of_steps(db=db, application=application)
+        assert rolled_back.content == (branch.name, SchemaChangeSource.UPGRADE, [ADDITION_OF_EXTRA])
+        assert not_applied == loaded
+        assert await _read_applied_changes(db=db, branch_name=branch.name) == applied_before
+        assert await _read_history(db=db, branch_name=branch.name) == {loaded.schema_change_id}
+        stored = await Branch.get_by_name(db=db, name=branch.name)
+        assert (stored.status, stored.graph_version, stored.branched_from) == (
+            BranchStatus.NEED_UPGRADE_REBASE,
+            GRAPH_VERSION_BEFORE_THE_UPGRADE,
+            before.branched_from,
+        )
+        await verify_graph(db=db)
+
+        await rebase_branch(
+            db=db,
+            default_branch=upgraded_database.default_branch,
+            branch=stored,
+            dependency_provider=dependency_provider,
+        )
+
+        application = await _read_applied_application(db=db, branch_name=branch.name)
+        [(_, built), (_, kept)] = await _read_changes_of_steps(db=db, application=application)
+        assert built.content == rolled_back.content
+        assert kept == loaded
+        assert await _read_applied_changes(db=db, branch_name=branch.name) == {1: built, 2: loaded}
+        assert rolled_back.schema_change_id not in await read_schema_change_records(db=db)
+        await _assert_branch_is_upgraded(
+            db=db,
+            database=upgraded_database,
+            branch_name=branch.name,
+            attributes={"color": "red", "coating": "matt", "size": 3, "extra": 5, "late": 9},
         )
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSED_REBASE_CASES])

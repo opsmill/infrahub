@@ -17,8 +17,6 @@ from infrahub.exceptions import (
     SchemaNameReusedError,
 )
 
-NEW_BRANCH_ADVICE = "Make the branch's changes again on a new branch."
-
 
 def _failed_completion(*, cause: Exception) -> MergeSchemaStepFailedError:
     error = MergeSchemaStepFailedError(
@@ -32,20 +30,17 @@ def _failed_completion(*, cause: Exception) -> MergeSchemaStepFailedError:
     return error
 
 
-def test_failure_with_advice_of_its_own_replaces_the_advice_to_rebase_the_branch_again() -> None:
+def test_failure_to_write_the_schema_changes_of_the_branch_gives_the_text_of_its_cause() -> None:
     error = _failed_completion(
-        cause=RebaseSchemaChangeRecordsError(
-            reason="The branch freed the kind name 'TestCar' and gave it to another kind.", advice=NEW_BRANCH_ADVICE
-        )
+        cause=RebaseSchemaChangeRecordsError("The schema change records of the branch atlanta could not be written.")
     )
 
     failure = describe_failed_rebase(branch_name="atlanta", error=error)
 
     assert failure.rolled_back_text == (
-        "Failed to rebase branch 'atlanta'. The branch freed the kind name 'TestCar' and gave it to another kind. "
-        f"The rebase was rolled back and the branch is unchanged. {NEW_BRANCH_ADVICE}"
+        "Failed to rebase branch 'atlanta'. The schema change records of the branch atlanta could not be written. "
+        "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
     )
-    assert NEW_BRANCH_ADVICE not in failure.not_ended_text
 
 
 def test_failure_whose_cause_is_not_known_to_be_safe_to_show_leaves_out_the_text_of_the_cause() -> None:

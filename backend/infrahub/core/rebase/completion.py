@@ -3,15 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, override
 
 from infrahub.core.merge.steps_completion import LockedStepsCompletion
-from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.schema_change.factory import build_rebase_application_repository, build_rebase_schema_change_updater
-from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.schema.manager import SchemaManager
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
 
@@ -29,7 +26,6 @@ class RebaseCompletion(LockedStepsCompletion):
         self,
         db: InfrahubDatabase,
         lock_registry: InfrahubLockRegistry,
-        schema_manager: SchemaManager,
         branch: Branch,
         default_branch: Branch,
     ) -> None:
@@ -42,7 +38,6 @@ class RebaseCompletion(LockedStepsCompletion):
         """
         super().__init__(lock_registry=lock_registry, failed_part=REBASE_COMPLETION_FAILED_PART)
         self.db = db
-        self.schema_manager = schema_manager
         self.branch = branch
         self.default_branch = default_branch
 
@@ -62,13 +57,8 @@ class RebaseCompletion(LockedStepsCompletion):
             if not is_stored:
                 return False
             await build_rebase_schema_change_updater(
-                db=dbt,
-                default_branch_name=self.default_branch.name,
-                schema_reader=DatabaseStoredSchemaReader(db=dbt, schema_manager=self.schema_manager),
+                db=dbt, default_branch_name=self.default_branch.name
             ).update_from_steps(
-                branch=self.branch,
-                default_branch=self.default_branch,
-                rebase_at=Timestamp(self.branch.get_branched_from()),
-                steps=gate_result.plan.plan.branch_on_default,
+                application_id=application_id, branch=self.branch, steps=gate_result.plan.plan.branch_on_default
             )
         return True

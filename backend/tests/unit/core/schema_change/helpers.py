@@ -42,7 +42,7 @@ from infrahub.core.schema_change.operation_builder import (
     SchemaOperationBuildResult,
 )
 from infrahub.core.schema_change.protocols import StoredSchemaReader
-from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
+from infrahub.core.schema_change.rebase_updater import BuiltSchemaChangeStore, RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
@@ -852,11 +852,11 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
 
 
 REWRITE_APPLIED_SCHEMA_CHANGES = "rewrite_applied_schema_changes"
-REPLACE_WITH_UPGRADE_SCHEMA_CHANGE = "replace_with_upgrade_schema_change"
+GIVE_BUILT_SCHEMA_CHANGES_TO_BRANCH = "give_built_schema_changes_to_branch"
 
 
-class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
-    """A store of the records of a rebase that records each call; it writes nothing."""
+class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore, BuiltSchemaChangeStore):
+    """A store of the records of a rebase that records each call, in order; it writes nothing."""
 
     def __init__(self) -> None:
         self.calls: list[SchemaChangeRepositoryCall] = []
@@ -874,55 +874,32 @@ class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
         )
 
     @override
-    async def replace_with_upgrade_schema_change(
-        self,
-        *,
-        branch: str,
-        operation_groups: Sequence[Sequence[SchemaOperation]],
-        version: int,
-        parent_id: str | None,
-        at: Timestamp,
-    ) -> list[str]:
+    async def give_built_schema_changes_to_branch(
+        self, *, application_id: str, schema_change_ids: Sequence[str], branch: str
+    ) -> None:
         self._record(
-            REPLACE_WITH_UPGRADE_SCHEMA_CHANGE,
+            GIVE_BUILT_SCHEMA_CHANGES_TO_BRANCH,
+            application_id=application_id,
+            schema_change_ids=list(schema_change_ids),
             branch=branch,
-            operation_groups=[list(operations) for operations in operation_groups],
-            version=version,
-            parent_id=parent_id,
-            at=at,
         )
-        return [f"upgrade-schema-change-{position}" for position, _ in enumerate(operation_groups)]
 
     def _record(self, method: str, **arguments: object) -> None:
         self.calls.append(SchemaChangeRepositoryCall(method=method, arguments=arguments))
 
 
 class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
-    """A store of the records of a rebase that records each call, and raises a database error from its two writes."""
+    """A store of the records of a rebase that records each call, and raises a database error from one of its two writes."""
+
+    def __init__(self, *, failed_write: str) -> None:
+        super().__init__()
+        self.failed_write = failed_write
 
     @override
-    async def rewrite_applied_schema_changes(
-        self, *, branch: str, schema_changes: Sequence[RebasedSchemaChange], version: int, parent_id: str | None
-    ) -> None:
-        await super().rewrite_applied_schema_changes(
-            branch=branch, schema_changes=schema_changes, version=version, parent_id=parent_id
-        )
-        raise DatabaseError(message=FAILING_STORE_ERROR)
-
-    @override
-    async def replace_with_upgrade_schema_change(
-        self,
-        *,
-        branch: str,
-        operation_groups: Sequence[Sequence[SchemaOperation]],
-        version: int,
-        parent_id: str | None,
-        at: Timestamp,
-    ) -> list[str]:
-        await super().replace_with_upgrade_schema_change(
-            branch=branch, operation_groups=operation_groups, version=version, parent_id=parent_id, at=at
-        )
-        raise DatabaseError(message=FAILING_STORE_ERROR)
+    def _record(self, method: str, **arguments: object) -> None:
+        super()._record(method, **arguments)
+        if method == self.failed_write:
+            raise DatabaseError(message=FAILING_STORE_ERROR)
 
 
 @dataclass(frozen=True)
@@ -932,20 +909,16 @@ class StoredSchemaRead:
 
 
 class RecordingStoredSchemaReader(StoredSchemaReader):
-    """Returns the schema of the branch from `schemas_by_branch`, or else the schema it was built with.
+    """Returns the schema it was built with, and keeps the branch and the time of each read."""
 
-    It keeps the branch and the time of each read.
-    """
-
-    def __init__(self, schema: SchemaBranch, schemas_by_branch: Mapping[str, SchemaBranch] | None = None) -> None:
+    def __init__(self, schema: SchemaBranch) -> None:
         self.schema = schema
-        self.schemas_by_branch = dict(schemas_by_branch or {})
         self.reads: list[StoredSchemaRead] = []
 
     @override
     async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
         self.reads.append(StoredSchemaRead(branch=branch.name, at=None if at is None else at.to_string()))
-        return self.schemas_by_branch.get(branch.name, self.schema)
+        return self.schema
 
 
 TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import NULL_VALUE, SYSTEM_USER_ID
+from infrahub.core.constants import NULL_VALUE
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.enums import (
@@ -45,9 +45,7 @@ from infrahub.core.schema_change.queries.migration import (
     SchemaChangeStepStatusQuery,
 )
 from infrahub.core.schema_change.queries.rebase import (
-    SchemaChangeAppliedCreateQuery,
     SchemaChangeDeleteAppliedQuery,
-    SchemaChangeDeleteLoadsOfBranchQuery,
     SchemaChangeRewriteQuery,
 )
 from infrahub.core.schema_change.queries.staged import (
@@ -888,73 +886,6 @@ class SchemaChangeRepository:
             )
         )
         return {field: properties[field] for field in REBASED_OPERATION_FIELDS if field in properties}
-
-    async def replace_with_upgrade_schema_change(
-        self,
-        *,
-        branch: str,
-        operation_groups: Sequence[Sequence[SchemaOperation]],
-        version: int,
-        parent_id: str | None,
-        at: Timestamp,
-    ) -> list[str]:
-        """Delete the schema changes of a branch that are not staged, and store an applied `upgrade` schema change per group of operations.
-
-        A group without operations stores nothing. The first one stored takes `version` and `parent_id`, and each next
-        one the next version and the one before it as its parent. They have no step and no application, and are
-        created and applied at `at` by the system user. The deleted schema changes go with their operations, and with
-        the steps, the applications and the records of their loads, in one statement without batches, so that the
-        caller can run it in its transaction. The staged schema change of the branch is kept with its operations and
-        its impact.
-
-        Returns:
-            The ID of each schema change stored, in the order of the groups.
-
-        Raises:
-            QueryError: When the parent of a schema change is not stored.
-
-        """
-        await self._write(query=SchemaChangeDeleteLoadsOfBranchQuery(branch_name=branch))
-
-        created_at = at.to_string()
-        created_ids: list[str] = []
-        for operations in operation_groups:
-            if not operations:
-                continue
-            schema_change = SchemaChange(
-                uuid=str(UUIDT()),
-                branch=branch,
-                status=SchemaChangeStatus.APPLIED,
-                source=SchemaChangeSource.UPGRADE,
-                summary=build_schema_change_summary(operations=operations),
-                format_version=SCHEMA_OPERATION_FORMAT_VERSION,
-                created_at=created_at,
-                created_by=SYSTEM_USER_ID,
-                updated_at=created_at,
-                updated_by=SYSTEM_USER_ID,
-                version=version + len(created_ids),
-                applied_at=created_at,
-            )
-            query = SchemaChangeAppliedCreateQuery(
-                schema_change_properties=self.serializer.schema_change_to_properties(record=schema_change),
-                operation_properties=[
-                    self.serializer.operation_to_properties(
-                        record=self.serializer.operation_to_record(
-                            uuid=str(UUIDT()),
-                            position=position,
-                            operation=operation,
-                            created_at=created_at,
-                            created_by=SYSTEM_USER_ID,
-                        )
-                    )
-                    for position, operation in enumerate(operations)
-                ],
-                parent_id=created_ids[-1] if created_ids else parent_id,
-            )
-            # The queries run one at a time because they belong to the transaction of the rebase.
-            await self._write(query=query)
-            created_ids.append(schema_change.uuid)
-        return created_ids
 
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int:
         """Delete the schema changes of a branch, its loads, its rebases, its merges that were not applied and its impacts.
