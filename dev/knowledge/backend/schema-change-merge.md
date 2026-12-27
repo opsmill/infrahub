@@ -384,6 +384,9 @@ and a cancellation keep their own text: a refusal reaches the user as it is.
 - **Node of a branch-agnostic kind created on the branch.** It does not get an attribute that the
   default branch added to its kind after the branch was created, because the diff of the branch does
   not list it.
+- **Name of a removed kind.** The merge is refused when a branch removed a kind and gave its name to
+  another kind in a later load. [A rebase has the same limit](schema-change-rebase.md#known-limits),
+  with the three loads that are accepted.
 
 ## The before-merge result
 

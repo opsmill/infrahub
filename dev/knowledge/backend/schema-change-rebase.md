@@ -4,7 +4,9 @@
 
 A rebase applies the stored schema changes of the default branch and of the branch as ordered steps,
 with the planner, the gate, the step applier and the rollback handler of a merge. Every step writes
-to the branch, so the default branch does not change. Read [Schema Changes at
+to the branch, so the default branch does not change. For a branch that was open at the upgrade, the
+rebase first builds the schema changes that are not stored ([The rebase of a branch that was open at
+the upgrade](#the-rebase-of-a-branch-that-was-open-at-the-upgrade)). Read [Schema Changes at
 Merge](schema-change-merge.md) first: this document states only what a rebase does differently.
 
 `core/rebase/factory.py` gives the shared classes the collaborators of a rebase, which are in
@@ -76,6 +78,63 @@ write](schema-change-merge.md#the-checks-before-the-first-write)), with these di
 `_rebase_branch` raises each refusal as `RebaseRefusedError`. A validation that raises an error
 gives a `ValidationError`, which `infrahub upgrade` prints as `FAILED` before it rebases the next
 branch. `core/rebase/refusals.py` holds the texts that only a rebase uses.
+
+## The rebase of a branch that was open at the upgrade
+
+A version of Infrahub whose graph version is lower than `SCHEMA_CHANGE_RECORDS_GRAPH_VERSION` stored
+no schema change. The upgrade marks each open branch `NEED_UPGRADE_REBASE`, and a user can still load
+a schema on the branch before its rebase. Such a load is stored, and the earlier schema changes of
+the branch are not.
+
+`core/rebase/upgrade_schema_changes.py::UpgradeSchemaChangesReader` gives the planner the schema
+changes of both branches. When the graph version of the rebased branch is lower, or not set, it builds
+the ones that are not stored, each from the difference between two stored schemas
+(`SchemaDifferenceOperationBuilder`):
+
+| Branch whose schema changes are built | Start of the difference | End of the difference |
+| --- | --- | --- |
+| Default branch | Its schema at `branched_from` | Its schema one microsecond before its first stored schema change after `branched_from`, or at the rebase time when it has none |
+| Rebased branch | The schema of the default branch at `branched_from` | Its schema one microsecond before its first stored schema change, or at the rebase time when it has none |
+
+- A difference gives at most two schema changes. The first holds the renames, with the removal of
+  each attribute or relationship whose name another one of its kind takes. The second holds every
+  other operation. Two equal schemas give none.
+- A built schema change has the source `upgrade`, no version, and the time of the end of the
+  difference as `applied_at`. The built ones come before the stored ones of the same branch, so the
+  steps are: built and stored of the default branch, then built and stored of the rebased branch. The
+  planner keeps the order of the lists that it receives and does not sort by version.
+- The schema change of the core schema update is a stored one of the default branch. A built one can
+  hold an earlier core schema update, so the planner accepts a changed property that has no migration
+  for both sources (`SOURCES_ACCEPTING_PROPERTIES_WITHOUT_MIGRATION`).
+- A schema change that the branch stored after the upgrade is a step of its own. It keeps its ID, and
+  the completion rewrites it as in any rebase.
+- Nothing is built for the rebased branch when its first stored schema change was applied at or before
+  `branched_from`. An earlier rebase then stored every schema change of the branch: it stopped after
+  its completion, and its ender finished it without a change of the graph version.
+
+✅ Build only what is not stored, and keep the stored schema changes as steps.
+
+❌ Do not replace the stored schema changes with the whole difference between the two branches. When
+the branch added an attribute before the upgrade and removed it after, that difference is empty, so
+the plan has no step, and the stored removal stays without its addition.
+
+The application of the rebase owns the built schema changes until its completion gives the branch its
+own ([Schema changes that an application
+owns](schema-changes.md#schema-changes-that-an-application-owns)). The rest of the rebase, its
+rollback and a later merge are those of any other branch.
+
+The rebase is refused before any step is planned, with an application that has no step, when one of the
+differences cannot be stated as operations. The branch stays `NEED_UPGRADE_REBASE`. The refusal names
+the branch that made the changes, which can be the default branch:
+
+| What that branch did before the upgrade | What the refusal tells the user to do |
+| --- | --- |
+| It renamed attributes of a kind so that one took the name that another one had, as in an exchange of two names | Make the branch's changes again on a new branch, and make each change that reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`) |
+| It gave the name of a kind that it renamed or removed to another kind, by a rename or by an addition | The same, with the three loads that reuse the name of a removed kind (`REUSED_KIND_NAME_REBASE_ADVICE`, [Known limits](#known-limits)) |
+| Any other difference that the builder or the processing of the schema refuses | Make the branch's changes again on a new branch (`CURRENT_SCHEMA_ADVICE`) |
+
+A new branch solves the refusal for changes of the default branch too, because it starts with the
+schema that holds them.
 
 ## The steps
 
@@ -212,6 +271,10 @@ a rebase (`ApplicationScope`). The application has the type `rebase`, the rebase
 | Refused by the gate | `refused`, with the text of the error, also when the plan has no steps |
 | Accepted, and the plan has no steps | None |
 
+The application also owns the schema changes that [the rebase of a branch open at the
+upgrade](#the-rebase-of-a-branch-that-was-open-at-the-upgrade) built. After an applied rebase, it owns
+only those of the default branch.
+
 A branch that has schema changes of its own has steps at each rebase, also when the default branch
 did not change its schema.
 
@@ -245,14 +308,16 @@ After the completion, the step of a schema change that lost all its operations h
 - **Worker that stops during the work that follows a rebase.** The branch is `OPEN` and holds no
   `rebase_started_at` by then, so no process finds that the work did not end, and nothing logs it.
   The same values can be out of date.
-- **Branch that was open at the upgrade.** Schema changes that the branch made before the upgrade
-  are not stored, so the plan does not hold them. When the plan of its first rebase has steps, the
-  final check finds these changes as a difference and the rebase is rolled back. When the plan has no
-  step, because no schema change is stored for either branch since `branched_from`, the rebase succeeds,
-  stores no schema change for the branch, and its graph version becomes the current one. A later merge
-  then plans without the schema changes of the branch, and returns no error. After a rename of an
-  attribute, the default branch keeps the previous name in its schema and reads no value for the nodes
-  that existed on the branch, because the merge moved their values under the new name.
+- **Name of a removed kind.** The planner refuses a branch that removes a kind and gives its name to
+  another kind in a later load, by an addition or by a rename, also when both loads are stored. The
+  applier keeps a removed kind in the planned schema with the state `absent`, and refuses an addition
+  or a rename to a name that this schema holds. A merge refuses the same branch. When the default
+  branch holds both changes, a rebase and a merge refuse each branch that was open before the removal.
+  Three loads are accepted, in this order: rename the kind, remove it, then give its earlier name to
+  the other kind. The refusal of a step does not state them.
+- **Kind renamed, then removed, before the upgrade.** The difference between the two schemas removes
+  the kind under its first name. When the branch gives that name to another kind after the upgrade, its
+  rebase is refused, although the same loads are accepted when all of them are stored.
 - **Cancelled wait for the global graph lock.** The application that the gate accepted stays
   `running` until the next rebase of the branch, or its deletion, deletes it.
 - **Edge of another user on the global branch.** The rollback also reverts an edge that was written
