@@ -4,7 +4,11 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.branch import Branch
 from infrahub.core.diff.model.path import ConflictSelection, DataConflictPath
-from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader, MergeSchemaPlanBuilder
+from infrahub.core.merge.schema_plan_builder import (
+    MergeRegistrySchemaReader,
+    MergeSchemaPlanBuilder,
+    StoredSchemaChangesReader,
+)
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import (
     ConflictSide,
@@ -52,7 +56,9 @@ def _build_plan_builder(
             )
         ),
         schema_reader=schema_reader,
-        records=FixedStoredSchemaChangeReader({DEFAULT_BRANCH_NAME: NO_SCHEMA_CHANGE, BRANCH_NAME: branch_changes}),
+        schema_changes_reader=StoredSchemaChangesReader(
+            records=FixedStoredSchemaChangeReader({DEFAULT_BRANCH_NAME: NO_SCHEMA_CHANGE, BRANCH_NAME: branch_changes})
+        ),
         selection_reader=selection_reader,
         planner=build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE),
     )

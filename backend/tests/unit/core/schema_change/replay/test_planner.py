@@ -2892,10 +2892,10 @@ UPDATE_SUPPORT_CASES: list[UpdateSupportCase] = [
         enforce_update_support=None,
     ),
     UpdateSupportCase(
-        name="upgrade_schema_change_is_refused",
+        name="upgrade_schema_change_is_checked_without_update_support",
         source=SchemaChangeSource.UPGRADE,
-        refusal="'not_supported': TestingDevice manufacturer None",
-        enforce_update_support=None,
+        refusal=None,
+        enforce_update_support=False,
     ),
 ]
 

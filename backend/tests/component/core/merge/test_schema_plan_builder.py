@@ -24,7 +24,7 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.factory import build_schema_change_repository, build_stored_schema_changes_reader
 from infrahub.core.schema_change.replay.conflict_resolutions import (
     ConflictSide,
     SchemaConflictResolutions,
@@ -123,6 +123,7 @@ async def _build_plan(db: InfrahubDatabase, default_branch: Branch, branch: Bran
         current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
         db=counting_db,
         schema_reader=DatabaseStoredSchemaReader(db=counting_db, schema_manager=registry.schema),
+        schema_changes_reader=build_stored_schema_changes_reader(db=counting_db),
         unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
     )
     plan = await builder.build(branch=branch, default_branch=default_branch, at=at)
@@ -306,6 +307,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
             schema_reader=await get_component_registry().get_component(
                 DatabaseStoredSchemaReader, db=db, branch=branch
             ),
+            schema_changes_reader=build_stored_schema_changes_reader(db=db),
             unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
         )
 

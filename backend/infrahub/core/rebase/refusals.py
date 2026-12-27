@@ -4,12 +4,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.replay.refusals import CURRENT_SCHEMA_ADVICE
 from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.exceptions import (
     MergeFinalCheckFailedError,
     MergeRefusedError,
     MergeSchemaStepFailedError,
     RebaseSchemaChangeRecordsError,
+    SchemaAttributeRenameChainError,
+    SchemaNameReusedError,
 )
 
 if TYPE_CHECKING:
@@ -31,6 +34,13 @@ REBASE_UNRESOLVED_CONFLICT_ADVICE = (
     "update the schema so that both branches agree. Then rebase the branch again."
 )
 """What a user does about a conflict on a schema property that has no selection, because a rebase keeps the side of the branch."""
+
+# A new branch stores each schema load in order, and a merge applies a reused name when each change has a load of its own.
+REUSED_NAME_REBASE_ADVICE = (
+    "Make the branch's changes again on a new branch, and make each change that reuses a name in a separate "
+    "schema load."
+)
+"""What a user does about schema changes that reuse a name, which the difference between two schemas cannot state."""
 
 REBASE_AGAIN_ADVICE = "Rebase the branch again."
 """What a user does after a rebase that was undone, unless its failure names another action."""
@@ -88,6 +98,42 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         failed = f"{failed}: {error.message}"
     return RebaseFailure(reason=f"{failed.removesuffix('.')}.")
+
+
+def describe_schema_difference_error(*, subject: str, error: Exception) -> str:
+    """Return why the difference between two schemas of a branch cannot be stated as schema changes, with the names that were reused.
+
+    Args:
+        subject: The branch whose schema changed, as the first words of a sentence.
+        error: What building the difference raised.
+
+    """
+    if isinstance(error, SchemaAttributeRenameChainError):
+        attributes = ", ".join(f"'{name}'" for name in error.attributes)
+        return (
+            f"{subject} renamed the attributes {attributes} of '{error.kind}' so that one of them took the name "
+            "that another one had."
+        )
+    if isinstance(error, SchemaNameReusedError):
+        return f"{subject} freed the kind name '{error.kind}' and gave it to another kind."
+    return str(error)
+
+
+def refuse_rebase_for_unstated_schema_changes(*, branch_name: str, error: Exception) -> MergeRefusedError:
+    """Refuse a rebase because the changes that a branch made to its schema before the upgrade cannot be stated as schema changes.
+
+    Args:
+        branch_name: The branch that made these changes, which is the rebased branch or the default branch.
+        error: What building the difference between the two schemas of that branch raised.
+
+    """
+    reason = describe_schema_difference_error(subject=f"The branch '{branch_name}'", error=error)
+    is_name_reused = isinstance(error, SchemaAttributeRenameChainError | SchemaNameReusedError)
+    return MergeRefusedError(
+        f"Infrahub did not store the schema changes that the branch '{branch_name}' made before the upgrade of "
+        f"Infrahub, and cannot calculate them from the schema of the branch. {reason.removesuffix('.')}. "
+        f"{REUSED_NAME_REBASE_ADVICE if is_name_reused else CURRENT_SCHEMA_ADVICE}"
+    )
 
 
 def refuse_rebase_for_data_constraints(

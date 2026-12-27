@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, override
 
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
@@ -25,6 +25,50 @@ class StoredSchemaChangeReader(Protocol):
     async def list_applied_schema_changes(
         self, *, ranges: Sequence[AppliedSchemaChangeRange]
     ) -> dict[str, AppliedSchemaChanges]: ...
+
+
+@dataclass(frozen=True)
+class SchemaChangesOfBothBranches:
+    """The schema changes that an operation plans its steps from, those of each branch in the order in which it applied them."""
+
+    branch: AppliedSchemaChanges
+
+    default_branch: AppliedSchemaChanges
+    """Those that the default branch applied after the `branched_from` of the branch."""
+
+
+class SchemaChangesReader(Protocol):
+    """Reads the schema changes that an operation on a branch plans its steps from; it writes nothing."""
+
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> SchemaChangesOfBothBranches:
+        """Return the schema changes that each branch had applied at `at`.
+
+        Raises:
+            MergeRefusedError: When the schema changes of a branch cannot be given, for a reason that the user can clear.
+
+        """
+        ...
+
+
+class StoredSchemaChangesReader(SchemaChangesReader):
+    """Returns the schema changes that the database holds."""
+
+    def __init__(self, records: StoredSchemaChangeReader) -> None:
+        self.records = records
+
+    @override
+    async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> SchemaChangesOfBothBranches:
+        applied = await self.records.list_applied_schema_changes(
+            ranges=[
+                AppliedSchemaChangeRange(branch=branch.name, applied_at_or_before=at),
+                AppliedSchemaChangeRange(
+                    branch=default_branch.name,
+                    applied_after=Timestamp(branch.get_branched_from()),
+                    applied_at_or_before=at,
+                ),
+            ]
+        )
+        return SchemaChangesOfBothBranches(branch=applied[branch.name], default_branch=applied[default_branch.name])
 
 
 class MergeSchemaSource(Protocol):
@@ -78,31 +122,15 @@ class MergeSchemaPlanBuilder:
         self,
         current_schemas: CurrentSchemaReader,
         schema_reader: StoredSchemaReader,
-        records: StoredSchemaChangeReader,
+        schema_changes_reader: SchemaChangesReader,
         selection_reader: ConflictSelectionReader,
         planner: SchemaReplayPlanner,
     ) -> None:
         self.current_schemas = current_schemas
         self.schema_reader = schema_reader
-        self.records = records
+        self.schema_changes_reader = schema_changes_reader
         self.selection_reader = selection_reader
         self.planner = planner
-
-    async def _read_applied_schema_changes(
-        self, *, branch: Branch, default_branch: Branch, at: Timestamp
-    ) -> tuple[AppliedSchemaChanges, AppliedSchemaChanges]:
-        """Return the schema changes that each branch had applied at `at`, those of the default branch since `branched_from`."""
-        applied = await self.records.list_applied_schema_changes(
-            ranges=[
-                AppliedSchemaChangeRange(branch=branch.name, applied_at_or_before=at),
-                AppliedSchemaChangeRange(
-                    branch=default_branch.name,
-                    applied_after=Timestamp(branch.get_branched_from()),
-                    applied_at_or_before=at,
-                ),
-            ]
-        )
-        return applied[branch.name], applied[default_branch.name]
 
     async def _read_schema(self, *, branch: Branch, applied: AppliedSchemaChanges, at: Timestamp) -> SchemaBranch:
         """Return the schema of the branch at `at`: the current one unless the branch applied a schema change after `at`."""
@@ -116,11 +144,14 @@ class MergeSchemaPlanBuilder:
         """Plan the steps from the schema changes and the schemas of both branches at `at`, without writing anything.
 
         A plan without schema changes needs no ancestor schema.
+
+        Raises:
+            MergeRefusedError: When the schema changes of a branch cannot be given, for a reason that the user can clear.
+
         """
         branched_from = branch.get_branched_from()
-        branch_changes, default_branch_changes = await self._read_applied_schema_changes(
-            branch=branch, default_branch=default_branch, at=at
-        )
+        schema_changes = await self.schema_changes_reader.read(branch=branch, default_branch=default_branch, at=at)
+        branch_changes, default_branch_changes = schema_changes.branch, schema_changes.default_branch
         # A branch reload can copy the default schema when the stored hashes match.
         default_branch_schema = await self._read_schema(branch=default_branch, applied=default_branch_changes, at=at)
         branch_schema = await self._read_schema(branch=branch, applied=branch_changes, at=at)

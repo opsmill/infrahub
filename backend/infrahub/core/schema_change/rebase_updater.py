@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.rebase.refusals import REUSED_NAME_REBASE_ADVICE, describe_schema_difference_error
 from infrahub.core.schema_change.difference_builder import SCHEMA_DIFFERENCE_ERRORS
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.core.schema_change.repository import RebasedSchemaChange
@@ -24,13 +25,6 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
 
 log = get_logger()
-
-# A rebase cannot state changes that reuse a name as schema changes, but a new branch stores each schema load in order
-# and a merge applies such changes when each one has a load of its own.
-REUSED_NAME_REBASE_ADVICE = (
-    "Make the branch's changes again on a new branch, and make each change that reuses a name in a separate "
-    "schema load."
-)
 
 
 class RebaseSchemaChangeStore(Protocol):
@@ -127,7 +121,7 @@ class RebaseSchemaChangeUpdater:
             raise RebaseSchemaChangeRecordsError(
                 reason=(
                     f"The schema changes of the branch {branch.name} could not be built from its schema during its "
-                    f"rebase: {self._difference_error_text(error=exc)}"
+                    f"rebase: {describe_schema_difference_error(subject='The branch', error=exc)}"
                 ),
                 advice=REUSED_NAME_REBASE_ADVICE
                 if isinstance(exc, SchemaAttributeRenameChainError | SchemaNameReusedError)
@@ -167,18 +161,6 @@ class RebaseSchemaChangeUpdater:
                 "Could not write the schema change records of the branch during its rebase", branch=branch.name
             )
             raise self._write_error(branch=branch) from exc
-
-    def _difference_error_text(self, *, error: Exception) -> str:
-        """Return the text of an error that building the difference raised, which names the renames when the branch reused a name."""
-        if isinstance(error, SchemaAttributeRenameChainError):
-            attributes = ", ".join(f"'{name}'" for name in error.attributes)
-            return (
-                f"The branch renamed the attributes {attributes} of '{error.kind}' so that one of them took the name "
-                "that another one had."
-            )
-        if isinstance(error, SchemaNameReusedError):
-            return f"The branch freed the kind name '{error.kind}' and gave it to another kind."
-        return str(error)
 
     def _write_error(self, *, branch: Branch) -> RebaseSchemaChangeRecordsError:
         return RebaseSchemaChangeRecordsError(

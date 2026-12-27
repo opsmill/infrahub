@@ -30,7 +30,11 @@ from infrahub.core.rebase.refusals import REBASE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.registry import registry
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType, SchemaChangeRecordLabel
-from infrahub.core.schema_change.factory import build_merge_schema_plan_builder, build_schema_change_repository
+from infrahub.core.schema_change.factory import (
+    build_merge_schema_plan_builder,
+    build_schema_change_repository,
+    build_stored_schema_changes_reader,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
@@ -247,6 +251,7 @@ async def plan_rebase(db: InfrahubDatabase, branch: Branch, default_branch: Bran
         db=db,
         schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema),
         current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
+        schema_changes_reader=build_stored_schema_changes_reader(db=db),
         unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE,
     )
     return await plan_builder.build(branch=branch, default_branch=default_branch, at=Timestamp())

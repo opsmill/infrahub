@@ -37,6 +37,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_version_resolver,
     build_schema_replay_step_runner,
     build_staged_schema_change_guard,
+    build_stored_schema_changes_reader,
     build_unstored_before_merge_check,
 )
 from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
@@ -227,6 +228,7 @@ async def build_branch_merge_orchestrator(
         current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
         db=db,
         schema_reader=schema_reader,
+        schema_changes_reader=build_stored_schema_changes_reader(db=db),
         unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
     )
     graph_merger = GraphMerger(

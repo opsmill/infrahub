@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStepDirection
 from infrahub.core.schema_change.replay.side_replay import Decisions
 
 if TYPE_CHECKING:
@@ -12,13 +12,18 @@ if TYPE_CHECKING:
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate
-    from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason, SchemaChangeSource
+    from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.deciders.decider import Decider
     from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
     from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
     from infrahub.core.timestamp import Timestamp
+
+SOURCES_ACCEPTING_PROPERTIES_WITHOUT_MIGRATION = frozenset(
+    {SchemaChangeSource.CORE_SCHEMA_UPDATE, SchemaChangeSource.UPGRADE}
+)
+"""The sources whose schema change can hold an update of the core schema, which changes properties that have no migration."""
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,11 @@ class StoredSchemaChange:
     summary: str
     source: SchemaChangeSource
     operations: tuple[SchemaOperation, ...]
+
+    @property
+    def accepts_properties_without_migration(self) -> bool:
+        """Whether the schema change can change a property that has no migration, which refuses one of any other source."""
+        return self.source in SOURCES_ACCEPTING_PROPERTIES_WITHOUT_MIGRATION
 
 
 @dataclass(frozen=True)

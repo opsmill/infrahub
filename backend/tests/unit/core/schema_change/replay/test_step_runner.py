@@ -677,7 +677,9 @@ async def test_step_that_only_migrates_without_a_planned_candidate_raises_before
     assert harness.workflow.calls == []
 
 
-async def test_step_of_a_core_schema_update_saves_a_change_to_a_property_that_has_no_migration(
+@pytest.mark.parametrize("source", [SchemaChangeSource.CORE_SCHEMA_UPDATE, SchemaChangeSource.UPGRADE])
+async def test_step_of_an_upgrade_of_infrahub_saves_a_change_to_a_property_that_has_no_migration(
+    source: SchemaChangeSource,
     equivalence_base_schema: SchemaBranch,
     default_branch_registry: SchemaBranch,
 ) -> None:
@@ -685,7 +687,7 @@ async def test_step_of_a_core_schema_update_saves_a_change_to_a_property_that_ha
         schema=equivalence_base_schema,
         operations=[MAKE_MANUFACTURER_BRANCH_AGNOSTIC],
         saves_schema=True,
-        source=SchemaChangeSource.CORE_SCHEMA_UPDATE,
+        source=source,
     )
     harness = build_harness(registry_schema=default_branch_registry)
 

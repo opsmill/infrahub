@@ -60,6 +60,7 @@ from infrahub.core.schema_change.factory import (
     build_renamed_kind_node_change_detector,
     build_schema_change_repository,
     build_staged_apply_gate,
+    build_stored_schema_changes_reader,
     build_unstored_before_merge_check,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
@@ -335,6 +336,7 @@ def build_rebase_schema_gate(
                 current_schemas=StoredHashSchemaReader(
                     db=db, schema_manager=schema_manager, schema_reader=schema_reader
                 ),
+                schema_changes_reader=build_stored_schema_changes_reader(db=db),
                 unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE,
             ),
             # The conflict rule of a rebase decides on a value whose attribute the branch renamed.
