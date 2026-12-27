@@ -12,7 +12,8 @@ allowed-tools:
   - Bash(gh pr list:*)
   - Bash(gh run list:*)
   - Bash(gh run view:*)
-compatibility: The script requires Python 3.11 or later (stdlib only) and the gh CLI, and reads GitHub Actions logs of pytest. Writes a cache under ~/ci-cache.
+  - Bash(git log:*)
+compatibility: The script requires Python 3.11 or later (stdlib only) and the gh CLI, and reads GitHub Actions logs of pytest. Codecov is an optional second source, for public repositories. Writes a cache under ~/ci-cache.
 metadata:
   version: 0.1.0
   author: OpsMill
@@ -51,6 +52,7 @@ of the project, also when the request is about some of them, because later runs 
 | `question` | The goal that the project states for its CI. When it states none: which tests to make cheaper next |
 | `repo`, `branch` | The git remote, and the branch that pull requests merge into. When there are several, the one with the most passed runs of the test jobs |
 | `workflow`, `event`, `jobs` | The CI workflow files, and the job names of one passed run (`gh run view <run> --json jobs`). Leave out benchmarks |
+| `codecov` | `true` when the repository is public and the CI workflow uploads test results to Codecov (`report_type: test_results`, or the action `codecov/test-results-action`). `false` when it uploads only coverage, or nothing |
 | `days` | 7, or more until at least two passed runs are in them. The comparison needs two on each side, and looks back four times as many days |
 | `minimum_saving_minutes` | 3% of the total duration of these jobs in one passed run, in whole minutes, and at least 1 |
 | `guides` | The files that the project's agent or contributor instructions name for writing and measuring tests, or `[]` |
@@ -63,6 +65,7 @@ branch = "main"
 workflow = "ci.yml"
 event = "push"
 jobs = '^(integration|api)-tests'   # regular expression for the names of the test jobs
+codecov = true                      # ci.yml uploads the test results of both jobs
 days = 7
 minimum_saving_minutes = 5          # 3% of the 170 minutes that these jobs take in one run
 guides = ["docs/testing.md"]
@@ -114,6 +117,20 @@ How to read the numbers:
   became faster by about the same amount. When there is one, no test became slower.
 - Cancelled runs are not read, and `warnings` does not name them.
 - When `new_tests` and `slower_files` are `null`, there are no earlier runs: report only the slowest files.
+
+**Codecov is the second source** when the frame says `codecov = true`. The script reads its times for the same
+tests and the same runs:
+
+- `codecov_machine_seconds`: the time that pytest measured for the tests of the file. Use it in place of
+  `machine_seconds`, also in the estimate and the proposal, because the logs charge a pause of the CI worker to a
+  test. The script already sorts by it, and `slowest_tests` and `first_test_seconds` come from it too.
+- `became_slower_in`: the commits between the last run with the old time and the first run with the new time.
+  `git log --oneline <became_slower_in>` lists them after a `git fetch`. When the time did not move from another
+  test, look for the cause in them first.
+- `null`: Codecov does not have the time, so use the time from the logs. `suites`, `previous_machine_seconds`,
+  `slower_tests` and `<date>-tests.json` always come from the logs.
+- `warnings` names the runs without Codecov times, and the files that became slower only in the logs. Those files are
+  not in `slower_files`: propose nothing for them.
 
 When the request asks only for a list or for numbers, answer it now and stop.
 
@@ -168,7 +185,7 @@ Estimate each fix in machine seconds per CI run:
 
 - Multiply the time that the fix removes from one test by the number of tests it applies to, and by the number
   of jobs that run the same tests. Divide a time that you measured locally by the `workers` of the job.
-- The saving of a file in one job cannot be more than its `machine_seconds`.
+- The saving of a file in one job cannot be more than its time in the report.
 - When two fixes remove the same work, count it once.
 
 Keep at most 10 fixes, those with the best saving for their effort. **When they save less than
@@ -206,7 +223,8 @@ most, in this order:
 2. Machine minutes per CI run of each suite: now, before, and the minutes of the new and the removed tests.
    New minutes minus removed minutes are real growth, because the subtraction takes out renamed tests. CI
    machines often differ by 10% to 30%, so call the rest *no clear change* when it is smaller than that.
-3. The files that added the most time, with the pull request that added them (`git log`).
+3. The files that added the most time, with the pull request that added them (`git log`), and the slower files
+   with the commits in `became_slower_in`.
 4. The proposal, or the reason why there is none, and every fix found with its estimated saving.
 5. *Needs a decision*: scenarios or assertions that a person could remove, and what is then no longer checked.
 6. Product findings: slow product code that a test showed, with the measurement.

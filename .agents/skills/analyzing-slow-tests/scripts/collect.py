@@ -10,6 +10,9 @@ The time of a test is the time since the previous result line of the same worker
 teardown of the previous test and the setup and call of this one. All times are machine time: the
 time of a worker divided by the workers of the job.
 
+When the frame says that CI uploads its test results to Codecov, Codecov is the second source: the
+report shows its time next to the time from the logs, and the commits in which a file became slower.
+
 Only stdlib + the ``gh`` CLI (must be authenticated). Logs already on disk are not downloaded again.
 
 Usage:
@@ -25,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import json
 import re
 import statistics
@@ -33,9 +37,11 @@ import sys
 import tomllib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
+
+from codecov_results import CodecovError, junit_name, read_seconds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -46,7 +52,10 @@ ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 OUTCOME = r"(?:PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR)"
 TEST = r"(?P<test>\S+\.py::.*?)"
 PROGRESS = r"(?:\[\s*\d+(?:%|/\d+)\])?"
-XDIST_RESULT = re.compile(rf"^\[(?P<worker>gw\d+)\]\s*{PROGRESS}\s*{OUTCOME}\s+{TEST}\s*$")
+# A warning can stand behind the test. Only the parameters of a test can contain a space.
+XDIST_RESULT = re.compile(
+    rf"^\[(?P<worker>gw\d+)\]\s*{PROGRESS}\s*{OUTCOME}\s+(?P<test>\S+\.py::[^\s\[]+(?:\[.*\])?)(?:\s.*)?$"
+)
 SINGLE_PROCESS_RESULT = re.compile(rf"^{TEST}\s+{OUTCOME}(?:\s+\(.*\))?\s*{PROGRESS}\s*$")
 # With ``pytest -s``, the output of a test stands between its name and its result.
 SINGLE_PROCESS_TEST = re.compile(r"^(?P<test>\S+\.py::[^\s\[]+(?:\[.*?\])?)(?:\s|$)")
@@ -65,9 +74,14 @@ MIN_RUNS_TO_COMPARE = 2
 # Most runs to search on each side of the comparison for jobs that passed.
 MAX_RUNS_SEARCHED = 30
 
+# Codecov times are not used below this share of the time from the logs. With the setup and the teardown in
+# them, they have about 98%.
+MIN_CODECOV_SHARE = 0.9
+
 SLOWEST_TESTS_PER_FILE = 3
 
 DOWNLOAD_THREADS = 8
+CODECOV_THREADS = 4
 
 
 class FrameError(ValueError):
@@ -84,6 +98,7 @@ class Frame:
     workflow: str
     event: str
     jobs: str
+    codecov: bool
     days: int
     minimum_saving_minutes: float
     guides: list[str]
@@ -137,10 +152,11 @@ class JobTimes:
 
 @dataclass(frozen=True)
 class Period:
-    """The passed jobs of a period, and the newest run that has each job, passed or failed."""
+    """The passed jobs of a period, the newest run that has each job, passed or failed, and the commit of each run."""
 
     jobs: list[JobTimes]
     newest_run: dict[str, int]
+    commits: dict[int, str] = field(default_factory=dict)
 
     @property
     def never_passed(self) -> list[str]:
@@ -148,6 +164,17 @@ class Period:
 
     def without_suites(self, suites: set[str]) -> list[JobTimes]:
         return [job for job in self.jobs if _suite(job.job) not in suites]
+
+
+@dataclass(frozen=True)
+class CodecovTimes:
+    """The times that Codecov has for the tests that the logs timed."""
+
+    current: list[JobTimes]
+    previous: list[JobTimes]
+
+
+NO_CODECOV_TIMES = CodecovTimes(current=[], previous=[])
 
 
 class SlowTest(TypedDict):
@@ -161,6 +188,7 @@ class FileTime(TypedDict):
     workers: int
     machine_seconds: float
     previous_machine_seconds: float | None
+    codecov_machine_seconds: float | None
     first_test_seconds: float | None
     tests: int
     slowest_tests: list[SlowTest]
@@ -170,6 +198,7 @@ class NewTests(TypedDict):
     file: str
     tests: int
     machine_seconds: float
+    codecov_machine_seconds: float | None
 
 
 class SlowerTest(TypedDict):
@@ -183,6 +212,9 @@ class SlowerFile(TypedDict):
     job: str
     machine_seconds: float
     previous_machine_seconds: float
+    codecov_machine_seconds: float | None
+    previous_codecov_machine_seconds: float | None
+    became_slower_in: str | None
     slower_tests: list[SlowerTest]
 
 
@@ -227,6 +259,8 @@ def load_frame(path: Path) -> Frame:
     for name in ("question", "repo", "branch", "workflow", "event", "jobs", "deliver_to"):
         if not isinstance(values[name], str):
             raise FrameError(f"{path}: {name} must be text")
+    if not isinstance(frame.codecov, bool):
+        raise FrameError(f"{path}: codecov must be true or false")
     if type(frame.days) is not int or frame.days < 1:
         raise FrameError(f"{path}: days must be a whole number of at least 1")
     if type(frame.minimum_saving_minutes) not in {int, float}:
@@ -253,15 +287,15 @@ def gh(args: list[str]) -> str:
     return res.stdout
 
 
-def list_runs(frame: Frame, since: dt.date, until: dt.date) -> list[int]:
-    """List the newest finished CI runs of a branch, without the cancelled runs."""
+def list_runs(frame: Frame, since: dt.date, until: dt.date) -> dict[int, str]:
+    """Return the newest finished CI runs of a branch with their commits, without the cancelled runs."""
     query = (
         f"repos/{frame.repo}/actions/workflows/{frame.workflow}/runs"
         f"?branch={frame.branch}&event={frame.event}&status=completed"
         f"&created={since.isoformat()}..{until.isoformat()}&per_page={MAX_RUNS_SEARCHED}"
     )
-    out = gh(["api", query, "--jq", '.workflow_runs[] | select(.conclusion != "cancelled") | .id'])
-    return [int(line) for line in out.split()]
+    out = gh(["api", query, "--jq", r'.workflow_runs[] | select(.conclusion != "cancelled") | "\(.id) \(.head_sha)"'])
+    return {int(run): commit for run, commit in (line.split() for line in out.splitlines())}
 
 
 def list_jobs(repo: str, run: int) -> list[dict]:
@@ -445,15 +479,18 @@ def _current_tests(jobs: Sequence[JobTimes]) -> set[str]:
     return {test for job in [*_newest_jobs(jobs), *complete] for test in job.tests}
 
 
-def median_test_times(jobs: Sequence[JobTimes]) -> dict[str, float]:
-    """Return the median time of each current test, slowest first."""
-    current = _current_tests(jobs)
+def _median_times(jobs: Iterable[JobTimes]) -> dict[str, float]:
     seconds: dict[str, list[float]] = defaultdict(list)
     for job in jobs:
         for result in job.results:
-            if result.test in current:
-                seconds[result.test].append(result.machine_seconds)
-    times = {test: statistics.median(values) for test, values in seconds.items()}
+            seconds[result.test].append(result.machine_seconds)
+    return {test: statistics.median(values) for test, values in seconds.items()}
+
+
+def median_test_times(jobs: Sequence[JobTimes]) -> dict[str, float]:
+    """Return the median time of each current test, slowest first."""
+    current = _current_tests(jobs)
+    times = {test: seconds for test, seconds in _median_times(jobs).items() if test in current}
     return dict(sorted(times.items(), key=lambda item: -item[1]))
 
 
@@ -479,13 +516,34 @@ def _suite_minutes(jobs: Sequence[JobTimes]) -> dict[str, float]:
     return suites
 
 
-def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[FileTime]:
+def _codecov_per_test(tests: Iterable[str], codecov: Iterable[JobTimes]) -> dict[str, float]:
+    """Return the Codecov time of each test, for the files of which Codecov has every test."""
+    tests = list(tests)
+    seconds = _median_times(codecov)
+    incomplete = {_file(test) for test in tests if test not in seconds}
+    return {test: seconds[test] for test in tests if _file(test) not in incomplete}
+
+
+def _seconds_to_rank(row: FileTime | NewTests) -> float:
+    """Return the Codecov time when there is one, because the logs charge a pause of the worker to a test."""
+    codecov = row["codecov_machine_seconds"]
+    return row["machine_seconds"] if codecov is None else codecov
+
+
+def slowest_files(
+    current: Sequence[JobTimes], previous: Sequence[JobTimes], codecov: CodecovTimes = NO_CODECOV_TIMES
+) -> list[FileTime]:
     times = median_test_times(current)
     earlier = _sum_per_file(median_test_times(previous))
+    codecov_times = _codecov_per_test(times, codecov.current)
+    codecov_files = _sum_per_file(codecov_times)
     first_tests = _sum_per_run(current, lambda r: r.file if r.first_in_scope else None)
+    first_tests |= _sum_per_run(
+        codecov.current, lambda r: r.file if r.first_in_scope and r.file in codecov_files else None
+    )
     job_of_file = _job_of_file(current)
     tests_of_file: dict[str, list[SlowTest]] = defaultdict(list)
-    for test, seconds in times.items():
+    for test, seconds in sorted((times | codecov_times).items(), key=lambda item: -item[1]):
         file, name = test.split("::", maxsplit=1)
         tests_of_file[file].append({"test": name, "machine_seconds": round(seconds, 1)})
 
@@ -496,13 +554,14 @@ def slowest_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> 
             "workers": job_of_file[file].workers,
             "machine_seconds": round(seconds, 1),
             "previous_machine_seconds": round(earlier[file], 1) if file in earlier else None,
+            "codecov_machine_seconds": round(codecov_files[file], 1) if file in codecov_files else None,
             "first_test_seconds": round(statistics.median(first_tests[file]), 1) if file in first_tests else None,
             "tests": len(tests_of_file[file]),
             "slowest_tests": tests_of_file[file][:SLOWEST_TESTS_PER_FILE],
         }
         for file, seconds in _sum_per_file(times).items()
     ]
-    return sorted(rows, key=lambda row: -row["machine_seconds"])
+    return sorted(rows, key=_seconds_to_rank, reverse=True)
 
 
 def _timed_in_every_run(jobs: Iterable[JobTimes]) -> set[tuple[str, bool]]:
@@ -550,9 +609,15 @@ def _job_of_file(jobs: Iterable[JobTimes]) -> dict[str, JobTimes]:
     return {file: job for job in sorted(jobs, key=lambda job: job.run) for file in job.files}
 
 
-def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[SlowerFile]:
+def slower_files(
+    current: Sequence[JobTimes], previous: Sequence[JobTimes], codecov: CodecovTimes = NO_CODECOV_TIMES
+) -> list[SlowerFile]:
     """Find the files whose fastest run is slower than their slowest earlier run."""
     job_of_file = _job_of_file(current)
+    codecov_files = {
+        file: (round(statistics.median(now), 1), round(statistics.median(before), 1))
+        for file, (now, before) in _times_per_run(codecov.current, codecov.previous).items()
+    }
     slower_tests = _slower_tests(median_test_times(current), median_test_times(previous))
     rows: list[SlowerFile] = [
         {
@@ -560,6 +625,9 @@ def slower_files(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> l
             "job": job_of_file[file].job,
             "machine_seconds": round(statistics.median(now), 1),
             "previous_machine_seconds": round(statistics.median(before), 1),
+            "codecov_machine_seconds": codecov_files.get(file, (None, None))[0],
+            "previous_codecov_machine_seconds": codecov_files.get(file, (None, None))[1],
+            "became_slower_in": None,
             "slower_tests": slower_tests[file][:SLOWEST_TESTS_PER_FILE],
         }
         for file, (now, before) in _times_per_run(current, previous).items()
@@ -576,14 +644,22 @@ def _all_tests(jobs: Iterable[JobTimes]) -> set[str]:
     return {test for job in jobs for test in job.tests}
 
 
-def new_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> list[NewTests]:
+def new_tests(
+    current: Sequence[JobTimes], previous: Sequence[JobTimes], codecov: CodecovTimes = NO_CODECOV_TIMES
+) -> list[NewTests]:
     new = _times_without(current, _all_tests(previous))
+    codecov_files = _sum_per_file(_codecov_per_test(new, codecov.current))
     tests_of_file = Counter(_file(test) for test in new)
     rows: list[NewTests] = [
-        {"file": file, "tests": tests_of_file[file], "machine_seconds": round(seconds, 1)}
+        {
+            "file": file,
+            "tests": tests_of_file[file],
+            "machine_seconds": round(seconds, 1),
+            "codecov_machine_seconds": round(codecov_files[file], 1) if file in codecov_files else None,
+        }
         for file, seconds in _sum_per_file(new).items()
     ]
-    return sorted(rows, key=lambda row: -row["machine_seconds"])
+    return sorted(rows, key=_seconds_to_rank, reverse=True)
 
 
 def _minutes_per_suite(times: dict[str, float], jobs: Sequence[JobTimes]) -> dict[str, float]:
@@ -659,11 +735,114 @@ def _not_compared(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> 
     return [f"slower_files leaves out {file}: too few runs to compare" for file in sorted(in_both - compared)]
 
 
-def build_report(current: Period, previous: Period, top: int) -> Report:
+def _codecov_times(job: JobTimes, seconds: dict[tuple[str, str], float]) -> JobTimes:
+    """Return the times that Codecov has for the tests that the log of a job timed."""
+    results = [
+        replace(result, machine_seconds=seconds[junit_name(result.test)] / job.workers)
+        for result in job.results
+        if junit_name(result.test) in seconds
+    ]
+    return replace(job, start_seconds=0.0, first_tests=frozenset(), results=results)
+
+
+def _share_of_logs(codecov: Iterable[JobTimes], logs: Iterable[JobTimes]) -> float | None:
+    """Return the Codecov time of the tests that both sources have, as a share of their time in the logs."""
+    codecov_times, log_times = _median_times(codecov), _median_times(logs)
+    in_logs = sum(log_times[test] for test in codecov_times)
+    return sum(codecov_times.values()) / in_logs if in_logs else None
+
+
+def _names(runs: Sequence[int]) -> str:
+    return f"run{'s' if len(runs) > 1 else ''} {', '.join(str(run) for run in runs)}"
+
+
+def read_codecov(
+    period: Period, read: Callable[[int], dict[tuple[str, str], float]]
+) -> tuple[list[JobTimes], list[str]]:
+    """Read the Codecov times for the tests of a period, and the warnings about runs that have none to use.
+
+    Raises:
+        CodecovError: If Codecov cannot be read.
+
+    """
+    runs = sorted({job.run for job in period.jobs})
+    with ThreadPoolExecutor(CODECOV_THREADS) as pool:
+        seconds_of_run = dict(zip(runs, pool.map(read, runs), strict=True))
+
+    times: list[JobTimes] = []
+    without_results: list[int] = []
+    low_shares: dict[int, float] = {}
+    for run in runs:
+        logs = [job for job in period.jobs if job.run == run]
+        codecov = [_codecov_times(job, seconds_of_run[run]) for job in logs]
+        share = _share_of_logs(codecov, logs)
+        if share is None:
+            without_results.append(run)
+        elif share < MIN_CODECOV_SHARE:
+            low_shares[run] = share
+        else:
+            times.extend(codecov)
+
+    warnings: list[str] = []
+    if without_results:
+        warnings.append(f"Codecov has no results for the tests of {_names(without_results)}")
+    if low_shares:
+        warnings.append(
+            f"Codecov is not used for {_names(list(low_shares))}: it has only "
+            f"{statistics.median(low_shares.values()):.0%} of the time from the logs, probably because the test "
+            "reports leave out the setup (junit_duration_report in the pytest settings)"
+        )
+    return times, warnings
+
+
+def slower_since(
+    file: str, codecov: CodecovTimes, runs: Iterable[int], read: Callable[[int], dict[tuple[str, str], float]]
+) -> tuple[int, int] | None:
+    """Return the last run with the old time of a file and the first run with its new time.
+
+    Returns nothing when Codecov does not show that the file is slower.
+
+    Raises:
+        CodecovError: If Codecov cannot be read.
+
+    """
+    before = {test: seconds for test, seconds in _median_times(codecov.previous).items() if _file(test) == file}
+    now = {test: seconds for test, seconds in _median_times(codecov.current).items() if test in before}
+    increase = sum(now[test] - before[test] for test in now)
+    if increase < MIN_SLOWER_SECONDS:
+        return None
+
+    workers = _job_of_file(codecov.current)[file].workers
+    last_fast = max(job.run for job in codecov.previous if file in job.files)
+    first_slow = min(job.run for job in codecov.current if file in job.files)
+    between = sorted(run for run in runs if last_fast < run < first_slow)
+    while between:
+        middle = len(between) // 2
+        seconds = read(between[middle])
+        tests = [test for test in now if junit_name(test) in seconds]
+        fast, slow = sum(before[test] for test in tests), sum(now[test] for test in tests)
+        if slow - fast < increase / 2:
+            # The run has no results for the tests that became slower.
+            del between[middle]
+        elif sum(seconds[junit_name(test)] for test in tests) / workers > (fast + slow) / 2:
+            first_slow, between = between[middle], between[:middle]
+        else:
+            last_fast, between = between[middle], between[middle + 1 :]
+    return last_fast, first_slow
+
+
+def _is_slower_in_codecov(row: SlowerFile) -> bool | None:
+    """Say whether Codecov confirms that a file is slower, or nothing when it cannot compare the file."""
+    now, before = row["codecov_machine_seconds"], row["previous_codecov_machine_seconds"]
+    return None if now is None or before is None else now - before >= MIN_SLOWER_SECONDS
+
+
+def build_report(current: Period, previous: Period, top: int, codecov: CodecovTimes = NO_CODECOV_TIMES) -> Report:
     """Build the report. A suite with a job that never passed is not compared, because its tests are missing."""
     incomplete = {_suite(job) for job in [*current.never_passed, *previous.never_passed]}
     now = current.without_suites(incomplete)
     before = previous.without_suites(incomplete)
+    slower = slower_files(now, before, codecov)
     return {
         "warnings": [
             *_missing_data(current, "in the window"),
@@ -671,12 +850,54 @@ def build_report(current: Period, previous: Period, top: int) -> Report:
             *_repeated_tests(current.jobs),
             *_repeated_sessions(current.jobs),
             *_not_compared(now, before),
+            *(
+                f"slower_files leaves out {row['file']}: it went from {row['previous_machine_seconds']:g} to "
+                f"{row['machine_seconds']:g} seconds in the logs, but Codecov does not show an increase"
+                for row in slower
+                if _is_slower_in_codecov(row) is False
+            ),
         ],
         "suites": _suite_times(current.jobs, now, before),
-        "new_tests": new_tests(now, before)[:top] if previous.jobs else None,
-        "slower_files": slower_files(now, before)[:top] if previous.jobs else None,
-        "slowest_files": slowest_files(current.jobs, previous.jobs)[:top],
+        "new_tests": new_tests(now, before, codecov)[:top] if previous.jobs else None,
+        "slower_files": (
+            [row for row in slower if _is_slower_in_codecov(row) is not False][:top] if previous.jobs else None
+        ),
+        "slowest_files": slowest_files(current.jobs, previous.jobs, codecov)[:top],
     }
+
+
+def build_report_with_codecov(
+    current: Period, previous: Period, top: int, read: Callable[[int], dict[tuple[str, str], float]]
+) -> Report:
+    """Build the report with Codecov as the second source, or from the logs alone when Codecov cannot be read."""
+    codecov = NO_CODECOV_TIMES
+    warnings: list[str] = []
+    commits = previous.commits | current.commits
+    ranges: dict[str, str] = {}
+    try:
+        now, now_warnings = read_codecov(current, read)
+        before, before_warnings = read_codecov(previous, read)
+        warnings = [*now_warnings, *before_warnings]
+        codecov = CodecovTimes(current=now, previous=before)
+        for row in build_report(current, previous, top, codecov)["slower_files"] or []:
+            if runs := slower_since(row["file"], codecov, runs=commits, read=read):
+                ranges[row["file"]] = "..".join(commits[run] for run in runs)
+    except CodecovError as exc:
+        warnings.append(f"Codecov could not be read ({exc}), so its data is missing or not complete")
+
+    report = build_report(current, previous, top, codecov)
+    report["warnings"].extend(warnings)
+    for row in report["slower_files"] or []:
+        row["became_slower_in"] = ranges.get(row["file"])
+    return report
+
+
+def _report_of_frame(frame: Frame, current: Period, previous: Period, top: int) -> Report:
+    if not frame.codecov:
+        return build_report(current, previous, top)
+    commits = previous.commits | current.commits
+    read = functools.cache(lambda run: read_seconds(frame.repo, commits[run]))
+    return build_report_with_codecov(current, previous, top, read)
 
 
 def times_of_all_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> dict[str, dict[str, float | None]]:
@@ -723,7 +944,7 @@ def main() -> int:
             picked = pick_jobs(jobs_by_run, runs_per_job=args.runs, test_jobs=test_jobs)
             print(f"[collect] {len(picked.jobs)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
             jobs = [job for job in pool.map(read, picked.jobs) if job is not None]
-        return Period(jobs=jobs, newest_run=picked.newest_run)
+        return Period(jobs=jobs, newest_run=picked.newest_run, commits=runs)
 
     earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * frame.days)
     with ThreadPoolExecutor(2) as pool:
@@ -743,7 +964,7 @@ def main() -> int:
         "window": {"since": window_start.isoformat(), "until": today.isoformat()},
         "runs": sorted({job.run for job in current.jobs}, reverse=True),
         "previous_runs": sorted({job.run for job in previous.jobs}, reverse=True),
-        **build_report(current=current, previous=previous, top=args.top),
+        **_report_of_frame(frame, current, previous, top=args.top),
     }
     text = json.dumps(report, indent=1)
     (cache / f"{today.isoformat()}.json").write_text(text + "\n", encoding="utf-8")

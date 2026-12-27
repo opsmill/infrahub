@@ -7,6 +7,8 @@ workflow = "ci.yml"
 event = "push"
 # The unit, E2E and benchmark jobs are left out.
 jobs = '^(backend-tests-(component|functional|integration)|backend-docker-integration)\b'
+# ci.yml uploads the test results of all these jobs.
+codecov = true
 days = 7
 
 # About 3% of the 182 minutes that these jobs take in one run.

@@ -2,7 +2,7 @@
 """Tests for collect.py. CI does not run them.
 
 Run them after a change to the script:
-  uv run pytest -n 0 .agents/skills/analyzing-slow-tests/scripts/test_collect.py
+  uv run pytest -n 0 .agents/skills/analyzing-slow-tests/scripts
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 
 import collect
+from codecov_results import CodecovError, junit_name
 
 XDIST_LOG = """\
 2026-12-22T17:20:00.0000000Z \x1b[1m===== test session starts =====\x1b[0m
@@ -45,6 +46,7 @@ branch = "main"
 workflow = "ci.yml"
 event = "push"
 jobs = "^integration-tests"
+codecov = true
 days = 7
 minimum_saving_minutes = 5
 guides = []
@@ -71,12 +73,18 @@ def report_of(
     previous: list[collect.JobTimes],
     newest_run: dict[str, int] | None = None,
     previous_newest_run: dict[str, int] | None = None,
+    codecov: collect.CodecovTimes = collect.NO_CODECOV_TIMES,
 ) -> collect.Report:
     return collect.build_report(
         current=collect.Period(jobs=current, newest_run=newest_run or {}),
         previous=collect.Period(jobs=previous, newest_run=previous_newest_run or {}),
         top=10,
+        codecov=codecov,
     )
+
+
+def codecov_seconds(tests: dict[str, float]) -> dict[tuple[str, str], float]:
+    return {junit_name(test): seconds for test, seconds in tests.items()}
 
 
 def test_parallel_log_divides_each_gap_by_the_number_of_workers() -> None:
@@ -119,6 +127,7 @@ def test_single_process_log_uses_one_worker() -> None:
         pytest.param("a.py::test_2 SKIPPED (needs a license) [  3%]", id="skip reason"),
         pytest.param("[gw0] PASSED a.py::test_2", id="parallel without progress column"),
         pytest.param("[gw0] [ 2/90] PASSED a.py::test_2", id="parallel with count"),
+        pytest.param("[gw0] [  3%] PASSED a.py::test_2 /lib/warnings.py:67: Warning: x", id="parallel with a warning"),
     ],
 )
 def test_result_lines_of_other_pytest_settings_are_read(result: str) -> None:
@@ -174,6 +183,7 @@ def test_file_time_is_the_median_of_the_runs() -> None:
             "workers": 2,
             "machine_seconds": 12,
             "previous_machine_seconds": None,
+            "codecov_machine_seconds": None,
             "first_test_seconds": None,
             "tests": 1,
             "slowest_tests": [{"test": "test_1", "machine_seconds": 12}],
@@ -222,6 +232,9 @@ def test_slower_file_compares_only_the_tests_that_ran_before() -> None:
             "job": name,
             "machine_seconds": 30,
             "previous_machine_seconds": 10,
+            "codecov_machine_seconds": None,
+            "previous_codecov_machine_seconds": None,
+            "became_slower_in": None,
             "slower_tests": [{"test": "test_1", "machine_seconds": 30, "previous_machine_seconds": 10}],
         }
     ]
@@ -252,7 +265,9 @@ def test_time_of_new_tests_is_the_median_of_the_runs() -> None:
 
     report = report_of(current=current, previous=previous)
 
-    assert report["new_tests"] == [{"file": "b.py", "tests": 2, "machine_seconds": 180}]
+    assert report["new_tests"] == [
+        {"file": "b.py", "tests": 2, "machine_seconds": 180, "codecov_machine_seconds": None}
+    ]
     assert report["suites"]["integration-tests"]["new_test_minutes"] == pytest.approx(3)
 
 
@@ -364,7 +379,7 @@ def test_suite_with_a_job_that_never_passed_is_not_compared() -> None:
             "removed_test_minutes": 0,
         },
     }
-    assert report["new_tests"] == [{"file": "c.py", "tests": 1, "machine_seconds": 60}]
+    assert report["new_tests"] == [{"file": "c.py", "tests": 1, "machine_seconds": 60, "codecov_machine_seconds": None}]
 
 
 def test_job_that_starts_pytest_more_than_once_is_named() -> None:
@@ -719,6 +734,7 @@ def test_frame_with_an_unknown_field_is_refused(tmp_path: Path) -> None:
         ("minimum_saving_minutes = 5", "minimum_saving_minutes = true", "minimum_saving_minutes"),
         ("guides = []", 'guides = "docs/testing.md"', "guides"),
         ('"^integration-tests"', '"(integration"', "jobs"),
+        ("codecov = true", 'codecov = "yes"', "codecov"),
     ],
 )
 def test_frame_with_a_value_that_cannot_be_used_is_refused(
@@ -738,3 +754,192 @@ def test_no_ci_run_is_read_without_a_frame(
     assert collect.main() == 2
     assert calls == []
     assert "set the frame first" in capsys.readouterr().err
+
+
+def test_codecov_times_are_machine_time_of_the_tests_that_the_logs_timed() -> None:
+    period = collect.Period(jobs=[job(INTEGRATION, {"a.py::test_1": 10, "b.py::test_1": 20})], newest_run={})
+    seconds = codecov_seconds({"a.py::test_1": 19, "b.py::test_1": 41, "unit.py::test_1": 500})
+
+    times, warnings = collect.read_codecov(period, lambda run: seconds)  # noqa: ARG005
+
+    assert [{r.test: r.machine_seconds for r in times_of_job.results} for times_of_job in times] == [
+        {"a.py::test_1": 9.5, "b.py::test_1": 20.5}
+    ]
+    assert warnings == []
+
+
+def test_codecov_times_without_the_setup_are_not_used() -> None:
+    period = collect.Period(jobs=[job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2, 3)], newest_run={})
+    call_only = codecov_seconds({"a.py::test_1": 12})
+    total = codecov_seconds({"a.py::test_1": 20})
+
+    times, warnings = collect.read_codecov(period, {1: call_only, 2: call_only, 3: total}.__getitem__)
+
+    assert [times_of_job.run for times_of_job in times] == [3]
+    assert len(warnings) == 1
+    assert "60%" in warnings[0]
+    assert "runs 1, 2" in warnings[0]
+
+
+def test_runs_without_codecov_results_are_named() -> None:
+    period = collect.Period(jobs=[job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2)], newest_run={})
+
+    times, warnings = collect.read_codecov(period, {1: {}, 2: codecov_seconds({"a.py::test_1": 20})}.__getitem__)
+
+    assert [times_of_job.run for times_of_job in times] == [2]
+    assert warnings == ["Codecov has no results for the tests of run 1"]
+
+
+def test_files_are_sorted_by_the_codecov_time_when_there_is_one() -> None:
+    tests = {"paused.py::test_1": 40.0, "same.py::test_1": 30.0, "logs_only.py::test_1": 20.0}
+    current = [job(INTEGRATION, {"old.py::test_1": 1, **tests}, run=run) for run in (3, 4)]
+    times = [job(INTEGRATION, {"paused.py::test_1": 5, "same.py::test_1": 29}, run=run) for run in (3, 4)]
+
+    report = report_of(
+        current=current,
+        previous=[job(INTEGRATION, {"old.py::test_1": 1})],
+        codecov=collect.CodecovTimes(current=times, previous=[]),
+    )
+
+    expected = [("same.py", 30, 29), ("logs_only.py", 20, None), ("paused.py", 40, 5)]
+    assert report["new_tests"] is not None
+    assert [
+        (f["file"], f["machine_seconds"], f["codecov_machine_seconds"]) for f in report["slowest_files"][:3]
+    ] == expected
+    assert [(f["file"], f["machine_seconds"], f["codecov_machine_seconds"]) for f in report["new_tests"]] == expected
+
+
+def test_times_of_single_tests_come_from_codecov_when_it_has_the_file() -> None:
+    def timed(paused: float) -> collect.JobTimes:
+        times = {"a.py::TestA::test_1": paused, "a.py::TestA::test_2": 7.0}
+        results = [
+            collect.TestTime(test=test, machine_seconds=seconds, first_in_scope=test.endswith("test_1"))
+            for test, seconds in times.items()
+        ]
+        return collect.replace(job(INTEGRATION, {}), results=results)
+
+    report = report_of([timed(40)], previous=[], codecov=collect.CodecovTimes(current=[timed(5)], previous=[]))
+
+    row = report["slowest_files"][0]
+    assert [(test["test"], test["machine_seconds"]) for test in row["slowest_tests"]] == [
+        ("TestA::test_2", 7),
+        ("TestA::test_1", 5),
+    ]
+    assert row["first_test_seconds"] == 5
+
+
+def test_file_has_no_codecov_time_when_codecov_misses_one_of_its_tests() -> None:
+    current = [job(INTEGRATION, {"a.py::test_1": 10, "a.py::test_2": 50})]
+    times = [job(INTEGRATION, {"a.py::test_1": 10})]
+
+    report = report_of(current=current, previous=[], codecov=collect.CodecovTimes(current=times, previous=[]))
+
+    assert [f["codecov_machine_seconds"] for f in report["slowest_files"]] == [None]
+
+
+def test_slower_file_shows_the_change_that_codecov_has() -> None:
+    previous = [job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2)]
+    current = [job(INTEGRATION, {"a.py::test_1": 30, "a.py::test_added": 9}, run=run) for run in (3, 4)]
+    codecov = collect.CodecovTimes(
+        current=[job(INTEGRATION, {"a.py::test_1": 29, "a.py::test_added": 9}, run=run) for run in (3, 4)],
+        previous=[job(INTEGRATION, {"a.py::test_1": 11}, run=run) for run in (1, 2)],
+    )
+
+    report = report_of(current=current, previous=previous, codecov=codecov)
+
+    assert report["slower_files"] is not None
+    assert [
+        (f["file"], f["codecov_machine_seconds"], f["previous_codecov_machine_seconds"]) for f in report["slower_files"]
+    ] == [("a.py", 29, 11)]
+
+
+def test_file_that_only_the_logs_show_as_slower_is_left_out() -> None:
+    previous = [job(INTEGRATION, {"a.py::test_1": 4}, run=run) for run in (1, 2)]
+    current = [job(INTEGRATION, {"a.py::test_1": 21}, run=run) for run in (3, 4)]
+    codecov = collect.CodecovTimes(
+        current=[job(INTEGRATION, {"a.py::test_1": 4}, run=run) for run in (3, 4)], previous=previous
+    )
+
+    report = report_of(current=current, previous=previous, codecov=codecov)
+
+    assert report["slower_files"] == []
+    assert report["warnings"] == [
+        "slower_files leaves out a.py: it went from 4 to 21 seconds in the logs, but Codecov does not show an increase"
+    ]
+
+
+def slower_since(times_of_run: dict[int, dict[str, float]]) -> tuple[int, int] | None:
+    """Search the runs between two earlier runs (1, 2) and two current runs (20, 21) of a file with two tests."""
+    codecov = collect.CodecovTimes(
+        previous=[job(INTEGRATION, {"a.py::test_1": 5, "a.py::test_2": 5}, run=run) for run in (1, 2)],
+        current=[job(INTEGRATION, {"a.py::test_1": 5, "a.py::test_2": 15}, run=run) for run in (20, 21)],
+    )
+    return collect.slower_since(
+        "a.py", codecov, runs=[1, 2, *times_of_run, 20, 21], read=lambda run: codecov_seconds(times_of_run[run])
+    )
+
+
+FAST = {"a.py::test_1": 10.0, "a.py::test_2": 10.0}
+SLOW = {"a.py::test_1": 10.0, "a.py::test_2": 30.0}
+
+
+@pytest.mark.parametrize(
+    ("times_of_run", "expected"),
+    [
+        pytest.param({}, (2, 20), id="no run between"),
+        pytest.param({5: FAST, 6: FAST, 7: SLOW, 8: SLOW, 9: SLOW}, (6, 7), id="in the middle"),
+        pytest.param({5: SLOW, 6: SLOW, 7: SLOW}, (2, 5), id="in the first run"),
+        pytest.param({5: FAST, 6: FAST, 7: FAST}, (7, 20), id="after the last run"),
+        pytest.param({5: FAST, 6: {}, 7: SLOW}, (5, 7), id="run without results"),
+        pytest.param({5: FAST, 6: {"a.py::test_1": 10.0}, 7: SLOW}, (5, 7), id="run without the slower test"),
+        pytest.param({5: {"a.py::test_2": 10.0}, 6: {"a.py::test_2": 30.0}}, (5, 6), id="runs without the other test"),
+    ],
+)
+def test_runs_between_which_a_file_became_slower_are_found(
+    times_of_run: dict[int, dict[str, float]], expected: tuple[int, int]
+) -> None:
+    assert slower_since(times_of_run) == expected
+
+
+def test_no_runs_are_named_when_codecov_does_not_show_that_the_file_is_slower() -> None:
+    times = [job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2)]
+    codecov = collect.CodecovTimes(current=times, previous=times)
+
+    assert collect.slower_since("a.py", codecov, runs=[1, 2], read=lambda run: {}) is None  # noqa: ARG005
+
+
+def slower_period_jobs() -> tuple[collect.Period, collect.Period]:
+    commits = {run: f"commit{run}" for run in range(1, 6)}
+    return (
+        collect.Period([job(INTEGRATION, {"a.py::test_1": 30}, run=run) for run in (4, 5)], {}, commits),
+        collect.Period([job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2)], {}, commits),
+    )
+
+
+def test_report_names_the_commits_in_which_a_file_became_slower() -> None:
+    current, previous = slower_period_jobs()
+    seconds = {1: 20, 2: 20, 3: 60, 4: 60, 5: 60}
+
+    report = collect.build_report_with_codecov(
+        current, previous, top=10, read=lambda run: codecov_seconds({"a.py::test_1": seconds[run]})
+    )
+
+    assert report["slower_files"] is not None
+    assert [f["became_slower_in"] for f in report["slower_files"]] == ["commit2..commit3"]
+    assert report["warnings"] == []
+
+
+@pytest.mark.parametrize("readable_runs", [(), (1, 2, 4, 5)])
+def test_report_uses_the_logs_when_codecov_cannot_be_read(readable_runs: tuple[int, ...]) -> None:
+    current, previous = slower_period_jobs()
+
+    def read(run: int) -> dict[tuple[str, str], float]:
+        if run not in readable_runs:
+            raise CodecovError("timed out")
+        return codecov_seconds({"a.py::test_1": 60 if run > 3 else 20})
+
+    report = collect.build_report_with_codecov(current, previous, top=10, read=read)
+
+    assert report["slower_files"] is not None
+    assert [(f["machine_seconds"], f["became_slower_in"]) for f in report["slower_files"]] == [(30, None)]
+    assert report["warnings"] == ["Codecov could not be read (timed out), so its data is missing or not complete"]
