@@ -1,0 +1,32 @@
+backend/tests/integration/schema_lifecycle/test_schema_rebase_steps.py
+  s_4036f27ca6d718::t_bd65c3d2a6362f 19-20,25,222,245,387
+backend/tests/component/core/rebase/test_upgrade_rebase.py
+  s_4036f27ca6d718::t_bd65c3d2a6362f 41-45,291
+backend/tests/integration/schema_lifecycle/test_schema_upgrade_rebase.py
+  s_4036f27ca6d718::t_c7088653d6a998 15-16
+  s_4036f27ca6d718::t_bd65c3d2a6362f 1-14,17-50,56,75-84,87-88,91-118,125,179,190
+  s_4036f27ca6d718::t_619abd78ac660a 58-74,150
+  s_4036f27ca6d718::t_85bafda10f5eb1 51-55,57,85-86,89-90,119-124,126-149,151-178,180-189
+backend/tests/functional/schema_change/shared.py
+  s_4036f27ca6d718::t_da3e03c514ebd8 414
+  s_4036f27ca6d718::t_bd65c3d2a6362f 400-413,415-477
+backend/tests/helpers/open_branches_at_upgrade.py
+  s_4036f27ca6d718::t_bd65c3d2a6362f 8,16,24-35
+  s_4036f27ca6d718::t_34de0f74b32426 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "940b09dc44ec8cbe81693cc65757c177f93f1091",
+  "prompts": {},
+  "sessions": {
+    "s_4036f27ca6d718": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d545d10-7762-4b53-a563-dc831494ccd8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
