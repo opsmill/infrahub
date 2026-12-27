@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.rebase.refusals import REUSED_NAME_REBASE_ADVICE
+from infrahub.core.rebase.refusals import REUSED_KIND_NAME_REBASE_ADVICE, REUSED_NAME_REBASE_ADVICE
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
 from infrahub.exceptions import MergeRefusedError
@@ -65,6 +65,7 @@ class ReusedNameCase:
     names: list[str]
     """The names that the refusal states."""
 
+    advice: str
     is_refused_when_stored: bool
     """Whether the plan also refuses the stored schema changes: it refuses a kind that takes the name of a removed one."""
 
@@ -73,16 +74,38 @@ REUSED_NAME_CASES = [
     ReusedNameCase(
         name="attribute_rename_then_rename_another_to_the_freed_name",
         names=["TestingDevice", "color", "finish"],
+        advice=REUSED_NAME_REBASE_ADVICE,
         is_refused_when_stored=False,
     ),
     ReusedNameCase(
-        name="attribute_exchange_two_names", names=["TestingDevice", "color", "finish"], is_refused_when_stored=False
+        name="attribute_exchange_two_names",
+        names=["TestingDevice", "color", "finish"],
+        advice=REUSED_NAME_REBASE_ADVICE,
+        is_refused_when_stored=False,
     ),
-    ReusedNameCase(name="kind_rename_then_add_the_freed_name", names=["TestingCrate"], is_refused_when_stored=False),
-    ReusedNameCase(name="kind_exchange_two_names", names=["TestingCrate"], is_refused_when_stored=False),
-    ReusedNameCase(name="kind_remove_then_add_again", names=["TestingCrate"], is_refused_when_stored=True),
     ReusedNameCase(
-        name="kind_remove_then_rename_another_to_the_freed_name", names=["TestingCrate"], is_refused_when_stored=True
+        name="kind_rename_then_add_the_freed_name",
+        names=["TestingCrate"],
+        advice=REUSED_KIND_NAME_REBASE_ADVICE,
+        is_refused_when_stored=False,
+    ),
+    ReusedNameCase(
+        name="kind_exchange_two_names",
+        names=["TestingCrate"],
+        advice=REUSED_KIND_NAME_REBASE_ADVICE,
+        is_refused_when_stored=False,
+    ),
+    ReusedNameCase(
+        name="kind_remove_then_add_again",
+        names=["TestingCrate"],
+        advice=REUSED_KIND_NAME_REBASE_ADVICE,
+        is_refused_when_stored=True,
+    ),
+    ReusedNameCase(
+        name="kind_remove_then_rename_another_to_the_freed_name",
+        names=["TestingCrate"],
+        advice=REUSED_KIND_NAME_REBASE_ADVICE,
+        is_refused_when_stored=True,
     ),
 ]
 
@@ -281,7 +304,7 @@ async def test_name_reused_before_the_upgrade_is_refused_whatever_the_later_chan
                 stored_from=UPGRADED_AT,
                 graph_version=RECORDS_GRAPH_VERSION - 1,
             )
-        assert raised.value.message.endswith(REUSED_NAME_REBASE_ADVICE)
+        assert raised.value.message.endswith(test_case.advice)
         for name in (changed_branch, *test_case.names):
             assert f"'{name}'" in raised.value.message
 

@@ -42,6 +42,14 @@ REUSED_NAME_REBASE_ADVICE = (
 )
 """What a user does about schema changes that reuse a name, which the difference between two schemas cannot state."""
 
+# A merge refuses a kind that takes the name under which its branch removed another kind, also in a later schema load.
+REUSED_KIND_NAME_REBASE_ADVICE = (
+    f"{REUSED_NAME_REBASE_ADVICE} To give the name of a kind that you remove to another kind, load three schema files "
+    "in this order: the first renames the kind that you remove, the second removes it, and the third gives its "
+    "earlier name to the other kind."
+)
+"""What a user does about a kind that takes the name of another kind, whether the branch renamed or removed that one."""
+
 REBASE_AGAIN_ADVICE = "Rebase the branch again."
 """What a user does after a rebase that was undone."""
 
@@ -108,6 +116,16 @@ def _describe_schema_difference_error(*, branch_name: str, error: Exception) -> 
     return str(error)
 
 
+def _advise_on_schema_difference_error(*, error: Exception) -> str:
+    match error:
+        case SchemaAttributeRenameChainError():
+            return REUSED_NAME_REBASE_ADVICE
+        case SchemaNameReusedError():
+            return REUSED_KIND_NAME_REBASE_ADVICE
+        case _:
+            return CURRENT_SCHEMA_ADVICE
+
+
 def refuse_rebase_for_unstated_schema_changes(*, branch_name: str, error: Exception) -> MergeRefusedError:
     """Refuse a rebase because the changes that a branch made to its schema before the upgrade cannot be stated as schema changes.
 
@@ -117,11 +135,10 @@ def refuse_rebase_for_unstated_schema_changes(*, branch_name: str, error: Except
 
     """
     reason = _describe_schema_difference_error(branch_name=branch_name, error=error)
-    is_name_reused = isinstance(error, SchemaAttributeRenameChainError | SchemaNameReusedError)
     return MergeRefusedError(
         f"Infrahub did not store the schema changes that the branch '{branch_name}' made before the upgrade of "
         f"Infrahub, and cannot calculate them from the schema of the branch. {reason.removesuffix('.')}. "
-        f"{REUSED_NAME_REBASE_ADVICE if is_name_reused else CURRENT_SCHEMA_ADVICE}"
+        f"{_advise_on_schema_difference_error(error=error)}"
     )
 
 

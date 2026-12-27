@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.rebase.refusals import (
+    REUSED_KIND_NAME_REBASE_ADVICE,
     REUSED_NAME_REBASE_ADVICE,
     describe_failed_rebase,
     refuse_rebase_for_unstated_schema_changes,
@@ -76,7 +77,7 @@ UNSTATED_SCHEMA_CHANGES_CASES = [
         name="kind_that_takes_the_name_of_another_kind",
         error=SchemaNameReusedError(kind="TestCar"),
         reason="The branch 'atlanta' freed the kind name 'TestCar' and gave it to another kind.",
-        advice=REUSED_NAME_REBASE_ADVICE,
+        advice=REUSED_KIND_NAME_REBASE_ADVICE,
     ),
     UnstatedSchemaChangesCase(
         name="schema_that_cannot_be_processed",
