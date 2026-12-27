@@ -11,7 +11,6 @@ import pytest
 from infrahub.cli.db import update_core_schema
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import InfrahubKind
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.initialization import create_branch
 from infrahub.core.rebase.errors import RebaseRolledBackError
@@ -39,7 +38,11 @@ from tests.component.core.agnostic_retirement.support import rebase_branch
 from tests.component.core.rebase.helpers import USER_ID, RebaseStopper, build_ender, plan_rebase
 from tests.component.core.rebase.refused_rebase import BranchEditor, rebase_and_read_refusal
 from tests.helpers.failing_migration import MigrationFailure, failing_migration
-from tests.helpers.open_branches_at_upgrade import GRAPH_VERSION_BEFORE_THE_UPGRADE, upgrade_with_open_branches
+from tests.helpers.open_branches_at_upgrade import (
+    GRAPH_VERSION_BEFORE_THE_UPGRADE,
+    remove_attribute_of_the_core_schema_update,
+    upgrade_with_open_branches,
+)
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import kind_definition, store_default_branch_schema
 from tests.helpers.stored_attributes import read_stored_attribute_values
@@ -69,9 +72,6 @@ LATE: dict[str, Any] = {"name": "late", "kind": "Number", "optional": True, "def
 WIDGET = kind_definition("Widget", attributes=[NAME, COLOR, FINISH])
 SHELF = kind_definition("Shelf", attributes=[NAME, {"name": "left", **TEXT}, {"name": "right", **TEXT}])
 CRATE = kind_definition("Crate", attributes=[NAME])
-
-ATTRIBUTE_OF_THE_CORE_SCHEMA_UPDATE = "description"
-"""The attribute of the tag kind that the version before the upgrade does not have."""
 
 UNCHANGED = "unchanged-schema"
 CHANGED = "changed-before-the-upgrade"
@@ -231,15 +231,6 @@ async def _rename_color_and_add_extra(editor: BranchEditor) -> None:
     await editor.load(kind_definition("Widget", attributes=[EXTRA]))
 
 
-def _remove_attribute_of_the_core_schema_update(schema_branch: SchemaBranch) -> None:
-    tag = schema_branch.get_node(name=InfrahubKind.TAG)
-    tag.attributes = [
-        attribute for attribute in tag.attributes if attribute.name != ATTRIBUTE_OF_THE_CORE_SCHEMA_UPDATE
-    ]
-    schema_branch.set(name=InfrahubKind.TAG, schema=tag)
-    schema_branch.process()
-
-
 @dataclass
 class RefusedRebaseCase:
     name: str
@@ -297,7 +288,7 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
         """
         main = default_branch_scope_class
         main_editor = BranchEditor(db=db, branch=main)
-        _remove_attribute_of_the_core_schema_update(schema_branch=register_core_models_schema_scope_class)
+        remove_attribute_of_the_core_schema_update(schema_branch=register_core_models_schema_scope_class)
         await store_default_branch_schema(db=db, default_branch=main)
         await main_editor.load(WIDGET, SHELF, CRATE)
         ids_of_the_default_branch: dict[str, str] = {}
