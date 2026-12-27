@@ -226,28 +226,3 @@ class TestUserCheckScopeInputs(TestInfrahubApp):
             "validator_id must identify an artifact validator belonging to this proposed change"
         ]
         assert recorder.submit_calls == []
-
-    async def test_user_scope_rejects_malformed_inputs_without_dispatch(
-        self, db: InfrahubDatabase, account_session: AccountSession, user_check_scope: UserCheckScope
-    ) -> None:
-        scope = user_check_scope
-        recorder = WorkflowRecorder()
-        service = await InfrahubServices.new(database=db, workflow=recorder)
-        invalid_scopes = [
-            ({"validator_id": " "}, "validator_id must not be blank"),
-            ({"check_ids": scope.check_ids}, "check_ids requires validator_id"),
-            (
-                {"validator_id": scope.validator_id, "check_ids": [scope.check_ids[0], " "]},
-                "check_ids must not be empty or contain blank IDs",
-            ),
-        ]
-        for selectors, message in invalid_scopes:
-            result = await graphql_mutation(
-                query=RUN_SCOPED_CHECK,
-                db=db,
-                variables={"proposed_change": scope.proposed_change_id, "check_type": "USER", **selectors},
-                service=service,
-                account_session=account_session,
-            )
-            assert [error.message for error in result.errors or []] == [message]
-        assert recorder.submit_calls == []

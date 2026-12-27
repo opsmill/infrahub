@@ -253,8 +253,7 @@ task list shows a readable name for each task.
   checks MUST say that the run covers the checks the branch affects, and can remove the results of checks that it no
   longer selects.
 - **FR-020**: User-defined checks MUST offer "Run again" and "Retry failed" on their validator, and "Retry" or "Run
-  again" on a single check. The backend accepts them since [IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781),
-  which replaces the earlier rule that the tab offers neither.
+  again" on a single check. The backend accepts them ([IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781)).
 - **FR-021**: The CI Pipeline tab MUST NOT start the run of FR-001, because that run updates check instances only
   and leaves the proposed change's checks unchanged (parent spec FR-022).
 

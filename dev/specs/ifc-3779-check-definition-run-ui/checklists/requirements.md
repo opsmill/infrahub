@@ -35,8 +35,9 @@
 
 - The spec names the backend pull request it depends on (#12068) and the parent spec's requirement it follows
   (FR-022 there). These are dependencies, not implementation details.
-- The user settled these decisions before the spec was written: a new spec directory; no retry of failed
-  user-defined checks and no run of one definition or one check from the CI Pipeline tab (IFC-3781); labels that
+- The user settled these decisions before the spec was written: a new spec directory; the retry of failed
+  user-defined checks and the run of one definition or one check from the CI Pipeline tab follow the backend of
+  IFC-3781; labels that
   state the scope at every level of the CI Pipeline tab; an opt-in tooltip on enabled menu items for generators and
   checks; no global checks on a node's page.
 - "Feature meets measurable outcomes" is not ticked: the [implementation report](../opsmill-implement-report.md)

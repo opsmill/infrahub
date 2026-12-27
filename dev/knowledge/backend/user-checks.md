@@ -178,11 +178,11 @@ a retry of failed artifacts takes the shorter `RETRY_ARTIFACTS` route (`pipeline
   with no unresolved result, as when a member check raised, and the run covers only some members: only a run
   of the validator, which covers every member a full run would run, can end that failure.
 
-A run of a check definition is not tagged with its members. Prefect 3.9.8 accepted 200,000 tags on one flow
-run in a test, and updating and filtering by tag stayed fast, but a state-change event carries at most
-`PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES` related resources (100 by default, 500 in the Infrahub image) and
-leaves tags out first, the task list turns every `node/` tag into a related node of the task, and a target
-group has no upper size. Each member run is already tagged with its check instance (`run_user_check`).
+A run of a check definition is not tagged with its members. A target group has no upper size, and the number of
+tags of a flow run has no bound that Infrahub can rely on: a state-change event carries at most
+`PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES` related resources and leaves tags out first, and the task list
+turns every `node/` tag into a related node of the task. Each member run is already tagged with its check
+instance (`run_user_check`).
 
 ## Locks
 

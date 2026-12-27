@@ -120,8 +120,8 @@ below was checked against the code on this branch.
   takes `run_internal_checks` and `run_user_checks`). The user asked for the scope at every level. Today the user row
   notification says `Running all ${name} checks again.` with the definition's name, which names a scope the action
   does not run.
-- **FR-020** held while the backend refused these runs: `use-check-actions.tsx` offered retry and check-card actions
-  for artifact validators only. IFC-3781 replaces it, and the same file now offers them for user validators too.
+- **FR-020**: `use-check-actions.tsx` offers retry and check-card actions for artifact validators and for user
+  validators; tests pin it.
 
 ## R7. Fixture check and end-to-end race
 
@@ -183,5 +183,5 @@ reload during a run drops `vi.mock` registrations (`dev/guides/frontend/writing-
 - **Rationale**: `CoreCheckInstance` is not in the menu and a results view is out of scope, so the task log is the
   only place a user reads pass or fail.
 - **Not in this work**: a run from a node's page is tagged with the check definition only, so it does not appear in
-  the node's Tasks tab. Tagging the members is a backend change, added to
-  [IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781) (critique P2).
+  the node's Tasks tab. Tagging the members is a backend change that is not made: the number of tags of a run
+  cannot be bounded, because a target group has no upper size (`dev/knowledge/backend/user-checks.md`).

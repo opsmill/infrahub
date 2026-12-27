@@ -715,6 +715,51 @@ class TestScopedUserCheckRun(CheckInstanceStoreTestBase):
         assert sorted(run.name for run in workflow_recorder.member_runs()) == ["blue", "green", "red"]
         assert (after_validator.state, after_validator.conclusion) == (ValidatorState.COMPLETED.value, SUCCESS)
 
+    async def test_a_run_marks_the_result_that_the_member_check_updates_and_keeps_the_validator_failed_for_a_second_one(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        scoped_dataset: dict[str, Any],
+        workflow_recorder: MemberOutcomeWorkflow,
+        context: InfrahubContext,
+    ) -> None:
+        seeded = await self.seed(
+            db=db,
+            client=client,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            dataset=dataset,
+            scoped_dataset=scoped_dataset,
+            name="scoped-two-results",
+            results={"red": FAILURE},
+            scope=UserCheckScope(retry_failed_only=True, validator_id=""),
+        )
+        second = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
+        await second.new(
+            db=db,
+            name="red",
+            origin=dataset["repository"].id,
+            kind="CheckDefinition",
+            validator=seeded.validator_id,
+            conclusion=FAILURE,
+            severity="critical",
+            check_instance_id=seeded.instance_ids["red"],
+        )
+        await second.save(db=db)
+        first_id, second_id = sorted([seeded.result_ids["red"], second.id])
+
+        await validate_user_check_definition(model=seeded.model, context=context)
+
+        after = await self.snapshot(db=db, proposed_change_id=seeded.model.proposed_change)
+        assert [run.name for run in workflow_recorder.member_runs()] == ["red"]
+        # The check of a member updates the result with the lowest ID, so that one is marked and the other is not.
+        assert after.results[first_id][0] == UNKNOWN
+        assert after.results[second_id][0] == FAILURE
+        assert (after.state, after.conclusion) == (ValidatorState.COMPLETED.value, FAILURE)
+
     async def test_a_member_whose_node_is_gone_does_not_run_and_keeps_its_failed_result_against_the_validator(
         self,
         db: InfrahubDatabase,

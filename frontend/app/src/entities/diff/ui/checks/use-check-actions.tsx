@@ -49,6 +49,7 @@ const NOT_OPEN = "Only an open proposed change can run checks";
 const WAIT_FOR_RUN = "Wait for the current run to finish";
 const NOTHING_FAILED = "Nothing failed";
 const NO_FAILED_CHECK = "It recorded no failed check to retry; use Run all";
+const NO_FAILED_USER_CHECK = "It recorded no failed check to retry; use Run again";
 const UNSUPPORTED = "This page cannot run this check type on its own";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
@@ -241,7 +242,11 @@ export function useCheckActions({
 
   const retryActionOf = (
     v: ValidatorItem,
-    { description, unavailable }: { description: string; unavailable?: string }
+    {
+      description,
+      unavailable,
+      noFailedCheck = NO_FAILED_CHECK,
+    }: { description: string; unavailable?: string; noFailedCheck?: string }
   ): ScopeAction => {
     const failed = failedCountOf(v);
     const retryKey = `validator:${v.id}:retry`;
@@ -252,7 +257,7 @@ export function useCheckActions({
       reason: reasonFor(
         retryKey,
         unavailable ??
-          (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
+          (failed === 0 ? (hasFailedToRun(v) ? noFailedCheck : NOTHING_FAILED) : undefined)
       ),
       onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),
     };
@@ -300,7 +305,11 @@ export function useCheckActions({
               message: () => `Running ${nameOf(v)} again.`,
             }),
         },
-        retryActionOf(v, { description: RUNS_FAILED, unavailable: ownUnavailable }),
+        retryActionOf(v, {
+          description: RUNS_FAILED,
+          unavailable: ownUnavailable,
+          noFailedCheck: NO_FAILED_USER_CHECK,
+        }),
       ];
     }
     return [

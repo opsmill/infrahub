@@ -21,7 +21,7 @@ FAILED_RESULT_DETAIL = "its last result failed or did not finish"
 
 @dataclass(frozen=True, kw_only=True)
 class UserCheckResultState:
-    """A result of a user validator, as the planner reads it."""
+    """A result of a user validator, with the conclusion and the check instance that the planning reads."""
 
     result_id: str
     check_instance_id: str | None
@@ -45,7 +45,7 @@ class UserCheckRunPlanner:
     """Choose the members of a scoped run of one check definition.
 
     A result belongs to a member through its check instance, never through its name. ``member_ids`` holds the current
-    members; for a global check it holds the check definition ID, the member ID that the member planner gives it.
+    members; for a global check it holds the check definition ID as its one member.
     """
 
     def __init__(
@@ -70,6 +70,11 @@ class UserCheckRunPlanner:
             instance_id: member_id for member_id, instance_id in self._instance_ids_by_member.items()
         }
         self._results = list(results)
+        # A member check updates the result with the lowest ID of its instance and leaves any other one as it is.
+        self._first_result_ids: dict[str, str] = {}
+        for result in sorted(self._results, key=lambda result: result.result_id):
+            if result.check_instance_id is not None:
+                self._first_result_ids.setdefault(result.check_instance_id, result.result_id)
 
     def plan_selected(self, *, selection: MemberSelection) -> UserCheckRunPlan:
         """Plan a run of the members that the branch selects, as a full run would.
@@ -132,7 +137,12 @@ class UserCheckRunPlanner:
         that covers every member.
         """
         unresolved = [result for result in self._results if result.is_unresolved]
-        if any(result.check_instance_id not in running_instance_ids for result in unresolved):
+        updated_result_ids = {
+            self._first_result_ids[instance_id]
+            for instance_id in running_instance_ids
+            if instance_id in self._first_result_ids
+        }
+        if any(result.result_id not in updated_result_ids for result in unresolved):
             return True
         return self._validator_failed and not unresolved and not plan.covers_every_member
 

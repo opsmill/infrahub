@@ -63,7 +63,7 @@ Some members run whatever the branch changes:
 
 When the pipeline runs, or when you select **Run all user-defined checks** in the **CI Pipeline** tab, Infrahub also deletes what no longer applies to the branch. It deletes the results of each check definition for the members that did not run, including members that left the target group, and deletes the validator of each check definition that did not run. When a check failed for a device and you then revert the change to that device on the branch, the failed result no longer blocks the merge after the next run.
 
-A run limited to one check definition or to some of its members, with **Run again**, **Retry N failed** or **Retry** in the **CI Pipeline** tab, deletes no result and no validator. A failed result that such a run does not run stays, and the validator stays failed while it does. To remove the results of members that left the target group, or of members that the branch no longer affects, run **Run all user-defined checks**.
+A run limited to one check definition or to some of its members, with **Run again**, **Retry N failed** or **Retry** in the **CI Pipeline** tab, deletes no result and no validator. A failed result that such a run does not run stays, and the validator stays failed while it does. To remove the results of members that left the target group, or of members that the branch no longer affects, run **Run all user-defined checks**. [Find and retry failed checks](../proposed-changes/overview.mdx#find-and-retry-failed-checks) lists these actions and the API inputs.
 
 The task log of the proposed change records each decision:
 

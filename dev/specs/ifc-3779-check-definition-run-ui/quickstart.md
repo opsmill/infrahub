@@ -37,6 +37,7 @@ uv run pytest -c tests/e2e/pytest.ini tests/e2e/objects/test_check_definition_ru
 6. **Generator scope tooltip** (FR-012): on a node targeted by a generator, hover its Run item. Expected: the same
    kind of scope tooltip.
 7. **CI Pipeline tab** (US3): open a proposed change, run the user-defined checks. Expected: the System checks group
-   menu stays available; the row action of a user-defined check reads "Run all user-defined checks"; no "Retry
-   failed" and no check-card action for user-defined checks; every group action names its group.
+   menu stays available; the menu of a user-defined check lists "Run all user-defined checks", "Run again" and
+   "Retry N failed"; a check card shows "Retry" when it failed and "Run again" when it passed; every group action
+   names its group.
 8. **Task names** (US4): open the task list after scenarios 1 and 5. Expected: the tasks are named "Checks".

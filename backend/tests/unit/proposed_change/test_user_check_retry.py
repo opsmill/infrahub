@@ -93,10 +93,10 @@ FAILED_ONLY_CASES = [
         expected_keeps_failure=True,
     ),
     PlanCase(
-        name="runs_a_member_once_when_it_has_two_failed_results",
+        name="runs_a_member_once_and_keeps_the_validator_failed_for_its_second_failed_result",
         results=(FAILED, FAILED_AGAIN),
         expected_decisions=[_requested("tag-1", FAILED_RESULT_DETAIL)],
-        expected_keeps_failure=False,
+        expected_keeps_failure=True,
     ),
 ]
 

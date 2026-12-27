@@ -723,19 +723,24 @@ class UserCheckDefinitionValidation:
         )
 
     async def _load_state(
-        self, *, definition: ProposedChangeCheckDefinitionModel
+        self, *, definition: ProposedChangeCheckDefinitionModel, with_added_members: bool = True
     ) -> tuple[list[GroupMember], CheckInstanceSet, frozenset[str]]:
-        """Return the members of the target group, the check instances of the definition and the members the branch adds."""
+        """Return the members of the target group, the check instances of the definition and the members the branch adds.
+
+        The members that the branch adds come from a read of the destination branch, which only the selection of
+        members by the branch changes needs.
+        """
         loaded = await self.instance_store.load(definition_ids=[definition.definition_id])
         instances = loaded[definition.definition_id]
         members: list[GroupMember] = []
         added_member_ids: frozenset[str] = frozenset()
         if definition.group_id is not None:
             members = await self.member_loader.load_target_group_members(group_id=definition.group_id)
-            added = await self.addition_reader.added_members(
-                members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
-            )
-            added_member_ids = added.get(definition.group_id, frozenset())
+            if with_added_members:
+                added = await self.addition_reader.added_members(
+                    members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
+                )
+                added_member_ids = added.get(definition.group_id, frozenset())
         return members, instances, added_member_ids
 
     async def _select_members(
@@ -767,7 +772,10 @@ class UserCheckDefinitionValidation:
         ProposedChangeState(proposed_change.state.value).validate_state_check_run()
         validator = self._require_finished_validator(previous=previous, scope=scope, definition=definition)
         stored = await self.validators.load_results(validator_id=validator.id)
-        members, instances, added_member_ids = await self._load_state(definition=definition)
+        selects_by_branch = scope.check_ids is None and not scope.retry_failed_only
+        members, instances, added_member_ids = await self._load_state(
+            definition=definition, with_added_members=selects_by_branch
+        )
         planner = UserCheckRunPlanner(
             definition_name=definition.definition_name,
             targeted=definition.group_id is not None,
@@ -1202,6 +1210,7 @@ class UserCheckPipeline:
             kind=CoreStandardCheck,
             validator__ids=[validator.id for validator in validators],
             conclusion__values=list(UNRESOLVED_CHECK_CONCLUSIONS),
+            exclude=["message"],
             populate_store=False,
         )
         validator_ids = {result.validator.id for result in unresolved}

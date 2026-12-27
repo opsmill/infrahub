@@ -273,8 +273,7 @@ time that the reviewer did not ask for.
 - **FR-023**: A retry of User checks MUST run only user checks, and a retry of Repository checks
   MUST run only repository checks (D12).
 - **FR-026**: `CoreProposedChangeRunCheck` MUST accept `check_type: USER` together with
-  `validator_id`, with `validator_id` and `check_ids`, and with `retry_failed_only`. This amends the
-  earlier statement that a scoped re-run is out of scope, as the work on IFC-3781 asks. Each of
+  `validator_id`, with `validator_id` and `check_ids`, and with `retry_failed_only`. Each of
   them is a scoped re-run:
   - `validator_id` runs the check definition of that user validator, for the members that the branch
     selects, as a full run does;
@@ -478,10 +477,9 @@ split in FR-023, which also changes what a retry of Repository checks runs.
   Pipeline tab. The backend accepts `retry_failed_only` without `validator_id` (FR-026); only the
   menu of a user validator and the card of a check use it.
 - Tagging a run of a check definition with the members it runs for, so that it appears in the Tasks
-  tab of each member. On Prefect 3.9.8 a flow run accepted 200,000 tags in a test, but the events of
-  its state changes carry a limited number of related resources (100 by default, 500 in the Infrahub
-  image) and leave out tags first, and a target group has no upper size, so the number of tags cannot
-  be bounded.
+  tab of each member. A target group has no upper size, and the events of the state changes of a flow run
+  carry a limited number of related resources and leave tags out first, so the number of tags cannot be
+  bounded.
 - UI or API runs that update proposed change validators, and retrying one member from the task log
   (INFP-161).
 - Re-running checks when the branch changes after the pipeline ran (INFP-523).

@@ -1,1 +1,1 @@
-Added the option to run the checks of one user-defined check definition again, only its failed checks, or chosen checks, from the CI Pipeline tab of a proposed change and through the `CoreProposedChangeRunCheck` mutation with `check_type` set to `USER`.
+Added "Run again" and "Retry N failed" to the menu of a user-defined check in the "CI Pipeline" tab of a proposed change, and "Retry" or "Run again" to each of its checks. The `CoreProposedChangeRunCheck` mutation accepts `validator_id`, `check_ids` and `retry_failed_only` with `check_type` set to `USER`.

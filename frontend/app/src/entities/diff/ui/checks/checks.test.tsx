@@ -335,7 +335,7 @@ describe("CI Pipeline tab", () => {
     await expect.element(component.getByText("Retrying 2 failed checks of naming.")).toBeVisible();
   });
 
-  test("disables Retry of a user-defined check that recorded no failed result, and says to use Run all", async () => {
+  test("disables Retry of a user-defined check that recorded no failed result, and says to use Run again", async () => {
     // GIVEN
     givenValidators([
       generateOtherValidator("CoreUserValidator", {
@@ -354,7 +354,7 @@ describe("CI Pipeline tab", () => {
     const retry = component.getByRole("menuitem", { name: /^Retry failed/ });
     await expect.element(retry).toHaveAttribute("aria-disabled", "true");
     await expect
-      .element(retry.getByText("It recorded no failed check to retry; use Run all"))
+      .element(retry.getByText("It recorded no failed check to retry; use Run again"))
       .toBeVisible();
     await expect
       .element(component.getByRole("menuitem", { name: /^Run again/ }))
