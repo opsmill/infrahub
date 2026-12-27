@@ -1,0 +1,39 @@
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_4036f27ca6d718::t_7397d71790aae6 190
+dev/knowledge/backend/schema-changes.md
+  s_4036f27ca6d718::t_eb65deb7d93166 34,48,50-51,96-97,114-133,136,184-185,205-208,224-225,283-301,313-314,340-341,358-361,380-381
+  s_4036f27ca6d718::t_a59943969f33d9 134-135,347-348
+dev/knowledge/backend/schema-change-rebase.md
+  s_4036f27ca6d718::t_226877b7288c15 90-91
+  s_4036f27ca6d718::t_a59943969f33d9 316-317
+  s_4036f27ca6d718::t_eb65deb7d93166 7-9,82-89,92-138,274-277,311-315,318-320
+changelog/+upgrade-rebase-schema-changes.changed.md
+  s_4036f27ca6d718::t_7397d71790aae6 1
+dev/knowledge/backend/schema-change-recording.md
+  s_4036f27ca6d718::t_eb65deb7d93166 304-307
+dev/knowledge/backend/schema-change-merge.md
+  s_4036f27ca6d718::t_a59943969f33d9 387-389
+dev/knowledge/backend/schema-change-causes.md
+  s_4036f27ca6d718::t_eb65deb7d93166 306
+docs/docs/branches/rebase.mdx
+  s_4036f27ca6d718::t_facfb397e87e5e 139,142,144,149
+  s_4036f27ca6d718::t_7397d71790aae6 152
+  s_4036f27ca6d718::t_a59943969f33d9 133,135,137,140-141,143,145-148,150-151,300
+  s_4036f27ca6d718::t_8619b6a45c7120 138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97aace9a7ea867693db4a830384b71b6a5a15713",
+  "prompts": {},
+  "sessions": {
+    "s_4036f27ca6d718": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d545d10-7762-4b53-a563-dc831494ccd8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
