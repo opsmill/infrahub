@@ -328,6 +328,20 @@ DIFFERENCE_CASES: list[DifferenceCase] = [
             ]
         ],
     ),
+    DifferenceCase(
+        name="removed_attribute_that_the_kind_states_before_the_attribute_that_takes_its_name",
+        loads=[
+            [remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer")],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="manufacturer")],
+        ],
+        changed_kinds=[TestKind.DEVICE],
+        expected=[
+            [
+                (SchemaOperationType.ELEMENT_REMOVE, TestKind.DEVICE, ATTRIBUTES, "manufacturer", None),
+                (SchemaOperationType.ELEMENT_PROPERTY, TestKind.DEVICE, ATTRIBUTES, "part_number", "name"),
+            ]
+        ],
+    ),
 ]
 
 

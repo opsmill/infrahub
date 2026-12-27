@@ -229,6 +229,13 @@ class SchemaDifferenceOperationBuilder:
                             property_names=SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS,
                             kinds=new_kinds,
                         )
+                if freed:
+                    # An operation reads the first element that the file states under a name, so a removed one comes last.
+                    elements = self._elements(definition=renamed, section=section)
+                    renamed[section.value] = [
+                        *[element for element in elements if element.get(INSTANCE_ID_KEY) not in freed],
+                        *[element for element in elements if element.get(INSTANCE_ID_KEY) in freed],
+                    ]
             if renamed != definition:
                 definitions.append((node, renamed))
         return self._schema_file(definitions=definitions)
