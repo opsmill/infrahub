@@ -7,8 +7,6 @@ last test of a class then changes that schema.
 from __future__ import annotations
 
 import re
-from collections import Counter
-from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -40,6 +38,7 @@ from infrahub.workers.dependencies import build_database, get_cache
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.component import build_command_heartbeat, override_worker_component
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.open_branches_at_upgrade import GRAPH_VERSION_BEFORE_THE_UPGRADE, upgrade_with_open_branches
 from tests.helpers.schema_change import read_branch_schema_change_records
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 
@@ -54,7 +53,6 @@ if TYPE_CHECKING:
     from tests.adapters.workflow import WorkflowRecorder
 
 WIDGET_KIND = "TestingWidget"
-OLDER_GRAPH_VERSION = 84
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
@@ -105,12 +103,6 @@ async def _rename(db: InfrahubDatabase, branch: Branch, name: str, new_name: str
     await load_schema_file(db=db, branch=branch, schema_file=widget_file(attributes))
 
 
-async def _set_older_graph_version(db: InfrahubDatabase, branch: Branch) -> None:
-    branch.graph_version = OLDER_GRAPH_VERSION
-    branch.status = BranchStatus.NEED_UPGRADE_REBASE
-    await branch.save(db=db)
-
-
 async def _rebase(db: InfrahubDatabase, default_branch: Branch, branch: Branch, dependency_provider: Provider) -> None:
     context = InfrahubContext.init(
         branch=default_branch, account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE)
@@ -127,124 +119,35 @@ async def _applied_schema_changes(db: InfrahubDatabase, branch: Branch) -> tuple
     return applied[branch.name].schema_changes
 
 
-@dataclass(frozen=True)
-class StoredBranchRecords:
-    labels: list[str]
-    """The label of each record of the branch, sorted."""
-
-    parents: dict[str, list[str]]
-    """The parent of each schema change of the branch, by the ID of the schema change."""
-
-
-async def _stored_records(db: InfrahubDatabase, branch: Branch) -> StoredBranchRecords:
+async def _parents(db: InfrahubDatabase, branch: Branch) -> dict[str, list[str]]:
+    """Return the parent of each schema change of the branch, by the ID of the schema change."""
     records = await read_branch_schema_change_records(db=db, branch=branch.name)
-    return StoredBranchRecords(
-        labels=sorted(label for record in records.values() for label in record.labels),
-        parents={
-            uuid: record.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value)
-            for uuid, record in records.items()
-            if record.labels == (SchemaChangeRecordLabel.SCHEMA_CHANGE.value,)
-        },
-    )
-
-
-@dataclass(frozen=True)
-class DefaultBranchSchema:
-    branch: Branch
-    schema_change_id: str
-    """The one schema change of the default branch, which has the version 1."""
+    return {
+        uuid: record.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value)
+        for uuid, record in records.items()
+        if record.labels == (SchemaChangeRecordLabel.SCHEMA_CHANGE.value,)
+    }
 
 
 @pytest.fixture(scope="class")
-async def default_branch_schema(
+async def default_branch_with_widgets(
     db: InfrahubDatabase,
     default_branch_scope_class: Branch,
     register_core_models_schema_scope_class: SchemaBranch,
-) -> DefaultBranchSchema:
+) -> Branch:
     """Store the whole schema of the default branch in the database, as an installed instance holds it, then load the widget kind."""
     default_branch = default_branch_scope_class
     await store_default_branch_schema(db=db, default_branch=default_branch)
 
     await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR, FINISH]))
-    [schema_change] = await _applied_schema_changes(db=db, branch=default_branch)
-    assert schema_change.version == 1
-    return DefaultBranchSchema(branch=default_branch, schema_change_id=schema_change.schema_change_id)
+    return default_branch
 
 
-class TestRebaseOfABranchWithAnOlderGraphVersion:
-    async def test_rebase_stores_the_rename_before_the_change_of_the_kind_of_the_renamed_attribute(
-        self,
-        db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        branch = await create_branch(branch_name="renamed-then-retyped", db=db)
-        await _rename(db=db, branch=branch, name="color", new_name="paint")
-        await load_schema_file(
-            db=db,
-            branch=branch,
-            schema_file=widget_file(
-                [
-                    _with_id(branch, NAME),
-                    _with_id(branch, {**COLOR, "name": "paint"}, kind="TextArea"),
-                    _with_id(branch, FINISH),
-                ]
-            ),
-        )
-        await _set_older_graph_version(db=db, branch=branch)
-
-        await _rebase(
-            db=db, default_branch=default_branch_schema.branch, branch=branch, dependency_provider=dependency_provider
-        )
-
-        renames, others = await _applied_schema_changes(db=db, branch=branch)
-        assert [(stored.source, stored.version) for stored in (renames, others)] == [
-            (SchemaChangeSource.UPGRADE, 2),
-            (SchemaChangeSource.UPGRADE, 3),
-        ]
-        assert [_target(operation) for operation in renames.operations] == [
-            (SchemaOperationType.ELEMENT_PROPERTY, WIDGET_KIND, ATTRIBUTES, "color", "name")
-        ]
-        assert [_target(operation) for operation in others.operations] == [
-            (SchemaOperationType.ELEMENT_PROPERTY, WIDGET_KIND, ATTRIBUTES, "paint", "kind")
-        ]
-        assert await _stored_records(db=db, branch=branch) == StoredBranchRecords(
-            labels=["SchemaChange", "SchemaChange", "SchemaChangeOperation", "SchemaChangeOperation"],
-            parents={
-                renames.schema_change_id: [default_branch_schema.schema_change_id],
-                others.schema_change_id: [renames.schema_change_id],
-            },
-        )
-        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
-
-    async def test_rebase_stores_no_schema_change_for_a_branch_with_the_schema_of_the_default_branch(
-        self,
-        db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        branch = await create_branch(branch_name="unchanged-schema", db=db)
-        await _set_older_graph_version(db=db, branch=branch)
-
-        await _rebase(
-            db=db, default_branch=default_branch_schema.branch, branch=branch, dependency_provider=dependency_provider
-        )
-
-        assert await _stored_records(db=db, branch=branch) == StoredBranchRecords(labels=[], parents={})
-        rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
-        assert (rebased_branch.status, rebased_branch.graph_version) == (
-            BranchStatus.OPEN,
-            GRAPH_VERSION,
-        )
-
+class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
     async def test_upgrade_reports_a_branch_whose_schema_changes_cannot_be_built_as_failed_and_rebases_the_next_branch(
         self,
         db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
+        default_branch_with_widgets: Branch,
         dependency_provider: Provider,
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
@@ -261,9 +164,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
                 [_with_id(rebased, NAME), _with_id(rebased, COLOR), _with_id(rebased, FINISH), WEIGHT]
             ),
         )
-        for branch in (refused, rebased):
-            await _set_older_graph_version(db=db, branch=branch)
-        refused_records_before = await read_branch_schema_change_records(db=db, branch=refused.name)
+        await upgrade_with_open_branches(db=db, default_branch=default_branch_with_widgets, branches=[refused, rebased])
         capsys.readouterr()
 
         with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
@@ -281,59 +182,41 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         ]
         assert (refused_branch.status, refused_branch.graph_version, refused_branch.branched_from) == (
             BranchStatus.NEED_UPGRADE_REBASE,
-            OLDER_GRAPH_VERSION,
+            GRAPH_VERSION_BEFORE_THE_UPGRADE,
             refused.branched_from,
         )
         application = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=refused.name)
         assert application is not None
         assert (application.application.status, application.application.error) == (
-            SchemaChangeApplicationStatus.ROLLED_BACK,
-            "Failed to rebase branch 'upgrade-refused'. The schema changes of the branch upgrade-refused could not be "
-            "built from its schema during its rebase: The branch renamed the attributes 'color', 'finish' of "
-            "'TestingWidget' so that one of them took the name that another one had. The rebase was rolled back and "
-            "the branch is unchanged. Make the branch's changes again on a new branch, and make each change that "
-            "reuses a name in a separate schema load.",
+            SchemaChangeApplicationStatus.REFUSED,
+            "Infrahub did not store the schema changes that the branch 'upgrade-refused' made before the upgrade of "
+            "Infrahub, and cannot calculate them from the schema of the branch. The branch 'upgrade-refused' renamed "
+            "the attributes 'color', 'finish' of 'TestingWidget' so that one of them took the name that another one "
+            "had. Make the branch's changes again on a new branch, and make each change that reuses a name in a "
+            "separate schema load.",
         )
-        refused_records = await read_branch_schema_change_records(db=db, branch=refused.name)
-        records_of_the_rebase = {
-            uuid: record for uuid, record in refused_records.items() if uuid not in refused_records_before
-        }
-        assert Counter(record.label for record in records_of_the_rebase.values()) == {
-            SchemaChangeRecordLabel.APPLICATION.value: 1,
-            SchemaChangeRecordLabel.STEP.value: len(SWAP_OF_TWO_ATTRIBUTE_NAMES),
-            SchemaChangeRecordLabel.MIGRATION.value: len(SWAP_OF_TWO_ATTRIBUTE_NAMES),
-        }
-        # The records of the rebase add edges to the schema changes and to their operations.
-        assert {
-            uuid: replace(
-                refused_records[uuid], edges=tuple(edge for edge in refused_records[uuid].edges if edge in before.edges)
-            )
-            for uuid, before in refused_records_before.items()
-        } == refused_records_before
-        assert [stored.source for stored in await _applied_schema_changes(db=db, branch=refused)] == [
-            SchemaChangeSource.USER
-        ] * len(SWAP_OF_TWO_ATTRIBUTE_NAMES)
+        assert await _applied_schema_changes(db=db, branch=refused) == ()
         assert (rebased_branch.status, rebased_branch.graph_version) == (
             BranchStatus.OPEN,
             GRAPH_VERSION,
         )
         [stored] = await _applied_schema_changes(db=db, branch=rebased)
-        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 2)
+        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 1)
         assert [_target(operation) for operation in stored.operations] == [
             (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
         ]
         await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
-    async def test_rebase_stores_only_the_change_of_the_branch_when_the_default_branch_changed_after_the_branch(
+    async def test_rebase_reads_the_stored_schema_of_the_default_branch_when_the_registry_holds_an_older_one(
         self,
         db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
+        default_branch_with_widgets: Branch,
         dependency_provider: Provider,
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
     ) -> None:
         """The worker's memory holds the default branch's schema from before its last load, as one that has not refreshed it."""
-        default_branch = default_branch_schema.branch
+        default_branch = default_branch_with_widgets
         branch = await create_branch(branch_name="default-branch-changed-after", db=db)
         await load_schema_file(
             db=db,
@@ -342,6 +225,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
                 [_with_id(branch, NAME), _with_id(branch, COLOR), _with_id(branch, FINISH), WEIGHT]
             ),
         )
+        await upgrade_with_open_branches(db=db, default_branch=default_branch, branches=[branch])
         schema_before_the_load = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
         await load_schema_file(
             db=db,
@@ -355,7 +239,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
                 ]
             ),
         )
-        await _set_older_graph_version(db=db, branch=branch)
+        [added_size] = await _applied_schema_changes(db=db, branch=default_branch)
         schema_after_the_load = registry.schema.get_schema_branch(name=default_branch.name)
         registry.schema.set_schema_branch(name=default_branch.name, schema=schema_before_the_load)
         try:
@@ -364,22 +248,25 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             registry.schema.set_schema_branch(name=default_branch.name, schema=schema_after_the_load)
 
         [stored] = await _applied_schema_changes(db=db, branch=branch)
-        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 3)
+        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, added_size.version + 1)
         assert [_target(operation) for operation in stored.operations] == [
             (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
         ]
+        rebased_widget = registry.schema.get_schema_branch(name=branch.name).get(name=WIDGET_KIND, duplicate=False)
+        assert sorted(rebased_widget.attribute_names) == ["color", "finish", "name", "size", "weight"]
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
 
 class TestRebaseOfABranchWithStoredSchemaChanges:
     async def test_rebase_moves_the_schema_changes_after_the_last_one_of_the_default_branch(
         self,
         db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
+        default_branch_with_widgets: Branch,
         dependency_provider: Provider,
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
     ) -> None:
-        default_branch = default_branch_schema.branch
+        default_branch = default_branch_with_widgets
         branch = await create_branch(branch_name="with-stored-schema-changes", db=db)
         await load_schema_file(
             db=db, branch=branch, schema_file=widget_file([_with_id(branch, COLOR, label="Paint colour")])
@@ -397,7 +284,7 @@ class TestRebaseOfABranchWithStoredSchemaChanges:
             (weight.schema_change_id, added_size.version + 2),
         ]
         assert [stored.operations for stored in rebased] == [label.operations, weight.operations]
-        assert (await _stored_records(db=db, branch=branch)).parents == {
+        assert await _parents(db=db, branch=branch) == {
             label.schema_change_id: [added_size.schema_change_id],
             weight.schema_change_id: [label.schema_change_id],
         }

@@ -5,20 +5,23 @@ from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from infrahub_sdk.exceptions import GraphQLError
 
 from infrahub.cli.db import mark_branches_needing_rebase
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_HISTORY_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+from infrahub.core.schema_change.factory import build_merge_application_repository, build_rebase_application_repository
 from infrahub.database.validation import verify_graph
+from tests.helpers.open_branches_at_upgrade import upgrade_with_open_branches
 from tests.helpers.schema_load import store_default_branch_schema
+from tests.helpers.stored_attributes import read_stored_attribute_values
 from tests.helpers.test_app import TestInfrahubApp
 
 from .shared import (
@@ -45,11 +48,6 @@ if TYPE_CHECKING:
 
     from infrahub.database import InfrahubDatabase
 
-GRAPH_VERSION_BEFORE_THE_UPGRADE = 84
-"""A graph version lower than the one from which a schema load stores its schema change."""
-
-RECORD_DELETION_BATCH_SIZE = 100
-
 RACK_KIND = "TestingRack"
 
 TEXT: dict[str, Any] = {"kind": "Text", "optional": True}
@@ -68,6 +66,7 @@ query {{
   InfrahubSchemaChange(limit: {SCHEMA_CHANGE_HISTORY_MAX_LIMIT}) {{
     edges {{
       node {{
+        id
         name
         source
         status
@@ -84,12 +83,17 @@ query {{
 
 @dataclass(frozen=True)
 class StoredSchemaChange:
+    schema_change_id: str
     name: str
     source: str
     operations: list[str]
     """Each operation as `<TYPE> <kind>[.<element>][.<property>]`, in the order of position."""
 
-    status: str = "APPLIED"
+    status: str
+
+    @property
+    def content(self) -> tuple[str, str, list[str], str]:
+        return self.name, self.source, self.operations, self.status
 
 
 async def _schema_changes(client: InfrahubClient, branch_name: str) -> list[StoredSchemaChange]:
@@ -98,6 +102,7 @@ async def _schema_changes(client: InfrahubClient, branch_name: str) -> list[Stor
     nodes = sorted((edge["node"] for edge in result["InfrahubSchemaChange"]["edges"]), key=itemgetter("version"))
     return [
         StoredSchemaChange(
+            schema_change_id=node["id"],
             name=node["name"],
             source=node["source"],
             status=node["status"],
@@ -149,14 +154,21 @@ async def _node_on_branch(client: InfrahubClient, kind: str, name: str, *, branc
     return await client.get(kind=kind, name__value=name, branch=branch_name)
 
 
+async def _stored_values_on_the_default_branch(db: InfrahubDatabase, kind: str) -> dict[str, dict[str, list[Any]]]:
+    """Return every value that the default branch holds for each node of a kind, also under a name that the schema does not have."""
+    nodes = await NodeManager.query(db=db, schema=kind, branch=registry.default_branch)
+    values = await read_stored_attribute_values(
+        db=db, branch=registry.get_branch_from_registry(), node_ids=[node.get_id() for node in nodes]
+    )
+    return {str(node.get_attribute("name").value): values[node.get_id()] for node in nodes}
+
+
 async def _upgrade_with_open_branch(db: InfrahubDatabase, branch_name: str) -> None:
     """Give the database the state that an upgrade leaves when the version before it stored no schema change for a schema load."""
-    records = build_schema_change_repository(db=db)
-    for name in (registry.default_branch, branch_name):
-        await records.delete_branch_schema_changes(branch=name, batch_size=RECORD_DELETION_BATCH_SIZE)
-    branch = await Branch.get_by_name(db=db, name=branch_name)
-    branch.graph_version = GRAPH_VERSION_BEFORE_THE_UPGRADE
-    await branch.save(db=db)
+    default_branch, branch = [
+        await Branch.get_by_name(db=db, name=name) for name in (registry.default_branch, branch_name)
+    ]
+    await upgrade_with_open_branches(db=db, default_branch=default_branch, branches=[branch])
     marked = await mark_branches_needing_rebase(db=db)
     assert branch_name in {branch.name for branch in marked}
 
@@ -168,7 +180,7 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
     async def branch_open_at_the_upgrade(
         self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient
     ) -> str:
-        """A branch with a schema change from before the upgrade, which stored no schema change and marked the branch for a rebase."""
+        """A branch whose schema and whose default branch's schema both changed before the upgrade, which marked it for a rebase."""
         await store_default_branch_schema(db=db)
         default_branch = registry.default_branch
         await load_kinds(client, RACK, branch_name=default_branch)
@@ -180,7 +192,10 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
         )
         await create_node(client, RACK_KIND, branch_name=additions.name, name="rack-2", height=42)
 
-        await create_node(client, RACK_KIND, name="rack-3")
+        await load_kinds(
+            client, with_attribute(RACK, name="depth", kind="Number", optional=True), branch_name=default_branch
+        )
+        await create_node(client, RACK_KIND, name="rack-3", depth=600)
 
         await _upgrade_with_open_branch(db, additions.name)
         return additions.name
@@ -208,21 +223,7 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
         await _upgrade_with_open_branch(db, rename.name)
         return rename.name
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=pytest.RaisesExc(
-            GraphQLError,
-            match=(
-                r"the final check failed\. The stored schema differs from the planned schema for: "
-                r"'ProfileTestingRack', 'TestingRack'\. The rebase was rolled back"
-            ),
-        ),
-        reason=(
-            "a rebase plans the schema of the branch from its stored schema changes, and the version before the "
-            "upgrade stored none, so the plan lacks the attribute that the branch added before the upgrade"
-        ),
-    )
-    async def test_branch_that_the_upgrade_marked_is_refused_then_merges_its_schema_as_one_schema_change_after_the_rebase(
+    async def test_merge_after_the_upgrade_rebase_applies_the_built_schema_change_of_the_branch_then_its_stored_load_and_no_other(
         self, db: InfrahubDatabase, client: InfrahubClient, branch_open_at_the_upgrade: str
     ) -> None:
         branch_name = branch_open_at_the_upgrade
@@ -242,22 +243,38 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
         rack_2 = await _node_on_branch(client, RACK_KIND, "rack-2", branch_name=branch_name)
         rack_2.position.value = "A1"
         await rack_2.save()
-        assert await _schema_changes(client, branch_name) == [
-            StoredSchemaChange(
-                name="00001_testingrack_position_add", source="USER", operations=["ELEMENT_ADD TestingRack.position"]
-            )
-        ]
+        [loaded] = await _schema_changes(client, branch_name)
+        assert loaded.content == (
+            "00001_testingrack_position_add",
+            "USER",
+            ["ELEMENT_ADD TestingRack.position"],
+            "APPLIED",
+        )
 
         assert await client.branch.rebase(branch_name=branch_name)
 
         assert await stored_branch_status(db, branch_name) == BranchStatus.OPEN
-        assert await _schema_changes(client, branch_name) == [
-            StoredSchemaChange(
-                name="00001_testingrack_height_add_and_1_more",
-                source="UPGRADE",
-                operations=["ELEMENT_ADD TestingRack.height", "ELEMENT_ADD TestingRack.position"],
-            )
+        rebase = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=branch_name)
+        assert rebase is not None
+        assert [(step.direction, step.summary) for step in rebase.steps] == [
+            (SchemaChangeStepDirection.DEFAULT_ON_BRANCH, "testingrack_depth_add"),
+            (SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "testingrack_height_add"),
+            (SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "testingrack_position_add"),
         ]
+        built, kept = await _schema_changes(client, branch_name)
+        assert built.content == (
+            "00001_testingrack_height_add",
+            "UPGRADE",
+            ["ELEMENT_ADD TestingRack.height"],
+            "APPLIED",
+        )
+        assert kept.content == (
+            "00002_testingrack_position_add",
+            "USER",
+            ["ELEMENT_ADD TestingRack.position"],
+            "APPLIED",
+        )
+        assert kept.schema_change_id == loaded.schema_change_id
         branch_rack = await _stored_rack(db, branch_name)
         await create_node(client, RACK_KIND, name="rack-4")
 
@@ -269,42 +286,50 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
                 MergeStep(
                     direction="BRANCH_ON_DEFAULT",
                     status="APPLIED",
-                    schema_change="main:00001_testingrack_height_add_and_1_more",
-                    operations=["ELEMENT_ADD TestingRack.height", "ELEMENT_ADD TestingRack.position"],
+                    schema_change="main:00001_testingrack_height_add",
+                    operations=["ELEMENT_ADD TestingRack.height"],
                     # The rack that the default branch created after the rebase of the branch.
                     migrations=[
-                        MergeMigration(name="node.attribute.add", path="schema/TestingRack/height", nbr_nodes=1),
-                        MergeMigration(name="node.attribute.add", path="schema/TestingRack/position", nbr_nodes=1),
+                        MergeMigration(name="node.attribute.add", path="schema/TestingRack/height", nbr_nodes=1)
                     ],
-                )
+                ),
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="APPLIED",
+                    schema_change="main:00002_testingrack_position_add",
+                    operations=["ELEMENT_ADD TestingRack.position"],
+                    migrations=[
+                        MergeMigration(name="node.attribute.add", path="schema/TestingRack/position", nbr_nodes=1)
+                    ],
+                ),
             ],
             final_validations=[
                 MergeValidation(constraint_name="node.attribute.add", path="schema/TestingRack/height"),
                 MergeValidation(constraint_name="node.attribute.add", path="schema/TestingRack/position"),
             ],
         )
+        merge = await build_merge_application_repository(db=db).get_latest_merge_application(branch=branch_name)
+        assert merge is not None
+        assert [step.source_schema_change_id for step in merge.steps] == [
+            built.schema_change_id,
+            loaded.schema_change_id,
+        ]
+        assert [change.content for change in await _schema_changes(client, registry.default_branch)] == [
+            built.content,
+            kept.content,
+        ]
         assert await _stored_rack(db, registry.default_branch) == branch_rack
-        assert attribute_names(RACK_KIND) == ["height", "name", "position"]
+        assert attribute_names(RACK_KIND) == ["depth", "height", "name", "position"]
         assert await attribute_values(db, RACK_KIND) == {
-            "rack-1": {"height": None, "position": None},
-            "rack-2": {"height": 42, "position": "A1"},
-            "rack-3": {"height": None, "position": None},
-            "rack-4": {"height": None, "position": None},
+            "rack-1": {"depth": None, "height": None, "position": None},
+            "rack-2": {"depth": None, "height": 42, "position": "A1"},
+            "rack-3": {"depth": 600, "height": None, "position": None},
+            "rack-4": {"depth": None, "height": None, "position": None},
         }
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=pytest.RaisesExc(
-            AssertionError, match=r"^After the merge, the default branch has the attributes \['color', 'name'\]"
-        ),
-        reason=(
-            "neither branch has a stored schema change, so the rebase has no step and stores no schema change for the "
-            "rename from before the upgrade, and the merge leaves the attribute out of the schema of the default branch"
-        ),
-    )
-    async def test_rename_from_before_the_upgrade_reaches_the_default_branch_when_the_rebase_has_no_stored_schema_change(
+    async def test_rename_from_before_the_upgrade_reaches_the_default_branch_when_no_schema_change_is_stored(
         self, db: InfrahubDatabase, client: InfrahubClient, branch_with_a_rename_open_at_the_upgrade: str
     ) -> None:
         branch_name = branch_with_a_rename_open_at_the_upgrade
@@ -314,15 +339,12 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
         await client.branch.merge(branch_name=branch_name)
 
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
-        merged_names = attribute_names(SHELF_KIND)
-        assert merged_names == ["name", "paint"], (
-            f"After the merge, the default branch has the attributes {merged_names}"
-        )
+        assert attribute_names(SHELF_KIND) == ["name", "paint"]
         assert await stored_attribute_names(db, SHELF_KIND) == ["name", "paint"]
-        assert await attribute_values(db, SHELF_KIND) == {
-            "shelf-1": {"paint": "red"},
-            "shelf-2": {"paint": "green"},
-            "shelf-3": {"paint": "blue"},
-            "shelf-4": {"paint": "red"},
+        assert await _stored_values_on_the_default_branch(db, SHELF_KIND) == {
+            "shelf-1": {"name": ["shelf-1"], "paint": ["red"]},
+            "shelf-2": {"name": ["shelf-2"], "paint": ["green"]},
+            "shelf-3": {"name": ["shelf-3"], "paint": ["blue"]},
+            "shelf-4": {"name": ["shelf-4"], "paint": ["red"]},
         }
         await verify_graph(db=db, kinds=[SHELF_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
