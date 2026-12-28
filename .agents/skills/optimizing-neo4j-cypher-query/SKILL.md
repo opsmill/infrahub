@@ -124,6 +124,25 @@ measurement ruled out, so nobody examines them again.
 - Cover the fix with a component test on the rows the query returns, and see
   `dev/guides/backend/writing-benchmarks.md` for the benchmark.
 
+## When this skill does not answer
+
+Open the page of Neo4j's documentation instead of guessing:
+
+| You need | Page |
+|---|---|
+| What an operator does that the reference does not name | [Operators](https://neo4j.com/docs/cypher-manual/25/planning-and-tuning/operators/) |
+| Which clause causes an operator, with an example query | [Operators in detail](https://neo4j.com/docs/cypher-manual/25/planning-and-tuning/operators/operators-detail/). The page is very long, so search it for the name of the operator |
+| What a column of the plan means | [Understanding query plans](https://neo4j.com/docs/cypher-manual/25/planning-and-tuning/execution-plans/) |
+| Why the estimated rows are wrong, and when Neo4j plans a query again | [Statistics and execution plans](https://neo4j.com/docs/operations-manual/current/performance/statistics-execution-plans/) |
+| The syntax of an index, scan or join hint | [Index hints](https://neo4j.com/docs/cypher-manual/25/indexes/performance-indexes/index-hints/) |
+| Which transactions run now, and what they hold | [Show and terminate transactions](https://neo4j.com/docs/operations-manual/current/database-internals/show-and-terminate-transactions/) |
+| The settings that limit the memory of a transaction | [Memory configuration](https://neo4j.com/docs/operations-manual/current/performance/memory-configuration/) |
+| The settings and the fields of the query log | [Logging](https://neo4j.com/docs/operations-manual/current/monitoring/logging/#query-logging) |
+
+Read `dev/knowledge/backend/cypher-runtimes.md` for the runtimes that Infrahub uses. Where the
+documentation and this skill differ, follow this skill. Ask before you terminate a transaction on an
+instance that other people use, because Neo4j rolls back its writes.
+
 ## Report
 
 Give one table, ordered by the effect on the user:
