@@ -187,7 +187,8 @@ Infrahub loads a schema with this combination without a warning. To see every co
 The order of the elements in a uniqueness constraint never changes which nodes break the constraint. It can change how long a check takes:
 
 - When you create or update a node, you do not need to choose an order. When many nodes share the first element, Infrahub starts from another element that clearly fewer nodes share.
-- When you rebase or merge a branch, or open a proposed change, Infrahub checks the nodes changed on the branch and starts from the first element of the constraint. List the most selective element first, which is the one that the fewest nodes share.
+- When you rebase or merge a branch, or open a proposed change, Infrahub checks the nodes changed on the branch. It starts from the first element of the constraint that is not a `List`, `JSON` or `TextArea` attribute. List the most selective element first, which is the one that the fewest nodes share.
+- When you add or change a uniqueness constraint, Infrahub checks every node of the kind, whatever the order.
 
 For example, consider an IP address model with a uniqueness constraint:
 

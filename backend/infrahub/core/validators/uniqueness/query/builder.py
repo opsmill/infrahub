@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub.core.query.index_start import IndexStart, build_index_start
 
@@ -30,13 +30,13 @@ class UniquenessValidationQueryBuilder:
     A check reads every node that shares the value or the peer of its first path, then compares the other paths.
     The order of the paths therefore changes what the check reads, never which nodes it returns.
 
-    An operation that checks many nodes of one kind, such as creating the components of a template, counts edges only
-    until it finds that the first path of the constraint is cheap.
+    The nodes that one operation checks often share the value or the peer of the first path, such as the components of
+    a new device. Once that start proves cheap, the later checks that begin with it send no count.
     """
 
     def __init__(self, db: InfrahubDatabase) -> None:
         self.db = db
-        self._constraints_with_cheap_start: set[tuple[str, ...]] = set()
+        self._cheap_starts: set[tuple[Any, ...]] = set()
 
     async def build(
         self,
@@ -74,20 +74,22 @@ class UniquenessValidationQueryBuilder:
         if not index_starts:
             return 0
 
-        positions = [index_start.position for index_start in index_starts]
-        constraint = (node_schema.kind, *(paths[position].field_name for position in positions))
-        if len(positions) == 1 or constraint in self._constraints_with_cheap_start:
-            return positions[0]
+        first = index_starts[0]
+        first_start = (node_schema.kind, *first.params.values())
+        if len(index_starts) == 1 or first_start in self._cheap_starts:
+            return first.position
 
         query = UniquenessIndexStartQuery(index_starts=index_starts)
         await query.execute(db=self.db)
-        (first_edges, first), *others = zip(query.get_edges(), positions, strict=True)
+        first_edges, *other_edges = query.get_edges()
         if first_edges <= MAX_EDGES_OF_A_CHEAP_START:
-            self._constraints_with_cheap_start.add(constraint)
-            return first
+            self._cheap_starts.add(first_start)
+            return first.position
 
-        fewest_edges, fewest = min(others)
-        return fewest if fewest_edges * MIN_EDGES_RATIO_TO_CHANGE_START <= first_edges else first
+        fewest_edges = min(other_edges)
+        if fewest_edges * MIN_EDGES_RATIO_TO_CHANGE_START > first_edges:
+            return first.position
+        return index_starts[1 + other_edges.index(fewest_edges)].position
 
     def _build_index_start(
         self,

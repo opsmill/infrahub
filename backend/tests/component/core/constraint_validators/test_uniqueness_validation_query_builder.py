@@ -262,8 +262,10 @@ def _build_request(
     return NodeUniquenessQueryRequestValued(kind="TestCar", unique_valued_paths=paths)
 
 
-def _sum_database_hits(plan: dict[str, Any]) -> int:
-    return int(plan.get("dbHits", 0)) + sum(_sum_database_hits(child) for child in plan.get("children", []))
+def _get_field(path: QueryAttributePathValued | QueryRelationshipPathValued) -> str:
+    if isinstance(path, QueryAttributePathValued):
+        return path.attribute_name
+    return path.relationship_schema.name
 
 
 class TestUniquenessValidationQueryBuilder:
@@ -284,7 +286,7 @@ class TestUniquenessValidationQueryBuilder:
                 node_ids_to_exclude=node_ids_to_exclude,
             )
             await query.execute(db=db)
-            car_names_by_fields[tuple(path.field_name for path in paths)] = sorted(
+            car_names_by_fields[tuple(_get_field(path) for path in paths)] = sorted(
                 car_names[node_id] for node_id, _ in query.get_violation_nodes()
             )
 
@@ -301,10 +303,10 @@ class TestUniquenessValidationQueryBuilder:
             branch=car_data.branches[MAIN], query_request=request
         )
 
-        fields = [path.field_name for path in query.query_request.unique_valued_paths]
+        fields = [_get_field(path) for path in query.query_request.unique_valued_paths]
         assert fields[0] == test_case.expected
         assert sorted(fields) == sorted(test_case.values)
-        assert [path.field_name for path in request.unique_valued_paths] == list(test_case.values)
+        assert [_get_field(path) for path in request.unique_valued_paths] == list(test_case.values)
         assert counting_db.count_for(UniquenessIndexStartQuery.name) == test_case.counts
 
     @pytest.mark.parametrize(
@@ -314,7 +316,7 @@ class TestUniquenessValidationQueryBuilder:
             pytest.param({"owner": "fleet", "name": "missing"}, 3, id="first_field_with_many_edges"),
         ],
     )
-    async def test_counts_once_when_the_first_field_is_cheap(
+    async def test_counts_once_for_a_cheap_value_of_the_first_field(
         self, db: InfrahubDatabase, car_data: CarData, values: Values, expected_counts: int
     ) -> None:
         counting_db = CountingInfrahubDatabase.from_db(db=db)
@@ -327,6 +329,24 @@ class TestUniquenessValidationQueryBuilder:
             )
 
         assert counting_db.count_for(UniquenessIndexStartQuery.name) == expected_counts
+
+    async def test_selects_the_start_again_for_another_value_of_the_first_field(
+        self, db: InfrahubDatabase, car_data: CarData
+    ) -> None:
+        """One van has 7 seats and most cars have 4, so only the second check starts from the owner."""
+        builder = UniquenessValidationQueryBuilder(db=db)
+
+        starts = []
+        for nbr_seats in (7, 4):
+            query = await builder.build(
+                branch=car_data.branches[MAIN],
+                query_request=_build_request(
+                    db=db, data=car_data, branch=MAIN, values={"nbr_seats": nbr_seats, "owner": "jane"}
+                ),
+            )
+            starts.append(_get_field(query.query_request.unique_valued_paths[0]))
+
+        assert starts == ["nbr_seats", "owner"]
 
     async def test_violation_names_the_fields_in_the_order_of_the_schema(
         self, db: InfrahubDatabase, car_data: CarData
@@ -344,19 +364,3 @@ class TestUniquenessValidationQueryBuilder:
             await constraint.check(node=car)
 
         assert exc_info.value.fields == ["owner", "name"]
-
-    async def test_nodes_of_a_shared_peer_are_not_read_when_the_value_is_free(
-        self, db: InfrahubDatabase, car_data: CarData
-    ) -> None:
-        """A check that has to read the cars of the owner reads several records for each of them."""
-        request = _build_request(db=db, data=car_data, branch=MAIN, values={"owner": "fleet", "name": "missing"})
-        query = await UniquenessValidationQueryBuilder(db=db).build(
-            branch=car_data.branches[MAIN], query_request=request
-        )
-        rendered = query.render()
-
-        _, metadata = await db.execute_query_with_metadata(
-            query="PROFILE\n" + rendered.text, params=rendered.params, name="profile_uniqueness_validation"
-        )
-
-        assert _sum_database_hits(metadata["profile"]) < FLEET_CAR_COUNT

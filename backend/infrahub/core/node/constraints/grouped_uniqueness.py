@@ -154,12 +154,19 @@ class NodeGroupedUniquenessConstraint(NodeConstraintInterface):
                 continue
 
             # Create violation object
+            uniqueness_constraint_fields = []
+            for valued_path in valued_paths:
+                if isinstance(valued_path, QueryRelationshipPathValued):
+                    uniqueness_constraint_fields.append(valued_path.relationship_schema.name)
+                elif isinstance(valued_path, QueryAttributePathValued):
+                    uniqueness_constraint_fields.append(valued_path.attribute_name)
+
             matching_node_ids = {node_id for node_id, _ in violation_nodes}
             if matching_node_ids:
                 violations.append(
                     UniquenessConstraintViolation(
                         nodes_ids=matching_node_ids,
-                        fields=[valued_path.field_name for valued_path in valued_paths],
+                        fields=uniqueness_constraint_fields,
                         typ=uniqueness_constraint_path.typ,
                     )
                 )
