@@ -1,0 +1,85 @@
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_8dbb9ffbba1b10::t_cef113395ef721 298,351-353,437,445,496,524,864-865,875-876,1135-1139,1161-1166
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 4,7,19,27,52,63,76,95,161,236-237,251-253,257,262-268,492,845,850-863,866-874,877-891,939-941,1083-1089,1092-1131,1140-1160,1167-1235,1305
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_8dbb9ffbba1b10::t_e72240966433de 295-297,332,337,378,960-961
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_8dbb9ffbba1b10::t_25f9519053f3fd 1306-1331
+backend/infrahub/core/rebase/branched_from_mover.py
+  s_8dbb9ffbba1b10::t_e72240966433de 11,103-106,125,129-131
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 119-124
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 137-138
+backend/infrahub/core/schema_change/protocols.py
+  s_8dbb9ffbba1b10::t_e72240966433de 179
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_8dbb9ffbba1b10::t_25f9519053f3fd 5,16-19,26,35,38,51-52,58,62,66,87-88,96-97,148-223,511,634-728
+  s_8dbb9ffbba1b10::t_e5c76496d06064 729
+backend/infrahub/core/rebase/orchestrator.py
+  s_8dbb9ffbba1b10::t_e72240966433de 3,7,14-15,17,21,52,104,125,149,176-178,187-188,192-193,208-210,232-257,259-288,303-322,361-368,372-374,377-378,382,385-390,394,402-405,409-418
+  s_8dbb9ffbba1b10::t_1206e2c0da9446 419
+backend/infrahub/core/rebase/completion.py
+  s_8dbb9ffbba1b10::t_e72240966433de 55,62
+backend/infrahub/core/rebase/state_store.py
+  s_8dbb9ffbba1b10::t_e72240966433de 20-24,48-50,107-108,118-119,132,147,199-203,211-212,230,238-239,241-243
+backend/infrahub/core/rebase/held_lock.py
+  s_8dbb9ffbba1b10::t_e72240966433de 1-36
+backend/infrahub/core/rebase/factory.py
+  s_8dbb9ffbba1b10::t_e72240966433de 271,478-479
+backend/infrahub/core/merge/steps_completion.py
+  s_8dbb9ffbba1b10::t_e72240966433de 48,73-74
+backend/tests/unit/core/rebase/test_held_lock.py
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 1-62
+backend/infrahub/core/rebase/registry_schema_keeper.py
+  s_8dbb9ffbba1b10::t_e72240966433de 1-53
+backend/tests/component/core/rebase/helpers.py
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 305
+backend/tests/component/core/rebase/test_branched_from_mover.py
+  s_8dbb9ffbba1b10::t_690fa67f5e9cde 1-62
+backend/infrahub/core/rebase/errors.py
+  s_8dbb9ffbba1b10::t_e72240966433de 6-7,21-24,27
+  s_8dbb9ffbba1b10::t_25f9519053f3fd 25-26,28
+backend/infrahub/core/rebase/rebase_locker.py
+  s_8dbb9ffbba1b10::t_e72240966433de 9,50-53
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 9,82-83,150-151,443
+backend/infrahub/core/rebase/protocols.py
+  s_8dbb9ffbba1b10::t_e72240966433de 56-65,149-155,273-274,283-284,290-295,299-304
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_8dbb9ffbba1b10::t_e72240966433de 19,68-69,91-92,129-131,147-152
+backend/tests/component/core/rebase/test_state_store.py
+  s_8dbb9ffbba1b10::t_25f9519053f3fd 22-23,96-118,266-288
+  s_8dbb9ffbba1b10::t_9640278c1d1d7b 289
+backend/tests/unit/core/rebase/test_state_store.py
+  s_8dbb9ffbba1b10::t_cef113395ef721 56,64
+backend/infrahub/lock.py
+  s_8dbb9ffbba1b10::t_c47a7d375da69b 192-198,202,204-207,210-211
+backend/tests/unit/test_lock.py
+  s_8dbb9ffbba1b10::t_760ef1df867484 695-730
+backend/infrahub/core/query/branch.py
+  s_8dbb9ffbba1b10::t_e72240966433de 601-603,609,615-620,626,633,640-643,654,665,669-675,680,688,699,709,715-727,729-739
+backend/infrahub/core/rebase/refusals.py
+  s_8dbb9ffbba1b10::t_e72240966433de 47-53,76-79,161-170
+  s_8dbb9ffbba1b10::t_d768c5d0daef69 171-173
+backend/infrahub/core/diff/diff_locker.py
+  s_8dbb9ffbba1b10::t_e72240966433de 1-2,18-28
+  s_8dbb9ffbba1b10::t_6d3e1a3f2b98ba 29
+backend/tests/unit/core/rebase/helpers.py
+  s_8dbb9ffbba1b10::t_e72240966433de 43,97-124,191-192,232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "76fa472df0b2200b1ccc328f3b3c2377b77eb2bc",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
