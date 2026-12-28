@@ -37,6 +37,7 @@ from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
 from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.grace_period import pinned_grace_period
@@ -852,3 +853,11 @@ class RegistrySchemaReader(BranchRegistrySchemaReader):
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         return registry.schema.get_schema_branch(name=branch_name)
+
+
+async def read_applied_schema_changes(db: InfrahubDatabase, branch: Branch) -> tuple[StoredSchemaChange, ...]:
+    """Return the applied schema changes of the branch."""
+    applied = await build_schema_change_repository(db=db).list_applied_schema_changes(
+        ranges=[AppliedSchemaChangeRange(branch=branch.name)]
+    )
+    return applied[branch.name].schema_changes

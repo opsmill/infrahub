@@ -14,17 +14,14 @@ from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseR
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.exceptions import RebaseNotEndedError, RebaseRefusedError
-from infrahub.services.component import CommandHeartbeatWriter
-from infrahub.services.heartbeat import WorkerHeartbeat
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache, UnreachableCache
-from tests.adapters.log import FakeLogger
+from tests.helpers.component import build_command_heartbeat
 from tests.unit.cli.helpers import printed_words
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
-    from infrahub.services.adapters.cache import InfrahubCache
 
 BRANCH_NAME = "branch-1"
 HEARTBEAT_INTERVAL_SECONDS = 0.05
@@ -59,24 +56,13 @@ REBASES_THAT_EXIT_WITH_AN_ERROR = [
 ]
 
 
-def build_command_heartbeat(cache: InfrahubCache, first_beat_timeout_seconds: float) -> WorkerHeartbeat:
-    async def cache_factory() -> InfrahubCache:
-        return cache
-
-    return WorkerHeartbeat(
-        writer=CommandHeartbeatWriter(),
-        cache_factory=cache_factory,
-        log=FakeLogger(),
-        interval_seconds=HEARTBEAT_INTERVAL_SECONDS,
-        first_beat_timeout_seconds=first_beat_timeout_seconds,
-    )
-
-
 async def test_rebase_of_an_upgrade_rebases_no_branch_and_exits_with_an_error_when_no_heartbeat_is_written(
     unconnected_db: InfrahubDatabase, capsys: pytest.CaptureFixture[str]
 ) -> None:
     branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
-    heartbeat = build_command_heartbeat(cache=UnreachableCache(), first_beat_timeout_seconds=0.1)
+    heartbeat = build_command_heartbeat(
+        cache=UnreachableCache(), interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=0.1
+    )
 
     with pytest.raises(typer.Exit, match=r"^1$") as exit_info:
         await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
@@ -96,7 +82,9 @@ async def test_rebase_of_an_upgrade_stops_its_heartbeat_after_the_last_branch(
     """A branch at the current graph version is reported and not rebased, so the command sends no query."""
     cache = MemoryCache()
     branch = Branch(name=BRANCH_NAME, graph_version=GRAPH_VERSION)
-    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(
+        cache=cache, interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=2
+    )
 
     await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
 
@@ -117,7 +105,9 @@ async def test_upgrade_ends_without_an_error_after_a_rebase_that_left_its_branch
 ) -> None:
     monkeypatch.setattr(registry, "_schema", FailingSchemaManager(error=case.error))
     branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
-    heartbeat = build_command_heartbeat(cache=MemoryCache(), first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(
+        cache=MemoryCache(), interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=2
+    )
 
     await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
 
@@ -135,7 +125,9 @@ async def test_upgrade_prints_the_error_and_exits_with_an_error_after_a_rebase_t
 ) -> None:
     monkeypatch.setattr(registry, "_schema", FailingSchemaManager(error=case.error))
     branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
-    heartbeat = build_command_heartbeat(cache=MemoryCache(), first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(
+        cache=MemoryCache(), interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=2
+    )
 
     with pytest.raises(typer.Exit, match=r"^1$"):
         await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)

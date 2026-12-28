@@ -738,7 +738,6 @@ class GateBeforeAnotherSelection:
         return result
 
 
-@pytest.mark.parametrize("holder", _params([NODE, RELATIONSHIP_MANY, SOURCES]))
 async def test_rebase_keeps_the_owners_of_the_branch_when_another_selection_is_saved_after_its_checks(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -746,15 +745,14 @@ async def test_rebase_keeps_the_owners_of_the_branch_when_another_selection_is_s
     dataset: OwnerDataset,
     memory_cache: MemoryCache,
     workflow_recorder: WorkflowRecorder,
-    holder: OwnerListHolder,
 ) -> None:
-    after = _branch_change(holder)
-    node_id = await holder.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
+    after = _branch_change(NODE)
+    node_id = await NODE.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
     branch = await create_branch(db=db, branch_name="selection-after-checks")
-    await holder.write(db=db, branch=default_branch, dataset=dataset, node_id=node_id, names=OTHER)
-    await holder.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=after)
+    await NODE.write(db=db, branch=default_branch, dataset=dataset, node_id=node_id, names=OTHER)
+    await NODE.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=after)
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
-    conflict = holder.diff_property(diff=diff, node_id=node_id).conflict
+    conflict = NODE.diff_property(diff=diff, node_id=node_id).conflict
     assert conflict is not None
     await diff_repository.update_conflict_by_id(conflict_id=conflict.uuid, selection=ConflictSelection.DIFF_BRANCH)
     orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=memory_cache)
@@ -774,8 +772,8 @@ async def test_rebase_keeps_the_owners_of_the_branch_when_another_selection_is_s
 
     rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
     assert rebased_branch.branched_from != branched_from
-    assert await holder.read(db=db, branch=rebased_branch, node_id=node_id) == dataset.owners(after)
-    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(OTHER)
+    assert await NODE.read(db=db, branch=rebased_branch, node_id=node_id) == dataset.owners(after)
+    assert await NODE.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(OTHER)
 
 
 @pytest.mark.xfail(

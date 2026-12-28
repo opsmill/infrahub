@@ -1,7 +1,7 @@
 """What the rebase of a branch leaves of its stored schema changes.
 
-Each test rebases a branch of its own after the same schema of the default branch, stored whole in the database; the
-last test of a class then changes that schema.
+Each test rebases a branch of its own from one schema of the default branch, stored whole in the database. The last two
+tests each add an attribute to that schema.
 """
 
 from __future__ import annotations
@@ -33,11 +33,10 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_rebase_application_repository, build_schema_change_repository
-from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
+from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.database.validation import verify_graph
 from infrahub.workers.dependencies import build_database, get_cache
-from tests.component.core.schema_change.helpers import load_schema_file
+from tests.component.core.schema_change.helpers import load_schema_file, read_applied_schema_changes
 from tests.helpers.component import build_command_heartbeat, override_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema_change import read_branch_schema_change_records
@@ -48,7 +47,6 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
     from tests.adapters.workflow import WorkflowRecorder
@@ -62,6 +60,7 @@ COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
 WEIGHT: dict[str, Any] = {"name": "weight", "kind": "Number", "optional": True}
 SIZE: dict[str, Any] = {"name": "size", "kind": "Text", "optional": True}
+LENGTH: dict[str, Any] = {"name": "length", "kind": "Number", "optional": True}
 
 SWAP_OF_TWO_ATTRIBUTE_NAMES: list[tuple[str, str]] = [("color", "shade"), ("finish", "color"), ("shade", "finish")]
 """The renames that a branch loads one after the other, so that the attributes `color` and `finish` swap their names."""
@@ -120,13 +119,6 @@ async def _rebase(db: InfrahubDatabase, default_branch: Branch, branch: Branch, 
             await rebase_branch(branch=branch.name, context=context)
 
 
-async def _applied_schema_changes(db: InfrahubDatabase, branch: Branch) -> tuple[StoredSchemaChange, ...]:
-    applied = await build_schema_change_repository(db=db).list_applied_schema_changes(
-        ranges=[AppliedSchemaChangeRange(branch=branch.name)]
-    )
-    return applied[branch.name].schema_changes
-
-
 @dataclass(frozen=True)
 class StoredBranchRecords:
     labels: list[str]
@@ -166,12 +158,12 @@ async def default_branch_schema(
     await store_default_branch_schema(db=db, default_branch=default_branch)
 
     await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR, FINISH]))
-    [schema_change] = await _applied_schema_changes(db=db, branch=default_branch)
+    [schema_change] = await read_applied_schema_changes(db=db, branch=default_branch)
     assert schema_change.version == 1
     return DefaultBranchSchema(branch=default_branch, schema_change_id=schema_change.schema_change_id)
 
 
-class TestRebaseOfABranchWithAnOlderGraphVersion:
+class TestSchemaChangesOfARebasedBranch:
     async def test_rebase_stores_the_rename_before_the_change_of_the_kind_of_the_renamed_attribute(
         self,
         db: InfrahubDatabase,
@@ -199,7 +191,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             db=db, default_branch=default_branch_schema.branch, branch=branch, dependency_provider=dependency_provider
         )
 
-        renames, others = await _applied_schema_changes(db=db, branch=branch)
+        renames, others = await read_applied_schema_changes(db=db, branch=branch)
         assert [(stored.source, stored.version) for stored in (renames, others)] == [
             (SchemaChangeSource.UPGRADE, 2),
             (SchemaChangeSource.UPGRADE, 3),
@@ -310,14 +302,14 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             )
             for uuid, before in refused_records_before.items()
         } == refused_records_before
-        assert [stored.source for stored in await _applied_schema_changes(db=db, branch=refused)] == [
+        assert [stored.source for stored in await read_applied_schema_changes(db=db, branch=refused)] == [
             SchemaChangeSource.USER
         ] * len(SWAP_OF_TWO_ATTRIBUTE_NAMES)
         assert (rebased_branch.status, rebased_branch.graph_version) == (
             BranchStatus.OPEN,
             GRAPH_VERSION,
         )
-        [stored] = await _applied_schema_changes(db=db, branch=rebased)
+        [stored] = await read_applied_schema_changes(db=db, branch=rebased)
         assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 2)
         assert [_target(operation) for operation in stored.operations] == [
             (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
@@ -363,14 +355,12 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         finally:
             registry.schema.set_schema_branch(name=default_branch.name, schema=schema_after_the_load)
 
-        [stored] = await _applied_schema_changes(db=db, branch=branch)
+        [stored] = await read_applied_schema_changes(db=db, branch=branch)
         assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 3)
         assert [_target(operation) for operation in stored.operations] == [
             (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
         ]
 
-
-class TestRebaseOfABranchWithStoredSchemaChanges:
     async def test_rebase_moves_the_schema_changes_after_the_last_one_of_the_default_branch(
         self,
         db: InfrahubDatabase,
@@ -385,20 +375,20 @@ class TestRebaseOfABranchWithStoredSchemaChanges:
             db=db, branch=branch, schema_file=widget_file([_with_id(branch, COLOR, label="Paint colour")])
         )
         await load_schema_file(db=db, branch=branch, schema_file=widget_file([WEIGHT]))
-        label, weight = await _applied_schema_changes(db=db, branch=branch)
-        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([SIZE]))
-        _, added_size = await _applied_schema_changes(db=db, branch=default_branch)
+        label, weight = await read_applied_schema_changes(db=db, branch=branch)
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([LENGTH]))
+        *_, added_length = await read_applied_schema_changes(db=db, branch=default_branch)
 
         await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
 
-        rebased = await _applied_schema_changes(db=db, branch=branch)
+        rebased = await read_applied_schema_changes(db=db, branch=branch)
         assert [(stored.schema_change_id, stored.version) for stored in rebased] == [
-            (label.schema_change_id, added_size.version + 1),
-            (weight.schema_change_id, added_size.version + 2),
+            (label.schema_change_id, added_length.version + 1),
+            (weight.schema_change_id, added_length.version + 2),
         ]
         assert [stored.operations for stored in rebased] == [label.operations, weight.operations]
         assert (await _stored_records(db=db, branch=branch)).parents == {
-            label.schema_change_id: [added_size.schema_change_id],
+            label.schema_change_id: [added_length.schema_change_id],
             weight.schema_change_id: [label.schema_change_id],
         }
         await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)

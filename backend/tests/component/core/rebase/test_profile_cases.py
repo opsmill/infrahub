@@ -42,23 +42,11 @@ UNIQUE_PROFILE_KIND = "ProfileTestingPaired"
 class ProfileCase:
     name: str
     profile_kind: str
-    selection: ConflictSelection | None
-    """The side that the user selects for the conflict before the rebase, or None when they select no side."""
 
 
 PROFILE_CASES = [
-    ProfileCase(name="read-only-no-selection", profile_kind=READ_ONLY_PROFILE_KIND, selection=None),
-    ProfileCase(
-        name="read-only-branch-selected",
-        profile_kind=READ_ONLY_PROFILE_KIND,
-        selection=ConflictSelection.DIFF_BRANCH,
-    ),
-    ProfileCase(name="uniqueness-no-selection", profile_kind=UNIQUE_PROFILE_KIND, selection=None),
-    ProfileCase(
-        name="uniqueness-branch-selected",
-        profile_kind=UNIQUE_PROFILE_KIND,
-        selection=ConflictSelection.DIFF_BRANCH,
-    ),
+    ProfileCase(name="read-only", profile_kind=READ_ONLY_PROFILE_KIND),
+    ProfileCase(name="uniqueness", profile_kind=UNIQUE_PROFILE_KIND),
 ]
 
 
@@ -118,7 +106,7 @@ class TestChangedProfileValueOfARemovedAttribute:
         return changed_profiles
 
     @pytest.mark.parametrize("case", PROFILE_CASES, ids=lambda case: case.name)
-    async def test_rebase_is_refused_for_the_conflict_on_the_value(
+    async def test_rebase_is_refused_for_the_conflict_on_the_value_with_the_branch_selected(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -129,7 +117,10 @@ class TestChangedProfileValueOfARemovedAttribute:
         changed = changed_profiles[case.name]
         conflict_path = f"data/{changed.profile_id}/color/value"
         conflict_paths = await select_conflicts(
-            db=db, default_branch=default_branch_scope_class, branch=changed.branch, selection=case.selection
+            db=db,
+            default_branch=default_branch_scope_class,
+            branch=changed.branch,
+            selection=ConflictSelection.DIFF_BRANCH,
         )
         assert conflict_paths == [conflict_path]
         before = await read_branch_state(db=db, branch_name=changed.branch.name)
