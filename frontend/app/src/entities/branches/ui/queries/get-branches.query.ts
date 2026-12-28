@@ -15,8 +15,10 @@ import {
   getAllBranches,
   getBranches,
 } from "@/entities/branches/domain/use-cases/get-branches";
-import { deletingBranchNamesState } from "@/entities/branches/stores";
+import { deletingBranchIdsState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+
+const DELETING_BRANCH_RELOAD_INTERVAL_MS = 5000;
 
 type GetBranchesInfiniteQueryOptionsParams = Omit<GetBranchesParams, keyof PaginationParams>;
 
@@ -43,15 +45,21 @@ export function getBranchesInfiniteQueryOptions(
 }
 
 export function useGetBranchesPaginated(params: GetBranchesInfiniteQueryOptionsParams = {}) {
-  const deletingBranchNames = useAtomValue(deletingBranchNamesState);
+  const deletingBranchIds = useAtomValue(deletingBranchIdsState);
 
   return useInfiniteQuery({
     ...getBranchesInfiniteQueryOptions(params),
     // Applied on read, because a cached page with a branch less would pass for the last page.
     select: (data) => ({
       ...data,
-      pages: data.pages.map((page) => excludeBranches(page, deletingBranchNames)),
+      pages: data.pages.map((page) => excludeBranches(page, deletingBranchIds)),
     }),
+    // The next page is requested by offset, which moves once the server stops listing a deleted branch.
+    refetchInterval: ({ state }) => {
+      const loaded = state.data?.pages.flat() ?? [];
+      const hasDeletingBranch = excludeBranches(loaded, deletingBranchIds).length < loaded.length;
+      return hasDeletingBranch ? DELETING_BRANCH_RELOAD_INTERVAL_MS : false;
+    },
   });
 }
 
@@ -65,10 +73,10 @@ export function getAllBranchesQueryOptions() {
 }
 
 export function useGetBranches() {
-  const deletingBranchNames = useAtomValue(deletingBranchNamesState);
+  const deletingBranchIds = useAtomValue(deletingBranchIdsState);
 
   return useQuery({
     ...getAllBranchesQueryOptions(),
-    select: (branches) => excludeBranches(branches, deletingBranchNames),
+    select: (branches) => excludeBranches(branches, deletingBranchIds),
   });
 }

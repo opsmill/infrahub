@@ -245,7 +245,7 @@ describe("BranchesProvider", () => {
     await expect.element(component.getByText("Branches are unreachable")).toBeVisible();
   });
 
-  test("keeps its children when a later fetch of the branches fails", async () => {
+  test("keeps its children and reports the error when a later fetch of the branches fails", async () => {
     // GIVEN
     const { advanceList } = mockBranchesQuery(
       { data: [defaultBranch, featureBranch], isPending: false, error: null },
@@ -266,7 +266,11 @@ describe("BranchesProvider", () => {
 
     // THEN
     await expect.element(component.getByText("Current branch: primary")).toBeVisible();
-    expect(component.getByText("Branches are unreachable").query()).toBeNull();
+    await expect
+      .element(
+        component.getByText("The branch list could not be reloaded. Branches are unreachable")
+      )
+      .toBeVisible();
   });
 
   test("drops the branch parameter when switching to the default branch", async () => {

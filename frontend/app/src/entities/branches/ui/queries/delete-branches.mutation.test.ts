@@ -16,7 +16,7 @@ import {
 } from "@/entities/branches/api/get-branches-from-api";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
-import { branchesState } from "@/entities/branches/stores";
+import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
 import {
@@ -50,8 +50,9 @@ const wrapper = ({ children }: { children: React.ReactNode }) =>
   );
 
 const names = (branches: BranchListItem[] | undefined) => branches?.map(({ name }) => name);
-const toBranchEdge = ({ name, status }: BranchListItem) => ({
-  node: { id: name, name: { value: name }, status: { value: status } },
+const listedBranch = (name: string, id = `id-of-${name}`) => generateBranch({ id, name });
+const toBranchEdge = ({ id, name, status }: BranchListItem) => ({
+  node: { id, name: { value: name }, status: { value: status } },
 });
 const branchesResponse = (branches: BranchListItem[]) =>
   ({
@@ -67,15 +68,14 @@ const toastedMessages = () =>
 
 describe("useDeleteBranchesMutation", () => {
   beforeEach(() => {
-    store.set(branchesState, [
-      generateBranch({ name: "feature-1" }),
-      generateBranch({ name: "feature-2" }),
-    ]);
+    store.set(branchesState, [listedBranch("feature-1"), listedBranch("feature-2")]);
     vi.mocked(isTaskFinished).mockResolvedValue(true);
     vi.mocked(hasTaskFailed).mockResolvedValue(false);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    store.set(deletingBranchIdsState, []);
     vi.resetAllMocks();
     vi.restoreAllMocks();
     queryClient.clear();
@@ -104,10 +104,7 @@ describe("useDeleteBranchesMutation", () => {
 
   test("reloads the branches at once, and leaves out the branch the server still lists", async () => {
     // GIVEN
-    const serverBranches = [
-      generateBranch({ name: "feature-1" }),
-      generateBranch({ name: "feature-2" }),
-    ];
+    const serverBranches = [listedBranch("feature-1"), listedBranch("feature-2")];
     vi.mocked(getBranchesFromApi).mockResolvedValue(branchesResponse(serverBranches));
     vi.mocked(isTaskFinished).mockResolvedValue(false);
     vi.mocked(deleteBranches).mockResolvedValue({
@@ -139,30 +136,10 @@ describe("useDeleteBranchesMutation", () => {
       .toEqual(["feature-2"]);
   });
 
-  test("forgets the lists that are not on screen once the deletion ends", async () => {
-    // GIVEN
-    const queryKey = branchesQueryKeys.list({ filters: [] });
-    queryClient.setQueryData(queryKey, {
-      pages: [[generateBranch({ name: "feature-1" })]],
-      pageParams: [0],
-    });
-    vi.mocked(deleteBranches).mockResolvedValue({
-      accepted: [{ name: "feature-1", taskId: "task-1" }],
-      refused: [],
-    });
-    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
-
-    // WHEN
-    await result.current.mutateAsync({ names: ["feature-1"] });
-
-    // THEN
-    await expect.poll(() => queryClient.getQueryData(queryKey)).toBeUndefined();
-  });
-
   test("still offers the next page after a branch of a full page is deleted", async () => {
     // GIVEN
     const fullPage = Array.from({ length: BRANCHES_PER_PAGE }, (_, index) =>
-      generateBranch({ name: `feature-${index}` })
+      listedBranch(`feature-${index}`)
     );
     vi.mocked(getBranchesFromApi).mockResolvedValue(branchesResponse(fullPage));
     vi.mocked(isTaskFinished).mockResolvedValue(false);
@@ -188,9 +165,7 @@ describe("useDeleteBranchesMutation", () => {
 
   test("lists the branch again when its deletion failed and the server still lists it", async () => {
     // GIVEN
-    vi.mocked(getBranchesFromApi).mockResolvedValue(
-      branchesResponse([generateBranch({ name: "feature-1" })])
-    );
+    vi.mocked(getBranchesFromApi).mockResolvedValue(branchesResponse([listedBranch("feature-1")]));
     let endTask = () => {};
     vi.mocked(isTaskFinished).mockImplementation(
       () => new Promise((resolve) => (endTask = () => resolve(true)))
@@ -290,33 +265,13 @@ describe("useDeleteBranchesMutation", () => {
     expect(toastedMessages()).toEqual(["Failed to delete branch: feature-2. Deletion refused"]);
   });
 
-  test("deletes a branch while the details of a branch named list are loaded", async () => {
+  test("lists a branch whose deletion failed again while another deletion runs", async () => {
     // GIVEN
-    queryClient.setQueryData(branchesQueryKeys.details({ branchName: "list" }), { name: "list" });
-    vi.mocked(deleteBranches).mockResolvedValue({
-      accepted: [{ name: "feature-1", taskId: "task-1" }],
-      refused: [],
-    });
-    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
-
-    // WHEN
-    const deletion = result.current.mutateAsync({ names: ["feature-1"] });
-
-    // THEN
-    await expect(deletion).resolves.toBeDefined();
-    expect(toastTaskStarted).toHaveBeenCalledExactlyOnceWith(
-      "Deletion of branch feature-1 started.",
-      "task-1"
+    vi.mocked(getBranchesFromApi).mockResolvedValue(
+      branchesResponse([listedBranch("feature-1"), listedBranch("feature-2")])
     );
-  });
-
-  test("keeps the deleted branches out of the lists until the last of several deletion tasks ends", async () => {
-    // GIVEN
-    let endSecondTask = () => {};
-    vi.mocked(isTaskFinished).mockImplementation(async ({ taskId }) => {
-      if (taskId === "task-2") await new Promise<void>((resolve) => (endSecondTask = resolve));
-      return true;
-    });
+    vi.mocked(isTaskFinished).mockImplementation(async ({ taskId }) => taskId === "task-1");
+    vi.mocked(hasTaskFailed).mockResolvedValue(true);
     vi.mocked(deleteBranches).mockResolvedValue({
       accepted: [
         { name: "feature-1", taskId: "task-1" },
@@ -325,20 +280,62 @@ describe("useDeleteBranchesMutation", () => {
       refused: [],
     });
     const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
-    await result.current.mutateAsync({ names: ["feature-1", "feature-2"] });
-    await expect.poll(() => vi.mocked(hasTaskFailed).mock.calls.length).toBe(1);
-    const listedBeforeTheEnd = listedNames();
 
     // WHEN
-    endSecondTask();
+    await result.current.mutateAsync({ names: ["feature-1", "feature-2"] });
 
     // THEN
-    await expect.poll(listedNames).toEqual(["feature-1", "feature-2"]);
-    expect(listedBeforeTheEnd).toEqual([]);
+    await expect.poll(listedNames).toEqual(["feature-1"]);
     expect(toastTaskStarted).not.toHaveBeenCalled();
     expect(toastedMessages()).toEqual([
       "Deletion of 2 branches started. Open the task list to view the tasks.",
+      "Failed to delete branch: feature-1. The deletion started but did not finish. Open the task list for details.",
     ]);
+  });
+
+  test("lists a new branch that has the name of a deleted one", async () => {
+    // GIVEN
+    vi.mocked(deleteBranches).mockResolvedValue({
+      accepted: [{ name: "feature-1", taskId: "task-1" }],
+      refused: [],
+    });
+    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+    await result.current.mutateAsync({ names: ["feature-1"] });
+    await expect.poll(listedNames).toEqual(["feature-2"]);
+
+    // WHEN
+    store.set(branchesState, [listedBranch("feature-1", "id-of-the-new-branch")]);
+
+    // THEN
+    expect(listedNames()).toEqual(["feature-1"]);
+  });
+
+  test("reloads a loaded page until the server stops listing the deleted branch", async () => {
+    // GIVEN
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const feature1 = listedBranch("feature-1");
+    vi.mocked(getBranchesFromApi).mockResolvedValue(branchesResponse([feature1]));
+    vi.mocked(isTaskFinished).mockResolvedValue(false);
+    vi.mocked(deleteBranches).mockResolvedValue({
+      accepted: [{ name: "feature-1", taskId: "task-1" }],
+      refused: [],
+    });
+    const { result } = await renderHook(
+      () => ({ deletion: useDeleteBranchesMutation(), paginated: useGetBranchesPaginated() }),
+      { wrapper }
+    );
+    await expect.poll(() => names(result.current.paginated.data?.pages.flat())).toBeDefined();
+    await result.current.deletion.mutateAsync({ names: ["feature-1"] });
+    await expect.poll(() => names(result.current.paginated.data?.pages.flat())).toEqual([]);
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    vi.mocked(getBranchesFromApi).mockClear();
+    vi.mocked(getBranchesFromApi).mockResolvedValue(branchesResponse([]));
+
+    // WHEN
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    // THEN
+    expect(getBranchesFromApi).toHaveBeenCalledTimes(1);
   });
 
   test("reloads the branches and leaves none when the server refuses every deletion", async () => {

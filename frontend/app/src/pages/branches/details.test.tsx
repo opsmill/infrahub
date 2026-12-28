@@ -15,7 +15,7 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
 import { getAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
-import { branchesState } from "@/entities/branches/stores";
+import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
 import { BranchDeleteButton } from "@/entities/branches/ui/branch-delete-button";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
@@ -127,6 +127,7 @@ describe("Branch details page", () => {
   afterEach(() => {
     queryClient.clear();
     store.set(branchesState, initialBranches);
+    store.set(deletingBranchIdsState, []);
     vi.resetAllMocks();
     window.history.replaceState(null, "", initialUrl);
   });

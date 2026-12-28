@@ -5,10 +5,13 @@ import { excludeBranches } from "@/entities/branches/domain/rules/exclude-branch
 
 const loadedBranchesState = atom<BranchListItem[]>([]);
 
-/** Names the server accepted to delete. It keeps listing them until their deletion task starts. */
-export const deletingBranchNamesState = atom<string[]>([]);
+/**
+ * Branches the server accepted to delete and keeps listing until their deletion task starts.
+ * Held by id, because a new branch can take the name of a deleted one.
+ */
+export const deletingBranchIdsState = atom<string[]>([]);
 
 export const branchesState = atom(
-  (get) => excludeBranches(get(loadedBranchesState), get(deletingBranchNamesState)),
+  (get) => excludeBranches(get(loadedBranchesState), get(deletingBranchIdsState)),
   (_get, set, branches: BranchListItem[]) => set(loadedBranchesState, branches)
 );

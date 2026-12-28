@@ -141,7 +141,7 @@ What this means in practice:
 The rules above are the target. These violations still exist in the codebase — do not copy them,
 and remove them when touching the code:
 
-- Entity-root state and files: `branches/stores.ts` (Jotai `branchesState`), `schema/stores/`,
+- Entity-root state and files: `branches/stores.ts` (Jotai `branchesState`, `deletingBranchIdsState`), `schema/stores/`,
   `proposed-changes/stores/`, and the stray root component
   `nodes/getObjectItemDisplayValue.tsx`.
 - Global state in a use-case: `branches/domain/use-cases/get-branches.ts` imports `store` from
@@ -251,7 +251,22 @@ export function getBranchesInfiniteQueryOptions(
 }
 
 export function useGetBranchesPaginated(params: GetBranchesInfiniteQueryOptionsParams = {}) {
-  return useInfiniteQuery(getBranchesInfiniteQueryOptions(params));
+  const deletingBranchIds = useAtomValue(deletingBranchIdsState);
+
+  return useInfiniteQuery({
+    ...getBranchesInfiniteQueryOptions(params),
+    // Applied on read, because a cached page with a branch less would pass for the last page.
+    select: (data) => ({
+      ...data,
+      pages: data.pages.map((page) => excludeBranches(page, deletingBranchIds)),
+    }),
+    // The next page is requested by offset, which moves once the server stops listing a deleted branch.
+    refetchInterval: ({ state }) => {
+      const loaded = state.data?.pages.flat() ?? [];
+      const hasDeletingBranch = excludeBranches(loaded, deletingBranchIds).length < loaded.length;
+      return hasDeletingBranch ? DELETING_BRANCH_RELOAD_INTERVAL_MS : false;
+    },
+  });
 }
 ```
 
@@ -462,7 +477,7 @@ entities/branches/
 │       ├── get-branches.ts           # calls api fetcher + api mapper; extracts filters via rules
 │       ├── create-branch.ts
 │       └── … (delete/merge/rebase/validate/count/details/action-state)
-├── stores.ts                         # branchesState — migration debt, do not copy
+├── stores.ts                         # branchesState, deletingBranchIdsState — migration debt, do not copy
 └── ui/
     ├── queries/
     │   ├── branch.query-keys.ts      # branchesQueryKeys factory

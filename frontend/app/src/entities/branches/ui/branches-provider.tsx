@@ -55,6 +55,21 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     );
   }, [goneBranchName]);
 
+  const reloadErrorMessage = error && currentBranch ? error.message : null;
+
+  React.useEffect(() => {
+    if (reloadErrorMessage === null) return;
+
+    toast(
+      <Alert
+        type={ALERT_TYPES.ERROR}
+        message={`The branch list could not be reloaded. ${reloadErrorMessage}`}
+      />,
+      // The id of the GraphQL client's own error message, so that one failure shows one message.
+      { toastId: "alert-error" }
+    );
+  }, [reloadErrorMessage]);
+
   // The branch QSP is the source of truth: the default branch is represented by its absence
   const setCurrentBranch = (branch: BranchListItem) => {
     setBranchInQueryString(branch.is_default ? null : branch.name);

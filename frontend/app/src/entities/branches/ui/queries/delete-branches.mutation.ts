@@ -6,7 +6,7 @@ import { store } from "@/shared/stores";
 import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
 import type { AcceptedBranchDeletion } from "@/entities/branches/domain/model/branch-deletion";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
-import { deletingBranchNamesState } from "@/entities/branches/stores";
+import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
 import { useNavigateAfterBranchRemoval } from "@/entities/branches/ui/hooks/use-navigate-after-branch-removal";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { toastDeletionFailures } from "@/entities/branches/ui/toast-deletion-failures";
@@ -18,28 +18,42 @@ import { waitForTaskEnd } from "@/entities/tasks/ui/queries/wait-for-task-end";
 const DELETION_TASK_FAILED =
   "The deletion started but did not finish. Open the task list for details.";
 
-async function reportDeletionResult({ name, taskId }: AcceptedBranchDeletion) {
-  if (!taskId) return;
+const reloadBranches = () => queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
 
+async function getDeletionResult(taskId: string) {
   const waitResult = await waitForTaskEnd(queryClient, taskId);
-  if (waitResult === "interrupted") return;
+  if (waitResult !== "ended") return waitResult;
 
-  const hasFailed =
-    waitResult === "ended" ? await hasTaskFailed({ taskId }).catch(() => null) : null;
-  if (hasFailed === null) toastDeletionResultUnknown(name);
-  if (hasFailed) toastDeletionFailures([{ name, reason: DELETION_TASK_FAILED }]);
+  const hasFailed = await hasTaskFailed({ taskId }).catch(() => null);
+  if (hasFailed === null) return "unknown";
+  return hasFailed ? "failed" : "completed";
+}
+
+async function followDeletion(
+  { name, taskId }: AcceptedBranchDeletion,
+  branchId: string | undefined
+) {
+  const result = taskId ? await getDeletionResult(taskId) : "completed";
+  if (result === "completed") return;
+
+  if (result === "failed") toastDeletionFailures([{ name, reason: DELETION_TASK_FAILED }]);
+  if (result === "unknown") toastDeletionResultUnknown(name);
+
+  await reloadBranches();
+  store.set(deletingBranchIdsState, (ids) => ids.filter((id) => id !== branchId));
 }
 
 async function followDeletions(accepted: AcceptedBranchDeletion[]) {
-  await Promise.all(accepted.map(reportDeletionResult));
+  const idsByName = new Map(store.get(branchesState).map(({ id, name }) => [name, id]));
+  const acceptedIds = accepted.flatMap(({ name }) => idsByName.get(name) ?? []);
+  store.set(deletingBranchIdsState, (ids) => [...ids, ...acceptedIds]);
 
+  await Promise.all(
+    accepted.map((deletion) => followDeletion(deletion, idsByName.get(deletion.name)))
+  );
+
+  reloadBranches();
   queryClient.invalidateQueries({ queryKey: branchGitStatusQueryKeys.all });
-  // A list that is not on screen is not reloaded, so it would show the deleted branches when it opens again.
-  queryClient.removeQueries({ queryKey: branchesQueryKeys.lists(), type: "inactive" });
-  await queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
-
-  const names = accepted.map(({ name }) => name);
-  store.set(deletingBranchNamesState, (prev) => prev.filter((name) => !names.includes(name)));
 }
 
 export function useDeleteBranchesMutation() {
@@ -53,17 +67,13 @@ export function useDeleteBranchesMutation() {
       if (accepted.length > 0) {
         // A URL that still names the branch once the lists drop it is reported to the user as an error.
         for (const { name } of accepted) await leaveDeletedBranch(name);
-        store.set(deletingBranchNamesState, (prev) => [
-          ...prev,
-          ...accepted.map(({ name }) => name),
-        ]);
         toastDeletionStarted(accepted);
 
         // Not awaited, because the task can be long.
         followDeletions(accepted);
       }
 
-      queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
+      reloadBranches();
     },
   });
 }

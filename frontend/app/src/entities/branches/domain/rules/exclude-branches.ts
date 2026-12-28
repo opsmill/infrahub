@@ -2,9 +2,9 @@ import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 
 export function excludeBranches(
   branches: BranchListItem[],
-  excludedNames: string[]
+  excludedIds: string[]
 ): BranchListItem[] {
-  if (excludedNames.length === 0) return branches;
+  if (excludedIds.length === 0) return branches;
 
-  return branches.filter(({ name }) => !excludedNames.includes(name));
+  return branches.filter(({ id }) => !excludedIds.includes(id));
 }
