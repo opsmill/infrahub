@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from infrahub.config import TaskManagerRetentionSettings, load
-from infrahub.prefect_server.retention_settings import load_task_manager_settings
+from infrahub.task_manager.settings import TaskManagerSettings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +30,7 @@ def retention_env_cleared(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(("enterprise", "activity_days"), [(False, 7), (True, 30)], ids=["community", "enterprise"])
 def test_shipped_defaults(monkeypatch: pytest.MonkeyPatch, enterprise: bool, activity_days: int) -> None:
-    monkeypatch.setattr("infrahub.prefect_server.retention_settings.is_enterprise", lambda: enterprise)
+    monkeypatch.setattr("infrahub.task_manager.settings.is_enterprise", lambda: enterprise)
     settings = TaskManagerRetentionSettings()
 
     assert settings.task_history == timedelta(days=30)
@@ -251,21 +251,26 @@ TASK_MANAGER_SECTION_TEST_CASES: list[TaskManagerSectionTestCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TASK_MANAGER_SECTION_TEST_CASES])
-def test_task_manager_section_reads_like_the_whole_configuration(
+def test_task_manager_section_is_read_from_the_file_and_the_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, test_case: TaskManagerSectionTestCase
 ) -> None:
-    monkeypatch.setattr("infrahub.prefect_server.retention_settings.is_enterprise", lambda: False)
+    monkeypatch.setattr("infrahub.task_manager.settings.is_enterprise", lambda: False)
     config_file = tmp_path / "infrahub.toml"
     if test_case.file_content is not None:
         config_file.write_text(test_case.file_content, encoding="utf-8")
     for name, value in test_case.environ.items():
         monkeypatch.setenv(name, value)
 
-    retention = load_task_manager_settings(config_file=config_file).retention
+    retention = load(config_file_name=config_file).task_manager.retention
 
     assert (retention.task_history, retention.activity_log, retention.prefect_own_events) == (
         test_case.task_history,
         test_case.activity_log,
         test_case.prefect_own_events,
     )
-    assert retention == load(config_file_name=config_file).task_manager.retention
+
+
+def test_the_task_manager_runs_in_one_process_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INFRAHUB_TASK_MANAGER_DISTRIBUTED", raising=False)
+
+    assert TaskManagerSettings().distributed is False

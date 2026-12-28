@@ -1,5 +1,7 @@
 # Implementation report: task history and activity log retention (INFP-507)
 
+> The way the settings reach Prefect changed after this document was written: Infrahub's Prefect plugin now applies them in every process, `infrahub tasks background-services` takes no configuration file, and the settings live in `backend/infrahub/task_manager/settings.py`. See [Task Manager Settings](../../knowledge/backend/task-manager-settings.md).
+
 ## 1. Header
 
 - **Feature**: task history and activity log retention, INFP-507, target release 1.13. Source of truth: the [Notion design doc](https://app.notion.com/p/opsmill/Task-history-and-Activity-log-retention-3dc228b830258012ba28dc3a23eece65).

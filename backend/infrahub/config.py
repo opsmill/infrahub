@@ -36,12 +36,11 @@ from infrahub.exceptions import InitializationError, ProcessingError
 from infrahub.exceptions import ValidationError as InfrahubValidationError
 from infrahub.instance_identity import InstanceColor, validate_instance_label
 from infrahub.log import get_logger
-from infrahub.prefect_server.retention_settings import (
+from infrahub.redis_connection import pool_size_from_url, validate_redis_url
+from infrahub.task_manager.settings import (
     TaskManagerRetentionSettings,  # noqa: F401 - re-exported with the other settings models
     TaskManagerSettings,
-    print_configuration_errors,
 )
-from infrahub.redis_connection import pool_size_from_url, validate_redis_url
 from infrahub.tls.bundle import resolve_ca_bundle
 from infrahub.workflows.constants import (
     WorkflowPriority,  # noqa: TC001  (pydantic needs it at runtime for the writer_read_priorities field)
@@ -224,6 +223,14 @@ class CacheDriver(StrEnum):
                 return "RedisCache"
 
 
+class InfrahubSize(StrEnum):
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+    MEDIUM_DATA = "medium-data"
+    LARGE_DATA = "large-data"
+
+
 class WorkflowDriver(StrEnum):
     LOCAL = "local"
     WORKER = "worker"
@@ -239,6 +246,15 @@ class ExtraLogLevel(StrEnum):
 
 class MainSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_")
+    size: InfrahubSize = Field(
+        default=InfrahubSize.SMALL,
+        description=(
+            "Size of the deployment: `small`, `medium`, `large`, `medium-data` or `large-data`, as in the "
+            "Enterprise size presets. Infrahub tunes itself for this size. It sets how many events and task runs "
+            "the background services of the task manager read and store in one batch, where a Prefect batch size "
+            "variable takes precedence when set. Set the same value on every Infrahub component."
+        ),
+    )
     docs_index_path: Path = Field(
         default=Path("/opt/infrahub/docs/build/search-index.json"),
         description="Full path of saved json containing pre-indexed documentation",
@@ -2547,6 +2563,14 @@ def load(config_file_name: Path | str = "infrahub.toml", config_data: dict[str, 
         return Settings(**config_tmp)
 
     return Settings()
+
+
+def print_configuration_errors(error: ValidationError) -> None:
+    """Print each error of an invalid configuration with its location."""
+    print(f"Configuration not valid, found {len(error.errors())} error(s)")
+    for details in error.errors():
+        error_locations = [str(location) for location in details["loc"]]
+        print(f"  {'/'.join(error_locations)} | {details['msg']} ({details['type']})")
 
 
 def load_and_exit(config_file_name: Path | str = "infrahub.toml", config_data: dict[str, Any] | None = None) -> None:

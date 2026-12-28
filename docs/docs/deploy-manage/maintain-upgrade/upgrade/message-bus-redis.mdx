@@ -153,7 +153,7 @@ In the commands below, replace `<release>` with the name of your Helm release an
    - `infrahubDemoData.env`
    - the Secrets listed in `envFromExistingSecrets`
 
-3. If you run your own Redis (`valkey.enabled: false`), set `INFRAHUB_BROKER_URL`, or `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`, in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, or in a Secret that both read. The Redis must run Redis 7.2 or later. If the Redis requires a password or a user, see [Settings that connect Infrahub to the Redis message bus](#settings-that-connect-infrahub-to-the-redis-message-bus).
+3. If you run your own Redis (`valkey.enabled: false`), set `INFRAHUB_BROKER_URL`, or `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`, in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, or in a Secret that both read. Move the `INFRAHUB_CACHE_*` variables of this Redis to `global.env`, so that the task manager also reads them. The Redis must run Redis 7.2 or later. If the Redis requires a password or a user, see [Settings that connect Infrahub to the Redis message bus](#settings-that-connect-infrahub-to-the-redis-message-bus).
 
 4. Upgrade the release to chart 5.0.0 or later, then run the upgrade command and restart the deployments as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show. The Helm upgrade deletes the RabbitMQ StatefulSet and the other objects of the RabbitMQ subchart.
 
@@ -205,7 +205,13 @@ INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster
 
 When Redis requires a password, write it in the URL as [Connecting to a Sentinel deployment that requires a password](../../install-configure/production-deployment/high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) shows for `INFRAHUB_CACHE_URL`. The Redis of the earlier high-availability guide runs `bitnamilegacy/redis` 8.2.1, which meets the Redis 7.2 requirement. The guide of this release installs Valkey with Sentinel instead: to move to it, see [Move a high-availability deployment to Valkey](./cache-valkey.mdx#move-a-high-availability-deployment-to-valkey).
 
-With the charts 5.0.0, also replace `infrahub.redis.enabled: false` with `infrahub.valkey.enabled: false` and remove `infrahub.rabbitmq`: these charts refuse the `redis` key and have no RabbitMQ.
+With the charts 5.0.0, also change these values:
+
+- Replace `infrahub.redis.enabled: false` with `infrahub.valkey.enabled: false`, because these charts refuse the `redis` key.
+- Remove `infrahub.rabbitmq`, because these charts have no RabbitMQ.
+- Move `INFRAHUB_CACHE_URL` to `infrahub.global.env`, so that the task manager also reads it, and remove the Prefect messaging and Docket URLs under `infrahub.prefect-server.backgroundServices.messaging`.
+- Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`. They name the Service `prefect-server`, which chart 5.0.0 replaces with `infrahub-task-manager`, and the chart now sets the address of the task manager.
+- Remove `infrahub.prefect-server.global.prefect.image.prefectTag`, so that the task manager follows the version of Infrahub.
 
 After the move, you can uninstall the RabbitMQ release, `helm uninstall messagequeue --namespace infrahub` in the guide. Helm does not delete the volume claims of the RabbitMQ StatefulSet: list them with `kubectl get pvc --namespace infrahub` and delete the ones of the RabbitMQ release when you no longer need its data.
 

@@ -75,12 +75,12 @@ Set each retention period to a duration from 1 to 365 days, such as `30d` or `P3
 | [Activity log](./activity-log.mdx#retention) events | `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | `7d` in Community, `30d` in Enterprise |
 | Known internal Prefect event types, including heartbeats | `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | `2d` |
 
-Set the same environment variables on the task manager and any [separate background services](#background-services-in-their-own-container). The task manager handles manual cleanup. The background services run hourly cleanup.
+Set the same environment variables on every Infrahub container, as for the other [task manager settings](#task-manager-settings). The task manager handles manual cleanup. The background services run hourly cleanup.
 
 * With Docker Compose, set the variables in `.env`. For example, to keep 90 days of task history, set `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=90d`.
-* With Helm, set only the variables you want to override in `prefect-server.global.prefect.env` or, for Enterprise, `infrahub.prefect-server.global.prefect.env`. Helm replaces the entire list, so preserve any other entries you need. The server's own `env` list does not configure a separate background service.
+* With Helm, set the variables in `global.env` or, for Enterprise, `infrahub.global.env`. The chart gives these variables to every Infrahub pod.
 
-Restart the affected services and check each startup log for `Task manager retention:`. These lines show the effective values. Explicit Prefect settings take precedence and Infrahub logs a warning for each override. If runs or events remain after they expire, check `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED`. By default, Infrahub enables both `flow_runs` and `events`. Disabling `flow_runs` also prevents manual cleanup.
+Restart the Infrahub containers and check the startup log of the task manager for `Task manager retention:`. These lines show the effective values. Explicit Prefect settings take precedence and Infrahub logs a warning for each override. If runs or events remain after they expire, check `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED`. By default, Infrahub enables both `flow_runs` and `events`. Disabling `flow_runs` also prevents manual cleanup.
 
 ### Delete old task runs and get disk space back
 
@@ -114,4 +114,30 @@ A crashed run has an end time, so the hourly cleanup deletes it once it is older
 
 ### Background services in their own container
 
-When the task manager runs in web server mode only (`PREFECT__SERVER_WEBSERVER_ONLY`), start the separate background services with `infrahub tasks background-services`. The standard `prefect server services start` command ignores Infrahub's retention settings.
+To run the background services of the task manager in their own container, set `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true` on every Infrahub container and start the services with `infrahub tasks background-services`. The API containers of the task manager then only answer requests, and every container of the task manager exchanges events through the Redis server of the [cache settings](../../reference/configuration.mdx), on databases 1 and 2. The Enterprise Docker Compose file and the Enterprise Helm chart, from version 5.0.0, run the task manager this way.
+
+## Task manager settings
+
+Infrahub runs its tasks with [Prefect](https://docs.prefect.io/). You configure the task manager with Infrahub settings, like the rest of Infrahub. When a container of the Infrahub image starts, Infrahub reads its own configuration and sets the matching Prefect settings in that container.
+
+Set these settings to the same values on every Infrahub container: the Infrahub server, the task workers, the task manager and its background services. With Docker Compose, set them in `.env`. With Helm, set them in `global.env` or, for Enterprise, `infrahub.global.env`.
+
+| What you configure | Environment variable | Default |
+|---|---|---|
+| Address, port and TLS of the task manager API | `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT`, `INFRAHUB_WORKFLOW_TLS_ENABLED` | Set by the Docker Compose files and the Helm charts |
+| How often a task worker asks the task manager for tasks, in seconds | `INFRAHUB_WORKFLOW_WORKER_POLLING_INTERVAL` | `2` |
+| Whether the background services run in [their own container](#background-services-in-their-own-container) | `INFRAHUB_TASK_MANAGER_DISTRIBUTED` | `false` |
+| Size of the deployment, from which Infrahub sets how many events and task runs the background services read and store in one batch: `small`, `medium`, `large`, `medium-data` or `large-data` | `INFRAHUB_SIZE` | `small` |
+| [How long records are kept](#set-the-retention) | `INFRAHUB_TASK_MANAGER_RETENTION_*` | See the retention table |
+
+The [configuration reference](../../reference/configuration.mdx) lists every setting. The connection to the PostgreSQL database of the task manager is the one Prefect variable you still set, `PREFECT_API_DATABASE_CONNECTION_URL`, on the task manager containers.
+
+### Prefect variables that you set yourself
+
+You can still set a `PREFECT_*` variable for a Prefect setting that Infrahub has no setting for. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives from its configuration. At startup, each Infrahub container logs:
+
+* A warning for each Infrahub setting that a Prefect variable replaces, for example `PREFECT_WORKER_QUERY_SECONDS is set and replaces the value that Infrahub derives from workflow.worker_polling_interval`. Remove the Prefect variable and set the Infrahub setting instead, so that every container applies the same value.
+* A warning for each `PREFECT_*` variable that no Prefect setting reads, for example a misspelled name or a setting that a Prefect release removed. Such a variable has no effect.
+* One line that ends with a fingerprint of the Prefect settings that Infrahub set. Containers with the same configuration log the same fingerprint. Compare the lines to find a container that is configured differently from the others.
+
+If the configuration is invalid, the container stops at startup and prints the setting to correct. The task manager containers read the whole Infrahub configuration, so mount the files that the configuration names, such as a CA bundle, in these containers too.

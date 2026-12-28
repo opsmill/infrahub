@@ -20,10 +20,10 @@ Research and code locations: [research.md](research.md).
 ### Configuration and deployment
 
 `TaskManagerRetentionSettings` validates the policy. The translation functions map it to Prefect
-settings while preserving values supplied by native Prefect sources. Both the task-manager startup
-and `run_background_services` call `apply_infrahub_settings_to_prefect` before starting Prefect.
-Separate services must receive the same settings and start through the Infrahub command, including
-Helm deployments without a sizing preset. Review the [settings and precedence](data-model.md#retention-settings-new-configuration-section).
+settings while preserving values supplied by native Prefect sources. Infrahub's Prefect plugin
+applies them in every process when Prefect is imported, so the task-manager startup and
+`run_background_services` only log them. Separate services must receive the same settings and
+start through the Infrahub command, including Helm deployments without a sizing preset. Review the [settings and precedence](data-model.md#retention-settings-new-configuration-section).
 
 ### Task-history deletion
 
@@ -134,9 +134,10 @@ dev/specs/infp-507-task-history-retention/
 ```text
 backend/infrahub/
 ├── config.py                          # imports the retention settings into the configuration
+├── prefect_plugin/                    # derives the Prefect settings from the configuration in every process
+├── task_manager/settings.py           # new: retention settings (validation)
 ├── prefect_server/
-│   ├── app.py                         # read the task_manager section in all modes, apply derived Prefect settings, mount cleanup router
-│   ├── retention_settings.py          # new: retention settings (validation) and the reader of the task_manager section
+│   ├── app.py                         # load the configuration, log the retention Prefect applies, mount cleanup router
 │   ├── retention.py                   # new: settings translation + PREFECT_EVENT_TYPES list
 │   ├── task_history.py                # new: cleanup job (SQL deletes per day, rewrite on Postgres) + routes
 │   ├── task_history_models.py         # new: request and job models the routes and the client share

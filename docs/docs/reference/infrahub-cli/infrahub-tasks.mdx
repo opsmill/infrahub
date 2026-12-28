@@ -61,17 +61,17 @@ $ infrahub tasks execute [OPTIONS] [CONFIG_FILE]
 
 ## `infrahub tasks background-services`
 
-Run the task manager&#x27;s background services in the foreground, with the retention set in the configuration.
+Run the task manager&#x27;s background services in the foreground.
+
+Infrahub&#x27;s configuration sets how long the services keep task runs and events, like every other task manager
+setting. The configuration is read from the file that INFRAHUB_CONFIG names, `infrahub.toml` by default,
+and from the environment.
 
 **Usage**:
 
 ```console
-$ infrahub tasks background-services [OPTIONS] [CONFIG_FILE]
+$ infrahub tasks background-services [OPTIONS]
 ```
-
-**Arguments**:
-
-* `[CONFIG_FILE]`: [env var: INFRAHUB_CONFIG; default: infrahub.toml]
 
 **Options**:
 

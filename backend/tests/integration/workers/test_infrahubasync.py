@@ -28,7 +28,6 @@ from infrahub.workers.dependencies import build_license_service
 from infrahub.workers.infrahub_async import (
     DEFAULT_TASK_LOGGERS,
     WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
-    WORKER_QUERY_SECONDS,
     InfrahubWorkerAsync,
 )
 from tests.adapters.license import FailingLicenseService, RecordingLicenseService
@@ -129,8 +128,8 @@ class TestWorker(TestWorkerInfrahubAsync):
             deployment=deployment,
         )
 
-        assert "PREFECT_WORKER_QUERY_SECONDS" in flow_config.env
-        assert flow_config.env.get("PREFECT_WORKER_QUERY_SECONDS") == WORKER_QUERY_SECONDS
+        # A polling interval copied into the flow run would differ from the one the worker reads from the configuration.
+        assert "PREFECT_WORKER_QUERY_SECONDS" not in flow_config.env
 
         assert "PREFECT_DEFAULT_RESULT_STORAGE_BLOCK" in flow_config.env
         assert flow_config.env.get("PREFECT_DEFAULT_RESULT_STORAGE_BLOCK") == WORKER_DEFAULT_RESULT_STORAGE_BLOCK

@@ -1,0 +1,1 @@
+Changed the Infrahub container image to no longer set `PREFECT_*` tuning variables: Infrahub sets them at startup from its configuration, an explicitly set `PREFECT_*` variable still takes precedence, and the task manager now loads the whole Infrahub configuration, so an invalid setting in any section, or a missing file that the configuration names, stops it.

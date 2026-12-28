@@ -147,7 +147,7 @@ infrahubTaskWorker:
         drop: ["ALL"]
 ```
 
-The task manager is deployed by the Prefect chart, which runs it as a non-root user by default.
+The chart runs the task manager and its background services as a non-root user by default, so they need no security context in your values file.
 
 Upgrade the release:
 
@@ -183,6 +183,12 @@ neo4j:
 
 prefect-server:
   server:
+    podSecurityContext:
+      runAsUser: null
+      fsGroup: null
+    containerSecurityContext:
+      runAsUser: null
+  backgroundServices:
     podSecurityContext:
       runAsUser: null
       fsGroup: null

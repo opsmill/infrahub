@@ -1,26 +1,13 @@
 from __future__ import annotations
 
 import re
-import tomllib
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Self
+from typing import Any, Self
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    TypeAdapter,
-    ValidationError,
-    ValidationInfo,
-    field_validator,
-    model_validator,
-)
+from pydantic import Field, TypeAdapter, ValidationError, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from infrahub.edition import is_enterprise
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _RETENTION_IN_DAYS = re.compile(r"(\d+)d")
 _ISO_8601_DURATION = re.compile(
@@ -141,37 +128,19 @@ class TaskManagerRetentionSettings(BaseSettings):
 
 
 class TaskManagerSettings(BaseSettings):
-    """How long the task manager keeps its task history and activity log."""
+    """How the task manager runs, and how long it keeps its task history and activity log."""
 
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_TASK_MANAGER_")
+    distributed: bool = Field(
+        default=False,
+        description=(
+            "Set to `true` when the background services of the task manager run as a separate process, started "
+            "with `infrahub tasks background-services`. The API processes of the task manager then only answer "
+            "requests, one of them migrates the task manager database when it starts, and every process of the "
+            "task manager exchanges events through the Redis server of the `cache` section, on databases 1 and 2. "
+            "Set the same value on every Infrahub component."
+        ),
+    )
     retention: TaskManagerRetentionSettings = Field(
         default_factory=TaskManagerRetentionSettings, description="How long each kind of record is kept."
     )
-
-
-class _TaskManagerSection(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    task_manager: TaskManagerSettings = Field(default_factory=TaskManagerSettings)
-
-
-def load_task_manager_settings(config_file: Path) -> TaskManagerSettings:
-    """Read the task manager settings from the configuration file and the environment, ignoring every other section.
-
-    Raises:
-        ValidationError: When a task manager setting is invalid.
-        tomllib.TOMLDecodeError: When the configuration file is not valid TOML.
-        UnicodeDecodeError: When the configuration file is not UTF-8 text.
-        OSError: When the configuration file exists but cannot be read.
-
-    """
-    data = tomllib.loads(config_file.read_text(encoding="utf-8")) if config_file.exists() else {}
-    return _TaskManagerSection.model_validate(data).task_manager
-
-
-def print_configuration_errors(error: ValidationError) -> None:
-    """Print each error of an invalid configuration with its location."""
-    print(f"Configuration not valid, found {len(error.errors())} error(s)")
-    for details in error.errors():
-        error_locations = [str(location) for location in details["loc"]]
-        print(f"  {'/'.join(error_locations)} | {details['msg']} ({details['type']})")

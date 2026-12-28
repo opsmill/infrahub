@@ -3,31 +3,24 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import sys
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from fastapi import APIRouter, FastAPI
-from prefect.context import refresh_global_settings_context, root_settings_context
 from prefect.server.api.server import create_app
 from prefect.server.database import provide_database_interface
 from prefect.server.database.configurations import AsyncPostgresConfiguration
 from prefect.settings import get_current_settings
-from pydantic import ValidationError
 
 from . import database_version, events, task_history
 from .bootstrap import init_prefect
 from .database import read_stored_event_types
 from .retention import (
     PREFECT_CLEANUP_LOGGER,
-    apply_prefect_retention_env,
     background_services_notice,
     event_types_with_retention_override,
-    prefect_retention_already_set,
     prefect_retention_in_effect,
-    remove_blank_vacuum_switch,
     turned_off_cleanup_warnings,
     unlisted_prefect_event_types_warning,
 )
@@ -60,35 +53,20 @@ async def _init_prefect() -> None:
         await init_prefect()
 
 
-def apply_infrahub_settings_to_prefect(config_file: Path | None = None) -> None:
-    """Read the task manager section of Infrahub's configuration into Prefect's retention settings and log them, exiting when it is invalid.
-
-    Args:
-        config_file: The configuration file to read, or None for the file `INFRAHUB_CONFIG` names, `infrahub.toml` by default.
-
-    """
-    # The stock Prefect container mounts only the routes. Logging and edition detection need the Infrahub package.
+def log_task_manager_settings() -> None:
+    """Log each Infrahub setting that Prefect does not apply in this process, and the retention that Prefect applies."""
+    # The stock Prefect container mounts only the routes, so the Infrahub package is loaded only by Infrahub's own task manager.
     import infrahub.log  # noqa: F401, PLC0415
+    from infrahub.prefect_plugin.hooks import (  # noqa: PLC0415
+        prefect_environment_summary,
+        prefect_environment_warnings,
+    )
 
-    from .retention_settings import load_task_manager_settings, print_configuration_errors  # noqa: PLC0415
-
-    if config_file is None:
-        config_file = Path(os.environ.get("INFRAHUB_CONFIG", "infrahub.toml")).resolve()
-    try:
-        retention = load_task_manager_settings(config_file=config_file).retention
-    except ValidationError as error:
-        print_configuration_errors(error=error)
-        sys.exit(1)
-    remove_blank_vacuum_switch(environ=os.environ)
-    # Read before any write, since a variable written here would count as one the operator set.
-    already_set = prefect_retention_already_set()
-    for warning in apply_prefect_retention_env(environ=os.environ, settings=retention, already_set=already_set):
+    for warning in prefect_environment_warnings():
         log.warning(warning)
-    # Prefect reads its settings from the environment once at import, so new values apply only after a refresh.
-    refresh_global_settings_context()
-    # Read again from the environment rather than from the settings in effect: inside a settings context, such as
-    # the one every `infrahub` command runs in, those are the settings copied before the variables were written.
-    prefect_settings = root_settings_context().settings
+    if summary := prefect_environment_summary():
+        log.info(summary)
+    prefect_settings = get_current_settings()
     for warning in turned_off_cleanup_warnings(vacuum=prefect_settings.server.services.db_vacuum):
         log.warning(warning)
     for name, value in prefect_retention_in_effect(settings=prefect_settings).items():
@@ -132,9 +110,14 @@ async def _check_stored_event_types(_app: FastAPI) -> AsyncGenerator[None]:
     yield
 
 
-def create_prefect_app_with_infrahub_routes() -> FastAPI:
-    """Build Prefect's server app with Infrahub's routes, leaving Prefect's settings as the environment sets them."""
-    app = create_app()
+def create_prefect_app_with_infrahub_routes(webserver_only: bool = False) -> FastAPI:
+    """Build Prefect's server app with Infrahub's routes, leaving Prefect's settings as the environment sets them.
+
+    Args:
+        webserver_only: Serve the API without running Prefect's background services in this process.
+
+    """
+    app = create_app(webserver_only=webserver_only)
     api_app: FastAPI = app.__dict__["api_app"]
     api_app.include_router(router=router)
 
@@ -142,23 +125,25 @@ def create_prefect_app_with_infrahub_routes() -> FastAPI:
 
 
 def create_infrahub_prefect() -> FastAPI:
-    """Build the task manager app with Prefect's settings derived from Infrahub's configuration."""
-    apply_infrahub_settings_to_prefect()
+    """Build the task manager app, whose Prefect settings Infrahub's Prefect plugin derives from Infrahub's configuration."""
+    # The stock Prefect container mounts only the routes, so the Infrahub package is loaded only by Infrahub's own task manager.
+    from infrahub import config  # noqa: PLC0415
+    from infrahub.prefect_plugin.startup import ensure_plugin_ran  # noqa: PLC0415
+
+    ensure_plugin_ran()
+    config.SETTINGS.initialize_and_exit()
+    log_task_manager_settings()
+    distributed = config.SETTINGS.task_manager.distributed
     # A correct setup with the services in their own process also logs this, so it is not a warning.
-    if notice := background_services_notice(environ=os.environ):
+    if notice := background_services_notice(distributed=distributed, environ=os.environ):
         log.info(notice)
 
-    if (
-        os.getenv("PREFECT_API_BLOCKS_REGISTER_ON_START") == "false"
-        and os.getenv("PREFECT_API_DATABASE_MIGRATE_ON_START") == "false"
-    ):
-        # We are probably running distributed mode
-        from infrahub import config  # noqa: PLC0415
-
-        config.SETTINGS.initialize_and_exit()
+    prefect_settings = get_current_settings()
+    if not prefect_settings.server.database.migrate_on_start and not prefect_settings.server.register_blocks_on_start:
+        # Several API processes start at the same time, so one of them migrates the database while the others wait.
         asyncio.run(_init_prefect())
 
-    app = create_prefect_app_with_infrahub_routes()
+    app = create_prefect_app_with_infrahub_routes(webserver_only=distributed)
     # FastAPI enters an included router's lifespan after the app's own, so the read runs once Prefect's startup has migrated the database.
     app.include_router(APIRouter(lifespan=_check_stored_event_types))
     return app

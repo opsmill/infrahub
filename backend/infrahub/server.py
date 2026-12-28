@@ -43,6 +43,8 @@ from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.log import clear_log_context, get_logger, set_log_data
 from infrahub.middleware import ConditionalGZipMiddleware, InfrahubCORSMiddleware
+from infrahub.prefect_plugin.hooks import prefect_environment_summary, prefect_environment_warnings
+from infrahub.prefect_plugin.startup import ensure_plugin_ran
 from infrahub.schema.export.runner import build_schema_export_runner
 from infrahub.services import InfrahubServices
 from infrahub.storage import InfrahubObjectStorage
@@ -68,12 +70,17 @@ REQUEST_DURATION_BUCKETS = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600
 
 
 async def app_initialization(application: FastAPI, enable_scheduler: bool = True) -> None:
+    ensure_plugin_ran()
     config.SETTINGS.initialize_and_exit()
     _validate_feature_selection(configuration=config.SETTINGS.active_settings)
     license_service = get_license_service()
     ensure_license_allows_start(service=license_service)
     # One reader per process, so a failing license service is logged once per error type, not on every request.
     application.state.license_status_reader = LicenseStatusReader(service=license_service)
+    for warning in prefect_environment_warnings():
+        log.warning(warning)
+    if summary := prefect_environment_summary():
+        log.info(summary)
     storage_codec = build_storage_codec(storage=config.SETTINGS.storage, security=config.SETTINGS.security)
 
     # Build the admission controller once here, at startup, and publish it (with the kill-switch)

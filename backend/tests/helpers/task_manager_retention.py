@@ -1,6 +1,6 @@
 """Prefect variable names written as literals, so a misspelled name in the code under test fails the tests.
 
-The context manager isolates a test from the settings that applying the task manager retention changes.
+The context manager isolates a test from the settings that Infrahub's Prefect plugin changes.
 """
 
 from __future__ import annotations
@@ -11,9 +11,12 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
+import prefect
 import prefect.context
+from prefect.plugins import HookContext
 
 from infrahub import config
+from infrahub.prefect_plugin.hooks import PREFECT_PLUGINS_LOGGER, STATE, setup_environment
 from infrahub.prefect_server.retention import PREFECT_CLEANUP_LOGGER
 
 if TYPE_CHECKING:
@@ -28,6 +31,10 @@ EVENTS_RETENTION_PERIOD = "PREFECT_SERVER_EVENTS_RETENTION_PERIOD"
 LEGACY_EVENTS_RETENTION_PERIOD = "PREFECT_EVENTS_RETENTION_PERIOD"
 EVENT_RETENTION_OVERRIDES = "PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES"
 WEBSERVER_ONLY = "PREFECT__SERVER_WEBSERVER_ONLY"
+WRITTEN_VARIABLES = "INFRAHUB_PREFECT_PLUGIN_VARIABLES"
+
+# The sections of Infrahub's configuration that the plugin reads.
+PLUGIN_CONFIGURATION_PREFIXES = ("INFRAHUB_TASK_MANAGER_", "INFRAHUB_WORKFLOW_", "INFRAHUB_CACHE_", "INFRAHUB_TLS_")
 
 PREFECT_RETENTION_VARIABLES = (
     VACUUM_ENABLED,
@@ -56,31 +63,34 @@ def unloaded_task_manager_retention(monkeypatch: pytest.MonkeyPatch, directory: 
 
     """
     monkeypatch.setattr(config.SETTINGS, "settings", None)
+    monkeypatch.setattr(STATE, "environment", None)
     monkeypatch.setattr(prefect.context, "GLOBAL_SETTINGS_CONTEXT", prefect.context.GLOBAL_SETTINGS_CONTEXT)
     # A component test harness can leave a session-wide context active. A fresh process only sees global settings.
     monkeypatch.setattr(prefect.context.SettingsContext, "__var__", ContextVar("settings"))
     monkeypatch.chdir(directory)
+    for name in list(os.environ):
+        if name.startswith(("PREFECT_", *PLUGIN_CONFIGURATION_PREFIXES)) or name == WRITTEN_VARIABLES:
+            monkeypatch.delenv(name)
     monkeypatch.setenv("INFRAHUB_CONFIG", str(directory / "absent.toml"))
     monkeypatch.setenv("PREFECT_PROFILES_PATH", str(directory / "profiles.toml"))
-    for name in (
-        "INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY",
-        "INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG",
-        "INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS",
-        "PREFECT_API_BLOCKS_REGISTER_ON_START",
-        "PREFECT_API_DATABASE_MIGRATE_ON_START",
-        WEBSERVER_ONLY,
-        *PREFECT_TEST_MODE_VARIABLES,
-        *PREFECT_RETENTION_VARIABLES,
-    ):
-        monkeypatch.delenv(name, raising=False)
     cleanup_log = logging.getLogger(PREFECT_CLEANUP_LOGGER)
     cleanup_log_level = cleanup_log.level
+    plugins_log = logging.getLogger(PREFECT_PLUGINS_LOGGER)
+    plugins_log_level = plugins_log.level
 
     try:
         yield
     finally:
-        # Applying the retention lowers the level of Prefect's cleanup logger for the whole process.
+        # The task manager and the plugin each change the level of a Prefect logger for the whole process.
         cleanup_log.setLevel(cleanup_log_level)
-        # The code under test writes these directly, and pytest puts back only the values set before the test.
-        for name in PREFECT_RETENTION_VARIABLES:
-            os.environ.pop(name, None)
+        plugins_log.setLevel(plugins_log_level)
+
+
+def run_prefect_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run Infrahub's plugin and apply its result the way Prefect does when it is imported with plugins enabled."""
+    result = setup_environment(
+        ctx=HookContext(prefect_version=prefect.__version__, api_url=None, logger_factory=logging.getLogger)
+    )
+    for name, value in result.env.items():
+        monkeypatch.setenv(name, value)
+    prefect.context.refresh_global_settings_context()

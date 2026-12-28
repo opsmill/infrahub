@@ -82,9 +82,8 @@ _STORED_PREFECT_EVENTS_QUERY = "SELECT event, count(*) FROM events WHERE event N
 _STARTUP_CHECK_SCRIPT = """
 import asyncio
 from prefect.server.database import provide_database_interface
-from infrahub.prefect_server.app import apply_infrahub_settings_to_prefect, warn_about_unlisted_prefect_event_types
+from infrahub.prefect_server.app import warn_about_unlisted_prefect_event_types
 
-apply_infrahub_settings_to_prefect()
 asyncio.run(warn_about_unlisted_prefect_event_types(db=provide_database_interface()))
 """
 
