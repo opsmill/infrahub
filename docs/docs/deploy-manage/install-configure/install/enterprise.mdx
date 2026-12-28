@@ -30,7 +30,7 @@ Infrahub Enterprise is under a commercial license from OpsMill, so request acces
 Starting with Infrahub Enterprise 1.13, the API server and every task worker need an accepted Infrahub license agreement to start. The bundled Neo4j database requires its own agreement. Review each agreement before you choose a value.
 
 - For Docker Compose, set [both values in `.env`](#start-an-infrahub-enterprise-environment).
-- For Helm, set [`infrahub.licenseAgreement`](#accept-the-infrahub-license-agreement) and, when the chart installs Neo4j, [both Neo4j settings](#accept-the-neo4j-software-evaluation-agreement).
+- For Helm, set [`infrahub.licenseAgreement`](#accept-the-infrahub-license-agreement) and, when the chart installs Neo4j, [`infrahub.neo4j.neo4j.acceptLicenseAgreement`](#accept-the-neo4j-software-evaluation-agreement).
 - For bare metal, agree on the settings with OpsMill.
 
 To move an existing Community deployment to Enterprise, follow [Migrate from Community to Enterprise](../../maintain-upgrade/upgrade/community-to-enterprise.mdx).
@@ -222,7 +222,6 @@ To use a storage class other than the cluster default, add `storageClass: <name>
 Create a `values.yml` file with the following configuration:
 
 ```yaml
-neo4jLicenseAgreement: &neo4jAgreement "eval"
 infrahub:
   licenseAgreement: "eval"
   infrahubServer:
@@ -272,7 +271,7 @@ infrahub:
   neo4j:
     neo4j:
       edition: "enterprise"
-      acceptLicenseAgreement: *neo4jAgreement
+      acceptLicenseAgreement: "eval"
     services:
       admin:
         enabled: true
@@ -308,18 +307,17 @@ infrahub:
 
 #### Accept the Neo4j software evaluation agreement
 
-After you review the [terms](#before-you-start), set `neo4jLicenseAgreement` and `infrahub.neo4j.neo4j.acceptLicenseAgreement` to the same quoted value. The YAML anchor `&neo4jAgreement` lets you enter the value once. The alias `*neo4jAgreement` passes it to the Neo4j chart.
+For bundled Neo4j, review the [terms](#before-you-start) and set `infrahub.neo4j.neo4j.acceptLicenseAgreement` to `"eval"` for evaluation or `"yes"` if you have a Neo4j Enterprise license. Quote the value so YAML reads it as a string.
 
 ```yaml
-neo4jLicenseAgreement: &neo4jAgreement "eval"
 infrahub:
   neo4j:
     neo4j:
       edition: "enterprise"
-      acceptLicenseAgreement: *neo4jAgreement
+      acceptLicenseAgreement: "eval"
 ```
 
-Use `"eval"` for an evaluation or `"yes"` if you have a Neo4j Enterprise license. If you [use your own Neo4j instance](./enterprise-own-neo4j.mdx), omit both Neo4j settings.
+If you [use your own Neo4j instance](./enterprise-own-neo4j.mdx), omit this setting.
 
 Starting with version 4.0.0 of the Helm chart, you can use flavored Helm charts that come pre-configured with sizing presets. These charts automatically configure replica counts and resource allocations for each component according to your sizing plan:
 

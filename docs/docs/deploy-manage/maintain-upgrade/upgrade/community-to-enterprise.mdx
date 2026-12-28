@@ -170,18 +170,15 @@ For 1.13 and later, set [`infrahub.licenseAgreement`](../../install-configure/in
 
 **Accept the Neo4j license agreement:**
 
-If you use bundled Neo4j, accept the Neo4j license agreement in `values-enterprise.yaml`. For 1.13 and later, use the same value for both Neo4j settings. This example uses a YAML anchor to enter the value once.
+For bundled Neo4j, review the [Neo4j terms](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) and set `infrahub.neo4j.neo4j.acceptLicenseAgreement` in `values-enterprise.yaml`. Use `"yes"` for a licensed deployment or `"eval"` for evaluation. Quote the value so YAML reads it as a string.
 
 ```yaml
-neo4jLicenseAgreement: &neo4jAgreement "yes"
 infrahub:
   neo4j:
     neo4j:
       edition: "enterprise"
-      acceptLicenseAgreement: *neo4jAgreement
+      acceptLicenseAgreement: "yes"
 ```
-
-Write the value as a quoted string (`"yes"`), because YAML reads an unquoted `yes` as a boolean. For versions before 1.13, set only `infrahub.neo4j.neo4j.acceptLicenseAgreement` to `"yes"`. See [Accept the Neo4j software evaluation agreement](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) for the chart defaults.
 
 **Pin the Infrahub version:**
 
@@ -306,7 +303,7 @@ Review the dry-run output for:
 - Identical service names.
 - Image references showing `infrahub-enterprise:<version>`.
 - For 1.13 and later, `infrahub.licenseAgreement` set to your chosen value in `values-enterprise.yaml`.
-- For bundled Neo4j, `infrahub.neo4j.neo4j.acceptLicenseAgreement` set to `"yes"` and, for 1.13 and later, `neo4jLicenseAgreement` set to the same value.
+- For bundled Neo4j, `NEO4J_ACCEPT_LICENSE_AGREEMENT` in the rendered ConfigMap matches your choice.
 
 </TabItem>
 </Tabs>
