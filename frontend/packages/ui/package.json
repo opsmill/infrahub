@@ -33,7 +33,7 @@
     "@vitejs/plugin-react": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
     "chromatic": "^18.15.6",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "storybook": "^10.6.10",
