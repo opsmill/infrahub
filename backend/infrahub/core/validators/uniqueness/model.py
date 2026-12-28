@@ -66,10 +66,18 @@ class QueryRelationshipPathValued(BaseModel):
     attribute_name: str | None
     attribute_value: str | bool | int | float | None
 
+    @property
+    def field_name(self) -> str:
+        return self.relationship_schema.name
+
 
 class QueryAttributePathValued(BaseModel):
     attribute_name: str
     value: str | bool | int | float
+
+    @property
+    def field_name(self) -> str:
+        return self.attribute_name
 
 
 class NodeUniquenessQueryRequestValued(BaseModel):

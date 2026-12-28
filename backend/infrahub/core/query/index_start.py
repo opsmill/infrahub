@@ -53,6 +53,21 @@ class IndexStart:
     def path_to_indexed_vertex(self) -> str:
         return "".join(str(item) for item in self.path)
 
+    @property
+    def edge_count_subquery(self) -> str:
+        """Count the edges on the indexed vertices from the degree that each vertex stores, without expanding them."""
+        return """
+            CALL () {
+                %(indexed_vertex_match)s
+                RETURN sum(COUNT { ()%(last_edge)s(%(indexed_vertex)s) }) AS %(edges_variable)s
+            }
+            """ % {
+            "indexed_vertex_match": self.indexed_vertex_match,
+            "last_edge": self.last_edge,
+            "indexed_vertex": self.indexed_vertex.name,
+            "edges_variable": self.edges_variable,
+        }
+
 
 def _is_list_of_scalars(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str | int | bool) for item in value)
@@ -185,18 +200,7 @@ class NodeGetListIndexStartQuery(Query):
 
         for index_start in self.index_starts:
             self.params.update(index_start.params)
-            query = """
-            CALL () {
-                %(indexed_vertex_match)s
-                RETURN sum(COUNT { ()%(last_edge)s(%(indexed_vertex)s) }) AS %(edges_variable)s
-            }
-            """ % {
-                "indexed_vertex_match": index_start.indexed_vertex_match,
-                "last_edge": index_start.last_edge,
-                "indexed_vertex": index_start.indexed_vertex.name,
-                "edges_variable": index_start.edges_variable,
-            }
-            self.add_to_query(query)
+            self.add_to_query(index_start.edge_count_subquery)
             self.return_labels.append(index_start.edges_variable)
 
     def get_selected_index_start(self) -> IndexStart | None:

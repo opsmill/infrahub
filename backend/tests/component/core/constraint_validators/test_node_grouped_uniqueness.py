@@ -11,6 +11,7 @@ from infrahub.core.node.constraints.uniqueness_violation_message import Uniquene
 from infrahub.core.query.node import NodeListGetAttributeQuery, NodeListGetInfoQuery
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.validators.uniqueness.query import UniquenessValidationQuery
+from infrahub.core.validators.uniqueness.query.builder import UniquenessValidationQueryBuilder
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import HFIDViolatedError, ValidationError
 from infrahub.pools.number_pool_conflict import NumberPoolConflictFinder
@@ -27,6 +28,7 @@ class TestNodeGroupedUniquenessConstraint:
         constraint = NodeGroupedUniquenessConstraint(
             db=db,
             branch=branch,
+            query_builder=UniquenessValidationQueryBuilder(db=db),
             message_builder=UniquenessViolationMessageBuilder(
                 schema_branch=registry.schema.get_schema_branch(branch.name)
             ),
@@ -306,7 +308,7 @@ class TestNodeGroupedUniquenessConstraint:
 
         # make sure we only use this query once if the constraints overlap
         with patch(
-            "infrahub.core.node.constraints.grouped_uniqueness.UniquenessValidationQuery",
+            "infrahub.core.validators.uniqueness.query.builder.UniquenessValidationQuery",
             wraps=UniquenessValidationQuery,
         ) as wrapped_query:
             await self.__call_system_under_test(db=db, branch=default_branch, node=car_node)
