@@ -17,7 +17,11 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError, ValidationError
 
-from .refusals import describe_start_time_not_later_than_branched_from, describe_status_that_refuses_a_rebase
+from .refusals import (
+    describe_lost_start_time,
+    describe_start_time_not_later_than_branched_from,
+    describe_status_that_refuses_a_rebase,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,6 +44,9 @@ class RebaseBranchStateStore:
     of a rebase that moved the branch, the `branched_from` of a restore that is given one, and the time and the account
     of the write. A value that another writer saved for another property of the branch therefore stays. After the
     statement, the branch object holds the stored values of the properties that the statement sets.
+
+    A write that ends a rebase changes the branch only while the database holds the start time that the branch object
+    holds, so a worker whose rebase another worker ended changes neither the ended branch nor a later rebase of it.
 
     Each write of a rebase then replaces the cached copy of the branch with a copy of the branch object, unless the
     cached copy has another schema hash: this worker has then not loaded the stored schema of the branch, and the next
@@ -97,7 +104,8 @@ class RebaseBranchStateStore:
         """Set the status that the branch had before the rebase, and clear the start time and the status from before.
 
         Raises:
-            ValueError: When the database holds no status from before a rebase for the branch. Nothing is written.
+            ValueError: When the database holds no status from before a rebase for the branch, or another start time
+                than the branch object. Nothing is written.
             BranchNotFoundError: When the database no longer holds the branch.
 
         """
@@ -107,7 +115,8 @@ class RebaseBranchStateStore:
         """Set the `branched_from` given and the status that the branch had before the rebase, and clear the start time and the status from before.
 
         Raises:
-            ValueError: When the database holds no status from before a rebase for the branch. Nothing is written.
+            ValueError: When the database holds no status from before a rebase for the branch, or another start time
+                than the branch object. Nothing is written.
             BranchNotFoundError: When the database no longer holds the branch.
 
         """
@@ -120,6 +129,7 @@ class RebaseBranchStateStore:
         This is the end of a rebase that succeeded, which the graph migrations of the branch follow.
 
         Raises:
+            ValueError: When the database holds another start time than the branch object, or none. Nothing is written.
             BranchNotFoundError: When the database no longer holds the branch.
 
         """
@@ -134,6 +144,7 @@ class RebaseBranchStateStore:
         keeps until a rebase that succeeds.
 
         Raises:
+            ValueError: When the database holds another start time than the branch object, or none. Nothing is written.
             BranchNotFoundError: When the database no longer holds the branch.
 
         """
@@ -185,7 +196,11 @@ class RebaseBranchStateStore:
 
     async def _restore(self, *, branch: Branch, branched_from: Timestamp | None, user_id: str) -> None:
         query = RebaseStateRestoreQuery(
-            branch_uuid=str(branch.get_uuid()), branched_from=branched_from, updated_at=Timestamp(), updated_by=user_id
+            branch_uuid=str(branch.get_uuid()),
+            started_at=branch.rebase_started_at,
+            branched_from=branched_from,
+            updated_at=Timestamp(),
+            updated_by=user_id,
         )
         await self._write(query=query)
         restored = query.get_data()
@@ -193,6 +208,8 @@ class RebaseBranchStateStore:
             raise BranchNotFoundError(identifier=branch.name)
         if not restored.has_status_before_rebase:
             raise ValueError(f"Branch '{branch.name}' holds no status from before a rebase")
+        if not restored.holds_start_time:
+            raise ValueError(describe_lost_start_time(branch_name=branch.name, started_at=branch.rebase_started_at))
         self._set_stored_state(branch=branch, state=restored.state)
         if branched_from is not None:
             branch.branched_from = restored.state.branched_from
@@ -210,6 +227,7 @@ class RebaseBranchStateStore:
         is_schema_changed = branch.schema_hash is None or branch.schema_hash.main != schema_hash.main
         query = RebaseStateEndQuery(
             branch_uuid=str(branch.get_uuid()),
+            started_at=branch.rebase_started_at,
             schema_hash=schema_hash.model_dump_json(),
             schema_changed_at=ended_at if is_schema_changed else None,
             kept_statuses_before_rebase=kept_statuses_before_rebase,
@@ -217,9 +235,12 @@ class RebaseBranchStateStore:
             updated_by=user_id,
         )
         await self._write(query=query)
-        state = query.get_stored_state()
-        if state is None:
+        ended = query.get_data()
+        if ended is None:
             raise BranchNotFoundError(identifier=branch.name)
+        if not ended.holds_start_time:
+            raise ValueError(describe_lost_start_time(branch_name=branch.name, started_at=branch.rebase_started_at))
+        state = ended.state
         self._set_stored_state(branch=branch, state=state)
         branch.schema_hash = (
             None if state.schema_hash is None else SchemaBranchHash.model_validate_json(state.schema_hash)

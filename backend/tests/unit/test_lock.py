@@ -692,3 +692,39 @@ def test_registry_is_initialized_after_initialize_lock() -> None:
 
     assert lock.is_initialized()
     assert lock.registry.get(name="my-repository", namespace="repository").name == "repository.my-repository"
+
+
+class LostLock(InfrahubLock):
+    """A local lock whose release fails the way it does when another worker deleted the key of the lock."""
+
+    async def release(self) -> None:
+        raise LockNotOwnedError("Cannot release a lock that's no longer owned")
+
+
+class LostLockRegistry(InfrahubLockRegistry):
+    """Local lock registry whose lock of the given name is lost while it is held."""
+
+    def __init__(self, lost_lock_name: str) -> None:
+        super().__init__(local_only=True)
+        self.lost_lock_name = lost_lock_name
+
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
+        if name == self.lost_lock_name:
+            return LostLock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
+        return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
+
+
+async def test_multi_lock_releases_its_other_locks_when_one_was_lost_and_reports_the_lost_one() -> None:
+    lock_registry = LostLockRegistry(lost_lock_name="second")
+    # Held here so the registry keeps handing out the locks that the multi-lock takes.
+    first_lock = lock_registry.get(name="first")
+    third_lock = lock_registry.get(name="third")
+    multi_lock = InfrahubMultiLock(lock_registry=lock_registry, locks=["first", "second", "third"])
+    await multi_lock.acquire()
+    assert await first_lock.locked()
+
+    with pytest.raises(LockNotOwnedError, match=r"^Cannot release a lock that's no longer owned$"):
+        await multi_lock.release()
+
+    assert not await third_lock.locked()
+    assert not await first_lock.locked()

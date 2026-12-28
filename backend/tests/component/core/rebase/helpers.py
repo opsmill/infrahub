@@ -354,6 +354,7 @@ def replace_collaborators(
         state_store=state_store or orchestrator.state_store,
         refresh_announcer=orchestrator.refresh_announcer,
         diff_update_requester=orchestrator.diff_update_requester,
+        diff_reader=orchestrator.diff_reader,
         branch_changes_reader=orchestrator.branch_changes_reader,
         merge_applications=orchestrator.merge_applications,
         schema_gate=schema_gate or orchestrator.schema_gate,

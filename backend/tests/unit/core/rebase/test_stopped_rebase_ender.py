@@ -6,6 +6,7 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.merge.application_closer import FailedMergeApplication
 from infrahub.core.merge.rollback_handler import PreMergeState
 from infrahub.core.models import SchemaBranchHash
@@ -78,6 +79,8 @@ REBASE_LOCK = f"{BRANCH_REBASE_LOCK_NAMESPACE}.{BRANCH_NAME}"
 REBASE_LOCK_KEY = get_lock_cache_key(name=BRANCH_NAME, namespace=BRANCH_REBASE_LOCK_NAMESPACE)
 GRAPH_LOCK_KEY = get_lock_cache_key(name=GLOBAL_GRAPH_LOCK)
 SCHEMA_LOCK_KEY = get_lock_cache_key(name=GLOBAL_SCHEMA_LOCK)
+DIFF_LOCK_KEY = "lock.diff-update.main__device-serials"
+INCREMENTAL_DIFF_LOCK_KEY = "lock.diff-update.main__device-serials__incremental"
 LOCK_TOKEN_OF_THE_ACTIVE_WORKER = f"{REBASE_STARTED_AT}::{ACTIVE_WORKER_ID}"
 LOCK_TOKEN_OF_THE_STOPPED_WORKER = f"{REBASE_STARTED_AT}::{STOPPED_WORKER_ID}"
 
@@ -144,6 +147,8 @@ def build_ender(
         ),
         lock_cleaner=lock_cleaner,
         lock_registry=lock_registry,
+        diff_locker=DiffLocker(),
+        default_branch_name="main",
         refresh_announcer=refresh_announcer,
         graph_rebaser=graph_rebaser,
         state_store=state_store,
@@ -435,7 +440,7 @@ async def test_end_if_stopped_ends_a_stopped_rebase_under_the_rebase_and_graph_l
     state: StagedApplyState,
 ) -> None:
     ender = build_ender(state=state)
-    for key in (REBASE_LOCK_KEY, GRAPH_LOCK_KEY):
+    for key in (REBASE_LOCK_KEY, GRAPH_LOCK_KEY, DIFF_LOCK_KEY, INCREMENTAL_DIFF_LOCK_KEY):
         await ender.cache.set(key=key, value=LOCK_TOKEN_OF_THE_STOPPED_WORKER)
     await ender.cache.set(key=SCHEMA_LOCK_KEY, value=LOCK_TOKEN_OF_THE_ACTIVE_WORKER)
     branch = build_branch_in_a_rebase(branched_from=BRANCHED_FROM_AFTER_THE_MOVE)
