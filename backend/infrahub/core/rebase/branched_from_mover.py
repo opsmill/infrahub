@@ -8,6 +8,7 @@ from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEd
 from infrahub.database import retry_db_transaction
 
 from .constants import RETIREMENT_BATCH_SIZE
+from .refusals import describe_lost_start_time
 
 if TYPE_CHECKING:
     from logging import Logger, LoggerAdapter
@@ -99,6 +100,10 @@ class BranchedFromMover:
             rebase_at: The rebase time.
             user_id: The account that the rebase runs as.
 
+        Raises:
+            ValueError: When the database no longer holds the start time that the branch object holds, because another
+                worker ended the rebase. Nothing is written.
+
         """
         await self._move_in_transaction(branch=branch, reading=reading, rebase_at=rebase_at, user_id=user_id)
 
@@ -111,10 +116,19 @@ class BranchedFromMover:
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
-        """Run the transaction of the move, again as a whole after a transient error of the database."""
+        """Run the transaction of the move, again as a whole after a transient error of the database.
+
+        Raises:
+            ValueError: When the database no longer holds the start time that the branch object holds.
+
+        """
+        started_at = branch.rebase_started_at
         async with self.db.start_transaction() as dbt:
             branch.branched_from = rebase_at.to_string()
             await branch.save(db=dbt, user_id=user_id)
+            # The save gives the branch object the start time that the database holds.
+            if branch.rebase_started_at != started_at:
+                raise ValueError(describe_lost_start_time(branch_name=branch.name, started_at=started_at))
             await self._write_branch_owner_lists(
                 db=dbt, branch=branch, owner_lists=reading.owner_lists, at=rebase_at, user_id=user_id
             )

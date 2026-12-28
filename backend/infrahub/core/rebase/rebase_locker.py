@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from infrahub.lock import get_lock_cache_key
 
 from .constants import BRANCH_REBASE_LOCK_NAMESPACE
+from .held_lock import hold_lock
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -46,7 +47,10 @@ class RebaseLocker:
         await self.lock_cleaner.clear_if_holder_dead(
             keys=[get_lock_cache_key(name=branch.name, namespace=BRANCH_REBASE_LOCK_NAMESPACE)]
         )
-        async with self.lock_registry.get(name=branch.name, namespace=BRANCH_REBASE_LOCK_NAMESPACE):
+        async with hold_lock(
+            lock=self.lock_registry.get(name=branch.name, namespace=BRANCH_REBASE_LOCK_NAMESPACE),
+            description=f"rebase of branch '{branch.name}'",
+        ):
             # Another rebase of the branch can end while this caller waits for the lock, and it changes what the database holds for the branch.
             await self.branch_refresher.refresh(branch=branch)
             yield

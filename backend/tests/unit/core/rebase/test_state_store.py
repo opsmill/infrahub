@@ -53,7 +53,7 @@ STATE_WRITE_CASES = [
         write=lambda state_store, branch: state_store.restore(branch=branch, user_id=USER_ID),
         stored_status=BranchStatus.NEED_UPGRADE_REBASE,
         stored_started_at=None,
-        decisions={"has_status_before_rebase": True},
+        decisions={"has_status_before_rebase": True, "holds_start_time": True},
     ),
     StateWriteCase(
         name="open",
@@ -61,7 +61,7 @@ STATE_WRITE_CASES = [
         write=lambda state_store, branch: state_store.open(branch=branch, schema_hash=SCHEMA_HASH, user_id=USER_ID),
         stored_status=BranchStatus.OPEN,
         stored_started_at=None,
-        decisions={},
+        decisions={"holds_start_time": True},
     ),
 ]
 

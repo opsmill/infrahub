@@ -20,9 +20,10 @@ that the shared class takes, and pass it in this factory.
    rebase of the branch when that one stopped ([Branch
    Status](branch-status.md#what-ends-a-stopped-rebase)).
 2. It deletes the application of the earlier rebase of the branch, whatever its status.
-3. It sets `NEED_REBASE` and `rebase_started_at`, and updates the diff of the branch. The end time
-   of that diff is the rebase time: a change that either branch receives later is left out of the
-   rebase.
+3. It sets `NEED_REBASE` and `rebase_started_at`, and updates the diff of the branch. It then takes
+   the full `diff-update` lock of the branch, which it holds until it ends, and reads the diff again
+   under that lock. The end time of that diff is the rebase time: a change that either branch
+   receives later is left out of the rebase.
 4. `MergeSchemaGate.check` makes the plan at the rebase time, runs [the checks before the first
    write](#the-checks-before-the-first-write), and creates the application of the rebase.
 5. Under the global graph lock, it moves the branch: `BranchGraphRebaser.move` sets the start time
@@ -37,6 +38,11 @@ that the shared class takes, and pass it in this factory.
 8. `BranchGraphRebaser` deletes the edges of the branch that ended at or before the rebase time,
    then removes `rebase_previous_from`. The branch then gets its status, and the rebase releases the
    lock.
+
+The conflict gate, the scope of the steps and the owner lists read the stored diff again after the
+checks. The `diff-update` lock keeps that diff in place, because a recalculation of the diff deletes
+it before it saves another one. The queries of the diff page take the same lock, so they wait until
+the rebase of the branch ends.
 
 An error before the graph lock is held sets the status of the branch back. An error or a
 cancellation after that ends the rebase ([When a rebase fails](#when-a-rebase-fails-or-stops)).
@@ -196,8 +202,18 @@ The user reads one of these results of a rebase that raised under the graph lock
   any other error can hold a value of a node or a message of the database.
 - `RebaseNotEndedError`: the end of the rebase failed too, and the branch accepts no write until a
   later end.
+- `RebaseEndedByAnotherWorkerError`: another worker ended the rebase while this worker still ran it,
+  so the branch no longer holds the start time of this rebase and its `branched_from` is not the
+  rebase time. This worker ends nothing, because the branch can hold a later rebase. The branch can
+  hold writes that this worker made after the other worker rolled the rebase back.
 - No error: the rebase was done, so the ender finished it and the work that follows a rebase runs. A
   cancelled rebase is ended in the same way, and the cancellation is raised again.
+
+The steps set each planned schema in the registry of the worker. After a rollback, the ender loads
+the stored schema. When the rebase could not be ended, or another worker ended it,
+`RegistrySchemaKeeper` puts the schema and the schema hash from before the steps back, so the next
+refresh of the branches loads the stored schema when its hash differs. The keeper drops its copy on
+every exit, because the traceback of an error keeps the objects of the rebase in memory.
 
 ## The records of a rebase
 

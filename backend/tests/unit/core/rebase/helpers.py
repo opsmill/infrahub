@@ -40,6 +40,7 @@ RESTORE_STATE = "restore_state"
 OPEN_STATE = "open_state"
 OPEN_STATE_UNLESS_UPGRADE_NEEDED = "open_state_unless_upgrade_needed"
 ANNOUNCE_REFRESH = "announce_refresh"
+READ_DIFF = "read_diff"
 CHECK_GATE = "check_gate"
 APPLY_STEPS = "apply_steps"
 READ_BRANCH_CHANGES = "read_branch_changes"
@@ -91,6 +92,34 @@ class FixedEndTimeDiffCoordinator:
         )
         self.returned.append(metadata)
         return metadata
+
+
+class RecordingDiffReader:
+    """Returns `stored` as the diffs of the branch, or the last diff that the coordinator returned when `stored` is none."""
+
+    def __init__(
+        self,
+        *,
+        calls: CallLog,
+        diff_coordinator: FixedEndTimeDiffCoordinator,
+        stored: Sequence[EnrichedDiffRootMetadata] | None = None,
+    ) -> None:
+        self.calls = calls
+        self.diff_coordinator = diff_coordinator
+        self.stored = stored
+
+    async def get_roots_metadata(
+        self, *, diff_branch_names: list[str], base_branch_names: list[str], tracking_id: TrackingId
+    ) -> list[EnrichedDiffRootMetadata]:
+        self.calls.record(READ_DIFF)
+        diffs = self.diff_coordinator.returned[-1:] if self.stored is None else self.stored
+        return [
+            diff
+            for diff in diffs
+            if diff.diff_branch_name in diff_branch_names
+            and diff.base_branch_name in base_branch_names
+            and diff.tracking_id == tracking_id
+        ]
 
 
 class RecordingStagedSchemaChangeReader:
@@ -159,6 +188,8 @@ class StoredBranchRead:
 class RecordingRebaseStateStore:
     """A state store that keeps each write, then raises `restore_error` for a restore when it has one; it saves and caches nothing.
 
+    A start gives the branch object the start time.
+
     Each refresh gives what the next item of `refreshes` holds, and a refresh after the last item changes nothing.
     The list of the started rebases is `started_rebases`.
     """
@@ -198,6 +229,7 @@ class RecordingRebaseStateStore:
     async def start(self, *, branch: Branch, at: Timestamp) -> None:
         self.calls.record(START_STATE)
         self.starts.append(StateStart(branch=branch, at=at))
+        branch.rebase_started_at = at.to_string()
 
     async def restore(self, *, branch: Branch, user_id: str) -> None:
         self.calls.record(RESTORE_STATE)

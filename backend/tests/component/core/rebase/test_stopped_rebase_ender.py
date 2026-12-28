@@ -147,6 +147,8 @@ def ender(
         rebase_locker=ender.rebase_locker,
         lock_cleaner=ender.lock_cleaner,
         lock_registry=ender.lock_registry,
+        diff_locker=ender.diff_locker,
+        default_branch_name=ender.default_branch_name,
         refresh_announcer=ender.refresh_announcer,
         graph_rebaser=graph_rebaser,
         state_store=state_store,

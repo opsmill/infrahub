@@ -189,13 +189,26 @@ class InfrahubMultiLock:
         self._held.append(acquired)
 
     async def release(self) -> None:
+        """Release the locks of the last acquisition, in the reverse order.
+
+        Raises:
+            LockNotOwnedError: When another holder took one of the locks, or its key was deleted, before this release.
+                The other locks are released.
+
+        """
         if not self._held:
             return
         acquired = self._held[-1]
+        lost_lock_error: LockNotOwnedError | None = None
         while acquired:
-            await acquired[-1].release()
+            try:
+                await acquired[-1].release()
+            except LockNotOwnedError as exc:
+                lost_lock_error = lost_lock_error or exc
             acquired.pop()
         self._held.pop()
+        if lost_lock_error is not None:
+            raise lost_lock_error
 
 
 class RedisLock:
