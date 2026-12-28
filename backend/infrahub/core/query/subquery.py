@@ -118,6 +118,12 @@ async def build_subquery_filter(
     if extra_tail_properties:
         for variable_name, tail_property in extra_tail_properties.items():
             to_return += f", {tail_node.name}.{tail_property} AS {variable_name}"
+    ranking_key = ""
+    limit = ""
+    if field is None:
+        # `any` and `attribute` match several attributes of a node, and each one is active or removed on its own.
+        ranking_key = "".join(f"{item.name}, " for item in field_filter[:-1] if isinstance(item, QueryNode))
+        limit = "\n    LIMIT 1"
     match = "MATCH"
     if optional_match or is_isnull:
         match = "OPTIONAL MATCH"
@@ -132,14 +138,14 @@ async def build_subquery_filter(
     WHERE {where_str}
     WITH
         {node_alias},
-        path,
+        {ranking_key}path,
         {branch_level_str} AS branch_level,
         {froms_str} AS froms,
         all(r IN relationships(path) WHERE r.status = "active") AS is_active{with_extra}
     ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
-    WITH head(collect([is_active, {node_alias}{with_extra}])) AS latest_node_details
+    WITH {ranking_key}head(collect([is_active, {node_alias}{with_extra}])) AS latest_node_details
     WHERE {is_active_filter}
-    WITH latest_node_details[1] AS {prefix}{final_with_extra}
+    WITH latest_node_details[1] AS {prefix}{final_with_extra}{limit}
     RETURN {to_return}
     """
     return query, params, prefix
