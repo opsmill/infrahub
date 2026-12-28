@@ -1,0 +1,1 @@
+Selecting the artifacts and Generators to run again, in a proposed change or after a merge, and checking a uniqueness constraint that uses an attribute of a related object are now faster in large databases: Infrahub finds the objects related to a changed object from that object, instead of reading every object of their kind.

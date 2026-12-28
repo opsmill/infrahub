@@ -6,13 +6,22 @@ from typing import Any
 
 import pytest
 
+from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.initialization import create_branch
+from infrahub.core.relationship.dependent_resolver import QueryDependentNodeResolver
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import build_component_registry, get_component_registry
-from tests.benchmark.conftest import CHANGED_CARS, NBR_WARMUP, NEW_CARS, Fleet, create_changed_branch
+from tests.benchmark.conftest import (
+    CARS_PER_OWNER,
+    CHANGED_CARS,
+    NBR_WARMUP,
+    NEW_CARS,
+    Fleet,
+    create_changed_branch,
+)
 
 OWNERS_OF_NEW_CARS = 1
 """The new cars share one owner, whose `cars` relationship changes with them."""
@@ -81,3 +90,28 @@ def test_diff_of_a_branch(
         exec_async(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)
 
     aio_benchmark(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)
+
+
+def test_dependents_of_a_changed_node(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+    changed_branch: Branch,
+) -> None:
+    """Find the cars of one changed owner, as a proposed change does to select artifacts and data checks."""
+    owner = registry.schema.get_node_schema(name="TestCar", branch=changed_branch).get_relationship(name="owner")
+    resolver = QueryDependentNodeResolver(db=db, branch=changed_branch)
+    kwargs = {
+        "node_kind": "TestCar",
+        "relationship_identifier": owner.get_identifier(),
+        "relationship_direction": owner.direction,
+        "peer_uuids": [fleet.owner_ids[0]],
+    }
+
+    assert len(exec_async(resolver.resolve, **kwargs)) == CARS_PER_OWNER + NEW_CARS
+
+    for _ in range(NBR_WARMUP):
+        exec_async(resolver.resolve, **kwargs)
+
+    aio_benchmark(resolver.resolve, **kwargs)

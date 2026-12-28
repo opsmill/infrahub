@@ -6,10 +6,13 @@ from infrahub.core.constants import RelationshipCardinality, RelationshipDirecti
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.dependent_nodes import DependentNodesQuery
 from infrahub.core.relationship.dependent_resolver import QueryDependentNodeResolver
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.database import InfrahubDatabase
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.helpers.query_plan import explain_plan_operators
 
 TREE_NODE_KIND = "TestingTreeNode"
 TREE_RELATIONSHIP_IDENTIFIER = "testingtreenode__testingtreenode"
@@ -165,6 +168,36 @@ class TestDependentNodeResolver:
         # produce), so accord is excluded; prius keeps its untouched relationship and stays
         assert car_accord_main.id not in dependents
         assert car_prius_main.id in dependents
+
+    async def test_lookup_starts_from_the_changed_peers(
+        self,
+        db: InfrahubDatabase,
+        car_accord_main: Node,
+        car_camry_main: Node,
+        person_john_main: Node,
+        default_branch: Branch,
+    ) -> None:
+        """The lookup reads the relationships of the changed peers, not those of every node of the kind."""
+        await refresh_planner_statistics(db=db)
+        query = await DependentNodesQuery.init(
+            db=db,
+            branch=default_branch,
+            node_kind="TestCar",
+            relationship_identifier=_owner_relationship(default_branch).get_identifier(),
+            relationship_direction=_owner_relationship(default_branch).direction,
+            peer_uuids=[person_john_main.id],
+            default_branch_name=default_branch.name,
+        )
+
+        plan_operators = await explain_plan_operators(db=db, query=query)
+
+        index_and_scan_reads = [
+            operator
+            for operator in plan_operators
+            if any(read in operator.partition(":")[0] for read in ("Seek", "Scan"))
+        ]
+        assert len(index_and_scan_reads) == 1
+        assert "peer:Node(uuid)" in index_and_scan_reads[0]
 
 
 class TestDependentNodeResolverSelfReferential:
