@@ -72,13 +72,15 @@ CALL () {
     MATCH (:%(node_kind)s)%(lstart)s[edge:IS_RELATED]%(lend)s()
     RETURN count(edge) AS kind_edges
 }
-CALL (peer_edges) {
-    WITH peer_edges
-    WHERE peer_edges > $max_peer_edges_without_name_count
-    MATCH (rel:Relationship {name: $rel_identifier})
-    // a relationship has one edge to each of its two nodes
-    RETURN 2 * count(rel) AS name_edges
-}
+// --------------------
+// a relationship has one edge to each of its two nodes.
+// the CASE skips the count when it is not needed, which a WHERE before a MATCH does not.
+// --------------------
+WITH peer_edges, kind_edges, CASE
+    WHEN peer_edges > $max_peer_edges_without_name_count
+    THEN 2 * COUNT { (:Relationship {name: $rel_identifier}) }
+    ELSE 0
+END AS name_edges
         """ % {
             "node_kind": node_kind,
             "lstart": query_arrows.left.start,
