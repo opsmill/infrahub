@@ -527,12 +527,14 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     ranking = argparse.ArgumentParser(add_help=False)
     ranking.add_argument("--limit", type=int, default=20)
-    sort = {"choices": ["ms", "memory", "page_hits"], "default": "ms"}
+    single_run = argparse.ArgumentParser(add_help=False)
+    single_run.add_argument("--sort", choices=["ms", "memory", "page_hits"], default="ms")
     period = argparse.ArgumentParser(add_help=False)
     period.add_argument("--since", default="", help='Only queries from this time of the log, as "2026-01-31 14:05"')
 
-    command = commands.add_parser("find-slow", parents=[ranking, period], help="List the most expensive queries")
-    command.add_argument("--sort", **sort)
+    command = commands.add_parser(
+        "find-slow", parents=[ranking, single_run, period], help="List the most expensive queries"
+    )
     command.add_argument("--min-ms", type=int, default=0)
     command.add_argument("--name", help="Only this query name, such as diff_property_paths")
     command.add_argument("--text", help="Only queries whose text contains this")
@@ -542,8 +544,9 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--sort", choices=["total_ms", "ms", "memory", "page_hits"], default="total_ms")
     command.set_defaults(run=summary)
 
-    command = commands.add_parser("compare", parents=[ranking], help="Show the growth between two folders of logs")
-    command.add_argument("--sort", **sort)
+    command = commands.add_parser(
+        "compare", parents=[ranking, single_run], help="Show the growth between two folders of logs"
+    )
     command.add_argument("small", type=Path)
     command.add_argument("large", type=Path)
     command.set_defaults(run=compare)
