@@ -41,8 +41,9 @@ The memory in the log leaves out the changes that a query has not committed yet.
 show 0 MiB there, so use `profile` for it.
 
 Queries that Infrahub runs inside a transaction have no name in the log. They appear as `unnamed` with
-the start of their text. A query that is missing from the log was not called, which does not mean that
-it is fast.
+the start of their text. A query can be missing from the log for three reasons, and none of them means
+that it is fast: nobody called it, it did not end, or Neo4j deleted the file, because it keeps only the
+last files of 20 MB. The script prints the period that the log covers and the queries without an end.
 
 ### 3. Read the code for what the tools do not see
 
@@ -65,6 +66,7 @@ The three steps above only give candidates. Measure each one with a benchmark in
    changed, let each branch change a few nodes. 1,000 nodes and 25 branches take about a minute.
 3. **Check its memory** with the `check_peak_memory` fixture. The section *Limit the memory of Neo4j* of
    the same guide describes it.
+   The fixture refuses a query that writes, and that section says how to measure one.
 4. **Run it at three sizes**: as it is, on a copy of the file with 4 times the nodes, and on a copy with 4
    times the open branches. Change only the constants of the dataset, and delete the copies afterwards.
 
@@ -97,10 +99,12 @@ Compare the sizes:
 | Up to about 4 times | It grows with the data. Divide the added memory by the added nodes, and use that for the nodes that the large instance has more |
 | Clearly more than 4 times | It grows faster than the data, usually because a list or an expansion is repeated for every row. Fix it, even when the memory is small today |
 
-When the memory grows with the nodes and with the branches, multiply the two. Then say how many of these
-queries fit at the same time: all running queries share 70% of the Neo4j heap, and
-`docs/docs/deploy-manage/install-configure/install/enterprise.mdx` has the heap of each documented size.
-The result is a projection, which can be wrong by a factor of two or more.
+When the memory grows with the nodes and with the branches, also run a copy with 4 times both. Multiply
+the two growths only when this run shows that they multiply, and add them otherwise.
+
+Then say how many of these queries fit at the same time: all running queries share 70% of the Neo4j
+heap, and `docs/docs/deploy-manage/install-configure/install/enterprise.mdx` has the heap of each
+documented size. The result is a projection, which can be wrong by a factor of two or more.
 
 The plan also shows the database hits. Compare them with the rows returned, because a query can need
 little memory and still read the whole kind. The CodSpeed report shows neither: CodSpeed measures the
@@ -117,8 +121,8 @@ them again.
 
 1. **Reproduce the operation once** on a dataset where it is slow. When you have no such dataset, load
    more nodes or open more branches first, and compare the plans of both sizes.
-2. **Find the query**: `python3 $SCRIPT find-slow`, with `--name <query name>` when you know it, or
-   `--text <part of the query>` for a query without a name. Failed queries come first. Compare
+2. **Find the query**: `python3 $SCRIPT find-slow --since "<time before step 1, in UTC>"`, with
+   `--name <query name>` when you know it, or `--text <part of the query>` for a query without a name. Failed queries come first. Compare
    `planning ms` with `ms`: when most of the time is planning, the query text is the problem, not the
    data.
 3. **Get its text and parameters**: `python3 $SCRIPT extract <bolt_id>`. When the log has no ids, use
@@ -130,6 +134,7 @@ them again.
    and Infrahub Enterprise uses it for queries that read outside a transaction. The script only plans a
    query that runs out of memory, or one with `CALL IN TRANSACTIONS`, which Neo4j cannot roll back.
    For a query that writes, use the memory that the transaction holds, which is printed after the plan.
+   Neo4j stops the query after 5 minutes. Change that with `--time-limit`.
 5. **Read the plan from the bottom up**. The last row of the table runs first: it is the entry point of
    the query. Compare the operators with `references/cypher-profile-anti-patterns.md`.
 6. **Change one thing and profile again**. Check that both versions return the same rows. When they do
@@ -179,7 +184,7 @@ Give one table, ordered by the effect on the user:
 
 ## Common mistakes
 
-- **Optimizing the first slow query in the log.** Rank by time multiplied by the number of calls.
+- **Optimizing the first slow query in the log.** `summary` ranks by the total time of all calls.
 - **Comparing the times of two runs.** The first run reads from disk and the second from memory. Compare
   database hits and memory, and report the time of a repeated run for the user's view.
 - **Reading the growth from a very small graph.** The default runtime reserves memory in advance, which

@@ -5,6 +5,9 @@
 list of candidates: a clause over a few rows, or with a list of a few items, is not a problem. A clause
 with a placeholder is a candidate too, because the scan cannot know what Python inserts there.
 
+The scan misses a list that a later `WITH` renames, a list comprehension over a collected list, and a
+`collect()` with two levels of function calls inside.
+
 Usage: python scan_distinct_lists.py [file or folder ...]
 """
 

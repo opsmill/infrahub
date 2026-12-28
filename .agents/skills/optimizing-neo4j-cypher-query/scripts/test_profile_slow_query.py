@@ -58,9 +58,50 @@ def test_shows_a_failure_of_a_query_that_only_one_run_has() -> None:
     failed = entry(level="ERROR", metadata="{name: 'pool_list', infrahub_id: '0'}", error=" - out of memory")
     finished = entry(metadata="{name: 'branch_list', infrahub_id: '0'}")
     small, _ = log.parse_log(entry())
-    large, _ = log.parse_log(f"{entry()}\n{finished}\n{failed}\n{failed}")
+    failed_again = failed.replace("id:7187", "id:7188", 1)
+    large, _ = log.parse_log(f"{entry()}\n{finished}\n{failed}\n{failed_again}")
     assert log.only_in(log.cost_by_name(large), log.cost_by_name(small)) == ["pool_list (2 of 2 FAILED)", "branch_list"]
     assert log.only_in(log.cost_by_name(small), log.cost_by_name(large)) == []
+
+
+def test_counts_a_failure_that_neo4j_logs_twice_once() -> None:
+    failed = entry(level="ERROR", error=" - The transaction has been terminated.")
+    entries, _ = log.parse_log(f"{failed}\n{failed.replace('48.002+0000', '48.003+0000').replace(' 42 ms', ' 43 ms')}")
+    assert len(entries) == 1
+
+
+def test_leaves_out_the_queries_that_the_script_profiled() -> None:
+    profiled = entry(metadata=f"{{{log.MARK}: 'ab12'}}")
+    entries, unknown = log.parse_log(f"{entry()}\n{profiled}")
+    assert (len(entries), unknown) == (1, 0)
+
+
+def test_lists_the_queries_that_did_not_end() -> None:
+    def started(bolt_id: int, second: int) -> str:
+        return STARTED.replace("id:30457", f"id:{bolt_id}").replace("04:41:48", f"04:41:{second}")
+
+    ended = entry(bolt_id=1)
+    newer_file = f"{started(bolt_id=3, second=59)}\n"
+    older_file = f"{started(bolt_id=1, second=40)}\n{started(bolt_id=2, second=41)}\n{ended}\n"
+    assert log.unfinished(newer_file + older_file) == [
+        "2026-12-21 04:41:41.002  MATCH (n) RETURN n",
+        "2026-12-21 04:41:59.002  MATCH (n) RETURN n",
+    ]
+
+
+def test_keeps_an_unfinished_query_when_its_id_is_used_again() -> None:
+    after_restart = STARTED.replace("04:41:48", "05:00:00")
+    ended = entry(bolt_id=30457).replace("04:41:48", "05:00:01")
+    assert log.unfinished(f"{STARTED}\n{after_restart}\n{ended}") == ["2026-12-21 04:41:48.002  MATCH (n) RETURN n"]
+
+
+def test_ranks_the_growth_by_what_the_large_run_needs_more() -> None:
+    def cost(memory: int, failed: int = 0) -> log.NameCost:
+        return log.NameCost(runs=1, failed=failed, ms=1, memory=memory, page_hits=1, total_ms=1)
+
+    small = {"large list": cost(500_000_000), "small list": cost(1), "failed": cost(1), "only small": cost(1)}
+    large = {"large list": cost(4_000_000_000), "small list": cost(20_000), "failed": cost(1, failed=1)}
+    assert log.by_growth(small, large, sort="memory") == ["failed", "large list", "small list"]
 
 
 def test_keeps_a_query_without_a_name() -> None:
@@ -156,6 +197,11 @@ def test_finds_a_span_id_that_holds_digits_only() -> None:
     assert log.find_entries(entries, "1234") == entries
     assert log.find_entries(entries, "7187") == entries
     assert log.find_entries(entries, "99") == []
+
+
+def test_finds_a_span_id_with_a_leading_zero() -> None:
+    entries, _ = log.parse_log(entry(metadata="{name: 'node_get_list', infrahub_id: 'ab12'}"))
+    assert log.find_entries(entries, "00AB12") == entries
 
 
 def test_selects_one_of_two_queries_with_the_same_id_by_time() -> None:

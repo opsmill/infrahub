@@ -20,12 +20,15 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import signal
 import subprocess  # noqa: S404
 import sys
+import uuid
 import zlib
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,13 +38,16 @@ if TYPE_CHECKING:
 DEFAULT_CONTAINER = "infrahub-database-1"
 MEBIBYTE = 1024 * 1024
 UNNAMED_WIDTH = 48
+SHOWN_QUERY_WIDTH = 160
 SHOWN_MATCHES = 20
+SHOWN_UNFINISHED = 5
 # Infrahub logs this name for a query that its caller did not name.
 UNNAMED = "undefined"
 
 # A query spans several lines, so an entry ends where the next timestamp starts a line.
 ENTRY_START = re.compile(r"(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+[+-]\d{4}\s+(?:INFO|WARN|ERROR)\s+")
-STARTED = re.compile(r"^\S+ \S+\s+\w+\s+Query started: ")
+TIME = slice(len("2026-01-31 14:05:00.000"))
+STARTED = re.compile(r"^(?P<time>\S+ [\d:.]+)\S*\s+\w+\s+Query started: (?:id:(?P<bolt_id>\d+) )?")
 # <time> <level>  id:<n> - transaction id:<n> - <n> ms: (planning: ...) - <n> B - <n> page hits, <n> page faults - ...
 # The id is missing when the server logs only the queries above a threshold.
 HEADER = re.compile(
@@ -72,6 +78,11 @@ IN_TRANSACTIONS = re.compile(r"\bIN\s+(?:\S+\s+)?(?:CONCURRENT\s+)?TRANSACTIONS\
 TRANSACTION_MEMORY = """SHOW TRANSACTIONS YIELD currentQuery, estimatedUsedHeapMemory
 WHERE currentQuery CONTAINS "estimatedUsedHeapMemory"
 RETURN round(estimatedUsedHeapMemory / 1048576.0, 1) AS `MiB held by the transaction after the query`"""
+# Marks the transactions of this script, to terminate one that is still running and to leave them out of the log.
+MARK = "profile_slow_query"
+TERMINATE = """SHOW TRANSACTIONS YIELD transactionId AS id, metaData WHERE metaData.{mark} = "{token}"
+TERMINATE TRANSACTIONS id YIELD message RETURN message;
+"""
 
 
 @dataclass(frozen=True)
@@ -110,6 +121,7 @@ class NameCost:
     ms: int
     memory: int
     page_hits: int
+    total_ms: int
 
 
 def split_entries(text: str) -> list[str]:
@@ -140,16 +152,55 @@ def parse_entry(entry: str) -> LogEntry | None:
         text=text,
         runtime=metadata["runtime"],
         name=name["name"] if name and name["name"] != UNNAMED else None,
-        span=span["span"].lower() if span and span["span"].strip("0") else None,
+        span=(span["span"].lower().lstrip("0") or None) if span else None,
         error=metadata["error"] or ("failed" if header["level"] == "ERROR" else None),
     )
 
 
+def _is_same_failure(entry: LogEntry, previous: LogEntry) -> bool:
+    """Neo4j can log one failure twice, with a slightly different time and cost."""
+    return (
+        entry.error is not None
+        and previous.error is not None
+        and entry.bolt_id is not None
+        and (entry.bolt_id, entry.text) == (previous.bolt_id, previous.text)
+    )
+
+
 def parse_log(text: str) -> tuple[list[LogEntry], int]:
-    """Return the finished and failed queries, and the number of entries with an unknown layout."""
-    entries = [parse_entry(entry) for entry in split_entries(text) if not STARTED.search(entry)]
-    parsed = [entry for entry in entries if entry is not None]
-    return parsed, len(entries) - len(parsed)
+    """Return the finished and failed queries, and the number of entries with an unknown layout.
+
+    The queries that this script profiled are left out.
+    """
+    parsed: list[LogEntry] = []
+    unknown = 0
+    for logged in split_entries(text):
+        if STARTED.search(logged) or f"{{{MARK}: '" in logged:
+            continue
+        entry = parse_entry(logged)
+        if entry is None:
+            unknown += 1
+        elif not (parsed and _is_same_failure(entry, parsed[-1])):
+            parsed.append(entry)
+    return parsed, unknown
+
+
+def unfinished(text: str) -> list[str]:
+    """Return the time and the start of the text of each query that started and has no end in the log."""
+    running: dict[str, str] = {}
+    lost = []
+    # The files are not in the order of time, and an id is used again after a restart of Neo4j.
+    for logged in sorted(split_entries(text), key=itemgetter(TIME)):
+        if started := STARTED.search(logged):
+            if started["bolt_id"] is None:
+                continue
+            if started["bolt_id"] in running:
+                lost.append(running[started["bolt_id"]])
+            body = BODY.search(logged)
+            running[started["bolt_id"]] = f"{started['time']}  {' '.join(logged[body.end() if body else 0 :].split())}"
+        elif header := HEADER.search(logged):
+            running.pop(header["bolt_id"], None)
+    return [*lost, *running.values()]
 
 
 def cost_by_name(entries: Iterable[LogEntry]) -> dict[str, NameCost]:
@@ -163,9 +214,18 @@ def cost_by_name(entries: Iterable[LogEntry]) -> dict[str, NameCost]:
             ms=max(entry.ms for entry in group),
             memory=max(entry.memory for entry in group),
             page_hits=max(entry.page_hits for entry in group),
+            total_ms=sum(entry.ms for entry in group),
         )
         for name, group in by_name.items()
     }
+
+
+def by_growth(small: dict[str, NameCost], large: dict[str, NameCost], sort: str) -> list[str]:
+    """Return the queries of both runs, the failed ones first, then by what the large run needs more."""
+    return sorted(
+        small.keys() & large.keys(),
+        key=lambda name: (-large[name].failed, getattr(small[name], sort) - getattr(large[name], sort), name),
+    )
 
 
 def only_in(costs: dict[str, NameCost], other: dict[str, NameCost]) -> list[str]:
@@ -182,7 +242,7 @@ def find_entries(entries: Iterable[LogEntry], identifier: str | None, time: str 
     if identifier is None:
         return candidates
     matches = [entry for entry in candidates if identifier.isdigit() and entry.bolt_id == int(identifier)]
-    return matches or [entry for entry in candidates if entry.span == identifier.lower()]
+    return matches or [entry for entry in candidates if entry.span == identifier.lower().lstrip("0")]
 
 
 def _read_items(text: str, position: int, closing: str) -> tuple[list[str], int]:
@@ -268,13 +328,22 @@ def _read_container(container: str) -> str:
     return result.stdout
 
 
-def _load(folder: Path | None, container: str | None) -> list[LogEntry]:
-    entries, unknown = parse_log(_read_folder(folder) if folder else _read_container(container or DEFAULT_CONTAINER))
+def _load(folder: Path | None, container: str | None, since: str = "") -> list[LogEntry]:
+    text = _read_folder(folder) if folder else _read_container(container or DEFAULT_CONTAINER)
+    entries, unknown = parse_log(text)
     if unknown:
         sys.stderr.write(f"warning: {unknown} entries have an unknown layout and are left out\n")
     if not entries:
         sys.exit("error: no query in the log. The Community edition of Neo4j leaves the query log empty.")
-    return entries
+    times = [entry.time for entry in entries]
+    sys.stderr.write(f"note: the log has {len(entries):,} queries from {min(times)} to {max(times)}\n")
+    if lost := [query for query in unfinished(text) if query >= since and f"{{{MARK}: '" not in query]:
+        shown = "\n".join(f"  {query[:SHOWN_QUERY_WIDTH]}" for query in lost[-SHOWN_UNFINISHED:])
+        sys.stderr.write(
+            f"warning: {len(lost)} queries started and have no end in the log. They still run, or Neo4j stopped before"
+            f" they ended. The last ones:\n{shown}\n"
+        )
+    return [entry for entry in entries if entry.time >= since]
 
 
 def _print_table(header: list[str], rows: list[list[str]]) -> None:
@@ -283,12 +352,17 @@ def _print_table(header: list[str], rows: list[list[str]]) -> None:
         print("  ".join([row[0].ljust(widths[0]), *(cell.rjust(widths[i + 1]) for i, cell in enumerate(row[1:]))]))
 
 
+def _note_hidden(total: int, limit: int) -> None:
+    if total > limit:
+        print(f"\n{total - limit} more queries are not shown. Use --limit to show them.")
+
+
 def _mebibytes(size: int) -> str:
     return f"{size / MEBIBYTE:,.1f}"
 
 
 def find_slow(args: argparse.Namespace) -> None:
-    every = _load(args.logs, args.container)
+    every = _load(args.logs, args.container, since=args.since)
     entries = [
         entry
         for entry in every
@@ -319,25 +393,34 @@ def find_slow(args: argparse.Namespace) -> None:
             for entry in entries[: args.limit]
         ],
     )
+    _note_hidden(len(entries), args.limit)
 
 
 def summary(args: argparse.Namespace) -> None:
-    costs = cost_by_name(_load(args.logs, args.container))
+    costs = cost_by_name(_load(args.logs, args.container, since=args.since))
     ranked = sorted(costs.items(), key=lambda item: (-item[1].failed, -getattr(item[1], args.sort)))
     _print_table(
-        ["query", "runs", "failed", "max ms", "max MiB", "max page hits"],
+        ["query", "runs", "failed", "total ms", "max ms", "max MiB", "max page hits"],
         [
-            [name, f"{cost.runs:,}", str(cost.failed), f"{cost.ms:,}", _mebibytes(cost.memory), f"{cost.page_hits:,}"]
+            [
+                name,
+                f"{cost.runs:,}",
+                str(cost.failed),
+                f"{cost.total_ms:,}",
+                f"{cost.ms:,}",
+                _mebibytes(cost.memory),
+                f"{cost.page_hits:,}",
+            ]
             for name, cost in ranked[: args.limit]
         ],
     )
+    _note_hidden(len(ranked), args.limit)
 
 
 def compare(args: argparse.Namespace) -> None:
     small = cost_by_name(_load(args.small, args.container))
     large = cost_by_name(_load(args.large, args.container))
-    shared = [(name, small[name], large[name]) for name in small.keys() & large.keys()]
-    shared.sort(key=lambda item: (-item[2].failed, -getattr(item[2], args.sort) / max(getattr(item[1], args.sort), 1)))
+    shared = [(name, small[name], large[name]) for name in by_growth(small, large, sort=args.sort)]
     _print_table(
         ["query", "ms", "MiB", "page hits", "max ms", "max MiB", "max page hits", "failed small", "failed large"],
         [
@@ -355,6 +438,7 @@ def compare(args: argparse.Namespace) -> None:
             for name, before, after in shared[: args.limit]
         ],
     )
+    _note_hidden(len(shared), args.limit)
     for run, only in (("small", only_in(small, large)), ("large", only_in(large, small))):
         if only:
             print(f"\nOnly in the {run} run: {', '.join(only)}")
@@ -403,13 +487,23 @@ def profile(args: argparse.Namespace) -> None:
     environment = {"NEO4J_PASSWORD": os.environ.get("NEO4J_PASSWORD", "admin")}
     shell = ["docker", "exec", "-i", "-e", "NEO4J_PASSWORD", args.container or DEFAULT_CONTAINER]
     shell += ["cypher-shell", "-u", "neo4j", "-d", entry.database, "--format", "verbose"]
+    # Neo4j applies this limit itself, so it also stops a query whose script was killed.
+    shell += ["--transaction-timeout", args.time_limit]
+    token = uuid.uuid4().hex
+    mark = f'CALL tx.setMetaData({{{MARK}: "{token}"}});'
     explain = f":params {parameters}\nEXPLAIN {query};\n"
-    script = f":params {parameters}\n:begin\nPROFILE {query};\n{TRANSACTION_MEMORY};\n:rollback\n"
+    script = f":params {parameters}\n:begin\n{mark}\nPROFILE {query};\n{TRANSACTION_MEMORY};\n:rollback\n"
 
     if IN_TRANSACTIONS.search(query):
         sys.stderr.write("note: a query with CALL IN TRANSACTIONS cannot be rolled back, so it is only planned\n")
         script = explain
-    result = _run(shell, stdin=script, environment=environment)
+    # Stopping the script does not stop the query, so a request to stop terminates the transaction first.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        result = _run(shell, stdin=script, environment=environment)
+    except KeyboardInterrupt:
+        _run(shell, stdin=TERMINATE.format(mark=MARK, token=token), environment=environment)
+        sys.exit("error: stopped, and the query was terminated in Neo4j")
     if result.returncode and OUT_OF_MEMORY.search(result.stdout + result.stderr):
         sys.stderr.write("note: the query runs out of memory, so it is only planned, without rows and database hits\n")
         script = explain
@@ -433,18 +527,23 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     ranking = argparse.ArgumentParser(add_help=False)
     ranking.add_argument("--limit", type=int, default=20)
-    ranking.add_argument("--sort", choices=["ms", "memory", "page_hits"], default="ms")
+    sort = {"choices": ["ms", "memory", "page_hits"], "default": "ms"}
+    period = argparse.ArgumentParser(add_help=False)
+    period.add_argument("--since", default="", help='Only queries from this time of the log, as "2026-01-31 14:05"')
 
-    command = commands.add_parser("find-slow", parents=[ranking], help="List the most expensive queries")
+    command = commands.add_parser("find-slow", parents=[ranking, period], help="List the most expensive queries")
+    command.add_argument("--sort", **sort)
     command.add_argument("--min-ms", type=int, default=0)
     command.add_argument("--name", help="Only this query name, such as diff_property_paths")
     command.add_argument("--text", help="Only queries whose text contains this")
     command.set_defaults(run=find_slow)
 
-    command = commands.add_parser("summary", parents=[ranking], help="Show the worst cost of each query name")
+    command = commands.add_parser("summary", parents=[ranking, period], help="Show the cost of each query name")
+    command.add_argument("--sort", choices=["total_ms", "ms", "memory", "page_hits"], default="total_ms")
     command.set_defaults(run=summary)
 
     command = commands.add_parser("compare", parents=[ranking], help="Show the growth between two folders of logs")
+    command.add_argument("--sort", **sort)
     command.add_argument("small", type=Path)
     command.add_argument("large", type=Path)
     command.set_defaults(run=compare)
@@ -458,6 +557,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     command = commands.add_parser("profile", parents=[selection], help="Run one query again, then roll back")
     command.add_argument("--keep-runtime", action="store_true", help="Keep a leading CYPHER runtime option")
+    command.add_argument("--time-limit", default="5m", help="Neo4j stops the query after this time, such as 30s or 10m")
     command.add_argument("--out", type=Path, default=Path("profile-out"))
     command.set_defaults(run=profile)
     return parser

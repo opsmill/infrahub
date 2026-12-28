@@ -19,15 +19,19 @@
 
 ```cypher
 // ❌ Neo4j counts the list once for each distinct row
-WITH DISTINCT field, branch_windows
+MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+WITH DISTINCT n, attr, branch_windows
 
-// ✅ Make the rows distinct without the list, and pass the list as a parameter
-WITH DISTINCT field
-WHERE any(window IN $branch_windows WHERE window.branch = field.branch)
+// ✅ Make the rows distinct in a subquery that does not import the list. The list stays available after it
+CALL (n) {
+    MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+    RETURN DISTINCT attr
+}
 ```
 
 The memory grows with the rows multiplied by the length of the list, so a list with one item per open
-branch makes the query fail on an instance with many branches.
+branch makes the query fail on an instance with many branches. A `UNION` and a grouping hold the list in
+the same way, see `dev/knowledge/backend/query-pattern.md`.
 
 - Look for the `Distinct` operator. `OrderedDistinct` does not hold the rows, and the planner can use
   either one for the same query text, depending on the order of the rows
