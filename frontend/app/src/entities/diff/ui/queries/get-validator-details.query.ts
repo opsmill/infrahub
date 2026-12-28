@@ -9,18 +9,20 @@ import { CHECKS_POLL_INTERVAL_MS } from "@/entities/diff/ui/queries/get-validato
 
 /** `revision` changes when the validator finishes a run, so the checks are fetched once more after the last poll. */
 export function getValidatorDetailsQueryOptions(
-  params: GetValidatorDetailsParams,
+  { ids, checksOffset, checksLimit, checkIds }: GetValidatorDetailsParams,
   revision: string
 ) {
+  const validatorId = ids?.[0] ?? "";
+
   return queryOptions({
     queryKey: validatorDetailsKeys.detail({
-      validatorId: params.ids?.[0] ?? "",
-      checksOffset: params.checksOffset ?? undefined,
-      checksLimit: params.checksLimit ?? undefined,
-      checkIds: params.checkIds ?? undefined,
+      validatorId,
+      checksOffset: checksOffset ?? undefined,
+      checksLimit: checksLimit ?? undefined,
+      checkIds: checkIds ?? undefined,
       revision,
     }),
-    queryFn: () => getValidatorDetails(params),
+    queryFn: () => getValidatorDetails({ ids: [validatorId], checksOffset, checksLimit, checkIds }),
   });
 }
 

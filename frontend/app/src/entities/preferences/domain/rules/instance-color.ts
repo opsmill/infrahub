@@ -1,13 +1,7 @@
 import type { InstanceColor } from "@/shared/api/graphql/generated/types";
 
 export type InstanceBadgeVariant =
-  | "red"
-  | "warning"
-  | "green"
-  | "blue"
-  | "indigo"
-  | "purple"
-  | "gray";
+  "red" | "warning" | "green" | "blue" | "indigo" | "purple" | "gray";
 
 interface InstanceColorPreset {
   badgeVariant: InstanceBadgeVariant;

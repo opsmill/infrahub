@@ -48,6 +48,7 @@ export function useGetRemoteCheckTask({ repositoryId }: UseGetRemoteCheckTaskPar
   const queryKey = repositoriesQueryKeys.remoteCheckTask({ taskId: taskId ?? "" });
 
   const { data } = useQuery({
+    // biome-ignore lint/nursery/useTanstackQueryExhaustiveDependencies: the repository and the branch only select what to refetch when the task ends
     queryKey,
     queryFn: taskId
       ? async () => {

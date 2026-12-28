@@ -21,9 +21,17 @@ export function getObjectPermissionsBySubKindQueryOptions({
   branch,
   kind,
 }: GetObjectPermissionsBySubKindParams) {
+  const branchStatus = branch?.status;
+
   return queryOptions({
-    queryKey: [branchName, atDate, "permissions-by-sub-kind", kind, userId, branch?.status],
-    queryFn: () => getObjectPermissionsBySubKind({ branchName, atDate, branch, kind }),
+    queryKey: [branchName, atDate, "permissions-by-sub-kind", kind, userId, branchStatus],
+    queryFn: () =>
+      getObjectPermissionsBySubKind({
+        branchName,
+        atDate,
+        branch: branchStatus && { status: branchStatus },
+        kind,
+      }),
   });
 }
 

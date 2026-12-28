@@ -3,14 +3,7 @@ import type React from "react";
 import { classNames } from "@/shared/utils/common";
 
 export type KbdKey =
-  | "command"
-  | "shift"
-  | "ctrl"
-  | "option"
-  | "enter"
-  | "delete"
-  | "escape"
-  | "tab";
+  "command" | "shift" | "ctrl" | "option" | "enter" | "delete" | "escape" | "tab";
 
 export const MODIFIER_KEY: KbdKey = navigator.userAgent.includes("Macintosh") ? "command" : "ctrl";
 

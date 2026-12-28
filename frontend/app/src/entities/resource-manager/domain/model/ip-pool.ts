@@ -7,8 +7,7 @@ import type {
 export const IP_POOL_MEMBER_TYPE_PREFIX = "prefix";
 export const IP_POOL_MEMBER_TYPE_ADDRESS = "address";
 export type IpPoolMemberType =
-  | typeof IP_POOL_MEMBER_TYPE_PREFIX
-  | typeof IP_POOL_MEMBER_TYPE_ADDRESS;
+  typeof IP_POOL_MEMBER_TYPE_PREFIX | typeof IP_POOL_MEMBER_TYPE_ADDRESS;
 
 export const WEIGHTED_POOL_RESOURCE_GENERIC = "CoreWeightedPoolResource";
 

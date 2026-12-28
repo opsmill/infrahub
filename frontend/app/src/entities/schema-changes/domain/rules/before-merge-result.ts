@@ -21,13 +21,7 @@ import { isFailedValidation } from "@/entities/schema-changes/domain/rules/stage
 
 /** Where the check of a merge of the branch into the default branch stands. */
 export type MergeCheckState =
-  | "NOT_CHECKED"
-  | "CHECKING"
-  | "CHECK_FAILED"
-  | "REFUSED"
-  | "WOULD_FAIL"
-  | "PARTLY_READ"
-  | "PASSES";
+  "NOT_CHECKED" | "CHECKING" | "CHECK_FAILED" | "REFUSED" | "WOULD_FAIL" | "PARTLY_READ" | "PASSES";
 
 /** Whether the view read every step and every data validation of the result. */
 export function isEveryItemRead(result: BeforeMergeResult): boolean {
@@ -188,12 +182,7 @@ function findRevisionStep(
 
 /** Where one revision of the branch stands in the check of the merge into the default branch. */
 export type RevisionOnMainState =
-  | "CHECKING"
-  | "NOT_CHECKED"
-  | "REFUSED"
-  | "WOULD_FAIL"
-  | "LEFT_OUT"
-  | "PASSES";
+  "CHECKING" | "NOT_CHECKED" | "REFUSED" | "WOULD_FAIL" | "LEFT_OUT" | "PASSES";
 
 export interface RevisionOnMain {
   state: RevisionOnMainState;

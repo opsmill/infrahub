@@ -7,8 +7,7 @@ import type {
 export type BranchRepositoryKind = typeof REPOSITORY_KIND | typeof READONLY_REPOSITORY_KIND;
 
 export type BranchRepositoryListKind =
-  | typeof GENERIC_REPOSITORY_KIND
-  | typeof READONLY_REPOSITORY_KIND;
+  typeof GENERIC_REPOSITORY_KIND | typeof READONLY_REPOSITORY_KIND;
 
 export interface BranchRepositorySyncStatus {
   value: string | null;
@@ -63,6 +62,4 @@ export type RepositoryImportError =
   | { status: "not-found"; taskId: string | null };
 
 export type RepositoryImportTask =
-  | { status: "running" }
-  | { status: "failed"; taskId: string }
-  | { status: "none" };
+  { status: "running" } | { status: "failed"; taskId: string } | { status: "none" };

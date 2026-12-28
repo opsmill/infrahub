@@ -148,8 +148,7 @@ export interface FormLineageMetadataSettings {
 }
 
 export type BulkEdit<TValue> =
-  | { operation: "leave-unchanged" }
-  | { operation: "set"; value: TValue };
+  { operation: "leave-unchanged" } | { operation: "set"; value: TValue };
 
 export interface FormBulkLineageMetadataValue {
   owners: BulkEdit<FormOwnersValue>;
@@ -225,16 +224,13 @@ export type RelationshipManyValueFromProfile = {
 };
 
 export type RelationshipValueFromUser =
-  | RelationshipOneValueFromUser
-  | RelationshipManyValueFromUser;
+  RelationshipOneValueFromUser | RelationshipManyValueFromUser;
 
 export type RelationshipValueFromTemplate =
-  | RelationshipOneValueFromTemplate
-  | RelationshipManyValueFromTemplate;
+  RelationshipOneValueFromTemplate | RelationshipManyValueFromTemplate;
 
 export type RelationshipValueFromProfile =
-  | RelationshipOneValueFromProfile
-  | RelationshipManyValueFromProfile;
+  RelationshipOneValueFromProfile | RelationshipManyValueFromProfile;
 
 export type FormRelationshipValue = (
   | RelationshipValueFromUser

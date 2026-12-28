@@ -6,14 +6,14 @@ import {
 } from "@/entities/branches/domain/use-cases/get-branch-action-state";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 
-export function getBranchActionStateQueryOptions(params: GetBranchActionStateParams) {
+export function getBranchActionStateQueryOptions({
+  branchName,
+  workflow,
+  state,
+}: GetBranchActionStateParams) {
   return queryOptions({
-    queryKey: branchesQueryKeys.actionState({
-      branchName: params.branchName,
-      workflow: params.workflow,
-      state: params.state,
-    }),
-    queryFn: () => getBranchActionState(params),
+    queryKey: branchesQueryKeys.actionState({ branchName, workflow, state }),
+    queryFn: () => getBranchActionState({ branchName, workflow, state }),
   });
 }
 

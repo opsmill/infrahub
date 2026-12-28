@@ -107,19 +107,13 @@ grammar node and are structurally exempt, so there is no need to work around fal
 
 Two things about the config are worth knowing before you change it:
 
-- The rule reads `class`/`className` plus the attributes listed in `biome.jsonc`. This codebase has
-  **24 class-carrying props** (`loadingClassName`, `textareaClassName`, `scrollBarClassName`, …), and
-  a class arriving through one that is not listed is invisible to the rule. Add new ones to
-  `options.attributes` when you introduce them.
-- `options.functions` **is** needed, and defaults to empty. Without it, a helper call is only
-  checked when it sits directly inside a listed attribute (`className={classNames("w-[400px]")}`);
-  the same call assigned to a variable first is invisible to the rule. `classNames` is this
-  codebase's dominant helper at ~270 call sites, so it is listed along with the other helpers
-  actually in use here — plus `tv`, because `packages/ui` is built on `tailwind-variants` and it
-  is the one name likely to arrive later. Add a helper when you introduce it, rather than carrying
-  names the tree does not use. Add it also to `useSortedClasses` in `frontend/biome.jsonc`, which
-  keeps a second list (it also covers `cn` from `packages/ui`): a helper missing there has its
-  classes checked but never sorted.
+- `tailwind.attributes` in `frontend/app/biome.jsonc` lists the props that carry classes, `class` and
+  `className` included. A class that arrives through a prop missing from the list is invisible to the
+  rule, so add each new one (`loadingClassName`, `textareaClassName`, …) when you introduce it.
+- `tailwind.mergeFunctions` and `tailwind.variantFunctions` in `frontend/biome.jsonc` list the class
+  helpers for the whole workspace. A helper call is checked wherever it sits, also when it is assigned
+  to a variable first, but only when the helper is listed. Add a helper when you introduce it, rather
+  than carrying names the tree does not use.
 
 Prefer, in order: an on-scale utility (`min-w-33`) → an existing token (`text-xxs`, `bg-accent`) →
 a new token in `theme.css` → a suppression. Reach for a suppression last, and only for one of these:

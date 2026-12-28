@@ -17,12 +17,7 @@ export type TextContentType =
  * Image MIME content types that render as images.
  */
 export type ImageContentType =
-  | "image/png"
-  | "image/jpeg"
-  | "image/gif"
-  | "image/webp"
-  | "image/bmp"
-  | "image/x-icon";
+  "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp" | "image/x-icon";
 
 /**
  * PDF MIME content type.
@@ -34,10 +29,7 @@ export type PdfContentType = "application/pdf";
  * Includes well-known types plus any arbitrary MIME type string.
  */
 export type DataViewerContentType =
-  | TextContentType
-  | ImageContentType
-  | PdfContentType
-  | (string & {});
+  TextContentType | ImageContentType | PdfContentType | (string & {});
 
 export function getExtensionFromContentType(contentType?: string): string {
   switch (contentType) {

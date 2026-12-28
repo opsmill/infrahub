@@ -55,8 +55,7 @@ const breadcrumbItemVariants = tv({
 });
 
 export type BreadcrumbItemProps =
-  | AriaButtonProps
-  | (AriaLinkProps & { href: AriaLinkProps["href"] });
+  AriaButtonProps | (AriaLinkProps & { href: AriaLinkProps["href"] });
 
 export function BreadcrumbItem(props: BreadcrumbItemProps) {
   if ("href" in props) {

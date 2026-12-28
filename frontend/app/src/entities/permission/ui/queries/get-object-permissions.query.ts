@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { ContextParams } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
@@ -19,30 +20,54 @@ export interface GetObjectPermissionsParams
   userId?: string;
 }
 
+interface ObjectPermissionsKeyParams extends Omit<GetObjectPermissionsParams, "branch"> {
+  branchStatus?: BranchStatus;
+}
+
 function getObjectPermissionsQueryKey({
+  userId,
+  branchName,
+  atDate,
+  branchStatus,
+  kind,
+  objectId,
+}: ObjectPermissionsKeyParams) {
+  if (!objectId) return [branchName, atDate, "permissions", kind, userId, branchStatus];
+
+  return [
+    ...objectQueryKeys.permissions({ objectKind: kind, objectId, branchName, atDate }),
+    userId,
+    branchStatus,
+  ];
+}
+
+export const getObjectPermissionsQueryOptions = ({
   userId,
   branchName,
   atDate,
   branch,
   kind,
   objectId,
-}: GetObjectPermissionsParams) {
-  if (!objectId) return [branchName, atDate, "permissions", kind, userId, branch?.status];
-
-  return [
-    ...objectQueryKeys.permissions({ objectKind: kind, objectId, branchName, atDate }),
-    userId,
-    branch?.status,
-  ];
-}
-
-export const getObjectPermissionsQueryOptions = (params: GetObjectPermissionsParams) => {
-  const { branchName, atDate, branch, kind, objectId } = params;
+}: GetObjectPermissionsParams) => {
+  const branchStatus = branch?.status;
 
   return queryOptions({
-    queryKey: getObjectPermissionsQueryKey(params),
+    queryKey: getObjectPermissionsQueryKey({
+      userId,
+      branchName,
+      atDate,
+      branchStatus,
+      kind,
+      objectId,
+    }),
     queryFn: () => {
-      return getObjectPermissions({ branchName, atDate, branch, kind, objectId });
+      return getObjectPermissions({
+        branchName,
+        atDate,
+        branch: branchStatus && { status: branchStatus },
+        kind,
+        objectId,
+      });
     },
   });
 };

@@ -1,13 +1,7 @@
 import { constructPath, type overrideQueryParams } from "@/shared/api/rest/fetch";
 
 export type ProposedChangeDetailsTab =
-  | "data"
-  | "files"
-  | "artifacts"
-  | "schema"
-  | "schema-migrations"
-  | "checks"
-  | "tasks";
+  "data" | "files" | "artifacts" | "schema" | "schema-migrations" | "checks" | "tasks";
 
 export function getProposedChangeDetailsUrl(
   proposedChangeId: string,

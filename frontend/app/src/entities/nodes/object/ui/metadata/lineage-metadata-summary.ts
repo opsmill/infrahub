@@ -23,8 +23,7 @@ export type OwnersSummary =
   | { status: "inherited"; ownership: InheritedOwnership };
 
 export type SourcesSummary =
-  | { status: "unchanged" }
-  | { status: "set"; sources: LineageMetadataNodes };
+  { status: "unchanged" } | { status: "set"; sources: LineageMetadataNodes };
 
 export interface LineageMetadataSummary {
   owners: OwnersSummary;

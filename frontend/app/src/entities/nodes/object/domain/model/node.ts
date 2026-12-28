@@ -70,8 +70,7 @@ export interface NodeRelationshipManyWithMetadata
 }
 
 export type NodeRelationshipWithMetadata =
-  | NodeRelationshipOneWithMetadata
-  | NodeRelationshipManyWithMetadata;
+  NodeRelationshipOneWithMetadata | NodeRelationshipManyWithMetadata;
 
 // Include NodeCore's value types so that `NodeCore & NodeFields` doesn't create
 // an impossible intersection (e.g. `id` must be both `string` and `NodeAttribute`).
