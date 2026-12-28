@@ -191,6 +191,29 @@ Before finalizing any generated query:
 7. ✅ Variable scope clauses in CALL subqueries
 8. ✅ Unique variable names for relationships
 
+## When This Guide Does Not Answer
+
+Open the page of the Cypher manual instead of guessing:
+
+| You need | Page |
+|---|---|
+| The syntax of a clause | [Clauses](https://neo4j.com/docs/cypher-manual/25/clauses/) |
+| The name, the arguments or the result of a function | [Functions](https://neo4j.com/docs/cypher-manual/25/functions/) |
+| The version that added, deprecated or removed a form | [Additions, deprecations and removals](https://neo4j.com/docs/cypher-manual/25/deprecations-additions-removals-compatibility/) |
+| The result of a comparison or a list check with `null` | [Working with null](https://neo4j.com/docs/cypher-manual/25/values-and-types/working-with-null/) |
+| The shortest path between two nodes | [Shortest paths](https://neo4j.com/docs/cypher-manual/25/patterns/shortest-paths/) |
+| A write that commits in batches | [CALL subqueries in transactions](https://neo4j.com/docs/cypher-manual/25/subqueries/subqueries-in-transactions/) |
+
+The manual describes the newest Neo4j release. Check the labels of a form before you use it:
+
+- **"Introduced in"**: the version must not be later than the Neo4j image in `docker-compose.yml`.
+- **"Cypher 25 only"**: do not use the form. Infrahub sends queries without a Cypher version, so an
+  instance with an older Neo4j configuration runs them as Cypher 5. Run `EXPLAIN` with the prefix
+  `CYPHER 5` and again with `CYPHER 25`: both must succeed.
+
+Where the manual and this guide differ, follow this guide. The manual does not cover how Infrahub
+stores branches and unset attributes.
+
 ## Error Resolution Patterns
 
 ### "Implicit grouping key" errors
