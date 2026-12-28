@@ -311,6 +311,60 @@ async def build_subquery_order(
     return query, params, prefix
 
 
+def build_latest_change(edges: str, branch_filter: str, branch_agnostic: bool) -> str:
+    """Return the body of a subquery that finds the latest change of one attribute or relationship.
+
+    It returns one row with `latest_change`: the time, the rank of the user, and the user. Of the changes with the
+    same time, one by a person ranks above an automatic one, and a change without a user ranks last. `latest_change`
+    is NULL when the branch reads no change before the requested time.
+
+    Args:
+        edges: The pattern that matches the edges of the attribute or relationship as `r`.
+        branch_filter: The branch filter on `r`.
+        branch_agnostic: Whether the branch filter reads every branch.
+
+    """
+    if branch_agnostic:
+        is_read = "changed_at IS NOT NULL"
+    else:
+        is_read = "(r.branch IN $branch0 AND changed_at < $time0) OR (r.branch IN $branch1 AND changed_at < $time1)"
+    return f"""
+    MATCH {edges}
+    WHERE {branch_filter}
+    UNWIND [[r.from, r.from_user_id], [r.to, r.to_user_id]] AS change
+    WITH r, change[0] AS changed_at, change[1] AS changed_by
+    WHERE {is_read}
+    // With ORDER BY and LIMIT 1 after the filter, the pipelined runtime of Neo4j can lose the row.
+    RETURN max([
+        changed_at,
+        CASE WHEN changed_by IS NULL THEN 0 WHEN changed_by STARTS WITH "__" THEN 1 ELSE 2 END,
+        changed_by
+    ]) AS latest_change
+    """
+
+
+def build_node_latest_change(branch_filter: str, branch_agnostic: bool, node_alias: str = "n") -> str:
+    """Return the start of a subquery that finds when a node was last updated on a branch, and by whom.
+
+    It leaves `updated_at` and `updated_by` in scope, and no row for a node without a change before the requested
+    time. `updated_by` is the user of the latest change that has a user.
+    """
+    latest_change = build_latest_change(
+        edges="(field)-[r]-()", branch_filter=branch_filter, branch_agnostic=branch_agnostic
+    )
+    return f"""
+    MATCH ({node_alias})-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
+    WHERE {branch_filter}
+    WITH DISTINCT field
+    CALL (field) {{
+        {latest_change}
+    }}
+    WITH max(latest_change[0]) AS updated_at,
+        max(CASE WHEN latest_change[1] > 0 THEN latest_change END)[2] AS updated_by
+    WHERE updated_at IS NOT NULL
+    """
+
+
 def build_subquery_order_metadata(
     metadata_field: str,
     branch: Branch,
@@ -338,44 +392,11 @@ def build_subquery_order_metadata(
         """
         return subquery, {}, prefix
 
-    if branch_agnostic:
-        time_details = """
-        WITH [r.from] AS from_details, [r.to] AS to_details
-        """
-    else:
-        time_details = """
-        WITH CASE
-            WHEN r.branch IN $branch0 AND r.from < $time0 THEN [r.from]
-            WHEN r.branch IN $branch1 AND r.from < $time1 THEN [r.from]
-            ELSE [NULL]
-        END AS from_details,
-        CASE
-            WHEN r.branch IN $branch0 AND r.to < $time0 THEN [r.to]
-            WHEN r.branch IN $branch1 AND r.to < $time1 THEN [r.to]
-            ELSE [NULL]
-        END AS to_details
-        """
-
+    latest_change = build_node_latest_change(
+        branch_filter=branch_filter, branch_agnostic=branch_agnostic, node_alias=node_alias
+    )
     subquery = f"""
-    MATCH ({node_alias})-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
-    WHERE {branch_filter}
-    WITH DISTINCT field
-    CALL (field) {{
-        MATCH (field)-[r]-(property)
-        WHERE {branch_filter}
-        {time_details}
-        WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
-        WITH from_details_list + to_details_list AS details_list
-        UNWIND details_list AS one_details
-        WITH one_details[0] AS updated_at_val
-        WHERE updated_at_val IS NOT NULL
-        ORDER BY updated_at_val DESC
-        LIMIT 1
-        RETURN updated_at_val
-    }}
-    WITH updated_at_val
-    ORDER BY updated_at_val DESC
-    LIMIT 1
-    RETURN updated_at_val AS {prefix}
+    {latest_change}
+    RETURN updated_at AS {prefix}
     """
     return subquery, {}, prefix

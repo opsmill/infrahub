@@ -1,0 +1,1 @@
+Fixed the user of the last update on a branch: an object now shows the account that changed it, and not the system user, when both changed it at the same time, and filtering a list by that user returns the same objects.

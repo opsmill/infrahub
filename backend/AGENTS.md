@@ -69,6 +69,8 @@ When the result of a read query depends on row order (`head(collect())` after an
 
 Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not let a `LIMIT` end a read that sorts on one indexed property alone, or that reads the value of an indexed property without sorting, because the query can then fail on the pipelined runtime: sort on a second key that no index holds together with the first, or keep the first row with `head(collect())`. This applies to read and write queries: `dev/knowledge/backend/cypher-runtimes.md`.
 
+Inside a `CALL` subquery, do not keep one row with `ORDER BY` and `LIMIT` after a filter on a computed value, such as `IS NOT NULL`, because the pipelined runtime can lose rows without an error: use `max()` or `min()`, or filter before you compute the value: `dev/knowledge/backend/cypher-runtimes.md`.
+
 ## Testing
 
 See `dev/knowledge/backend/testing.md` for the test infrastructure; read it before writing a

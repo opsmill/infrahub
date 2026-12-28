@@ -92,6 +92,40 @@ CALL (n, rel, peer) {
 
 Reproduced on Neo4j 2025.10.1, 2026.05.0, 2026.10.1 and 2026.11.0 Enterprise. `NodeListGetRelationshipsQuery` (`backend/infrahub/core/query/node.py`) sorts on `r.status` after `r.from` for this reason.
 
+## What the pipelined runtime can lose in a subquery
+
+Inside a `CALL` subquery, do not keep one row with `ORDER BY` and `LIMIT` after a filter on a value that the subquery computes, such as `IS NOT NULL`. Take the value with `max()` or `min()`, or filter before you compute it. On Neo4j 2026.05.0, the pipelined runtime can return no row from the subquery for some rows of the outer query. The query does not fail: `CALL` drops those rows, so an attribute or a peer is missing from the result.
+
+```cypher
+// ❌ returns 873 rows, not 1,000
+UNWIND range(1, 1000) AS x
+CALL (x) {
+    UNWIND range(1, 1 + x % 40) AS i
+    UNWIND [i, NULL] AS v
+    WITH [v] AS change
+    WITH change[0] AS changed_at
+    WHERE changed_at IS NOT NULL
+    ORDER BY changed_at DESC
+    LIMIT 1
+    RETURN changed_at
+}
+RETURN x, changed_at ORDER BY x
+// ✅ returns every row, with these lines after WITH [v] AS change
+    RETURN max(change[0]) AS changed_at
+// ✅ also returns every row: the filter is before the value that the ORDER BY sorts on
+    WITH change
+    WHERE change[0] IS NOT NULL
+    RETURN change[0] AS changed_at ORDER BY changed_at DESC LIMIT 1
+```
+
+Neo4j lost rows when all of these held:
+
+- The plan sorts before it filters: `EXPLAIN` shows `Limit`, `Filter` and `Sort` for the subquery. That was the plan for `IS NOT NULL` and for `<>`. With `=`, `<` or `>`, the plan has `Top` after the filter, and no row was lost.
+- The outer query has about 100 rows or more, and the subquery sorts about 12 rows or more for some of them. With fewer, no row was lost, so a test on little data does not show the problem.
+- The outer query does more after the subquery than return or aggregate the rows, such as another `CALL`, an `OPTIONAL MATCH`, an `UNWIND` or an `ORDER BY`.
+
+The slotted and the parallel runtime return every row, and so does the pipelined runtime of Neo4j 2026.10.1. `build_latest_change` in `backend/infrahub/core/query/subquery.py` uses `max()` for this reason.
+
 ## Run tests on the parallel runtime locally
 
 Load a pytest plugin from outside the repository, so that no file of the repository changes. Save it as `/tmp/parallel-runtime-plugin/parallel_runtime.py`:
