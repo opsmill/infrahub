@@ -40,12 +40,6 @@ Every CA setting accepts either the path of a PEM file or the PEM text itself. I
 
 Git and Redis trust the bundle in addition to the system trust store of the container. Every other component trusts only the bundle: if one of them must reach a service with a publicly issued certificate, such as a public SSO provider or webhook endpoint, append the public root certificates to the bundle as shown in the first step.
 
-:::warning Hardened image of Infrahub Enterprise 1.12.7
-
-On the [hardened image](./container-image-variants.mdx) of Infrahub Enterprise 1.12.7, Git trusts only the bundle. If the bundle contains only your private CA, repositories on GitHub, GitLab or another Git server with a publicly issued certificate fail with `SSL verification failed`. See [Use public Git servers with the hardened image](#use-public-git-servers-with-the-hardened-image).
-
-:::
-
 | Component | Connections | Component setting |
 |-----------|-------------|-------------------|
 | Git | Clone, fetch and push over HTTPS | `INFRAHUB_GIT_TLS_CA_FILE` |
@@ -211,25 +205,6 @@ INFRAHUB_DB_TLS_CA_FILE=/opt/infrahub/tls/neo4j-ca.pem
 ```
 
 To scope the bundle to git only, leave `INFRAHUB_TLS_CA_BUNDLE` unset and set `INFRAHUB_GIT_TLS_CA_FILE` instead.
-
-### Use public Git servers with the hardened image
-
-This section applies only to the [hardened image](./container-image-variants.mdx) of Infrahub Enterprise 1.12.7, when you use a private CA and also repositories on GitHub, GitLab or another public Git server. Give Git its own bundle, which contains your private CA and the public root certificates of the image. The other components keep trusting only your private CA.
-
-Create the bundle next to `ca-bundle.pem`:
-
-```shell
-cp ca-bundle.pem git-ca-bundle.pem
-docker run --rm --entrypoint cat registry.opsmill.io/opsmill/infrahub-enterprise:1.12.7-hardened \
-  /etc/ssl/certs/ca-certificates.crt >> git-ca-bundle.pem
-```
-
-Mount `git-ca-bundle.pem` into the same containers as `ca-bundle.pem`, then set the path for Git:
-
-```shell title=".env"
-INFRAHUB_TLS_CA_BUNDLE=/opt/infrahub/tls/ca-bundle.pem
-INFRAHUB_GIT_TLS_CA_FILE=/opt/infrahub/tls/git-ca-bundle.pem
-```
 
 :::warning
 
