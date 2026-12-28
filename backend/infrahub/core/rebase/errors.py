@@ -25,4 +25,4 @@ class RebaseRolledBackError(RebaseFailedAfterFirstWriteError):
 
 
 class RebaseEndedByAnotherWorkerError(RebaseFailedAfterFirstWriteError):
-    """Another worker ended a rebase while it ran, so its branch can hold a part of what the rebase wrote."""
+    """Another worker ended a rebase while it still ran."""

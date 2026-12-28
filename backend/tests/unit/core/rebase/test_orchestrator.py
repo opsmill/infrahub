@@ -1139,8 +1139,8 @@ async def test_rebase_that_another_worker_rolled_back_raises_and_leaves_the_bran
         )
     )
     expected_text = (
-        f"{STEP_FAILURE_TEXT} Another worker ended the rebase before it was complete, so the branch can hold some of "
-        "its changes. Check the data and the schema of the branch before you rebase it again."
+        f"The rebase of branch '{BRANCH_NAME}' did not complete, because another worker ended it. "
+        "Rebase the branch again."
     )
 
     with pytest.raises(RebaseEndedByAnotherWorkerError, match=rf"^{re.escape(expected_text)}$") as exc_info:

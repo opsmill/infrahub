@@ -44,13 +44,6 @@ REBASE_NOT_ENDED_OUTCOME = (
 """What happens to a branch whose rebase raised an error that Infrahub could neither undo nor finish."""
 
 
-REBASE_ENDED_BY_ANOTHER_WORKER_OUTCOME = (
-    "Another worker ended the rebase before it was complete, so the branch can hold some of its changes. Check the data "
-    "and the schema of the branch before you rebase it again."
-)
-"""What happens to a branch when another worker ended its rebase while the worker of the rebase still ran it."""
-
-
 @dataclass(frozen=True)
 class RebaseFailure:
     """What failed in a rebase after its first write to the graph, in texts that hold no value of a node and no message of the database."""
@@ -72,10 +65,6 @@ class RebaseFailure:
     @property
     def not_ended_text(self) -> str:
         return f"{self.reason} {REBASE_NOT_ENDED_OUTCOME}"
-
-    @property
-    def ended_by_another_worker_text(self) -> str:
-        return f"{self.reason} {REBASE_ENDED_BY_ANOTHER_WORKER_OUTCOME}"
 
 
 REBASE_STOPPED_FAILURE = RebaseFailure(reason="The rebase stopped before it ended.")
@@ -113,6 +102,13 @@ def refuse_rebase_for_data_constraints(
     if not has_stored_details:
         lines.append(REBASE_DETAILS_NOT_SAVED_ADVICE)
     return MergeRefusedError("\n".join(lines))
+
+
+def describe_rebase_ended_by_another_worker(*, branch_name: str) -> str:
+    """Return the error of a rebase that another worker ended while it still ran."""
+    return (
+        f"The rebase of branch '{branch_name}' did not complete, because another worker ended it. {REBASE_AGAIN_ADVICE}"
+    )
 
 
 def describe_running_rebase(*, branch_name: str) -> str:
