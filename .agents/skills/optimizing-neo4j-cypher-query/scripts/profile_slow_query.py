@@ -66,6 +66,11 @@ SCALAR = re.compile(r"[^,\[\]{}']+")
 RUNTIME_OPTION = re.compile(r"^\s*CYPHER\s+runtime\s*=\s*\w+\s+", re.IGNORECASE)
 IN_TRANSACTIONS = re.compile(r"\bIN\s+(?:\S+\s+)?(?:CONCURRENT\s+)?TRANSACTIONS\b", re.IGNORECASE)
 
+# Neo4j leaves the uncommitted changes out of a profile, but counts them against its memory limit.
+TRANSACTION_MEMORY = """SHOW TRANSACTIONS YIELD currentQuery, estimatedUsedHeapMemory
+WHERE currentQuery CONTAINS "estimatedUsedHeapMemory"
+RETURN round(estimatedUsedHeapMemory / 1048576.0, 1) AS `MiB held by the transaction after the query`"""
+
 
 @dataclass(frozen=True)
 class LogEntry:
@@ -371,7 +376,7 @@ def profile(args: argparse.Namespace) -> None:
     shell = ["docker", "exec", "-i", container, "cypher-shell", "-u", "neo4j", "-p", password, "-d", entry.database]
     shell += ["--format", "verbose"]
     explain = f":params {parameters}\nEXPLAIN {query};\n"
-    script = f":params {parameters}\n:begin\nPROFILE {query};\n:rollback\n"
+    script = f":params {parameters}\n:begin\nPROFILE {query};\n{TRANSACTION_MEMORY};\n:rollback\n"
 
     if IN_TRANSACTIONS.search(query):
         sys.stderr.write("note: a query with CALL IN TRANSACTIONS cannot be rolled back, so it is only planned\n")

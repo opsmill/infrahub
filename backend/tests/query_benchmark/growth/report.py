@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from neo4j.exceptions import Neo4jError
@@ -14,7 +14,7 @@ from infrahub.core.query import QueryType
 from tests.query_benchmark.growth.graph import NODES_PER_UNIT
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
     from pathlib import Path
 
     from infrahub.core.query import Query
@@ -28,6 +28,9 @@ LARGE_INSTANCE_BRANCHES = 100
 
 MEBIBYTE = 1024 * 1024
 OUT_OF_MEMORY = "Neo.TransientError.General.MemoryPoolOutOfMemoryError"
+SLOTTED_RUNTIME = "CYPHER runtime = slotted "
+# Without this option, Neo4j chooses the runtime.
+DEFAULT_RUNTIME = ""
 # The heap of the smallest and the largest size that the Enterprise installation guide documents.
 SMALL_HEAP_GIB = 8
 LARGE_HEAP_GIB = 31
@@ -38,6 +41,12 @@ LARGE_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * LARGE_HEAP_GIB * 1024 * MEB
 NOTABLE_SHARE_OF_LIMIT = 0.1
 # The operators that keep their rows. A plan with the same ones needs comparable memory, whichever index it reads.
 HOLDS_ROWS = re.compile(r"^(Distinct|EagerAggregation|Eager|Sort|Top|.*HashJoin|Collect.*)$")
+# The only transaction that runs this query when it reads the list is its own.
+TRANSACTION_MEMORY = """
+SHOW TRANSACTIONS YIELD currentQuery, estimatedUsedHeapMemory
+WHERE currentQuery CONTAINS "estimatedUsedHeapMemory"
+RETURN estimatedUsedHeapMemory AS memory
+"""
 # The Neo4j container of the test reads about 4 million records per second, so this takes about 5 seconds.
 SLOW_DB_HITS = 20_000_000
 
@@ -54,6 +63,7 @@ class Measurement:
     plan: str = ""
     operators: tuple[str, ...] = ()
     out_of_memory: bool = False
+    only_on_default_runtime: bool = False
 
     @property
     def holding_operators(self) -> tuple[str, ...]:
@@ -90,13 +100,24 @@ class Growth:
     @property
     def failed_at(self) -> str | None:
         """The first size at which the query ran out of the memory of the test container."""
-        if self.base.out_of_memory:
-            return "the base size"
-        if self.more_nodes.out_of_memory:
-            return f"{self.units} times the nodes"
-        if self.more_branches.out_of_memory:
-            return f"{BRANCH_FACTOR} times the branches"
-        return None
+        return self._first_size(lambda measurement: measurement.out_of_memory)
+
+    @property
+    def runtime_changed_at(self) -> str | None:
+        """The first size measured on the default runtime, whose memory and database hits do not compare."""
+        return self._first_size(lambda measurement: measurement.only_on_default_runtime)
+
+    @property
+    def is_projected(self) -> bool:
+        return not self.failed_at and not self.runtime_changed_at
+
+    def _first_size(self, matches: Callable[[Measurement], bool]) -> str | None:
+        sizes = {
+            "the base size": self.base,
+            f"{self.units} times the nodes": self.more_nodes,
+            f"{BRANCH_FACTOR} times the branches": self.more_branches,
+        }
+        return next((name for name, measurement in sizes.items() if matches(measurement)), None)
 
     @property
     def hits_ratio(self) -> float:
@@ -138,6 +159,8 @@ class Growth:
     def findings(self) -> list[str]:
         if self.failed_at:
             return [f"runs out of the memory of the test container with {self.failed_at}"]
+        if self.runtime_changed_at:
+            return [f"is not projected, because only the default runtime finishes with {self.runtime_changed_at}"]
         findings = []
         if self.projected_memory > LARGE_MEMORY_LIMIT:
             findings.append("runs out of memory on every documented size")
@@ -179,32 +202,48 @@ async def measure(db: InfrahubDatabase, query: Query, counts_rows: bool) -> Meas
     """Profile the query once and undo its writes.
 
     The slotted runtime counts the memory of the rows it holds. The default runtime reserves a fixed
-    buffer, which hides the growth on a small graph.
+    buffer, which hides the growth on a small graph. It can also need much less memory than the slotted
+    one on a larger graph, so a query fails only when it runs out of memory on both.
 
     Raises:
         Neo4jError: When the query fails for another reason than a lack of memory.
 
     """
-    rendered = query.render()
-    text = query.get_count_query() if counts_rows else rendered.text
     try:
-        async with _rolled_back_transaction(db) as transaction:
-            records, metadata = await transaction.execute_query_with_metadata(
-                query=f"CYPHER runtime = slotted PROFILE\n{text}",
-                params=rendered.params,
-                name=f"growth_{query.name}",
-                type=QueryType.WRITE,
-            )
+        return await _profile(db=db, query=query, counts_rows=counts_rows, runtime=SLOTTED_RUNTIME)
+    except Neo4jError as exc:
+        if exc.code != OUT_OF_MEMORY:
+            raise
+    try:
+        measurement = await _profile(db=db, query=query, counts_rows=counts_rows, runtime=DEFAULT_RUNTIME)
     except Neo4jError as exc:
         if exc.code != OUT_OF_MEMORY:
             raise
         return Measurement(out_of_memory=True)
+    return replace(measurement, only_on_default_runtime=True)
+
+
+async def _profile(db: InfrahubDatabase, query: Query, counts_rows: bool, runtime: str) -> Measurement:
+    rendered = query.render()
+    text = query.get_count_query() if counts_rows else rendered.text
+    uncommitted_memory = 0
+    async with _rolled_back_transaction(db) as transaction:
+        records, metadata = await transaction.execute_query_with_metadata(
+            query=f"{runtime}PROFILE\n{text}",
+            params=rendered.params,
+            name=f"growth_{query.name}",
+            type=QueryType.WRITE,
+        )
+        if metadata.get("stats", {}).get("contains-updates"):
+            held = await transaction.execute_query(query=TRANSACTION_MEMORY, name="growth_transaction_memory")
+            uncommitted_memory = held[0]["memory"]
     profile = metadata["profile"]
     operators = _operators(profile)
     return Measurement(
         rows=records[0]["count"] if counts_rows else len(records),
         db_hits=sum(operator["args"].get("DbHits", 0) for operator in operators),
-        memory=profile["args"]["GlobalMemory"],
+        # The profile leaves out the uncommitted changes, which Neo4j counts against the same limit.
+        memory=max(profile["args"]["GlobalMemory"], uncommitted_memory),
         plan=profile["args"]["string-representation"],
         operators=tuple(operator["operatorType"].partition("@")[0] for operator in operators),
     )
@@ -271,9 +310,9 @@ def render_report(growths: list[Growth]) -> str:
             [
                 growth.case.name,
                 *_measured(growth),
-                "-" if growth.failed_at else f"{growth.branch_memory_ratio:.1f}x",
-                "-" if growth.failed_at else _thousands(growth.projected_hits),
-                "-" if growth.failed_at else _mebibytes(growth.projected_memory),
+                f"{growth.branch_memory_ratio:.1f}x" if growth.is_projected else "-",
+                _thousands(growth.projected_hits) if growth.is_projected else "-",
+                _mebibytes(growth.projected_memory) if growth.is_projected else "-",
                 finding,
             ]
         )

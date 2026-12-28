@@ -33,11 +33,16 @@ instance.
 | Is slow | The user waits about 5 seconds or more |
 | Does work that grows faster than the data | An expansion or a check is repeated for every row |
 | Reads more to return the same rows | The query reads the whole kind for an answer of a fixed size |
-| Runs out of the memory of the test container | The query failed during the measurement, which is a finding for its size |
+| Runs out of the memory of the test container | The query failed on the slotted and on the default runtime, which is a finding for its size |
+| Is not projected | The query ran out of memory on the slotted runtime but not on the default one. The two do not compare, so use a smaller graph for the projection |
 
 The projection can be wrong by a factor of two or more. It leaves out the cost of values that were
 changed on the open branches, because these branches are empty. It counts what Neo4j reads and holds,
 not the time it spends comparing values.
+
+The memory is that of the slotted runtime. The default runtime can need less, so when a projection is
+near a limit, measure the query at full size on both. For a query that writes, the memory includes the
+changes that are not committed yet.
 
 The check stores the plan of each query in
 `backend/tests/query_benchmark/query_performance_results/growth/`. To measure one query closer to a
@@ -79,6 +84,9 @@ python $SCRIPT --logs <folder> summary --sort memory
 python $SCRIPT compare <folder of the small run> <folder of the large run> --sort memory
 ```
 
+The memory in the log leaves out the changes that a query has not committed yet. A query that writes can
+show 0 MiB there, so use `profile` or the growth check for it.
+
 Queries that Infrahub runs inside a transaction have no name in the log. They appear as `unnamed` with
 the start of their text. A query that is missing from the log was not called, which does not mean that
 it is fast.
@@ -109,6 +117,7 @@ measurement ruled out, so nobody examines them again.
 4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a runtime option, such as
    `parallel`, and rolls the transaction back, so profiling a write changes nothing. It only plans a
    query that runs out of memory, or one with `CALL IN TRANSACTIONS`, which Neo4j cannot roll back.
+   For a query that writes, use the memory that the transaction holds, which is printed after the plan.
 5. **Read the plan from the bottom up**. The last row of the table runs first: it is the entry point of
    the query. Compare the operators with `references/cypher-profile-anti-patterns.md`.
 6. **Change one thing and profile again**. Check that both versions return the same rows. When they do

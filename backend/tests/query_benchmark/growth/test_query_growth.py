@@ -6,12 +6,14 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.initialization import create_ipam_namespace
+from infrahub.core.query import Query, QueryType
 from tests.query_benchmark.conftest import RESULTS_FOLDER
 from tests.query_benchmark.growth.cases import CASES
 from tests.query_benchmark.growth.graph import ADDRESS, DEVICE, INTERFACE, PREFIX, SCHEMA, VLAN, GrowingGraph
 from tests.query_benchmark.growth.report import (
     BASE_BRANCHES,
     BRANCH_FACTOR,
+    MEBIBYTE,
     Growth,
     Measurement,
     describe_large_instance,
@@ -70,6 +72,25 @@ async def test_copied_nodes_are_stored_as_saved_nodes(db: InfrahubDatabase, grap
 
     vlan = await graph.save(VLAN, name="saved", vlan_id={"from_pool": {"id": graph.pool.get_id()}})
     assert await _stored_shape(db, vlan.get_id()) == await _stored_shape(db, "vlan-2")
+
+
+class _CreateNodesQuery(Query):
+    name = "growth_create_nodes"
+    type = QueryType.WRITE
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: object) -> None:
+        self.add_to_query("UNWIND range(1, 20000) AS number\nCREATE (created:GrowthCreated {number: number})")
+        self.return_labels = ["count(created) AS created"]
+
+
+async def test_measure_counts_uncommitted_changes_and_undoes_them(db: InfrahubDatabase) -> None:
+    query = await _CreateNodesQuery.init(db=db)
+
+    measurement = await measure(db=db, query=query, counts_rows=False)
+
+    assert measurement.memory > 5 * MEBIBYTE, "The profile alone reports less than 1 MiB for this query"
+    left = await db.execute_query("MATCH (created:GrowthCreated) RETURN count(created) AS count", name="growth_left")
+    assert left[0]["count"] == 0
 
 
 @pytest.mark.timeout(1800)

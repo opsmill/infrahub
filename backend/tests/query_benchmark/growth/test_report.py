@@ -122,3 +122,13 @@ def test_report_keeps_the_figures_of_the_sizes_that_finished() -> None:
 
     assert line.split()[:9] == ["case", "-", "5k", "-", "3.0", "-", "-", "-", "-"]
     assert line.endswith("runs out of the memory of the test container with 4 times the nodes")
+
+
+def test_a_size_that_only_the_default_runtime_finishes_is_not_projected() -> None:
+    slotted = Measurement(rows=40, db_hits=500, memory=100 * MEBIBYTE)
+    default_runtime = Measurement(rows=40, db_hits=2000, memory=400 * MEBIBYTE, only_on_default_runtime=True)
+    growth = Growth(case=_case(), units=UNITS, base=slotted, more_nodes=default_runtime, more_branches=default_runtime)
+
+    assert growth.findings() == ["is not projected, because only the default runtime finishes with 4 times the nodes"]
+    line = render_report([growth]).splitlines()[1]
+    assert line.split()[:9] == ["case", "40", "0k", "2k", "100.0", "400.0", "-", "-", "-"]
