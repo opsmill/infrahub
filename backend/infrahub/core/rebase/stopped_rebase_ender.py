@@ -16,6 +16,7 @@ from .refusals import REBASE_STOPPED_FAILURE
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
+    from infrahub.core.diff.diff_locker import DiffLocker
     from infrahub.core.models import SchemaBranchHash
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
@@ -64,6 +65,8 @@ class StoppedRebaseEnder:
         rebase_locker: RebaseLocker,
         lock_cleaner: StaleLockCleaner,
         lock_registry: InfrahubLockRegistry,
+        diff_locker: DiffLocker,
+        default_branch_name: str,
         refresh_announcer: BranchRefreshAnnouncer,
         graph_rebaser: GraphRebaser,
         state_store: RebaseStateStore,
@@ -85,6 +88,8 @@ class StoppedRebaseEnder:
         self.rebase_locker = rebase_locker
         self.lock_cleaner = lock_cleaner
         self.lock_registry = lock_registry
+        self.diff_locker = diff_locker
+        self.default_branch_name = default_branch_name
         self.refresh_announcer = refresh_announcer
         self.graph_rebaser = graph_rebaser
         self.state_store = state_store
@@ -121,8 +126,9 @@ class StoppedRebaseEnder:
     async def end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
         """End the rebase whose start time the branch holds, for a caller that holds only the rebase lock of the branch.
 
-        The caller has read that no worker continues that rebase. The global locks that the rebase can have left are
-        deleted when their holder is not an active worker, then the rebase is ended under the global graph lock.
+        The caller has read that no worker continues that rebase. The global locks and the locks of the diff of the
+        branch that the rebase can have left are deleted when their holder is not an active worker, then the rebase is
+        ended under the global graph lock.
         Neither is done when there is nothing to end.
 
         Raises:
@@ -138,7 +144,12 @@ class StoppedRebaseEnder:
             return StoppedRebaseOutcome.NOTHING_TO_END
 
         await self.lock_cleaner.clear_if_holder_dead(
-            keys=[get_lock_cache_key(name=lock_name) for lock_name in GLOBAL_LOCKS_OF_A_REBASE]
+            keys=[
+                *(get_lock_cache_key(name=lock_name) for lock_name in GLOBAL_LOCKS_OF_A_REBASE),
+                *self.diff_locker.get_cache_keys(
+                    base_branch_name=self.default_branch_name, diff_branch_name=branch.name
+                ),
+            ]
         )
         async with self.lock_registry.global_graph_lock():
             return await self.end_under_graph_lock(branch=branch, failure=REBASE_STOPPED_FAILURE, user_id=user_id)

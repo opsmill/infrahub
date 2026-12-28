@@ -19,6 +19,8 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError, ValidationError
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from infrahub.database import InfrahubDatabase
 
 USER_ID = "17a41f28-3bbd-4b6d-9b55-6f0c5d2a8e11"
@@ -87,6 +89,29 @@ OPEN_UNLESS_UPGRADE_NEEDED_CASES = [
         branch_name="kept-for-an-upgrade-rebase",
         status_before_rebase=BranchStatus.NEED_UPGRADE_REBASE,
         expected_status=BranchStatus.NEED_UPGRADE_REBASE,
+    ),
+]
+
+
+@dataclass(frozen=True)
+class WriteAfterTheEndCase:
+    name: str
+    branch_name: str
+    write: Callable[[RebaseBranchStateStore, Branch], Awaitable[None]]
+
+
+WRITE_AFTER_THE_END_CASES = [
+    WriteAfterTheEndCase(
+        name="open",
+        branch_name="opened-after-another-start",
+        write=lambda state_store, branch: state_store.open(
+            branch=branch, schema_hash=SCHEMA_HASH_AFTER_THE_REBASE, user_id=USER_ID
+        ),
+    ),
+    WriteAfterTheEndCase(
+        name="restore",
+        branch_name="restored-after-another-start",
+        write=lambda state_store, branch: state_store.restore(branch=branch, user_id=USER_ID),
     ),
 ]
 
@@ -237,6 +262,30 @@ class TestStateOfARebaseInOneDatabase:
         assert (await Branch.get_by_name(name=branch_name, db=db)).schema_hash == SCHEMA_HASH_AFTER_THE_REBASE
         assert registry.branch[branch_name] is cached
         assert cached.schema_hash == cached_hash
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in WRITE_AFTER_THE_END_CASES])
+    async def test_write_that_ends_a_rebase_changes_nothing_once_another_rebase_of_the_branch_started(
+        self, db: InfrahubDatabase, state_store: RebaseBranchStateStore, case: WriteAfterTheEndCase
+    ) -> None:
+        branch = await create_branch_with_status(db=db, name=case.branch_name, status=BranchStatus.OPEN)
+        await state_store.start(branch=branch, at=Timestamp(REBASE_STARTED_AT))
+        branch_of_the_other_worker = await Branch.get_by_name(name=case.branch_name, db=db)
+        await state_store.restore(branch=branch_of_the_other_worker, user_id=SYSTEM_USER_ID)
+        await state_store.start(branch=branch_of_the_other_worker, at=Timestamp(LATER_REBASE_STARTED_AT))
+        stored_before = await Branch.get_by_name(name=case.branch_name, db=db)
+
+        with pytest.raises(
+            ValueError,
+            match=(
+                rf"^Branch '{case.branch_name}' no longer holds the start time of the rebase that this write ends: "
+                rf"{re.escape(REBASE_STARTED_AT)}$"
+            ),
+        ):
+            await case.write(state_store, branch)
+
+        stored = await Branch.get_by_name(name=case.branch_name, db=db)
+        assert stored.model_dump() == stored_before.model_dump()
+        assert registry.branch[case.branch_name].rebase_started_at == LATER_REBASE_STARTED_AT
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in OPEN_UNLESS_UPGRADE_NEEDED_CASES])
     async def test_open_unless_upgrade_needed_keeps_only_the_status_that_an_upgrade_gave_the_branch(

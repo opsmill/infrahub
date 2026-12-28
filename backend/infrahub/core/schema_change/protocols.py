@@ -176,7 +176,7 @@ class MergeApplicationStore(Protocol):
         parent_id: str | None,
         user_id: str,
     ) -> bool:
-        """Set the application to applied and write the copies on the default branch, and return whether it is stored."""
+        """Set the running application to applied and write the copies on the default branch, and return whether that was done."""
         ...
 
     async def get_failed_migration(self, *, step_id: str) -> SchemaChangeMigration | None:

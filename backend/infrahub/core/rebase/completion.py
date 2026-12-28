@@ -52,14 +52,14 @@ class RebaseCompletion(LockedStepsCompletion):
         """Run the transaction of the completion, again as a whole after a transient error of the database."""
         async with self.db.start_transaction() as dbt:
             # The steps of a rebase write to the branch, so the default branch gets no copy of a schema change.
-            is_stored = await build_rebase_application_repository(db=dbt).complete_merge_application(
+            is_applied = await build_rebase_application_repository(db=dbt).complete_merge_application(
                 application_id=application_id,
                 default_branch=self.default_branch.name,
                 copies=[],
                 parent_id=None,
                 user_id=user_id,
             )
-            if not is_stored:
+            if not is_applied:
                 return False
             await build_rebase_schema_change_updater(
                 db=dbt,

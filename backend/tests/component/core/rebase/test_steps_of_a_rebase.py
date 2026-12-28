@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, override
@@ -12,13 +13,17 @@ from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID, InfrahubKind
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.diff.model.path import BranchTrackingId
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier, StepsCompletion, StepsFinalCheck
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
-from infrahub.core.rebase.errors import RebaseRolledBackError
+from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseRolledBackError
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
@@ -27,8 +32,10 @@ from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, Sch
 from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
+from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaChangesRefusedError, RebaseNotEndedError
 from tests.component.core.rebase.helpers import (
+    REBASE_DEADLINE_SECONDS,
     USER_ID,
     DelegatingGraphRebaser,
     EnderOfAStoppedWorker,
@@ -41,18 +48,22 @@ from tests.component.core.rebase.helpers import (
 )
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.branch_state import read_branch_state
+from tests.helpers.constants import LOCK_WAIT_TIMEOUT_SECONDS
+from tests.helpers.lock import wait_until_waiting
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, renamed_attribute, schema_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from infrahub.core.diff.model.path import EnrichedDiffs, EnrichedDiffsMetadata, NodeIdentifier
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.models import SchemaBranchHash
     from infrahub.core.rebase.orchestrator import RebaseOrchestrator
-    from infrahub.core.rebase.protocols import StepApplierBuilder
+    from infrahub.core.rebase.protocols import SchemaGate, StepApplierBuilder
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
+    from tests.adapters.lock import LockTimeline
     from tests.adapters.workflow import WorkflowRecorder
 
 WIDGET_KIND = "TestingWidget"
@@ -73,6 +84,8 @@ FAILED_COMPLETION_BRANCH = "fails-after-the-completion"
 FAILED_DELETION_BRANCH = "fails-in-the-deletion"
 FAILED_REMOVAL_BRANCH = "fails-in-the-removal"
 FAILED_OPENING_BRANCH = "fails-after-the-opening"
+ENDED_BY_ANOTHER_WORKER_BRANCH = "ended-by-another-worker"
+RECALCULATED_DIFF_BRANCH = "diff-recalculated-during-the-rebase"
 BRANCH_NAMES = (
     ROLLED_BACK_BRANCH,
     APPLIED_BRANCH,
@@ -80,6 +93,8 @@ BRANCH_NAMES = (
     FAILED_DELETION_BRANCH,
     FAILED_REMOVAL_BRANCH,
     FAILED_OPENING_BRANCH,
+    ENDED_BY_ANOTHER_WORKER_BRANCH,
+    RECALCULATED_DIFF_BRANCH,
 )
 
 RENAMES_OF_THE_DEFAULT_BRANCH = {WIDGET_KIND: {"color": "shade"}, f"Profile{WIDGET_KIND}": {"color": "shade"}}
@@ -128,6 +143,82 @@ class FailingCompletion(StepsCompletion):
             application_id=application_id, gate_result=gate_result, step_timestamps=step_timestamps, user_id=user_id
         )
         raise RebaseFailedError("The connection dropped after the completion was committed")
+
+
+class CompletionAfterTheEndByAnotherWorker(StepsCompletion):
+    """A completion that runs once another worker has ended the rebase as one whose worker stopped."""
+
+    def __init__(self, *, completion: StepsCompletion, db: InfrahubDatabase, branch_name: str) -> None:
+        self.completion = completion
+        self.db = db
+        self.branch_name = branch_name
+
+    @override
+    async def complete(
+        self,
+        *,
+        application_id: str,
+        gate_result: MergeSchemaGateResult,
+        step_timestamps: Sequence[Timestamp],
+        user_id: str,
+    ) -> None:
+        outcome = await build_ender(db=self.db).end(
+            branch=await Branch.get_by_name(db=self.db, name=self.branch_name), user_id=SYSTEM_USER_ID
+        )
+        assert outcome is StoppedRebaseOutcome.ROLLED_BACK
+        await self.completion.complete(
+            application_id=application_id, gate_result=gate_result, step_timestamps=step_timestamps, user_id=user_id
+        )
+
+
+class DiffRepositoryPausedBeforeTheSave(DiffRepository):
+    """A diff repository that saves a diff only once `may_save` is set."""
+
+    def __init__(self, *, diff_repository: DiffRepository) -> None:
+        super().__init__(db=diff_repository.db, deserializer=diff_repository.deserializer)
+        self.is_paused = asyncio.Event()
+        self.may_save = asyncio.Event()
+
+    @override
+    async def save(
+        self,
+        enriched_diffs: EnrichedDiffs | EnrichedDiffsMetadata,
+        do_summary_counts: bool = True,
+        node_identifiers_to_drop: list[NodeIdentifier] | None = None,
+    ) -> None:
+        self.is_paused.set()
+        await asyncio.wait_for(self.may_save.wait(), timeout=REBASE_DEADLINE_SECONDS)
+        await super().save(
+            enriched_diffs=enriched_diffs,
+            do_summary_counts=do_summary_counts,
+            node_identifiers_to_drop=node_identifiers_to_drop,
+        )
+
+
+class GateBeforeARecalculation:
+    """A gate that returns once a recalculation of the diff, requested after the check, waits for the diff lock or has deleted the diff."""
+
+    def __init__(self, *, schema_gate: SchemaGate, timeline: LockTimeline, diff_lock_name: str) -> None:
+        self.schema_gate = schema_gate
+        self.timeline = timeline
+        self.diff_lock_name = diff_lock_name
+        self.is_checked = asyncio.Event()
+        self.is_diff_deleted = asyncio.Event()
+
+    async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
+        gate_result = await self.schema_gate.check(merge_at=merge_at, user_id=user_id)
+        self.is_checked.set()
+        waits = [
+            asyncio.create_task(self.is_diff_deleted.wait()),
+            asyncio.create_task(wait_until_waiting(timeline=self.timeline, name=self.diff_lock_name)),
+        ]
+        done, pending = await asyncio.wait(
+            waits, timeout=LOCK_WAIT_TIMEOUT_SECONDS, return_when=asyncio.FIRST_COMPLETED
+        )
+        for wait in pending:
+            wait.cancel()
+        assert done
+        return gate_result
 
 
 class FailingDeletionGraphRebaser(DelegatingGraphRebaser):
@@ -417,6 +508,7 @@ class TestStepsOfARebase:
         assert stopped.branched_from != before.branched_from
         assert (stopped.schema_hash, stopped.schema_changed_at) == (before.schema_hash, before.schema_changed_at)
         assert await read_hash_of_schema_in_database(db=db, branch_name=ROLLED_BACK_BRANCH) != before.schema_hash.main
+        assert registry.schema.get_schema_branch(name=ROLLED_BACK_BRANCH).get_hash() == before.schema_hash.main
         application = (await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)).application
         assert application.status is SchemaChangeApplicationStatus.RUNNING
         if status is SchemaChangeApplicationStatus.FAILED:
@@ -537,6 +629,102 @@ class TestStepsOfARebase:
         assert result.attributes_renamed_by_default_branch == RENAMES_OF_THE_DEFAULT_BRANCH
         await _assert_branch_is_rebased(
             db=db, changed=changed_branches[case.branch_name], schema_changed_at_before=before.schema_changed_at
+        )
+
+    async def test_rebase_that_another_worker_rolled_back_raises_and_neither_applies_its_application_nor_opens_the_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        changed_branches: dict[str, ChangedBranch],
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+    ) -> None:
+        branch_name = ENDED_BY_ANOTHER_WORKER_BRANCH
+        before = await read_branch_state(db=db, branch_name=branch_name)
+        assert before.schema_hash is not None
+        orchestrator = await build_orchestrator(
+            db=db,
+            default_branch=default_branch_scope_class,
+            branch=await Branch.get_by_name(db=db, name=branch_name),
+            cache=memory_cache,
+        )
+
+        with pytest.raises(
+            RebaseEndedByAnotherWorkerError,
+            match=re.escape(
+                "Another worker ended the rebase before it was complete, so the branch can hold some of its changes."
+            ),
+        ):
+            await replace_collaborators(
+                orchestrator,
+                build_step_applier=_replace_in_step_applier(
+                    orchestrator.build_step_applier,
+                    completion=lambda completion: CompletionAfterTheEndByAnotherWorker(
+                        completion=completion, db=db, branch_name=branch_name
+                    ),
+                ),
+            ).rebase(context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID)
+
+        assert await read_branch_state(db=db, branch_name=branch_name) == before
+        application = (await _read_application(db=db, branch_name=branch_name)).application
+        assert application.status is SchemaChangeApplicationStatus.ROLLED_BACK
+        assert registry.schema.get_schema_branch(name=branch_name).get_hash() == before.schema_hash.main
+        await verify_graph(db=db)
+
+    async def test_rebase_migrates_the_nodes_of_the_branch_while_a_recalculation_of_its_diff_is_requested(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        changed_branches: dict[str, ChangedBranch],
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_lock_timeline: LockTimeline,
+    ) -> None:
+        """The recalculation deletes the diff, which tells the steps which nodes to migrate, before it saves another one."""
+        branch_name = RECALCULATED_DIFF_BRANCH
+        before = await read_branch_state(db=db, branch_name=branch_name)
+        branch = await Branch.get_by_name(db=db, name=branch_name)
+        orchestrator = await build_orchestrator(
+            db=db, default_branch=default_branch_scope_class, branch=branch, cache=memory_cache
+        )
+        diff_lock = DiffLocker().acquire_lock(
+            target_branch_name=default_branch_scope_class.name, source_branch_name=branch_name
+        )
+        gate = GateBeforeARecalculation(
+            schema_gate=orchestrator.schema_gate, timeline=recording_lock_timeline, diff_lock_name=diff_lock.name
+        )
+
+        async with db.start_session() as recalculation_db:
+            diff_coordinator = await get_component_registry().get_component(
+                DiffCoordinator, db=recalculation_db, branch=branch
+            )
+            paused_repository = DiffRepositoryPausedBeforeTheSave(diff_repository=diff_coordinator.diff_repo)
+            diff_coordinator.diff_repo = paused_repository
+            gate.is_diff_deleted = paused_repository.is_paused
+
+            async def recalculate_after_the_check() -> None:
+                await asyncio.wait_for(gate.is_checked.wait(), timeout=REBASE_DEADLINE_SECONDS)
+                [diff] = await paused_repository.get_roots_metadata(
+                    diff_branch_names=[branch_name], tracking_id=BranchTrackingId(name=branch_name)
+                )
+                await diff_coordinator.recalculate(
+                    base_branch=default_branch_scope_class,
+                    diff_branch=await Branch.get_by_name(db=recalculation_db, name=branch_name),
+                    diff_id=diff.uuid,
+                )
+
+            # Started before the rebase, because a task started by the rebase would hold the locks of the rebase.
+            recalculation = asyncio.create_task(recalculate_after_the_check())
+            try:
+                await replace_collaborators(orchestrator, schema_gate=gate).rebase(
+                    context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
+                )
+            finally:
+                paused_repository.may_save.set()
+                await asyncio.wait_for(recalculation, timeout=REBASE_DEADLINE_SECONDS)
+
+        await _assert_branch_is_rebased(
+            db=db, changed=changed_branches[branch_name], schema_changed_at_before=before.schema_changed_at
         )
 
     async def test_rebase_refused_for_an_attribute_that_both_branches_added_leaves_the_branch_as_before(
