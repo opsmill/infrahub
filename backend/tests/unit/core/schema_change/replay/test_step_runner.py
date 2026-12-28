@@ -489,7 +489,7 @@ class RunningWriteFailureCase:
                 store_class=RecordingStepRecordStore,
                 running_stored=False,
                 error=SchemaChangeStepNotFoundError,
-                message=rf"^The step {STEP_ID} is not stored, so its status 'running' was not written\.$",
+                message=rf"^The step {STEP_ID} is not a step of a running application, so its status 'running' was not written\.$",
             ),
         ]
     ],
@@ -652,7 +652,7 @@ async def test_step_whose_record_is_not_stored_when_it_ends_raises_after_it_ran(
 
     with pytest.raises(
         SchemaChangeStepNotFoundError,
-        match=rf"^The step {STEP_ID} is not stored, so its status 'applied' was not written\.$",
+        match=rf"^The step {STEP_ID} is not a step of a running application, so its status 'applied' was not written\.$",
     ):
         await run_step(harness, step)
 
