@@ -1,0 +1,1 @@
+Fixed high memory use in the database, more than 1 GB for 120,000 objects, when a list on a branch other than the default branch is sorted or filtered by update time, or filtered by the user of the last update.
