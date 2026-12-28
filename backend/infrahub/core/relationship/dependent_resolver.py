@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core import registry
-from infrahub.core.query.dependent_nodes import DependentNodesQuery, DependentNodesStartQuery
+from infrahub.core.query.dependent_nodes_builder import DependentNodesQueryBuilder
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -29,7 +29,7 @@ class DependentNodeResolver(Protocol):
 
 
 class QueryDependentNodeResolver(DependentNodeResolver):
-    """Resolve dependent nodes by traversing the relationship with a graph query, from the end that reads less."""
+    """Resolve dependent nodes by traversing the relationship with a graph query."""
 
     def __init__(self, db: InfrahubDatabase, branch: Branch, at: Timestamp | str | None = None) -> None:
         self.db = db
@@ -53,15 +53,7 @@ class QueryDependentNodeResolver(DependentNodeResolver):
         """
         if not peer_uuids:
             return set()
-        start_query = DependentNodesStartQuery(
-            node_kind=node_kind,
-            relationship_identifier=relationship_identifier,
-            relationship_direction=relationship_direction,
-            peer_uuids=peer_uuids,
-        )
-        await start_query.execute(db=self.db)
-        query = await DependentNodesQuery.init(
-            db=self.db,
+        query = await DependentNodesQueryBuilder(db=self.db).build(
             branch=self.branch,
             at=self.at,
             node_kind=node_kind,
@@ -69,7 +61,6 @@ class QueryDependentNodeResolver(DependentNodeResolver):
             relationship_direction=relationship_direction,
             peer_uuids=peer_uuids,
             default_branch_name=registry.default_branch,
-            start_from_peers=start_query.get_counts().start_from_peers,
         )
         await query.execute(db=self.db)
         return query.get_dependent_uuids()

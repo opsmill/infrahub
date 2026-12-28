@@ -27,7 +27,7 @@ class DependentNodesStartCounts:
     kind_edges: int
     """The edges of every node of the kind, whatever the name of their relationships."""
     name_edges: int
-    """The edges of the relationships with the name of the lookup, 0 when the peers have too few edges to need it."""
+    """The edges of the relationships with the name of the lookup, 0 when the other counts decide without them."""
 
     @property
     def start_from_peers(self) -> bool:
@@ -42,7 +42,7 @@ class DependentNodesStartQuery(Query):
     """Count the edges that each start of a dependent nodes lookup reads, without following them.
 
     Neo4j stores the number of edges per node and per kind. It has to count the relationships with one name, so the
-    query does that only when the peers have many edges.
+    query does that only when the peers have many edges and still clearly fewer than the kind.
     """
 
     name = "relationship_dependents_start"
@@ -60,6 +60,7 @@ class DependentNodesStartQuery(Query):
             "rel_identifier": relationship_identifier,
             "peer_uuids": peer_uuids,
             "max_peer_edges_without_name_count": MAX_PEER_EDGES_WITHOUT_NAME_COUNT,
+            "min_edge_ratio": START_FROM_PEERS_MIN_EDGE_RATIO,
         }
         query_arrows = self.get_query_arrows(direction=relationship_direction)
         query = """
@@ -77,7 +78,7 @@ CALL () {
 // the CASE skips the count when it is not needed, which a WHERE before a MATCH does not.
 // --------------------
 WITH peer_edges, kind_edges, CASE
-    WHEN peer_edges > $max_peer_edges_without_name_count
+    WHEN peer_edges > $max_peer_edges_without_name_count AND peer_edges * $min_edge_ratio <= kind_edges
     THEN 2 * COUNT { (:Relationship {name: $rel_identifier}) }
     ELSE 0
 END AS name_edges

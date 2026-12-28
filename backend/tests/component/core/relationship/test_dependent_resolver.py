@@ -15,6 +15,7 @@ from infrahub.core.query.dependent_nodes import (
     DependentNodesStartCounts,
     DependentNodesStartQuery,
 )
+from infrahub.core.query.dependent_nodes_builder import DependentNodesQueryBuilder
 from infrahub.core.relationship.dependent_resolver import QueryDependentNodeResolver
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.relationship_schema import RelationshipSchema
@@ -295,68 +296,91 @@ class TestDependentNodesFromEachStart:
         assert query.get_dependent_uuids() == {tree[name].id for name in test_case.expected}
 
 
+# a node with more relationships than this is not a good start whatever the name has
+OTHER_RELATIONSHIPS = MAX_PEER_EDGES_WITHOUT_NAME_COUNT
+
+
 @dataclass
-class StartCountsTestCase:
+class StartTestCase:
     name: str
     peer: str
     identifier: str
     direction: RelationshipDirection
-    expected: DependentNodesStartCounts
+    counts: DependentNodesStartCounts
+    start_from_peers: bool
 
 
-START_COUNTS_TEST_CASES: list[StartCountsTestCase] = [
-    StartCountsTestCase(
+START_TEST_CASES: list[StartTestCase] = [
+    StartTestCase(
         name="outbound",
         peer="middle",
         identifier=TREE_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.OUTBOUND,
-        expected=DependentNodesStartCounts(peer_edges=2, kind_edges=5, name_edges=0),
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=0),
+        start_from_peers=True,
     ),
-    StartCountsTestCase(
+    StartTestCase(
         name="inbound",
         peer="middle",
         identifier=TREE_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.INBOUND,
-        expected=DependentNodesStartCounts(
-            peer_edges=2, kind_edges=3 + MAX_PEER_EDGES_WITHOUT_NAME_COUNT, name_edges=0
-        ),
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=3 + OTHER_RELATIONSHIPS, name_edges=0),
+        start_from_peers=True,
     ),
-    StartCountsTestCase(
+    StartTestCase(
         name="bidirectional",
         peer="middle",
         identifier=RELATED_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.BIDIR,
-        expected=DependentNodesStartCounts(peer_edges=2, kind_edges=5, name_edges=0),
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=0),
+        start_from_peers=True,
     ),
-    StartCountsTestCase(
+    StartTestCase(
         name="node_with_many_other_relationships",
         peer="root",
         identifier=TREE_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.OUTBOUND,
-        expected=DependentNodesStartCounts(
-            peer_edges=1 + MAX_PEER_EDGES_WITHOUT_NAME_COUNT, kind_edges=5, name_edges=6
+        counts=DependentNodesStartCounts(
+            peer_edges=1 + OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=6
         ),
+        start_from_peers=False,
+    ),
+    StartTestCase(
+        name="node_with_most_relationships_of_the_kind",
+        peer="twig",
+        identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.BIDIR,
+        counts=DependentNodesStartCounts(
+            peer_edges=1 + 2 * OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=0
+        ),
+        start_from_peers=False,
     ),
 ]
 
 
-class TestDependentNodesStartQuery:
+class TestDependentNodesStart:
     @pytest.fixture(scope="class")
     async def tree(self, db: InfrahubDatabase, default_branch_scope_class: Branch) -> dict[str, Node]:
-        """The tree, with many relationships of another name on `root`."""
+        """The tree, where `twig` and `root` also have many relationships of another name."""
         nodes = await _create_tree(db=db, branch=default_branch_scope_class)
         await db.execute_query(
             query="""
+            MATCH (twig:Node {uuid: $twig_uuid})
             MATCH (root:Node {uuid: $root_uuid})
             UNWIND range(1, $nbr_relationships) AS idx
-            CREATE (:Relationship {name: "testingtreenode__other"})-[:IS_RELATED]->(root)
+            CREATE (twig)-[:IS_RELATED]->(:Relationship {name: "testingtreenode__other"})-[:IS_RELATED]->(root)
+            CREATE (twig)-[:IS_RELATED]->(:Relationship {name: "testingtreenode__other"})
             """,
-            params={"root_uuid": nodes["root"].id, "nbr_relationships": MAX_PEER_EDGES_WITHOUT_NAME_COUNT},
+            params={
+                "twig_uuid": nodes["twig"].id,
+                "root_uuid": nodes["root"].id,
+                "nbr_relationships": OTHER_RELATIONSHIPS,
+            },
         )
         return nodes
 
-    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_COUNTS_TEST_CASES])
-    async def test_counts(self, db: InfrahubDatabase, tree: dict[str, Node], test_case: StartCountsTestCase) -> None:
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_TEST_CASES])
+    async def test_counts(self, db: InfrahubDatabase, tree: dict[str, Node], test_case: StartTestCase) -> None:
         query = DependentNodesStartQuery(
             node_kind=TREE_NODE_KIND,
             relationship_identifier=test_case.identifier,
@@ -365,4 +389,23 @@ class TestDependentNodesStartQuery:
         )
         await query.execute(db=db)
 
-        assert query.get_counts() == test_case.expected
+        assert query.get_counts() == test_case.counts
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_TEST_CASES])
+    async def test_selected_start(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        tree: dict[str, Node],
+        test_case: StartTestCase,
+    ) -> None:
+        query = await DependentNodesQueryBuilder(db=db).build(
+            branch=default_branch_scope_class,
+            node_kind=TREE_NODE_KIND,
+            relationship_identifier=test_case.identifier,
+            relationship_direction=test_case.direction,
+            peer_uuids=[tree[test_case.peer].id],
+            default_branch_name=default_branch_scope_class.name,
+        )
+
+        assert query.start_from_peers is test_case.start_from_peers
