@@ -9,6 +9,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
+from graphql import graphql
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
@@ -24,7 +25,9 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
 from infrahub.core.schema_change.factory import build_rebase_application_repository
+from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
+from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.rebase.changes_on_both_sides import (
     CREATED_ON_THE_BRANCH,
     OWNERS_AFTER_A_REBASE,
@@ -43,7 +46,7 @@ from tests.component.core.rebase.helpers import (
     replace_in_step_applier,
     set_value_on_branch,
 )
-from tests.helpers.branch_edges import has_end_time, read_edges
+from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.failing_migration import MigrationFailure, failing_migration
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file
@@ -52,6 +55,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from contextlib import AbstractContextManager
 
+    from infrahub.auth.session import AccountSession
     from infrahub.core.rebase.orchestrator import RebaseOrchestrator
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
@@ -66,6 +70,32 @@ FIRST_OWNER_ON_THE_BRANCH = "second"
 
 APPLIED = SchemaChangeApplicationStatus.APPLIED.value
 ROLLED_BACK = SchemaChangeApplicationStatus.ROLLED_BACK.value
+
+
+REBASE_APPLICATION_QUERY = """
+query($branch: String!) {
+  InfrahubSchemaChangeRebaseApplication(branch: $branch) {
+    type
+    status
+    target_branch
+    source_branch
+    branched_from
+    at
+    error
+    steps {
+      edges {
+        node {
+          position
+          direction
+          status
+          schema_change { branch }
+          migrations { edges { node { migration_name path status errors } } }
+        }
+      }
+    }
+  }
+}
+"""
 
 
 @contextmanager
@@ -266,6 +296,7 @@ class TestRollbackOfARebase:
         orchestrator = await self._build_orchestrator(
             db=db, default_branch=default_branch_scope_class, branch_name=BRANCH_NAME, cache=memory_cache
         )
+        started_after = Timestamp()
 
         result = await orchestrator.rebase(
             context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
@@ -276,6 +307,12 @@ class TestRollbackOfARebase:
         }
         branch = await Branch.get_by_name(db=db, name=BRANCH_NAME)
         assert (branch.status, branch.branched_from) == (BranchStatus.OPEN, result.rebase_at.to_string())
+        assert result.rebase_at > started_after
+        assert (branch.rebase_started_at, branch.status_before_rebase) == (None, None)
+        edges = (await read_edges(db=db, branch_name=BRANCH_NAME)).values()
+        assert min(edge.properties["from"] for edge in edges) == branch.branched_from
+        assert [edge for edge in edges if holds_previous_start_time(edge)] == []
+        assert [edge for edge in edges if has_end_time(edge) and edge.properties["to"] <= branch.branched_from] == []
         await assert_widgets_hold_the_values_of_both_sides(
             db=db,
             branch=branch,
@@ -283,6 +320,64 @@ class TestRollbackOfARebase:
             owners={**OWNERS_AFTER_A_REBASE, CREATED_ON_THE_BRANCH: FAILED_REBASE_CASES[-1].name},
         )
         await verify_graph(db=db)
+
+    async def test_query_returns_one_applied_application_with_the_steps_of_the_default_branch_first(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        changes: ChangesOnBothSides,
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        """The branch that both sides changed is rebased, and `changes` holds it as it was before."""
+        branch = await Branch.get_by_name(db=db, name=BRANCH_NAME)
+        gql_params = await prepare_graphql_params(
+            db=db, branch=default_branch_scope_class, account_session=session_admin_scope_class
+        )
+        result = await graphql(
+            schema=gql_params.schema,
+            source=REBASE_APPLICATION_QUERY,
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values={"branch": branch.name},
+        )
+
+        assert result.errors is None
+        assert result.data is not None
+        application = result.data["InfrahubSchemaChangeRebaseApplication"]
+        steps = [edge["node"] for edge in application.pop("steps")["edges"]]
+        times = (Timestamp(application.pop("branched_from")), Timestamp(application.pop("at")))
+        assert times == (Timestamp(changes.branch.get_branched_from()), Timestamp(branch.get_branched_from()))
+        assert application == {
+            "type": "REBASE",
+            "status": "APPLIED",
+            "target_branch": branch.name,
+            "source_branch": default_branch_scope_class.name,
+            "error": None,
+        }
+        assert [
+            (
+                step["position"],
+                step["direction"],
+                step["status"],
+                step["schema_change"]["branch"],
+                [edge["node"] for edge in step["migrations"]["edges"]],
+            )
+            for step in steps
+        ] == [
+            (
+                position,
+                direction,
+                "APPLIED",
+                source_branch,
+                [{"migration_name": migration_name, "path": path, "status": "APPLIED", "errors": []}],
+            )
+            for position, direction, source_branch, migration_name, path in (
+                (0, "DEFAULT_ON_BRANCH", "main", "node.attribute.add", "schema/TestingWidget/size"),
+                (1, "DEFAULT_ON_BRANCH", "main", "attribute.name.update", "schema/TestingWidget/paint/name"),
+                (2, "BRANCH_ON_DEFAULT", branch.name, "node.attribute.add", "schema/TestingWidget/weight"),
+                (3, "BRANCH_ON_DEFAULT", branch.name, "node.attribute.remove", "schema/TestingWidget/note"),
+            )
+        ]
 
     async def test_rebase_that_is_rolled_back_replaces_the_application_of_the_applied_rebase(
         self,
@@ -298,7 +393,14 @@ class TestRollbackOfARebase:
         )
 
         with (
-            pytest.raises(RebaseRolledBackError, match=BRANCH_NAME),
+            pytest.raises(
+                RebaseRolledBackError,
+                match=(
+                    rf"^Failed to rebase branch '{BRANCH_NAME}': the schema change 'testingwidget_height_add' "
+                    r"\(version \d+\) failed in the migration node\.attribute\.add on schema/TestingWidget/height\. "
+                    r"The rebase was rolled back and the branch is unchanged\. Rebase the branch again\.$"
+                ),
+            ),
             fail_in_migration(
                 orchestrator, migration_name=SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD, field_name=HEIGHT["name"]
             ) as failing_orchestrator,

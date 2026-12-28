@@ -4,19 +4,16 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-import typer
 from prefect.context import FlowRunContext
 
 from infrahub.cli.db import trigger_rebase_branches
 from infrahub.core.branch import Branch
-from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch_during_upgrade
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.initialization import create_branch
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
 from infrahub.core.rebase.factory import build_rebase_gate
-from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.tasks import schema_validate_migrations
@@ -205,7 +202,7 @@ class TestRebaseDuringUpgrade:
         assert Timestamp(rebased_after.get_branched_from()) > Timestamp(rebased.get_branched_from())
         await verify_graph(db=db)
 
-    async def test_upgrade_reports_a_branch_whose_validations_could_not_run_as_failed_and_rebases_the_next_branch(
+    async def test_rebase_of_an_upgrade_whose_validations_could_not_run_is_refused_and_leaves_the_branch_as_before(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -213,17 +210,11 @@ class TestRebaseDuringUpgrade:
         dependency_provider: Provider,
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
-        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """The next branch has no change, so its rebase has nothing to validate."""
         branch_name = "validations-that-cannot-run"
-        next_branch_name = "after-validations-that-cannot-run"
         await car_branch_factory(branch_name)
-        await create_branch(db=db, branch_name=next_branch_name)
-        not_validated = await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
-        rebased = await mark_for_upgrade_rebase(db=db, branch_name=next_branch_name)
+        await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
         before = await read_branch_state(db=db, branch_name=branch_name)
-        capsys.readouterr()
 
         def get_database_outside_of_validations() -> InfrahubDatabase:
             flow_run = FlowRunContext.get()
@@ -240,24 +231,16 @@ class TestRebaseDuringUpgrade:
             "The branch is unchanged. Rebase the branch again. If the validations fail to run again, read the error in "
             "the log of the rebase task."
         )
-        with override_dependency(
-            build_database,
-            lambda singleton=True: get_database_outside_of_validations(),  # noqa: ARG005
-            dependency_provider=dependency_provider,
+        with (
+            override_dependency(
+                build_database,
+                lambda singleton=True: get_database_outside_of_validations(),  # noqa: ARG005
+                dependency_provider=dependency_provider,
+            ),
+            pytest.raises(ValidationError, match=f"^{re.escape(expected_message)}$"),
         ):
-            with pytest.raises(ValidationError, match=f"^{re.escape(expected_message)}$"):
-                await rebase_branch_during_upgrade(
-                    branch=branch_name, context=build_context(default_branch_scope_class)
-                )
-            await trigger_rebase_branches(
-                db=db, branches=[not_validated, rebased], heartbeat=build_command_heartbeat(cache=memory_cache)
-            )
+            await rebase_branch_during_upgrade(branch=branch_name, context=build_context(default_branch_scope_class))
 
-        report = " ".join(capsys.readouterr().out.split())
-        assert UPGRADE_REBASE_RESULT.findall(report) == [
-            (branch_name, str(not_validated.uuid), "FAILED"),
-            (next_branch_name, str(rebased.uuid), "SUCCESS"),
-        ]
         assert await read_branch_state(db=db, branch_name=branch_name) == before
         not_validated_after = await Branch.get_by_name(db=db, name=branch_name)
         assert (
@@ -265,51 +248,4 @@ class TestRebaseDuringUpgrade:
             not_validated_after.graph_version,
             not_validated_after.rebase_started_at,
         ) == (BranchStatus.NEED_UPGRADE_REBASE, OLDER_GRAPH_VERSION, None)
-        rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
-        assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
-        await verify_graph(db=db)
-
-    async def test_upgrade_prints_the_unexpected_error_of_a_branch_then_rebases_the_next_branch_and_exits_with_an_error(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """A user deletes the first branch after the upgrade listed the branches to rebase."""
-        branch_name = "deleted-during-the-upgrade"
-        next_branch_name = "after-the-deleted-branch"
-        await car_branch_factory(branch_name)
-        await create_branch(db=db, branch_name=next_branch_name)
-        deleted = await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
-        rebased = await mark_for_upgrade_rebase(db=db, branch_name=next_branch_name)
-        await BranchDataDeleter(
-            db=db, batch_size=100, schema_change_records=build_schema_change_repository(db=db)
-        ).delete(branch=await Branch.get_by_name(db=db, name=branch_name))
-        capsys.readouterr()
-
-        with (
-            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-            pytest.raises(typer.Exit, match=r"^1$"),
-        ):
-            await trigger_rebase_branches(
-                db=db, branches=[deleted, rebased], heartbeat=build_command_heartbeat(cache=memory_cache)
-            )
-
-        report = " ".join(capsys.readouterr().out.split())
-        assert UPGRADE_REBASE_RESULT.findall(report) == [
-            (branch_name, str(deleted.uuid), "FAILED"),
-            (next_branch_name, str(rebased.uuid), "SUCCESS"),
-        ]
-        assert "Traceback (most recent call last)" in report
-        assert f"BranchNotFoundError: Branch: {branch_name} not found." in report
-        assert report.endswith(
-            f"The rebase of 1 branch raised an unexpected error: {branch_name}. Read the errors above, then run "
-            "'infrahub upgrade --rebase-branches' again. FAILED"
-        )
-        rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
-        assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
         await verify_graph(db=db)

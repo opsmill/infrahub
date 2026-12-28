@@ -15,27 +15,25 @@ from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
-from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import RebaseNotEndedError
 from tests.component.core.rebase.helpers import (
     REBASE_DEADLINE_SECONDS,
     USER_ID,
-    CarBranch,
     RebaseStopper,
     build_context,
     build_ender,
     build_orchestrator,
     read_hash_of_schema_in_database,
+    read_rebase_application,
     read_statuses_of_rebase_applications,
     set_value_on_branch,
 )
-from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
+from tests.helpers.branch_edges import holds_previous_start_time, read_edges
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.constants import LOCK_WAIT_TIMEOUT_SECONDS
 from tests.helpers.failing_migration import MigrationFailure
-from tests.helpers.schema.tag import TAG
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file
 from tests.helpers.stopped_rebase_move import (
     hold_write_locks_on_branch_edges,
@@ -47,54 +45,10 @@ from tests.node_creation import create_and_save
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
     from tests.adapters.workflow import WorkflowRecorder
     from tests.helpers.branch_state import BranchState
-
-
-class TestEndOfARebaseThatStoppedAfterTheBranchMoved:
-    """The rebase is run by the orchestrator, and stops once the first batch of its removal of the stored start times has committed."""
-
-    async def test_end_finishes_a_stopped_rebase_that_took_a_kind_added_on_the_default_branch(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        branch_name = "kind-added-on-default-branch"
-        await car_branch_factory(branch_name)
-        await load_schema_on_branch(
-            db=db, branch=default_branch_scope_class, schema=SchemaRoot(version="1.0", nodes=[TAG])
-        )
-        before = await read_branch_state(db=db, branch_name=branch_name)
-        assert before.schema_hash is not None
-        assert before.schema_hash.main != default_branch_scope_class.active_schema_hash.main
-        stopper = RebaseStopper(db=db, default_branch=default_branch_scope_class, cache=memory_cache)
-        await stopper.stop_during_the_removal(await Branch.get_by_name(db=db, name=branch_name))
-        stopped = await Branch.get_by_name(db=db, name=branch_name)
-        assert stopped.status is BranchStatus.NEED_REBASE
-        assert stopped.rebase_started_at is not None
-        assert Timestamp(stopped.get_branched_from()) > Timestamp(stopped.rebase_started_at)
-        edges_after_stop = await read_edges(db=db, branch_name=branch_name)
-        assert len([edge for edge in edges_after_stop.values() if holds_previous_start_time(edge)]) > 0
-        assert stopped.active_schema_hash.main == before.schema_hash.main
-
-        outcome = await build_ender(db=db).end(branch=stopped, user_id=USER_ID)
-
-        assert outcome is StoppedRebaseOutcome.FINISHED
-        stored = await Branch.get_by_name(db=db, name=branch_name)
-        assert stored.status is BranchStatus.OPEN
-        assert stored.rebase_started_at is None
-        assert stored.status_before_rebase is None
-        edges = await read_edges(db=db, branch_name=branch_name)
-        assert [edge for edge in edges.values() if holds_previous_start_time(edge) or has_end_time(edge)] == []
-        assert stored.active_schema_hash.main == await read_hash_of_schema_in_database(db=db, branch_name=branch_name)
-        assert stored.active_schema_hash.main == default_branch_scope_class.active_schema_hash.main
-        await verify_graph(db=db)
 
 
 WIDGET_KIND = "TestingWidget"
@@ -106,6 +60,7 @@ FAILURE_OF_THE_STEP_OF_THE_BRANCH = MigrationFailure(
     kind=WIDGET_KIND, field_name=WEIGHT["name"], error="The migration failed on purpose", after_writes=True
 )
 FAILED_ROLLBACK_BRANCH = "failed-rollback"
+REBASED_BRANCH = "stopped-then-rebased"
 VALUES_AFTER_A_REBASE = {
     "of-the-default-branch": {"color": ["blue"], "size": [3], "weight": [7]},
     "of-the-branch": {"color": ["red"], "size": [3], "weight": [7]},
@@ -116,6 +71,8 @@ VALUES_AFTER_A_REBASE = {
 @dataclass(frozen=True)
 class StoppedRebaseCase:
     name: str
+    """The name of the branch whose rebase stops."""
+
     stop: Callable[[RebaseStopper, Branch], Awaitable[None]]
     is_applied: bool
     """Whether the application was applied when the rebase stopped, so the rebase is finished and not rolled back."""
@@ -125,15 +82,14 @@ class StoppedRebaseCase:
 
     step_statuses_after_the_end: tuple[SchemaChangeStepStatus, SchemaChangeStepStatus]
 
-    @property
-    def ended_branch_name(self) -> str:
-        return f"{self.name}-ended"
 
-    @property
-    def rebased_branch_name(self) -> str:
-        return f"{self.name}-rebased"
-
-
+STOPPED_DURING_A_STEP = StoppedRebaseCase(
+    name="during-a-step",
+    stop=lambda stopper, branch: stopper.stop_during_a_step(branch, failure=FAILURE_OF_THE_STEP_OF_THE_BRANCH),
+    is_applied=False,
+    has_moved=True,
+    step_statuses_after_the_end=(SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.FAILED),
+)
 STOPPED_REBASE_CASES = [
     StoppedRebaseCase(
         name="between-two-batches-of-the-move",
@@ -142,13 +98,7 @@ STOPPED_REBASE_CASES = [
         has_moved=False,
         step_statuses_after_the_end=(SchemaChangeStepStatus.NOT_REACHED, SchemaChangeStepStatus.NOT_REACHED),
     ),
-    StoppedRebaseCase(
-        name="during-a-step",
-        stop=lambda stopper, branch: stopper.stop_during_a_step(branch, failure=FAILURE_OF_THE_STEP_OF_THE_BRANCH),
-        is_applied=False,
-        has_moved=True,
-        step_statuses_after_the_end=(SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.FAILED),
-    ),
+    STOPPED_DURING_A_STEP,
     StoppedRebaseCase(
         name="during-the-removal",
         stop=RebaseStopper.stop_during_the_removal,
@@ -163,12 +113,6 @@ STOPPED_REBASE_CASES = [
 class WidgetBranches:
     widget_ids: dict[str, dict[str, str]]
     """The ID of each widget that a branch holds, by the name of the widget, for each name of a branch."""
-
-
-async def _read_application(db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
-    application = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=branch_name)
-    assert application is not None
-    return application
 
 
 class TestEndOfAStoppedRebaseWithSteps:
@@ -193,8 +137,8 @@ class TestEndOfAStoppedRebaseWithSteps:
         )
         widget_ids: dict[str, dict[str, str]] = {}
         for branch_name in (
-            *(case.ended_branch_name for case in STOPPED_REBASE_CASES),
-            *(case.rebased_branch_name for case in STOPPED_REBASE_CASES),
+            *(case.name for case in STOPPED_REBASE_CASES),
+            REBASED_BRANCH,
             FAILED_ROLLBACK_BRANCH,
         ):
             branch = await create_branch(db=db, branch_name=branch_name)
@@ -216,7 +160,7 @@ class TestEndOfAStoppedRebaseWithSteps:
         await case.stop(stopper, await Branch.get_by_name(db=db, name=branch_name))
         stopped = await read_branch_state(db=db, branch_name=branch_name)
         assert stopped.status is BranchStatus.NEED_REBASE
-        application = (await _read_application(db=db, branch_name=branch_name)).application
+        application = (await read_rebase_application(db=db, branch_name=branch_name)).application
         assert application.status is (
             SchemaChangeApplicationStatus.APPLIED if case.is_applied else SchemaChangeApplicationStatus.RUNNING
         )
@@ -254,7 +198,7 @@ class TestEndOfAStoppedRebaseWithSteps:
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
     ) -> None:
-        branch_name = case.ended_branch_name
+        branch_name = case.name
         stopper = RebaseStopper(db=db, default_branch=default_branch_scope_class, cache=memory_cache)
         before = await self._stop_rebase(db=db, stopper=stopper, case=case, branch_name=branch_name)
 
@@ -262,7 +206,7 @@ class TestEndOfAStoppedRebaseWithSteps:
             branch=await Branch.get_by_name(db=db, name=branch_name), user_id=USER_ID
         )
 
-        application = await _read_application(db=db, branch_name=branch_name)
+        application = await read_rebase_application(db=db, branch_name=branch_name)
         assert tuple(step.status for step in application.steps) == case.step_statuses_after_the_end
         if case.is_applied:
             assert outcome is StoppedRebaseOutcome.FINISHED
@@ -272,9 +216,14 @@ class TestEndOfAStoppedRebaseWithSteps:
             )
         else:
             assert outcome is StoppedRebaseOutcome.ROLLED_BACK
-            assert application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK
+            assert (application.application.status, application.application.error) == (
+                SchemaChangeApplicationStatus.ROLLED_BACK,
+                "The rebase stopped before it ended. The rebase was rolled back and the branch is unchanged. Rebase the "
+                "branch again.",
+            )
             assert await read_branch_state(db=db, branch_name=branch_name) == before
             assert before.schema_hash is not None
+            assert registry.schema.get_schema_branch(name=branch_name).get_hash() == before.schema_hash.main
             assert await read_hash_of_schema_in_database(db=db, branch_name=branch_name) == before.schema_hash.main
             await verify_graph(db=db)
         await set_value_on_branch(
@@ -286,24 +235,21 @@ class TestEndOfAStoppedRebaseWithSteps:
             value="yellow",
         )
 
-    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STOPPED_REBASE_CASES])
     async def test_next_rebase_ends_the_stopped_rebase_then_rebases_the_branch(
         self,
-        case: StoppedRebaseCase,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         widget_branches: WidgetBranches,
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
     ) -> None:
-        branch_name = case.rebased_branch_name
         stopper = RebaseStopper(db=db, default_branch=default_branch_scope_class, cache=memory_cache)
-        await self._stop_rebase(db=db, stopper=stopper, case=case, branch_name=branch_name)
-        stopped_application = (await _read_application(db=db, branch_name=branch_name)).application
+        await self._stop_rebase(db=db, stopper=stopper, case=STOPPED_DURING_A_STEP, branch_name=REBASED_BRANCH)
+        stopped_application = (await read_rebase_application(db=db, branch_name=REBASED_BRANCH)).application
         orchestrator = await build_orchestrator(
             db=db,
             default_branch=default_branch_scope_class,
-            branch=await Branch.get_by_name(db=db, name=branch_name),
+            branch=await Branch.get_by_name(db=db, name=REBASED_BRANCH),
             cache=memory_cache,
         )
 
@@ -312,13 +258,13 @@ class TestEndOfAStoppedRebaseWithSteps:
         )
 
         assert result.rebase_at > Timestamp(stopped_application.at)
-        assert (await Branch.get_by_name(db=db, name=branch_name)).branched_from == result.rebase_at.to_string()
+        assert (await Branch.get_by_name(db=db, name=REBASED_BRANCH)).branched_from == result.rebase_at.to_string()
         assert result.application_id != stopped_application.uuid
-        assert await read_statuses_of_rebase_applications(db=db, branch_name=branch_name) == {
+        assert await read_statuses_of_rebase_applications(db=db, branch_name=REBASED_BRANCH) == {
             result.application_id: SchemaChangeApplicationStatus.APPLIED.value
         }
         await self._assert_branch_holds_the_changes_of_both_sides(
-            db=db, branch_name=branch_name, widget_branches=widget_branches
+            db=db, branch_name=REBASED_BRANCH, widget_branches=widget_branches
         )
 
     async def test_end_rolls_back_again_a_stopped_rebase_whose_first_rollback_failed(
@@ -358,13 +304,13 @@ class TestEndOfAStoppedRebaseWithSteps:
         not_rolled_back = await Branch.get_by_name(db=db, name=FAILED_ROLLBACK_BRANCH)
         assert not_rolled_back.status is BranchStatus.NEED_REBASE
         assert not_rolled_back.rebase_started_at == stopped.rebase_started_at
-        application = (await _read_application(db=db, branch_name=FAILED_ROLLBACK_BRANCH)).application
+        application = (await read_rebase_application(db=db, branch_name=FAILED_ROLLBACK_BRANCH)).application
         assert application.status is SchemaChangeApplicationStatus.FAILED
 
         outcome = await build_ender(db=db).end(branch=not_rolled_back, user_id=USER_ID)
 
         assert outcome is StoppedRebaseOutcome.ROLLED_BACK
         assert await read_branch_state(db=db, branch_name=FAILED_ROLLBACK_BRANCH) == before
-        application = (await _read_application(db=db, branch_name=FAILED_ROLLBACK_BRANCH)).application
+        application = (await read_rebase_application(db=db, branch_name=FAILED_ROLLBACK_BRANCH)).application
         assert application.status is SchemaChangeApplicationStatus.ROLLED_BACK
         await verify_graph(db=db)

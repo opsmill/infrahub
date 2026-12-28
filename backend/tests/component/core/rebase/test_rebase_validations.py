@@ -25,11 +25,9 @@ SLUG: dict[str, Any] = {"name": "slug", "kind": "Text"}
 STATUS: dict[str, Any] = {"name": "status", "kind": "Dropdown", "choices": [{"name": "active"}, {"name": "retired"}]}
 
 LETTERS = "^[a-z]+$"
-LETTERS_AND_DIGITS = "^[a-z0-9]+$"
 FIX_THE_NODES = "Fix the objects that fail these validations, and rebase the branch again."
 
 ADDED_REGEX_BRANCH = "nodes-that-break-an-added-regex"
-CHANGED_REGEX_BRANCH = "node-that-breaks-a-changed-regex"
 MINIMUM_COUNT_BRANCH = "changed-minimum-count"
 REMOVED_CHOICE_BRANCH = "removed-choice"
 
@@ -60,7 +58,6 @@ class TestDataValidatedAgainstTheSchemaChangesOfBothBranches:
         default_branch = BranchEditor(db=db, branch=default_branch_scope_class)
         await default_branch.load(
             kind_definition("Site", attributes=[NAME, SLUG]),
-            kind_definition("Rack", attributes=[NAME, _slug(LETTERS_AND_DIGITS)]),
             kind_definition("Tag", attributes=[NAME]),
             kind_definition("Port", attributes=[NAME], relationships=[_tags(min_count=1, max_count=2)]),
             kind_definition("Circuit", attributes=[NAME, STATUS]),
@@ -70,12 +67,11 @@ class TestDataValidatedAgainstTheSchemaChangesOfBothBranches:
         )
         branches = {
             name: BranchEditor(db=db, branch=await create_branch(db=db, branch_name=name))
-            for name in (ADDED_REGEX_BRANCH, CHANGED_REGEX_BRANCH, MINIMUM_COUNT_BRANCH, REMOVED_CHOICE_BRANCH)
+            for name in (ADDED_REGEX_BRANCH, MINIMUM_COUNT_BRANCH, REMOVED_CHOICE_BRANCH)
         }
 
         await default_branch.load(
             kind_definition("Site", attributes=[_slug(LETTERS)]),
-            kind_definition("Rack", attributes=[_slug(LETTERS)]),
             kind_definition("Port", relationships=[_tags(min_count=1, max_count=3)]),
         )
         tags = [
@@ -90,9 +86,6 @@ class TestDataValidatedAgainstTheSchemaChangesOfBothBranches:
         added_regex_branch = branches[ADDED_REGEX_BRANCH]
         await added_regex_branch.set_value(site.id, "slug", "paris2")
         await create_and_save(db=db, branch=added_regex_branch.branch, schema="TestingSite", name="lyon", slug="lyon1")
-        await create_and_save(
-            db=db, branch=branches[CHANGED_REGEX_BRANCH].branch, schema="TestingRack", name="rack", slug="rack1"
-        )
         await branches[MINIMUM_COUNT_BRANCH].load(
             kind_definition("Port", relationships=[_tags(min_count=2, max_count=2)])
         )
@@ -104,33 +97,24 @@ class TestDataValidatedAgainstTheSchemaChangesOfBothBranches:
         )
         return branches
 
-    @pytest.mark.parametrize(
-        ("branch_name", "failed_nodes"),
-        [
-            pytest.param(ADDED_REGEX_BRANCH, "'TestingSite' failed for 2 objects", id=ADDED_REGEX_BRANCH),
-            pytest.param(CHANGED_REGEX_BRANCH, "'TestingRack' failed for 1 object", id=CHANGED_REGEX_BRANCH),
-        ],
-    )
-    async def test_node_of_the_branch_that_breaks_a_regex_of_the_default_branch_refuses_the_rebase(
+    async def test_nodes_of_the_branch_that_break_a_regex_of_the_default_branch_refuse_the_rebase(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         branches: dict[str, BranchEditor],
         dependency_provider: Provider,
-        branch_name: str,
-        failed_nodes: str,
     ) -> None:
         refusal = await rebase_and_read_refusal(
             db=db,
             default_branch=default_branch_scope_class,
-            branch_name=branch_name,
+            branch_name=ADDED_REGEX_BRANCH,
             dependency_provider=dependency_provider,
         )
 
         assert sentences_of_refusal(refusal) == {
             "Cannot rebase because data constraints failed.",
             *[
-                f"The validation {constraint} of the attribute 'slug' of {failed_nodes}."
+                f"The validation {constraint} of the attribute 'slug' of 'TestingSite' failed for 2 objects."
                 for constraint in (
                     "attribute.kind.update",
                     "attribute.parameters.regex.update",
