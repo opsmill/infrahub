@@ -212,6 +212,10 @@
   description: "This issue is ready and needs to be tested."
   color: "cccccc"
 
+- name: "state/ai-pipeline-ready"
+  description: "Approved by a maintainer for the bug agent pipeline"
+  color: "0e8a16"
+
 - name: "state/needs-human-fix"
   description: "The bug agent pipeline could not fix this issue automatically"
   color: "e34918"

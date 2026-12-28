@@ -82,7 +82,7 @@ jobs:
         with:
           submodules: true
       - name: Run prek hooks
-        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
         env:
           SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
@@ -1425,7 +1425,7 @@ jobs:
 
       - name: Run all benchmarks
         if: contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation,telemetry
@@ -1434,8 +1434,38 @@ jobs:
       - name: Run non-intensive benchmarks
         if: |
           !contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"
+
+  # --- Bug pipeline: dispatch the reviewer once the authoritative checks conclude.
+  # Template: opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
+  # `needs:` lists the checks named in .github/bug-pipeline/profile.yml.
+  # The reviewer is .github/workflows/bug-agent-review.md; CONTRIBUTING.md describes it.
+  bug-pipeline-review:
+    # `!cancelled()`: run after the needed jobs whatever their result (a red check
+    # on a test-only PR is the expected signal, and a suite skipped because its
+    # files did not change still concludes), but not when a newer push cancels
+    # the run.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'ai-bug-pipeline-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: [backend-tests-unit, backend-tests-component, frontend-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write      # `gh workflow run` on the installed reviewer
+    steps:
+      - name: Dispatch the bug-pipeline reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh workflow run bug-agent-review.lock.yml -f pr_number="$PR_NUMBER"
+          echo "::notice::Dispatched the bug-pipeline reviewer for PR #$PR_NUMBER."
