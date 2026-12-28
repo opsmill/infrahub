@@ -1449,8 +1449,8 @@ jobs:
     # on a test-only PR is the expected signal, and a suite skipped because its
     # files did not change still concludes), but not when a newer push cancels
     # the run.
-    # `user.login`: the reviewer honors only the markers the pipeline bot wrote, so
-    # it cannot give a verdict on a PR that a person opened.
+    # `user.login`: the reviewer reads the markers in a PR body only when the
+    # pipeline bot opened the PR, so it has no verdict for a PR a person opened.
     if: >-
       !cancelled() &&
       github.event_name == 'pull_request' &&
