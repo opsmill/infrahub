@@ -1,0 +1,30 @@
+backend/infrahub/cli/db.py
+  s_8dbb9ffbba1b10::t_c621aabc30bc8a 61,85,1082-1083,1131,1150-1156,1158-1159
+backend/tests/unit/cli/test_db_rebase_branches.py
+  s_8dbb9ffbba1b10::t_c621aabc30bc8a 3-4,13-16,25,31-59,109-148
+dev/knowledge/backend/branch-status.md
+  s_8dbb9ffbba1b10::t_c621aabc30bc8a 278,309
+  s_8dbb9ffbba1b10::t_41e7affafe2b26 310
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_8dbb9ffbba1b10::t_c621aabc30bc8a 112-113,115
+docs/docs/branches/rebase.mdx
+  s_8dbb9ffbba1b10::t_c621aabc30bc8a 80
+dev/knowledge/backend/schema-change-rebase.md
+  s_8dbb9ffbba1b10::t_c621aabc30bc8a 207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a82d29fad2a484ae66e3f7d2bf43cd9d36d9694",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
