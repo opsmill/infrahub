@@ -125,7 +125,7 @@ Readability of the raw query outranks deduplication. Do not extract repeated Cyp
 
 The bar for a shared fragment constant is a substantial body with several consumers: a predicate of dozens of lines composed into three or four queries earns a named constant, while a few-line `MATCH` used twice is pasted into both call sites — especially when the copies are not quite identical anyway.
 
-A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py` and used by every query that answers across live branches (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
+A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py`, and a new query that answers across live branches uses it (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
 
 ### Return Labels
 
