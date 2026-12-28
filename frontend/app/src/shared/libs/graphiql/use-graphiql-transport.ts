@@ -4,6 +4,7 @@ import {
   type TransportRequest,
   type TransportResponse,
 } from "@graphiql/toolkit";
+import { partialMatchKey } from "@tanstack/react-query";
 import { getOperationAST, parse } from "graphql";
 import { useAtomValue } from "jotai";
 
@@ -31,6 +32,7 @@ import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/que
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getObjectsCountFromApi } from "@/entities/nodes/object/api/get-objects-count-from-api";
 import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
+import { schemaQueryKeys } from "@/entities/schema/ui/queries/schema.query-keys";
 
 export const sandboxFetch: typeof fetch = async (input, init) => {
   const headers = new Headers(init?.headers);
@@ -82,7 +84,10 @@ export function useGraphiqlTransport(): Transport {
   const sendMutation = (request: TransportRequest) =>
     sendOnce(request).finally(() => {
       markServerDataAsChanging();
-      invalidateQueriesExceptSchemaLoad(queryClient);
+      // A changed schema hash replaces the page while the schema loads, which would remove the response from the sandbox.
+      invalidateQueriesExceptSchemaLoad(queryClient, (query) =>
+        partialMatchKey(query.queryKey, schemaQueryKeys.hashes())
+      );
     });
 
   const sendInParallel = async (

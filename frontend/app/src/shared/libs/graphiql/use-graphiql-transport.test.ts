@@ -244,6 +244,19 @@ describe("GraphiQL sandbox transport", () => {
     expect(queryClient.getQueryState(CACHED_QUERY_KEY)?.isInvalidated).toBe(true);
   });
 
+  it("leaves the schema hash alone after a mutation, so the sandbox keeps showing the response", async () => {
+    // GIVEN
+    const hashKey = ["schema", "hash", { branchName: "main", atDate: null }];
+    queryClient.setQueryData(hashKey, "hash-1");
+    const { result } = await renderHook(() => useGraphiqlTransport());
+
+    // WHEN
+    await result.current.send({ query: "mutation { BranchCreate { ok } }" });
+
+    // THEN
+    expect(queryClient.getQueryState(hashKey)?.isInvalidated).toBe(false);
+  });
+
   it("shortens how long the pages keep their data after a mutation, while tasks write its results", async () => {
     // GIVEN
     vi.useFakeTimers({ now: Date.now() + 600_000, toFake: ["Date"] });

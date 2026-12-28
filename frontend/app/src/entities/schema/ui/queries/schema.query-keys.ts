@@ -7,7 +7,8 @@ export interface LoadSchemaQueryKeyParams extends LoadSchemaParams {
 
 export const schemaQueryKeys = {
   all: ["schema"] as const,
-  hash: (params: GetSchemaHashParams) => [...schemaQueryKeys.all, "hash", params] as const,
+  hashes: () => [...schemaQueryKeys.all, "hash"] as const,
+  hash: (params: GetSchemaHashParams) => [...schemaQueryKeys.hashes(), params] as const,
   loads: () => [...schemaQueryKeys.all, "load"] as const,
   load: (params: LoadSchemaQueryKeyParams) => [...schemaQueryKeys.loads(), params] as const,
 } as const;

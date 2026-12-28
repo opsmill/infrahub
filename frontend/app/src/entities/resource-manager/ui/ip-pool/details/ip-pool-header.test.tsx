@@ -119,9 +119,7 @@ describe("IpPoolHeader", () => {
     await component.getByRole("button", { name: "Refresh data" }).click();
 
     // THEN
-    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
-      queryKey: ["objects", "resource-manager"],
-    });
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: ["resource-manager"] });
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({
       queryKey: objectQueryKeys.lists({
         objectKind: pool.__typename,

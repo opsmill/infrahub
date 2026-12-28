@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -14,6 +15,8 @@ export function getNumberPoolQueryOptions(params: GetNumberPoolParams) {
   return queryOptions({
     queryKey: resourceManagerQueryKeys.numberPool(params),
     queryFn: () => getNumberPool(params),
+    // A form that starts from older values could save over a change made since they were fetched.
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

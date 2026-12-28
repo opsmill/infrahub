@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import {
   type GetTasksHomepageParams,
@@ -11,6 +13,7 @@ export function getTasksHomepageQueryOptions(params: GetTasksHomepageParams) {
   return queryOptions({
     queryKey: tasksQueryKeys.homepage(params),
     queryFn: () => getTasksHomepage(params),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

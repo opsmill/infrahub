@@ -134,7 +134,7 @@ When a value stays out of the key on purpose, put a `biome-ignore` with the reas
 
 ### Keys of queries that read nodes
 
-Start the key of a query that reads node data with `objectQueryKeys` (`entities/nodes/object/ui/queries/object.query-keys.ts`). The mutations that create, update or delete a node invalidate that root. A query outside it displays the old data until a page reads it again after its [stale time](#stale-times) has passed.
+Start the key of a query that reads node data with `objectQueryKeys` (`entities/nodes/object/ui/queries/object.query-keys.ts`) when a user can change that data while the page shows it. The mutations that create, update or delete a node invalidate that root, which loads every query under it that is on screen again.
 
 ```ts
 // ✅ Good: a node mutation refreshes the query
@@ -144,14 +144,16 @@ queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAdd
 queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
 ```
 
+Keep the key outside the root when the page already refreshes the query itself, or when many copies of the query are on screen, such as the comment thread of each node in a diff: every node change would load all of them again.
+
 ## Stale Times
 
 `shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
 
 - `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`, while nothing is changing.
-- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) replaces the default for one minute after the last change. Set it on a query only when old data misleads the user even while nothing changes in this browser: the event list, the task list, the checks of a proposed change and the values of an edit form use it.
+- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) replaces the default for one minute after the last change. Set it on a query only when old data misleads the user even while nothing changes in this browser: the events, the tasks, the validators of a proposed change, the schema hash, the preferences and the values of an edit form use it.
 
-A background task writes its result after the mutation has answered, so invalidating a query in `onSuccess` is too early for a diff, a computed attribute, a profile value or the nodes that a generator creates. The one-minute window covers these. A mutation starts it, and so does the header check of the running tasks when it finds one.
+A background task writes its result after the mutation has answered, so invalidating a query in `onSuccess` is too early for a diff, a computed attribute, a profile value or the nodes that a generator creates. The one-minute window covers a result written within that minute. A mutation starts it, and the header check starts it again each time it finds a task tagged `database-change` on the current branch. A diff update has no such tag, so a diff written later than that is not covered.
 
 A write that does not go through `useMutation`, such as the GraphQL sandbox, must call `markServerDataAsChanging()`.
 

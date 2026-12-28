@@ -192,9 +192,7 @@ describe("NumberPoolHeader", () => {
     await component.getByRole("button", { name: "Refresh data" }).click();
 
     // THEN
-    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
-      queryKey: ["objects", "resource-manager"],
-    });
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: ["resource-manager"] });
     invalidateQueriesSpy.mockRestore();
   });
 
