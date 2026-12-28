@@ -24,6 +24,7 @@ from infrahub.core.migrations.schema.node_kind_update import (
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
@@ -335,10 +336,18 @@ class TestAgnosticRetirementOnRebase:
         before = await attribute_global_edges(db=db, node_id=widget.id, attribute_name="serial")
 
         failing_db = FailingRetirementDatabase.from_db(db=db)
-        with pytest.raises(RetirementFailureError, match=r"^the retirement run could not complete$"):
+        with pytest.raises(
+            RebaseRolledBackError,
+            match=(
+                rf"^Failed to rebase branch '{branch.name}'\. The rebase was rolled back and the branch is unchanged\. "
+                r"Rebase the branch again\.$"
+            ),
+        ) as exc_info:
             await rebase_branch(
                 db=failing_db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
             )
+
+        assert isinstance(exc_info.value.__cause__, RetirementFailureError)
 
         in_db = await Branch.get_by_name(db=db, name=branch.name)
         assert in_db.get_branched_from() == branched_from_before, (
