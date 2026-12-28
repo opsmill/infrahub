@@ -167,4 +167,26 @@ describe("ModalDeleteBranch", () => {
     // THEN
     expect(onDelete).toHaveBeenCalledWith(DELETE_BRANCH_SCOPE.LOCAL);
   });
+
+  test("resets to local deletion after the caller closes and reopens the dialog", async () => {
+    useObjectsCountMock.mockReturnValue({ data: 1, isLoading: false } as ReturnType<
+      typeof useObjectsCount
+    >);
+    const props = {
+      ...defaultProps,
+      branches: [{ name: "work", sync_with_git: true }],
+      onDelete: vi.fn(),
+    };
+    const component = await render(<ModalDeleteBranch {...props} />);
+    await component.getByText("Local and remote").click();
+    await component.getByTestId("modal-delete-confirm").click();
+    expect(props.onDelete).toHaveBeenLastCalledWith(DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE);
+
+    await component.rerender(<ModalDeleteBranch {...props} isOpen={false} />);
+    await component.rerender(<ModalDeleteBranch {...props} />);
+
+    await expect.element(component.getByRole("radio", { name: /Local only/i })).toBeChecked();
+    await component.getByTestId("modal-delete-confirm").click();
+    expect(props.onDelete).toHaveBeenLastCalledWith(DELETE_BRANCH_SCOPE.LOCAL);
+  });
 });

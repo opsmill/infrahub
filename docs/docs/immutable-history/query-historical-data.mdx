@@ -51,9 +51,9 @@ You can specify a time when viewing or querying Infrahub data through the web in
 
 Select the time selector — the calendar and clock icon beside the branch selector — and choose a date and time. The picker uses your browser's time zone rather than UTC, and offers past dates and times only. Until you set a time, the selector displays only the icon; once you set one, the bar beside it displays **Current view time** with your selection. Select the × beside the displayed time to return to the current time.
 
-The selected time stays applied as you navigate, and it covers more than object data. Attribute values, relationships, the schema, and the navigation menu are all loaded for that timestamp, so an object's fields and the navigation tree can differ from what the current schema defines. Diffs, Proposed Changes, tasks, and events have no time-aware query, so those screens show current data even while **Current view time** is displayed.
+The selected time applies to more than object data. Attribute values, relationships, the schema, and the navigation menu are all loaded for that timestamp, so an object's fields and the navigation tree can differ from what the current schema defines. Diffs, Proposed Changes, tasks, and events have no time-aware query, so those screens show current data even while **Current view time** is displayed.
 
-The selected time is part of the page URL as the `at` parameter, and it is preserved as you navigate, so you can bookmark a historical view or share it as a link.
+Most links preserve the selected time in the `at` parameter of the URL, so you can bookmark or share a historical view. The repository sync indicator and **View latest instances** open current data and clear **Current view time**. Use your browser’s **Back** button to return to the historical view.
 
 :::warning
 

@@ -177,4 +177,40 @@ describe("NodeEventTitle", () => {
     await expect.element(links.first()).toHaveAttribute("href", fallback);
     expect(fetchAllBranches).toHaveBeenCalledTimes(2);
   });
+
+  it("shares a fresh confirmation for rows that appear during an older request", async () => {
+    window.history.replaceState(null, "", "/activities?branch=feature");
+    store.set(branchesState, [primary, feature]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestObject", branch: "aware" })]);
+    const oldList = deferred<Awaited<ReturnType<typeof fetchAllBranches>>>();
+    const newList = deferred<Awaited<ReturnType<typeof fetchAllBranches>>>();
+    vi.mocked(fetchAllBranches)
+      .mockReturnValueOnce(oldList.promise)
+      .mockReturnValue(newList.promise);
+    function Rows({ more = false }: { more?: boolean }) {
+      return (
+        <>
+          <NodeEventTitle {...buildEvent("TestObject", "gone")} />
+          {more && <NodeEventTitle {...buildEvent("TestObject", "source")} />}
+          {more && <NodeEventTitle {...buildEvent("TestObject", "another")} />}
+        </>
+      );
+    }
+    const component = await render(<Rows />);
+    await expect.poll(() => fetchAllBranches).toHaveBeenCalledTimes(1);
+    await component.rerender(<Rows more />);
+    oldList.resolve([primary, feature]);
+    const links = component.getByRole("link");
+    const path = "/objects/TestObject/node-id?branch=";
+    await expect.element(links.first()).toHaveAttribute("href", path + "feature");
+    await expect.poll(() => fetchAllBranches).toHaveBeenCalledTimes(2);
+    await expect.element(links.nth(1)).toHaveAttribute("href", path + "source");
+    await expect.element(links.nth(2)).toHaveAttribute("href", path + "another");
+
+    newList.resolve([primary, feature, source]);
+
+    await expect.element(links.nth(2)).toHaveAttribute("href", path + "feature");
+    await expect.element(links.nth(1)).toHaveAttribute("href", path + "source");
+    expect(fetchAllBranches).toHaveBeenCalledTimes(2);
+  });
 });

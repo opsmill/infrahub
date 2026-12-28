@@ -13,10 +13,7 @@ import { Id } from "@/shared/components/ui/id";
 import { Link } from "@/shared/components/ui/link";
 
 import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
-import {
-  CheckInstancesLink,
-  useCheckInstancesUrl,
-} from "@/entities/checks/ui/check-run-started-message";
+import { CheckInstancesLink } from "@/entities/checks/ui/check-run-started-message";
 import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
@@ -45,8 +42,6 @@ interface TaskItemDetailsProps {
 }
 
 export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
-  const checkInstancesUrl = useCheckInstancesUrl();
-
   const [search, setSearch] = React.useState("");
 
   const { taskId } = useParams();
@@ -143,7 +138,9 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
             return (
               <React.Fragment key={item.id}>
                 {relatedNode}
-                <CheckInstancesLink url={checkInstancesUrl(item.id, object.branch, item.kind)} />
+                <CheckInstancesLink
+                  url={objectUrls.details(item.kind, item.id, { tab: "instances", at: null })}
+                />
               </React.Fragment>
             );
           }}

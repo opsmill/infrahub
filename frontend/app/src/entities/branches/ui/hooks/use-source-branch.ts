@@ -15,22 +15,25 @@ export function useSourceBranch(name?: string | null) {
   const branches = useAtomValue(branchesByNameAtom);
   const known = name ? branches.get(name) : undefined;
   const missing = !known && branches.size ? name : null;
-  const { data, dataUpdatedAt, refetch } = useQuery({
+  const { data, dataUpdatedAt, isFetching, refetch } = useQuery({
     queryKey: branchesQueryKeys.sourceConfirmation(),
     queryFn: confirmSources,
     enabled: false,
     subscribed: !!missing,
   });
 
-  // Only a list fetched after this miss can confirm it, including a later refresh by another row.
-  const [baseline, setBaseline] = useState({ missing, dataUpdatedAt });
-  if (baseline.missing !== missing) setBaseline({ missing, dataUpdatedAt });
+  // A request already in flight can predate the missing branch. Wait for it before checking again.
+  const [baseline, setBaseline] = useState({ missing, dataUpdatedAt, waiting: isFetching });
+  if (baseline.missing !== missing || (baseline.waiting && !isFetching)) {
+    setBaseline({ missing, dataUpdatedAt, waiting: isFetching });
+  }
 
   useEffect(() => {
-    if (missing) refetch({ cancelRefetch: false });
-  }, [missing, refetch]);
+    if (missing && !baseline.waiting) refetch({ cancelRefetch: false });
+  }, [missing, baseline.waiting, refetch]);
 
-  const confirmed = missing && data?.size && dataUpdatedAt !== baseline.dataUpdatedAt;
+  const confirmed =
+    missing && !baseline.waiting && data?.size && dataUpdatedAt !== baseline.dataUpdatedAt;
   const source = known ?? (confirmed ? (data.get(missing) ?? null) : undefined);
   return {
     exists: !!source,
