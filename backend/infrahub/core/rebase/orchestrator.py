@@ -17,9 +17,9 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.diff.diff_locker import DiffLocker
-    from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
     from infrahub.core.diff.model.path import EnrichedDiffRoot, EnrichedDiffRootMetadata
     from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
+    from infrahub.core.merge.conflict_gate import DataConflictGate
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
     from infrahub.lock import InfrahubLockRegistry
@@ -30,7 +30,6 @@ if TYPE_CHECKING:
         BranchChangesReader,
         BranchMover,
         BranchRefreshAnnouncer,
-        ConflictChecker,
         GraphRebaser,
         RebaseEnder,
         RebaseStateStore,
@@ -81,7 +80,7 @@ class RebaseOrchestrator:
         refresh_announcer: BranchRefreshAnnouncer,
         diff_update_requester: BranchDiffUpdateRequester[EnrichedDiffRootMetadata],
         branch_changes_reader: BranchChangesReader,
-        conflict_checker: ConflictChecker,
+        conflict_gate: DataConflictGate,
         schema_rebaser: SchemaRebaser,
         graph_rebaser: GraphRebaser,
         branched_from_mover: BranchMover,
@@ -113,7 +112,7 @@ class RebaseOrchestrator:
         self.refresh_announcer = refresh_announcer
         self.diff_update_requester = diff_update_requester
         self.branch_changes_reader = branch_changes_reader
-        self.conflict_checker = conflict_checker
+        self.conflict_gate = conflict_gate
         self.schema_rebaser = schema_rebaser
         self.graph_rebaser = graph_rebaser
         self.branched_from_mover = branched_from_mover
@@ -197,7 +196,7 @@ class RebaseOrchestrator:
                 raise ValidationError(describe_diff_that_ends_before_rebase(branch_name=self.branch.name))
             # The rebase time is the end time of the diff, so the rebase leaves out a change that either branch receives while it runs.
             rebase_at = diff.to_time
-            owner_list_resolutions = await self.conflict_checker.check(diff=diff)
+            await self.conflict_gate.check(branch=self.branch)
             await self.schema_rebaser.validate_constraints(diff=diff)
             # A diff update after the rebase replaces this diff, so the changes of the branch are read before the move.
             branch_diff = await self.branch_changes_reader.read(diff=diff)
@@ -209,7 +208,6 @@ class RebaseOrchestrator:
         try:
             migrations = await self._rebase_under_graph_lock(
                 previous_branched_from=previous_branched_from,
-                owner_list_resolutions=owner_list_resolutions,
                 rebase_at=rebase_at,
                 context=context,
                 user_id=user_id,
@@ -227,7 +225,6 @@ class RebaseOrchestrator:
         self,
         *,
         previous_branched_from: Timestamp,
-        owner_list_resolutions: list[OwnerDiffResolution],
         rebase_at: Timestamp,
         context: InfrahubContext,
         user_id: str,
@@ -237,7 +234,6 @@ class RebaseOrchestrator:
             reading = await self.branched_from_mover.read_before_move(
                 branch=self.branch,
                 previous_branched_from=previous_branched_from,
-                owner_list_resolutions=owner_list_resolutions,
                 rebase_at=rebase_at,
             )
             schemas = await self.schema_rebaser.read_schemas_before_move()

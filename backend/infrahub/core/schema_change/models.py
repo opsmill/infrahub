@@ -95,7 +95,7 @@ class SchemaChangeApplication:
     updated_at: str
     updated_by: str
     source_branch: str | None = None
-    """The branch that was merged; set for a merge only."""
+    """The branch that was merged, or the default branch for a rebase; not set for a load or an apply."""
 
     branched_from: str | None = None
     """The `branched_from` that the branch had before a rebase; set for a rebase only."""

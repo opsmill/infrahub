@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Sequence
+    from collections.abc import AsyncGenerator, Mapping, Sequence
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import NodeEdgeStatuses
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import (
         StagedSchemaChange,
@@ -91,10 +92,16 @@ class RenamedKindNodeChangeReader(Protocol):
         """Return the nodes that the default branch deleted, gave an attribute or gave a peer; a peer that it removed is not read."""
         ...
 
-    async def get_nodes_given_an_attribute_on_branch(
-        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    async def get_nodes_changed_on_branch(
+        self,
+        *,
+        kinds: Sequence[str],
+        branch: str,
+        branched_from: Timestamp,
+        edge_statuses: NodeEdgeStatuses,
+        max_listed: int,
     ) -> list[KindNodeChanges]:
-        """Return the nodes to which the branch added an attribute."""
+        """Return the nodes whose vertex has an edge of the branch with one of these types and statuses, each node once."""
         ...
 
 
@@ -121,16 +128,37 @@ class MergeApplicationStore(Protocol):
         """Delete the applications of the merges of a branch that are not applied, and return how many were deleted."""
         ...
 
+    async def delete_merge_applications(self, *, branch: str, batch_size: int) -> int:
+        """Delete the applications of the operation for a branch, whatever their status, and return how many were deleted."""
+        ...
+
     async def create_merge_application(
-        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self,
+        *,
+        target_branch: str,
+        source_branch: str,
+        branched_from: Timestamp,
+        at: Timestamp,
+        steps: Sequence[PlannedStep],
+        user_id: str,
     ) -> CreatedMergeApplication:
-        """Create the running application of the merge at `at`, with one step for each planned step, in their order."""
+        """Create the running application of the operation at `at`, with one step for each planned step, in their order.
+
+        Args:
+            branched_from: The `branched_from` of the branch of the user before the operation; only the application of
+                a rebase stores it.
+
+        """
         ...
 
     async def close_merge_application(
         self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
     ) -> bool:
         """Set the application to refused, failed or rolled back with its error, and return whether it is stored."""
+        ...
+
+    async def create_step_validation_records(self, *, validations: Mapping[str, Sequence[ValidationOutcome]]) -> None:
+        """Create one validation record under each step for each of its outcomes, given by the ID of the step."""
         ...
 
     async def create_final_validation_records(

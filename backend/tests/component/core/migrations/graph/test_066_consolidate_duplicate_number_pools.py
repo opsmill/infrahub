@@ -14,6 +14,7 @@ from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.query.resource_manager import NumberPoolGetReserved
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.constants import StoredSchemaProcessing
 from infrahub.exceptions import NodeNotFoundError
 from tests.helpers.number_pool import add_pool_range
 
@@ -146,7 +147,9 @@ class TestMigration066:
 
         # SchemaAttribute parameters should all reference the oldest pool
         for branch in branches:
-            fresh_schema = await registry.schema.load_schema_from_db(db=db, branch=branch, validate_schema=False)
+            fresh_schema = await registry.schema.load_schema_from_db(
+                db=db, branch=branch, processing=StoredSchemaProcessing.NOT_VALIDATED
+            )
             test_device = fresh_schema.get_node(name="TestDevice")
             attr = test_device.get_attribute(name="serial_number")
             assert attr.parameters.number_pool_id == oldest_uuid

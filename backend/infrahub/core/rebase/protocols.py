@@ -13,6 +13,7 @@ if TYPE_CHECKING:
         EnrichedDiffConflict,
         EnrichedDiffRoot,
         EnrichedDiffRootMetadata,
+        TrackingId,
     )
     from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
     from infrahub.core.merge.application_closer import FailedMergeApplication
@@ -50,32 +51,31 @@ class BranchChangesReader(Protocol):
         ...
 
 
-class ConflictedDiffReader(Protocol):
-    """Reads the conflicts of a stored diff."""
+class ConflictLevelReader(Protocol):
+    """Reads the conflicts of the stored diff of a branch, each with its level."""
 
     def get_all_conflicts_with_level_for_diff(
-        self, *, diff_branch_name: str, diff_id: str
+        self, *, diff_branch_name: str, tracking_id: TrackingId
     ) -> AsyncGenerator[tuple[str, ConflictLevel, EnrichedDiffConflict]]:
         """Yield the path, the level and the conflict of each conflict of the diff."""
         ...
 
+
+class ConflictedDiffReader(ConflictLevelReader, Protocol):
+    """Reads the conflicts and the nodes of the stored diff of a branch."""
+
     async def get_one(
-        self, *, diff_branch_name: str, diff_id: str, filters: EnrichedDiffQueryFilters
+        self, *, diff_branch_name: str, tracking_id: TrackingId, filters: EnrichedDiffQueryFilters
     ) -> EnrichedDiffRoot:
         """Return the nodes of the diff that the filters keep."""
         ...
 
 
-class ConflictChecker(Protocol):
-    """Refuses the rebase of one branch for a conflict that a rebase cannot apply."""
+class OwnerListResolutionReader(Protocol):
+    """Reads the owner lists and the source lists that a rebase of a branch keeps."""
 
-    async def check(self, *, diff: EnrichedDiffRootMetadata) -> list[OwnerDiffResolution]:
-        """Return the holders whose conflict on an owner list or a source list is resolved for the branch.
-
-        Raises:
-            ValidationError: When a conflict needs a resolution for the branch or a change of the data.
-
-        """
+    async def read(self, *, branch: Branch) -> list[OwnerDiffResolution]:
+        """Return the holders whose conflict on an owner list or a source list is resolved for the branch."""
         ...
 
 
@@ -135,7 +135,6 @@ class BranchMover(Protocol):
         *,
         branch: Branch,
         previous_branched_from: Timestamp,
-        owner_list_resolutions: list[OwnerDiffResolution],
         rebase_at: Timestamp,
     ) -> BeforeMoveReading:
         """Return what the move writes again or checks, read before the edges of the branch move."""

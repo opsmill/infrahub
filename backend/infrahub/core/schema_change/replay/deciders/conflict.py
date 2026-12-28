@@ -19,13 +19,23 @@ CONFLICT_RESOLVED_REASONS = {
     ConflictSide.DEFAULT_BRANCH: SchemaChangeLeftOutReason.CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH,
 }
 
-UNRESOLVED_CONFLICT_ADVICE = (
+MERGE_UNRESOLVED_CONFLICT_ADVICE = (
     "Select the branch to keep for this conflict in a proposed change, and merge the proposed change."
 )
+"""What the user does about a conflict on a schema property that has no selection, for a merge."""
 
 
 class ConflictDecider(Decider):
     """Decides each operation on a property that both sides changed, from the side that the conflict selects."""
+
+    def __init__(self, *, unresolved_conflict_advice: str) -> None:
+        """Build the decider.
+
+        Args:
+            unresolved_conflict_advice: What the user does about a conflict with no selection, which ends its refusal.
+
+        """
+        self.unresolved_conflict_advice = unresolved_conflict_advice
 
     def decide(self, *, replay: Replay, decided: Decisions) -> Decisions:
         left_out: dict[tuple[int, int], SchemaChangeLeftOutReason] = {}
@@ -38,7 +48,7 @@ class ConflictDecider(Decider):
                 refusals.setdefault(
                     operation.change_index,
                     f"The conflict on the property '{resolution.property_name}' of "
-                    f"{resolution.element.description} is not resolved. {UNRESOLVED_CONFLICT_ADVICE}",
+                    f"{resolution.element.description} is not resolved. {self.unresolved_conflict_advice}",
                 )
             elif resolution.selected == replay.target_side:
                 left_out[operation.place] = CONFLICT_RESOLVED_REASONS[replay.target_side]

@@ -32,6 +32,7 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
@@ -1167,7 +1168,9 @@ def build_staged_impact_calculator(
         operation_checker=build_staged_operation_checker()
         if collaborators.operation_checker is None
         else collaborators.operation_checker,
-        planner=build_schema_replay_planner() if collaborators.planner is None else collaborators.planner,
+        planner=build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE)
+        if collaborators.planner is None
+        else collaborators.planner,
         step_validator=PlannedStepValidator(
             validation_runner=RecordingStepValidator() if collaborators.validator is None else collaborators.validator,
         ),

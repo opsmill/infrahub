@@ -198,16 +198,18 @@ async def later_applications(db: InfrahubDatabase, seeded_history: SeededSchemaC
     second_at = applied_1.at.add(minutes=2)
     second = await seed_application_with_steps(
         db=db,
-        branch=BRANCH_WITH_RUNNING_CHANGE,
-        application_type="rebase",
+        branch=MAIN,
+        application_type="merge",
+        source_branch=BRANCH_WITH_RUNNING_CHANGE,
         status="running",
         at=second_at,
         steps=[StepSeed(direction="default_on_branch", status="running", schema_change_id=applied_1.id, at=second_at)],
     )
     first = await seed_application_with_steps(
         db=db,
-        branch=BRANCH_WITH_CHANGES,
-        application_type="rebase",
+        branch=MAIN,
+        application_type="merge",
+        source_branch=BRANCH_WITH_CHANGES,
         status="applied",
         at=first_at,
         steps=[
@@ -287,8 +289,9 @@ async def applications_linked_to_the_first_operation(
     for application_id, at, steps in applications:
         await seed_application_with_steps(
             db=db,
-            branch=BRANCH_WITH_CHANGES,
-            application_type="rebase",
+            branch=MAIN,
+            application_type="merge",
+            source_branch=BRANCH_WITH_CHANGES,
             status="applied",
             at=at,
             steps=steps,
@@ -641,7 +644,7 @@ class TestSchemaChangeHistoryReader:
                         applied_1.at.to_string(),
                         None,
                     ),
-                    (first_step_id, 0, later_applications.first_id, "applied", BRANCH_WITH_CHANGES, first_at, None),
+                    (first_step_id, 0, later_applications.first_id, "applied", MAIN, first_at, None),
                 ],
             ),
             failed.id: (
@@ -663,13 +666,13 @@ class TestSchemaChangeHistoryReader:
             applied_1.id: (
                 4,
                 [
-                    (second_step_id, 1, later_applications.first_id, "applied", BRANCH_WITH_CHANGES, first_at, None),
+                    (second_step_id, 1, later_applications.first_id, "applied", MAIN, first_at, None),
                     (
                         later_applications.second_step_id,
                         0,
                         later_applications.second_id,
                         "running",
-                        BRANCH_WITH_RUNNING_CHANGE,
+                        MAIN,
                         later_applications.second_at.to_string(),
                         None,
                     ),

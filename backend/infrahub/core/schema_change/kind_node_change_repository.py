@@ -9,29 +9,19 @@ from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.protocols import RenamedKindNodeChangeReader
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping, Sequence
+    from collections.abc import Generator, Sequence
 
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import NodeEdgeStatuses
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
-_CHANGED_NODE_EDGES: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]] = {
+_CHANGED_NODE_EDGES: NodeEdgeStatuses = {
     DatabaseEdgeType.IS_PART_OF: (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
     DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,),
     DatabaseEdgeType.IS_RELATED: (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
 }
 """The edges of a node vertex that count, with their statuses; a removed attribute does not count, because only a schema
 change removes one and the merge replays that change on the node's new vertex."""
-
-_ADDED_ATTRIBUTE_EDGES: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]] = {
-    DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,),
-}
-
-_NODE_EDGE_PATTERNS: Mapping[DatabaseEdgeType, str] = {
-    DatabaseEdgeType.IS_PART_OF: "(n)-[e:IS_PART_OF]->()",
-    DatabaseEdgeType.HAS_ATTRIBUTE: "(n)-[e:HAS_ATTRIBUTE]->()",
-    DatabaseEdgeType.IS_RELATED: "(n)-[e:IS_RELATED]-()",
-}
-"""The pattern from a node vertex `n` along each edge type that can count; an `IS_RELATED` edge of a node points either way."""
 
 
 @dataclass(frozen=True)
@@ -48,9 +38,9 @@ class KindNodeChanges:
 class KindNodeChangesQuery(Query):
     """Return, by kind, the nodes that were on the default branch at `branched_from` and that one branch then changed.
 
-    A node counts when its vertex of that kind has an edge that `changed_on` wrote, after `changed_after` when it is
-    given, whose type is a key of `edge_statuses` and whose status is one of that key's statuses. An active edge that
-    has an end does not count, because the same side removed the attribute or the peer that the edge added.
+    A node counts when its vertex of that kind has an edge, in either direction, that `changed_on` wrote, after
+    `changed_after` when it is given, whose type is a key of `edge_statuses` and whose status is one of that key's
+    statuses. An edge that has an end does not count, because the same side then undid what the edge wrote.
 
     The read starts from the nodes of the kinds, so its cost follows the size of the renamed kinds, which the migration
     of the rename reads anyway, and not the number of edges that any branch wrote since `branched_from`.
@@ -69,7 +59,7 @@ class KindNodeChangesQuery(Query):
         branched_from: Timestamp,
         changed_on: str,
         changed_after: Timestamp | None,
-        edge_statuses: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]],
+        edge_statuses: NodeEdgeStatuses,
         max_listed: int,
         **kwargs: Any,
     ) -> None:
@@ -87,16 +77,6 @@ class KindNodeChangesQuery(Query):
             "max_listed": max_listed,
         }
         changed_after_filter = " AND e.from > $changed_after" if changed_after is not None else ""
-        edge_checks = [
-            f"""
-            EXISTS {{
-                MATCH {_NODE_EDGE_PATTERNS[edge_type]}
-                WHERE e.branch = $changed_on{changed_after_filter} AND e.status IN $edge_statuses.{edge_type.value}
-                AND (e.to IS NULL OR e.status <> $active)
-            }}
-            """
-            for edge_type in edge_statuses
-        ]
         query = """
         MATCH (n:Node)
         WHERE n.kind IN $kinds
@@ -105,13 +85,20 @@ class KindNodeChangesQuery(Query):
             WHERE e.branch = $default_branch AND e.status = $active AND e.from <= $branched_from
             AND (e.to IS NULL OR e.to > $branched_from)
         }
-        AND (%(edge_checks)s)
+        AND EXISTS {
+            MATCH (n)-[e:%(edge_types)s]-()
+            WHERE e.branch = $changed_on%(changed_after_filter)s AND e.status IN $edge_statuses[type(e)]
+            AND e.to IS NULL
+        }
         WITH n.kind AS kind, n.uuid AS node_id
         ORDER BY kind, node_id
         WITH kind, count(*) AS total, collect(node_id)[..$max_listed] AS listed_ids
         RETURN kind, listed_ids, total
         ORDER BY kind
-        """ % {"edge_checks": "OR".join(edge_checks)}
+        """ % {
+            "edge_types": "|".join(edge_type.value for edge_type in edge_statuses),
+            "changed_after_filter": changed_after_filter,
+        }
         self.add_to_query(query)
         self.return_labels = ["kind", "listed_ids", "total"]
 
@@ -148,16 +135,22 @@ class KindNodeChangeRepository(RenamedKindNodeChangeReader):
             max_listed=max_listed,
         )
 
-    async def get_nodes_given_an_attribute_on_branch(
-        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    async def get_nodes_changed_on_branch(
+        self,
+        *,
+        kinds: Sequence[str],
+        branch: str,
+        branched_from: Timestamp,
+        edge_statuses: NodeEdgeStatuses,
+        max_listed: int,
     ) -> list[KindNodeChanges]:
-        """Return the nodes from before `branched_from` to which the branch added an attribute."""
+        """Return the nodes from before `branched_from` whose vertex has an edge of the branch that counts, each node once."""
         return await self._read(
             kinds=kinds,
             branched_from=branched_from,
             changed_on=branch,
             changed_after=None,
-            edge_statuses=_ADDED_ATTRIBUTE_EDGES,
+            edge_statuses=edge_statuses,
             max_listed=max_listed,
         )
 
@@ -168,10 +161,10 @@ class KindNodeChangeRepository(RenamedKindNodeChangeReader):
         branched_from: Timestamp,
         changed_on: str,
         changed_after: Timestamp | None,
-        edge_statuses: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]],
+        edge_statuses: NodeEdgeStatuses,
         max_listed: int,
     ) -> list[KindNodeChanges]:
-        if not kinds:
+        if not kinds or not edge_statuses:
             return []
         query = KindNodeChangesQuery(
             kinds=kinds,

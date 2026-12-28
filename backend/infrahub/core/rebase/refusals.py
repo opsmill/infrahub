@@ -1,3 +1,46 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.exceptions import MergeRefusedError
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+
+REBASE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and rebase the branch again."
+"""What a user does about the failed validations of the schema changes of a rebase."""
+
+REBASE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Rebase the branch again to save them."
+"""What a user does when Infrahub refused a rebase and could not store what its validations found."""
+
+REBASE_UNRESOLVED_CONFLICT_ADVICE = (
+    "Resolve this conflict in favor of the branch, in a proposed change or with the ResolveDiffConflict mutation, or "
+    "update the schema so that both branches agree. Then rebase the branch again."
+)
+"""What a user does about a conflict on a schema property that has no selection, because a rebase keeps the side of the branch."""
+
+
+def refuse_rebase_for_data_constraints(
+    *, validations: Sequence[ValidationOutcome], has_stored_details: bool
+) -> MergeRefusedError:
+    """Refuse a rebase, and name each validation of the data that did not pass, its element and its number of failing nodes."""
+    lines = [
+        "Cannot rebase because data constraints failed.",
+        *(
+            outcome.describe(operations=())
+            for outcome in validations
+            if outcome.result is not SchemaChangeValidationResult.PASSED
+        ),
+        REBASE_REFUSED_BY_VALIDATIONS_ADVICE,
+    ]
+    if not has_stored_details:
+        lines.append(REBASE_DETAILS_NOT_SAVED_ADVICE)
+    return MergeRefusedError("\n".join(lines))
+
+
 def describe_running_rebase(*, branch_name: str) -> str:
     """Return the refusal of a request on a branch while a rebase of the branch runs."""
     return f"A rebase of branch '{branch_name}' is running. Wait until the rebase task ends, then retry."

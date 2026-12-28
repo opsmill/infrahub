@@ -123,7 +123,8 @@ async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_
     assert refusals[0].message == (
         "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
         "changed its value on 2 nodes (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d, "
-        "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the name "
+        "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' on the branch back to its value "
+        "when the branch was created or last rebased, rebase the branch, then set the value again under the name "
         "'vendor'."
     )
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
@@ -174,7 +175,8 @@ async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the
     assert refusal.nodes_total == 1
     assert refusal.message == (
         "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
-        "changed its value on 1 node (18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
+        "changed its value on 1 node (18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' on the "
+        "branch back to its value when the branch was created or last rebased, rebase the branch, then set the value "
         "again under the name 'vendor'."
     )
 
@@ -213,7 +215,7 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
     assert [refusal.count_message for refusal in refusals] == [
         "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch "
         "changed its value on 1 node. Set the value of 'manufacturer' on the default branch back to its value "
-        "when the branch was created, then set it under the name 'vendor' on the branch."
+        "when the branch was created or last rebased, then set it under the name 'vendor' on the branch."
     ]
     assert refusals == [
         RenamedFieldRefusal(
@@ -228,8 +230,8 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
     assert refusals[0].message == (
         "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch "
         "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' "
-        "on the default branch back to its value when the branch was created, then set it under the name "
-        "'vendor' on the branch."
+        "on the default branch back to its value when the branch was created or last rebased, then set it under the "
+        "name 'vendor' on the branch."
     )
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
     assert diff_reader.conflict_requests == [BRANCH_REQUEST]
@@ -246,7 +248,8 @@ async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_th
     assert refusal.nodes_total == 11
     assert refusal.count_message == (
         "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
-        "changed its value on 11 nodes. Rebase the branch, then set the value again under the name 'vendor'."
+        "changed its value on 11 nodes. Set the value of 'manufacturer' on the branch back to its value when the "
+        "branch was created or last rebased, rebase the branch, then set the value again under the name 'vendor'."
     )
     assert refusal.node_ids == (
         "18a2cd60-0001-4a6b-9c3d-2e4f6a8b0c1d",
@@ -267,7 +270,9 @@ async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_th
         "18a2cd60-0004-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0005-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0006-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0007-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0008-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0009-4a6b-9c3d-2e4f6a8b0c1d, "
-        "18a2cd60-0010-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the name 'vendor'."
+        "18a2cd60-0010-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' on the branch back to its value "
+        "when the branch was created or last rebased, rebase the branch, then set the value again under the name "
+        "'vendor'."
     )
 
 
@@ -287,7 +292,8 @@ async def test_changed_field_is_detected_before_a_refused_step(equivalence_base_
     assert refusal.node_ids == (ATLANTA_ID,)
     assert refusal.count_message == (
         "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
-        "changed its value on 1 node. Rebase the branch, then set the value again under the name 'vendor'."
+        "changed its value on 1 node. Set the value of 'manufacturer' on the branch back to its value when the "
+        "branch was created or last rebased, rebase the branch, then set the value again under the name 'vendor'."
     )
 
 
@@ -375,7 +381,8 @@ async def test_field_that_the_default_branch_renamed_twice_is_refused_with_its_l
     assert refusal.schema_change is plan.default_on_branch[2].schema_change
     assert refusal.message == (
         "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
-        "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
+        "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' on the "
+        "branch back to its value when the branch was created or last rebased, rebase the branch, then set the value "
         "again under the name 'vendor'."
     )
 
@@ -401,7 +408,8 @@ async def test_relationship_that_the_default_branch_renamed_and_the_branch_chang
     assert refusal.node_ids == (ATLANTA_ID,)
     assert refusal.message == (
         "The default branch renamed the relationship 'spare_sfps' of 'TestingDevice' to 'spares', and the branch "
-        "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
+        "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'spare_sfps' on the "
+        "branch back to its value when the branch was created or last rebased, rebase the branch, then set the value "
         "again under the name 'spares'."
     )
 

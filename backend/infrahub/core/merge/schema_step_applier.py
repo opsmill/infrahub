@@ -12,9 +12,9 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.merge.operation_branches import OperationBranches
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver
     from infrahub.core.models import SchemaDiff
     from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema_change.before_merge.protocols import MergeScopeResolver
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.core.schema_change.replay.planner import PlannedStep
@@ -89,7 +89,7 @@ class MergeSchemaStepApplier:
     def __init__(
         self,
         step_runner: SchemaReplayStepRunner,
-        scope_resolver: MigrationNodeScopeResolver,
+        scope_resolver: MergeScopeResolver,
         records: MergeApplicationStore,
         metadata_store: SchemaVertexMetadataStore,
         final_check: StepsFinalCheck,

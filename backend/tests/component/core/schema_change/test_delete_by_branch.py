@@ -15,8 +15,10 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeMigrationStatus,
     SchemaChangeRecordLabel,
     SchemaChangeStatus,
+    SchemaChangeStepDirection,
 )
 from infrahub.core.schema_change.factory import build_before_merge_result_repository, build_schema_change_repository
+from infrahub.core.schema_change.queries.branch_deletion import SchemaChangeDeleteByBranchQuery
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.log import FakeLogger
 from tests.component.core.schema_change.before_merge.helpers import result_with_data_validation
@@ -28,12 +30,17 @@ from tests.component.core.schema_change.helpers import (
     StepSeed,
     ValidationRecordSeed,
     apply_record_ids,
+    build_direct_planned_step,
     seed_application_with_steps,
     seed_impact_with_steps,
     stage_with_completed_impact,
     staged_record_ids,
+    store_applied_rebase,
+    store_applied_schema_change,
     store_failed_apply,
 )
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_change import (
     SEEDED_SUMMARY,
     BranchHistorySeed,
@@ -266,8 +273,12 @@ class StepDeletionContext:
     applied_merge: SeededStepParent
     """A merge of the deleted branch whose last step is skipped and linked to a schema change of that branch."""
 
+    applied_rebase: SeededStepParent
+    """A rebase of the deleted branch with a step of the default branch and a step of the branch."""
+
     impact: SeededStepParent
     other_branch_merge: SeededStepParent
+    other_branch_rebase: SeededStepParent
     other_branch_impact: SeededStepParent
     records_before: dict[str, StoredSchemaChangeRecord]
     """Every record of every branch before the deletion, by UUID."""
@@ -315,7 +326,7 @@ def _schema_changes_linked_to_step(records: dict[str, StoredSchemaChangeRecord],
 
 
 class TestDeleteStepRecordsByBranch:
-    """Deletes what a branch loaded, its merge that was not applied and its impact, and keeps its applied merge.
+    """Deletes what a branch loaded, its merge that was not applied, its rebase and its impact, and keeps its applied merge.
 
     The methods run in the order they are defined; the deletion happens in the second one.
     """
@@ -435,6 +446,32 @@ class TestDeleteStepRecordsByBranch:
             ],
             final_validations=[ValidationRecordSeed(field_name="color")],
         )
+        applied_rebase, other_branch_rebase = [
+            await seed_application_with_steps(
+                db=db,
+                branch=branch,
+                application_type="rebase",
+                status="applied",
+                at=applied_merge_at.add(minutes=15),
+                source_branch=MAIN,
+                branched_from=unapplied_merge_at,
+                steps=[
+                    StepSeed(
+                        direction=direction,
+                        status="applied",
+                        schema_change_id=schema_change.id,
+                        at=applied_merge_at.add(minutes=15, seconds=position),
+                        migrations=[MigrationRecordSeed(field_name="color", status="applied", causes=((0, "stated"),))],
+                        validations=[ValidationRecordSeed(field_name="color")],
+                    )
+                    for position, (direction, schema_change) in enumerate(
+                        (("default_on_branch", main_2), ("branch_on_default", branch_change)), start=1
+                    )
+                ],
+                final_validations=[ValidationRecordSeed(field_name="color"), ValidationRecordSeed(field_name="name")],
+            )
+            for branch, branch_change in ((DELETED_BRANCH, deleted_1), (OTHER_BRANCH, other_1))
+        ]
         impact = await seed_impact_with_steps(
             db=db,
             branch=DELETED_BRANCH,
@@ -499,8 +536,10 @@ class TestDeleteStepRecordsByBranch:
             ),
             unapplied_merge=unapplied_merge,
             applied_merge=applied_merge,
+            applied_rebase=applied_rebase,
             impact=impact,
             other_branch_merge=other_branch_merge,
+            other_branch_rebase=other_branch_rebase,
             other_branch_impact=other_branch_impact,
             records_before=await read_schema_change_records(db=db),
         )
@@ -516,8 +555,10 @@ class TestDeleteStepRecordsByBranch:
             for name, parent in (
                 ("unapplied_merge", context.unapplied_merge),
                 ("applied_merge", context.applied_merge),
+                ("applied_rebase", context.applied_rebase),
                 ("impact", context.impact),
                 ("other_branch_merge", context.other_branch_merge),
+                ("other_branch_rebase", context.other_branch_rebase),
                 ("other_branch_impact", context.other_branch_impact),
             )
         } == {
@@ -537,6 +578,14 @@ class TestDeleteStepRecordsByBranch:
                     "SchemaChangeValidation": 1,
                 }
             ),
+            "applied_rebase": Counter(
+                {
+                    "SchemaChangeApplication": 1,
+                    "SchemaChangeStep": 2,
+                    "SchemaChangeMigration": 2,
+                    "SchemaChangeValidation": 4,
+                }
+            ),
             "impact": Counter(
                 {
                     "SchemaChangeImpact": 1,
@@ -546,6 +595,14 @@ class TestDeleteStepRecordsByBranch:
                 }
             ),
             "other_branch_merge": Counter({"SchemaChangeApplication": 1, "SchemaChangeStep": 1}),
+            "other_branch_rebase": Counter(
+                {
+                    "SchemaChangeApplication": 1,
+                    "SchemaChangeStep": 2,
+                    "SchemaChangeMigration": 2,
+                    "SchemaChangeValidation": 4,
+                }
+            ),
             "other_branch_impact": Counter(
                 {
                     "SchemaChangeImpact": 1,
@@ -559,6 +616,32 @@ class TestDeleteStepRecordsByBranch:
             deleted_2.id
         ]
         assert sum(len(record.causes("SCHEMA_OPERATION_CAUSED_VALIDATION")) for record in records.values()) == 6
+
+    async def test_deletion_starts_from_the_index_of_each_branch_property_of_an_application(
+        self, db: InfrahubDatabase, context: StepDeletionContext
+    ) -> None:
+        await refresh_planner_statistics(db=db)
+
+        plan_operators = await explain_plan_operators(
+            db=db,
+            query=await SchemaChangeDeleteByBranchQuery.init(
+                db=db, branch_name=DELETED_BRANCH, batch_size=STEP_BATCH_SIZE
+            ),
+        )
+
+        operator_types = [operator.partition(": ")[0] for operator in plan_operators]
+        for branch_property in ("target_branch", "source_branch"):
+            assert [
+                operator
+                for operator in plan_operators
+                if "IndexSeek" in operator.partition(": ")[0]
+                and f"SchemaChangeApplication({branch_property})" in operator
+            ] != [], plan_operators
+        assert [
+            operator_type
+            for operator_type in operator_types
+            if operator_type.startswith(("AllNodesScan", "AllRelationshipsScan", "NodeByLabelScan"))
+        ] == [], plan_operators
 
     async def test_deletion_removes_the_schema_changes_of_the_branch_with_their_operations(
         self, db: InfrahubDatabase, context: StepDeletionContext
@@ -594,6 +677,13 @@ class TestDeleteStepRecordsByBranch:
         records = await read_schema_change_records(db=db)
 
         assert sorted(context.unapplied_merge.record_ids.intersection(records)) == []
+
+    async def test_deletion_removes_the_applied_rebase_of_the_branch_with_its_steps_and_records(
+        self, db: InfrahubDatabase, context: StepDeletionContext
+    ) -> None:
+        records = await read_schema_change_records(db=db)
+
+        assert sorted(context.applied_rebase.record_ids.intersection(records)) == []
 
     async def test_deletion_removes_the_impact_of_the_branch_with_its_steps_and_records(
         self, db: InfrahubDatabase, context: StepDeletionContext
@@ -633,6 +723,7 @@ class TestDeleteStepRecordsByBranch:
             _schema_change_and_operation_ids(records=before, schema_changes=kept_schema_changes)
             | _load_record_ids(records=before, schema_changes=kept_schema_changes).all
             | context.other_branch_merge.record_ids
+            | context.other_branch_rebase.record_ids
             | context.other_branch_impact.record_ids
         )
 
@@ -715,6 +806,47 @@ class TestDeleteStagedSchemaChangeByBranch:
     ) -> None:
         assert len(context.kept_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_FAILED_APPLY
         assert await read_schema_change_records(db=db) == context.kept_before
+
+
+async def test_deletion_of_a_rebased_branch_without_a_schema_change_leaves_only_those_of_the_default_branch(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    operations = build_seeded_operations(nbr_operations=1)
+    change = await store_applied_schema_change(
+        repository=build_schema_change_repository(db=db), branch=MAIN, operations=operations, version=1
+    )
+    before_rebase = await read_schema_change_records(db=db)
+    step = replace(
+        build_direct_planned_step(schema_change_id=change.schema_change_id, operations=operations),
+        direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH,
+    )
+    rebase_at = Timestamp()
+    await store_applied_rebase(
+        db=db,
+        default_branch=MAIN,
+        branch=DELETED_BRANCH,
+        branched_from=rebase_at.subtract(hours=1),
+        at=rebase_at,
+        steps=[step],
+    )
+    after_rebase = await read_schema_change_records(db=db)
+    assert Counter(after_rebase[uuid].label for uuid in after_rebase.keys() - before_rebase.keys()) == Counter(
+        {
+            "SchemaChangeApplication": 1,
+            "SchemaChangeStep": 1,
+            "SchemaChangeMigration": 1,
+            "SchemaChangeValidation": 2,
+        }
+    )
+
+    await BranchDataDeleter(
+        db=db,
+        batch_size=STEP_BATCH_SIZE,
+        schema_change_records=build_schema_change_repository(db=db),
+        log=FakeLogger(),
+    ).delete_branch_data(branch_name=DELETED_BRANCH)
+
+    assert await read_schema_change_records(db=db) == before_rebase
 
 
 async def test_deletion_removes_only_the_data_validations_of_the_deleted_branch(

@@ -63,18 +63,18 @@ Schema change 'infrainterface_description_update' (version 4): Both branches ren
 | The default branch removed a kind, an attribute or a relationship that the branch changed | Remove it on the branch as well |
 | The branch removed a kind, an attribute or a relationship that the default branch changed | Remove it on the default branch as well, or make the branch's changes again on a new branch without the removal |
 | One renamed an attribute or a relationship of a kind that the other renamed, or of a generic that such a kind inherits from | Make the branch's changes again on a new branch without the rename |
-| One renamed a kind, and the other set a reference to that kind under its old name, for example as the peer of a relationship | When the branch renamed the kind, make the branch's changes again on a new branch without the rename. When the default branch renamed it, rebase the branch |
-| One added a `NumberPool` attribute to a kind that the other renamed, or to a generic that such a kind inherits from | Rebase the branch |
+| One renamed a kind, and the other set a reference to that kind under its old name, for example as the peer of a relationship | When the branch renamed the kind, make the branch's changes again on a new branch without the rename. When the default branch renamed it, make the branch's changes again on a new branch created after the rename. You can also remove a relationship that the branch added |
+| One added a `NumberPool` attribute to a kind that the other renamed, or to a generic that such a kind inherits from | When the default branch renamed the kind, make the branch's changes again on a new branch created after the rename. When the branch renamed it, make the branch's changes again on a new branch without the rename |
 | Both changed the same property of the same schema element, and no branch is selected for this conflict | Select the branch to keep for this conflict in a Proposed Change, and merge the Proposed Change |
 
-A schema change that cannot be applied to the schema of the other branch for another reason refuses the merge with the error of that schema change.
+A schema change that cannot be applied to the schema of the other branch for another reason also refuses the merge, for example when the branch set a `human_friendly_id` that names an attribute that the default branch removed. The message holds the error of that schema change, then tells you to make the branch's changes again on a new branch, which starts with the current schema of the default branch.
 
 ### Values changed on a renamed attribute or relationship
 
 When one branch renamed an attribute or a relationship and the other branch changed its value on an object, the merge would lose that value. Infrahub refuses the merge before it writes, in two cases:
 
-- The default branch renamed the attribute or relationship, and the branch changed its value on an object that the branch did not create. The message tells you to rebase the branch, then set the value again under the new name.
-- The branch renamed the attribute or relationship, and the default branch changed its value on an object where the diff holds a conflict on it. The message tells you to set the value on the default branch back to its value when the branch was created, then set it under the new name on the branch.
+- The default branch renamed the attribute or relationship, and the branch changed its value on an object that the branch did not create. The message tells you to set the value on the branch back to its value when the branch was created or last rebased, rebase the branch, then set the value again under the new name.
+- The branch renamed the attribute or relationship, and the default branch changed its value on an object where the diff holds a conflict on it. The message tells you to set the value on the default branch back to its value when the branch was created or last rebased, then set it under the new name on the branch.
 
 The message names the attribute or relationship, the number of objects, and the IDs of the first 10 of them.
 

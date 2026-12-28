@@ -14,12 +14,13 @@ from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.rebase.branched_from_mover import BranchedFromMover
 from infrahub.core.rebase.combined_schema import CombinedSchemaRebaser
-from infrahub.core.rebase.conflict_checker import RebaseConflictChecker
+from infrahub.core.rebase.conflict_gate import RebaseConflictGate
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE, REBASE_EDGE_BATCH_SIZE
 from infrahub.core.rebase.deletion_guard import BranchDeletionGuard, DeletionBranchRefresher
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.graph_rebaser import BranchGraphRebaser
 from infrahub.core.rebase.orchestrator import RebaseOrchestrator
+from infrahub.core.rebase.owner_list_resolution_reader import DiffOwnerListResolutionReader
 from infrahub.core.rebase.rebase_locker import RebaseLocker
 from infrahub.core.rebase.rollback_parts import RebaseGraphReverter, RebaseStateRestorer
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
@@ -262,16 +263,19 @@ def build_rebase_orchestrator(
         refresh_announcer=refresh_announcer,
         diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=diff_coordinator),
         branch_changes_reader=branch_changes_reader,
-        conflict_checker=RebaseConflictChecker(
-            branch=branch,
-            diff_repository=diff_repository,
-            schema_manager=registry.schema,
-            exclusion_plan_builder=MergeExclusionPlanBuilder(),
-        ),
+        conflict_gate=RebaseConflictGate(conflict_reader=diff_repository),
         schema_rebaser=schema_rebaser,
         graph_rebaser=graph_rebaser,
         branched_from_mover=BranchedFromMover(
-            db=db, default_branch=default_branch, schema_manager=registry.schema, log=log
+            db=db,
+            default_branch=default_branch,
+            schema_manager=registry.schema,
+            owner_list_resolution_reader=DiffOwnerListResolutionReader(
+                diff_reader=diff_repository,
+                schema_manager=registry.schema,
+                exclusion_plan_builder=MergeExclusionPlanBuilder(),
+            ),
+            log=log,
         ),
         rollback_handler=rollback_handler,
         clock=Timestamp,

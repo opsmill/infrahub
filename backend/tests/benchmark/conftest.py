@@ -12,6 +12,7 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from pytest_codspeed import BenchmarkFixture
 
+from infrahub.auth.session import AccountSession
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import BranchSupportType
@@ -202,11 +203,18 @@ def benchmark_branch(fleet: Fleet) -> Branch:
 
 
 @pytest.fixture
+def benchmark_account_session() -> AccountSession | None:
+    """The account that `run_graphql` reads as, none by default. A module whose query needs an account overrides this fixture."""
+    return None
+
+
+@pytest.fixture
 async def run_graphql(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
     db: InfrahubDatabase,
     benchmark_branch: Branch,
+    benchmark_account_session: AccountSession | None,
 ) -> Callable[..., Any]:
     """Run a GraphQL operation once to check it, warm it up, then measure it.
 
@@ -216,7 +224,9 @@ async def run_graphql(
 
     def _run(source: str, check: Callable[[dict[str, Any]], None], variables: dict[str, Any] | None = None) -> None:
         benchmark_branch.update_schema_hash()
-        gql_params = exec_async(prepare_graphql_params, db=db, branch=benchmark_branch)
+        gql_params = exec_async(
+            prepare_graphql_params, db=db, branch=benchmark_branch, account_session=benchmark_account_session
+        )
         arguments: dict[str, Any] = {
             "schema": gql_params.schema,
             "source": source,

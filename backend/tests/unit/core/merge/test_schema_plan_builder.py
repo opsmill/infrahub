@@ -11,6 +11,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import (
     SchemaConflictSelection,
     SchemaConflictSelections,
 )
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.repository import AppliedSchemaChanges
 from infrahub.core.timestamp import Timestamp
 from tests.unit.core.merge.helpers import BRANCHED_FROM, FixedMergeSchemaSource, FixedStoredSchemaChangeReader
@@ -53,7 +54,7 @@ def _build_plan_builder(
         schema_reader=schema_reader,
         records=FixedStoredSchemaChangeReader({DEFAULT_BRANCH_NAME: NO_SCHEMA_CHANGE, BRANCH_NAME: branch_changes}),
         selection_reader=selection_reader,
-        planner=build_schema_replay_planner(),
+        planner=build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE),
     )
 
 

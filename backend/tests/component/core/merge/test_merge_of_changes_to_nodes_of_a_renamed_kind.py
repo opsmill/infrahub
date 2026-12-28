@@ -12,6 +12,7 @@ from infrahub.core.constants import RelationshipStatus
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.ownership.models import NODE_HOLDER
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
@@ -21,11 +22,13 @@ from infrahub.core.schema_change.kind_node_change_repository import (
     KindNodeChanges,
     KindNodeChangesQuery,
 )
+from infrahub.core.schema_change.replay.renamed_kind_node_detector import ADDED_ATTRIBUTE_CHANGES, EVERY_NODE_CHANGE
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeSchemaChangesRefusedError
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import active_value_labels
+from tests.helpers.ownership import set_owners
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
@@ -40,6 +43,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import NodeEdgeStatuses
     from infrahub.database import InfrahubDatabase
 
 BRANCH_NAME = "rename-tag"
@@ -49,6 +53,7 @@ LABEL = "TestingLabel"
 OWNER = "TestingOwner"
 BADGE = "TestingBadge"
 STICKER = "TestingSticker"
+STAMP = "TestingStamp"
 READ_FIELDS = ("name", "color", "owners")
 MAX_LISTED = 10
 
@@ -222,9 +227,13 @@ class KindNodeChangeDataset:
 
     The default branch changed the name of `tag-value`, added a peer to `tag-peer-added`, deleted `tag-deleted`, added
     a peer to `tag-peer-removed` and then removed it, added the attribute `color` to the badges, removed the attribute
-    `color` from the stickers and created `tag-after`. The branch added a peer to `tag-branch-peer`, added the
-    attribute `size` to the stickers, added the attribute `size` to the badges and then removed it, and created
-    `sticker-on-branch` with a size.
+    `color` from the stickers and created `tag-after`. The branch added a peer to `tag-branch-peer`, removed the peer of
+    `tag-branch-peer-removed`, added a peer to `tag-branch-peer-added-then-removed` and then removed it, deleted
+    `tag-branch-deleted` and `tag-branch-deleted-without-peer`, added a peer to `tag-branch-peer-then-deleted` and then
+    deleted it, set an owner on `tag-branch-owner`, changed the owner of `tag-branch-owner-set-back` and set it back, made
+    `tag-branch-source-of-an-owner` a source of `owner-two`, changed the name of `tag-branch-value`, added the attribute
+    `size` to the stickers, added the attribute `size` to the badges and then removed it, removed the attribute `color` from
+    the stamps, and created `sticker-on-branch` with a size.
     """
 
     branch: Branch
@@ -249,7 +258,7 @@ async def _update_tag(db: InfrahubDatabase, branch: Branch, tag_id: str, **value
 class EdgeReadCase:
     name: str
     changed_on_default_branch: bool
-    edge_statuses: dict[DatabaseEdgeType, tuple[RelationshipStatus, ...]]
+    edge_statuses: NodeEdgeStatuses
 
 
 EDGE_READ_CASES: list[EdgeReadCase] = [
@@ -266,6 +275,11 @@ EDGE_READ_CASES: list[EdgeReadCase] = [
         name="branch_from_its_attribute_edges",
         changed_on_default_branch=False,
         edge_statuses={DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,)},
+    ),
+    EdgeReadCase(
+        name="branch_from_the_edges_of_every_change",
+        changed_on_default_branch=False,
+        edge_statuses=EVERY_NODE_CHANGE.edge_statuses,
     ),
 ]
 NODE_KIND_INDEX_SEEK = re.compile(r"^NodeIndexSeek\S*: RANGE INDEX n:Node\(kind\) WHERE kind ")
@@ -289,6 +303,7 @@ class TestKindNodeChangeRepository:
                 kind_definition("Tag", attributes=[NAME], relationships=[OWNERS]),
                 kind_definition("Badge", attributes=[NAME]),
                 kind_definition("Sticker", attributes=[NAME, COLOR]),
+                kind_definition("Stamp", attributes=[NAME, COLOR]),
             ),
         )
         owner_one = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="owner-one")
@@ -301,13 +316,28 @@ class TestKindNodeChangeRepository:
             "tag-deleted",
             "tag-peer-removed",
             "tag-branch-peer",
+            "tag-branch-peer-removed",
+            "tag-branch-peer-added-then-removed",
+            "tag-branch-deleted",
+            "tag-branch-peer-then-deleted",
+            "tag-branch-owner",
+            "tag-branch-source-of-an-owner",
+            "tag-branch-value",
+            "tag-branch-owner-set-back",
         ):
             tag = await create_and_save(db=db, branch=default_branch, schema=TAG, name=name, owners=[owner_one])
             node_ids[name] = tag.id
+        await set_owners(
+            db=db, branch=default_branch, node_id=node_ids["tag-branch-owner-set-back"], owner_ids=(owner_one.id,)
+        )
+        tag = await create_and_save(db=db, branch=default_branch, schema=TAG, name="tag-branch-deleted-without-peer")
+        node_ids["tag-branch-deleted-without-peer"] = tag.id
         for name in ("badge-one", "badge-two"):
             node_ids[name] = (await create_and_save(db=db, branch=default_branch, schema=BADGE, name=name)).id
         sticker = await create_and_save(db=db, branch=default_branch, schema=STICKER, name="sticker-one", color="blue")
         node_ids["sticker-one"] = sticker.id
+        stamp = await create_and_save(db=db, branch=default_branch, schema=STAMP, name="stamp-one", color="red")
+        node_ids["stamp-one"] = stamp.id
         branch = await create_branch(branch_name=BRANCH_NAME, db=db)
 
         await _update_tag(db, default_branch, node_ids["tag-value"], name="tag-value-renamed")
@@ -328,9 +358,33 @@ class TestKindNodeChangeRepository:
         )
         node_ids["tag-after"] = (await create_and_save(db=db, branch=default_branch, schema=TAG, name="tag-after")).id
 
-        await _update_tag(db, branch, node_ids["tag-branch-peer"], owners=[owner_one.id, owner_two.id])
+        both_owners = [owner_one.id, owner_two.id]
+        await _update_tag(db, branch, node_ids["tag-branch-peer"], owners=both_owners)
+        await _update_tag(db, branch, node_ids["tag-branch-peer-removed"], owners=[])
+        await _update_tag(db, branch, node_ids["tag-branch-peer-added-then-removed"], owners=both_owners)
+        await _update_tag(db, branch, node_ids["tag-branch-peer-added-then-removed"], owners=[owner_one.id])
+        await _update_tag(db, branch, node_ids["tag-branch-peer-then-deleted"], owners=both_owners)
+        for name in ("tag-branch-deleted", "tag-branch-deleted-without-peer", "tag-branch-peer-then-deleted"):
+            deleted = await NodeManager.get_one(db=db, branch=branch, id=node_ids[name], raise_on_error=True)
+            await deleted.delete(db=db)
+        await _update_tag(db, branch, node_ids["tag-branch-value"], name="tag-branch-value-renamed")
+        await set_owners(db=db, branch=branch, node_id=node_ids["tag-branch-owner"], owner_ids=(owner_two.id,))
+        for owner in (owner_two, owner_one):
+            await set_owners(db=db, branch=branch, node_id=node_ids["tag-branch-owner-set-back"], owner_ids=(owner.id,))
+        await set_owners(
+            db=db,
+            branch=branch,
+            node_id=owner_two.id,
+            owner_ids=(node_ids["tag-branch-source-of-an-owner"],),
+            holder=NODE_HOLDER.sources(),
+        )
         await load_schema_file(
-            db=db, branch=branch, schema_file=schema_file(kind_definition("Sticker", attributes=[NAME, COLOR, SIZE]))
+            db=db,
+            branch=branch,
+            schema_file=schema_file(
+                kind_definition("Sticker", attributes=[NAME, COLOR, SIZE]),
+                kind_definition("Stamp", attributes=[NAME, {**COLOR, "state": "absent"}]),
+            ),
         )
         await load_schema_file(
             db=db, branch=branch, schema_file=schema_file(kind_definition("Badge", attributes=[NAME, SIZE]))
@@ -383,14 +437,46 @@ class TestKindNodeChangeRepository:
         self, repository: KindNodeChangeRepository, dataset: KindNodeChangeDataset
     ) -> None:
         """A peer that the branch added does not count, nor an attribute that it added and then removed."""
-        changes = await repository.get_nodes_given_an_attribute_on_branch(
+        changes = await repository.get_nodes_changed_on_branch(
             kinds=[TAG, BADGE, STICKER],
             branch=dataset.branch.name,
             branched_from=dataset.branched_from,
+            edge_statuses=ADDED_ATTRIBUTE_CHANGES.edge_statuses,
             max_listed=MAX_LISTED,
         )
 
         assert changes == [KindNodeChanges(kind=STICKER, node_ids=dataset.sorted_ids("sticker-one"), total=1)]
+
+    async def test_every_node_whose_vertex_has_an_edge_of_the_branch_is_read_once(
+        self, repository: KindNodeChangeRepository, dataset: KindNodeChangeDataset
+    ) -> None:
+        """A new value, a peer added and then removed, an owner set back and a change of the default branch do not count.
+
+        An attribute that the branch added and then removed counts, because its removal leaves an open edge on the branch.
+        """
+        changes = await repository.get_nodes_changed_on_branch(
+            kinds=[TAG, BADGE, STICKER, STAMP],
+            branch=dataset.branch.name,
+            branched_from=dataset.branched_from,
+            edge_statuses=EVERY_NODE_CHANGE.edge_statuses,
+            max_listed=MAX_LISTED,
+        )
+
+        tags = (
+            "tag-branch-peer",
+            "tag-branch-peer-removed",
+            "tag-branch-deleted",
+            "tag-branch-deleted-without-peer",
+            "tag-branch-peer-then-deleted",
+            "tag-branch-owner",
+            "tag-branch-source-of-an-owner",
+        )
+        assert changes == [
+            KindNodeChanges(kind=BADGE, node_ids=dataset.sorted_ids("badge-one", "badge-two"), total=2),
+            KindNodeChanges(kind=STAMP, node_ids=dataset.sorted_ids("stamp-one"), total=1),
+            KindNodeChanges(kind=STICKER, node_ids=dataset.sorted_ids("sticker-one"), total=1),
+            KindNodeChanges(kind=TAG, node_ids=dataset.sorted_ids(*tags), total=len(tags)),
+        ]
 
     @pytest.mark.parametrize("case", EDGE_READ_CASES, ids=lambda case: case.name)
     async def test_read_starts_from_the_nodes_of_the_kinds(

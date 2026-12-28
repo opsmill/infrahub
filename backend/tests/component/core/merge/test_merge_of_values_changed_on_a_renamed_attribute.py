@@ -85,7 +85,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
         expected = (
             "The branch renamed the attribute 'name' of 'TestingCard' to 'title', and the default branch changed its "
             f"value on 1 node ({card_id}). Set the value of 'name' on the default branch back to its value when the "
-            "branch was created, then set it under the name 'title' on the branch."
+            "branch was created or last rebased, then set it under the name 'title' on the branch."
         )
 
         with pytest.raises(MergeSchemaChangesRefusedError, match=f"^{re.escape(expected)}$"):

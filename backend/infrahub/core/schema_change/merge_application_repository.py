@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from infrahub_sdk.uuidt import UUIDT
 
@@ -28,18 +28,20 @@ from infrahub.core.schema_change.models import (
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.protocols import MergeApplicationStore
+from infrahub.core.schema_change.queries.impact import WRITE_STEP_VALIDATIONS_SUBQUERY
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping, Sequence
+    from collections.abc import Collection, Generator, Mapping, Sequence
 
     from infrahub.core.query import CypherValue
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.record_serializer import (
         RecordProperties,
         SchemaChangeRecordSerializer,
+        ValidationCreateParameter,
     )
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -53,6 +55,9 @@ CLOSED_MERGE_STATUSES = frozenset(
     }
 )
 """The statuses of a merge that did not write its schema changes to the default branch."""
+
+UNAPPLIED_STATUSES = frozenset(SchemaChangeApplicationStatus) - {SchemaChangeApplicationStatus.APPLIED}
+"""Every status except applied."""
 
 FAILED_MIGRATION_STATUSES = (SchemaChangeMigrationStatus.FAILED, SchemaChangeMigrationStatus.RUNNING)
 """The statuses of the migration record of a migration that returned errors, or that raised."""
@@ -72,6 +77,11 @@ class ApplicationScope:
     application_type: SchemaChangeApplicationType
     branch_property: ApplicationBranchProperty
     """The property that names the branch of the user, which the queries write into their text."""
+
+    @property
+    def stores_branched_from(self) -> bool:
+        """Whether an application stores the `branched_from` that the branch of the user had before the operation."""
+        return self.application_type is SchemaChangeApplicationType.REBASE
 
 
 def _record_properties(value: CypherValue, label: str) -> Mapping[str, CypherValue]:
@@ -166,6 +176,46 @@ class MergeStepStatusUpdateQuery(Query):
     def get_data(self) -> bool:
         """Return whether the step was found."""
         return self.get_result() is not None
+
+
+class ApplicationStepValidationsParameter(TypedDict):
+    """The validation records to create under one stored step."""
+
+    step_id: str
+    validations: list[ValidationCreateParameter]
+
+
+class ApplicationStepValidationCreateQuery(Query):
+    """Create the validation records of stored steps, and an edge from each stored operation that caused one.
+
+    The operations are those of the schema change of the step. A cause whose operation position that schema change
+    does not hold creates no edge, and the record is created without it.
+    """
+
+    name = "schema-change-application-step-validation-create"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = True
+
+    def __init__(self, steps: Sequence[ApplicationStepValidationsParameter], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["steps"] = [dict(step) for step in steps]
+        query = (
+            """
+        UNWIND $steps AS planned
+        MATCH (step:%(step_label)s {uuid: planned.step_id})
+        CALL (step) {
+            MATCH (step)<-[:%(schema_change_has_step)s]-(:%(schema_change_label)s)
+                -[:%(has_operation)s]->(operation:%(operation_label)s)
+            RETURN collect(operation) AS operations
+        }
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.add_to_query(WRITE_STEP_VALIDATIONS_SUBQUERY)
+        self.add_to_query("RETURN step.uuid AS step_id")
+        self.return_labels = ["step_id"]
 
 
 class MergeFinalValidationCreateQuery(Query):
@@ -474,28 +524,35 @@ class MergeApplicationCloseQuery(Query):
         return self.get_result() is not None
 
 
-class MergeApplicationDeleteUnappliedQuery(Query):
-    """Delete the applications of a scope for a branch that are not applied, with every record under them.
+class MergeApplicationDeleteQuery(Query):
+    """Delete the applications of a scope for a branch that have one of the statuses given, with every record under them.
 
     In this order, each in batches that commit on their own: the migration and validation records of their steps, the
     validation records that hang from them, their steps, then the applications. A deletion that stops part way leaves
     no record that the next run does not reach. It needs an auto-commit transaction.
     """
 
-    name = "schema-change-merge-application-delete-unapplied"
+    name = "schema-change-merge-application-delete"
     type = QueryType.WRITE
     insert_return = False
     insert_limit = False
 
-    def __init__(self, scope: ApplicationScope, branch_name: str, batch_size: int, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        scope: ApplicationScope,
+        branch_name: str,
+        statuses: Collection[SchemaChangeApplicationStatus],
+        batch_size: int,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
         self.params["application_type"] = scope.application_type.value
         self.params["batch_size"] = batch_size
-        self.params["applied_status"] = SchemaChangeApplicationStatus.APPLIED.value
+        self.params["statuses"] = [status.value for status in statuses]
         query = """
         MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status <> $applied_status
+        WHERE application.application_type = $application_type AND application.status IN $statuses
         MATCH (application)-[:%(application_has_step)s]->(:%(step_label)s)
             -[:%(step_has_migration)s|%(step_has_validation)s]->(step_record)
         CALL (step_record) {
@@ -503,21 +560,21 @@ class MergeApplicationDeleteUnappliedQuery(Query):
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_step_records
         MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status <> $applied_status
+        WHERE application.application_type = $application_type AND application.status IN $statuses
         MATCH (application)-[:%(application_has_validation)s]->(validation:%(validation_label)s)
         CALL (validation) {
             DETACH DELETE validation
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_validations
         MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status <> $applied_status
+        WHERE application.application_type = $application_type AND application.status IN $statuses
         MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
         CALL (step) {
             DETACH DELETE step
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_steps
         MATCH (application:%(application_label)s {%(branch_property)s: $branch_name})
-        WHERE application.application_type = $application_type AND application.status <> $applied_status
+        WHERE application.application_type = $application_type AND application.status IN $statuses
         CALL (application) {
             DETACH DELETE application
         } IN TRANSACTIONS OF $batch_size ROWS
@@ -710,16 +767,27 @@ class MergeApplicationRepository(MergeApplicationStore):
         await query.execute(db=self.db)
 
     async def create_merge_application(
-        self, *, target_branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+        self,
+        *,
+        target_branch: str,
+        source_branch: str,
+        branched_from: Timestamp,
+        at: Timestamp,
+        steps: Sequence[PlannedStep],
+        user_id: str,
     ) -> CreatedMergeApplication:
-        """Create the running application of a merge at `at`, with one step for each planned step, in their order.
+        """Create the running application of a merge or a rebase at `at`, with one step for each planned step, in their order.
 
         A step that applies no operation is stored as skipped, and every other step as waiting. Each step is linked
         to the schema change that it reads, and stores the operations that it leaves out.
 
         Args:
-            target_branch: The branch that the merge writes, which is the default branch.
-            source_branch: The branch that is merged.
+            target_branch: The branch that the operation writes: the default branch for a merge, the rebased branch
+                for a rebase.
+            source_branch: The branch whose changes the operation brings in: the merged branch for a merge, the default
+                branch for a rebase.
+            branched_from: The `branched_from` of the branch of the user before the operation; only the application of
+                a rebase stores it.
 
         Raises:
             QueryError: When the schema change of a step is not stored; nothing is created.
@@ -731,6 +799,7 @@ class MergeApplicationRepository(MergeApplicationStore):
             target_branch=target_branch,
             application_type=self.scope.application_type,
             source_branch=source_branch,
+            branched_from=branched_from.to_string() if self.scope.stores_branched_from else None,
             status=SchemaChangeApplicationStatus.RUNNING,
             at=at.to_string(),
             created_at=created_at,
@@ -800,6 +869,39 @@ class MergeApplicationRepository(MergeApplicationStore):
         )
         await self._write(query=query)
         return query.get_data()
+
+    async def create_step_validation_records(self, *, validations: Mapping[str, Sequence[ValidationOutcome]]) -> None:
+        """Create one validation record under each step for each of its outcomes, with the index of the outcome as its position.
+
+        Each record is linked to the stored operation of each of its causes, among the operations of the schema change
+        of the step.
+
+        Args:
+            validations: The outcomes of each step, by the ID of the step. A step with no outcome gets no record.
+
+        Raises:
+            QueryError: When none of the steps that have an outcome is stored.
+
+        """
+        created_at = Timestamp().to_string()
+        steps = [
+            ApplicationStepValidationsParameter(
+                step_id=step_id,
+                validations=[
+                    self.serializer.validation_to_create_parameter(
+                        record=build_validation_record(
+                            position=position, outcome=outcome, created_at=created_at, error=outcome.error
+                        ),
+                        causes=outcome.causes,
+                    )
+                    for position, outcome in enumerate(outcomes)
+                ],
+            )
+            for step_id, outcomes in validations.items()
+            if outcomes
+        ]
+        if steps:
+            await self._write(query=ApplicationStepValidationCreateQuery(steps=steps))
 
     async def create_final_validation_records(
         self, *, application_id: str, validations: Sequence[ValidationOutcome]
@@ -1014,9 +1116,9 @@ class MergeApplicationRepository(MergeApplicationStore):
         return [position for position in range(nbr_applied + len(left_out)) if position not in left_out]
 
     async def delete_unapplied_merge_applications(self, *, branch: str, batch_size: int) -> int:
-        """Delete the applications of the merges of a branch that are not applied, with their steps and every record under them.
+        """Delete the applications of the scope for a branch that are not applied, with their steps and every record under them.
 
-        An applied merge of the branch is kept. The deletion must run outside a transaction, because it commits each
+        An applied one is kept. The deletion must run outside a transaction, because it commits each
         batch of `batch_size` records on its own; a transient error runs it again, and the run deletes what the
         batches already committed did not.
 
@@ -1024,7 +1126,28 @@ class MergeApplicationRepository(MergeApplicationStore):
             The number of applications deleted.
 
         """
-        query = MergeApplicationDeleteUnappliedQuery(scope=self.scope, branch_name=branch, batch_size=batch_size)
+        return await self._delete_applications(branch=branch, statuses=UNAPPLIED_STATUSES, batch_size=batch_size)
+
+    async def delete_merge_applications(self, *, branch: str, batch_size: int) -> int:
+        """Delete every application of the scope for a branch, whatever its status, with their steps and every record under them.
+
+        The applications of another type are kept, such as the loads of a branch whose rebase is deleted. The deletion
+        must run outside a transaction, because it commits each batch of `batch_size` records on its own.
+
+        Returns:
+            The number of applications deleted.
+
+        """
+        return await self._delete_applications(
+            branch=branch, statuses=frozenset(SchemaChangeApplicationStatus), batch_size=batch_size
+        )
+
+    async def _delete_applications(
+        self, *, branch: str, statuses: Collection[SchemaChangeApplicationStatus], batch_size: int
+    ) -> int:
+        query = MergeApplicationDeleteQuery(
+            scope=self.scope, branch_name=branch, statuses=statuses, batch_size=batch_size
+        )
         await self._write(query=query)
         return query.get_data()
 

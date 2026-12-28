@@ -15,7 +15,6 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.diff.diff_locker import DiffLocker
-from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRoot
 from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.merge.rollback_handler import PreMergeState
@@ -71,7 +70,7 @@ from tests.unit.core.rebase.helpers import (
     RecordingBranchGraphRebaser,
     RecordingBranchRefreshAnnouncer,
     RecordingCombinedSchemaRebaser,
-    RecordingConflictChecker,
+    RecordingConflictGate,
     RecordingRebaseStateStore,
     RecordingRollbackHandler,
     RecordingStagedSchemaChangeReader,
@@ -143,17 +142,12 @@ DIFF_LOCK_KEY_OF_ANOTHER_BRANCH = "lock.diff-update.main__interface-speeds"
 
 SCHEMA_HASH = SchemaBranchHash(main="5f2a9c1e")
 SCHEMA_HASH_AFTER_ANOTHER_REBASE = SchemaBranchHash(main="c47d0b83")
-OWNER_LIST_RESOLUTION = OwnerDiffResolution(
-    node_uuid="1c8e7d42-9f0b-4e55-8a31-6d2f4b7c9e10",
-    holder=HolderKey(vertex=HolderVertex.NODE),
-    owner_ids=("9a4b2c6d-3e1f-4a70-b582-0c7d9e3f1a24",),
-)
 READING = BeforeMoveReading(
     owner_lists=[
         (
-            OWNER_LIST_RESOLUTION.node_uuid,
-            OWNER_LIST_RESOLUTION.holder,
-            StoredOwnerState(owner_ids=OWNER_LIST_RESOLUTION.owner_ids),
+            "1c8e7d42-9f0b-4e55-8a31-6d2f4b7c9e10",
+            HolderKey(vertex=HolderVertex.NODE),
+            StoredOwnerState(owner_ids=("9a4b2c6d-3e1f-4a70-b582-0c7d9e3f1a24",)),
         )
     ],
     node_uuids_to_check=["4d6e8f10-2a3b-4c5d-9e7f-1a2b3c4d5e6f"],
@@ -233,7 +227,7 @@ class Rebase:
     refresh_announcer: RecordingBranchRefreshAnnouncer
     diff_coordinator: FixedEndTimeDiffCoordinator
     branch_changes_reader: FixedBranchChangesReader
-    conflict_checker: RecordingConflictChecker
+    conflict_gate: RecordingConflictGate
     schema_rebaser: RecordingCombinedSchemaRebaser
     graph_rebaser: RecordingBranchGraphRebaser
     branched_from_mover: RecordingBranchedFromMover
@@ -393,9 +387,7 @@ def build_rebase(
     )
     diff_coordinator = FixedEndTimeDiffCoordinator(calls=calls, to_times=diff_to_times)
     branch_changes_reader = FixedBranchChangesReader(calls=calls, changes=build_branch_changes())
-    conflict_checker = RecordingConflictChecker(
-        calls=calls, owner_list_resolutions=[OWNER_LIST_RESOLUTION], error=failures.check_error
-    )
+    conflict_gate = RecordingConflictGate(calls=calls, error=failures.check_error)
     schema_rebaser = RecordingCombinedSchemaRebaser(
         calls=calls,
         results=SchemaRebaserResults(schemas=SCHEMAS_BEFORE_REBASE, migrations=[MIGRATION]),
@@ -436,7 +428,7 @@ def build_rebase(
         refresh_announcer=refresh_announcer,
         diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=diff_coordinator),
         branch_changes_reader=branch_changes_reader,
-        conflict_checker=conflict_checker,
+        conflict_gate=conflict_gate,
         schema_rebaser=schema_rebaser,
         graph_rebaser=graph_rebaser,
         branched_from_mover=branched_from_mover,
@@ -458,7 +450,7 @@ def build_rebase(
         refresh_announcer=refresh_announcer,
         diff_coordinator=diff_coordinator,
         branch_changes_reader=branch_changes_reader,
-        conflict_checker=conflict_checker,
+        conflict_gate=conflict_gate,
         schema_rebaser=schema_rebaser,
         graph_rebaser=graph_rebaser,
         branched_from_mover=branched_from_mover,
@@ -482,14 +474,13 @@ async def test_rebase_runs_its_steps_in_order_and_gives_each_step_what_the_steps
     assert rebase.refresh_announcer.nbr_announcements == NBR_ANNOUNCEMENTS_OF_A_REBASE
     assert rebase.diff_coordinator.updates == [(rebase.default_branch, rebase.branch)]
     [diff] = rebase.diff_coordinator.returned
-    assert rebase.conflict_checker.checked_diffs == [diff]
+    assert rebase.conflict_gate.checked_branches == [rebase.branch]
     assert rebase.schema_rebaser.validated_diffs == [diff]
     assert rebase.branch_changes_reader.diffs == [diff]
     assert rebase.branched_from_mover.reads == [
         BeforeMoveRead(
             branch=rebase.branch,
             previous_branched_from=Timestamp(BRANCHED_FROM),
-            owner_list_resolutions=[OWNER_LIST_RESOLUTION],
             rebase_at=REBASE_AT,
         )
     ]
@@ -846,7 +837,7 @@ async def test_rebase_requests_the_diff_once_more_when_the_first_diff_ends_befor
     assert rebase.diff_coordinator.updates == [(rebase.default_branch, rebase.branch)] * 2
     [first_diff, second_diff] = rebase.diff_coordinator.returned
     assert (first_diff.to_time, second_diff.to_time) == (DIFF_END_BEFORE_THE_STATE_STARTED, REBASE_AT)
-    assert rebase.conflict_checker.checked_diffs == [second_diff]
+    assert rebase.conflict_gate.checked_branches == [rebase.branch]
     assert rebase.schema_rebaser.validated_diffs == [second_diff]
     assert rebase.branch_changes_reader.diffs == [second_diff]
     assert rebase.graph_rebaser.passes == [
@@ -887,7 +878,7 @@ async def test_rebase_restores_the_state_and_runs_no_check_when_the_second_diff_
         SECOND_DIFF_END_BEFORE_THE_STATE_STARTED,
     ]
     assert rebase.state_store.restores == [StateRestore(branch=rebase.branch, user_id=USER_ID)]
-    assert rebase.conflict_checker.checked_diffs == []
+    assert rebase.conflict_gate.checked_branches == []
     assert rebase.schema_rebaser.validated_diffs == []
     assert rebase.graph_rebaser.passes == []
     assert rebase.rollback_handler.rollbacks == []

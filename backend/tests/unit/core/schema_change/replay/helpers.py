@@ -17,6 +17,7 @@ from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.protocols import BranchDiffReader, RenamedKindNodeChangeReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.replay.step_runner import StepRecordStore
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage
     from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import NodeEdgeStatuses
     from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.models.validate_migration import (
         SchemaValidateMigrationData,
@@ -204,7 +206,7 @@ def plan_schema_changes(
     branch_changes: Sequence[StoredSchemaChange],
 ) -> SchemaReplayPlan:
     """Plan the merge of a branch and a default branch that started from `base_schema` and applied these schema changes."""
-    return build_schema_replay_planner().plan(
+    return build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan(
         ancestor_schema=base_schema,
         default_branch_schema=schema_after(schema=base_schema, schema_changes=default_branch_changes),
         branch_schema=schema_after(schema=base_schema, schema_changes=branch_changes),
@@ -329,7 +331,10 @@ class KindNodeChangeRequest:
 
 
 class FakeRenamedKindNodeChangeReader(RenamedKindNodeChangeReader):
-    """Returns the node changes of each side that it was built with, for the kinds asked for, and keeps each request."""
+    """Returns the node changes of each side that it was built with, for the kinds asked for, and keeps each request.
+
+    `requested_edge_statuses` holds the edges that each read of the branch asked for.
+    """
 
     def __init__(
         self,
@@ -340,6 +345,7 @@ class FakeRenamedKindNodeChangeReader(RenamedKindNodeChangeReader):
         self.default_branch_changes = list(default_branch_changes)
         self.branch_changes = list(branch_changes)
         self.requests: list[KindNodeChangeRequest] = []
+        self.requested_edge_statuses: list[NodeEdgeStatuses] = []
 
     async def get_nodes_changed_on_default_branch(
         self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
@@ -351,9 +357,16 @@ class FakeRenamedKindNodeChangeReader(RenamedKindNodeChangeReader):
         )
         return [change for change in self.default_branch_changes if change.kind in kinds]
 
-    async def get_nodes_given_an_attribute_on_branch(
-        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    async def get_nodes_changed_on_branch(
+        self,
+        *,
+        kinds: Sequence[str],
+        branch: str,
+        branched_from: Timestamp,
+        edge_statuses: NodeEdgeStatuses,
+        max_listed: int,
     ) -> list[KindNodeChanges]:
+        self.requested_edge_statuses.append(edge_statuses)
         self.requests.append(
             KindNodeChangeRequest(
                 changed_on=branch, kinds=tuple(kinds), branched_from=branched_from, max_listed=max_listed

@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry, SchemaChangeValidationPage
+    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
     from infrahub.core.schema_change.models import (
         CausedValidation,
         SchemaChange,
@@ -65,7 +66,6 @@ if TYPE_CHECKING:
         SchemaChangeStep,
         StoredLeftOutOperation,
     )
-    from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
     from infrahub.permissions.manager import PermissionManager
@@ -332,11 +332,16 @@ def build_schema_change_application_node(
     )
 
 
-async def get_latest_merge_application_node(
-    *, db: InfrahubDatabase, source_branch: str, loaders: SchemaChangeLoaders, default_branch: str
+async def get_latest_application_node(
+    *, repository: MergeApplicationRepository, branch: str, loaders: SchemaChangeLoaders, default_branch: str
 ) -> SchemaChangeApplicationNodeValue | None:
-    """Return the latest merge application of the source branch, if it has one."""
-    application = await build_merge_application_repository(db=db).get_latest_merge_summary(branch=source_branch)
+    """Return the latest application of a branch that the repository holds, if there is one.
+
+    Args:
+        repository: The repository of the type of application to read: the merges or the rebases.
+
+    """
+    application = await repository.get_latest_merge_summary(branch=branch)
     if application is None:
         return None
     return build_schema_change_application_node(application=application, loaders=loaders, default_branch=default_branch)
@@ -683,8 +688,11 @@ async def schema_change_impact_merge_application_resolver(
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
-        return await get_latest_merge_application_node(
-            db=db, source_branch=parent.branch, loaders=parent.loaders, default_branch=parent.default_branch
+        return await get_latest_application_node(
+            repository=build_merge_application_repository(db=db),
+            branch=parent.branch,
+            loaders=parent.loaders,
+            default_branch=parent.default_branch,
         )
 
 

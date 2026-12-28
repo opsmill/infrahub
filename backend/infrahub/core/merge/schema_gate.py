@@ -11,8 +11,8 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
 from infrahub.core.schema_change.record_errors import MERGE_RECORD_ERRORS
+from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
-    MERGE_DETAILS_NOT_SAVED_ADVICE,
     MergeConflictsUnresolvedError,
     MergeConstraintsViolatedError,
     MergeRefusedError,
@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.timestamp import Timestamp
 
 log = get_logger()
 
@@ -110,6 +109,31 @@ class GateValidationRecorder(Protocol):
         ...
 
 
+class DataConstraintsRefusal(Protocol):
+    """Builds the refusal of an operation whose data violates a constraint."""
+
+    def __call__(
+        self, *, validations: Sequence[ValidationOutcome], has_stored_details: bool
+    ) -> MergeRefusedError | MergeConstraintsViolatedError:
+        """Return the error to raise.
+
+        Args:
+            validations: The outcome of each validation of the data, including those that passed.
+            has_stored_details: Whether the details of the validations are stored.
+
+        """
+        ...
+
+
+def refuse_merge_for_data_constraints(
+    *,
+    validations: Sequence[ValidationOutcome],  # noqa: ARG001
+    has_stored_details: bool,
+) -> MergeConstraintsViolatedError:
+    """Refuse a merge, and name no validation, because the pre-merge result of the branch shows them."""
+    return MergeConstraintsViolatedError(result_stored=has_stored_details)
+
+
 class MergeSchemaGate:
     """Checks the schema changes of both sides of one merge before its first write, and stores the application of the merge."""
 
@@ -122,6 +146,8 @@ class MergeSchemaGate:
         records: MergeApplicationStore,
         branches: OperationBranches,
         validations_advice: str,
+        details_not_saved_advice: str,
+        data_constraints_refusal: DataConstraintsRefusal,
     ) -> None:
         self.reader = reader
         self.step_validator = step_validator
@@ -130,6 +156,8 @@ class MergeSchemaGate:
         self.records = records
         self.branches = branches
         self.validations_advice = validations_advice
+        self.details_not_saved_advice = details_not_saved_advice
+        self.data_constraints_refusal = data_constraints_refusal
 
     async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
         """Stop at the first refusal and record it in the application of the merge.
@@ -140,7 +168,8 @@ class MergeSchemaGate:
 
         Raises:
             MergeSchemaChangesRefusedError: When a step, a rename or a step validation refuses the merge.
-            MergeRefusedError: When the diff holds a conflict that the entry point of the merge does not accept.
+            MergeRefusedError: When the diff holds a conflict that the entry point of the operation does not accept, or when
+                the data violates a constraint and the refusal of the operation names it.
             MergeConflictsUnresolvedError: When a conflict of the diff is not resolved.
             MergeConstraintsViolatedError: When the data changes violate a constraint and no step validation failed.
             ImpactValidationError: When a validation could not run and no step validation had failed.
@@ -230,9 +259,11 @@ class MergeSchemaGate:
 
     def _validation_refusal(
         self, *, steps: Sequence[PlannedStep], validation: BeforeMergeValidation, has_stored_details: bool
-    ) -> MergeSchemaChangesRefusedError | MergeConstraintsViolatedError:
+    ) -> MergeRefusedError | MergeConstraintsViolatedError:
         if not validation.has_failed_step:
-            return MergeConstraintsViolatedError(result_stored=has_stored_details)
+            return self.data_constraints_refusal(
+                validations=validation.data_validations, has_stored_details=has_stored_details
+            )
         text = build_refusal_text(
             steps=steps,
             refusals=(),
@@ -240,7 +271,7 @@ class MergeSchemaGate:
             validations_advice=self.validations_advice,
         )
         if not has_stored_details:
-            text = f"{text}\n{MERGE_DETAILS_NOT_SAVED_ADVICE}"
+            text = f"{text}\n{self.details_not_saved_advice}"
         return MergeSchemaChangesRefusedError(text)
 
     async def _refuse(
@@ -260,6 +291,7 @@ class MergeSchemaGate:
         return await self.records.create_merge_application(
             target_branch=self.branches.target.name,
             source_branch=self.branches.source.name,
+            branched_from=Timestamp(self.branches.user_branch.get_branched_from()),
             at=merge_at,
             steps=steps,
             user_id=user_id,

@@ -7,7 +7,7 @@ from infrahub.core.schema_change.applier import ATTRIBUTE_KIND_KEY
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.replay.deciders.decider import Decider
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
-from infrahub.core.schema_change.replay.refusals import REBASE_ADVICE, SIDE_TEXTS
+from infrahub.core.schema_change.replay.refusals import RENAMED_KIND_ADVICE, SIDE_TEXTS
 from infrahub.core.schema_change.replay.side_replay import Decisions
 
 if TYPE_CHECKING:
@@ -41,7 +41,7 @@ class NumberPoolDecider(Decider):
                     operation.change_index,
                     f"{source_text} added the NumberPool attribute '{attribute_name}' to "
                     f"{operation.kind.description}, which {SIDE_TEXTS[replay.target_side]} renamed to "
-                    f"'{renamed_on_target[operation.kind].kind}'. {REBASE_ADVICE}",
+                    f"'{renamed_on_target[operation.kind].kind}'. {RENAMED_KIND_ADVICE[replay.target_side]}",
                 )
                 continue
             inheriting = replay.renamed_kind_inheriting(generic=operation.kind)
@@ -51,6 +51,6 @@ class NumberPoolDecider(Decider):
                     operation.change_index,
                     f"{source_text} added the NumberPool attribute '{attribute_name}' to the generic "
                     f"'{operation.kind.kind}', and {SIDE_TEXTS[replay.target_side]} renamed {origin.description}, "
-                    f"which inherits from it, to '{renamed.kind}'. {REBASE_ADVICE}",
+                    f"which inherits from it, to '{renamed.kind}'. {RENAMED_KIND_ADVICE[replay.target_side]}",
                 )
         return Decisions(refusals=refusals)

@@ -19888,38 +19888,39 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** A schema change application or merge attempt. A refused merge can have no steps. */
+/** A schema change application, merge attempt or rebase attempt. A refused merge or rebase can have no steps. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
-  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
+  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. For a rebase: the rebase time, which is the new `branched_from` of the branch after a successful rebase. */
   at: Scalars['DateTime']['output'];
   /** The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply. */
   branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
   /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
   error: Maybe<Scalars['String']['output']>;
-  /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
+  /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. For a rebase: the validations of constraints raised by data changes on the branch that belong to no schema change, which ran before the first write. Empty for a load, an apply, and a merge that did not reach its last step. */
   final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
-  /** Branch that was merged. Null for a load, a rebase and an apply. */
+  /** Branch that the schema changes come from, when they cross from one branch to another. For a merge: the branch that was merged. For a rebase: the default branch. Null for a load and an apply. */
   source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
+  /** The steps of the application. For a rebase: one for each schema change of the default branch that the rebase applied to the branch, then one for each schema change of the branch. Each step of a rebase holds its migrations and the validations that ran before the first write. */
   steps: InfrahubSchemaChangeSteps;
-  /** Branch that the schema changes were applied to. For a merge: the default branch. */
+  /** Branch that the schema changes were applied to. For a merge: the default branch. For a rebase: the branch that was rebased. */
   target_branch: Scalars['String']['output'];
   type: SchemaChangeApplicationType;
   updated_at: Scalars['DateTime']['output'];
 };
 
 
-/** A schema change application or merge attempt. A refused merge can have no steps. */
+/** A schema change application, merge attempt or rebase attempt. A refused merge or rebase can have no steps. */
 export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
-/** A schema change application or merge attempt. A refused merge can have no steps. */
+/** A schema change application, merge attempt or rebase attempt. A refused merge or rebase can have no steps. */
 export type InfrahubSchemaChangeApplicationStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -20098,7 +20099,7 @@ export type InfrahubSchemaChangeNode = {
   parent: Maybe<InfrahubSchemaChangeParent>;
   source: SchemaChangeSource;
   status: SchemaChangeStatus;
-  /** The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
+  /** The steps of the schema change, one for each load, merge or apply that holds it and for the rebase of its branch, in the order of the `at` of their applications. Each step names its application in `application`. A rebase of another branch that applied the schema change to that branch is not listed: InfrahubSchemaChangeRebaseApplication returns it. */
   steps: InfrahubSchemaChangeSteps;
   summary: Scalars['String']['output'];
   /** Time of the last change of the record. */
@@ -20127,7 +20128,7 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
-  /** Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
+  /** Migrations that the operation caused: those of the `steps` of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
   migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
@@ -20209,9 +20210,9 @@ export type InfrahubSchemaChangeStep = {
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
-  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a staged impact. */
+  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step of a merge with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a rebase or a staged impact. */
   target_version: Maybe<Scalars['Int']['output']>;
-  /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
+  /** The validations of this schema change in an impact, or in a rebase, which runs them before its first write. Empty for a step of another application: a merge validates after its last step, in `final_validations`. */
   validations: InfrahubSchemaChangeValidations;
 };
 
@@ -20260,7 +20261,7 @@ export type InfrahubSchemaChangeValidation = {
   causes: Array<InfrahubSchemaChangeValidationCause>;
   /** Name of the constraint, for example "attribute.optional.update". */
   constraint_name: Scalars['String']['output'];
-  /** The reason for an ERROR, when available. Pre-merge checks omit checker errors. */
+  /** The reason for an ERROR, when available. Pre-merge checks and rebases omit checker errors. */
   error: Maybe<Scalars['String']['output']>;
   failing_nodes: InfrahubSchemaChangeFailingNodes;
   field_name: Maybe<Scalars['String']['output']>;
@@ -29058,6 +29059,8 @@ export type Query = {
   InfrahubSchemaChangeBeforeMergeResult: Maybe<InfrahubSchemaChangeImpact>;
   /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
   InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
+  /** Retrieve the latest rebase application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. A branch holds at most one rebase application: each rebase removes the application of the earlier rebase when it starts. Null when the branch holds none, which is the case after an accepted rebase with no schema change to apply, after a rebase whose validations could not run, and after the branch is deleted. Requires an authenticated account. */
+  InfrahubSchemaChangeRebaseApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
   /** Retrieve the status of all infrahub workers. */
   InfrahubStatus: Status;
@@ -42213,6 +42216,11 @@ export type QueryInfrahubSchemaChangeMergeApplicationArgs = {
 };
 
 
+export type QueryInfrahubSchemaChangeRebaseApplicationArgs = {
+  branch: Scalars['String']['input'];
+};
+
+
 export type QueryInfrahubSearchAnywhereArgs = {
   case_sensitive?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -43492,11 +43500,11 @@ export type ScheduledWorkflows = {
 /** Status of one load, merge or rebase that applied schema changes to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
-  /** A load that failed, or a merge that stopped and is not rolled back yet. */
+  /** A load that failed, or a merge or a rebase that stopped and is not rolled back yet. */
   FAILED: 'FAILED',
-  /** A merge that was refused before any write to the default branch. */
+  /** A merge that was refused before any write to the default branch, or a rebase that was refused before any write to the branch. */
   REFUSED: 'REFUSED',
-  /** A merge that failed and whose writes were rolled back. */
+  /** A merge or a rebase that failed and whose writes were rolled back. */
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING'
 } as const;
@@ -43509,7 +43517,7 @@ export const SchemaChangeApplicationType = {
   /** A schema load, a dropdown or enum mutation, or the core schema update. */
   LOAD: 'LOAD',
   MERGE: 'MERGE',
-  /** No application has this type yet. */
+  /** A rebase of a branch. Its steps apply the schema changes that the default branch got after the branch was created or last rebased, then the branch's own schema changes. */
   REBASE: 'REBASE'
 } as const;
 
@@ -43683,11 +43691,11 @@ export const SchemaChangeStepStatus = {
   FAILED: 'FAILED',
   /** A step of a before-merge result after a step that the merge would refuse. */
   NOT_CHECKED: 'NOT_CHECKED',
-  /** The merge was refused, or failed before this step started. */
+  /** The merge or the rebase was refused, or failed before this step started. */
   NOT_REACHED: 'NOT_REACHED',
   /** A step of an impact whose validations all passed. */
   PASSES: 'PASSES',
-  /** The step was applied, and a later step of the same merge failed. */
+  /** The step was applied, and a later step of the same merge or rebase failed. */
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING',
   /** Every operation of the step was left out. */
