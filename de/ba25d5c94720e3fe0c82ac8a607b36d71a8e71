@@ -1,0 +1,21 @@
+backend/infrahub/core/migrations/graph/m090_delete_copied_edges_of_renamed_attributes.py
+  s_9a64a5d23b2f9c::t_156671d00bc6be 8,141-143,161,176-180,193-194,199-202
+backend/tests/component/core/migrations/graph/test_090_delete_copied_edges_of_renamed_attributes.py
+  s_9a64a5d23b2f9c::t_a4b4c1547ccd8b 48,54,146,154-155,164,168,175,235-254,542-543,604,647-650,655,688
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "deba25d5c94720e3fe0c82ac8a607b36d71a8e71",
+  "prompts": {},
+  "sessions": {
+    "s_9a64a5d23b2f9c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a314a01-b2d6-4e52-bc6e-246291157814",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
