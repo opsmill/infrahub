@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.shard_foundation
 
-REPOSITORY_FIXTURE = Path(__file__).resolve().parents[3] / "backend/tests/fixtures/repos/conflict-01/initial__main"
+REPOSITORY_FIXTURE = Path(__file__).resolve().parents[3] / "backend/tests/fixtures/repos/watch-config/initial__main"
 
 
 @dataclass(frozen=True)
@@ -101,15 +101,9 @@ async def artifact_checks(
         proposed_change = await create_node(
             "CoreProposedChange", name=prefix, source_branch=prefix, destination_branch="main"
         )
-        query = await create_node("CoreGraphQLQuery", name=prefix, query="query { CoreAccount { count } }")
         targets = await create_node("CoreStandardGroup", name=prefix)
-        transform = await create_node(
-            "CoreTransformJinja2",
-            name=prefix,
-            query=query.id,
-            repository=repository_node.id,
-            template_path="unused.j2",
-        )
+        # A concurrent Git sync deletes transforms that the repository does not declare.
+        transform = await infrahub_client.get(kind="CoreTransformJinja2", repository__ids=[repository_node.id])
 
         groups = []
         for group_index, group_name in enumerate(("A", "B")):
