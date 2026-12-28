@@ -59,6 +59,7 @@ class DependentNodesQuery(Query):
         query = """
 // --------------------
 // start with all possible active Relationship paths on a branch we care about
+// the index on uuid belongs to the Node label, so peer needs that label
 // --------------------
 MATCH (node:%(node_kind)s)%(lstart)s[r1:IS_RELATED]%(lend)s(rel:Relationship {name: $rel_identifier})%(rstart)s[r2:IS_RELATED]%(rend)s(peer:Node)
 WHERE peer.uuid IN $peer_uuids
