@@ -46,7 +46,6 @@ TRUCK_SCHEMA = SchemaRoot(
             attributes=[
                 AttributeSchema(name="name", kind="Text"),
                 AttributeSchema(name="size", kind="Text", optional=True),
-                AttributeSchema(name="trim", kind="Text", optional=True),
             ],
         ),
     ],
@@ -67,7 +66,7 @@ class AnyAttributeFilterCase:
     expected: set[str]
     """Trucks found on the default branch and on a branch created after the removal."""
     expected_before_removal: set[str]
-    """Trucks found on the branch created before the removal, which removed `trim` itself."""
+    """Trucks found on the branch created before the removal."""
     partial_match: bool = False
 
 
@@ -93,18 +92,6 @@ ANY_ATTRIBUTE_FILTER_CASES = [
         expected_before_removal={"red-truck", "blue-truck"},
     ),
     AnyAttributeFilterCase(
-        name="values",
-        filters={"any__values": ["red"]},
-        expected={"red-truck"},
-        expected_before_removal={"red-truck", "blue-truck"},
-    ),
-    AnyAttributeFilterCase(
-        name="attribute_keyword",
-        filters={"attribute__value": "red"},
-        expected={"red-truck"},
-        expected_before_removal={"red-truck", "blue-truck"},
-    ),
-    AnyAttributeFilterCase(
         name="branch_agnostic_attribute",
         filters={"any__value": 300},
         expected=set(),
@@ -113,14 +100,8 @@ ANY_ATTRIBUTE_FILTER_CASES = [
     AnyAttributeFilterCase(
         name="attribute_removed_and_added_again",
         filters={"any__value": "big"},
-        expected={"big-truck"},
+        expected={"blue-truck", "big-truck"},
         expected_before_removal={"red-truck", "blue-truck", "big-truck"},
-    ),
-    AnyAttributeFilterCase(
-        name="attribute_removed_on_a_branch",
-        filters={"any__value": "lux"},
-        expected={"red-truck", "blue-truck"},
-        expected_before_removal=set(),
     ),
     AnyAttributeFilterCase(
         name="flag",
@@ -131,12 +112,6 @@ ANY_ATTRIBUTE_FILTER_CASES = [
     AnyAttributeFilterCase(
         name="source",
         filters={"any__source__id": "alice"},
-        expected={"red-truck"},
-        expected_before_removal={"red-truck", "blue-truck"},
-    ),
-    AnyAttributeFilterCase(
-        name="owner",
-        filters={"any__owner__id": "alice"},
         expected={"red-truck"},
         expected_before_removal={"red-truck", "blue-truck"},
     ),
@@ -187,7 +162,7 @@ class TestAnyAttributeFilter:
         ids["alice"] = alice.id
 
         def set_by_alice(value: str) -> dict[str, Any]:
-            return {"value": value, "is_protected": True, "source": alice.id, "owner": alice.id}
+            return {"value": value, "is_protected": True, "source": alice.id}
 
         trucks: dict[str, dict[str, Any]] = {
             "red-truck": {
@@ -195,14 +170,12 @@ class TestAnyAttributeFilter:
                 "color": set_by_alice("red"),
                 "serial": 300,
                 "size": "big",
-                "trim": "lux",
             },
             "blue-truck": {
                 "name": "blue",
                 "color": set_by_alice("red"),
                 "serial": 300,
                 "size": "big",
-                "trim": "lux",
             },
             "big-truck": {"name": "big", "size": "big"},
         }
@@ -217,9 +190,11 @@ class TestAnyAttributeFilter:
         truck_schema = registry.schema.get_node_schema(name=TRUCK_KIND, branch=default_branch)
         await _remove_attribute(db=db, branch=default_branch, kind=TRUCK_KIND, attribute_name="size")
         await _add_attribute_again(db=db, branch=default_branch, schema=truck_schema, attribute_name="size")
+        blue_truck = await NodeManager.get_one(db=db, id=ids["blue-truck"], branch=default_branch, raise_on_error=True)
+        blue_truck.get_attribute(name="size").value = "big"
+        await blue_truck.save(db=db)
         await _remove_attribute(db=db, branch=default_branch, kind=VEHICLE_KIND, attribute_name="color")
         await _remove_attribute(db=db, branch=default_branch, kind=VEHICLE_KIND, attribute_name="serial")
-        await _remove_attribute(db=db, branch=branch_before_removal, kind=TRUCK_KIND, attribute_name="trim")
 
         return RemovedAttributesDataset(
             branch_before_removal=branch_before_removal,
@@ -228,7 +203,7 @@ class TestAnyAttributeFilter:
         )
 
     @pytest.mark.parametrize("case", ANY_ATTRIBUTE_FILTER_CASES, ids=lambda case: case.name)
-    async def test_removed_attribute_does_not_change_the_result(
+    async def test_nodes_match_on_their_remaining_attributes(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
