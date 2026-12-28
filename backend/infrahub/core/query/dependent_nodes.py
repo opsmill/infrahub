@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
@@ -8,6 +9,88 @@ from infrahub.core.query import Query, QueryType
 if TYPE_CHECKING:
     from infrahub.core.constants import RelationshipDirection
     from infrahub.database import InfrahubDatabase
+
+
+# Below this margin both starts read about the same number of edges.
+START_FROM_PEERS_MIN_EDGE_RATIO = 2
+
+# Neo4j stores no count per relationship name, so the count stops here to keep its cost the same on every database.
+MAX_COUNTED_RELATIONSHIPS = 10_000
+
+
+@dataclass(frozen=True)
+class DependentNodesStartCounts:
+    """What each start of a dependent nodes lookup reads, over every branch and including deleted relationships."""
+
+    peer_edges: int
+    """The edges of the peers, whatever the name of their relationships."""
+    kind_edges: int
+    """The edges of every node of the kind, whatever the name of their relationships."""
+    named_relationships: int
+    """The relationships with the name of the lookup, counted up to `MAX_COUNTED_RELATIONSHIPS`."""
+
+    @property
+    def start_from_peers(self) -> bool:
+        """Whether the edges of the peers are clearly fewer than what the lookup reads from its other end."""
+        edges_to_beat = self.kind_edges
+        if self.named_relationships < MAX_COUNTED_RELATIONSHIPS:
+            edges_to_beat = min(edges_to_beat, self.named_relationships)
+        return self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO <= edges_to_beat
+
+
+class DependentNodesStartQuery(Query):
+    """Count what each start of a dependent nodes lookup reads, without expanding a relationship."""
+
+    name = "relationship_dependents_start"
+    type = QueryType.READ
+
+    def __init__(
+        self,
+        node_kind: str,
+        relationship_identifier: str,
+        relationship_direction: RelationshipDirection,
+        peer_uuids: list[str],
+    ) -> None:
+        super().__init__()
+        self.params = {
+            "rel_identifier": relationship_identifier,
+            "peer_uuids": peer_uuids,
+            "max_counted_relationships": MAX_COUNTED_RELATIONSHIPS,
+        }
+        query_arrows = self.get_query_arrows(direction=relationship_direction)
+        query = """
+CALL () {
+    MATCH (peer:Node)
+    WHERE peer.uuid IN $peer_uuids
+    RETURN sum(COUNT { ()%(rstart)s[:IS_RELATED]%(rend)s(peer) }) AS peer_edges
+}
+CALL () {
+    MATCH (:%(node_kind)s)%(lstart)s[edge:IS_RELATED]%(lend)s()
+    RETURN count(edge) AS kind_edges
+}
+CALL () {
+    MATCH (rel:Relationship {name: $rel_identifier})
+    WITH rel
+    LIMIT $max_counted_relationships
+    RETURN count(rel) AS named_relationships
+}
+        """ % {
+            "node_kind": node_kind,
+            "lstart": query_arrows.left.start,
+            "lend": query_arrows.left.end,
+            "rstart": query_arrows.right.start,
+            "rend": query_arrows.right.end,
+        }
+        self.add_to_query(query=query)
+        self.return_labels = ["peer_edges", "kind_edges", "named_relationships"]
+
+    def get_counts(self) -> DependentNodesStartCounts:
+        result = self.results[0]
+        return DependentNodesStartCounts(
+            peer_edges=result.get_as_type("peer_edges", return_type=int),
+            kind_edges=result.get_as_type("kind_edges", return_type=int),
+            named_relationships=result.get_as_type("named_relationships", return_type=int),
+        )
 
 
 class DependentNodesQuery(Query):
@@ -25,6 +108,10 @@ class DependentNodesQuery(Query):
     across the visible branches: the latest edge on the deepest branch decides, so a change on the
     input branch overrides the default branch. The user branch will always override the default
     branch if changes conflict.
+
+    `start_from_peers` changes what the query reads, not what it returns: with it the lookup can start
+    from the peers and read all their relationships, without it the lookup starts from the relationship
+    name or from the nodes of the kind.
     """
 
     name = "relationship_dependents"
@@ -37,6 +124,7 @@ class DependentNodesQuery(Query):
         relationship_direction: RelationshipDirection,
         peer_uuids: list[str],
         default_branch_name: str,
+        start_from_peers: bool = False,
         **kwargs: Any,
     ) -> None:
         self.node_kind = node_kind
@@ -44,6 +132,7 @@ class DependentNodesQuery(Query):
         self.relationship_direction = relationship_direction
         self.peer_uuids = peer_uuids
         self.default_branch_name = default_branch_name
+        self.start_from_peers = start_from_peers
         super().__init__(**kwargs)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -59,9 +148,8 @@ class DependentNodesQuery(Query):
         query = """
 // --------------------
 // start with all possible active Relationship paths on a branch we care about
-// the index on uuid belongs to the Node label, so peer needs that label
 // --------------------
-MATCH (node:%(node_kind)s)%(lstart)s[r1:IS_RELATED]%(lend)s(rel:Relationship {name: $rel_identifier})%(rstart)s[r2:IS_RELATED]%(rend)s(peer:Node)
+MATCH (node:%(node_kind)s)%(lstart)s[r1:IS_RELATED]%(lend)s(rel:Relationship {name: $rel_identifier})%(rstart)s[r2:IS_RELATED]%(rend)s(%(peer)s)
 WHERE peer.uuid IN $peer_uuids
 AND peer <> node
 AND r1.branch IN [$branch, $default_branch, $global_branch]
@@ -102,6 +190,8 @@ CALL (rel, peer) {
 }
         """ % {
             "node_kind": self.node_kind,
+            # The index on uuid belongs to the Node label, so Neo4j can start from the peers only with that label.
+            "peer": "peer:Node" if self.start_from_peers else "peer",
             "lstart": query_arrows.left.start,
             "lend": query_arrows.left.end,
             "rstart": query_arrows.right.start,
