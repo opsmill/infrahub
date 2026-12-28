@@ -118,6 +118,8 @@ RETURN x, changed_at ORDER BY x
     RETURN change[0] AS changed_at ORDER BY changed_at DESC LIMIT 1
 ```
 
+Without a grouping key, `max()` and `min()` return one row with `NULL` when no row matches, where `LIMIT 1` returns no row. Filter out the `NULL` after the subquery. To return more than one value of the latest row, take `max()` of a list that starts with the value to sort on.
+
 Neo4j lost rows when all of these held:
 
 - The plan sorts before it filters: `EXPLAIN` shows `Limit`, `Filter` and `Sort` for the subquery. That was the plan for `IS NOT NULL` and for `<>`. With `=`, `<` or `>`, the plan has `Top` after the filter, and no row was lost.

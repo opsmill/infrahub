@@ -1,1 +1,1 @@
-Fixed the user of the last update on a branch: an object now shows the account that changed it, and not the system user, when both changed it at the same time, and filtering a list by that user returns the same objects.
+Fixed the user of the last update on a branch other than the default branch: when an account and the system user changed an object at the same time, which includes all changes before a rebase or a merge, the object now shows the account, and a list filtered by the user of the last update uses the same rule.

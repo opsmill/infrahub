@@ -315,8 +315,9 @@ def build_latest_change(edges: str, branch_filter: str, branch_agnostic: bool) -
     """Return the body of a subquery that finds the latest change of one attribute or relationship.
 
     It returns one row with `latest_change`: the time, the rank of the user, and the user. Of the changes with the
-    same time, one by a person ranks above an automatic one, and a change without a user ranks last. `latest_change`
-    is NULL when the branch reads no change before the requested time.
+    same time, one by an account ranks above one by the system user, and a change without a user ranks last. A rebase
+    and a merge give the changes of a branch the same time. `latest_change` is NULL when the branch reads no change
+    before the requested time.
 
     Args:
         edges: The pattern that matches the edges of the attribute or relationship as `r`.
@@ -334,7 +335,7 @@ def build_latest_change(edges: str, branch_filter: str, branch_agnostic: bool) -
     UNWIND [[r.from, r.from_user_id], [r.to, r.to_user_id]] AS change
     WITH r, change[0] AS changed_at, change[1] AS changed_by
     WHERE {is_read}
-    // With ORDER BY and LIMIT 1 after the filter, the pipelined runtime of Neo4j can lose the row.
+    // With ORDER BY and LIMIT 1 after the filter, the pipelined runtime of Neo4j 2026.05.0 can lose the row.
     RETURN max([
         changed_at,
         CASE WHEN changed_by IS NULL THEN 0 WHEN changed_by STARTS WITH "__" THEN 1 ELSE 2 END,
@@ -347,7 +348,8 @@ def build_node_latest_change(branch_filter: str, branch_agnostic: bool, node_ali
     """Return the start of a subquery that finds when a node was last updated on a branch, and by whom.
 
     It leaves `updated_at` and `updated_by` in scope, and no row for a node without a change before the requested
-    time. `updated_by` is the user of the latest change that has a user.
+    time. `updated_by` comes from the latest change of each attribute and relationship: the most recent of these that
+    has a user.
     """
     latest_change = build_latest_change(
         edges="(field)-[r]-()", branch_filter=branch_filter, branch_agnostic=branch_agnostic
