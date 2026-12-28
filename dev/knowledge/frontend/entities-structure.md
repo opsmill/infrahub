@@ -346,7 +346,7 @@ Do not write a one-off `resolveUuid` function.
 
 ### api-layer `graphqlClient` call conventions
 
-- **Mutations already surface their own error toast.** The client routes a failed request to a toast. If the caller *also* renders one (e.g. in a `useMutation` `onError`), the user sees two. To let the caller own the toast, suppress the client's with the mutation `context`:
+- **The client shows a toast for a failed mutation, except for a missing permission (`PERMISSION_DENIED`), which the caller has to show.** If the caller *also* renders the other errors (e.g. in a `useMutation` `onError`), the user views two toasts. To let the caller own every toast, suppress the client's with the mutation `context`:
 
   ```ts
   graphqlClient.mutate({
