@@ -69,6 +69,10 @@ mutate_update()
 
 ## Upsert Flow
 
+An upsert that updates a node calls `_call_mutate_update()`, never `mutate_update()`. In a mutation
+class, put what every update needs, such as a value derived from the input, in an override of
+`_call_mutate_update()`, and check that the `mutate_update()` of the class calls it.
+
 ```
 mutate_upsert()
   -> identify node by (in priority order):
@@ -83,11 +87,6 @@ mutate_upsert()
             -> _call_mutate_update(skip_uniqueness_check=True)
             -> handle file idempotency (checksum comparison)
 ```
-
-An upsert that updates a node calls `_call_mutate_update()`, never `mutate_update()`. In a mutation
-class, put what every update needs, such as a value derived from the input, in an override of
-`_call_mutate_update()`, and check that the `mutate_update()` of the class reaches it. Those of the IP
-address and IP prefix mutations do not, so a change there goes in both paths.
 
 ## Nodes a mutation writes besides its main node
 
