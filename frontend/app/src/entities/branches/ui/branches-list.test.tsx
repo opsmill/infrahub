@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
 import BranchesList from "@/entities/branches/ui/branches-list";
-import { buildGitStatusRefreshNavigationState } from "@/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end";
+import { buildRefreshOnTaskEndNavigationState } from "@/entities/branches/ui/hooks/use-refresh-queries-on-task-end";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 
@@ -100,17 +100,15 @@ describe("BranchesList", () => {
     expect(findReloadControl(container)?.className).not.toContain("animate-spin");
   });
 
-  test("refreshes the branch Git status once when the task it was opened for ends", async () => {
+  test("refreshes the cached queries once when the task it was opened for ends", async () => {
     // GIVEN the list is opened after a merge that ends on the second check
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(isTaskFinished).mockResolvedValueOnce(false).mockResolvedValue(true);
     const invalidateSpy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
-    const gitStatusInvalidations = () =>
-      invalidateSpy.mock.calls.filter(
-        ([filters]) => filters?.queryKey === branchGitStatusQueryKeys.all
-      ).length;
+    const taskEndRefreshes = () =>
+      invalidateSpy.mock.calls.filter(([filters]) => filters?.queryKey === undefined).length;
     window.history.replaceState(
-      { usr: buildGitStatusRefreshNavigationState("task-1"), key: "merge", idx: 0 },
+      { usr: buildRefreshOnTaskEndNavigationState("task-1"), key: "merge", idx: 0 },
       ""
     );
 
@@ -118,15 +116,15 @@ describe("BranchesList", () => {
     await render(<BranchesList />);
     await expect.poll(() => vi.mocked(isTaskFinished).mock.calls.length).toBe(1);
 
-    // THEN the Git status is left alone
+    // THEN the cached queries are left alone
     expect(isTaskFinished).toHaveBeenCalledWith({ taskId: "task-1" });
-    expect(gitStatusInvalidations()).toBe(0);
+    expect(taskEndRefreshes()).toBe(0);
 
     // WHEN the next check finds the merge ended
     await vi.advanceTimersByTimeAsync(5000);
 
-    // THEN the Git status is refreshed once, and the task is gone from history
-    await expect.poll(() => gitStatusInvalidations()).toBe(1);
+    // THEN the cached queries are refreshed once, and the task is gone from history
+    await expect.poll(() => taskEndRefreshes()).toBe(1);
     expect(window.history.state?.usr).toBeNull();
   });
 

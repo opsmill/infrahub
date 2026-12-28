@@ -6,7 +6,7 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useRefreshBranchGitStatusOnTaskEnd } from "@/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end";
+import { useRefreshQueriesOnTaskEnd } from "@/entities/branches/ui/hooks/use-refresh-queries-on-task-end";
 import { getBranchActionStateQueryOptions } from "@/entities/branches/ui/queries/get-branch-action-state.query";
 import { useRebaseBranch } from "@/entities/branches/ui/queries/rebase-branch.mutation";
 import {
@@ -90,7 +90,7 @@ export function useRepositoryCommitsActions({
   const rebaseMutation = useRebaseBranch();
   const startedRebaseTaskId = rebaseMutation.data?.relatedTaskId ?? null;
   const isStartedRebaseRunning = useIsTaskRunning(startedRebaseTaskId);
-  useRefreshBranchGitStatusOnTaskEnd(startedRebaseTaskId);
+  useRefreshQueriesOnTaskEnd(startedRebaseTaskId);
   const ongoingRebases = useQuery({
     ...getBranchActionStateQueryOptions({
       branchName,
