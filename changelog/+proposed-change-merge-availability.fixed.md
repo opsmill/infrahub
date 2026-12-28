@@ -1,1 +1,1 @@
-Fixed proposed changes offering Merge when the source branch has a staged schema change or a required validator has not passed.
+Fixed the Merge button on proposed changes so it updates automatically when a required validator changes status or you stage, apply or discard a schema change on the source branch.

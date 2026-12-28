@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import type { QueryConfig } from "@/shared/api/types";
+
 import {
   type GetProposedChangeAvailableActionsParams,
   getProposedChangeAvailableActions,
@@ -21,7 +23,8 @@ export function getProposedChangeAvailableActionsQueryOptions({
 }
 
 export function useGetProposedChangeAvailableActions(
-  params: GetProposedChangeAvailableActionsQueryOptionsParams
+  params: GetProposedChangeAvailableActionsQueryOptionsParams,
+  config?: QueryConfig<typeof getProposedChangeAvailableActionsQueryOptions>
 ) {
-  return useQuery(getProposedChangeAvailableActionsQueryOptions(params));
+  return useQuery({ ...getProposedChangeAvailableActionsQueryOptions(params), ...config });
 }

@@ -5,6 +5,7 @@ import { cleanup } from "vitest-browser-react";
 import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
+import { CHECKS_POLL_INTERVAL_MS } from "@/entities/diff/ui/queries/get-validators.query";
 import type { ProposedChangeDetail } from "@/entities/proposed-changes/domain/model/proposed-change";
 import { getProposedChangeAvailableActions } from "@/entities/proposed-changes/domain/use-cases/get-proposed-change-available-actions";
 import { proposedChangedState } from "@/entities/proposed-changes/stores/proposedChanges.atom";
@@ -96,14 +97,57 @@ describe("PcActionPicker", () => {
     vi.mocked(getProposedChangeAvailableActions).mockResolvedValue(generateProposedChangeActions());
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await cleanup();
+    vi.useRealTimers();
     vi.resetAllMocks();
   });
 
-  afterAll(async () => {
-    // Unmounted first, or the mounted buttons re-render against an empty proposed change.
-    await cleanup();
+  afterAll(() => {
     store.set(proposedChangedState, initialProposedChange);
+  });
+
+  test("refreshes Merge when checks start and finish while the overview stays open", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const component = await renderPicker(
+      <>
+        <PcReviewButton />
+        <PcActionButton />
+      </>
+    );
+    const merge = component.getByRole("button", { name: "Merge", exact: true });
+    await expect.element(merge).toBeEnabled();
+
+    vi.mocked(getProposedChangeAvailableActions).mockResolvedValue(
+      generateProposedChangeActions({
+        merge: { available: false, unavailability_reason: "Checks running" },
+      })
+    );
+    await vi.advanceTimersByTimeAsync(CHECKS_POLL_INTERVAL_MS);
+    await expect.element(merge).toBeDisabled();
+
+    vi.mocked(getProposedChangeAvailableActions).mockResolvedValue(generateProposedChangeActions());
+    await vi.advanceTimersByTimeAsync(CHECKS_POLL_INTERVAL_MS);
+    await expect.element(merge).toBeEnabled();
+    expect(getProposedChangeAvailableActions).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([
+    { name: "closed", change: { state: { value: "closed" } }, auth: signedIn },
+    { name: "draft", change: { is_draft: { value: true } }, auth: signedIn },
+    { name: "signed out", change: {}, auth: signedOut },
+  ])("does not poll for actions when $name", async ({ change, auth }) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    store.set(proposedChangedState, generateProposedChange(change));
+    const component = await renderPicker(<PcActionButton />, auth);
+    await expect
+      .element(
+        component.getByRole("button", { name: auth.isAuthenticated ? "Merge" : "Please login" })
+      )
+      .toBeVisible();
+    vi.mocked(getProposedChangeAvailableActions).mockClear();
+    await vi.advanceTimersByTimeAsync(CHECKS_POLL_INTERVAL_MS * 2);
+    expect(getProposedChangeAvailableActions).not.toHaveBeenCalled();
   });
 
   test("shows only the loading indicator to a signed-in user while the available actions load", async () => {

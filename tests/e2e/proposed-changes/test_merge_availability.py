@@ -4,7 +4,7 @@ from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING
 
 import pytest
-from helpers import generate_random_branch_name
+from helpers import Deadline, generate_random_branch_name
 from playwright.async_api import expect
 
 if TYPE_CHECKING:
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.node import InfrahubNode
     from playwright.async_api import Page
 
-pytestmark = pytest.mark.shard_foundation
+pytestmark = pytest.mark.shard_branches_repo
 
 DISCARD_STAGED_CHANGE = """
 mutation Discard($id: String!) {
@@ -24,7 +24,9 @@ mutation Discard($id: String!) {
 
 
 @pytest.fixture
-async def proposed_change(infrahub_client: InfrahubClient) -> AsyncGenerator[InfrahubNode]:
+async def change_with_validator(
+    infrahub_client: InfrahubClient, check_device_instances: None
+) -> AsyncGenerator[tuple[InfrahubNode, InfrahubNode]]:
     branch = generate_random_branch_name("pc-merge")
     async with AsyncExitStack() as cleanup:
         await infrahub_client.branch.create(branch_name=branch, sync_with_git=False)
@@ -34,7 +36,19 @@ async def proposed_change(infrahub_client: InfrahubClient) -> AsyncGenerator[Inf
         )
         await change.save()
         cleanup.push_async_callback(change.delete)
-        yield change
+        # An empty branch still runs an import check for each repository, even with Git sync off.
+        repositories = await infrahub_client.all(kind="CoreGenericRepository", branch=branch)
+        repository_ids = {repository.id for repository in repositories}
+        assert repository_ids
+        deadline = Deadline(f"repository checks on {branch} to complete")
+        while True:
+            validators = await infrahub_client.filters(kind="CoreRepositoryValidator", proposed_change__ids=[change.id])
+            completed = {validator.repository.id for validator in validators if validator.state.value == "completed"}
+            if completed == repository_ids:
+                break
+            await deadline.tick()
+        assert all(validator.conclusion.value == "success" for validator in validators)
+        yield change, validators[0]
 
 
 async def expect_merge_blocked(page: Page, reason: str) -> None:
@@ -47,9 +61,12 @@ async def expect_merge_blocked(page: Page, reason: str) -> None:
 
 
 async def test_merge_requires_discarding_or_applying_a_staged_schema_change(
-    admin_page: Page, infrahub_client: InfrahubClient, proposed_change: InfrahubNode
+    admin_page: Page, infrahub_client: InfrahubClient, change_with_validator: tuple[InfrahubNode, InfrahubNode]
 ) -> None:
+    proposed_change, _ = change_with_validator
     branch = proposed_change.source_branch.value
+    await admin_page.goto(f"/proposed-changes/{proposed_change.id}")
+    await expect(admin_page.get_by_role("button", name="Merge", exact=True)).to_be_enabled()
     staged = await infrahub_client.schema.stage(
         branch=branch,
         schemas=[
@@ -61,34 +78,32 @@ async def test_merge_requires_discarding_or_applying_a_staged_schema_change(
     )
     assert staged.schema_change_id, staged.errors
 
-    await admin_page.goto(f"/proposed-changes/{proposed_change.id}")
     await expect_merge_blocked(page=admin_page, reason="Apply or discard the staged schema change before merging.")
 
     result = await infrahub_client.execute_graphql(
         query=DISCARD_STAGED_CHANGE, variables={"id": staged.schema_change_id}, branch_name=branch
     )
     assert result == {"SchemaChangeStagedDiscard": {"ok": True}}
-    await admin_page.reload()
     await expect(admin_page.get_by_role("button", name="Merge", exact=True)).to_be_enabled()
 
 
 async def test_merge_requires_a_successful_validator(
-    admin_page: Page, infrahub_client: InfrahubClient, proposed_change: InfrahubNode
+    admin_page: Page, change_with_validator: tuple[InfrahubNode, InfrahubNode]
 ) -> None:
-    validator = await infrahub_client.create(
-        kind="CoreSchemaValidator", proposed_change=proposed_change.id, label="Schema Integrity", state="in_progress"
-    )
-    await validator.save()
+    proposed_change, validator = change_with_validator
     await admin_page.goto(f"/proposed-changes/{proposed_change.id}")
+    await expect(admin_page.get_by_role("button", name="Merge", exact=True)).to_be_enabled()
+
+    validator.state.value = "in_progress"
+    validator.conclusion.value = "unknown"
+    await validator.save()
     await expect_merge_blocked(page=admin_page, reason="Wait for checks to finish before merging.")
 
     validator.state.value = "completed"
     validator.conclusion.value = "failure"
     await validator.save()
-    await admin_page.reload()
     await expect_merge_blocked(page=admin_page, reason="Resolve failed checks before merging.")
 
     validator.conclusion.value = "success"
     await validator.save()
-    await admin_page.reload()
     await expect(admin_page.get_by_role("button", name="Merge", exact=True)).to_be_enabled()

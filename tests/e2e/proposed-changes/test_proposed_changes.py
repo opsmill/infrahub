@@ -124,7 +124,7 @@ class TestProposedChangesCreateEditMerge:
         await expect(admin_page.get_by_role("button", name="Approve")).not_to_be_disabled()
         await save_screenshot_for_docs(admin_page, "topics/proposed_change/pc_tab_overview")
         await admin_page.get_by_test_id("proposed-change-action-button-select").nth(1).click()
-        await expect(admin_page.get_by_role("option", name="Merge")).not_to_be_disabled()
+        await expect(admin_page.get_by_role("listbox").get_by_text("Merge", exact=True)).to_be_visible()
         await expect(admin_page.get_by_role("option", name="Close")).not_to_be_disabled()
         await expect(admin_page.get_by_role("option", name="Move to draft")).not_to_be_disabled()
 

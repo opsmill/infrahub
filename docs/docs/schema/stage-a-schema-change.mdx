@@ -642,7 +642,9 @@ Infrahub refuses a merge of a branch that holds a staged schema change, and no a
   ```
 
 - `CoreProposedChangeMerge` of a Proposed Change whose source branch is the branch. The message ends with `before you merge the proposed change.`, and the Proposed Change stays `open`.
-- An update of such a Proposed Change that sets its state to `merged`. The **Merge** button of the web interface sends this update. The message and the state of the Proposed Change are the same as for `CoreProposedChangeMerge`.
+- An update of such a Proposed Change that sets its state to `merged`. The message and the state of the Proposed Change are the same as for `CoreProposedChangeMerge`.
+
+Infrahub disables **Merge** on the proposed change while the source branch has a staged schema change. Hover over **Merge** or focus it with the keyboard to see the prompt to apply or discard the change.
 
 Infrahub checks the branch again when the merge starts, before it changes any data. When a schema change is staged on the branch after Infrahub accepted the merge request and before the merge starts, the merge fails with the message of `BranchMerge`, or, for the merge of a Proposed Change, with the message that ends with `before you merge the proposed change.` The branch stays `OPEN`, and the Proposed Change stays `open`.
 

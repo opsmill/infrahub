@@ -1,5 +1,8 @@
 import type { ComponentType } from "react";
 
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { CHECKS_POLL_INTERVAL_MS } from "@/entities/diff/ui/queries/get-validators.query";
+import { OPEN_STATE } from "@/entities/proposed-changes/domain/model/proposed-change-state";
 import {
   type PcActionComboboxItem,
   PcActionComboboxList,
@@ -45,11 +48,14 @@ const ActionComboboxList = ({ value, onSelect }: PcActionPickerListProps<Action>
 };
 
 export const PcActionButton = () => {
+  const { isAuthenticated } = useAuth();
   const proposedChange = useProposedChange();
-
-  const { data, isPending } = useGetProposedChangeAvailableActions({
-    proposedChangeId: proposedChange.id,
-  });
+  const watchMerge =
+    isAuthenticated && proposedChange.state.value === OPEN_STATE && !proposedChange.is_draft.value;
+  const { data, isPending } = useGetProposedChangeAvailableActions(
+    { proposedChangeId: proposedChange.id },
+    { refetchInterval: watchMerge ? CHECKS_POLL_INTERVAL_MS : false }
+  );
 
   return (
     <PcActionsContext value={data}>
