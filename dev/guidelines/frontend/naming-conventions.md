@@ -91,7 +91,7 @@ Build query keys from a single object, not positional spreads. Object-shaped key
 ```ts
 // ✅ Good
 export const pathTraversalKeys = {
-  all: ["path-traversal"] as const,
+  all: [...objectQueryKeys.all, "path-traversal"] as const,
   traverse: (params: {
     branchName: string;
     atDate?: Date | null;
@@ -131,6 +131,29 @@ queryFn: () => getBranchActionState(params),
 ```
 
 When a value stays out of the key on purpose, put a `biome-ignore` with the reason above `queryKey`. The rule does not check what a key helper does with its arguments, nor whether a mutation refreshes the key.
+
+### Keys of queries that read nodes
+
+Start the key of a query that reads node data with `objectQueryKeys` (`entities/nodes/object/ui/queries/object.query-keys.ts`). The mutations that create, update or delete a node invalidate that root. A query outside it displays the old data until a page reads it again after its [stale time](#stale-times) has passed.
+
+```ts
+// ✅ Good: a node mutation refreshes the query
+queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAddressAvailable", parentPrefixId],
+
+// ❌ Bad: the query displays the old value until it turns stale
+queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
+```
+
+## Stale Times
+
+`shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
+
+- `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`, while nothing is changing.
+- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) replaces the default for one minute after the last change. Set it on a query only when old data misleads the user even while nothing changes in this browser: the event list, the task list, the checks of a proposed change and the values of an edit form use it.
+
+A background task writes its result after the mutation has answered, so invalidating a query in `onSuccess` is too early for a diff, a computed attribute, a profile value or the nodes that a generator creates. The one-minute window covers these. A mutation starts it, and so does the header check of the running tasks when it finds one.
+
+A write that does not go through `useMutation`, such as the GraphQL sandbox, must call `markServerDataAsChanging()`.
 
 ## Mutation Invalidation
 

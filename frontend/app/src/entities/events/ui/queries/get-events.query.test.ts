@@ -42,6 +42,14 @@ describe("getEventsQueryOptions", () => {
     getEventsMock.mockResolvedValue([]);
   });
 
+  it("keeps the events for 2 seconds only, also while nothing changes in this browser", () => {
+    // WHEN
+    const options = getEventsQueryOptions({});
+
+    // THEN
+    expect(options.staleTime).toBe(2000);
+  });
+
   it("asks for the next page up to the time of the oldest event shown, without an offset", async () => {
     // GIVEN
     const firstPage = eventsFrom("first", countDown(1000, DEFAULT_PAGE_SIZE));

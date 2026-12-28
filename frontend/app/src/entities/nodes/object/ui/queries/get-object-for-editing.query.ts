@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { use } from "react";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, QueryConfig } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
@@ -44,6 +45,8 @@ export function getObjectForEditingQueryOptions({
         branchName,
         atDate,
       }),
+    // A form that starts from older values could save over a change made since they were fetched.
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

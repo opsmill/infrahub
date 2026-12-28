@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import { isValidatorRunning } from "@/entities/diff/domain/rules/check";
 import {
   type GetValidatorsParams,
@@ -34,6 +36,7 @@ export const getValidatorsQueryOptions = ({ proposedChangeId }: GetValidatorsPar
   queryOptions({
     queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(proposedChangeId),
     queryFn: () => getValidators({ proposedChangeId }),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 
 export const useGetValidatorsQuery = (params: GetValidatorsParams) =>

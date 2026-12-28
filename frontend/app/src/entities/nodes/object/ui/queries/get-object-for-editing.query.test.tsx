@@ -7,7 +7,10 @@ import {
   getObjectForEditing,
   type ObjectForEditing,
 } from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
-import { useGetObjectForEditing } from "@/entities/nodes/object/ui/queries/get-object-for-editing.query";
+import {
+  getObjectForEditingQueryOptions,
+  useGetObjectForEditing,
+} from "@/entities/nodes/object/ui/queries/get-object-for-editing.query";
 import type { NodeSchema, TemplateSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
@@ -31,6 +34,22 @@ const objectForEditing = (displayLabel: string): ObjectForEditing => ({
   objectLineageMetadata: null,
   targetLineageMetadata: null,
   profiles: [],
+});
+
+describe("getObjectForEditingQueryOptions", () => {
+  test("keeps the values of an edit form for 2 seconds only, also while nothing changes in this browser", () => {
+    // WHEN
+    const options = getObjectForEditingQueryOptions({
+      schema: generateNodeSchema(),
+      objectKind: "InfraDevice",
+      objectId: "device-1",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(options.staleTime).toBe(2000);
+  });
 });
 
 describe("useGetObjectForEditing", () => {

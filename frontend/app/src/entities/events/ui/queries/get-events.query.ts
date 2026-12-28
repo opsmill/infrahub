@@ -1,5 +1,6 @@
 import { type InfiniteData, infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { InfiniteQueryConfig } from "@/shared/api/types";
 import { DEFAULT_PAGE_SIZE } from "@/shared/utils/pagination";
 
@@ -55,6 +56,7 @@ export function getEventsQueryOptions(filters: GetEventsParams) {
 
   return infiniteQueryOptions({
     queryKey: ["events", filters],
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     queryFn: ({ pageParam }) => getEvents(continueFrom(filters, pageParam)),
     initialPageParam: undefined as EventsPageParam,
     getNextPageParam: (lastPage, allPages, lastPageParam) => {

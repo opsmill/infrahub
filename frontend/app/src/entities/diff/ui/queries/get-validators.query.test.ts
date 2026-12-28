@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { validatorsPollInterval } from "./get-validators.query";
+import { getValidatorsQueryOptions, validatorsPollInterval } from "./get-validators.query";
 
 describe("validatorsPollInterval", () => {
   test("polls every second just after a request, before any validator is queued", () => {
@@ -56,5 +56,15 @@ describe("validatorsPollInterval", () => {
 
     // THEN
     expect(interval).toBe(false);
+  });
+});
+
+describe("getValidatorsQueryOptions", () => {
+  test("keeps the checks for 2 seconds only, also while nothing changes in this browser", () => {
+    // WHEN
+    const options = getValidatorsQueryOptions({ proposedChangeId: "pc-1" });
+
+    // THEN
+    expect(options.staleTime).toBe(2000);
   });
 });

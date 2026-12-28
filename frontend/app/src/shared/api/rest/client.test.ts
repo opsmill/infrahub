@@ -7,6 +7,52 @@ import { SHED_USER_MESSAGE } from "@/shared/api/rate-limit/shed-envelope";
 import { shedResponse } from "../../../../tests/fake/shed-response";
 import { apiClient, authMiddleware, queryClient } from "./client";
 
+describe("queryClient — how long fetched data stays fresh", () => {
+  // Each test starts long after the changes that the tests before it marked.
+  let now = Date.now();
+
+  const isStaleAfter3Seconds = async () => {
+    const queryKey = ["some-query"];
+    await queryClient.query({ queryKey, queryFn: () => "data" });
+    vi.advanceTimersByTime(3000);
+    const refetch = vi.fn(() => "data");
+    await queryClient.query({ queryKey, queryFn: refetch });
+    return refetch.mock.calls.length === 1;
+  };
+
+  beforeEach(() => {
+    now += 600_000;
+    vi.useFakeTimers({ now });
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+    vi.useRealTimers();
+  });
+
+  it("reuses data loaded 3 seconds ago while the user only browses", async () => {
+    expect(await isStaleAfter3Seconds()).toBe(false);
+  });
+
+  it.each([
+    ["succeeded", () => Promise.resolve(null)],
+    ["failed", () => Promise.reject(new Error("refused"))],
+  ])("loads data again after 3 seconds once a mutation has %s", async (_, mutationFn) => {
+    // GIVEN
+    await queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn })
+      .execute(undefined)
+      .catch(() => null);
+
+    // WHEN
+    const isStale = await isStaleAfter3Seconds();
+
+    // THEN
+    expect(isStale).toBe(true);
+  });
+});
+
 describe("authMiddleware.onRequest — outbound X-Priority header", () => {
   beforeEach(() => {
     // The middleware calls getAccessToken(), which reads localStorage. In

@@ -1,7 +1,8 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 import createClient, { type Middleware } from "openapi-fetch";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
+import { getDefaultQueryStaleTime, markServerDataAsChanging } from "@/shared/api/query-stale-time";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
 import { withShedWording } from "@/shared/api/rate-limit/shed-envelope";
 import type { paths } from "@/shared/api/rest/types.generated";
@@ -12,10 +13,14 @@ import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redi
 import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/queries/refresh-access-token.query";
 
 export const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onMutate: markServerDataAsChanging,
+    onSettled: markServerDataAsChanging,
+  }),
   defaultOptions: {
     queries: {
       retry: false,
-      staleTime: 2000,
+      staleTime: getDefaultQueryStaleTime,
     },
   },
 });
