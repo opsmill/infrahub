@@ -22,9 +22,7 @@ export function BranchesToolbar({ selectedBranches, onClose }: BranchesToolbarPr
   const deletableBranches = selectedBranches.filter((branch) => !branch.is_default);
 
   const handleDelete = async (deleteFromGit: boolean) => {
-    const branchNames = deletableBranches.map((branch) => branch.name);
-
-    await deleteBranches({ names: branchNames, deleteFromGit });
+    await deleteBranches({ branches: deletableBranches, deleteFromGit });
 
     setShowDeleteModal(false);
     onClose();

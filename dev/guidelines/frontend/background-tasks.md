@@ -34,7 +34,8 @@ sequenceDiagram
 ```
 
 - **Show why a request is refused, and change the page only after the server accepts it.** The
-  GraphQL client shows no message for a missing permission, so the action has to show it.
+  GraphQL client leaves some errors to the caller; see
+  [the call conventions](../../knowledge/frontend/entities-structure.md#api-layer-graphqlclient-call-conventions).
 - **Say "started", not "done".** `toastTaskStarted` shows the message with a link to the task.
 - **Follow the task from the `onSuccess` of `useMutation`.** It runs after the user leaves the page. A
   callback passed to `mutate`, or an effect of the component, does not.
@@ -47,8 +48,12 @@ sequenceDiagram
 return useMutation({
   mutationFn: mergeBranch,
   onSuccess: ({ taskId }) => {
-    toastTaskStarted("Branch merge started.", taskId);
-    reportMergeResult(taskId); // not awaited: calls waitForTaskEnd, then hasTaskFailed
+    toastTaskStarted("Branch merge started.", taskId ?? undefined);
+    if (taskId) reportMergeResult(taskId); // not awaited: calls waitForTaskEnd, then hasTaskFailed
+  },
+  onError: (error) => {
+    if (!isErrorNotToastedByClient(error)) return;
+    toast(<Alert type={ALERT_TYPES.ERROR} message={error.message} />);
   },
 });
 

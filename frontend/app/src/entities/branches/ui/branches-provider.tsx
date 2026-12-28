@@ -3,6 +3,7 @@ import React from "react";
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
 
+import { isErrorNotToastedByClient } from "@/shared/api/graphql/error-handling";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -55,7 +56,8 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     );
   }, [goneBranchName]);
 
-  const reloadErrorMessage = error && currentBranch ? error.message : null;
+  const reloadErrorMessage =
+    error && currentBranch && isErrorNotToastedByClient(error) ? error.message : null;
 
   React.useEffect(() => {
     if (reloadErrorMessage === null) return;
@@ -65,8 +67,7 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
         type={ALERT_TYPES.ERROR}
         message={`The branch list could not be reloaded. ${reloadErrorMessage}`}
       />,
-      // The id of the GraphQL client's own error message, so that one failure shows one message.
-      { toastId: "alert-error" }
+      { toastId: "alert-branch-list-reload" }
     );
   }, [reloadErrorMessage]);
 

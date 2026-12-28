@@ -1,5 +1,9 @@
-export interface AcceptedBranchDeletion {
+export interface BranchToDelete {
+  id: string;
   name: string;
+}
+
+export interface AcceptedBranchDeletion extends BranchToDelete {
   taskId: string | null;
 }
 

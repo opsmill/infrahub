@@ -136,7 +136,7 @@ describe("Branch details page", () => {
     // GIVEN
     vi.mocked(deleteBranches).mockImplementation(async () => {
       serverBranches = [main];
-      return { accepted: [{ name: "feature", taskId: "task-1" }], refused: [] };
+      return { accepted: [{ id: "feature", name: "feature", taskId: "task-1" }], refused: [] };
     });
     const historyLength = window.history.length;
     const { component, router } = await renderBranchDetailsPage();
@@ -158,7 +158,7 @@ describe("Branch details page", () => {
     // GIVEN
     vi.mocked(isTaskFinished).mockResolvedValue(false);
     vi.mocked(deleteBranches).mockResolvedValue({
-      accepted: [{ name: "feature", taskId: "task-1" }],
+      accepted: [{ id: "feature", name: "feature", taskId: "task-1" }],
       refused: [],
     });
     const { component, router } = await renderBranchDetailsPage();
@@ -180,7 +180,7 @@ describe("Branch details page", () => {
     vi.mocked(hasTaskFailed).mockResolvedValue(true);
     vi.mocked(deleteBranches).mockImplementation(async () => {
       serverBranches = [main];
-      return { accepted: [{ name: "feature", taskId: "task-1" }], refused: [] };
+      return { accepted: [{ id: "feature", name: "feature", taskId: "task-1" }], refused: [] };
     });
     const { component, router } = await renderBranchDetailsPage();
     await component.getByRole("button", { name: "Delete" }).click();
@@ -206,7 +206,10 @@ describe("Branch details page", () => {
         new Promise((resolve) => {
           answerDeletion = () => {
             serverBranches = [main];
-            resolve({ accepted: [{ name: "feature", taskId: "task-1" }], refused: [] });
+            resolve({
+              accepted: [{ id: "feature", name: "feature", taskId: "task-1" }],
+              refused: [],
+            });
           };
         })
     );

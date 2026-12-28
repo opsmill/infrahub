@@ -19,7 +19,7 @@ You can delete a branch from its details page, from its row menu in the branch l
 
 If Infrahub accepts the deletion, the branch leaves the branch lists and a background task named `Delete branch <name>` deletes it. If you were on a page of that branch, the branch list opens. If the task fails, the web interface shows a message, as long as you stay signed in, you do not close or reload the browser page, and the task ends within about 30 minutes. To read the cause, open the task from the task list and read its logs. The task is not linked to the branch, so search the task list for the branch name instead of filtering by branch. If the task has not ended after about 30 minutes, or if the web interface cannot read its result, a message says that Infrahub could not check whether the branch was deleted.
 
-After a failed deletion, the branch can be missing from the branch list although Infrahub did not finish deleting it. To finish the deletion, send the `BranchDelete` mutation for that branch again. If you chose **Local and remote**, add `delete_from_git: true`, because the default value is `false`. If Infrahub answers that the branch is not found, the branch is already deleted.
+After a failed deletion, the branch can be missing from the branch list although Infrahub did not finish deleting it. To finish the deletion, send the `BranchDelete` mutation for that branch again. If you chose **Local and remote**, add `delete_from_git: true`, because the default value is `false`. If Infrahub answers that the branch is not found, the branch is already deleted in Infrahub. If you chose **Local and remote**, also check that the branch is deleted in the remote Git repository, because Infrahub deletes it there last.
 
 ## Automatic branch cleanup after merge
 

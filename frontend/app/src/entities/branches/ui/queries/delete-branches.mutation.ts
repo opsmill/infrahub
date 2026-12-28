@@ -6,7 +6,7 @@ import { store } from "@/shared/stores";
 import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
 import type { AcceptedBranchDeletion } from "@/entities/branches/domain/model/branch-deletion";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
-import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
+import { deletingBranchIdsState } from "@/entities/branches/stores";
 import { useNavigateAfterBranchRemoval } from "@/entities/branches/ui/hooks/use-navigate-after-branch-removal";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { toastDeletionFailures } from "@/entities/branches/ui/toast-deletion-failures";
@@ -29,10 +29,7 @@ async function getDeletionResult(taskId: string) {
   return hasFailed ? "failed" : "completed";
 }
 
-async function followDeletion(
-  { name, taskId }: AcceptedBranchDeletion,
-  branchId: string | undefined
-) {
+async function followDeletion({ id, name, taskId }: AcceptedBranchDeletion) {
   const result = taskId ? await getDeletionResult(taskId) : "completed";
   if (result === "completed") return;
 
@@ -40,17 +37,13 @@ async function followDeletion(
   if (result === "unknown") toastDeletionResultUnknown(name);
 
   await reloadBranches();
-  store.set(deletingBranchIdsState, (ids) => ids.filter((id) => id !== branchId));
+  store.set(deletingBranchIdsState, (ids) => ids.filter((deletingId) => deletingId !== id));
 }
 
 async function followDeletions(accepted: AcceptedBranchDeletion[]) {
-  const idsByName = new Map(store.get(branchesState).map(({ id, name }) => [name, id]));
-  const acceptedIds = accepted.flatMap(({ name }) => idsByName.get(name) ?? []);
-  store.set(deletingBranchIdsState, (ids) => [...ids, ...acceptedIds]);
+  store.set(deletingBranchIdsState, (ids) => [...ids, ...accepted.map(({ id }) => id)]);
 
-  await Promise.all(
-    accepted.map((deletion) => followDeletion(deletion, idsByName.get(deletion.name)))
-  );
+  await Promise.all(accepted.map(followDeletion));
 
   reloadBranches();
   queryClient.invalidateQueries({ queryKey: branchGitStatusQueryKeys.all });

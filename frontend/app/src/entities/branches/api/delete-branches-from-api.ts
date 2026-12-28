@@ -1,8 +1,11 @@
 import { deleteBranchFromApi } from "@/entities/branches/api/delete-branch-from-api";
-import type { BranchDeletionAnswers } from "@/entities/branches/domain/model/branch-deletion";
+import type {
+  BranchDeletionAnswers,
+  BranchToDelete,
+} from "@/entities/branches/domain/model/branch-deletion";
 
 export type DeleteBranchesFromApiParams = {
-  names: string[];
+  branches: BranchToDelete[];
   deleteFromGit?: boolean;
 };
 
@@ -10,16 +13,18 @@ export async function deleteBranchesFromApi(
   params: DeleteBranchesFromApiParams
 ): Promise<BranchDeletionAnswers> {
   const results = await Promise.allSettled(
-    params.names.map((name) => deleteBranchFromApi({ name, deleteFromGit: params.deleteFromGit }))
+    params.branches.map(({ name }) =>
+      deleteBranchFromApi({ name, deleteFromGit: params.deleteFromGit })
+    )
   );
 
-  return params.names.reduce<BranchDeletionAnswers>(
-    (answers, name, index) => {
+  return params.branches.reduce<BranchDeletionAnswers>(
+    (answers, { id, name }, index) => {
       const result = results[index];
       const deletion = result?.status === "fulfilled" ? result.value.data?.BranchDelete : null;
       if (deletion?.ok) {
         const taskId = deletion.task?.id ?? null;
-        return { ...answers, accepted: [...answers.accepted, { name, taskId }] };
+        return { ...answers, accepted: [...answers.accepted, { id, name, taskId }] };
       }
 
       const reason =

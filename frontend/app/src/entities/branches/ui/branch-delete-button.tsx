@@ -20,7 +20,7 @@ export const BranchDeleteButton = ({ branch }: BranchDeleteButtonProps) => {
   const isDisabled = !isAuthenticated || !!branch.is_default || isDeleting;
 
   const handleDelete = async (deleteFromGit: boolean) => {
-    await deleteBranches({ names: [branch.name], deleteFromGit });
+    await deleteBranches({ branches: [branch], deleteFromGit });
     setDisplayModal(false);
   };
 

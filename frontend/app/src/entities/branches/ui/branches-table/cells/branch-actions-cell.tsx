@@ -23,7 +23,7 @@ export function BranchActionsCell({ branch }: BranchActionsCellProps) {
   const isDeleteAllowed = isAuthenticated && !branch.is_default;
 
   const handleDelete = async (deleteFromGit: boolean) => {
-    await deleteBranches({ names: [branch.name], deleteFromGit });
+    await deleteBranches({ branches: [branch], deleteFromGit });
     setShowDeleteModal(false);
   };
 
