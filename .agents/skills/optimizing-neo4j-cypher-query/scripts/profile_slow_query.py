@@ -246,8 +246,12 @@ def without_runtime_option(query: str) -> str:
     return RUNTIME_OPTION.sub("", query)
 
 
-def _run(command: list[str], stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, capture_output=True, text=True, input=stdin, check=False)  # noqa: S603
+def _run(
+    command: list[str], stdin: str | None = None, environment: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        command, capture_output=True, text=True, input=stdin, check=False, env={**os.environ, **(environment or {})}
+    )
 
 
 def _read_folder(folder: Path) -> str:
@@ -389,23 +393,27 @@ def profile(args: argparse.Namespace) -> None:
     if args.logs and not args.container:
         sys.exit("error: with --logs, name the database container that holds the same data with --container")
     entry, query, parameters = _entry_or_exit(args)
-    if not args.keep_runtime:
+    if not args.keep_runtime and without_runtime_option(query) != query:
         query = without_runtime_option(query)
-    password = os.environ.get("NEO4J_PASSWORD", "admin")
-    container = args.container or DEFAULT_CONTAINER
-    shell = ["docker", "exec", "-i", container, "cypher-shell", "-u", "neo4j", "-p", password, "-d", entry.database]
-    shell += ["--format", "verbose"]
+        sys.stderr.write(
+            "note: profiled without the runtime option of the query. The parallel runtime can need more memory, so use"
+            " --keep-runtime for a query that ran out of memory\n"
+        )
+    # Every user of the host can read the arguments of a process, so the password goes through the environment.
+    environment = {"NEO4J_PASSWORD": os.environ.get("NEO4J_PASSWORD", "admin")}
+    shell = ["docker", "exec", "-i", "-e", "NEO4J_PASSWORD", args.container or DEFAULT_CONTAINER]
+    shell += ["cypher-shell", "-u", "neo4j", "-d", entry.database, "--format", "verbose"]
     explain = f":params {parameters}\nEXPLAIN {query};\n"
     script = f":params {parameters}\n:begin\nPROFILE {query};\n{TRANSACTION_MEMORY};\n:rollback\n"
 
     if IN_TRANSACTIONS.search(query):
         sys.stderr.write("note: a query with CALL IN TRANSACTIONS cannot be rolled back, so it is only planned\n")
         script = explain
-    result = _run(shell, stdin=script)
+    result = _run(shell, stdin=script, environment=environment)
     if result.returncode and OUT_OF_MEMORY.search(result.stdout + result.stderr):
         sys.stderr.write("note: the query runs out of memory, so it is only planned, without rows and database hits\n")
         script = explain
-        result = _run(shell, stdin=script)
+        result = _run(shell, stdin=script, environment=environment)
 
     args.out.mkdir(parents=True, exist_ok=True)
     file_name = f"bolt{entry.bolt_id}" if entry.bolt_id is not None else re.sub(r"\W+", "-", entry.time)

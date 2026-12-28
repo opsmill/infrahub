@@ -125,7 +125,9 @@ them again.
    `--time` instead. The script warns when a value holds an apostrophe, because the log does not show
    where such a value ends. Compare the values with the call then.
 4. **Profile it**: `python3 $SCRIPT profile <bolt_id>`. The script removes a runtime option, such as
-   `parallel`, and rolls the transaction back, so profiling a write changes nothing. It only plans a
+   `parallel`, and rolls the transaction back, so profiling a write changes nothing. Add `--keep-runtime`
+   for a query that ran out of memory, because the parallel runtime can need more than twice the memory
+   and Infrahub Enterprise uses it for queries that read outside a transaction. The script only plans a
    query that runs out of memory, or one with `CALL IN TRANSACTIONS`, which Neo4j cannot roll back.
    For a query that writes, use the memory that the transaction holds, which is printed after the plan.
 5. **Read the plan from the bottom up**. The last row of the table runs first: it is the entry point of
