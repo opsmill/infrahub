@@ -34,6 +34,7 @@ from prefect.states import Completed, Failed
 from infrahub import config, lock
 from infrahub.auth.session import AnonymousSession
 from infrahub.context import BranchContext, InfrahubContext
+from infrahub.core.branch.delete_coordinator import get_branch_reusing_name
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     InfrahubKind,
@@ -399,7 +400,7 @@ async def create_branch(branch: str, branch_id: str) -> None:
 
 
 @flow(name="git-repositories-delete-branch", flow_run_name="Delete git branch '{branch}'")
-async def delete_git_branch(branch: str) -> None:
+async def delete_git_branch(branch: str, branch_id: str | None = None) -> None:
     """Fan out branch deletion across all CoreRepository instances."""
     client = get_client()
     repo_query = GitRepositoryNodeQuery()
@@ -411,6 +412,7 @@ async def delete_git_branch(branch: str) -> None:
             task=git_branch_delete,
             client=client,
             branch=branch,
+            branch_id=branch_id,
             repository_name=repository.name,
             repository_id=repository.id,
             repository_location=repository.location,
@@ -1026,6 +1028,7 @@ async def git_branch_delete(
     repository_id: str,
     repository_name: str,
     repository_location: str,
+    branch_id: str | None = None,
 ) -> None:
     log = get_run_logger()
     await add_branch_tag(branch_name=branch)
@@ -1050,6 +1053,13 @@ async def git_branch_delete(
         try:
             database = await get_database()
             async with database.start_session() as db:
+                new_branch = await get_branch_reusing_name(db=db, name=branch, branch_id=branch_id)
+                if new_branch is not None and new_branch.sync_with_git:
+                    log.warning(
+                        f"Did not delete the Git branch '{branch}' from repository '{repository_name}', because another "
+                        "Infrahub branch now has the same name and uses it."
+                    )
+                    return
                 store = await build_intent_store(db=db, lock_registry=lock.registry)
                 kept = await store.request_branch_deletion(repository_id=repository_id, git_branch=branch)
         except Exception:

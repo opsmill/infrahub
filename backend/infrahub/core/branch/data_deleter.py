@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.branch.models import Branch
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.branch import (
@@ -19,7 +20,6 @@ from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from infrahub.core.branch.models import Branch
     from infrahub.database import InfrahubDatabase
 
 # The agnostic cleanup and the agnostic retirement batch Nodes, and each one can drag an unbounded
@@ -69,7 +69,8 @@ class BranchDataDeleter:
         """Remove the branch's data and then the branch itself.
 
         Returns whether the Branch object was actually deleted in case multiple processes try to
-        delete concurrently so the caller can know which delete really succeeded.
+        delete concurrently so the caller can know which delete really succeeded. The data is found
+        by branch name, so the caller must not run two deletes of one name at the same time.
 
         Raises:
             ValidationError: When the branch is the default branch or an internal one.
@@ -80,11 +81,24 @@ class BranchDataDeleter:
         if branch.is_global:
             raise ValidationError(f"Unable to delete {branch.name} this is an internal branch.")
 
+        # Once this branch is gone, the data stored under its name belongs to a new branch.
+        if await Branch.get(id=str(branch.uuid), db=self.db) is None:
+            return BranchDeleteResult(branch_deleted=False, edges_removed=0)
+
+        # Earlier releases accepted the name of an unfinished delete, so its data can be mixed with that of a live branch.
+        name_is_in_use = branch.status == BranchStatus.DELETING and bool(
+            await Branch.get_list(db=self.db, name=branch.name, limit=1)
+        )
+
         if branch.status != BranchStatus.DELETING:
             branch.status = BranchStatus.DELETING
             await branch.save(db=self.db)
 
-        edges_removed = await self.delete_branch_data(branch_name=branch.name, user_id=user_id)
+        edges_removed = 0
+        if name_is_in_use:
+            self.log.info(f"Kept the data of branch '{branch.name}', because a live branch has the same name")
+        else:
+            edges_removed = await self.delete_branch_data(branch_name=branch.name, user_id=user_id)
 
         query = await StandardNodeDeleteQuery.init(db=self.db, node=branch)
         await query.execute(db=self.db)

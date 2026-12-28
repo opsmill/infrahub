@@ -122,6 +122,26 @@ async def test_migration_075(db: InfrahubDatabase, default_branch: Branch, perso
     assert retrieved_on_main.get_attribute("name").value == "node-on-main"
 
 
+async def test_migration_075_keeps_a_live_branch_with_the_name_of_an_unfinished_deletion(
+    db: InfrahubDatabase, default_branch: Branch, person_tag_schema: None
+) -> None:
+    """A user could create the branch again, because the unfinished deletion was hidden and could not be retried."""
+    stalled_branch = await create_branch(db=db, branch_name="created-again")
+    stalled_branch.status = BranchStatus.DELETING
+    await stalled_branch.save(db=db)
+    live_branch = await create_branch(db=db, branch_name="created-again")
+    node_on_live = await _add_tag(db=db, branch=live_branch, name="node-on-live-branch")
+
+    execution_result = await Migration075().execute(migration_input=MigrationInput(db=db))
+
+    assert not execution_result.errors
+    assert await Branch.get(id=str(stalled_branch.uuid), db=db) is None
+    stored = await Branch.get_by_name(db=db, name=live_branch.name, ignore_deleting=False)
+    assert (stored.uuid, stored.status) == (live_branch.uuid, BranchStatus.OPEN)
+    retrieved = await NodeManager.get_one(db=db, branch=live_branch, id=node_on_live.id, raise_on_error=True)
+    assert retrieved.get_attribute("name").value == "node-on-live-branch"
+
+
 async def test_migration_075_no_deleting_branches(
     db: InfrahubDatabase, default_branch: Branch, person_tag_schema: None
 ) -> None:

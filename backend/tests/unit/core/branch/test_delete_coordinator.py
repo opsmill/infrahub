@@ -1,3 +1,5 @@
+import asyncio
+from dataclasses import dataclass
 from uuid import uuid4
 
 import pytest
@@ -10,6 +12,7 @@ from infrahub.core.branch.data_deleter import BranchDeleteResult
 from infrahub.core.branch.delete_coordinator import BranchDeleteOrchestrator
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, SYSTEM_USER_ID
 from infrahub.events.branch_action import BranchDeletedEvent
+from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import BRANCH_CANCEL_PROPOSED_CHANGES, GIT_REPOSITORIES_DELETE_BRANCH
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.log import FakeLogger
@@ -28,6 +31,20 @@ class RecordingDataDeleter:
         self.deleted.append(branch.name)
         self.actors.append(user_id)
         return self.result
+
+
+class InterleavingDataDeleter:
+    """Gives way to the other deletions while it runs, and records when each one starts and ends."""
+
+    def __init__(self) -> None:
+        self.steps: list[str] = []
+
+    async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
+        self.steps.append(f"start {branch.name}")
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.steps.append(f"end {branch.name}")
+        return BranchDeleteResult(branch_deleted=True, edges_removed=0)
 
 
 class RecordingDiffFreezer:
@@ -68,6 +85,7 @@ def _build(
     orchestrator = BranchDeleteOrchestrator(
         data_deleter=data_deleter,
         diff_freezer=diff_freezer,
+        lock_registry=InfrahubLockRegistry(local_only=True),
         event_service=events,
         workflow=workflow,
         log=log,
@@ -94,10 +112,10 @@ async def test_delete_runs_post_delete_work(context: InfrahubContext) -> None:
     assert data_deleter.deleted == [branch.name]
     assert [type(event) for event in events.events] == [BranchDeletedEvent]
     assert [call["parameters"] for call in workflow.get_submit_calls_for(BRANCH_CANCEL_PROPOSED_CHANGES)] == [
-        {"branch_name": branch.name}
+        {"branch_name": branch.name, "branch_id": str(branch.uuid)}
     ]
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
-        {"branch": branch.name}
+        {"branch": branch.name, "branch_id": str(branch.uuid)}
     ]
 
 
@@ -142,7 +160,7 @@ async def test_delete_from_git_survives_losing_the_race(context: InfrahubContext
     await orchestrator.delete(branch=branch, context=context, delete_from_git=True)
 
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
-        {"branch": branch.name}
+        {"branch": branch.name, "branch_id": str(branch.uuid)}
     ]
     # Still nothing that belongs to the winning attempt.
     assert events.events == []
@@ -169,5 +187,37 @@ async def test_delete_git_branch_after_merge_setting_deletes_without_an_explicit
     await orchestrator.delete(branch=branch, context=context, delete_from_git=False)
 
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
-        {"branch": branch.name}
+        {"branch": branch.name, "branch_id": str(branch.uuid)}
     ]
+
+
+@dataclass
+class ConcurrentDeletionCase:
+    name: str
+    branch_names: list[str]
+    steps: list[str]
+
+
+CONCURRENT_DELETION_CASES = [
+    ConcurrentDeletionCase(
+        name="same_branch", branch_names=["one", "one"], steps=["start one", "end one", "start one", "end one"]
+    ),
+    ConcurrentDeletionCase(
+        name="different_branches", branch_names=["one", "two"], steps=["start one", "start two", "end one", "end two"]
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CONCURRENT_DELETION_CASES])
+async def test_only_deletions_of_the_same_branch_wait_for_each_other(
+    case: ConcurrentDeletionCase, context: InfrahubContext
+) -> None:
+    orchestrator, _, _, _, _, _ = _build(branch_deleted=True)
+    data_deleter = InterleavingDataDeleter()
+    orchestrator.data_deleter = data_deleter
+
+    await asyncio.gather(
+        *(orchestrator.delete(branch=_branch(name=name), context=context) for name in case.branch_names)
+    )
+
+    assert data_deleter.steps == case.steps

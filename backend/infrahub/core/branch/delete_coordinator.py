@@ -2,18 +2,34 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.branch.models import Branch
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.events.branch_action import BranchDeletedEvent
 from infrahub.events.models import EventMeta
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import BranchNotFoundError, ValidationError
 from infrahub.workflows.catalogue import BRANCH_CANCEL_PROPOSED_CHANGES, GIT_REPOSITORIES_DELETE_BRANCH
 
 if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch.data_deleter import BranchDataDeleterInterface, BranchDeleteResult, LoggerInterface
-    from infrahub.core.branch.models import Branch
+    from infrahub.database import InfrahubDatabase
+    from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
+
+
+async def get_branch_reusing_name(db: InfrahubDatabase, name: str, branch_id: str | None) -> Branch | None:
+    """Return the branch that has the name of the branch `branch_id` without being that branch.
+
+    Without a `branch_id`, which a request queued by an earlier release does not carry, it returns None.
+    """
+    if branch_id is None:
+        return None
+    try:
+        branch = await Branch.get_by_name(db=db, name=name, ignore_deleting=False)
+    except BranchNotFoundError:
+        return None
+    return branch if str(branch.uuid) != branch_id else None
 
 
 class DiffFreezerInterface(Protocol):
@@ -33,6 +49,7 @@ class BranchDeleteOrchestrator:
         self,
         data_deleter: BranchDataDeleterInterface,
         diff_freezer: DiffFreezerInterface,
+        lock_registry: InfrahubLockRegistry,
         event_service: InfrahubEventService,
         workflow: InfrahubWorkflow,
         log: LoggerInterface,
@@ -41,6 +58,7 @@ class BranchDeleteOrchestrator:
     ) -> None:
         self.data_deleter = data_deleter
         self.diff_freezer = diff_freezer
+        self.lock_registry = lock_registry
         self.event_service = event_service
         self.workflow = workflow
         self.log = log
@@ -69,11 +87,15 @@ class BranchDeleteOrchestrator:
         # Freezing has to precede the deletion, which takes away the branch name they are found by.
         await self.diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
 
-        result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
+        # A concurrent delete that outlived this one would remove the data of a new branch with the same name.
+        async with self.lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
+            result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
 
         if result.branch_deleted:
             await self.workflow.submit_workflow(
-                workflow=BRANCH_CANCEL_PROPOSED_CHANGES, context=context, parameters={"branch_name": branch.name}
+                workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
+                context=context,
+                parameters={"branch_name": branch.name, "branch_id": str(branch.uuid)},
             )
             await self.event_service.send(
                 event=BranchDeletedEvent(
@@ -91,7 +113,9 @@ class BranchDeleteOrchestrator:
         # Always execute in case concurrent delete process with delete_from_git=False won the delete race.
         if (self.delete_git_branch_after_merge or delete_from_git) and branch.sync_with_git:
             await self.workflow.submit_workflow(
-                workflow=GIT_REPOSITORIES_DELETE_BRANCH, context=context, parameters={"branch": branch.name}
+                workflow=GIT_REPOSITORIES_DELETE_BRANCH,
+                context=context,
+                parameters={"branch": branch.name, "branch_id": str(branch.uuid)},
             )
 
         return result

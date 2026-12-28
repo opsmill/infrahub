@@ -1,1 +1,1 @@
-Fixed the loss of data on a new branch created with the name of a branch that was still being deleted: Infrahub now refuses the name until the deletion completes.
+Fixed the loss of data on a new branch created with the name of a branch that was still being deleted: Infrahub now refuses the name until the deletion completes, and a repeated or delayed deletion of the first branch no longer removes the new branch, its data, its Git branch or its proposed change.

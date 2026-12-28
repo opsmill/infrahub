@@ -1164,3 +1164,42 @@ async def test_a_branch_deletion_keeps_the_remote_branch_while_a_queued_merge_co
             update={"entries": (entry.model_copy(update={"delete_source_git_branch": case.flagged}),)}
         ),
     )
+
+
+async def test_a_branch_deletion_keeps_the_remote_branch_of_a_branch_created_again_with_the_same_name(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    dependency_provider: Provider,
+    cloned_repository: ClonedRepository,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    repository = cloned_repository
+    repository.remote.create_branch(SOURCE_BRANCH)
+    await repository.clone.fetch()
+    await create_branch(branch_name=SOURCE_BRANCH, db=db)
+    bus = BusRecorder()
+
+    @flow(name="test-delete-a-git-branch-of-a-recreated-branch")
+    async def delete_the_git_branch() -> None:
+        await git_branch_delete(
+            client=repository.client,
+            branch=SOURCE_BRANCH,
+            repository_id=repository.id,
+            repository_name=REPOSITORY_NAME,
+            repository_location=str(repository.remote.directory),
+            branch_id=str(uuid4()),
+        )
+
+    with (
+        override_dependency(build_message_bus, lambda: bus, dependency_provider=dependency_provider),
+        caplog.at_level(logging.WARNING, logger=TASK_LOGGER),
+    ):
+        await delete_the_git_branch()
+
+    assert sorted(head.name for head in repository.remote.repo.heads) == [SOURCE_BRANCH, "main", "parking"]
+    assert bus.messages == []
+    assert [record.getMessage() for record in caplog.records if record.name == TASK_LOGGER] == [
+        f"Did not delete the Git branch '{SOURCE_BRANCH}' from repository '{REPOSITORY_NAME}', because another "
+        "Infrahub branch now has the same name and uses it."
+    ]

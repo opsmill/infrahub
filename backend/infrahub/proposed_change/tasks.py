@@ -4,7 +4,7 @@ import asyncio
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from infrahub_sdk.exceptions import ModuleImportError, NodeNotFoundError, URLNotFoundError
@@ -33,6 +33,7 @@ from infrahub.artifacts.models import CheckArtifactCreate
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
+from infrahub.core.branch.delete_coordinator import get_branch_reusing_name
 from infrahub.core.branch.tasks import merge_branch
 from infrahub.core.constants import (
     CheckType,
@@ -368,30 +369,45 @@ async def merge_proposed_change(
         return Completed(message="proposed change merged successfully")
 
 
+async def _list_proposed_changes_to_cancel(
+    client: InfrahubClient, branch_name: str, **filters: Any
+) -> list[CoreProposedChange]:
+    proposed_changes: list[CoreProposedChange] = []
+    for state in (ProposedChangeState.OPEN, ProposedChangeState.CLOSED):
+        proposed_changes += await client.filters(
+            kind=CoreProposedChange,
+            include=["id", "source_branch"],
+            state__value=state.value,
+            source_branch__value=branch_name,
+            **filters,
+        )
+    return proposed_changes
+
+
 @flow(
     name="proposed-changes-cancel-branch",
     flow_run_name="Cancel all proposed change associated with branch {branch_name}",
     description="Cancel all Proposed change associated with a branch.",
 )
-async def cancel_proposed_changes_branch(branch_name: str) -> None:
+async def cancel_proposed_changes_branch(branch_name: str, branch_id: str | None = None) -> None:
     await add_tags(branches=[branch_name])
 
     client = get_client()
 
-    proposed_changed_opened = await client.filters(
-        kind=CoreProposedChange,
-        include=["id", "source_branch"],
-        state__value=ProposedChangeState.OPEN.value,
-        source_branch__value=branch_name,
-    )
-    proposed_changed_closed = await client.filters(
-        kind=CoreProposedChange,
-        include=["id", "source_branch"],
-        state__value=ProposedChangeState.CLOSED.value,
-        source_branch__value=branch_name,
-    )
+    proposed_changes = await _list_proposed_changes_to_cancel(client=client, branch_name=branch_name)
+    if not proposed_changes:
+        return
 
-    for proposed_change in proposed_changed_opened + proposed_changed_closed:
+    # Looked up after the list is read, so that the list never holds a proposed change of a branch this does not find.
+    database = await get_database()
+    async with database.start_session() as db:
+        new_branch = await get_branch_reusing_name(db=db, name=branch_name, branch_id=branch_id)
+    if new_branch is not None:
+        proposed_changes = await _list_proposed_changes_to_cancel(
+            client=client, branch_name=branch_name, node_metadata__created_at__before=new_branch.get_created_at()
+        )
+
+    for proposed_change in proposed_changes:
         await cancel_proposed_change(proposed_change=proposed_change, client=get_client())
 
 

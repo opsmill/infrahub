@@ -22,6 +22,20 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 
 A branch carries one status, not a history of them: `Branch` is a `StandardNode`, outside branch-aware versioning. A time-travel read (`at=...`) therefore cannot reconstruct which branches existed, or what status they held, at a past time. Select branches by their current state and document the answer as "as the branch list stands now" — a row set filtered partly by the requested time and partly by today's status answers as of neither.
 
+### Deletion of a branch
+
+`backend/infrahub/core/branch/delete_coordinator.py`, `backend/infrahub/core/branch/data_deleter.py`
+
+The edges of a branch carry its name and not its ID, so a deletion can only find its data by name. These rules keep it away from a new branch that takes the name:
+
+- The name stays taken until the deletion removes the `Branch` node, which is its last step.
+- `BRANCH_DELETE` carries the ID of the branch. The flow stops when the branch that has the name now has another ID. A run queued by an earlier release carries no ID and works by name only.
+- Two deletions of one name run one after the other, under the `branch_delete` lock. The second one finds that the `Branch` node is gone and removes nothing. When a worker dies during a deletion, a new attempt waits until `CLEAN_UP_DEADLOCKS` releases the lock, after `INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS` (15 minutes by default).
+- The two tasks that follow a deletion run after the name is free, so they look up which branch has it. `cancel_proposed_changes_branch` cancels only what was created before the new branch, and `git_branch_delete` keeps the Git branch when the new branch syncs with Git.
+- Releases before the name stayed taken could store a `DELETING` branch and a live branch with one name. `Branch.get_by_name` returns the live one, and deleting the other one removes only its `Branch` node, because the data of the two cannot be told apart.
+
+One gap remains: a pending delivery that was asked to delete a Git branch (`delete_source_git_branch`, see [git-push-queue.md](git-push-queue.md)) still finds it by name.
+
 ### Failed merge detection
 
 `backend/infrahub/core/merge/failure_identifier.py`

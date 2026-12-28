@@ -183,6 +183,7 @@ class BranchDelete(Mutation):
 
         parameters = {
             "branch": obj.name,
+            "branch_id": str(obj.uuid),
             "delete_from_git": bool(data.delete_from_git),
         }
         active_proposed_changes = await NodeManager.query(
