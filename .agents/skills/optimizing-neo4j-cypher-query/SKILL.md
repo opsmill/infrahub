@@ -28,7 +28,7 @@ instance.
 
 | Finding | Meaning |
 |---|---|
-| Runs out of memory on the small size, or on every documented size | One call needs more than Neo4j allows for all transactions together, with the heap of the sizes in the Enterprise installation guide |
+| Runs out of memory on the small size, the small and medium sizes, or every documented size | One call needs more than Neo4j allows for all transactions together, with the heap of the sizes in the Enterprise installation guide |
 | Takes N% of the memory of the small size | One call fits, but a few users at the same time do not |
 | Is slow | The user waits about 5 seconds or more |
 | Does work that grows faster than the data | An expansion or a check is repeated for every row |
@@ -70,8 +70,9 @@ A case that returns no rows fails the test, because it does not reach the data.
 python .agents/skills/optimizing-neo4j-cypher-query/scripts/scan_distinct_lists.py
 ```
 
-Each line is a candidate. It is a problem when both the number of rows and the length of the list grow
-with the instance, and the plan runs the clause with `Distinct` and not with `OrderedDistinct`.
+Each line is a candidate, and `COLLECT { }` stands for a list that the clause itself builds. It is a
+problem when both the number of rows and the length of the list grow with the instance, and the plan runs
+the clause with `Distinct` and not with `OrderedDistinct`.
 
 ### 3. Read the query log of a large run
 
@@ -113,7 +114,8 @@ measurement ruled out, so nobody examines them again.
    `--text <part of the query>` for a query without a name. Failed queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
    text is the problem, not the data.
 3. **Get its text and parameters**: `python $SCRIPT extract <bolt_id>`. When the log has no ids, use
-   `--time` instead.
+   `--time` instead. The script warns when a value holds an apostrophe, because the log does not show
+   where such a value ends. Compare the values with the call then.
 4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a runtime option, such as
    `parallel`, and rolls the transaction back, so profiling a write changes nothing. It only plans a
    query that runs out of memory, or one with `CALL IN TRANSACTIONS`, which Neo4j cannot roll back.

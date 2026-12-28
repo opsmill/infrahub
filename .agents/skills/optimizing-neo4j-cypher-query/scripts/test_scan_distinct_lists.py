@@ -35,9 +35,55 @@ def test_reports_a_wrapped_list_and_a_clause_over_several_lines() -> None:
     assert reported(query) == [("attrs",)]
 
 
+def test_reports_a_list_however_the_clause_is_laid_out() -> None:
+    before = "WITH n, collect(a) AS attrs\n"
+    for clause in (
+        "WITH DISTINCT\n    n,\n    attrs",
+        "WITH DISTINCT n\n    , attrs",
+        "WITH DISTINCT n, // the node\n    attrs",
+        "WITH DISTINCT n, coalesce(attrs, []) AS attrs",
+        "WITH DISTINCT n, CASE\n    WHEN n.kind = 'x' THEN attrs\n    ELSE []\nEND AS kept",
+        "WITH DISTINCT *",
+    ):
+        assert reported(f"{before}{clause}\nRETURN n") == [("attrs",)], clause
+
+
+def test_reports_a_list_from_a_collect_subquery() -> None:
+    subquery = "COLLECT { MATCH (n)--(a) WHERE a.x = 1 RETURN a } AS attrs"
+    assert reported(f"WITH n, {subquery}\nWITH DISTINCT n, attrs") == [("attrs",)]
+    assert reported(f"WITH DISTINCT n, {subquery}\nRETURN n") == [("COLLECT { }",)]
+
+
+def test_ignores_a_list_after_the_end_of_the_clause() -> None:
+    before = "WITH n, collect(a) AS attrs\n"
+    for clause in (
+        "WITH DISTINCT n\nMATCH (n)--(b) WHERE b IN attrs",
+        "WITH DISTINCT n WHERE n IN attrs",
+        "CALL (n) { RETURN DISTINCT n.x AS x }\nUNWIND attrs AS attr",
+        'WITH DISTINCT n"""\nquery = build(attrs)',
+        'WITH DISTINCT n", attrs)',
+    ):
+        assert reported(f"{before}{clause}") == [], clause
+
+
+def test_ignores_a_list_that_only_a_condition_reads() -> None:
+    before = "WITH n, collect(a) AS attrs\n"
+    assert reported(f"{before}WITH DISTINCT n, CASE WHEN n IN attrs THEN 1 ELSE 0 END AS found") == []
+
+
+def test_ignores_all_variables_when_none_is_a_list() -> None:
+    assert reported("WITH n\nWITH DISTINCT *") == []
+
+
 def test_reports_a_placeholder() -> None:
     assert reported("WITH DISTINCT pool, attr%(branch_variables)s") == [("%(branch_variables)s",)]
     assert reported("WITH DISTINCT {field_vertices}") == [("{field_vertices}",)]
+
+
+def test_ignores_a_placeholder_for_the_next_part_of_the_query() -> None:
+    assert reported("WITH DISTINCT n, peer\n    %(peer_match)s\nRETURN n") == []
+    assert reported("WITH DISTINCT\n    %(columns)s\nRETURN n") == [("%(columns)s",)]
+    assert reported("WITH DISTINCT n,\n    {columns}\nRETURN n") == [("{columns}",)]
 
 
 def test_ignores_a_placeholder_for_the_name_of_a_function() -> None:

@@ -62,6 +62,8 @@ PARAMETERS = re.compile(r" - (?=\{)")
 STRING = re.compile(r"'(?P<value>.*?)'(?=\]|\}|, (?:[\w`.-]+: |'|\[|\{|<null>|-?\d|true|false))", re.DOTALL)
 KEY = re.compile(r"(?P<key>[^:,{}\[\]']+): ")
 SCALAR = re.compile(r"[^,\[\]{}']+")
+# In the parameters written as Cypher: an odd number of backslashes before the apostrophe.
+ESCAPED_APOSTROPHE = re.compile(r"(?<!\\)(?:\\\\)*\\'")
 # Neo4j refuses these queries inside an explicit transaction, so their writes cannot be rolled back.
 RUNTIME_OPTION = re.compile(r"^\s*CYPHER\s+runtime\s*=\s*\w+\s+", re.IGNORECASE)
 IN_TRANSACTIONS = re.compile(r"\bIN\s+(?:\S+\s+)?(?:CONCURRENT\s+)?TRANSACTIONS\b", re.IGNORECASE)
@@ -166,6 +168,14 @@ def cost_by_name(entries: Iterable[LogEntry]) -> dict[str, NameCost]:
     }
 
 
+def only_in(costs: dict[str, NameCost], other: dict[str, NameCost]) -> list[str]:
+    """Return the queries that `other` does not have, the failed ones first."""
+    names = sorted(costs.keys() - other.keys(), key=lambda name: (-costs[name].failed, name))
+    return [
+        f"{name} ({costs[name].failed} of {costs[name].runs} FAILED)" if costs[name].failed else name for name in names
+    ]
+
+
 def find_entries(entries: Iterable[LogEntry], identifier: str | None, time: str = "") -> list[LogEntry]:
     """Find queries by bolt id, then by span id, because a span id can hold digits only. Without an id, use the time."""
     candidates = [entry for entry in entries if entry.time.startswith(time)]
@@ -224,6 +234,11 @@ def split_parameters(text: str) -> tuple[str, str]:
         if end == len(text):
             return text[: start.start()].strip(), parameters
     raise ValueError("the parameters of this query cannot be read from the log")
+
+
+def has_apostrophe(parameters: str) -> bool:
+    """Whether a value holds an apostrophe, so that the end of this value or of the one before can be wrong."""
+    return ESCAPED_APOSTROPHE.search(parameters) is not None
 
 
 def without_runtime_option(query: str) -> str:
@@ -336,9 +351,9 @@ def compare(args: argparse.Namespace) -> None:
             for name, before, after in shared[: args.limit]
         ],
     )
-    for run, only in (("small", small.keys() - large.keys()), ("large", large.keys() - small.keys())):
+    for run, only in (("small", only_in(small, large)), ("large", only_in(large, small))):
         if only:
-            print(f"\nOnly in the {run} run: {', '.join(sorted(only))}")
+            print(f"\nOnly in the {run} run: {', '.join(only)}")
 
 
 def _entry_or_exit(args: argparse.Namespace) -> tuple[LogEntry, str, str]:
@@ -354,6 +369,11 @@ def _entry_or_exit(args: argparse.Namespace) -> tuple[LogEntry, str, str]:
         query, parameters = split_parameters(entries[0].text)
     except ValueError as exc:
         sys.exit(f"error: {exc}. The logged text is:\n{entries[0].text}")
+    if has_apostrophe(parameters):
+        sys.stderr.write(
+            "warning: a value holds an apostrophe. Neo4j does not mark it in the log, so a value can be split in the"
+            f" wrong place. Compare the values with the call before you use the result:\n{parameters}\n"
+        )
     return entries[0], query, parameters
 
 

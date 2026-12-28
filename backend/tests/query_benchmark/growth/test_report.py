@@ -89,6 +89,11 @@ def test_project_extends_the_growth_between_two_sizes(
             id="too-much-for-the-small-size",
         ),
         pytest.param(
+            _growth(_case(), hits=(500, 500), mebibytes=(150, 600)),
+            ["runs out of memory on the small and medium sizes"],
+            id="too-much-for-two-sizes",
+        ),
+        pytest.param(
             _growth(_case(), hits=(500, 500), mebibytes=(1000, 4000)),
             ["runs out of memory on every documented size"],
             id="too-much-for-every-size",

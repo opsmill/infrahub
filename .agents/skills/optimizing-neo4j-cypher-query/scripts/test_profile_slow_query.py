@@ -54,6 +54,15 @@ def test_keeps_a_failed_query_apart_from_the_query_before_it() -> None:
     assert log.cost_by_name(entries)["pool_list"].failed == 1
 
 
+def test_shows_a_failure_of_a_query_that_only_one_run_has() -> None:
+    failed = entry(level="ERROR", metadata="{name: 'pool_list', infrahub_id: '0'}", error=" - out of memory")
+    finished = entry(metadata="{name: 'branch_list', infrahub_id: '0'}")
+    small, _ = log.parse_log(entry())
+    large, _ = log.parse_log(f"{entry()}\n{finished}\n{failed}\n{failed}")
+    assert log.only_in(log.cost_by_name(large), log.cost_by_name(small)) == ["pool_list (2 of 2 FAILED)", "branch_list"]
+    assert log.only_in(log.cost_by_name(small), log.cost_by_name(large)) == []
+
+
 def test_keeps_a_query_without_a_name() -> None:
     entries, unknown = log.parse_log(entry(metadata="{}"))
     assert unknown == 0
@@ -85,15 +94,25 @@ def test_keeps_unnamed_queries_with_the_same_start_apart() -> None:
 def test_writes_the_parameters_as_cypher() -> None:
     logged = (
         "{a: <null>, b: 'it's', c: '{{ a__value }} - {{ b__value }}', d: [1, 2.5, <null>, 'x, 'y''], "
-        "e: {m: {z: []}, k: 'v'}, f: true, g: 'line\\nbreak', h: 'ends with '', i: ''}"
+        "e: {m: {z: []}, k: 'v'}, f: true, g: 'line\\nbreak', h: 'ends with '', i: '', j: 'C:\\\\new\\\\'}"
     )
     parsed = log.parse_entry(entry(parameters=logged))
     assert parsed is not None
     assert log.split_parameters(parsed.text) == (
         "MATCH (n)\nWHERE n.name IN $names\nRETURN n",
         "{`a`: null, `b`: 'it\\'s', `c`: '{{ a__value }} - {{ b__value }}', `d`: [1, 2.5, null, 'x, \\'y\\''], "
-        "`e`: {`m`: {`z`: []}, `k`: 'v'}, `f`: true, `g`: 'line\\nbreak', `h`: 'ends with \\'', `i`: ''}",
+        "`e`: {`m`: {`z`: []}, `k`: 'v'}, `f`: true, `g`: 'line\\nbreak', `h`: 'ends with \\'', `i`: '', `j`: 'C:\\\\new\\\\'}",
     )
+
+
+def test_tells_when_an_apostrophe_can_hide_the_end_of_a_value() -> None:
+    def is_uncertain(parameters: str) -> bool:
+        return log.has_apostrophe(log.split_parameters(f"RETURN $a - {parameters}")[1])
+
+    assert is_uncertain("{a: ['choose 'x', 'y'']}")
+    assert is_uncertain("{a: 'Rack 'A', b: 'B''}")
+    assert not is_uncertain("{a: ['b', 'c'], d: 'e'}")
+    assert not is_uncertain(r"{a: 'C:\\\\', b: 'x'}")
 
 
 def test_refuses_parameters_that_cannot_be_read() -> None:

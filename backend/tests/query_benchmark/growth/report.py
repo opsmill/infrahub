@@ -31,13 +31,11 @@ OUT_OF_MEMORY = "Neo.TransientError.General.MemoryPoolOutOfMemoryError"
 SLOTTED_RUNTIME = "CYPHER runtime = slotted "
 # Without this option, Neo4j chooses the runtime.
 DEFAULT_RUNTIME = ""
-# The heap of the smallest and the largest size that the Enterprise installation guide documents.
-SMALL_HEAP_GIB = 8
-LARGE_HEAP_GIB = 31
+# The heap of the sizes that the Enterprise installation guide documents.
+HEAP_GIB = {"small": 8, "medium": 16, "large": 31}
 # Neo4j shares this part of the heap between all the transactions that run at the same time.
 TRANSACTION_SHARE_OF_HEAP = 0.7
-SMALL_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * SMALL_HEAP_GIB * 1024 * MEBIBYTE)
-LARGE_MEMORY_LIMIT = int(TRANSACTION_SHARE_OF_HEAP * LARGE_HEAP_GIB * 1024 * MEBIBYTE)
+MEMORY_LIMITS = {size: int(TRANSACTION_SHARE_OF_HEAP * heap * 1024 * MEBIBYTE) for size, heap in HEAP_GIB.items()}
 NOTABLE_SHARE_OF_LIMIT = 0.1
 # The operators that keep their rows. A plan with the same ones needs comparable memory, whichever index it reads.
 HOLDS_ROWS = re.compile(r"^(Distinct|EagerAggregation|Eager|Sort|Top|.*HashJoin|Collect.*)$")
@@ -162,12 +160,14 @@ class Growth:
         if self.runtime_changed_at:
             return [f"is not projected, because only the default runtime finishes with {self.runtime_changed_at}"]
         findings = []
-        if self.projected_memory > LARGE_MEMORY_LIMIT:
+        too_small = [size for size, limit in MEMORY_LIMITS.items() if self.projected_memory > limit]
+        share_of_small = self.projected_memory / MEMORY_LIMITS["small"]
+        if len(too_small) == len(MEMORY_LIMITS):
             findings.append("runs out of memory on every documented size")
-        elif self.projected_memory > SMALL_MEMORY_LIMIT:
-            findings.append("runs out of memory on the small size")
-        elif self.projected_memory > SMALL_MEMORY_LIMIT * NOTABLE_SHARE_OF_LIMIT:
-            findings.append(f"takes {self.projected_memory / SMALL_MEMORY_LIMIT:.0%} of the memory of the small size")
+        elif too_small:
+            findings.append(f"runs out of memory on the {' and '.join(too_small)} size{'s' if too_small[1:] else ''}")
+        elif share_of_small > NOTABLE_SHARE_OF_LIMIT:
+            findings.append(f"takes {share_of_small:.0%} of the memory of the small size")
         if self.case.user_waits and self.projected_hits > SLOW_DB_HITS:
             findings.append("is slow")
         # The margins leave room for the part of a query that does not grow.
@@ -280,11 +280,12 @@ def _measured(growth: Growth) -> list[str]:
 
 
 def describe_large_instance() -> str:
+    limits = ", ".join(
+        f"{_mebibytes(MEMORY_LIMITS[size])} MiB on {size} ({heap} GiB of heap)" for size, heap in HEAP_GIB.items()
+    )
     return (
         f"A large instance has the number of nodes of each case and {LARGE_INSTANCE_BRANCHES} open branches without"
-        f" changes. Neo4j allows {_mebibytes(SMALL_MEMORY_LIMIT)} MiB for all transactions with the {SMALL_HEAP_GIB} GiB"
-        f" heap of the small size, and {_mebibytes(LARGE_MEMORY_LIMIT)} MiB with the {LARGE_HEAP_GIB} GiB heap of the"
-        " large size."
+        f" changes. Neo4j allows this memory for all transactions together: {limits}."
     )
 
 
