@@ -1,0 +1,53 @@
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 98-100,116-117
+backend/tests/component/core/rebase/test_steps_with_closed_edges.py
+  s_8dbb9ffbba1b10::t_db77dfb61ffffd 459-465,469
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 458,466-468
+backend/tests/unit/git/test_sync_status.py
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 146-147,149
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_8dbb9ffbba1b10::t_13945b8157901a 343-345
+  s_8dbb9ffbba1b10::t_db77dfb61ffffd 346
+backend/tests/component/core/rebase/test_scope_resolver.py
+  s_8dbb9ffbba1b10::t_937c70b42f3472 23
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 126-128,134
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 82-93,234-331
+  s_8dbb9ffbba1b10::t_13945b8157901a 3,10,15-17,21,26,36,41,44,46-47,50,53,55,64,66
+  s_8dbb9ffbba1b10::t_698d2ab9eb381b 70
+  s_8dbb9ffbba1b10::t_0ef3b0dc0f1944 71
+  s_8dbb9ffbba1b10::t_af6be7031b8156 332
+backend/tests/component/core/rebase/test_stored_schema_read.py
+  s_8dbb9ffbba1b10::t_13945b8157901a 28-32,34-35,44,49-50,53-54,57,59,61,63-64,66-67,70,74-76
+  s_8dbb9ffbba1b10::t_db77dfb61ffffd 33,62
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_8dbb9ffbba1b10::t_13945b8157901a 7,12
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 32
+backend/tests/component/core/rebase/test_stopped_rebase_scan.py
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 106,108,136-137
+backend/tests/component/core/rebase/test_profile_cases.py
+  s_8dbb9ffbba1b10::t_13945b8157901a 78
+  s_8dbb9ffbba1b10::t_53370d1e6d21fb 50-51,63-64,66,77,130,140-141
+backend/tests/helpers/component.py
+  s_8dbb9ffbba1b10::t_6665d382d71060 11,35-40,46-52
+backend/tests/unit/cli/test_db_rebase_branches.py
+  s_8dbb9ffbba1b10::t_25de93fb5df682 14,28-30,50-52
+backend/tests/unit/services/test_heartbeat.py
+  s_8dbb9ffbba1b10::t_8d7431b489b9f0 12,17,267,285,297-299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ad6c2e56af686170ef1c56ae9a3eb4deece404c",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
