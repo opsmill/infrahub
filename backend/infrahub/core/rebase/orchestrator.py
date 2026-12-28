@@ -17,6 +17,7 @@ from .refusals import (
     describe_diff_deleted_before_rebase,
     describe_diff_that_ends_before_rebase,
     describe_failed_rebase,
+    describe_rebase_ended_by_another_worker,
     describe_work_left_out_of_finished_rebase,
 )
 from .registry_schema_keeper import RegistrySchemaKeeper
@@ -390,7 +391,9 @@ class RebaseOrchestrator:
                 is_registry_schema_stored = Timestamp(self.branch.get_branched_from()) == rebase_at
                 if is_registry_schema_stored:
                     return None
-                return RebaseEndedByAnotherWorkerError(failure.ended_by_another_worker_text)
+                return RebaseEndedByAnotherWorkerError(
+                    describe_rebase_ended_by_another_worker(branch_name=self.branch.name)
+                )
             outcome = await self.stopped_rebase_ender.end_under_graph_lock(
                 branch=self.branch, failure=failure, user_id=user_id
             )
