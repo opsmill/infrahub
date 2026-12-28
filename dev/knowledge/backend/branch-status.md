@@ -306,6 +306,9 @@ its branch.
   branch: it prints a line that says so and that ends with `FAILED`, and raises `typer.Exit(1)`, so the task history
   cleanup of Step 7/7 does not run. Each branch keeps `NEED_UPGRADE_REBASE`, and a second run of the command rebases
   the branches. Without this stop, a worker would read each rebase of the command as stopped.
+- A branch whose rebase is refused or rolled back is printed as `FAILED`, and the command still ends with exit code 0.
+  When a rebase raises another error, the command prints its traceback, rebases the next branches, then raises
+  `typer.Exit(1)`, so Step 7/7 does not run.
 - Each write that fails is logged as `Heartbeat refresh failed` on the `infrahub` logger, which the command shows
   with `--verbose`, and the thread tries again. A worker reads the command as not active once 15 seconds have passed
   since the last write.

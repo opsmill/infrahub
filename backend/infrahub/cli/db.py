@@ -1078,7 +1078,8 @@ async def trigger_rebase_branches(db: InfrahubDatabase, branches: Sequence[Branc
     """Trigger rebase of non-default branches, also triggering migrations in the process.
 
     A branch whose rebase raises an error is reported as failed, and the next branch is rebased. The traceback of an
-    error that is neither a refusal nor a failed migration is printed too.
+    error that is neither a refusal nor a failed migration is printed too, and the command then exits with an error
+    after the last branch.
 
     Args:
         db: The database connection that loads the schema of each branch.
@@ -1088,7 +1089,7 @@ async def trigger_rebase_branches(db: InfrahubDatabase, branches: Sequence[Branc
 
     Raises:
         Exit: When the first heartbeat is not written, in which case no branch is rebased and each branch keeps its
-            status.
+            status, or when the rebase of a branch raised an unexpected error.
 
     """
     if not branches:
@@ -1108,17 +1109,33 @@ async def trigger_rebase_branches(db: InfrahubDatabase, branches: Sequence[Branc
                 f"Run 'infrahub upgrade --rebase-branches' again once the cache answers. {FAILED_BADGE}"
             )
             raise typer.Exit(1)
-        for branch in branches:
-            await _rebase_branch_and_report(db=db, branch=branch)
+        names_of_unexpected_failures = [
+            branch.name for branch in branches if await _rebase_branch_and_report(db=db, branch=branch)
+        ]
+
+    if names_of_unexpected_failures:
+        nbr_failures = len(names_of_unexpected_failures)
+        console.log(
+            f"The rebase of {nbr_failures} {'branches' if nbr_failures != 1 else 'branch'} raised an unexpected error: "
+            f"{', '.join(names_of_unexpected_failures)}. Read the errors above, then run "
+            f"'infrahub upgrade --rebase-branches' again. {FAILED_BADGE}"
+        )
+        raise typer.Exit(1)
 
 
-async def _rebase_branch_and_report(db: InfrahubDatabase, branch: Branch) -> None:
+async def _rebase_branch_and_report(db: InfrahubDatabase, branch: Branch) -> bool:
+    """Rebase a branch and print its result.
+
+    Returns:
+        Whether the rebase raised an error that is neither a refusal nor a failed migration.
+
+    """
     console = get_migration_console()
     if branch.graph_version == GRAPH_VERSION:
         console.log(
             f"Ignoring branch rebase and migrations for '{branch.name}' (ID: {branch.uuid}), it is already up-to-date"
         )
-        return
+        return False
 
     try:
         await registry.schema.load_schema(db=db, branch=branch)
@@ -1135,8 +1152,10 @@ async def _rebase_branch_and_report(db: InfrahubDatabase, branch: Branch) -> Non
         # The command can hide the internal logs, so the console is the only place that always shows the error.
         console.print_exception()
         console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {FAILED_BADGE}")
+        return True
     else:
         console.log(f"Rebased branch '{branch.name}' (ID: {branch.uuid}) {SUCCESS_BADGE}")
+    return False
 
 
 async def initialize_internal_schema() -> None:
