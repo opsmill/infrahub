@@ -153,6 +153,27 @@ describe("Branch details page", () => {
     router.dispose();
   });
 
+  test("does not open the deleted branch again while the server still lists it", async () => {
+    // GIVEN
+    vi.mocked(isTaskFinished).mockResolvedValue(false);
+    vi.mocked(deleteBranches).mockResolvedValue({
+      accepted: [{ name: "feature", taskId: "task-1" }],
+      refused: [],
+    });
+    const { component, router } = await renderBranchDetailsPage();
+    await component.getByRole("button", { name: "Delete" }).click();
+    await component.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect.element(component.getByRole("heading", { name: "Branch list" })).toBeVisible();
+
+    // WHEN
+    await router.navigate("/objects/BuiltinTag?branch=feature");
+
+    // THEN
+    await expect.element(component.getByText(/feature not found/)).toBeVisible();
+    await expect.poll(currentUrl).toBe("/");
+    router.dispose();
+  });
+
   test("shows only that the deletion failed when it fails after the server accepted it", async () => {
     // GIVEN
     vi.mocked(hasTaskFailed).mockResolvedValue(true);

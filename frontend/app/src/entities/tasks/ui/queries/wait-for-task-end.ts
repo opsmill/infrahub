@@ -5,15 +5,29 @@ import {
   isTaskFinishedQueryOptions,
 } from "@/entities/tasks/ui/queries/is-task-finished.query";
 
-/** Resolves once the task ended or is no longer checked, also after the component that started it is gone. */
-export function waitForTaskEnd(queryClient: QueryClient, taskId: string): Promise<void> {
+/** `unknown` when the checks ran out before the task ended, `interrupted` when the session ended first. */
+export type TaskWaitResult = "ended" | "unknown" | "interrupted";
+
+/** Waits for the end of a task, also after the component that started it is gone. */
+export function waitForTaskEnd(queryClient: QueryClient, taskId: string): Promise<TaskWaitResult> {
   const observer = new QueryObserver(queryClient, isTaskFinishedQueryOptions({ taskId }));
+  const { queryHash } = observer.getCurrentQuery();
 
   return new Promise((resolve) => {
-    const unsubscribe = observer.subscribe(() => {
-      if (!isDoneChecking(observer.getCurrentQuery().state)) return;
-      unsubscribe();
-      resolve();
+    const stopWaiting = (result: TaskWaitResult) => {
+      unsubscribeFromTask();
+      unsubscribeFromCache();
+      resolve(result);
+    };
+
+    const unsubscribeFromTask = observer.subscribe(() => {
+      const { state } = observer.getCurrentQuery();
+      if (isDoneChecking(state)) stopWaiting(state.data === true ? "ended" : "unknown");
+    });
+
+    // An observer checks a query removed from the cache again from zero, for whoever signs in next.
+    const unsubscribeFromCache = queryClient.getQueryCache().subscribe(({ type, query }) => {
+      if (type === "removed" && query.queryHash === queryHash) stopWaiting("interrupted");
     });
   });
 }

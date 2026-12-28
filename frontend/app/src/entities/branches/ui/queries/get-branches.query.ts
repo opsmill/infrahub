@@ -4,15 +4,18 @@ import {
   useInfiniteQuery,
   useQuery,
 } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
 
 import type { PaginationParams } from "@/shared/api/types";
 
 import { BRANCHES_PER_PAGE } from "@/entities/branches/api/get-branches-from-api";
+import { excludeBranches } from "@/entities/branches/domain/rules/exclude-branches";
 import {
   type GetBranchesParams,
   getAllBranches,
   getBranches,
 } from "@/entities/branches/domain/use-cases/get-branches";
+import { deletingBranchNamesState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 
 type GetBranchesInfiniteQueryOptionsParams = Omit<GetBranchesParams, keyof PaginationParams>;
@@ -40,7 +43,16 @@ export function getBranchesInfiniteQueryOptions(
 }
 
 export function useGetBranchesPaginated(params: GetBranchesInfiniteQueryOptionsParams = {}) {
-  return useInfiniteQuery(getBranchesInfiniteQueryOptions(params));
+  const deletingBranchNames = useAtomValue(deletingBranchNamesState);
+
+  return useInfiniteQuery({
+    ...getBranchesInfiniteQueryOptions(params),
+    // Applied on read, because a cached page with a branch less would pass for the last page.
+    select: (data) => ({
+      ...data,
+      pages: data.pages.map((page) => excludeBranches(page, deletingBranchNames)),
+    }),
+  });
 }
 
 // Non-paginated query for branch selector and provider (fetches all branches)
@@ -53,5 +65,10 @@ export function getAllBranchesQueryOptions() {
 }
 
 export function useGetBranches() {
-  return useQuery(getAllBranchesQueryOptions());
+  const deletingBranchNames = useAtomValue(deletingBranchNamesState);
+
+  return useQuery({
+    ...getAllBranchesQueryOptions(),
+    select: (branches) => excludeBranches(branches, deletingBranchNames),
+  });
 }

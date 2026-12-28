@@ -455,6 +455,7 @@ entities/branches/
 │   │   └── branch-events.ts
 │   ├── rules/
 │   │   ├── branch-filters.ts         # pure filter-extraction helpers
+│   │   ├── exclude-branches.ts
 │   │   ├── find-selected-branch.ts
 │   │   └── get-deletion-failure-messages.ts
 │   └── use-cases/

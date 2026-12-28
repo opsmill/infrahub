@@ -13,7 +13,13 @@ Branches can be deleted in two ways:
 
 You cannot delete a branch while it is being merged; wait for the merge to finish. A branch whose merge failed (`MERGE_FAILED`) cannot be deleted until an administrator recovers the merge; see [Recovering the failed merge](./merge.mdx#recovering-the-failed-merge).
 
-When you delete a branch in the web interface, Infrahub checks the request first. If Infrahub refuses the deletion, for example because you do not have the permission to delete a branch that another user created, the web interface shows the reason and you stay on the branch. If Infrahub accepts the deletion, a background task deletes the branch. If that task fails, the web interface shows a message; open the task list to read the cause.
+### Delete a branch in the web interface
+
+You can delete a branch from its details page, from its row menu in the branch list, or by selecting several branches in the list. Infrahub checks each request first. If Infrahub refuses the deletion, for example because another user created the branch and you do not have the `delete_branch` global permission, the web interface shows the reason and the page you are on stays open.
+
+If Infrahub accepts the deletion, the branch leaves the branch lists and a background task named `Delete branch <name>` deletes it. If you were on a page of that branch, the branch list opens. If the task fails, the web interface shows a message, as long as you stay signed in, you do not close or reload the browser page, and the task ends within about 30 minutes. To read the cause, open the task from the task list and read its logs.
+
+After a failed deletion, the branch can be missing from the branch list although Infrahub did not finish deleting it. To finish the deletion, send the `BranchDelete` mutation for that branch again.
 
 ## Automatic branch cleanup after merge
 

@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { clearSessionCache } from "@/entities/authentication/ui/queries/clear-session-cache";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";
 import { waitForTaskEnd } from "@/entities/tasks/ui/queries/wait-for-task-end";
@@ -8,6 +9,7 @@ import { waitForTaskEnd } from "@/entities/tasks/ui/queries/wait-for-task-end";
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.resetAllMocks();
 });
 
@@ -20,7 +22,7 @@ describe("waitForTaskEnd", () => {
     const waiting = waitForTaskEnd(new QueryClient(), "task-1");
 
     // THEN
-    await expect(waiting).resolves.toBeUndefined();
+    await expect(waiting).resolves.toBe("ended");
     expect(isTaskFinished).toHaveBeenCalledExactlyOnceWith({ taskId: "task-1" });
   });
 
@@ -51,6 +53,23 @@ describe("waitForTaskEnd", () => {
     const waiting = waitForTaskEnd(queryClient, "task-1");
 
     // THEN
-    await expect(waiting).resolves.toBeUndefined();
+    await expect(waiting).resolves.toBe("unknown");
+  });
+
+  test("stops checking the task when the session cache is cleared", async () => {
+    // GIVEN
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.mocked(isTaskFinished).mockResolvedValue(false);
+    const queryClient = new QueryClient();
+    const waiting = waitForTaskEnd(queryClient, "task-1");
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+
+    // WHEN
+    clearSessionCache(queryClient);
+
+    // THEN
+    await expect(waiting).resolves.toBe("interrupted");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isTaskFinished).toHaveBeenCalledTimes(1);
   });
 });
