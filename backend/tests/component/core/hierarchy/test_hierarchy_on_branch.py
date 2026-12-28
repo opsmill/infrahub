@@ -213,8 +213,15 @@ class TestHierarchyAfterChangesOnOneBranch:
 
         assert count == 3
 
+    @pytest.mark.parametrize(
+        "filters",
+        [
+            pytest.param({}, id="without_filter"),
+            pytest.param({"ancestors__group_type__value": "default"}, id="with_value_filter"),
+        ],
+    )
     async def test_hierarchical_ordering_returns_the_nearest_ancestor_first(
-        self, db: InfrahubDatabase, changed_trees: dict[str, ChangedTree]
+        self, db: InfrahubDatabase, changed_trees: dict[str, ChangedTree], filters: dict[str, str]
     ) -> None:
         tree = changed_trees["user"]
         query = await NodeGetHierarchyQuery.init(
@@ -223,6 +230,7 @@ class TestHierarchyAfterChangesOnOneBranch:
             direction=ANCESTORS,
             node_id=tree.ids_by_name["moved-grandchild"],
             node_schema=db.schema.get_node_schema(name=InfrahubKind.STANDARDGROUP, branch=tree.changed_branch),
+            filters=filters,
             hierarchical_ordering=True,
         )
 

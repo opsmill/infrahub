@@ -2759,9 +2759,10 @@ class NodeGetHierarchyQuery(Query):
             reduce(br_lvl = 0, r in relationships(path) | CASE WHEN r.branch_level > br_lvl THEN r.branch_level ELSE br_lvl END) AS branch_level,
             %(froms)s AS froms,
             all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
-        ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
-        WITH n, peer, head(collect([is_active, path_length])) AS latest_path
-        WITH n.uuid AS source_uuid, peer, latest_path[0] AS is_active, latest_path[1] AS path_length
+        WITH n, peer,
+            // max() compares lists item by item, and unlike a sort it does not hold every path in memory
+            max([branch_level, froms[-1], froms[-2], is_active, path_length]) AS latest_path
+        WITH n.uuid AS source_uuid, peer, latest_path[3] AS is_active, latest_path[4] AS path_length
         """ % {"froms": db.render_list_comprehension(items="relationships(path)", item_name="from")}
         else:
             query += """
@@ -2784,7 +2785,7 @@ class NodeGetHierarchyQuery(Query):
         self.return_labels = ["source_uuid", "peer"]
         order_labels: list[str] = []
         if self.hierarchical_ordering and not self.branch.is_default:
-            # Grouping the paths loses the order in which the traversal found the peers.
+            # Grouping loses the order of the traversal, and a farther peer has a longer path.
             order_labels.append("path_length")
             self.order_by.extend(["path_length ASC", "peer.uuid ASC"])
 

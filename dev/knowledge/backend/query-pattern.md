@@ -248,17 +248,20 @@ WHERE r.status = "active"
 
 The ordering prefers the most specific, most recent, active edge; `LIMIT 1` elects the winner, and the outer `WHERE` excludes soft-deleted edges. Get `branch_filter` via `self.branch.get_query_filter_path(at=self.at)`; pass `variable_name="r_custom"` to bind the filter to a specific edge variable. `NodeGetByHFIDQuery` chains three such subqueries (`IS_PART_OF`, `HAS_ATTRIBUTE`, `HAS_VALUE`) to resolve the active attribute value; `NodeGetListByAttributeValueQuery` chains two (`HAS_VALUE`, then `HAS_ATTRIBUTE`).
 
-Do not elect the winner this way for a variable-length path: the subquery expands the whole path again for each pair of nodes that the outer `MATCH` found, so the reads grow with the square of their number. Rank the paths that the outer `MATCH` already returned, and keep the first one of each pair with `head(collect())`, as `NodeGetHierarchyQuery` does.
+Do not elect the winner this way for a variable-length path: the subquery expands the paths of the start node again for each peer, so the reads grow with the square of the number of peers of that node. Rank the paths that the outer `MATCH` already returned, and keep the latest one of each pair with `max()`, as `NodeGetHierarchyQuery` does on a branch other than the default branch. Do not sort the paths for this, because a sort holds all of them in memory, and each level of the tree that the branch deleted multiplies their number by four. Grouping loses the order of the traversal, so sort the result when its order matters.
 
 ```cypher
 // ❌ expands the tree below n again for each peer
-MATCH (n)<-[:IS_RELATED*2..10]-(peer:Node)
+MATCH path = (n)<-[:IS_RELATED*2..10 { hierarchy: $hierarchy }]-(peer:Node)
+WHERE all(r IN relationships(path) WHERE (%(branch_filter)s))
 WITH DISTINCT n, peer
-CALL (n, peer) { MATCH path = (n)<-[:IS_RELATED*2..10]-(peer) ... LIMIT 1 }
+CALL (n, peer) { MATCH path = (n)<-[:IS_RELATED*2..10 { hierarchy: $hierarchy }]-(peer) ... LIMIT 1 }
 // ✅ expands the tree once
-MATCH path = (n)<-[:IS_RELATED*2..10]-(peer:Node)
-WITH n, peer, ... ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
-WITH n, peer, head(collect(is_active)) AS is_active
+MATCH path = (n)<-[:IS_RELATED*2..10 { hierarchy: $hierarchy }]-(peer:Node)
+WHERE all(r IN relationships(path) WHERE (%(branch_filter)s))
+WITH n, peer, ... AS branch_level, ... AS froms, ... AS is_active
+WITH n, peer, max([branch_level, froms[-1], froms[-2], is_active]) AS latest_path
+WHERE latest_path[3]
 ```
 
 On a branch other than the default branch, rank every edge of the field, then compare the winner's target with the value you filter on. A branch that changes a value adds its own edge and leaves the default branch's edge to the old value open, so a subquery that only matches edges leading to the filter value elects that old edge on the branch. Keep the value-first form for a branch-agnostic read: its branch filter does not scope by branch, so ranking every edge would elect another branch's value. `ranks_latest_value` in `backend/infrahub/core/query/subquery.py` holds this condition.
