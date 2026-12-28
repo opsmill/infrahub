@@ -69,6 +69,11 @@ check_peak_memory(exec_async(build_query), PAGE_MEMORY_LIMIT)
 aio_benchmark(read_page)
 ```
 
+Use it only for a query that changes nothing during the benchmark. The memory in a profile leaves out
+the changes that a transaction holds until it ends, and Neo4j counts them against the same limit, so
+the check fails for a query that writes. To measure one, read `estimatedUsedHeapMemory` of
+`SHOW TRANSACTIONS` in the same transaction after the query, and then roll back.
+
 When a benchmark fails on its limit, look for a list in the keys of a `DISTINCT`, a `UNION` or a
 grouping before you raise it: [Query Pattern](../../knowledge/backend/query-pattern.md#keep-a-collected-list-out-of-the-keys-of-a-distinct-a-union-or-a-grouping).
 `backend/tests/benchmark/test_reads_across_branches.py` has complete examples.

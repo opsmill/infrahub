@@ -28,11 +28,17 @@ async def profile_peak_memory(db: InfrahubDatabase, query: Query) -> int:
     """Run the query once and return the peak memory that Neo4j reports for it, in bytes.
 
     The memory of this Python process, and of the rows it reads, is not included.
+
+    Raises:
+        ValueError: When the query changed the database, because the profile leaves out the memory of the changes.
+
     """
     rendered = query.render()
     _, metadata = await db.execute_query_with_metadata(
         query="PROFILE\n" + rendered.text, params=rendered.params, name=f"profile_{query.name}"
     )
+    if metadata.get("stats", {}).get("contains-updates"):
+        raise ValueError(f"{query.name} changed the database, and the profile leaves out the memory of the changes")
     return metadata["profile"]["args"]["GlobalMemory"]
 
 
