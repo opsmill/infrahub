@@ -11,6 +11,7 @@ import { router } from "@/app/router";
 
 import { queryClient } from "@/shared/api/rest/client";
 import { ErrorBoundaryApp } from "@/shared/components/errors/error-boundary-app";
+import { PendingLocationContext } from "@/shared/routing/navigation";
 import { store } from "@/shared/stores";
 
 import { AuthProvider } from "@/entities/authentication/ui/auth-provider";
@@ -26,6 +27,8 @@ import "@/app/styles/toastify-overrides.css";
 
 addCollection(mdiIcons);
 
+const getPendingLocation = () => router.state.navigation.location;
+
 export function App() {
   return (
     <ThemeProvider>
@@ -38,7 +41,9 @@ export function App() {
                   <DocumentTitle />
                   <InstanceFavicon />
                   <DatePreferencesProvider>
-                    <RouterProvider router={router} />
+                    <PendingLocationContext value={getPendingLocation}>
+                      <RouterProvider router={router} />
+                    </PendingLocationContext>
                   </DatePreferencesProvider>
                 </ConfigProvider>
               </AuthProvider>

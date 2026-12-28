@@ -49,18 +49,24 @@ const onBranch = href("/schema", { branch: branchName, query: { kind } });
   branch. An explicit `branch` always wins.
 - IPAM routes use `useIpamHref` to carry the namespace and kind. Pool hooks own
   the parameters for their views.
-- Build a task notification’s link when the action starts. For a redirect after
-  submission, render `Navigate` in the active form on success. A mutation callback
-  can outlive that form.
+- Build a task notification’s link when the action starts. For a redirect that
+  follows the current selection, render `Navigate` in the active form on success.
+- For a conversion or deletion that applies to the original page, call
+  `const prepareRedirect = usePrepareRedirect()` in the component. Capture
+  `const redirect = prepareRedirect()` at submission and call `redirect(url)` on
+  success. It skips the redirect if the URL changed or a route is loading.
+  For `ModalDeleteObject`, pass the destination as `redirectTo`.
 - Pass only confirmed deletions to `onBranchesDeleted` from
   `useNavigateAfterBranchRemoval`. It checks the current location at completion.
 - Use `useLoginReturnPath` for the login return target. It combines React Router’s
   pathname and fragment with the current search parameters from nuqs.
 - Read the historical date with `useTimeFrameDate()` in queries. The selector
   and `TimeFrameProvider` use `useTimeFrameQuery()` to parse the same URL value.
+  Links inherit the original timestamp so they keep submillisecond precision.
 
 React Router resolves relative paths and handles history. The branch and time selectors
-use shallow nuqs updates, which can change the selection without a router navigation.
+use `useSelectionQuery` to update the destination if a route is already loading.
+Otherwise nuqs changes the selection with a shallow update, without a router navigation.
 Reading `window.location` during render can leave cached links stale. Use the hooks above
 to subscribe to changes. The pure `buildHref` in `shared/routing` only merges supplied
 values with a destination and preserves its fragment.

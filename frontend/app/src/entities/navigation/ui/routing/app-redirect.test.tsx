@@ -14,7 +14,7 @@ test("replaces an unknown tab with its parent and keeps the initial branch and t
   window.history.replaceState(
     null,
     "",
-    "/branches/target/bad/tab?branch=work&at=2025-01-01T00:00:00Z&page=2"
+    "/branches/target/bad/tab?branch=work&at=2025-01-01T00:00:00.123456Z&page=2"
   );
   const historyLength = window.history.length;
 
@@ -28,6 +28,6 @@ test("replaces an unknown tab with its parent and keeps the initial branch and t
   );
 
   await expect.poll(() => window.location.pathname).toBe("/branches/target");
-  expect(window.location.search).toBe("?branch=work&at=2025-01-01T00%3A00%3A00.000Z");
+  expect(window.location.search).toBe("?branch=work&at=2025-01-01T00%3A00%3A00.123456Z");
   expect(window.history.length).toBe(historyLength);
 });

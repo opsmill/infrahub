@@ -10,7 +10,6 @@ import {
 } from "@infrahub/ui";
 import { BookTextIcon, ChevronDownIcon, GroupIcon, PencilLineIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 
 import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
@@ -61,7 +60,6 @@ export function ObjectDetailsMenu({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isCheckConnectivityOpen, setIsCheckConnectivityOpen] = useState(false);
   const [isAbandonPushOpen, setIsAbandonPushOpen] = useState(false);
-  const navigate = useNavigate();
 
   const nodeLabel = getNodeLabel(objectData);
 
@@ -197,15 +195,11 @@ export function ObjectDetailsMenu({
         rowToDelete={objectData}
         isOpen={isDeleteModalOpen}
         onOpenChange={setIsDeleteModalOpen}
-        onDelete={() => {
-          if (isNodeRelationshipOne(objectData.parent) && objectData.parent.node) {
-            navigate(
-              objectUrls.details(objectData.parent.node.__typename, objectData.parent.node.id)
-            );
-          } else {
-            navigate(objectUrls.details(objectSchema.kind as string));
-          }
-        }}
+        redirectTo={
+          isNodeRelationshipOne(objectData.parent) && objectData.parent.node
+            ? objectUrls.details(objectData.parent.node.__typename, objectData.parent.node.id)
+            : objectUrls.details(objectSchema.kind as string)
+        }
       />
 
       {isRepository && isCheckConnectivityOpen && (

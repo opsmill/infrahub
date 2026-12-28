@@ -11,7 +11,7 @@ import { render } from "../../../../tests/components/render";
 
 vi.mock("@/entities/nodes/object/domain/use-cases/get-objects-count");
 
-const historicUrl = "/branches?at=2025-01-02T03%3A04%3A00.000Z";
+const historicUrl = "/branches?at=2025-01-02T03%3A04%3A00.123456Z";
 
 function TimeNavigation() {
   const href = useAppHref();
@@ -37,6 +37,17 @@ describe("TimeFrameSelector", () => {
   afterEach(() => {
     vi.mocked(getObjectsCount).mockReset();
     window.history.replaceState({}, "", initialUrl);
+  });
+
+  test("ignores an invalid time in both links and queries", async () => {
+    window.history.replaceState({}, "", "/branches?at=invalid");
+    const page = await render(<TimeNavigation />);
+
+    await expect
+      .element(page.getByRole("link", { name: "Branches" }))
+      .toHaveAttribute("href", "/branches");
+    await expect.element(page.getByRole("status")).toHaveTextContent("0");
+    expect(getObjectsCount).toHaveBeenCalledWith(expect.objectContaining({ atDate: null }));
   });
 
   test("updates links when navigation enters a historical view without remounting", async () => {
@@ -71,7 +82,7 @@ describe("TimeFrameSelector", () => {
     await expect.element(page.getByRole("status")).toHaveTextContent("1");
     expect(getObjectsCount).toHaveBeenCalledTimes(1);
     expect(getObjectsCount).toHaveBeenCalledWith(
-      expect.objectContaining({ atDate: new Date("2025-01-02T03:04:00Z") })
+      expect.objectContaining({ atDate: new Date("2025-01-02T03:04:00.123Z") })
     );
 
     // WHEN

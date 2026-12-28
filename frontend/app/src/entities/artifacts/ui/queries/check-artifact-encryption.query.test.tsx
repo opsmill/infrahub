@@ -19,7 +19,7 @@ const branch = generateBranch();
 
 const wrapperAt = (date: Date | null) => {
   return ({ children }: { children: React.ReactNode }) => (
-    <TimeFrameContext value={date}>
+    <TimeFrameContext value={date ? { date, value: date.toISOString() } : null}>
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >

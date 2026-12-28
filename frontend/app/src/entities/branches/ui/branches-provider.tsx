@@ -1,4 +1,3 @@
-import { useQueryState } from "nuqs";
 import React from "react";
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
@@ -8,6 +7,7 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { QSP } from "@/shared/config/qsp";
+import { useSelectionQuery } from "@/shared/routing/navigation";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { findSelectedBranch } from "@/entities/branches/domain/rules/find-selected-branch";
@@ -30,7 +30,7 @@ export function useCurrentBranch() {
 
 export const BranchesProvider = ({ children }: { children?: React.ReactNode }) => {
   const { data: branches, isPending, error } = useGetBranches({ watchMerge: true });
-  const [branchInQueryString, setBranchInQueryString] = useQueryState(QSP.BRANCH);
+  const [branchInQueryString, setBranchInQueryString] = useSelectionQuery(QSP.BRANCH);
 
   const currentBranch = branches ? findSelectedBranch(branches, branchInQueryString) : null;
 

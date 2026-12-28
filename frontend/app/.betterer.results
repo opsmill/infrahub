@@ -24,7 +24,7 @@ exports[`fix ts error`] = {
     "src/entities/ipam/ip-addresses/ui/ip-address-table.tsx:799162721": [
       [51, 8, 7, "tsc: No overload matches this call.\\n  Overload 1 of 2, \'(props: NodeDataTableProps<NodeObject | IpAddressAvailableNode>): ReactNode\', gave the following error.\\n    Type \'ColumnDef<NodeObject>[]\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>[]\'.\\n      Type \'ColumnDef<NodeObject>\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>\'.\\n        Type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' is not assignable to type \'ColumnDef<NodeObject | IpAddressAvailableNode>\'.\\n          Type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' is not assignable to type \'AccessorFnColumnDefBase<NodeObject | IpAddressAvailableNode, unknown> | IpAddressAvailableNode, unknown> & IdIdentifier<NodeObject\'.\\n            Property \'accessorFn\' is missing in type \'ColumnDefBase<NodeObject, unknown> & StringHeaderIdentifier\' but required in type \'AccessorFnColumnDefBase<NodeObject | IpAddressAvailableNode, unknown>\'.", "3718923584"]
     ],
-    "src/entities/nodes/convert/ui/convert-form.tsx:2895145692": [
+    "src/entities/nodes/convert/ui/convert-form.tsx:2452130112": [
       [42, 6, 8, "tsc: Type \'{}\' is not assignable to type \'Record<string, ConvertFieldMapping>\'.\\n  Index signature for type \'string\' is missing in type \'{}\'.", "1301887866"]
     ],
     "src/entities/nodes/object/ui/filters/dynamic-filter-input.tsx:1346039134": [

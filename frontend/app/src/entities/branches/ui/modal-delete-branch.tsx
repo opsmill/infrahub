@@ -8,6 +8,8 @@ import { Icon } from "@/shared/components/display/icon";
 import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { classNames } from "@/shared/utils/common";
 
+import type { BranchToDelete } from "@/entities/branches/domain/model/branch-deletion";
+import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { REPOSITORY_KIND } from "@/entities/repository/domain/model/repository";
 
@@ -157,4 +159,24 @@ export function ModalDeleteBranch({
       </Row>
     </Modal>
   );
+}
+
+export function useDeleteBranchDialog(branch: BranchSummary & BranchToDelete) {
+  const [isOpen, setOpen] = useState(false);
+  const { mutate, isPending } = useDeleteBranchesMutation();
+
+  const dialogProps: ModalDeleteBranchProps = {
+    branches: [branch],
+    isOpen,
+    onOpenChange: setOpen,
+    isLoading: isPending,
+    onDelete: (scope) => {
+      mutate(
+        { branches: [branch], deleteFromGit: scope === DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE },
+        { onSettled: () => setOpen(false) }
+      );
+    },
+  };
+
+  return { open: () => setOpen(true), isPending, dialogProps };
 }

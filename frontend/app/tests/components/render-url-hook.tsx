@@ -16,7 +16,9 @@ export async function renderUrlHook<T>(
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <Provider store={store}>
         <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
-          <TimeFrameContext value={at ?? null}>{children}</TimeFrameContext>
+          <TimeFrameContext value={at ? { date: at, value: at.toISOString() } : null}>
+            {children}
+          </TimeFrameContext>
         </CurrentBranchProvider>
       </Provider>
     ),

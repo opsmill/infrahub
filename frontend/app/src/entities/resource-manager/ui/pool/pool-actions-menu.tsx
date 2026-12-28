@@ -18,6 +18,7 @@ import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import { getDocumentationUrl, useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
+import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { resourceManagerQueryKeys } from "@/entities/resource-manager/ui/queries/resource-manager.query-keys";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
@@ -28,7 +29,6 @@ export interface PoolActionsMenuProps {
   updateDecision: PermissionDecision;
   groupsDecision: PermissionDecision;
   deleteDecision: PermissionDecision;
-  onDeleted: () => void;
 }
 
 export function PoolActionsMenu({
@@ -38,7 +38,6 @@ export function PoolActionsMenu({
   updateDecision,
   groupsDecision,
   deleteDecision,
-  onDeleted,
 }: PoolActionsMenuProps) {
   const href = useAppHref();
   const objectUrls = useObjectUrls();
@@ -166,7 +165,7 @@ export function PoolActionsMenu({
         rowToDelete={pool}
         isOpen={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
-        onDelete={onDeleted}
+        redirectTo={objectUrls.details(RESOURCE_GENERIC_KIND)}
       />
     </>
   );

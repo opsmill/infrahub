@@ -1,4 +1,3 @@
-import { useNavigate } from "react-router";
 import { toast } from "react-toastify";
 
 import type { FormFieldValue } from "@/shared/components/form/type";
@@ -6,6 +5,7 @@ import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormF
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
+import { usePrepareRedirect } from "@/shared/routing/navigation";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -58,7 +58,7 @@ export interface ConvertFormProps {
 function ConvertForm({ mappings, sourceObject, sourceSchema, targetSchema }: ConvertFormProps) {
   const objectUrls = useObjectUrls();
 
-  const navigate = useNavigate();
+  const prepareRedirect = usePrepareRedirect();
   const { currentBranch } = useCurrentBranch();
   const { mutateAsync: convertObject } = useConvertObjectMutation();
 
@@ -74,6 +74,7 @@ function ConvertForm({ mappings, sourceObject, sourceSchema, targetSchema }: Con
   }) => {
     const fieldsMapping = getFieldsMappingPayload(fields, formData);
 
+    const redirect = prepareRedirect();
     await convertObject(
       {
         nodeId: sourceObject.id,
@@ -88,9 +89,7 @@ function ConvertForm({ mappings, sourceObject, sourceSchema, targetSchema }: Con
               message={`Successfully converted ${sourceSchema.label} to ${targetSchema.label}`}
             />
           );
-          const path = objectUrls.details(targetSchema.kind!, result.id);
-
-          navigate(path);
+          redirect(objectUrls.details(targetSchema.kind!, result.id));
         },
         onError: (error) => {
           console.error("Error during object conversion: ", error);

@@ -12,7 +12,8 @@ import "react-datepicker/dist/react-datepicker.css";
 import "@/shared/components/inputs/datepicker-overrides.css";
 
 export const TimeFrameSelector = () => {
-  const [date, setDate] = useTimeFrameQuery();
+  const [frame, setDate] = useTimeFrameQuery();
+  const date = frame?.date ?? null;
   const { formatDate } = useFormatDate();
 
   return (

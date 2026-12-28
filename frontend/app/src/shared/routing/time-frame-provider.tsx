@@ -1,19 +1,30 @@
-import { parseAsIsoDateTime, useQueryState } from "nuqs";
+import { parseAsIsoDateTime } from "nuqs";
 import React from "react";
 
 import { QSP } from "@/shared/config/qsp";
+import { useSelectionQuery } from "@/shared/routing/navigation";
 
-export const TimeFrameContext = React.createContext<Date | null>(null);
+interface TimeFrame {
+  date: Date;
+  value: string;
+}
+
+export const TimeFrameContext = React.createContext<TimeFrame | null>(null);
 
 export function useTimeFrameDate() {
-  return React.use(TimeFrameContext);
+  return React.use(TimeFrameContext)?.date ?? null;
 }
 
 export function useTimeFrameQuery() {
-  return useQueryState(QSP.DATETIME, parseAsIsoDateTime);
+  const [value, select] = useSelectionQuery(QSP.DATETIME);
+  const date = value && parseAsIsoDateTime.parse(value);
+  // A shared link can specify a finer resolution than a JavaScript Date.
+  const frame = value && date ? { date, value } : null;
+  const setDate = (next: Date | null) => select(next?.toISOString() ?? null);
+  return [frame, setDate] as const;
 }
 
 export function TimeFrameProvider({ children }: { children: React.ReactNode }) {
-  const [date] = useTimeFrameQuery();
-  return <TimeFrameContext value={date}>{children}</TimeFrameContext>;
+  const [frame] = useTimeFrameQuery();
+  return <TimeFrameContext value={frame}>{children}</TimeFrameContext>;
 }
