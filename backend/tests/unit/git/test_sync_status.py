@@ -143,8 +143,10 @@ async def test_a_branch_that_needs_a_rebase_is_rebased_with_an_import_that_has_n
     """Such a branch refuses the writes of an import, so the user cannot reimport the commit before the rebase."""
     guard = RepositoryImportGuard(status_reader=StaticStatusReader([active("devices", RepositorySyncStatus.SYNCING)]))
     branch = feature_branch()
-    branch.status = BranchStatus.NEED_REBASE
+    with pytest.raises(ValidationError, match=r"^Cannot rebase branch 'feature', because the import of .* 'devices'\."):
+        await guard.refuse_rebase(branch=branch)
 
+    branch.status = BranchStatus.NEED_REBASE
     await guard.refuse_rebase(branch=branch)
 
 

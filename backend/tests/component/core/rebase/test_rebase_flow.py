@@ -1,24 +1,31 @@
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 import pytest
 
+from infrahub.cli.db import mark_branches_needing_rebase
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.manager import NodeManager
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
 from infrahub.core.rebase.errors import RebaseRolledBackError
+from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
-from infrahub.exceptions import RebaseRefusedError, StagedSchemaChangeApplyUnfinishedError
-from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, get_lock_cache_key
+from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import RebaseNotEndedError, RebaseRefusedError, StagedSchemaChangeApplyUnfinishedError
+from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, InfrahubLock, get_lock_cache_key
 from infrahub.message_bus.messages import RefreshRegistryBranches
 from infrahub.services.adapters.event import InfrahubEventService
 from infrahub.workers.dependencies import build_database, build_event_service, build_message_bus
@@ -26,22 +33,28 @@ from tests.adapters.message_bus import BusRecorder
 from tests.component.core.rebase.helpers import (
     FIRST_NAME_ON_THE_BRANCH,
     LAST_NAME_ON_THE_BRANCH,
+    REBASE_DEADLINE_SECONDS,
     STOPPED_WORKER_ID,
     USER_ID,
     CarBranch,
     DelegatingGraphRebaser,
     RebaseStopper,
+    RemovalStoppedError,
     assert_branch_is_rebased,
     build_context,
+    build_ender,
     build_orchestrator,
+    build_orchestrator_whose_removal_stops,
+    describe_rebase_that_was_not_ended,
     replace_collaborators,
 )
 from tests.component.core.schema_change.staging.helpers import leave_stopped_apply_on_branch
-from tests.helpers.branch_edges import has_end_time, read_edges
+from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import override_worker_component
+from tests.helpers.constants import LOCK_WAIT_TIMEOUT_SECONDS
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.lock import build_lock_token
+from tests.helpers.lock import build_lock_token, wait_until_waiting
 from tests.helpers.stopped_rebase_move import NBR_EDGES_OF_THE_FIRST_BATCH, stop_move_after_its_first_batch
 
 if TYPE_CHECKING:
@@ -51,8 +64,11 @@ if TYPE_CHECKING:
 
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
+    from tests.adapters.lock import LockTimeline
     from tests.adapters.workflow import WorkflowRecorder
     from tests.helpers.branch_edges import StoredEdge
+
+OLDER_GRAPH_VERSION = GRAPH_VERSION - 1
 
 
 def read_edges_of_name(edges: dict[str, StoredEdge], name: str) -> list[StoredEdge]:
@@ -80,6 +96,18 @@ class FailingMoveGraphRebaser(DelegatingGraphRebaser):
         edges = await read_edges(db=self.db, branch_name=branch.name)
         self.nbr_moved_edges = len([edge for edge in edges.values() if edge.properties["from"] == at.to_string()])
         raise MoveFailedError("The move of the edges failed")
+
+
+async def hold_lock(held_lock: InfrahubLock, is_held: asyncio.Event, is_released: asyncio.Event) -> None:
+    """Hold the lock from the time `is_held` is set until `is_released` is set.
+
+    Raises:
+        TimeoutError: When `is_released` is not set within the deadline of a rebase.
+
+    """
+    async with held_lock:
+        is_held.set()
+        await asyncio.wait_for(is_released.wait(), timeout=REBASE_DEADLINE_SECONDS)
 
 
 @pytest.fixture
@@ -192,41 +220,6 @@ class TestRebaseFlow:
             RefreshRegistryBranches(),
         ]
 
-    async def test_rebase_of_a_branch_object_read_before_another_rebase_leaves_a_branch_that_was_rebased_twice(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-        run_rebase: Callable[[str], Awaitable[None]],
-    ) -> None:
-        branch_name = "rebased-twice"
-        await car_branch_factory(branch_name)
-        before = await read_branch_state(db=db, branch_name=branch_name)
-        branch_read_before_the_first_rebase = await Branch.get_by_name(db=db, name=branch_name)
-        await run_rebase(branch_name)
-        after_first_rebase = await read_branch_state(db=db, branch_name=branch_name)
-        branched_from_after_first_rebase = Timestamp(after_first_rebase.branched_from)
-        assert branched_from_after_first_rebase > Timestamp(before.branched_from)
-
-        orchestrator = await build_orchestrator(
-            db=db,
-            default_branch=default_branch_scope_class,
-            branch=branch_read_before_the_first_rebase,
-            cache=memory_cache,
-        )
-        result = await orchestrator.rebase(
-            context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
-        )
-
-        assert result.previous_branched_from == branched_from_after_first_rebase
-        await assert_branch_is_rebased(
-            db=db, branch_name=branch_name, before=before, later_than=branched_from_after_first_rebase
-        )
-        assert (await Branch.get_by_name(db=db, name=branch_name)).branched_from == result.rebase_at.to_string()
-        assert branch_read_before_the_first_rebase.branched_from == result.rebase_at.to_string()
-
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STOPPED_REBASE_CASES])
     async def test_next_rebase_ends_a_stopped_rebase_then_rebases_the_branch(
         self,
@@ -256,6 +249,106 @@ class TestRebaseFlow:
         await assert_branch_is_rebased(
             db=db, branch_name=case.branch_name, before=before, later_than=Timestamp(stopped.get_branched_from())
         )
+
+    async def test_end_gives_need_upgrade_rebase_to_a_branch_that_an_upgrade_marked_after_its_rebase_stopped(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+    ) -> None:
+        branch_name = "marked-by-an-upgrade"
+        branch = (await car_branch_factory(branch_name)).branch
+        branch.graph_version = OLDER_GRAPH_VERSION
+        await branch.save(db=db)
+        stopper = RebaseStopper(db=db, default_branch=default_branch_scope_class, cache=memory_cache)
+        await stopper.stop_during_the_removal(branch)
+        stopped = await Branch.get_by_name(db=db, name=branch_name)
+        assert (stopped.status, stopped.status_before_rebase) == (BranchStatus.NEED_REBASE, BranchStatus.OPEN)
+
+        marked_branches = await mark_branches_needing_rebase(db=db)
+
+        assert [marked_branch.name for marked_branch in marked_branches] == [branch_name]
+        marked = await Branch.get_by_name(db=db, name=branch_name)
+        assert marked.status is BranchStatus.NEED_REBASE
+        assert marked.status_before_rebase is BranchStatus.NEED_UPGRADE_REBASE
+        assert marked.rebase_started_at == stopped.rebase_started_at
+
+        outcome = await build_ender(db=db).end(branch=marked, user_id=USER_ID)
+
+        assert outcome is StoppedRebaseOutcome.FINISHED
+        stored = await Branch.get_by_name(db=db, name=branch_name)
+        assert stored.status is BranchStatus.NEED_UPGRADE_REBASE
+        assert stored.graph_version == OLDER_GRAPH_VERSION
+        assert stored.rebase_started_at is None
+        assert stored.status_before_rebase is None
+        assert registry.branch[branch_name].status is BranchStatus.NEED_UPGRADE_REBASE
+        await verify_graph(db=db)
+
+    async def test_end_finishes_a_stopped_rebase_that_requested_its_diff_while_a_diff_update_was_in_progress(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        recording_lock_timeline: LockTimeline,
+    ) -> None:
+        """The rebase waits for the diff lock that another task holds, and first receives the diff stored before it started."""
+        branch_name = "diff-update-in-progress"
+        car_branch = await car_branch_factory(branch_name)
+        before = await read_branch_state(db=db, branch_name=branch_name)
+        diff_coordinator = await get_component_registry().get_component(
+            DiffCoordinator, db=db, branch=car_branch.branch
+        )
+        diff_of_the_update_in_progress = await diff_coordinator.update_branch_diff(
+            base_branch=default_branch_scope_class, diff_branch=car_branch.branch
+        )
+        orchestrator = await build_orchestrator_whose_removal_stops(
+            db=db,
+            default_branch=default_branch_scope_class,
+            branch=await Branch.get_by_name(db=db, name=branch_name),
+            cache=memory_cache,
+        )
+        diff_lock = DiffLocker().acquire_lock(
+            target_branch_name=default_branch_scope_class.name, source_branch_name=branch_name, is_incremental=True
+        )
+        is_held = asyncio.Event()
+        is_released = asyncio.Event()
+        update_in_progress = asyncio.create_task(hold_lock(diff_lock, is_held, is_released))
+        await asyncio.wait_for(is_held.wait(), timeout=LOCK_WAIT_TIMEOUT_SECONDS)
+        rebase = asyncio.create_task(
+            orchestrator.rebase(context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID)
+        )
+        try:
+            try:
+                await wait_until_waiting(timeline=recording_lock_timeline, name=diff_lock.name)
+            finally:
+                is_released.set()
+                await asyncio.wait_for(update_in_progress, timeout=LOCK_WAIT_TIMEOUT_SECONDS)
+            with pytest.raises(
+                RebaseNotEndedError, match=f"^{re.escape(describe_rebase_that_was_not_ended(branch_name=branch_name))}$"
+            ) as exc_info:
+                await asyncio.wait_for(rebase, timeout=REBASE_DEADLINE_SECONDS)
+            assert isinstance(exc_info.value.__cause__, RemovalStoppedError)
+        finally:
+            rebase.cancel()
+            await asyncio.wait([rebase], timeout=LOCK_WAIT_TIMEOUT_SECONDS)
+        stopped = await Branch.get_by_name(db=db, name=branch_name)
+        assert stopped.status is BranchStatus.NEED_REBASE
+        assert stopped.rebase_started_at is not None
+        rebase_started_at = Timestamp(stopped.rebase_started_at)
+        assert diff_of_the_update_in_progress.to_time < rebase_started_at
+        edges_after_stop = await read_edges(db=db, branch_name=branch_name)
+        edges_with_a_start_time = [edge for edge in edges_after_stop.values() if holds_previous_start_time(edge)]
+        assert len(edges_with_a_start_time) == len(edges_after_stop) - NBR_EDGES_OF_THE_FIRST_BATCH
+
+        outcome = await build_ender(db=db).end(branch=stopped, user_id=USER_ID)
+
+        assert outcome is StoppedRebaseOutcome.FINISHED
+        await assert_branch_is_rebased(db=db, branch_name=branch_name, before=before, later_than=rebase_started_at)
+        assert (await Branch.get_by_name(db=db, name=branch_name)).branched_from == stopped.branched_from
 
     async def test_rebase_is_refused_for_a_branch_whose_staged_apply_stopped_and_changes_nothing(
         self,

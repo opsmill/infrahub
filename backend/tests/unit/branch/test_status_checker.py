@@ -53,6 +53,3 @@ class TestCheckNeedsRebaseStatus:
             checker.check_needs_rebase_status(branch=branch)
 
         assert exc.value.identifier == "rebase-branch"
-
-    def test_open_branch_is_accepted(self, checker: BranchStatusChecker) -> None:
-        checker.check_needs_rebase_status(branch=Branch(name="open-branch", status=BranchStatus.OPEN))

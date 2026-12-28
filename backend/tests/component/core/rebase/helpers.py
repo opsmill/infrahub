@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
@@ -317,6 +318,13 @@ def replace_collaborators(
     )
 
 
+def describe_rebase_that_was_not_ended(branch_name: str) -> str:
+    return (
+        f"Failed to rebase branch '{branch_name}'. The rebase could not be ended, so the branch accepts no write. The "
+        "merge watcher task, which runs each minute, ends the rebase, and so does the next rebase of the branch."
+    )
+
+
 class RemovalStoppedError(Exception):
     """The error of a removal of the stored start times whose statement was terminated."""
 
@@ -390,6 +398,8 @@ class RebaseStopper:
         orchestrator = await build_orchestrator_whose_removal_stops(
             db=self.db, default_branch=self.default_branch, branch=branch, cache=self.cache
         )
-        with pytest.raises(RebaseNotEndedError, match=branch.name) as exc_info:
+        with pytest.raises(
+            RebaseNotEndedError, match=f"^{re.escape(describe_rebase_that_was_not_ended(branch_name=branch.name))}$"
+        ) as exc_info:
             await orchestrator.rebase(context=build_context(default_branch=self.default_branch), user_id=USER_ID)
         assert isinstance(exc_info.value.__cause__, RemovalStoppedError)
