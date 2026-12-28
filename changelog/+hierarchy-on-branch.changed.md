@@ -1,0 +1,1 @@
+Reading and counting the `ancestors` and `descendants` of an object on a branch other than the default branch is now faster, for example the number of descendants that the IPAM tree shows for each prefix: Infrahub no longer reads the whole tree again for each descendant. Counting them is also faster on the default branch.

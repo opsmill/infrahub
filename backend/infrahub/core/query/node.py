@@ -2746,13 +2746,6 @@ class NodeGetHierarchyQuery(Query):
             f"-{filter_str}->" if self.direction == RelationshipHierarchyDirection.ANCESTORS else f"<-{filter_str}-"
         )
 
-        froms_var = db.render_list_comprehension(items="relationships(path)", item_name="from")
-        with_clause = (
-            "peer, path,"
-            " reduce(br_lvl = 0, r in relationships(path) | CASE WHEN r.branch_level > br_lvl THEN r.branch_level ELSE br_lvl END) AS branch_level,"
-            f" {froms_var} AS froms"
-        )
-
         query = """
         MATCH (n:Node)
         WHERE n.uuid IN $uuids
@@ -2762,17 +2755,14 @@ class NodeGetHierarchyQuery(Query):
 
         if not self.branch.is_default:
             query += """
-        WITH DISTINCT n, last(nodes(path)) AS peer
-        CALL (n, peer) {
-            MATCH path = (n)%(filter)s(peer)
-            WHERE all(r IN relationships(path) WHERE (%(branch_filter)s))
-            WITH %(with_clause)s
-            RETURN all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
-            ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
-            LIMIT 1
-        }
-        WITH n.uuid AS source_uuid, peer, is_active
-        """ % {"filter": filter_str, "branch_filter": branch_filter, "with_clause": with_clause}
+        WITH n, peer, length(path) AS path_length,
+            reduce(br_lvl = 0, r in relationships(path) | CASE WHEN r.branch_level > br_lvl THEN r.branch_level ELSE br_lvl END) AS branch_level,
+            %(froms)s AS froms,
+            all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
+        ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
+        WITH n, peer, head(collect([is_active, path_length])) AS latest_path
+        WITH n.uuid AS source_uuid, peer, latest_path[0] AS is_active, latest_path[1] AS path_length
+        """ % {"froms": db.render_list_comprehension(items="relationships(path)", item_name="from")}
         else:
             query += """
         WITH DISTINCT n, last(nodes(path)) AS peer, all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
@@ -2792,6 +2782,11 @@ class NodeGetHierarchyQuery(Query):
         self.add_to_query("WHERE " + " AND ".join(where_clause))
 
         self.return_labels = ["source_uuid", "peer"]
+        order_labels: list[str] = []
+        if self.hierarchical_ordering and not self.branch.is_default:
+            # Grouping the paths loses the order in which the traversal found the peers.
+            order_labels.append("path_length")
+            self.order_by.extend(["path_length ASC", "peer.uuid ASC"])
 
         # ----------------------------------------------------------------------------
         # FILTER Results
@@ -2824,7 +2819,10 @@ class NodeGetHierarchyQuery(Query):
             self.params.update(subquery_params)
 
             with_str = ", ".join(
-                [f"{subquery_result_name} as {label}" if label == "peer" else label for label in self.return_labels]
+                [
+                    f"{subquery_result_name} as {label}" if label == "peer" else label
+                    for label in [*self.return_labels, *order_labels]
+                ]
             )
 
             self.add_subquery(subquery=subquery, node_alias="peer", with_clause=with_str)

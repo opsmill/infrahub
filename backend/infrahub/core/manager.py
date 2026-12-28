@@ -384,6 +384,7 @@ class NodeManager:
             filters=filters,
             at=at,
             branch=branch,
+            order=OrderModel(disable=True),
         )
 
         return await query.count(db=db)
