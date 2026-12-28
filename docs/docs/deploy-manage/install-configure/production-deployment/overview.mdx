@@ -68,7 +68,10 @@ The Docker Compose files and the Helm chart set a default value for each of the 
 - `INFRAHUB_API_TOKEN`, on the task workers: the API token the task workers send with every call to the Infrahub API, for example to import a repository or generate an artifact. It must match an API token that exists in Infrahub. When a task worker starts, it calls the API and exits if Infrahub rejects the token.
   - In the Docker Compose files, the task workers use the value of `INFRAHUB_INITIAL_AGENT_TOKEN`.
   - In the Helm chart, the task workers use the default value of `INFRAHUB_INITIAL_ADMIN_TOKEN`, which is the token of the `admin` account.
-- `INFRAHUB_SECURITY_SECRET_KEY`, on the Infrahub server: the key that signs login sessions, in the web interface and through `/api/auth/login`. API tokens are stored in the database and do not depend on it. Set the same value on every server replica. If you leave it empty, each server process generates its own random key when it starts, and login sessions stop working.
+- `INFRAHUB_SECURITY_SECRET_KEY`, on the Infrahub server: the key that signs login sessions, in the web interface and through `/api/auth/login`. API tokens are stored in the database and do not depend on it. Set the same strong value on every server replica. What happens without one depends on how you deploy Infrahub:
+  - With the Docker Compose files, an empty or missing value in the `.env` file gives the server the public default key.
+  - With the Helm chart, an empty value removes the variable from the server. Unless a Secret provides the key, each server process generates its own random key when it starts. A process rejects the login sessions that another process signed, so most requests from a login session fail with HTTP 401.
+  - If the server itself receives an empty string as the key, every login fails with HTTP 500.
 
 `INFRAHUB_INITIAL_ADMIN_PASSWORD` works the same way as the two initial tokens: Infrahub reads it only on the first start.
 
@@ -142,6 +145,7 @@ If you installed Infrahub with the default values of the Docker Compose files or
 
    ```shell
    kubectl create secret generic infrahub-worker-token \
+     --namespace <release-namespace> \
      --from-literal=INFRAHUB_API_TOKEN='<new-token>'
    ```
 
@@ -190,6 +194,7 @@ If you installed Infrahub with the default values of the Docker Compose files or
 
    ```shell
    kubectl create secret generic infrahub-secret-key \
+     --namespace <release-namespace> \
      --from-literal=INFRAHUB_SECURITY_SECRET_KEY='<random-value>'
    ```
 
@@ -208,7 +213,7 @@ If you installed Infrahub with the default values of the Docker Compose files or
 
    When the servers restart with the new key, Infrahub rejects the login sessions signed with the old one, so every user has to log in again. API tokens keep working.
 
-To replace the task workers' token later, repeat steps 1 to 4: create a token, update the value the task workers read, restart them, check a task, and then delete the old token. To replace the secret key, repeat step 5. Kubernetes does not restart pods when only the content of a Secret changes, so restart them yourself, for example with `kubectl rollout restart deployment <release>-infrahub-task-worker`. See also [Rotate an API token](../../user-management/managing-api-tokens.mdx#rotate-an-api-token).
+To replace the task workers' token later, repeat steps 1 to 4: create a token, update the value the task workers read, restart them, check a task, and then delete the old token. To replace the secret key, repeat step 5. Kubernetes does not restart pods when only the content of a Secret changes, so restart them yourself, for example with `kubectl rollout restart deployment --selector service=infrahub-task-worker --namespace <release-namespace>`. See also [Rotate an API token](../../user-management/managing-api-tokens.mdx#rotate-an-api-token).
 
 ## Least-privilege service credentials
 
