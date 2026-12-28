@@ -88,34 +88,35 @@ class BranchDeleteOrchestrator:
         await self.diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
 
         # A concurrent delete that outlived this one would remove the data of a new branch with the same name.
+        # The work that follows stays under the lock, because a failed release raises and a retry finds no branch.
         async with self.lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
             result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
 
-        if result.branch_deleted:
-            await self.workflow.submit_workflow(
-                workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
-                context=context,
-                parameters={"branch_name": branch.name, "branch_id": str(branch.uuid)},
-            )
-            await self.event_service.send(
-                event=BranchDeletedEvent(
-                    branch_name=branch.name,
-                    branch_id=str(branch.uuid),
-                    sync_with_git=branch.sync_with_git,
-                    meta=EventMeta.from_context(context=context.to_event_context(), branch=self.global_branch),
-                    proposed_change_id=proposed_change_id,
+            if result.branch_deleted:
+                await self.workflow.submit_workflow(
+                    workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
+                    context=context,
+                    parameters={"branch_name": branch.name, "branch_id": str(branch.uuid)},
                 )
-            )
-        else:
-            # Another attempt removed the branch, so the work above is already its responsibility.
-            self.log.info(f"Branch '{branch.name}' was already deleted")
+                await self.event_service.send(
+                    event=BranchDeletedEvent(
+                        branch_name=branch.name,
+                        branch_id=str(branch.uuid),
+                        sync_with_git=branch.sync_with_git,
+                        meta=EventMeta.from_context(context=context.to_event_context(), branch=self.global_branch),
+                        proposed_change_id=proposed_change_id,
+                    )
+                )
+            else:
+                # Another attempt removed the branch, so the work above is already its responsibility.
+                self.log.info(f"Branch '{branch.name}' was already deleted")
 
-        # Always execute in case concurrent delete process with delete_from_git=False won the delete race.
-        if (self.delete_git_branch_after_merge or delete_from_git) and branch.sync_with_git:
-            await self.workflow.submit_workflow(
-                workflow=GIT_REPOSITORIES_DELETE_BRANCH,
-                context=context,
-                parameters={"branch": branch.name, "branch_id": str(branch.uuid)},
-            )
+            # Always execute in case concurrent delete process with delete_from_git=False won the delete race.
+            if (self.delete_git_branch_after_merge or delete_from_git) and branch.sync_with_git:
+                await self.workflow.submit_workflow(
+                    workflow=GIT_REPOSITORIES_DELETE_BRANCH,
+                    context=context,
+                    parameters={"branch": branch.name, "branch_id": str(branch.uuid)},
+                )
 
         return result

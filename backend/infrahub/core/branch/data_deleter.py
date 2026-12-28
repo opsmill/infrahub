@@ -12,9 +12,9 @@ from infrahub.core.query.branch import (
     DeleteBranchAgnosticRelationshipsQuery,
     DeleteBranchEdgesQuery,
     DeleteBranchReservedAttributesQuery,
+    DeleteBranchVertexQuery,
 )
 from infrahub.core.query.branch_agnostic_retirement import RetireBranchAgnosticFieldsQuery
-from infrahub.core.query.standard_node import StandardNodeDeleteQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
@@ -100,7 +100,7 @@ class BranchDataDeleter:
         else:
             edges_removed = await self.delete_branch_data(branch_name=branch.name, user_id=user_id)
 
-        query = await StandardNodeDeleteQuery.init(db=self.db, node=branch)
+        query = await DeleteBranchVertexQuery.init(db=self.db, branch_name=branch.name, branch_id=str(branch.uuid))
         await query.execute(db=self.db)
         branch_deleted = query.stats.get_counter("nodes_deleted") > 0
 

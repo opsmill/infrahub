@@ -377,7 +377,7 @@ These two mechanisms are exclusive. A `status="deleted"` edge is terminal: it al
 
 ### Branch Deletion
 
-Hard-deletes all edges on the branch and the `Branch` vertex.
+Hard-deletes all edges on the branch and the `Branch` vertex. The edges stay when a live branch has the same name as a branch left in `DELETING`: see [Deletion of a branch](branch-status.md#deletion-of-a-branch).
 
 ### Edge Constraints
 

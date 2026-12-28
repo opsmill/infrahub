@@ -8,7 +8,6 @@ from infrahub.core.branch.data_deleter import BranchDataDeleter, BranchDataDelet
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.migrations.shared import ArbitraryMigration, MigrationInput, MigrationResult, get_migration_console
 from infrahub.core.query import Query, QueryType
-from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -87,7 +86,8 @@ class Migration075(ArbitraryMigration):
             try:
                 branch = await Branch.get(id=branch_id, db=db)
                 if branch is None:
-                    raise BranchNotFoundError(identifier=branch_name)
+                    console.log(f"Branch '{branch_name}' was already gone.")
+                    continue
                 delete_result = await deleter.delete(branch=branch, user_id=migration_input.user_id)
             except Exception as exc:  # noqa: BLE001 - see the comment above: one branch must not hide the others
                 console.log(f"Branch '{branch_name}' could not be deleted: {exc}")

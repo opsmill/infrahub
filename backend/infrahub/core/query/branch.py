@@ -130,6 +130,33 @@ CALL (attr) {
         self.add_to_query(query)
 
 
+class DeleteBranchVertexQuery(Query):
+    """Delete the vertex of a branch, and of any other unfinished delete that holds the same name.
+
+    Must run once no data is left under the name, or when a live branch owns that data: an unfinished
+    delete then has nothing left to remove, and its vertex would only keep the name taken.
+    """
+
+    name: str = "delete_branch_vertex"
+    insert_return: bool = False
+    insert_limit: bool = False
+
+    type: QueryType = QueryType.WRITE
+
+    def __init__(self, branch_name: str, branch_id: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["branch_id"] = branch_id
+        self.params["deleting_status"] = BranchStatus.DELETING.value
+        self.add_to_query("""
+MATCH (b:Branch {name: $branch_name})
+WHERE b.uuid = $branch_id OR b.status = $deleting_status
+DETACH DELETE b
+        """)
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None: ...
+
+
 class DeleteBranchEdgesQuery(Query):
     """Delete one batch of edges of a single type belonging to a branch, plus any vertex left bare.
 

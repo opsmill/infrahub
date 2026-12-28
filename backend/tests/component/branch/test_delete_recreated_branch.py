@@ -100,3 +100,23 @@ async def test_deletion_left_unfinished_keeps_the_data_of_a_live_branch_with_the
     assert await _get_person_names(db=db, branch=live) == ["Live"]
     stored = await Branch.get_by_name(db=db, name=BRANCH_NAME, ignore_deleting=False)
     assert (stored.uuid, stored.status) == (live.uuid, BranchStatus.OPEN)
+
+
+async def test_deletion_of_a_live_branch_also_removes_a_deletion_left_unfinished_with_the_same_name(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
+) -> None:
+    """Nothing is left of the data under the name, so the name has to be free as well."""
+    unfinished = await create_branch(branch_name=BRANCH_NAME, db=db)
+    unfinished.status = BranchStatus.DELETING
+    await unfinished.save(db=db)
+    other = await create_branch(branch_name="other-branch", db=db)
+    other.status = BranchStatus.DELETING
+    await other.save(db=db)
+    live = await _create_branch_with_person(db=db, person_name="Live")
+
+    result = await BranchDataDeleter(db=db, batch_size=5).delete(branch=live)
+
+    assert result.branch_deleted is True
+    with pytest.raises(BranchNotFoundError, match=rf"^Branch: {BRANCH_NAME} not found\.$"):
+        await Branch.get_by_name(db=db, name=BRANCH_NAME, ignore_deleting=False)
+    assert (await Branch.get_by_name(db=db, name=other.name, ignore_deleting=False)).uuid == other.uuid

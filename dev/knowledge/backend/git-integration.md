@@ -393,8 +393,9 @@ to reconcile divergent branches", because only `git pull` writes that text and n
   `infrahub.repository.update_commit` in its events set. It is not a working signal; wiring anything
   to it means introducing the first consumer. The merge path does not emit it at all, and the
   `RefreshGitFetch` handler explicitly suppresses the commit write that would.
-- **Remote branch deletion keeps a branch only once a queued merge names it.**
-  `git.tasks.git_branch_delete` keeps the remote branch while a queued merge comes from it. With
+- **Remote branch deletion keeps the branch of a merge only once a queued merge names it.**
+  `git.tasks.git_branch_delete` keeps the remote branch while a queued merge comes from it, and when
+  a new Infrahub branch that syncs with Git has its name. With
   `main.delete_branch_after_merge` and `git.delete_git_branch_after_merge` on, `BRANCH_DELETE` is
   submitted right after the repository merge (`core/merge/post_merge.py`). When the dispatcher
   cannot read or queue the merge, no queued merge names the branch yet, so the deletion can remove

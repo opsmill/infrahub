@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 import pytest
+from redis.exceptions import LockNotOwnedError
 
 from infrahub.auth.session import AccountSession, AnonymousSession
 from infrahub.auth.types import AuthType
@@ -12,7 +13,7 @@ from infrahub.core.branch.data_deleter import BranchDeleteResult
 from infrahub.core.branch.delete_coordinator import BranchDeleteOrchestrator
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, SYSTEM_USER_ID
 from infrahub.events.branch_action import BranchDeletedEvent
-from infrahub.lock import InfrahubLockRegistry
+from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from infrahub.workflows.catalogue import BRANCH_CANCEL_PROPOSED_CHANGES, GIT_REPOSITORIES_DELETE_BRANCH
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.log import FakeLogger
@@ -45,6 +46,19 @@ class InterleavingDataDeleter:
             await asyncio.sleep(0)
         self.steps.append(f"end {branch.name}")
         return BranchDeleteResult(branch_deleted=True, edges_removed=0)
+
+
+class LostLock(InfrahubLock):
+    """A lock whose key is gone when its holder releases it, as after a restart of the cache."""
+
+    async def release(self) -> None:
+        await super().release()
+        raise LockNotOwnedError("Cannot release a lock that's no longer owned")
+
+
+class LostLockRegistry(InfrahubLockRegistry):
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
+        return LostLock(name=name, connection=self.connection, in_multi=in_multi, metrics=metrics, ttl=ttl)
 
 
 class RecordingDiffFreezer:
@@ -221,3 +235,16 @@ async def test_only_deletions_of_the_same_branch_wait_for_each_other(
     )
 
     assert data_deleter.steps == case.steps
+
+
+async def test_post_delete_work_is_requested_even_if_the_lock_is_lost(context: InfrahubContext) -> None:
+    """The branch is gone by then, so a retry finds nothing and cannot request that work again."""
+    orchestrator, _, _, workflow, events, _ = _build(branch_deleted=True)
+    orchestrator.lock_registry = LostLockRegistry(local_only=True)
+
+    with pytest.raises(LockNotOwnedError, match=r"^Cannot release a lock that's no longer owned$"):
+        await orchestrator.delete(branch=_branch(), context=context, delete_from_git=True)
+
+    assert [type(event) for event in events.events] == [BranchDeletedEvent]
+    assert len(workflow.get_submit_calls_for(BRANCH_CANCEL_PROPOSED_CHANGES)) == 1
+    assert len(workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)) == 1
