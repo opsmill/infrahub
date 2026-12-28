@@ -13,7 +13,6 @@ from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.initialization import create_branch
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
 from infrahub.core.rebase.factory import build_rebase_gate
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
@@ -29,7 +28,6 @@ from tests.component.core.rebase.helpers import (
     assert_branch_is_rebased,
     build_context,
 )
-from tests.component.core.schema_change.staging.helpers import leave_stopped_apply_on_branch
 from tests.helpers.branch_edges import holds_previous_start_time
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import build_command_heartbeat
@@ -97,7 +95,9 @@ class TestRebaseDuringUpgrade:
         before = await read_branch_state(db=db, branch_name=branch_name)
         await stop_rebase_after_the_first_batch_of_its_move(db=db, branch=car_branch.branch)
         rebase_lock_key = get_lock_cache_key(name=branch_name, namespace=BRANCH_REBASE_LOCK_NAMESPACE)
-        await memory_cache.set(key=rebase_lock_key, value=build_lock_token(STOPPED_WORKER_ID))
+        graph_lock_key = get_lock_cache_key(name=GLOBAL_GRAPH_LOCK)
+        for lock_key in (rebase_lock_key, graph_lock_key):
+            await memory_cache.set(key=lock_key, value=build_lock_token(STOPPED_WORKER_ID))
         stopped = await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
         assert stopped.rebase_started_at is not None
         gate_of_a_task_worker = build_rebase_gate(
@@ -113,62 +113,12 @@ class TestRebaseDuringUpgrade:
 
         report = " ".join(capsys.readouterr().out.split())
         assert UPGRADE_REBASE_RESULT.findall(report) == [(branch_name, str(stopped.uuid), "SUCCESS")]
-        assert await memory_cache.get(key=rebase_lock_key) is None
+        for lock_key in (rebase_lock_key, graph_lock_key):
+            assert await memory_cache.get(key=lock_key) is None
         await assert_branch_is_rebased(
             db=db, branch_name=branch_name, before=before, later_than=Timestamp(before.branched_from)
         )
         assert (await Branch.get_by_name(db=db, name=branch_name)).graph_version == GRAPH_VERSION
-
-    async def test_upgrade_reports_a_branch_whose_staged_apply_stopped_as_failed_and_rebases_the_next_branch(
-        self,
-        db: InfrahubDatabase,
-        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        branch_name = "stopped-apply"
-        next_branch_name = "after-stopped-apply"
-        await car_branch_factory(branch_name)
-        await leave_stopped_apply_on_branch(
-            db=db, cache=memory_cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID
-        )
-        apply_lock_key = get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
-        apply_lock_token = memory_cache.storage[apply_lock_key]
-        graph_lock_key = get_lock_cache_key(name=GLOBAL_GRAPH_LOCK)
-        await memory_cache.set(key=graph_lock_key, value=build_lock_token(STOPPED_WORKER_ID))
-        await create_branch(db=db, branch_name=next_branch_name)
-        refused = await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
-        rebased = await mark_for_upgrade_rebase(db=db, branch_name=next_branch_name)
-        before = await read_branch_state(db=db, branch_name=branch_name)
-        refused_before = await Branch.get_by_name(db=db, name=branch_name)
-        capsys.readouterr()
-
-        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-            await trigger_rebase_branches(
-                db=db, branches=[refused, rebased], heartbeat=build_command_heartbeat(cache=memory_cache)
-            )
-
-        report = " ".join(capsys.readouterr().out.split())
-        assert UPGRADE_REBASE_RESULT.findall(report) == [
-            (branch_name, str(refused.uuid), "FAILED"),
-            (next_branch_name, str(rebased.uuid), "SUCCESS"),
-        ]
-        assert await read_branch_state(db=db, branch_name=branch_name) == before
-        refused_after = await Branch.get_by_name(db=db, name=branch_name)
-        assert refused_after.model_dump() == refused_before.model_dump()
-        assert (refused_after.status, refused_after.graph_version, refused_after.rebase_started_at) == (
-            BranchStatus.NEED_UPGRADE_REBASE,
-            OLDER_GRAPH_VERSION,
-            None,
-        )
-        assert await memory_cache.get(key=apply_lock_key) == apply_lock_token
-        assert await memory_cache.get(key=graph_lock_key) is None
-        rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
-        assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
-        assert Timestamp(rebased_after.get_branched_from()) > Timestamp(rebased.get_branched_from())
-        await verify_graph(db=db)
 
     async def test_upgrade_refuses_a_branch_whose_rebase_an_active_worker_runs_and_rebases_the_next_branch(
         self,

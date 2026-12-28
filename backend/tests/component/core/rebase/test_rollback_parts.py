@@ -340,8 +340,10 @@ class TestRollbackOfARebaseWithSteps:
             (DatabaseEdgeType.HAS_VALUE, "active"),
             (DatabaseEdgeType.IS_PROTECTED, "active"),
         }
-        for step_at in (first_step_at, second_step_at):
-            assert len(graph.edges_that_end_at(at=step_at, branch_name=rebase.branch.name)) > 0
+        assert [
+            len(graph.edges_that_end_at(at=step_at, branch_name=rebase.branch.name))
+            for step_at in (first_step_at, second_step_at)
+        ] == [3, 4]
 
         await GraphRollbacker(db=db).rollback(
             target_branch=rebase.branch, ats=rebase.step_timestamps, scope=RollbackScope.AT_TIMESTAMP
