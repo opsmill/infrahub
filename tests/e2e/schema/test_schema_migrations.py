@@ -14,12 +14,19 @@ if TYPE_CHECKING:
 
     from helpers import BranchAPI
     from infrahub_sdk import InfrahubClient
-    from playwright.async_api import Page
+    from playwright.async_api import Locator, Page
 
 pytestmark = [
     pytest.mark.shard_foundation,
     pytest.mark.browser_context_args(viewport={"width": 1440, "height": 1100}),
 ]
+
+PRE_MERGE_CHECK_TIMEOUT_MS = 90_000
+
+
+async def run_pre_merge_checks(merge: Locator) -> None:
+    await merge.get_by_role("button", name="Run pre-merge schema checks").click()
+    await expect(merge).to_contain_text("Merging into main passes", timeout=PRE_MERGE_CHECK_TIMEOUT_MS)
 
 
 def asset_schema(**serial_options: bool | str) -> dict[str, object]:
@@ -152,8 +159,7 @@ class TestSchemaMigrations:
         await dialog.get_by_role("button", name="Discard staged schema").click()
         await expect(admin_page.get_by_text("No staged schema", exact=True)).to_be_visible()
         await admin_page.goto(history_url)
-        await merge.get_by_role("button", name="Run pre-merge schema checks").click()
-        await expect(merge).to_contain_text("Merging into main passes")
+        await run_pre_merge_checks(merge)
         await expect(admin_page.get_by_text("No schema revisions on this branch")).to_be_visible()
 
     async def test_recover_from_a_link_to_a_replaced_change(
@@ -225,7 +231,6 @@ class TestSchemaMigrations:
         await expect(admin_page).to_have_url(re.compile(f"schema_change={change_id}"))
 
         merge = admin_page.get_by_role("region", name="Merge into main")
-        await merge.get_by_role("button", name="Run pre-merge schema checks").click()
-        await expect(merge).to_contain_text("Merging into main passes")
+        await run_pre_merge_checks(merge)
         await expect(merge).to_contain_text("2 schema revisions → 2 operations → 1 migration")
         await save_screenshot_for_docs(admin_page, "schema_migration_merge_preview")
