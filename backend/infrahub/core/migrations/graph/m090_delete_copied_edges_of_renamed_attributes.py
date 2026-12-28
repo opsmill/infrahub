@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub import config
-from infrahub.core.constants import NODE_KIND_REGEX, InfrahubKind
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, NODE_KIND_REGEX, InfrahubKind
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.migrations.shared import ArbitraryMigration, MigrationInput, MigrationResult
 from infrahub.core.query import Query, QueryType
@@ -138,9 +138,9 @@ class DeleteCopiedAttributeEdgesQuery(Query):
     this attribute had. An edge of a branch is a copy when one of them has an open `deleted` edge of that branch to the same peer, which the rename
     wrote to hide the inherited edge. An edge of the default branch is a copy when one of them has an edge of the
     default branch to the same peer that ends when the copy starts, which the merge closed. The attribute must also
-    hold a peer that this other vertex never held on the default branch, which is the peer that the branch wrote.
-    Without one, the default branch also held the peer of the branch, and its edges do not tell which peer the merge
-    kept.
+    hold a peer that this other vertex never held on the default branch or on the global branch, which is the peer
+    that the branch wrote. Without one, the default branch also read the peer of the branch, and its edges do not
+    tell which peer the merge kept.
 
     The copies are deleted only when the attribute keeps another edge. The inherited edge itself stays on the
     attribute vertex that the rename ended. Each transaction handles the nodes of one batch, so this query cannot run
@@ -158,6 +158,7 @@ class DeleteCopiedAttributeEdgesQuery(Query):
         self.params["attribute_names"] = renamed_attributes.get_attribute_names()
         self.params["names_of_same_attribute"] = renamed_attributes.get_names_of_same_attribute()
         self.params["batch_size"] = batch_size
+        self.params["global_branch"] = GLOBAL_BRANCH_NAME
         query = """
 %(node_match)s
 // One transaction for each batch of nodes, so that the memory of the query does not grow with the number of nodes
@@ -172,8 +173,11 @@ CALL (node) {
         WHERE previous <> a AND previous.name IN $names_of_same_attribute[a.name]
         WITH DISTINCT previous
         MATCH (previous)-[other:%(edge_types)s]->(other_peer)
-        WHERE type(other) = type(e) AND other.branch = e.branch
-        RETURN collect({previous: previous, peer: other_peer, status: other.status, to: other.to}) AS previous_edges
+        // A read of a branch also returns the edges of the global branch
+        WHERE type(other) = type(e) AND other.branch IN [e.branch, $global_branch]
+        RETURN collect({
+            previous: previous, peer: other_peer, branch: other.branch, status: other.status, to: other.to
+        }) AS previous_edges
     }
     WITH a, e, peer, previous_edges, [
         (a)-[tied:%(edge_types)s]->(tied_peer)
@@ -186,14 +190,16 @@ CALL (node) {
         // On a branch, the rename hid the inherited edge of the previous attribute vertex with a `deleted` edge
         WHEN e.branch_level > 1 THEN any(
             hidden IN previous_edges
-            WHERE hidden.peer = peer AND hidden.status = "deleted" AND hidden.to IS NULL
+            WHERE hidden.branch = e.branch AND hidden.peer = peer AND hidden.status = "deleted"
+                AND hidden.to IS NULL
         )
         // On the default branch, the merge closed the edge of the previous attribute vertex when it wrote the copy
         ELSE any(
             ended IN previous_edges
-            WHERE ended.peer = peer AND ended.status = "active" AND ended.to = e.from
-                // A tied peer that the previous vertex never held is the one that the branch wrote; without one,
-                // the edges of the previous vertex do not tell which peer the merge kept
+            WHERE ended.branch = e.branch AND ended.peer = peer AND ended.status = "active" AND ended.to = e.from
+                // A tied peer that the previous vertex never held, on the default branch or on the global branch,
+                // is the one that the branch wrote; without one, the edges of the previous vertex do not tell which
+                // peer the merge kept
                 AND any(
                     written_peer IN tied_peers
                     WHERE none(

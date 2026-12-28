@@ -45,11 +45,13 @@ NAMESPACE = "Testing"
 WIDGET_KIND = "TestingWidget"
 GADGET_KIND = "TestingGadget"
 GIZMO_KIND = "TestingGizmo"
+SPROCKET_KIND = "TestingSprocket"
 BRANCH_NAME = "renamed-attributes"
 LATER_BRANCH_NAME = "created-after-the-merge"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 SHAPE: dict[str, Any] = {"name": "shape", "kind": "Text", "optional": True}
+LOCAL_COLOR: dict[str, Any] = {**COLOR, "branch": "local"}
 VALUE = DatabaseEdgeType.HAS_VALUE.value
 FLAG = DatabaseEdgeType.IS_PROTECTED.value
 BOTH_VALUES_AND_FLAGS = {VALUE: ["green", "red"], FLAG: [False, True]}
@@ -141,7 +143,7 @@ RENAMED_ON_BRANCH_CASES: list[RenamedOnBranchCase] = [
 
 @dataclass(frozen=True)
 class MergedBranches:
-    """Nodes of three kinds whose `color` a branch renamed before a merge, and the branches that renamed it.
+    """Nodes of four kinds whose `color` was renamed before a merge, and the branches that renamed it.
 
     - Widget: the branch renamed `color` to `paint`. The default branch held the value of the branch on `converged`
       at an earlier time, and the branch replaced the owner and the source of `copied`.
@@ -149,6 +151,8 @@ class MergedBranches:
       to `tint`, when the default branch held two values.
     - Gizmo: the default branch renamed `color` to `paint` and set green, then the branch set red again and renamed
       `paint` to `tint`, so the vertex of `paint` held both values on the default branch.
+    - Sprocket: a branch-agnostic kind whose `color` is branch-local. The default branch set green and then renamed
+      `color` to `paint`, when the vertex of `color` still held red on the global branch.
     """
 
     default_branch: Branch
@@ -157,16 +161,18 @@ class MergedBranches:
     widget_ids: dict[str, str]
     gadget_id: str
     gizmo_id: str
+    sprocket_id: str
     group_ids: dict[str, str]
 
 
-def _kind_file(kind: str, attributes: list[dict[str, Any]]) -> dict[str, Any]:
+def _kind_file(kind: str, attributes: list[dict[str, Any]], branch_support: str = "aware") -> dict[str, Any]:
     """Return a schema file that holds the kind with these attributes."""
     return schema_file(
         {
             "name": kind.removeprefix(NAMESPACE),
             "namespace": NAMESPACE,
             "include_in_menu": False,
+            "branch": branch_support,
             "attributes": attributes,
         }
     )
@@ -224,6 +230,26 @@ async def _rename_color(
         await load_schema_file(db=db, branch=branch, schema_file=_kind_file(kind, [NAME, renamed, shape]))
         current = {**COLOR, "name": new_name}
         shape = {**SHAPE, "name": shape["name"]}
+
+
+async def _add_sprocket_with_renamed_color(db: InfrahubDatabase, default_branch: Branch) -> str:
+    """Create a node of a branch-agnostic kind, give its branch-local `color` another value, and rename `color`."""
+    await load_schema_file(
+        db=db,
+        branch=default_branch,
+        schema_file=_kind_file(SPROCKET_KIND, [NAME, LOCAL_COLOR], branch_support="agnostic"),
+    )
+    sprocket_id = (await add_node(db=db, kind=SPROCKET_KIND, name="copied", color="red")).id
+    await _set_value(
+        db=db, branch=default_branch, node_ids=[sprocket_id], attribute="color", value="green", is_protected=False
+    )
+    renamed = renamed_attribute(branch=default_branch, kind=SPROCKET_KIND, attribute=LOCAL_COLOR, new_name="paint")
+    await load_schema_file(
+        db=db,
+        branch=default_branch,
+        schema_file=_kind_file(SPROCKET_KIND, [NAME, renamed], branch_support="agnostic"),
+    )
+    return sprocket_id
 
 
 async def _copy_inherited_edges(
@@ -513,6 +539,8 @@ class TestRenamedAttributesOfMergedBranches:
         await _set_value(
             db=db, branch=default_branch, node_ids=[gizmo_id], attribute="paint", value="green", is_protected=False
         )
+        sprocket_id = await _add_sprocket_with_renamed_color(db=db, default_branch=default_branch)
+        await _copy_inherited_edges(db=db, branch=default_branch, node_id=sprocket_id, attribute="paint", flags=())
 
         branch = await create_branch(branch_name=BRANCH_NAME, db=db)
         await _set_value(
@@ -573,6 +601,7 @@ class TestRenamedAttributesOfMergedBranches:
             widget_ids=widget_ids,
             gadget_id=gadget_id,
             gizmo_id=gizmo_id,
+            sprocket_id=sprocket_id,
             group_ids=group_ids,
         )
 
@@ -615,11 +644,15 @@ class TestRenamedAttributesOfMergedBranches:
             reader.name: await _active_edges(db=db, branch=reader, node_id=merged.gizmo_id, attribute="tint")
             for reader in (default_branch, merged.branch)
         } == {default_branch.name: both_values, merged.branch.name: {VALUE: ["red"], FLAG: [True]}}
+        assert await _active_edges(db=db, branch=default_branch, node_id=merged.sprocket_id, attribute="paint") == {
+            VALUE: ["green", "red"],
+            FLAG: [False],
+        }
         assert await _tied_edges(db=db) == [
             TiedAttributeEdges(
                 branch=default_branch.name, node_kind=kind, attribute_name=attribute, edge_type=VALUE, nb_attributes=1
             )
-            for kind, attribute in ((GIZMO_KIND, "tint"), (WIDGET_KIND, "paint"))
+            for kind, attribute in ((GIZMO_KIND, "tint"), (SPROCKET_KIND, "paint"), (WIDGET_KIND, "paint"))
         ]
 
     async def test_the_default_branch_holds_the_inherited_edges_before_the_upgrade(
@@ -652,6 +685,7 @@ class TestRenamedAttributesOfMergedBranches:
         # Gadget: 1 value of `paint` on the branch, then 2 values of `tint` on the later branch and on the default
         # branch.
         # Gizmo: the value and the flag of the branch, then the flag of the default branch.
+        # Sprocket: no edge, because the vertex of `color` held both values.
         assert (result.errors, result.nbr_migrations_executed) == ([], 11 + 5 + 3)
         await self._assert_upgraded(db=db, merged=merged)
         await verify_graph(db=db, kinds=[WIDGET_KIND, GADGET_KIND, GIZMO_KIND])
