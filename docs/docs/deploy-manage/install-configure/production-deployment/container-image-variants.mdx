@@ -150,11 +150,11 @@ Older Git servers and directory servers are the most likely to be affected. Test
 
 The hardened image trusts fewer public root certificate authorities than the Debian image. Roots such as DigiCert Global Root CA, Baltimore CyberTrust Root and GlobalSign Root CA are absent. If a server's certificate chains only to one of these roots, add that root to a CA bundle, as described in [Trust a private CA](./private-ca.mdx).
 
-Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx). With Infrahub Enterprise 1.12.7, Git needs [its own bundle](./private-ca.mdx#use-public-git-servers-with-the-hardened-image) if you also use public Git servers.
+Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx). With the Infrahub Enterprise 1.12.7 hardened image, Git needs [its own bundle](./private-ca.mdx#use-public-git-servers-with-the-hardened-image) if you also use public Git servers.
 
 `update-ca-certificates` works on both images.
 
-Do not point a client at the `/etc/ssl/certs` directory: the hardened image has the `ca-certificates.crt` bundle there but no hashed certificate links, so a client that reads the directory fails verification.
+On the Infrahub Enterprise 1.12.7 hardened image, do not point a client at the `/etc/ssl/certs` directory: it has the `ca-certificates.crt` bundle there but no hashed certificate links, so a client that reads the directory fails verification.
 
 ### Python hashes
 
