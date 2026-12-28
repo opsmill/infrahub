@@ -14,6 +14,7 @@ describe("getDiffThreadQueryOptions", () => {
     });
 
     expect(opts.queryKey).toEqual([
+      "objects",
       "diff-thread",
       "detail",
       { proposedChangeId: "pc-456", objectPath: "node/path" },

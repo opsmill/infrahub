@@ -6,6 +6,7 @@ import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getNextIpPrefixAvailable } from "@/entities/ipam/ip-prefixes/domain/use-cases/get-next-ip-prefix-available";
+import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 
 export interface GetNextIpPrefixAvailableQueryOptionsParams extends ContextParams {
   parentPrefixId?: string;
@@ -17,7 +18,11 @@ export function getNextIpPrefixAvailableQueryOptions({
   parentPrefixId,
 }: GetNextIpPrefixAvailableQueryOptionsParams) {
   return queryOptions({
-    queryKey: [branchName, atDate, "nextIpPrefixAvailable", parentPrefixId],
+    queryKey: [
+      ...objectQueryKeys.allWithContext({ branchName, atDate }),
+      "nextIpPrefixAvailable",
+      parentPrefixId,
+    ],
     queryFn: parentPrefixId
       ? () => getNextIpPrefixAvailable({ branchName, atDate, parentPrefixId })
       : skipToken,

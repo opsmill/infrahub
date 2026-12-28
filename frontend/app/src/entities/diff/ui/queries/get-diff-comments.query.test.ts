@@ -14,6 +14,7 @@ describe("getDiffCommentsQueryOptions", () => {
     });
 
     expect(opts.queryKey).toEqual([
+      "objects",
       "diff-comments",
       "detail",
       { proposedChangeId: "pc-123", objectPath: "some/path" },
