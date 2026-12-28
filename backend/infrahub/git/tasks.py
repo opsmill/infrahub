@@ -45,6 +45,8 @@ from infrahub.core.constants import (
     ValidatorConclusion,
 )
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.write_block_waiter import MergeWriteBlockWaiter
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.protocols import CoreGenericAccount
 from infrahub.core.regeneration.definitions import selects_repository
 from infrahub.core.registry import registry
@@ -137,6 +139,7 @@ from .repository import (
     PendingObjectImport,
     get_initialized_repo,
 )
+from .stale_artifacts import StaleArtifactCleaner
 from .state.warm_up import RepositoryWarmUp
 from .sync import (
     RepositoryAdder,
@@ -1154,6 +1157,14 @@ async def generate_request_artifact_definition(
 ) -> None:
     await add_tags(branches=[model.branch])
 
+    workflow = get_workflow()
+    stale_artifact_cleaner = StaleArtifactCleaner(
+        merge_waiter=MergeWriteBlockWaiter(
+            merge_write_blocker=MergeWriteBlocker(cache=await get_cache()), sleep=asyncio.sleep
+        ),
+        workflow=workflow,
+        log=get_run_logger(),
+    )
     client = get_client()
     client.request_context = context.to_request_context()
 
@@ -1237,7 +1248,7 @@ async def generate_request_artifact_definition(
         )
 
         batch.add(
-            task=get_workflow().submit_workflow,
+            task=workflow.submit_workflow,
             workflow=REQUEST_ARTIFACT_GENERATE,
             context=context,
             parameters={"model": request_artifact_generate_model},
@@ -1246,25 +1257,9 @@ async def generate_request_artifact_definition(
     async for _, _ in batch.execute():
         pass
 
-    # The cleanup runs last and tolerates individual failures, so that a stale artifact that
-    # cannot be deleted does not block the regeneration of the current members.
+    # The cleanup runs last, so that a stale artifact that cannot be deleted yet does not delay the current members.
     if model.deletes_stale_artifacts:
-        log = get_run_logger()
-        for artifact in stale_artifacts:
-            target_id = artifact.object.id
-            reason = (
-                f"its target {target_id} is no longer a member of the definition's targets"
-                if target_id
-                else "its target was deleted"
-            )
-            try:
-                await artifact.delete()
-                log.info(f"Deleted artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}: {reason}")
-            except Exception:
-                log.warning(
-                    f"Failed to delete stale artifact {artifact.id} ({artifact.name.value}) on branch {model.branch}",
-                    exc_info=True,
-                )
+        await stale_artifact_cleaner.clean(artifacts=stale_artifacts, request=model, context=context)
 
 
 @flow(name="git-repository-pull-read-only", flow_run_name="Pull latest commit on {model.repository_name}")

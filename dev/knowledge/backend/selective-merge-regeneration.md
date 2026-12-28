@@ -54,6 +54,15 @@ Artifacts are branch-local, so a merge does not carry the deletion of an artifac
 
 A merge can remove members and change none of the remaining ones. The selector then has no member to render, and an empty `members` filter would regenerate every member, so it emits a request with `cleanup_only` set, which deletes and generates nothing. It does so only when an existing artifact has a target outside the group. Consolidation drops a cleanup-only request when the same definition has another request, because that request deletes the same artifacts.
 
+While another merge runs, the API rejects every write to the default branch ([Branch Status](branch-status.md#write-protection-during-merge)), so it also rejects these deletions. `StaleArtifactCleaner` (`git/stale_artifacts.py`) then stops deleting, and `MergeWriteBlockWaiter` (`core/merge/write_block_waiter.py`) checks the write block every `WRITE_BLOCK_POLL_SECONDS` until it is lifted. The task then submits a `cleanup_only` request for the definition instead of deleting the artifacts it had selected, because the other merge can have put a target back in the group. No request follows, and the artifacts stay until the next generation of the definition, in these cases:
+
+- The other merge failed and waits for `infrahub recover merge`.
+- A merge still blocks the writes after `WRITE_BLOCK_WAIT_LIMIT_SECONDS`.
+- The task worker stops during the wait.
+- The request targets the branch being merged, which stays read-only after its merge. The task does not wait in this case.
+
+The wait takes no capacity from the running merge: a task worker has no limit on the number of flow runs it executes at once ([Task Workers](task-workers.md)).
+
 Generator instances have no such cleanup: a generator definition with no member to run produces no request.
 
 The `members` and `limit` filters are a conjunction and key on different things: `members` on the member node id, so a member with no artifact yet is still selected; `limit` on the existing artifact id, so it can only narrow to members that already have one. No caller sets both, and consolidation clears either filter as soon as one of the joined requests left it empty, except a cleanup-only request, which it drops.

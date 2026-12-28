@@ -108,7 +108,7 @@ Which artifacts the task regenerates depends on the `INFRAHUB_SELECTIVE_EXECUTIO
 
 Infrahub also regenerates everything when it cannot build the selection, for example because the summary of the merge is not available. When it regenerates everything, Infrahub queues the Generators and the artifacts at the same time, so an artifact can be generated before a Generator writes the data the artifact reads.
 
-With either value, when the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch.
+With either value, when the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch. If another merge is running at that moment, Infrahub waits for it to end before it deletes the artifact.
 
 See [Configuration](../reference/configuration.mdx) for the setting. Each artifact is generated in its own task.
 
