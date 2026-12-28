@@ -110,20 +110,24 @@ Partial invalidation works naturally with the object form: `queryClient.invalida
 
 The params hold each of `branchName` and `atDate` that the request sends, as `traverse` does above; without them the cache serves the rows of the previous branch or date. Test the key, not only the first request: render the hook, change the branch, and assert a new request on the new branch (for a GraphQL query, the `context` argument of `graphqlClient.query` holds the branch and the date); then do the same for the date. A test that changes both at once passes when one of them is missing from the key.
 
-Name every value the `queryFn` uses in the key. `lint/nursery/useTanstackQueryExhaustiveDependencies` reports a missing one, and it cannot look inside a `params` object, so destructure the params and pass the same names to both:
+Put every value the `queryFn` uses in the key. `lint/nursery/useTanstackQueryExhaustiveDependencies` reports a missing one. Pass the whole `params` to both the key helper and the request, or, when the key lists the values one by one, destructure the params and pass the same names to both:
 
 ```ts
 // ✅ Good
-export function getEventDetailsQueryOptions({ id }: GetEventDetailsParams) {
+export function getBranchActionStateQueryOptions({
+  branchName,
+  workflow,
+  state,
+}: GetBranchActionStateParams) {
   return queryOptions({
-    queryKey: ["events", id],
-    queryFn: () => getEventDetails({ id }),
+    queryKey: branchesQueryKeys.actionState({ branchName, workflow, state }),
+    queryFn: () => getBranchActionState({ branchName, workflow, state }),
   });
 }
 
 // ❌ Bad: a param added later reaches the request but not the key
-queryKey: ["events", params.id],
-queryFn: () => getEventDetails(params),
+queryKey: branchesQueryKeys.actionState({ branchName: params.branchName, workflow: params.workflow, state: params.state }),
+queryFn: () => getBranchActionState(params),
 ```
 
 When a value stays out of the key on purpose, put a `biome-ignore` with the reason above `queryKey`. The rule does not check what a key helper does with its arguments, nor whether a mutation refreshes the key.

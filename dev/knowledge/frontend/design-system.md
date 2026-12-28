@@ -118,7 +118,7 @@ One toolchain covers the whole `frontend/` pnpm workspace: **Biome**, configured
 
 | Config | Role |
 |---|---|
-| `frontend/biome.jsonc` | Shared formatter, import sorting, and lint rules; extends the `ultracite` presets |
+| `frontend/biome.jsonc` | Shared formatter, import sorting, lint rules, and the helpers that carry Tailwind classes; extends the `ultracite` presets |
 | `frontend/app/biome.jsonc` | App-relative ignores (generated GraphQL/REST types, Playwright output), the app-only `noTailwindArbitraryValue` rule, and the props that carry Tailwind classes |
 | `frontend/packages/{ui,graph}/biome.jsonc` | `noBarrelFile` off — `src/index.ts` is each package's public API |
 

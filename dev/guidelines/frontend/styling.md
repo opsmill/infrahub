@@ -108,12 +108,12 @@ grammar node and are structurally exempt, so there is no need to work around fal
 Two things about the config are worth knowing before you change it:
 
 - `tailwind.attributes` in `frontend/app/biome.jsonc` lists the props that carry classes, `class` and
-  `className` included. A class that arrives through a prop missing from the list is invisible to the
-  rule, so add each new one (`loadingClassName`, `textareaClassName`, …) when you introduce it.
+  `className` included. The rule does not check a class string written directly in a prop missing from
+  the list, so add each new one (`loadingClassName`, `textareaClassName`, …) when you introduce it.
 - `tailwind.mergeFunctions` and `tailwind.variantFunctions` in `frontend/biome.jsonc` list the class
-  helpers for the whole workspace. A helper call is checked wherever it sits, also when it is assigned
-  to a variable first, but only when the helper is listed. Add a helper when you introduce it, rather
-  than carrying names the tree does not use.
+  helpers for the whole workspace, in addition to those of the `ultracite` preset. A call to a listed
+  helper is checked wherever it sits, also when it is assigned to a variable first. Add a helper when
+  you introduce it, rather than carrying names the tree does not use.
 
 Prefer, in order: an on-scale utility (`min-w-33`) → an existing token (`text-xxs`, `bg-accent`) →
 a new token in `theme.css` → a suppression. Reach for a suppression last, and only for one of these:
