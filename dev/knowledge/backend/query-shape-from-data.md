@@ -48,6 +48,7 @@ The class that decides must not ask the query for its input. When both need the 
 
 Where the codebase already does this:
 
+- Nodes that depend on a changed node: `QueryDependentNodeResolver` (`backend/infrahub/core/relationship/dependent_resolver.py`) runs `DependentNodesStartQuery` and passes its decision to `DependentNodesQuery` (`backend/infrahub/core/query/dependent_nodes.py`).
 - Path traversal: the resolver in `backend/infrahub/graphql/queries/path.py` calls `SchemaPlanner.plan()` and passes the plan to `PathTraversalExecutor` (`backend/infrahub/graph_traversal/executor.py`), which hands it to the queries in `backend/infrahub/graph_traversal/path.py`. None of them calls the planner.
 - Filtered list reads: `NodeGetListQueryBuilder` (`backend/infrahub/core/query/node_get_list_builder.py`) runs `NodeGetListIndexStartQuery` and passes the selected start to the constructor of `NodeGetListQuery`. Both read the filters through `get_filter_requirements` (`backend/infrahub/core/query/node_get_list_filters.py`).
 
@@ -61,6 +62,7 @@ A read that filters a kind on an exact attribute value or on peer ids can start 
 
 - **Count, do not infer from the schema.** Starting from an indexed vertex reads every edge on it, whatever is at the other end. A value vertex is shared by the attributes of every kind that hold the value, and a peer can relate to most nodes of a kind, so a unique attribute or a cardinality-one relationship says nothing about the cost.
 - **Use counts that expand nothing.** `COUNT { ()-[:HAS_VALUE]-(av) }` reads the degree stored on the vertex, and `MATCH (n:<Kind>) RETURN count(n)` reads the count store. Run both in one query. They include deleted nodes and every branch, so use them to compare the two starts, never as a result.
+- **Count edges when the other start follows them.** Counting the nodes of a kind is right for a read that keeps or drops each node, such as a list. A lookup that walks from every node of the kind to its peers reads all their relationships, which can be many per node. `MATCH (:<Kind>)-[edge:IS_RELATED]->() RETURN count(edge)` reads that number from the count store too. Neo4j stores no count of the relationships with one name, so put a `LIMIT` in that count.
 - **Change the start only with a margin.** Start from the vertex with the fewest edges, and only when the kind holds several nodes per edge: following an edge to its node costs more than reading one node of the kind.
 - **Let the new start return a superset.** Give its `MATCH` no branch, time or status condition. The filter subqueries that already decide the result run after it, unchanged, so those rules stay in one place.
 - **Leave the other path byte-identical.** One statement that holds both starts in a `UNION` changes the text of every query: the planner can plan the previous start differently inside it, and the part that is not used can still scan the kind. With the choice made before the query is built, a query that keeps the previous start keeps its text and its plan.
