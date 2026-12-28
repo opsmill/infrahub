@@ -2,21 +2,20 @@
 """Rank the tests of a project by the CI time they take and compare them with earlier runs.
 
 Reads GitHub Actions logs in which pytest prints one result line per test, with or without
-pytest-xdist. The frame says which logs: it is a TOML file that names the repository, the branch, the
-workflow and the test jobs, and the question that the numbers must answer. Without a complete frame
-the script reads nothing.
+pytest-xdist. A job whose log has no such lines is left out, with a warning.
 
 The time of a test is the time since the previous result line of the same worker, so it covers the
 teardown of the previous test and the setup and call of this one. All times are machine time: the
 time of a worker divided by the workers of the job.
 
-When the frame says that CI uploads its test results to Codecov, Codecov is the second source: the
-report shows its time next to the time from the logs, and the commits in which a file became slower.
+Codecov is the second source, when CI uploads its test results there: the report shows its time next
+to the time from the logs, and the commits in which a file became slower.
 
 Only stdlib + the ``gh`` CLI (must be authenticated). Logs already on disk are not downloaded again.
 
 Usage:
-  collect.py [--frame FILE] [--days N] [--runs N] [--top N] [--cache DIR]
+  collect.py --repo OWNER/NAME --branch BRANCH --workflow FILE --jobs REGEX
+             [--event EVENT] [--days N] [--runs N] [--top N] [--cache DIR]
 
 Prints the report as JSON. Outputs (under <cache>/<owner>-<name>/test-times/):
   <date>.json        the report
@@ -34,10 +33,9 @@ import re
 import statistics
 import subprocess  # noqa: S404
 import sys
-import tomllib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
@@ -45,8 +43,6 @@ from codecov_results import CodecovError, junit_name, read_seconds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
-
-DEFAULT_FRAME = Path(".agents/slow-tests.toml")
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 OUTCOME = r"(?:PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR)"
@@ -80,25 +76,15 @@ DOWNLOAD_THREADS = 8
 CODECOV_THREADS = 4
 
 
-class FrameError(ValueError):
-    """The frame is missing, incomplete or not usable."""
-
-
 @dataclass(frozen=True)
-class Frame:
-    """The question that the numbers must answer, and where they come from."""
+class Source:
+    """The CI runs to read, and a regular expression for the names of their test jobs."""
 
-    question: str
     repo: str
     branch: str
     workflow: str
     event: str
     jobs: str
-    codecov: bool
-    days: int
-    minimum_saving_minutes: float
-    guides: list[str]
-    deliver_to: str
 
 
 @dataclass(frozen=True)
@@ -148,14 +134,23 @@ class JobTimes:
 
 @dataclass(frozen=True)
 class Period:
-    """The passed jobs of a period, the newest run that has each job, passed or failed, and the commit of each run."""
+    """The CI runs of a period.
+
+    Attributes:
+        jobs: The passed jobs of which the log could be read.
+        newest_run: The newest run that has each job, passed or failed.
+        commits: The commit of each run.
+        unreadable: The passed jobs of which the log could not be read.
+
+    """
 
     jobs: list[JobTimes]
     newest_run: dict[str, int]
     commits: dict[int, str] = field(default_factory=dict)
+    unreadable: list[PickedJob] = field(default_factory=list)
 
     @property
-    def never_passed(self) -> list[str]:
+    def jobs_without_times(self) -> list[str]:
         return sorted(self.newest_run.keys() - {job.job for job in self.jobs})
 
     def without_suites(self, suites: set[str]) -> list[JobTimes]:
@@ -229,47 +224,6 @@ class Report(TypedDict):
     slowest_files: list[FileTime]
 
 
-def load_frame(path: Path) -> Frame:
-    """Read the frame of the analysis.
-
-    Raises:
-        FrameError: If the file does not exist or is not TOML, or a field is missing, empty, unknown or not usable.
-
-    """
-    try:
-        values = tomllib.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise FrameError(f"{path} does not exist") from exc
-    except tomllib.TOMLDecodeError as exc:
-        raise FrameError(f"{path} is not valid TOML: {exc}") from exc
-
-    names = [field.name for field in fields(Frame)]
-    missing = [name for name in names if name not in values or not str(values[name]).strip()]
-    unknown = sorted(values.keys() - set(names))
-    if missing:
-        raise FrameError(f"{path} is missing: {', '.join(missing)}")
-    if unknown:
-        raise FrameError(f"{path} has fields that are unknown: {', '.join(unknown)}")
-
-    frame = Frame(**values)
-    for name in ("question", "repo", "branch", "workflow", "event", "jobs", "deliver_to"):
-        if not isinstance(values[name], str):
-            raise FrameError(f"{path}: {name} must be text")
-    if not isinstance(frame.codecov, bool):
-        raise FrameError(f"{path}: codecov must be true or false")
-    if type(frame.days) is not int or frame.days < 1:
-        raise FrameError(f"{path}: days must be a whole number of at least 1")
-    if type(frame.minimum_saving_minutes) not in {int, float}:
-        raise FrameError(f"{path}: minimum_saving_minutes must be a number")
-    if not isinstance(frame.guides, list):
-        raise FrameError(f"{path}: guides must be a list of paths, or [] when the project has none")
-    try:
-        re.compile(frame.jobs)
-    except re.error as exc:
-        raise FrameError(f"{path}: jobs is not a valid regular expression: {exc}") from exc
-    return frame
-
-
 def gh(args: list[str]) -> str:
     """Run a ``gh`` command and return its output.
 
@@ -283,11 +237,11 @@ def gh(args: list[str]) -> str:
     return res.stdout
 
 
-def list_runs(frame: Frame, since: dt.date, until: dt.date) -> dict[int, str]:
+def list_runs(source: Source, since: dt.date, until: dt.date) -> dict[int, str]:
     """Return the newest finished CI runs of a branch with their commits, without the cancelled runs."""
     query = (
-        f"repos/{frame.repo}/actions/workflows/{frame.workflow}/runs"
-        f"?branch={frame.branch}&event={frame.event}&status=completed"
+        f"repos/{source.repo}/actions/workflows/{source.workflow}/runs"
+        f"?branch={source.branch}&event={source.event}&status=completed"
         f"&created={since.isoformat()}..{until.isoformat()}&per_page={MAX_RUNS_SEARCHED}"
     )
     out = gh(["api", query, "--jq", r'.workflow_runs[] | select(.conclusion != "cancelled") | "\(.id) \(.head_sha)"'])
@@ -411,7 +365,7 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
         last_result[worker] = (now, test)
 
     if not last_result:
-        raise ValueError(f"no test results in the log of {job} in run {run}; check the jobs that the frame names")
+        raise ValueError(f"no test results in the log of {job} in run {run}")
     workers = len(last_result)
     return JobTimes(
         job=job,
@@ -425,6 +379,18 @@ def parse_log(job: str, run: int, text: str) -> JobTimes:
         ],
         sessions=len(sessions),
     )
+
+
+def read_times(repo: str, job: PickedJob, cache: Path) -> JobTimes | None:
+    """Return the times from the log of a job, or nothing when GitHub has deleted it or it has no test results."""
+    log = read_log(repo, job, cache)
+    if log is None:
+        return None
+    try:
+        return parse_log(job.name, job.run, log)
+    except ValueError as exc:
+        print(f"[collect] {exc}", file=sys.stderr)
+        return None
 
 
 def _sum_per_run(jobs: Iterable[JobTimes], key: Callable[[TestTime], str | None]) -> dict[str, list[float]]:
@@ -684,15 +650,27 @@ def _suite_times(
 
 
 def _missing_data(period: Period, when: str) -> list[str]:
-    newest_passed: dict[str, int] = {}
+    newest_read: dict[str, int] = {}
     for job in period.jobs:
-        newest_passed[job.job] = max(job.run, newest_passed.get(job.job, 0))
+        newest_read[job.job] = max(job.run, newest_read.get(job.job, 0))
+    unreadable: dict[str, set[int]] = defaultdict(set)
+    for picked in period.unreadable:
+        unreadable[picked.name].add(picked.run)
     return [
-        *(f"{job} passed in no run {when}, so its suite is not compared" for job in period.never_passed),
+        *(
+            f"{job} passed in no run {when}, so its suite is not compared"
+            for job in period.jobs_without_times
+            if job not in unreadable
+        ),
+        *(
+            f"{job} is left out for {_names(sorted(runs))} {when}, because the script cannot read test results from "
+            f"its log, so {'tests that ran only there are missing' if job in newest_read else 'its suite is not compared'}"
+            for job, runs in sorted(unreadable.items())
+        ),
         *(
             f"{job} did not pass in run {period.newest_run[job]} {when}, so tests added since run {run} can be missing"
-            for job, run in sorted(newest_passed.items())
-            if run < period.newest_run.get(job, 0)
+            for job, run in sorted(newest_read.items())
+            if run < period.newest_run.get(job, 0) and period.newest_run[job] not in unreadable.get(job, set())
         ),
     ]
 
@@ -809,8 +787,8 @@ def _is_slower_in_codecov(row: SlowerFile) -> bool | None:
 
 
 def build_report(current: Period, previous: Period, top: int, codecov: CodecovTimes = NO_CODECOV_TIMES) -> Report:
-    """Build the report. A suite with a job that never passed is not compared, because its tests are missing."""
-    incomplete = {_suite(job) for job in [*current.never_passed, *previous.never_passed]}
+    """Build the report. A suite with a job that has no times is not compared, because its tests are missing."""
+    incomplete = {_suite(job) for job in [*current.jobs_without_times, *previous.jobs_without_times]}
     now = current.without_suites(incomplete)
     before = previous.without_suites(incomplete)
     slower = slower_files(now, before, codecov)
@@ -863,14 +841,6 @@ def build_report_with_codecov(
     return report
 
 
-def _report_of_frame(frame: Frame, current: Period, previous: Period, top: int) -> Report:
-    if not frame.codecov:
-        return build_report(current, previous, top)
-    commits = previous.commits | current.commits
-    read = functools.cache(lambda run: read_seconds(frame.repo, commits[run]))
-    return build_report_with_codecov(current, previous, top, read)
-
-
 def times_of_all_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]) -> dict[str, dict[str, float | None]]:
     earlier = median_test_times(previous)
     return {
@@ -882,65 +852,73 @@ def times_of_all_tests(current: Sequence[JobTimes], previous: Sequence[JobTimes]
     }
 
 
+def read_period(source: Source, since: dt.date, until: dt.date, runs_per_job: int, cache: Path) -> Period:
+    runs = list_runs(source, since, until)
+    with ThreadPoolExecutor(DOWNLOAD_THREADS) as pool:
+        jobs_by_run = dict(zip(runs, pool.map(lambda run: list_jobs(source.repo, run), runs), strict=True))
+        picked = pick_jobs(jobs_by_run, runs_per_job=runs_per_job, test_jobs=re.compile(source.jobs))
+        print(f"[collect] {len(picked.jobs)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
+        times = list(pool.map(lambda job: read_times(source.repo, job, cache), picked.jobs))
+    return Period(
+        jobs=[job for job in times if job is not None],
+        newest_run=picked.newest_run,
+        commits=runs,
+        unreadable=[job for job, result in zip(picked.jobs, times, strict=True) if result is None],
+    )
+
+
+def _no_times(source: Source, period: Period, since: dt.date) -> str:
+    """Say why a period has no times at all."""
+    if period.unreadable:
+        names = ", ".join(sorted({job.name for job in period.unreadable}))
+        return f"the script cannot read test results from the log of {names}"
+    return (
+        f"since {since}, {source.workflow} on {source.branch} has no passed job "
+        f"with a name that matches {source.jobs!r}"
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--frame", type=Path, default=DEFAULT_FRAME, help=f"the frame (default: {DEFAULT_FRAME})")
-    ap.add_argument("--days", type=int, help="length of the window for this run, instead of the days of the frame")
+    ap.add_argument("--repo", required=True, help="the repository, as owner/name")
+    ap.add_argument("--branch", required=True, help="the branch of the CI runs")
+    ap.add_argument("--workflow", required=True, help="the file name of the CI workflow")
+    ap.add_argument("--jobs", required=True, help="regular expression for the names of the test jobs")
+    ap.add_argument("--event", default="push", help="the event that starts the CI runs")
+    ap.add_argument("--days", type=int, default=7, help="length of the window")
     ap.add_argument("--runs", type=int, default=3, help="passed runs to read per job, on each side of the comparison")
     ap.add_argument("--top", type=int, default=20, help="longest list in the report")
     ap.add_argument("--cache", type=Path, default=Path.home() / "ci-cache")
     args = ap.parse_args()
-
-    try:
-        frame = load_frame(args.frame)
-    except FrameError as exc:
-        print(f"[collect] {exc}; set the frame first", file=sys.stderr)
-        return 2
-    if args.days:
-        frame = replace(frame, days=args.days)
-    test_jobs = re.compile(frame.jobs)
+    source = Source(repo=args.repo, branch=args.branch, workflow=args.workflow, event=args.event, jobs=args.jobs)
 
     today = dt.datetime.now(tz=dt.UTC).date()
-    window_start = today - dt.timedelta(days=frame.days)
-    cache = args.cache / frame.repo.replace("/", "-") / "test-times"
+    window_start = today - dt.timedelta(days=args.days)
+    cache = args.cache / source.repo.replace("/", "-") / "test-times"
 
-    def read(job: PickedJob) -> JobTimes | None:
-        log = read_log(frame.repo, job, cache)
-        return None if log is None else parse_log(job.name, job.run, log)
-
-    def read_period(since: dt.date, until: dt.date) -> Period:
-        runs = list_runs(frame, since, until)
-        with ThreadPoolExecutor(DOWNLOAD_THREADS) as pool:
-            jobs_by_run = dict(zip(runs, pool.map(lambda run: list_jobs(frame.repo, run), runs), strict=True))
-            picked = pick_jobs(jobs_by_run, runs_per_job=args.runs, test_jobs=test_jobs)
-            print(f"[collect] {len(picked.jobs)} jobs from {len(runs)} runs in {since}..{until}", file=sys.stderr)
-            jobs = [job for job in pool.map(read, picked.jobs) if job is not None]
-        return Period(jobs=jobs, newest_run=picked.newest_run, commits=runs)
-
-    earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * frame.days)
+    earlier_start = window_start - dt.timedelta(days=EARLIER_WINDOWS * args.days)
     with ThreadPoolExecutor(2) as pool:
-        now = pool.submit(read_period, window_start, today)
-        before = pool.submit(read_period, earlier_start, window_start - dt.timedelta(days=1))
+        now = pool.submit(read_period, source, window_start, today, args.runs, cache)
+        before = pool.submit(read_period, source, earlier_start, window_start - dt.timedelta(days=1), args.runs, cache)
         current, previous = now.result(), before.result()
     if not current.jobs:
-        print(
-            f"[collect] since {window_start}, {frame.workflow} on {frame.branch} has no passed job "
-            f"with a name that matches {frame.jobs!r}; check the frame",
-            file=sys.stderr,
-        )
+        print(f"[collect] {_no_times(source, current, window_start)}", file=sys.stderr)
         return 1
 
+    commits = previous.commits | current.commits
+    read_run = functools.cache(lambda run: read_seconds(source.repo, commits[run]))
     report = {
-        "frame": asdict(frame),
+        "source": asdict(source),
         "window": {"since": window_start.isoformat(), "until": today.isoformat()},
         "runs": sorted({job.run for job in current.jobs}, reverse=True),
         "previous_runs": sorted({job.run for job in previous.jobs}, reverse=True),
-        **_report_of_frame(frame, current, previous, top=args.top),
+        **build_report_with_codecov(current, previous, top=args.top, read=read_run),
     }
     text = json.dumps(report, indent=1)
     (cache / f"{today.isoformat()}.json").write_text(text + "\n", encoding="utf-8")
-    all_tests = times_of_all_tests(current.jobs, previous.jobs)
-    (cache / f"{today.isoformat()}-tests.json").write_text(json.dumps(all_tests, indent=1) + "\n", encoding="utf-8")
+    (cache / f"{today.isoformat()}-tests.json").write_text(
+        json.dumps(times_of_all_tests(current.jobs, previous.jobs), indent=1) + "\n", encoding="utf-8"
+    )
     print(text)
     return 0
 

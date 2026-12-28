@@ -1,8 +1,8 @@
 ---
 name: analyzing-slow-tests
 description: >-
-  Finds the tests of a project that take the most CI time, the new expensive tests and the tests that
-  became slower, and proposes the fixes that save the most. TRIGGER when: the user asks which tests are
+  Finds the tests that take the most CI time, the new expensive tests and the tests that became slower,
+  and proposes the fixes that save the most. TRIGGER when: the user asks which tests are
   slow or expensive, why CI became slower or what to fix to make it cheaper, or starts a recurring
   slow-test analysis. DO NOT TRIGGER when: fixing one slow test or test timeout that is already known;
   finding tests that fail intermittently → analyzing-ci-flakiness; measuring how fast the product is.
@@ -25,81 +25,60 @@ Find the few changes that save the most CI time, and describe them so that a per
 A run that proposes nothing is a normal result. The skill covers the time of tests, and not the time that CI
 spends on installation, linters or waiting for a machine.
 
-First set the frame, then collect data. The frame is the question, the tests it covers, the saving that is
-worth the work, and who gets the result. It decides which numbers matter, so read no test times before it is
-complete.
+## The frame for Infrahub
+
+The frame decides which numbers matter, so it is set before any data is read. To use this skill in another
+project, change this section.
+
+- **Question:** which backend tests should the platform-health agent make cheaper next?
+- **Tests:** the component, functional, integration and Docker integration tests, in the `ci.yml` runs that a push
+  to `develop` starts. The unit, E2E and benchmark jobs are left out. The script cannot read the logs of the E2E
+  jobs.
+- **Period:** the last 7 days, compared with the runs before them.
+- **Smallest saving worth a proposal:** 5 machine minutes per CI run, about 3% of the 182 minutes that these jobs
+  take.
+- **Guides:** `dev/guides/backend/choosing-tests.md`, `dev/guidelines/backend/testing.md` and
+  `dev/guides/backend/investigating-test-timeouts.md`.
+- **Where the proposal goes:** one Tech Debt card in the Jira project INBOX, filed with the
+  `create-jira-platform-health` skill.
+  - Labels: `tdh`, `slow-tests`, `tdh-src-codebase`, `tdh-repo-infrahub`, `tdh-fp-slow-tests-<year>-w<week>`, and
+    the effort, value and fit labels that match the fixes. The agent that takes these cards leaves out
+    `tdh-effort-l`, `tdh-value-low` and `tdh-fit-low`, so shorten a list that needs a large effort.
+  - Earlier proposals: `project = INBOX AND (labels = "slow-tests" OR text ~ "component tests" OR text ~ "slow tests")`
+
+This command reads the times of these tests:
+
+```bash
+python3 .agents/skills/analyzing-slow-tests/scripts/collect.py --repo opsmill/infrahub --branch develop --workflow ci.yml --jobs '^(backend-tests-(component|functional|integration)|backend-docker-integration)\b'
+```
 
 ## Limits
 
-- Change no code and open no pull request. The only file that you add to the project is the frame.
+- Change no code and open no pull request.
 - Never list the removal of a scenario or an assertion as a fix. Put it under *Needs a decision* in the report.
   Joining two tests that build the same scenario is a fix when every assertion stays.
 - When a test is slow because the product is slow, report a product finding, not a fix.
 
-## 1. Set the frame
+## 1. Tell the user the frame
 
-The frame is the file `.agents/slow-tests.toml` in the project. The script stops when the file or a field is
-missing.
+Before you collect data, tell the user the frame in a few lines: the question, the tests that are in and out, the
+period, the smallest saving and where the result goes. Continue without waiting for an answer.
 
-**When the file exists**, use it. When the request needs tests that it does not cover, save a changed copy in the
-cache directory, and pass it to the script with `--frame`.
-
-**When the file does not exist**, create it from the project. Do not ask the user for the values. Cover all tests
-of the project, also when the request is about some of them, because later runs use the same file:
-
-| Field | Take it from |
-|---|---|
-| `question` | The goal that the project states for its CI. When it states none: which tests to make cheaper next |
-| `repo`, `branch` | The git remote, and the branch that pull requests merge into. When there are several, the one with the most passed runs of the test jobs |
-| `workflow`, `event`, `jobs` | The CI workflow files, and the job names of one passed run (`gh run view <run> --json jobs`). Leave out benchmarks |
-| `codecov` | `true` when the repository is public and the CI workflow uploads test results to Codecov (`report_type: test_results`, or the action `codecov/test-results-action`). `false` when it uploads only coverage or nothing, or when the pytest settings leave the setup out of the reports (`junit_duration_report = "call"`) |
-| `days` | 7, or more until at least two passed runs are in them. The comparison needs two on each side, and looks back four times as many days |
-| `minimum_saving_minutes` | 3% of the total duration of these jobs in one passed run, in whole minutes, and at least 1 |
-| `guides` | The files that the project's agent or contributor instructions name for writing and measuring tests, or `[]` |
-| `deliver_to` | The place that these instructions name for technical debt or test work. When they name none: `"Only the report."` |
-
-```toml
-question = "Which tests should we make cheaper next?"
-repo = "acme/shop"
-branch = "main"
-workflow = "ci.yml"
-event = "push"
-jobs = '^(integration|api)-tests'   # regular expression for the names of the test jobs
-codecov = true                      # ci.yml uploads the test results of both jobs
-days = 7
-minimum_saving_minutes = 5          # 3% of the 170 minutes that these jobs take in one run
-guides = ["docs/testing.md"]
-deliver_to = "One GitHub issue with the label tech-debt."   # from CONTRIBUTING.md
-```
-
-Write in a comment where a value comes from when the file does not show it. Three cases need care:
-
-- **Several jobs run the same tests**, such as one job per language version: name one of them in `jobs`, and
-  write the number of those jobs in the comment.
-- **The question is how long people wait for CI**, and not what CI costs: name only the jobs that decide when the
-  run ends, which are the longest chain of jobs that wait for each other.
-- **The project uses another CI system or test runner:** the script cannot read it. Use the timing report of that
-  runner instead, and say whether it contains setup and teardown.
-
-**Then summarize the frame to the user** in a few lines, before you collect data: the question, the tests that are
-in and out, the period, the smallest saving and where the result goes. For a new frame, also say which values you
-assumed and that the user can change them in the file. Continue without waiting for an answer, and leave the
-commit of the file to the user.
+When the request needs other tests or another period, change the frame for this run only, and say what you
+changed. When the question is how long people wait for CI, and not what CI costs, read only the jobs that decide
+when the run ends: the longest chain of jobs that wait for each other.
 
 ## 2. Collect the test times
 
-Run the script after you sent the summary, and never in the same command that writes the frame:
+Run the command of the frame after you sent the summary.
 
-```bash
-python3 .agents/skills/analyzing-slow-tests/scripts/collect.py
-```
-
-A number in the arguments replaces the `days` of the frame: add `--days <number>`. The script reads the newest
+A number in the arguments of this skill replaces the 7 days: add `--days <number>`. The script reads the newest
 passed runs of each test job in the window, and of the same jobs before it. It prints a JSON report:
 
 - `warnings`: data that is missing, or counted for one job only. Repeat them in your report, and give a number
   when many files have the same warning. Missing tests and empty lists are not an improvement, and missing
-  earlier tests make `new_tests` too large.
+  earlier tests make `new_tests` too large. A job that is left out because the script cannot read its log is not
+  covered: name it with the tests that your answer covers.
 - `suites`: machine minutes per CI run, now and before, and the minutes of the new and the removed tests
 - `new_tests`: tests that did not run before the window, added up per file. A renamed or moved test counts as
   new and as removed.
@@ -118,8 +97,7 @@ How to read the numbers:
 - Cancelled runs are not read, and `warnings` does not name them.
 - When `new_tests` and `slower_files` are `null`, there are no earlier runs: report only the slowest files.
 
-**Codecov is the second source** when the frame says `codecov = true`. The script reads its times for the same
-tests and the same runs:
+**Codecov is the second source.** The script reads its times for the same tests and the same runs:
 
 - `codecov_machine_seconds`: the time that pytest measured for the tests of the file, with setup and teardown. Use
   it in place of `machine_seconds`, also in the estimate and the proposal, because the logs charge a pause of the
@@ -129,7 +107,8 @@ tests and the same runs:
   `git log --oneline <became_slower_in>` lists them after a `git fetch`. When the time did not move from another
   test, look for the cause in them first.
 - `null`: Codecov does not have the time, so use the time from the logs. `suites`, `previous_machine_seconds`,
-  `slower_tests` and `<date>-tests.json` always come from the logs.
+  `slower_tests` and `<date>-tests.json` always come from the logs, so compare `previous_machine_seconds` only with
+  `machine_seconds`.
 - `warnings` names the runs without Codecov times, and the files that became slower only in the logs. Those files are
   not in `slower_files`: propose nothing for them.
 
@@ -153,15 +132,15 @@ file with the next one of its list when someone already handles it:
       | .files[].path | select(startswith("<test directory>/")) | "\(.) \($pr)"'
   ```
 
-- **An earlier proposal lists it, or someone declined the fix.** Search where `deliver_to` says, closed
-  proposals included. A file whose fix was merged can come back when it is slow again.
+- **An earlier proposal lists it, or someone declined the fix.** Search for earlier proposals as the
+  frame says, closed ones included. A file whose fix was merged can come back when it is slow again.
 
 Name in the report each open pull request that changes shared fixtures or helpers, because the estimates below
 do not include its effect.
 
 ## 4. Find the cause of the time
 
-Read the `guides` of the frame first, because they name the helpers and the rules that a fix must use. Then read
+Read the guides of the frame first, because they name the helpers and the rules that a fix must use. Then read
 each test, its fixtures and its base classes, and look for these causes:
 
 | Cause | Fix |
@@ -175,7 +154,7 @@ each test, its fixtures and its base classes, and look for these causes:
 | Builds the same scenario in two tests that check different things | Join them and keep every assertion |
 
 A cause that you only read in the code is a guess. Run the five files with the largest expected saving locally,
-one at a time, with the time of each fixture or setup step. Use the code of the frame's `branch`, in a separate
+one at a time, with the time of each fixture or setup step. Use the code of the frame's branch, in a separate
 worktree when the checkout is on another commit. Mark every other cause as *not measured*.
 
 Leave a file out when its time is the work that its assertions need. Many slow files are like that.
@@ -190,7 +169,7 @@ Estimate each fix in machine seconds per CI run:
 - When two fixes remove the same work, count it once.
 
 Keep at most 10 fixes, those with the best saving for their effort. **When they save less than
-`minimum_saving_minutes` together, write no proposal.** List them in the report, so that a later run can add to
+the smallest saving of the frame together, write no proposal.** List them in the report, so that a later run can add to
 them.
 
 ## 6. Write the proposal
@@ -212,7 +191,7 @@ Done when:
 ```
 
 1. **An earlier proposal is not done yet:** deliver nothing. Name that proposal in the report.
-2. **The arguments contain `file`:** deliver it as `deliver_to` says.
+2. **The arguments contain `file`:** deliver it as the frame says.
 3. **Otherwise:** show it to the user and ask whether to deliver it.
 
 ## 7. Report
@@ -220,7 +199,7 @@ Done when:
 Write the report to `~/ci-cache/<owner>-<name>/test-times/<date>-report.md` and give it to the user, one page at
 most, in this order:
 
-1. The answer to the `question` of the frame, and the tests and the period it covers.
+1. The answer to the question of the frame, and the tests and the period it covers.
 2. Machine minutes per CI run of each suite: now, before, and the minutes of the new and the removed tests.
    New minutes minus removed minutes are real growth, because the subtraction takes out renamed tests. CI
    machines often differ by 10% to 30%, so call the rest *no clear change* when it is smaller than that.

@@ -7,6 +7,8 @@ Run them after a change to the script:
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import re
 import sys
 from pathlib import Path
@@ -38,20 +40,6 @@ SINGLE_PROCESS_LOG = """\
 
 INTEGRATION = "integration-tests (other)"
 TEST_JOBS = re.compile(r"^(integration|stack)-tests")
-
-FRAME = """\
-question = "Which tests should we make cheaper next?"
-repo = "acme/shop"
-branch = "main"
-workflow = "ci.yml"
-event = "push"
-jobs = "^integration-tests"
-codecov = true
-days = 7
-minimum_saving_minutes = 5
-guides = []
-deliver_to = "Show it in the conversation."
-"""
 
 
 def job(name: str, results: dict[str, float], run: int = 1, first_tests: tuple[str, ...] = ()) -> collect.JobTimes:
@@ -563,6 +551,46 @@ def test_removing_the_first_test_of_a_class_does_not_make_its_file_slower() -> N
     assert report["warnings"] == []
 
 
+def test_job_without_a_readable_log_is_named_and_its_suite_is_not_compared() -> None:
+    search = "integration-tests (search)"
+    current = collect.Period(
+        jobs=[job(INTEGRATION, {"a.py::test_1": 600}, run=run) for run in (3, 4)],
+        newest_run={INTEGRATION: 4, search: 4},
+        unreadable=[collect.PickedJob(run=run, job_id=run, name=search) for run in (4, 3)],
+    )
+    previous = collect.Period(
+        jobs=[job(INTEGRATION, {"a.py::test_1": 60}, run=run) for run in (1, 2)], newest_run={INTEGRATION: 2}
+    )
+
+    report = collect.build_report(current, previous, top=10)
+
+    assert report["warnings"] == [
+        f"{search} is left out for runs 3, 4 in the window, because the script cannot read test results from its log, "
+        "so its suite is not compared"
+    ]
+    assert report["slower_files"] == []
+    assert report["suites"]["integration-tests"]["previous_machine_minutes"] is None
+    assert [f["file"] for f in report["slowest_files"]] == ["a.py"]
+
+
+def test_run_without_a_readable_log_is_named_when_other_runs_of_the_job_are_read() -> None:
+    current = collect.Period(
+        jobs=[job(INTEGRATION, {"a.py::test_1": 30}, run=run) for run in (3, 4)],
+        newest_run={INTEGRATION: 5},
+        unreadable=[collect.PickedJob(run=5, job_id=5, name=INTEGRATION)],
+    )
+    previous = collect.Period(jobs=[job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2)], newest_run={})
+
+    report = collect.build_report(current, previous, top=10)
+
+    assert report["warnings"] == [
+        f"{INTEGRATION} is left out for run 5 in the window, because the script cannot read test results from its log, "
+        "so tests that ran only there are missing"
+    ]
+    assert report["slower_files"] is not None
+    assert [f["file"] for f in report["slower_files"]] == ["a.py"]
+
+
 def test_test_renamed_between_two_current_runs_counts_as_removed() -> None:
     report = report_of(
         current=[job(INTEGRATION, {"old.py::test_1": 600}, run=2), job(INTEGRATION, {"new.py::test_1": 600}, run=3)],
@@ -694,66 +722,54 @@ def test_downloaded_log_is_read_from_disk_the_next_time(tmp_path: Path, monkeypa
     assert [path.name for path in (tmp_path / "joblogs").iterdir()] == ["5.log"]
 
 
-def write_frame(directory: Path, text: str) -> Path:
-    path = directory / "slow-tests.toml"
-    path.write_text(text, encoding="utf-8")
-    return path
+UNREADABLE_LOG = "2026-12-22T17:21:00.0000000Z 17:21:00 tests/e2e/a.spec.py::test_1 PASSED\n"
 
 
-def test_frame_is_read_from_the_file(tmp_path: Path) -> None:
-    frame = collect.load_frame(write_frame(tmp_path, FRAME))
+def run_script(directory: Path, monkeypatch: pytest.MonkeyPatch, logs: dict[str, str]) -> int:
+    """Run the script on a project with one CI run in each period, which have the same jobs and logs."""
+    names = list(logs)
 
-    assert (frame.repo, frame.branch, frame.days, frame.guides) == ("acme/shop", "main", 7, [])
+    def gh(args: list[str]) -> str:
+        query = args[1] if args[1] != "--paginate" else args[2]
+        if "/workflows/" in query:
+            return "2 commit2\n" if f"..{dt.datetime.now(tz=dt.UTC).date()}&" in query else "1 commit1\n"
+        if "/runs/" in query:
+            run = int(query.split("/runs/")[1].split("/")[0])
+            jobs = [{"id": 10 * run + i, "name": name, "conclusion": "success"} for i, name in enumerate(names)]
+            return "\n".join(json.dumps(job_of_run) for job_of_run in jobs)
+        return logs[names[int(query.split("/")[-2]) % 10]]
 
-
-@pytest.mark.parametrize("field", [line.split(" = ")[0] for line in FRAME.splitlines()])
-def test_frame_without_a_field_is_refused(tmp_path: Path, field: str) -> None:
-    text = "".join(line for line in FRAME.splitlines(keepends=True) if not line.startswith(f"{field} ="))
-
-    with pytest.raises(collect.FrameError, match=rf"missing: {field}$"):
-        collect.load_frame(write_frame(tmp_path, text))
-
-
-def test_frame_with_an_empty_answer_is_refused(tmp_path: Path) -> None:
-    text = FRAME.replace('"Which tests should we make cheaper next?"', '" "')
-
-    with pytest.raises(collect.FrameError, match=r"missing: question$"):
-        collect.load_frame(write_frame(tmp_path, text))
-
-
-def test_frame_with_an_unknown_field_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(collect.FrameError, match=r"unknown: day$"):
-        collect.load_frame(write_frame(tmp_path, FRAME + "day = 3\n"))
+    source = ["--repo", "acme/shop", "--branch", "main", "--workflow", "ci.yml", "--jobs", "^integration-tests"]
+    monkeypatch.setattr(collect, "gh", gh)
+    monkeypatch.setattr(collect, "read_seconds", lambda repo, commit: {})  # noqa: ARG005
+    monkeypatch.setattr(sys, "argv", ["collect.py", *source, "--cache", str(directory)])
+    return collect.main()
 
 
-@pytest.mark.parametrize(
-    ("valid", "invalid", "field"),
-    [
-        ("days = 7", 'days = "7"', "days"),
-        ("days = 7", "days = 0", "days"),
-        ("minimum_saving_minutes = 5", "minimum_saving_minutes = true", "minimum_saving_minutes"),
-        ("guides = []", 'guides = "docs/testing.md"', "guides"),
-        ('"^integration-tests"', '"(integration"', "jobs"),
-        ("codecov = true", 'codecov = "yes"', "codecov"),
-    ],
-)
-def test_frame_with_a_value_that_cannot_be_used_is_refused(
-    tmp_path: Path, valid: str, invalid: str, field: str
-) -> None:
-    with pytest.raises(collect.FrameError, match=field):
-        collect.load_frame(write_frame(tmp_path, FRAME.replace(valid, invalid)))
-
-
-def test_no_ci_run_is_read_without_a_frame(
+def test_script_leaves_out_a_job_without_a_readable_log(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    calls: list[list[str]] = []
-    monkeypatch.setattr(collect, "gh", calls.append)
-    monkeypatch.setattr(sys, "argv", ["collect.py", "--frame", str(tmp_path / "slow-tests.toml")])
+    logs = {"integration-tests (a)": SINGLE_PROCESS_LOG, "integration-tests (b)": UNREADABLE_LOG}
 
-    assert collect.main() == 2
-    assert calls == []
-    assert "set the frame first" in capsys.readouterr().err
+    assert run_script(tmp_path, monkeypatch, logs) == 0
+
+    report = json.loads(capsys.readouterr().out)
+    assert [f["file"] for f in report["slowest_files"]] == ["tests/stack/c.py"]
+    assert [warning.split(",")[0] for warning in report["warnings"][:2]] == [
+        "integration-tests (b) is left out for run 2 in the window",
+        "integration-tests (b) is left out for run 1 before the window",
+    ]
+
+
+def test_script_stops_when_it_can_read_no_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_script(tmp_path, monkeypatch, {"integration-tests (b)": UNREADABLE_LOG}) == 1
+
+    output = capsys.readouterr()
+    assert not output.out
+    assert "cannot read test results from the log of integration-tests (b)" in output.err
+    assert "has no passed job" not in output.err
 
 
 def test_codecov_times_are_machine_time_of_the_tests_that_the_logs_timed() -> None:
