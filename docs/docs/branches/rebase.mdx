@@ -77,11 +77,10 @@ Failed to rebase branch 'add-interface-speed': the schema change 'infrainterface
 
 The message names what failed only for a schema change, for the check after the last schema change, and for the update of the schema changes stored for the branch. For another error, read the log of the rebase task, because the error can hold a value of an object or a message of the database.
 
-Three cases differ:
+Two cases differ:
 
 - When the rebase fails in step 8, after Infrahub applied every schema change, Infrahub completes the rebase instead of rolling it back. The same applies to a rebase with no schema change that fails after `branched_from` moved.
 - When Infrahub cannot roll the rebase back, for example because the database does not answer, the branch keeps the status `NEED_REBASE` and refuses writes. Infrahub ends the rebase as [A rebase that stopped](#a-rebase-that-stopped) describes.
-- When the worker that runs the rebase does not report that it is active, another worker can end the rebase as a stopped one while the first worker still runs it. The message then ends with `Another worker ended the rebase before it was complete, so the branch can hold some of its changes. Check the data and the schema of the branch before you rebase it again.`
 
 Rebases and merges both take the global graph lock, so they run one at a time.
 

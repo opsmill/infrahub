@@ -275,8 +275,7 @@ a later rebase of the branch can start. `rebase_started_at` tells the first work
 - `hold_lock` (`core/rebase/held_lock.py`) logs a warning when a lock of the rebase was lost before its release, so the
   result or the error of the rebase reaches the caller.
 
-Known limit: the first worker can write the edges of a step between the rollback and its next check. The text of the
-error therefore asks the user to check the data and the schema of the branch before they rebase it again.
+Known limit: the first worker can finish the write that it started before the rollback, and nothing undoes that write.
 
 ### The rebase of an upgrade
 
@@ -307,8 +306,8 @@ its branch.
   cleanup of Step 7/7 does not run. Each branch keeps `NEED_UPGRADE_REBASE`, and a second run of the command rebases
   the branches. Without this stop, a worker would read each rebase of the command as stopped.
 - A branch whose rebase is refused or rolled back is printed as `FAILED`, and the command still ends with exit code 0.
-  When a rebase raises another error, the command prints its traceback, rebases the next branches, then raises
-  `typer.Exit(1)`, so Step 7/7 does not run.
+  When a rebase raises another error, or could not be ended, the command prints its traceback, rebases the next
+  branches, then raises `typer.Exit(1)`, so Step 7/7 does not run.
 - Each write that fails is logged as `Heartbeat refresh failed` on the `infrahub` logger, which the command shows
   with `--verbose`, and the thread tries again. A worker reads the command as not active once 15 seconds have passed
   since the last write.
