@@ -145,7 +145,10 @@ class MergeApplicationCreateQuery(Query):
 
 
 class MergeStepStatusUpdateQuery(Query):
-    """Set the status of a step of an application, and its timestamp when one is given."""
+    """Set the status of a step of a running application, and its timestamp when one is given.
+
+    A step of an application with another status, such as one that was rolled back, is left as it is.
+    """
 
     name = "schema-change-merge-step-status-update"
     type = QueryType.WRITE
@@ -157,10 +160,12 @@ class MergeStepStatusUpdateQuery(Query):
         super().__init__(**kwargs)
         self.params["step_id"] = step_id
         self.params["status"] = status.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         self.params["updated_at"] = updated_at
         query = (
             """
-        MATCH (step:%(step_label)s {uuid: $step_id})<-[:%(application_has_step)s]-(:%(application_label)s)
+        MATCH (step:%(step_label)s {uuid: $step_id})<-[:%(application_has_step)s]-(application:%(application_label)s)
+        WHERE application.status = $running_application_status
         SET step.status = $status,
             step.updated_at = $updated_at
         """
@@ -174,7 +179,7 @@ class MergeStepStatusUpdateQuery(Query):
         self.return_labels = ["step_id"]
 
     def get_data(self) -> bool:
-        """Return whether the step was found."""
+        """Return whether the status was written."""
         return self.get_result() is not None
 
 
@@ -849,7 +854,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         """Set a step of an application to running, with `at` as the timestamp of its graph writes.
 
         Returns:
-            Whether the step was set to running; False when it is not stored.
+            Whether the step was set to running; False when it is not stored or its application is not running.
 
         """
         query = MergeStepStatusUpdateQuery(
@@ -865,7 +870,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         """Set a step of an application to applied.
 
         Returns:
-            Whether the step was set to applied; False when it is not stored.
+            Whether the step was set to applied; False when it is not stored or its application is not running.
 
         """
         query = MergeStepStatusUpdateQuery(
