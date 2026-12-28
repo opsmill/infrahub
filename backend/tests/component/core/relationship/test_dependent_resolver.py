@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 
@@ -9,6 +10,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.query.dependent_nodes import (
+    MAX_PEER_EDGES_WITHOUT_NAME_COUNT,
     DependentNodesQuery,
     DependentNodesStartCounts,
     DependentNodesStartQuery,
@@ -197,7 +199,7 @@ async def _create_tree(db: InfrahubDatabase, branch: Branch) -> dict[str, Node]:
     registry.schema.register_schema(schema=SchemaRoot(nodes=[TREE_NODE]), branch=branch.name)
     nodes: dict[str, Node] = {}
     for name, relationships in TREE_NODES.items():
-        peers = {relationship: nodes[peer].id for relationship, peer in relationships.items()}
+        peers: dict[str, Any] = {relationship: nodes[peer].id for relationship, peer in relationships.items()}
         node = await Node.init(db=db, schema=TREE_NODE_KIND, branch=branch)
         await node.new(db=db, name=name, **peers)
         await node.save(db=db)
@@ -293,49 +295,74 @@ class TestDependentNodesFromEachStart:
         assert query.get_dependent_uuids() == {tree[name].id for name in test_case.expected}
 
 
+@dataclass
+class StartCountsTestCase:
+    name: str
+    peer: str
+    identifier: str
+    direction: RelationshipDirection
+    expected: DependentNodesStartCounts
+
+
+START_COUNTS_TEST_CASES: list[StartCountsTestCase] = [
+    StartCountsTestCase(
+        name="outbound",
+        peer="middle",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.OUTBOUND,
+        expected=DependentNodesStartCounts(peer_edges=2, kind_edges=5, name_edges=0),
+    ),
+    StartCountsTestCase(
+        name="inbound",
+        peer="middle",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.INBOUND,
+        expected=DependentNodesStartCounts(
+            peer_edges=2, kind_edges=3 + MAX_PEER_EDGES_WITHOUT_NAME_COUNT, name_edges=0
+        ),
+    ),
+    StartCountsTestCase(
+        name="bidirectional",
+        peer="middle",
+        identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.BIDIR,
+        expected=DependentNodesStartCounts(peer_edges=2, kind_edges=5, name_edges=0),
+    ),
+    StartCountsTestCase(
+        name="node_with_many_other_relationships",
+        peer="root",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.OUTBOUND,
+        expected=DependentNodesStartCounts(
+            peer_edges=1 + MAX_PEER_EDGES_WITHOUT_NAME_COUNT, kind_edges=5, name_edges=6
+        ),
+    ),
+]
+
+
 class TestDependentNodesStartQuery:
     @pytest.fixture(scope="class")
     async def tree(self, db: InfrahubDatabase, default_branch_scope_class: Branch) -> dict[str, Node]:
-        return await _create_tree(db=db, branch=default_branch_scope_class)
+        """The tree, with many relationships of another name on `root`."""
+        nodes = await _create_tree(db=db, branch=default_branch_scope_class)
+        await db.execute_query(
+            query="""
+            MATCH (root:Node {uuid: $root_uuid})
+            UNWIND range(1, $nbr_relationships) AS idx
+            CREATE (:Relationship {name: "testingtreenode__other"})-[:IS_RELATED]->(root)
+            """,
+            params={"root_uuid": nodes["root"].id, "nbr_relationships": MAX_PEER_EDGES_WITHOUT_NAME_COUNT},
+        )
+        return nodes
 
-    @pytest.mark.parametrize(
-        ("identifier", "direction", "expected"),
-        [
-            pytest.param(
-                TREE_RELATIONSHIP_IDENTIFIER,
-                RelationshipDirection.OUTBOUND,
-                DependentNodesStartCounts(peer_edges=2, kind_edges=5, named_relationships=3),
-                id="outbound",
-            ),
-            pytest.param(
-                TREE_RELATIONSHIP_IDENTIFIER,
-                RelationshipDirection.INBOUND,
-                DependentNodesStartCounts(peer_edges=2, kind_edges=3, named_relationships=3),
-                id="inbound",
-            ),
-            pytest.param(
-                RELATED_RELATIONSHIP_IDENTIFIER,
-                RelationshipDirection.BIDIR,
-                DependentNodesStartCounts(peer_edges=2, kind_edges=5, named_relationships=1),
-                id="bidirectional",
-            ),
-        ],
-    )
-    async def test_counts(
-        self,
-        db: InfrahubDatabase,
-        tree: dict[str, Node],
-        identifier: str,
-        direction: RelationshipDirection,
-        expected: DependentNodesStartCounts,
-    ) -> None:
-        """The edges are counted in the direction the lookup follows them, whatever the name of their relationship."""
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_COUNTS_TEST_CASES])
+    async def test_counts(self, db: InfrahubDatabase, tree: dict[str, Node], test_case: StartCountsTestCase) -> None:
         query = DependentNodesStartQuery(
             node_kind=TREE_NODE_KIND,
-            relationship_identifier=identifier,
-            relationship_direction=direction,
-            peer_uuids=[tree["middle"].id],
+            relationship_identifier=test_case.identifier,
+            relationship_direction=test_case.direction,
+            peer_uuids=[tree[test_case.peer].id],
         )
         await query.execute(db=db)
 
-        assert query.get_counts() == expected
+        assert query.get_counts() == test_case.expected

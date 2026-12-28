@@ -14,32 +14,36 @@ if TYPE_CHECKING:
 # Below this margin both starts read about the same number of edges.
 START_FROM_PEERS_MIN_EDGE_RATIO = 2
 
-# Neo4j stores no count per relationship name, so the count stops here to keep its cost the same on every database.
-MAX_COUNTED_RELATIONSHIPS = 10_000
+# Reading this many edges takes a few milliseconds, so up to here the peers are a good start whatever the name has.
+MAX_PEER_EDGES_WITHOUT_NAME_COUNT = 10_000
 
 
 @dataclass(frozen=True)
 class DependentNodesStartCounts:
-    """What each start of a dependent nodes lookup reads, over every branch and including deleted relationships."""
+    """The edges that each start of a dependent nodes lookup reads, on every branch and including deleted ones."""
 
     peer_edges: int
     """The edges of the peers, whatever the name of their relationships."""
     kind_edges: int
     """The edges of every node of the kind, whatever the name of their relationships."""
-    named_relationships: int
-    """The relationships with the name of the lookup, counted up to `MAX_COUNTED_RELATIONSHIPS`."""
+    name_edges: int
+    """The edges of the relationships with the name of the lookup, 0 when the peers have too few edges to need it."""
 
     @property
     def start_from_peers(self) -> bool:
-        """Whether the edges of the peers are clearly fewer than what the lookup reads from its other end."""
+        """Whether the peers have clearly fewer edges than the cheapest of the other starts."""
         edges_to_beat = self.kind_edges
-        if self.named_relationships < MAX_COUNTED_RELATIONSHIPS:
-            edges_to_beat = min(edges_to_beat, self.named_relationships)
+        if self.peer_edges > MAX_PEER_EDGES_WITHOUT_NAME_COUNT:
+            edges_to_beat = min(self.kind_edges, self.name_edges)
         return self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO <= edges_to_beat
 
 
 class DependentNodesStartQuery(Query):
-    """Count what each start of a dependent nodes lookup reads, without expanding a relationship."""
+    """Count the edges that each start of a dependent nodes lookup reads, without following them.
+
+    Neo4j stores the number of edges per node and per kind. It has to count the relationships with one name, so the
+    query does that only when the peers have many edges.
+    """
 
     name = "relationship_dependents_start"
     type = QueryType.READ
@@ -55,7 +59,7 @@ class DependentNodesStartQuery(Query):
         self.params = {
             "rel_identifier": relationship_identifier,
             "peer_uuids": peer_uuids,
-            "max_counted_relationships": MAX_COUNTED_RELATIONSHIPS,
+            "max_peer_edges_without_name_count": MAX_PEER_EDGES_WITHOUT_NAME_COUNT,
         }
         query_arrows = self.get_query_arrows(direction=relationship_direction)
         query = """
@@ -68,11 +72,12 @@ CALL () {
     MATCH (:%(node_kind)s)%(lstart)s[edge:IS_RELATED]%(lend)s()
     RETURN count(edge) AS kind_edges
 }
-CALL () {
+CALL (peer_edges) {
+    WITH peer_edges
+    WHERE peer_edges > $max_peer_edges_without_name_count
     MATCH (rel:Relationship {name: $rel_identifier})
-    WITH rel
-    LIMIT $max_counted_relationships
-    RETURN count(rel) AS named_relationships
+    // a relationship has one edge to each of its two nodes
+    RETURN 2 * count(rel) AS name_edges
 }
         """ % {
             "node_kind": node_kind,
@@ -82,14 +87,14 @@ CALL () {
             "rend": query_arrows.right.end,
         }
         self.add_to_query(query=query)
-        self.return_labels = ["peer_edges", "kind_edges", "named_relationships"]
+        self.return_labels = ["peer_edges", "kind_edges", "name_edges"]
 
     def get_counts(self) -> DependentNodesStartCounts:
         result = self.results[0]
         return DependentNodesStartCounts(
             peer_edges=result.get_as_type("peer_edges", return_type=int),
             kind_edges=result.get_as_type("kind_edges", return_type=int),
-            named_relationships=result.get_as_type("named_relationships", return_type=int),
+            name_edges=result.get_as_type("name_edges", return_type=int),
         )
 
 
