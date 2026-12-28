@@ -91,7 +91,6 @@ export const getRelationshipsFromApi = async ({
     variables: {
       limit,
       offset,
-      // The server runs an empty search as a filter on every attribute of every node of the kind.
       ...(search ? { search } : {}),
       ...idFilterVariables,
     },
