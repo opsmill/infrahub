@@ -1,4 +1,4 @@
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export const SCHEMA_MIGRATIONS_PATH = "/schema-migrations";
 export const STAGED_SCHEMA_PATH = "/staged-schema";

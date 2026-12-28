@@ -9,9 +9,9 @@ import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { GroupsManager } from "@/entities/groups/ui/groups-manager";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { NodeAttribute, NodeCore } from "@/entities/nodes/object/domain/model/node";
 import ModalDeleteObject from "@/entities/nodes/object/ui/modal-delete-object";
 import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";

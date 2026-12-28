@@ -1,9 +1,9 @@
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { HomeEvents } from "@/entities/events/ui/node-details-events-homepage";
 import { HomeCard } from "@/entities/homepage/ui/home-card";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 interface EventsWidgetProps {
   className?: string;

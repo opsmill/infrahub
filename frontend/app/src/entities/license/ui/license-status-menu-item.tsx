@@ -2,13 +2,13 @@ import { MenuItem, MenuSeparator } from "@infrahub/ui";
 import { FileKeyIcon } from "lucide-react";
 
 import { Badge } from "@/shared/components/ui/badge";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { useLicenseWithClock } from "@/entities/license/ui/hooks/use-license";
 import {
   LICENSE_STATUS_TEXT,
   licenseStatusBadge,
 } from "@/entities/license/ui/license-presentation";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 /** The account menu entry that opens the license page, in a group of its own. */
 export function LicenseStatusMenuItem() {

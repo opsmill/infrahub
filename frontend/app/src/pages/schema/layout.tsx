@@ -8,8 +8,8 @@ import {
 import { Icon } from "@/shared/components/display/icon";
 import Content from "@/shared/components/layout/content";
 import { useTitle } from "@/shared/hooks/useTitle";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import {
   genericSchemasAtom,
   nodeSchemasAtom,

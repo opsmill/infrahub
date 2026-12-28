@@ -1,9 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { ContextParams } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -85,7 +84,7 @@ export const useGetObjectPermissions = ({
 }: UseGetObjectPermissionsParams) => {
   const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   const { reason: restriction, isPending } = useObjectWriteRestriction(enabled);
   const query = useQuery({

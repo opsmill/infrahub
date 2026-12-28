@@ -2,8 +2,8 @@ import { createStore, Provider } from "jotai";
 import type React from "react";
 import { renderHook } from "vitest-browser-react";
 
-import { BranchContext } from "../../src/entities/branches/ui/branches-provider";
-import { TimeFrameContext } from "../../src/entities/navigation/ui/routing/time-frame-provider";
+import { CurrentBranchProvider } from "../../src/entities/branches/ui/current-branch-provider";
+import { TimeFrameContext } from "../../src/shared/routing/time-frame-provider";
 import { generateBranch } from "../fake/branch";
 
 export async function renderUrlHook<T>(
@@ -15,9 +15,9 @@ export async function renderUrlHook<T>(
   const { result } = await renderHook(hook, {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <Provider store={store}>
-        <BranchContext value={{ currentBranch, setCurrentBranch: () => {} }}>
+        <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
           <TimeFrameContext value={at ?? null}>{children}</TimeFrameContext>
-        </BranchContext>
+        </CurrentBranchProvider>
       </Provider>
     ),
   });

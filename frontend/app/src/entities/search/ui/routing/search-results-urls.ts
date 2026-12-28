@@ -1,6 +1,6 @@
 import { createSerializer, parseAsBoolean, parseAsString } from "nuqs";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export const SEARCH_RESULTS_PATH = "/search";
 

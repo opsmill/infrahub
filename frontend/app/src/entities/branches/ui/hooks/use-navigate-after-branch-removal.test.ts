@@ -11,6 +11,20 @@ afterEach(() => {
 });
 
 describe("buildNavigateToPage", () => {
+  it.each([
+    ["first", "/branches?branch=second&at=2025-03-01"],
+    ["second", "/branches?at=2025-03-01"],
+  ])("reads the branch and date at completion when deleting %s", (deleted, expected) => {
+    const navigate = vi.fn();
+    window.history.replaceState(null, "", "/branches?branch=first&at=2025-01-01");
+    const go = buildNavigateToPage(navigate);
+
+    window.history.replaceState(null, "", "/branches?branch=second&at=2025-03-01");
+    go("/branches", deleted);
+
+    expect(navigate).toHaveBeenCalledWith(expected, { replace: true });
+  });
+
   it("should strip branch QSP when deleted branch matches current branch", () => {
     // GIVEN
     const navigate = vi.fn();

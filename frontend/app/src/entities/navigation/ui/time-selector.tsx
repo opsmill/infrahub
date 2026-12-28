@@ -1,19 +1,18 @@
 import { Transition } from "@headlessui/react";
 import { Button } from "@infrahub/ui";
 import { isPast } from "date-fns";
-import { parseAsIsoDateTime, useQueryState } from "nuqs";
 import DateTimePicker from "react-datepicker";
 
 import { Icon } from "@/shared/components/display/icon";
-import { QSP } from "@/shared/config/qsp";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
+import { useTimeFrameQuery } from "@/shared/routing/time-frame-provider";
 import { classNames } from "@/shared/utils/common";
 
 import "react-datepicker/dist/react-datepicker.css";
 import "@/shared/components/inputs/datepicker-overrides.css";
 
 export const TimeFrameSelector = () => {
-  const [date, setDate] = useQueryState(QSP.DATETIME, parseAsIsoDateTime);
+  const [date, setDate] = useTimeFrameQuery();
   const { formatDate } = useFormatDate();
 
   return (

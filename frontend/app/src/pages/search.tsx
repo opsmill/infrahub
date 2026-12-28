@@ -6,9 +6,9 @@ import { useLocation, useNavigate } from "react-router";
 import Content from "@/shared/components/layout/content";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTitle } from "@/shared/hooks/useTitle";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { hasModifierKey } from "@/shared/utils/keyboard";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { useSearchResultsParams } from "@/entities/search/ui/hooks/use-search-results-params";
 import { isOpenedFromSearchDialog } from "@/entities/search/ui/routing/search-results-urls";
 import { SearchResultsField } from "@/entities/search/ui/search-results/search-results-field";

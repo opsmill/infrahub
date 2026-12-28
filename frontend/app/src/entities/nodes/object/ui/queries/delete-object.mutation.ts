@@ -1,8 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import { queryClient } from "@/shared/api/rest/client";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { deleteObject } from "@/entities/nodes/object/domain/use-cases/delete-object";
@@ -15,7 +14,7 @@ export interface DeleteObjectParams {
 
 export function useDeleteObjectMutation() {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   return useMutation({
     mutationFn: async ({ objectKind, objectId }: DeleteObjectParams) => {

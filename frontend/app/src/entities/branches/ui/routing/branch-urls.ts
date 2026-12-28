@@ -1,4 +1,4 @@
-import { type AppHrefOptions, useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { type AppHrefOptions, useAppHref } from "@/shared/routing/use-app-href";
 
 export type BranchDetailsTab = "data" | "files" | "artifacts" | "schema" | "schema-migrations";
 

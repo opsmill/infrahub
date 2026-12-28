@@ -1,6 +1,6 @@
 import { Navigate, useLocation, useParams } from "react-router";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 const RedirectToGraphqlSandboxPage = () => {
   const appHref = useAppHref();

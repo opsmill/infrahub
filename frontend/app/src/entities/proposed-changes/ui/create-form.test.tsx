@@ -1,47 +1,98 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { useQueryState } from "nuqs";
+import { Link, Route, Routes } from "react-router";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { QSP } from "@/shared/config/qsp";
 import { store } from "@/shared/stores";
 
+import { AuthContext } from "@/entities/authentication/ui/auth-provider";
 import { branchesState } from "@/entities/branches/stores";
-import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
-import { ProposedChangeCreateForm } from "@/entities/proposed-changes/ui/create-form";
-import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
+import { createProposedChange } from "@/entities/proposed-changes/domain/use-cases/create-proposed-change";
+import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../tests/components/render";
 import { generateBranch } from "../../../../tests/fake/branch";
+import { generateNodeSchema } from "../../../../tests/fake/schema";
+import { deferred } from "../../../../tests/helpers/deferred";
+import { ProposedChangeCreateForm } from "./create-form";
 
-vi.mock("@/entities/schema/ui/hooks/useSchema");
+vi.mock("@/entities/proposed-changes/domain/use-cases/create-proposed-change");
 vi.mock("@/shared/components/editor/markdown", () => ({ MarkdownEditor: () => null }));
 vi.mock("@/shared/components/inputs/relationship-many", () => ({
   RelationshipManyInput: () => null,
 }));
 
-describe("ProposedChangeCreateForm", () => {
-  beforeEach(() => {
-    store.set(branchesState, []);
-    store.set(deletingBranchIdsState, []);
-    vi.mocked(useSchema).mockReturnValue({ schema: { relationships: [] } } as unknown as ReturnType<
-      typeof useSchema
-    >);
-  });
+const initialUrl = window.location.href;
+const initialBranches = store.get(branchesState);
+const initialSchemas = store.get(nodeSchemasAtom);
+const primary = generateBranch({ name: "primary", is_default: true });
+const work = generateBranch({ name: "work" });
+const formUrl = "/proposed-changes/new?source_branch=work";
 
-  test("does not offer a source branch that is being deleted", async () => {
-    // GIVEN
-    store.set(branchesState, [
-      generateBranch({ id: "main", name: "main", is_default: true }),
-      generateBranch({ id: "id-1", name: "feature-1" }),
-      generateBranch({ id: "id-2", name: "feature-2" }),
-    ]);
-    store.set(deletingBranchIdsState, ["id-1"]);
-    const component = await render(<ProposedChangeCreateForm />);
+beforeEach(() => {
+  window.history.replaceState(null, "", formUrl);
+  store.set(branchesState, [primary, work]);
+  store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "CoreProposedChange" })]);
+});
 
-    // WHEN
-    await component.getByLabelText("Source Branch *").click();
+afterEach(() => {
+  vi.mocked(createProposedChange).mockReset();
+  store.set(nodeSchemasAtom, initialSchemas);
+  store.set(branchesState, initialBranches);
+  window.history.replaceState(null, "", initialUrl);
+});
 
-    // THEN
-    await expect.element(component.getByRole("option", { name: "feature-2" })).toBeVisible();
+function CreatePage({ remount }: { remount: boolean }) {
+  const [name, setName] = useQueryState(QSP.BRANCH);
+  const currentBranch = name === work.name ? work : primary;
+  return (
+    <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: vi.fn() }}>
+      <button type="button" onClick={() => setName(work.name)}>
+        Switch
+      </button>
+      <Link to="/tasks?branch=work">Leave</Link>
+      <ProposedChangeCreateForm key={remount ? currentBranch.name : "cached"} />
+    </CurrentBranchProvider>
+  );
+}
+
+test.each([
+  { action: "Submit", remount: false, expected: "/proposed-changes/created" },
+  { action: "Switch", remount: false, expected: "/proposed-changes/created?branch=work" },
+  { action: "Switch", remount: true, expected: formUrl + "&branch=work" },
+  { action: "Leave", remount: false, expected: "/tasks?branch=work" },
+])("$action while creation is pending, remount=$remount", async ({ action, remount, expected }) => {
+  const request = deferred<Awaited<ReturnType<typeof createProposedChange>>>();
+  vi.mocked(createProposedChange).mockReturnValue(request.promise);
+  const page = await render(
+    <AuthContext
+      value={{
+        isAuthenticated: true,
+        accessToken: "test",
+        user: { id: "user" },
+        setToken: vi.fn(),
+      }}
+    >
+      <Routes>
+        <Route path="/proposed-changes/new" element={<CreatePage remount={remount} />} />
+        <Route path="*" element={<div>Destination</div>} />
+      </Routes>
+    </AuthContext>
+  );
+  await page.getByRole("textbox", { name: /Name/ }).fill("A change");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect.poll(() => createProposedChange).toHaveBeenCalledTimes(1);
+
+  if (action === "Switch") {
+    await page.getByRole("button", { name: action }).click();
     await expect
-      .element(component.getByRole("option", { name: "feature-1" }))
-      .not.toBeInTheDocument();
-  });
+      .poll(() => new URLSearchParams(window.location.search).get(QSP.BRANCH))
+      .toBe("work");
+  }
+  if (action === "Leave") await page.getByRole("link", { name: action }).click();
+  request.resolve({ id: "created", displayLabel: "A change" });
+
+  await expect.element(page.getByText("Proposed change created")).toBeVisible();
+  await expect.poll(() => window.location.pathname + window.location.search).toBe(expected);
 });

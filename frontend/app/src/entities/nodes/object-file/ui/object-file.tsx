@@ -1,5 +1,3 @@
-import { useAtomValue } from "jotai";
-
 import { DataViewer } from "@/shared/components/data-viewer/data-viewer";
 import { DataViewerLinkButton } from "@/shared/components/data-viewer/data-viewer-action-button";
 import { DataViewerCopyButton } from "@/shared/components/data-viewer/data-viewer-copy-button";
@@ -7,7 +5,7 @@ import { DataViewerDownloadButton } from "@/shared/components/data-viewer/data-v
 import type { DataViewerContentType } from "@/shared/components/data-viewer/types";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 import { isCopyableContentType } from "@/shared/utils/file";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -26,7 +24,7 @@ export interface ObjectFileProps {
 
 export function ObjectFile({ nodeId, fileName, contentType, className }: ObjectFileProps) {
   const { currentBranch } = useCurrentBranch();
-  const atDate = useAtomValue(datetimeAtom);
+  const atDate = useTimeFrameDate();
   const { data, isPending, error } = useGetObjectFile({ nodeId, contentType });
 
   if (isPending) {

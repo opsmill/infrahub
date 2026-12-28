@@ -18,7 +18,6 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import React from "react";
-import { useLocation } from "react-router";
 
 import { queryClient } from "@/shared/api/rest/client";
 import { Avatar } from "@/shared/components/display/avatar";
@@ -30,15 +29,16 @@ import {
   INFRAHUB_GITHUB_URL,
   INFRAHUB_SWAGGER_DOC_URL,
 } from "@/shared/config/config";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { clearSessionCache } from "@/entities/authentication/ui/queries/clear-session-cache";
 import { useLogoutMutation } from "@/entities/authentication/ui/queries/logout.mutation";
+import { useLoginReturnPath } from "@/entities/authentication/ui/routing/use-login-return-path";
 import { AboutModal } from "@/entities/config/ui/about-modal";
 import { AppInfo } from "@/entities/config/ui/app-info";
 import { ThemeMenuItem } from "@/entities/config/ui/theme-menu-item";
 import { LicenseStatusMenuItem } from "@/entities/license/ui/license-status-menu-item";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { MANAGE_GLOBAL_PREFERENCES } from "@/entities/permission/domain/model/permission";
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-account-profile.query";
@@ -109,7 +109,7 @@ const AppInfoFooter = () => (
 );
 
 const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }) => {
-  const location = useLocation();
+  const from = useLoginReturnPath();
 
   return (
     <div className="relative">
@@ -118,7 +118,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
         size="sm"
         className="h-10 w-full justify-stretch gap-2 data-pressed:scale-100"
         href="/login"
-        routerOptions={{ state: { from: location } }}
+        routerOptions={{ state: { from } }}
       >
         <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-border">
           <Icon icon="mdi:user" className="relative top-1 text-3xl text-subtle-muted" />
@@ -146,7 +146,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
           <Menu variant="picker" aria-label="Account menu">
             <CommonMenuItems onAboutClick={onAboutClick} />
             <MenuSeparator />
-            <MenuItem href="/login" routerOptions={{ state: { from: location } }}>
+            <MenuItem href="/login" routerOptions={{ state: { from } }}>
               <LogInIcon />
               Log in
             </MenuItem>

@@ -51,7 +51,7 @@ export const getBranches: GetBranches = async (params = {}) => {
 };
 
 // Fetch all branches without pagination (for branch selector and provider)
-export const getAllBranches = async (): Promise<GetBranchesResult> => {
+export const fetchAllBranches = async (): Promise<GetBranchesResult> => {
   const { data, errors } = await getBranchesFromApi({ limit: null });
 
   if (errors) {
@@ -59,11 +59,15 @@ export const getAllBranches = async (): Promise<GetBranchesResult> => {
   }
 
   const response = data as InfrahubBranchResponse;
-  const branches =
+  return (
     response?.InfrahubBranch?.edges.map(({ node, node_metadata }) =>
       mapToBranchListItem({ node, node_metadata })
-    ) ?? [];
+    ) ?? []
+  );
+};
 
+export const getAllBranches = async (): Promise<GetBranchesResult> => {
+  const branches = await fetchAllBranches();
   store.set(branchesState, branches);
 
   return branches;

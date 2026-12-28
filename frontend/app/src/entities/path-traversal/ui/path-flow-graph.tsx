@@ -11,7 +11,8 @@ import dagre from "dagre";
 import { exportGraph } from "infrahub-schema-visualizer";
 import { type ReactNode, useState } from "react";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
+
 import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import "@xyflow/react/dist/style.css";
 

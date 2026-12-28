@@ -4,8 +4,8 @@ import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { LinkTab } from "@/shared/components/ui/link";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { ROLE_MANAGEMENT_TABS } from "@/entities/role-manager/ui/routing/role-management-tabs";
 

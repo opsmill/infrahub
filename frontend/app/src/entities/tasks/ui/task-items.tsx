@@ -10,9 +10,9 @@ import NoDataFound from "@/shared/components/errors/no-data-found";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { DataTable } from "@/shared/components/table/data-table";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { ColumnsChecklist } from "@/entities/nodes/columns/ui/columns-editor";
 import { ColumnsPickerTrigger } from "@/entities/nodes/columns/ui/columns-picker";
 import {

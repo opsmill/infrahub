@@ -21,7 +21,7 @@ proposed changes to their own pages. Omit the ID for a list. A branch name in th
 identifies the branch being viewed. The `branch` query parameter selects the working branch.
 
 For a new family, put `useXxxUrls` in the entity’s `ui/routing/<noun>-urls.ts`. Build
-destinations with `useAppHref` from `@/entities/navigation/ui/routing/use-app-href`.
+destinations with `useAppHref` from `@/shared/routing/use-app-href`.
 Use a string literal union for fixed tabs. Schema-driven relationship names can vary
 at runtime. Tabs are child routes, so put the segment in the path.
 
@@ -43,14 +43,21 @@ const onBranch = href("/schema", { branch: branchName, query: { kind } });
 - A value in the destination URL takes precedence over inherited state. An explicit
   option takes precedence over both. Pass other parameters as unencoded strings in
   `query`. Filters and pagination only follow the user when requested.
-- For event and task references, pass `{ sourceBranch }` to `objectUrls.details`.
-  Branch-aware objects use that branch while it exists. Branch-agnostic objects
-  stay on the working branch. An explicit `branch` always wins.
+- For event and task references, call `useSourceObjectUrls(sourceBranch)` and
+  use its `details` method. Branch-aware objects follow the source unless a
+  second list confirms its removal. Branch-agnostic objects stay on the working
+  branch. An explicit `branch` always wins.
 - IPAM routes use `useIpamHref` to carry the namespace and kind. Pool hooks own
   the parameters for their views.
-- For a notification about a task, build the target when starting the action.
-  To clear a deleted branch after an asynchronous merge, use
+- Build a task notification’s link when the action starts. For a redirect after
+  submission, render `Navigate` in the active form on success. A mutation callback
+  can outlive that form.
+- Pass only confirmed deletions to `onBranchesDeleted` from
   `useNavigateAfterBranchRemoval`. It checks the current location at completion.
+- Use `useLoginReturnPath` for the login return target. It combines React Router’s
+  pathname and fragment with the current search parameters from nuqs.
+- Read the historical date with `useTimeFrameDate()` in queries. The selector
+  and `TimeFrameProvider` use `useTimeFrameQuery()` to parse the same URL value.
 
 React Router resolves relative paths and handles history. The branch and time selectors
 use shallow nuqs updates, which can change the selection without a router navigation.

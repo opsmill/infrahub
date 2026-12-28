@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderUrlHook } from "../../../../../tests/components/render-url-hook";
+import { renderUrlHook } from "../../../tests/components/render-url-hook";
 import { useAppHref } from "./use-app-href";
 
 describe("useAppHref", () => {

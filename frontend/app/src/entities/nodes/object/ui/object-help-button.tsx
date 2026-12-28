@@ -2,8 +2,8 @@ import { Button, type ButtonProps, Menu, MenuItem, MenuTrigger, Popover } from "
 
 import { Icon } from "@/shared/components/display/icon";
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { getDocumentationUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 interface ObjectHelpButtonProps extends ButtonProps {

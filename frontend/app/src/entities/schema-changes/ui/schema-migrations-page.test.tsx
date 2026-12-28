@@ -7,7 +7,7 @@ import { SchemaMigrationsPage } from "@/pages/schema-migrations/schema-migration
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getBranchActionState } from "@/entities/branches/domain/use-cases/get-branch-action-state";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
@@ -495,14 +495,14 @@ describe("SchemaMigrationsPage", () => {
     });
     function PageOnBranch({ branchName }: { branchName: string }) {
       return (
-        <BranchContext
+        <CurrentBranchProvider
           value={{
             currentBranch: generateBranch({ name: branchName }),
             setCurrentBranch: () => {},
           }}
         >
           <SchemaMigrationsPage />
-        </BranchContext>
+        </CurrentBranchProvider>
       );
     }
     const component = await render(<PageOnBranch branchName="branch-a" />);
@@ -553,14 +553,14 @@ describe("SchemaMigrationsPage", () => {
     function PageOnUrlBranch() {
       const [searchParams] = useSearchParams();
       return (
-        <BranchContext
+        <CurrentBranchProvider
           value={{
             currentBranch: generateBranch({ name: searchParams.get("branch") ?? "main" }),
             setCurrentBranch: () => {},
           }}
         >
           <SchemaMigrationsPage />
-        </BranchContext>
+        </CurrentBranchProvider>
       );
     }
     const component = await render(<PageOnUrlBranch />);

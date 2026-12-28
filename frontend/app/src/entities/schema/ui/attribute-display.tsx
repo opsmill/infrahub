@@ -3,9 +3,9 @@ import { useEffect, useRef } from "react";
 import type { components } from "@/shared/api/rest/types.generated";
 import Accordion from "@/shared/components/display/accordion";
 import { Link } from "@/shared/components/ui/link";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 

@@ -8,6 +8,7 @@ export interface BranchActionStateKeyParams {
 
 export const branchesQueryKeys = {
   all: ["branches"] as const,
+  sourceConfirmation: () => [...branchesQueryKeys.all, "sources", "confirmation"] as const,
   lists: () => [...branchesQueryKeys.all, "list"] as const,
   list: (params: { filters?: Filter[] }) => [...branchesQueryKeys.lists(), params] as const,
   counts: () => [...branchesQueryKeys.all, "count"] as const,

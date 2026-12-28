@@ -17,11 +17,11 @@ import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { NodeChecksMenuSection } from "@/entities/checks/ui/node-checks-menu-section";
 import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
 import { GroupsManager } from "@/entities/groups/ui/groups-manager";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";

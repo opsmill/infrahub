@@ -1,11 +1,10 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { ContextParams } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
+import { useSourceBranch } from "@/entities/branches/ui/hooks/use-source-branch";
 import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
@@ -52,8 +51,8 @@ export const useNodeLabel = ({
   atDate,
 }: NodeLabelProps): NodeLabelResult => {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
-  const branchExists = useBranchExists(branch ?? undefined);
+  const timeMachineDate = useTimeFrameDate();
+  const { exists: branchExists } = useSourceBranch(branch);
 
   // A historical record can name a branch deleted since; querying it would only return a 404.
   const isBranchMissing = !!branch && !branchExists;
@@ -73,7 +72,7 @@ export const useNodeLabel = ({
     return {
       data: null,
       isPending: false,
-      error: new Error(`Branch ${branch} no longer exists`),
+      error: new Error(`Branch ${branch} is unavailable`),
     };
   }
 

@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import { updateObject } from "@/entities/nodes/object/domain/use-cases/update-object";
@@ -843,7 +843,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
   ] as const)("explains the default branch lock for field decision %s", async (edit, reason) => {
     vi.mocked(hasGlobalPermission).mockResolvedValue(false);
     const component = await render(
-      <BranchContext
+      <CurrentBranchProvider
         value={{ currentBranch: generateBranch({ is_default: true }), setCurrentBranch: () => {} }}
       >
         <ObjectDataDisplay
@@ -853,7 +853,7 @@ describe("ObjectDataDisplay - metadata edition", () => {
             role: generateNodeAttributeWithMetadata({ value: "core", permissions: { edit } }),
           }}
         />
-      </BranchContext>
+      </CurrentBranchProvider>
     );
     const row = component
       .getByRole("definition")

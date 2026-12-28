@@ -1,7 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type { NumberPoolDivisionSelector } from "@/entities/resource-manager/domain/model/number-pool";
@@ -28,7 +27,7 @@ export function useGetNumberPoolUtilization({
   division,
 }: UseGetNumberPoolUtilizationParams) {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   return useQuery(
     getNumberPoolUtilizationQueryOptions({

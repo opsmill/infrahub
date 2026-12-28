@@ -6,9 +6,9 @@ import { TabList, Tabs } from "react-aria-components";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isGenericSchema } from "@/entities/schema/domain/rules/is-generic-schema";
 import { isNodeSchema } from "@/entities/schema/domain/rules/is-node-schema";

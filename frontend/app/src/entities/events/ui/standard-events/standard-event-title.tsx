@@ -4,11 +4,11 @@ import type { StandardEvent } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
 
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
-import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 export const STANDARD_EVENTS_MAPPING: Record<
   string,
-  (props: StandardEvent, objectUrls: ReturnType<typeof useObjectUrls>) => ReactElement
+  (props: StandardEvent, objectUrls: ReturnType<typeof useSourceObjectUrls>) => ReactElement
 > = {
   "infrahub.schema.update": () => {
     return <div className="flex flex-wrap items-center gap-1">updated the schema</div>;
@@ -21,9 +21,7 @@ export const STANDARD_EVENTS_MAPPING: Record<
         from repository
         <Link
           className="text-foreground"
-          to={objectUrls.details("CoreRepository", props.payload?.repository_id, {
-            sourceBranch: props.payload?.context?.branch?.name,
-          })}
+          to={objectUrls.details("CoreRepository", props.payload?.repository_id)}
         >
           {props.payload?.repository_name}
         </Link>
@@ -33,7 +31,7 @@ export const STANDARD_EVENTS_MAPPING: Record<
 };
 
 export const StandardEventTitle = (props: StandardEvent) => {
-  const objectUrls = useObjectUrls();
+  const objectUrls = useSourceObjectUrls(props.payload?.context?.branch?.name);
   const { event, account_id, occurred_at } = props;
 
   return (

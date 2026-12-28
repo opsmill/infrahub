@@ -11,8 +11,8 @@ import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { useCancelTaskMutation } from "@/entities/tasks/ui/queries/cancel-task.mutation";
 import { useRetryTaskMutation } from "@/entities/tasks/ui/queries/retry-task.mutation";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";

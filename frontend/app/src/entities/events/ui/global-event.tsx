@@ -3,11 +3,11 @@ import { Tooltip } from "@infrahub/ui";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { Link } from "@/shared/components/ui/link";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import type { EventType } from "@/entities/events/domain/model/event";
 import { EventTitle } from "@/entities/events/ui/event-title";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export const Event = (props: EventType) => {
   const href = useAppHref();

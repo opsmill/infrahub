@@ -1,6 +1,7 @@
 import { LayersIcon } from "lucide-react";
 
 import { Link } from "@/shared/components/ui/link";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -10,7 +11,6 @@ import {
 } from "@/entities/branches/ui/branch-details/branch-attributes";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getStagedState } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";

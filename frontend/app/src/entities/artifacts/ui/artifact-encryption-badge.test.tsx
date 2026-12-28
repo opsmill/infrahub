@@ -12,9 +12,6 @@ vi.mock("@/entities/artifacts/api/get-artifact-file-from-api", () => ({
   getArtifactFileFromApi: vi.fn(),
 }));
 
-import { store } from "@/shared/stores";
-import { datetimeAtom } from "@/shared/stores/time.atom";
-
 import { getArtifactFileFromApi } from "@/entities/artifacts/api/get-artifact-file-from-api";
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import { ArtifactEncryptionBadge } from "@/entities/artifacts/ui/artifact-encryption-badge";
@@ -54,7 +51,6 @@ describe("ArtifactEncryptionBadge", () => {
   const initialUrl = window.location.href;
   afterEach(() => {
     window.history.replaceState(null, "", initialUrl);
-    store.set(datetimeAtom, null);
   });
 
   test("shows the badge when the check confirms that the file is encrypted", async () => {

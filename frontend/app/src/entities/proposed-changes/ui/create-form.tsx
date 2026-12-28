@@ -2,7 +2,7 @@ import { Card, CardContent, LinkButton, Spinner } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { useQueryState } from "nuqs";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Navigate } from "react-router";
 import { toast } from "react-toastify";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
@@ -52,17 +52,21 @@ export const ProposedChangeCreateForm = () => {
   const sourceBranches = branches.filter(
     (branch) => !branch.is_default && branch.status !== BranchStatus.MERGED
   );
-  const navigate = useNavigate();
   const [state, setState] = useState(OPEN_STATE);
 
   const { schema: proposedChangeSchema } = useSchema(PROPOSED_CHANGE_OBJECT);
 
-  const { mutateAsync: createProposedChange, error } = useCreateProposedChange(({ id }) => {
+  const {
+    mutateAsync: createProposedChange,
+    data: created,
+    error,
+  } = useCreateProposedChange(() => {
     toast(<Alert type={ALERT_TYPES.SUCCESS} message="Proposed change created" />, {
       toastId: "alert-success-CoreProposedChange-created",
     });
-    navigate(proposedChangeUrls.details(id));
   });
+
+  if (created) return <Navigate to={proposedChangeUrls.details(created.id)} />;
 
   if (branches.length === 0 || !proposedChangeSchema) {
     return <Spinner className="flex justify-center" />;

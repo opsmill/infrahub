@@ -1,6 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export function BreadcrumbGlobalPreferences() {
   const href = useAppHref();

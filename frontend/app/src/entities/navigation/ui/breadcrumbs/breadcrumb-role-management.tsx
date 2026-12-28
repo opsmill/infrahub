@@ -1,7 +1,8 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 import { matchPath, useLocation } from "react-router";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
+
 import {
   ROLE_MANAGEMENT_PATH,
   ROLE_MANAGEMENT_TABS,

@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { store } from "@/shared/stores";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import type {
   NodeCore,
   NodeObjectWithMetadata,
@@ -68,7 +68,7 @@ const renderRow = ({
   branchStatus?: BranchStatus;
 }) =>
   render(
-    <BranchContext
+    <CurrentBranchProvider
       value={{
         currentBranch: generateBranch({ status: branchStatus }),
         setCurrentBranch: () => {},
@@ -79,7 +79,7 @@ const renderRow = ({
         relationshipSchema={relationshipSchema}
         relationshipData={relationshipData}
       />
-    </BranchContext>
+    </CurrentBranchProvider>
   );
 
 const termNames = (component: Awaited<ReturnType<typeof render>>) =>

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { COLUMN_MAX_WIDTH, WIDE_COLUMN_MAX_WIDTH } from "@/shared/components/table/style";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
 import { toBranchTableRows } from "@/entities/branches/ui/branches-table/branch-table-row";
 import { BranchesDataTable } from "@/entities/branches/ui/branches-table/branches-data-table";
 import { getBranchTableColumns } from "@/entities/branches/ui/branches-table/get-branch-table-columns";
@@ -13,6 +14,7 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import { render } from "../../../../../tests/components/render";
 import { generateBranch } from "../../../../../tests/fake/branch";
 
+vi.mock("@/entities/branches/domain/use-cases/delete-branches");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/proposed-changes/ui/queries/get-proposed-changes.query");
 vi.mock("@/entities/schema/ui/hooks/useSchema");
@@ -93,5 +95,27 @@ describe("BranchesDataTable", () => {
     expect(templateOf(reversed.getByTestId("reversed").element())).toBe(
       [...tracks].reverse().join(" ")
     );
+  });
+
+  test("keeps the active branch after the toolbar reports a failed deletion", async () => {
+    const initialUrl = window.location.href;
+    try {
+      window.history.replaceState(null, "", "/branches?branch=feature");
+      vi.mocked(deleteBranches).mockResolvedValue({ deleted: [], failed: ["feature"] });
+      const component = await render(
+        <BranchesDataTable
+          columns={getBranchTableColumns()}
+          data={toBranchTableRows([main, feature], {})}
+        />
+      );
+      await component.getByRole("checkbox", { name: "Select feature" }).click({ force: true });
+      await component.getByRole("toolbar").getByRole("button", { name: "Delete" }).click();
+      await component.getByTestId("modal-delete-confirm").click();
+
+      await expect.element(component.getByText("Failed to delete branch: feature")).toBeVisible();
+      expect(window.location.search).toBe("?branch=feature");
+    } finally {
+      window.history.replaceState(null, "", initialUrl);
+    }
   });
 });

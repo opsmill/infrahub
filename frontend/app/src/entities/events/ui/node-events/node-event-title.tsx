@@ -5,11 +5,11 @@ import { Link } from "@/shared/components/ui/link";
 
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { NODE_EVENTS_MAPPING } from "@/entities/events/ui/node-events/constants";
-import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMutatedEvent) => {
-  const objectUrls = useObjectUrls();
+  const objectUrls = useSourceObjectUrls(branch);
 
   const displayLabel = payload.data.changelog?.display_label;
 
@@ -23,7 +23,7 @@ const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMut
 
   return (
     <Link
-      to={objectUrls.details(primary_node.kind, primary_node.id, { sourceBranch: branch })}
+      to={objectUrls.details(primary_node.kind, primary_node.id)}
       className="min-w-0 flex-1 cursor-pointer truncate rounded-md"
     >
       {displayLabel ?? primary_node.id}

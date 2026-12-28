@@ -48,3 +48,12 @@ many of those are being deleted, and subtracts the second number from the first.
 
 The ids matter because a new branch can take the name of a deleted one. The exclusion is on read
 because a cached page with one branch less than the page size passes for the last page.
+
+## Source branches in tasks and events
+
+Keep the source branch in links to branch-aware objects when the cached branch list
+omits it. A colleague may have created that branch since the list loaded.
+`useSourceBranch` shares a second list request across missing sources. It keeps
+the source while the request runs or if the request fails. When a nonempty response
+also omits the source, links inherit the working branch. A branch that reappears
+in the provider’s full branch list takes precedence over that confirmation.

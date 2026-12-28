@@ -1,6 +1,6 @@
 import { Navigate } from "react-router";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export function AppRedirect({ to }: { to: string }) {
   const href = useAppHref();

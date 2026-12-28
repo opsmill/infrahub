@@ -4,14 +4,15 @@ import { jsonToGraphQLQuery } from "json-to-graphql-query";
 import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
 import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 import { QSP } from "@/shared/config/qsp";
+import { type AppHrefOptions, useAppHref } from "@/shared/routing/use-app-href";
 
-import { branchesByNameAtom } from "@/entities/branches/stores";
+import { useSourceBranch } from "@/entities/branches/ui/hooks/use-source-branch";
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_NAMESPACE_GENERIC } from "@/entities/ipam/ip-namespaces/domain/model/ip-namespace";
 import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
-import { type AppHrefOptions, useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
+import { getProposedChangePath } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import {
@@ -33,27 +34,33 @@ const schemasByKindAtom = atom((get) => {
 
 interface ObjectDetailsOptions extends AppHrefOptions {
   tab?: string;
-  sourceBranch?: string | null;
+}
+
+export function useSourceObjectUrls(sourceBranch?: string | null) {
+  const { urlBranch, labelBranch } = useSourceBranch(sourceBranch);
+  const urls = useObjectUrlsForBranch(urlBranch);
+  return { ...urls, labelBranch };
 }
 
 export function useObjectUrls() {
+  return useObjectUrlsForBranch();
+}
+
+function useObjectUrlsForBranch(sourceBranch?: string | null) {
   const href = useAppHref();
   const ipamHref = useIpamHref();
   const schemas = useAtomValue(schemasByKindAtom);
-  const branches = useAtomValue(branchesByNameAtom);
 
   function details(
     objectKind: string,
     objectId?: string,
-    { tab, sourceBranch, ...options }: ObjectDetailsOptions = {}
+    { tab, ...options }: ObjectDetailsOptions = {}
   ) {
     const schema = schemas.get(objectKind);
     const suffix = tab ? `/${tab}` : "";
     const objectPath = objectId ? `/${objectKind}/${objectId}${suffix}` : `/${objectKind}`;
-    if (sourceBranch && options.branch === undefined && schema?.branch !== "agnostic") {
-      const source = branches.get(sourceBranch);
-      if (source) options.branch = source.is_default ? null : source.name;
-      else if (!branches.size) options.branch = sourceBranch;
+    if (options.branch === undefined && schema?.branch !== "agnostic") {
+      options.branch = sourceBranch;
     }
 
     if (schema && isOfKind(IP_PREFIX_GENERIC, schema)) {
@@ -76,10 +83,7 @@ export function useObjectUrls() {
     }
 
     if (schema && isOfKind(PROPOSED_CHANGE_OBJECT, schema)) {
-      return href(
-        objectId ? `/proposed-changes/${objectId}${suffix}` : "/proposed-changes",
-        options
-      );
+      return href(getProposedChangePath(objectId, tab), options);
     }
 
     return href(`/objects${objectPath}`, options);

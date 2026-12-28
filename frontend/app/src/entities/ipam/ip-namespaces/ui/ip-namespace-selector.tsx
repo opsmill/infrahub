@@ -13,12 +13,12 @@ import {
   ComboboxLoadMoreItem,
 } from "@/shared/components/ui/combobox";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames, debounce } from "@/shared/utils/common";
 
 import type { IpNamespace } from "@/entities/ipam/ip-namespaces/domain/use-cases/get-ip-namespace-list";
 import { useCurrentIpNamespace } from "@/entities/ipam/ip-namespaces/ui/ip-namespace-provider";
 import { useGetIpNamespaceList } from "@/entities/ipam/ip-namespaces/ui/queries/get-ip-namespace-list.query";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 
 interface IpNamespaceSelectorProps {

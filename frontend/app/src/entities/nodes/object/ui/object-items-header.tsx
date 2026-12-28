@@ -4,8 +4,8 @@ import { BookTextIcon } from "lucide-react";
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { Icon } from "@/shared/components/display/icon";
 import { HeaderContainer } from "@/shared/components/layout/header-container";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import { getDocumentationUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";

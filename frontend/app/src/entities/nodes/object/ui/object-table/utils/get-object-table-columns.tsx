@@ -1,11 +1,11 @@
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 
 import { TableCell } from "@/shared/components/table/table-cell";
+import type { AppHrefOptions } from "@/shared/routing/use-app-href";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
 import { IP_ADDRESS_AVAILABLE_KIND } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_PREFIX_AVAILABLE_KIND } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
-import type { AppHrefOptions } from "@/entities/navigation/ui/routing/use-app-href";
 import type {
   NodeAttribute,
   NodeObject,

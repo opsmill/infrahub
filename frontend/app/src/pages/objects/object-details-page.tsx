@@ -2,9 +2,9 @@ import { Navigate, useParams } from "react-router";
 
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import Content from "@/shared/components/layout/content";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { MENU_EXCLUDELIST } from "@/entities/navigation/domain/model/menu";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { GRAPHQL_QUERY_OBJECT } from "@/entities/nodes/object/domain/model/object-kinds";
 import { GraphqlQueryDetails } from "@/entities/nodes/object/ui/CoreGraphQLQuery/graphql-query-details";
 import { ObjectDetailsBody } from "@/entities/nodes/object/ui/object-details/object-details-body";

@@ -5,10 +5,10 @@ import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
 import { Icon } from "@/shared/components/display/icon";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { getDocumentationUrl, useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 

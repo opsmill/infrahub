@@ -6,10 +6,10 @@ import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import type { MenuItem } from "@/entities/navigation/domain/model/menu";
 import { useMenu } from "@/entities/navigation/ui/queries/get-menu.query";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";

@@ -1,6 +1,7 @@
 import { useLocation, useMatch } from "react-router";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
+
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import {
   SCHEMA_CHANGE_URL_KEY,

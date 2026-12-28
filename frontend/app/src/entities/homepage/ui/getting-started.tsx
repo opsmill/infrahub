@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 
 import { Separator } from "@/shared/components/aria/separator";
 import { Icon } from "@/shared/components/display/icon";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { HomeCard } from "@/entities/homepage/ui/home-card";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export const GettingStarted = ({ className }: { className?: string }) => {
   const href = useAppHref();

@@ -9,13 +9,12 @@ import { CopyToClipboard } from "@/shared/components/buttons/copy-to-clipboard";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Link } from "@/shared/components/ui/link";
 
-import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
 import type { EventType } from "@/entities/events/domain/model/event";
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { EventAttributes } from "@/entities/events/ui/node-events/event-attributes";
 import { EventRelationships } from "@/entities/events/ui/node-events/event-relationships";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
-import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { ACCOUNT_OBJECT } from "@/entities/role-manager/domain/model/account";
 import { PropertyRow } from "@/entities/schema/ui/styled";
 
@@ -96,11 +95,10 @@ const GroupAutoCreateCappedEventDetails = ({
 };
 
 export const EventDetails = (props: EventType) => {
-  const objectUrls = useObjectUrls();
+  const objectUrls = useSourceObjectUrls(props.branch);
 
   const { id, event, branch, occurred_at, account_id, primary_node, related_nodes } = props;
-  // The label query skips a branch deleted since, and a merged branch's nodes are on the current branch.
-  const labelBranch = useBranchExists(branch ?? undefined) ? branch : null;
+  const { labelBranch } = objectUrls;
 
   const displayedBranch =
     branch ??
@@ -130,7 +128,7 @@ export const EventDetails = (props: EventType) => {
         <PropertyRow
           title="Account"
           value={
-            <Link to={objectUrls.details(ACCOUNT_OBJECT, account_id, { sourceBranch: branch })}>
+            <Link to={objectUrls.details(ACCOUNT_OBJECT, account_id)}>
               <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
             </Link>
           }
@@ -141,9 +139,7 @@ export const EventDetails = (props: EventType) => {
         <PropertyRow
           title="Primary Node"
           value={
-            <Link
-              to={objectUrls.details(primary_node.kind, primary_node.id, { sourceBranch: branch })}
-            >
+            <Link to={objectUrls.details(primary_node.kind, primary_node.id)}>
               <NodeLabel id={primary_node.id} kind={primary_node.kind} branch={labelBranch} />
             </Link>
           }
@@ -157,10 +153,7 @@ export const EventDetails = (props: EventType) => {
             <div className="flex flex-col items-end gap-1">
               {related_nodes.map((node) => {
                 return (
-                  <Link
-                    key={node.id}
-                    to={objectUrls.details(node.kind, node.id, { sourceBranch: branch })}
-                  >
+                  <Link key={node.id} to={objectUrls.details(node.kind, node.id)}>
                     <NodeLabel id={node.id} kind={node.kind} branch={labelBranch} />
                   </Link>
                 );
@@ -177,10 +170,7 @@ export const EventDetails = (props: EventType) => {
             <div className="flex flex-col items-end gap-1">
               {props.ancestors.map((node) => {
                 return (
-                  <Link
-                    key={node.id}
-                    to={objectUrls.details(node.kind, node.id, { sourceBranch: branch })}
-                  >
+                  <Link key={node.id} to={objectUrls.details(node.kind, node.id)}>
                     <NodeLabel id={node.id} kind={node.kind} branch={labelBranch} />
                   </Link>
                 );
@@ -197,10 +187,7 @@ export const EventDetails = (props: EventType) => {
             <div className="flex flex-col items-end gap-1">
               {props.members.map((node) => {
                 return (
-                  <Link
-                    key={node.id}
-                    to={objectUrls.details(node.kind, node.id, { sourceBranch: branch })}
-                  >
+                  <Link key={node.id} to={objectUrls.details(node.kind, node.id)}>
                     <NodeLabel id={node.id} kind={node.kind} branch={labelBranch} />
                   </Link>
                 );

@@ -1,8 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { QueryConfig } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { loadSchema } from "@/entities/schema/domain/use-cases/load-schema";
@@ -30,7 +29,7 @@ export type UseLoadSchemaOptions = QueryConfig<typeof loadSchemaQueryOptions>;
 
 export function useLoadSchema(schemaHash: string | undefined, config: UseLoadSchemaOptions = {}) {
   const { currentBranch } = useCurrentBranch();
-  const atDate = useAtomValue(datetimeAtom);
+  const atDate = useTimeFrameDate();
 
   return useQuery({
     ...loadSchemaQueryOptions({ branchName: currentBranch.name, atDate, schemaHash }),

@@ -1,6 +1,6 @@
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import {
   GENERIC_REPOSITORY_KIND,
   REPOSITORY_ERROR_IMPORT_FILTER,

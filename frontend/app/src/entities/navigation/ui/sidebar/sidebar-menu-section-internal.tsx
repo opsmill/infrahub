@@ -5,10 +5,10 @@ import { Link } from "react-router";
 import { Col } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { useSidebar } from "@/shared/components/layout/sidebar";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import type { MenuItem as NavigationMenuItem } from "@/entities/navigation/domain/model/menu";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { CollapsedSidebarMenuItem } from "@/entities/navigation/ui/sidebar/collapsed-sidebar-menu-item";
 import { menuNavigationItemStyle } from "@/entities/navigation/ui/sidebar/styles";
 

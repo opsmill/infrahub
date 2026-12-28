@@ -9,9 +9,6 @@ vi.mock("@/entities/artifacts/ui/queries/check-artifact-encryption.query", () =>
   useCheckArtifactEncryption: vi.fn(),
 }));
 
-import { store } from "@/shared/stores";
-import { datetimeAtom } from "@/shared/stores/time.atom";
-
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import { ArtifactEncryptionNotice } from "@/entities/artifacts/ui/artifact-encryption-notice";
 import { useCheckArtifactEncryption } from "@/entities/artifacts/ui/queries/check-artifact-encryption.query";
@@ -36,7 +33,6 @@ describe("ArtifactEncryptionNotice", () => {
   const initialUrl = window.location.href;
   afterEach(() => {
     window.history.replaceState(null, "", initialUrl);
-    store.set(datetimeAtom, null);
   });
 
   test("shows the value stored at a past date, not a check result of the current file", async () => {

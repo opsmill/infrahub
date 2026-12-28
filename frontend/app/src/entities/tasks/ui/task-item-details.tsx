@@ -17,7 +17,7 @@ import {
   CheckInstancesLink,
   useCheckInstancesUrl,
 } from "@/entities/checks/ui/check-run-started-message";
-import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import {
@@ -45,7 +45,6 @@ interface TaskItemDetailsProps {
 }
 
 export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
-  const objectUrls = useObjectUrls();
   const checkInstancesUrl = useCheckInstancesUrl();
 
   const [search, setSearch] = React.useState("");
@@ -54,6 +53,8 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
   const ids = taskId ? [taskId] : undefined;
 
   const { isLoading, error, data, refetch } = useGetTaskDetails({ ids });
+
+  const objectUrls = useSourceObjectUrls(data?.[0]?.branch);
 
   // Provide refetch function to parent
   React.useImperativeHandle(ref, () => ({ refetch }));
@@ -119,16 +120,11 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
             if (!item.id || !item.kind) return null;
 
             const relatedNode = (
-              <Link
-                key={item.id}
-                to={objectUrls.details(item.kind, item.id, {
-                  sourceBranch: object.branch ?? undefined,
-                })}
-              >
+              <Link key={item.id} to={objectUrls.details(item.kind, item.id)}>
                 <Id
                   id={item.id}
                   kind={item.kind}
-                  branch={object.branch ?? undefined}
+                  branch={objectUrls.labelBranch}
                   date={new Date(object.updated_at)}
                   preventCopy
                 />

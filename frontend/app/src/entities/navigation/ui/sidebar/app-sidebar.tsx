@@ -10,9 +10,9 @@ import {
 } from "@/shared/components/layout/sidebar";
 import { InfrahubLogo } from "@/shared/components/ui/infrahub-logo";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { SidebarMenu } from "@/entities/navigation/ui/sidebar/sidebar-menu";
 import { SearchAnywhere } from "@/entities/search/ui/search-anywhere/search-anywhere";
 import { AccountMenu } from "@/entities/user-profile/ui/account-menu";

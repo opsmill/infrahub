@@ -12,7 +12,7 @@ import { classNames } from "@/shared/utils/common";
 
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 import { TableColumnHeader } from "@/entities/nodes/object/ui/object-table/cells/table-column-header";
-import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
 import { getWorkflowLabel } from "@/entities/tasks/domain/rules/get-workflow-label";
@@ -172,7 +172,7 @@ function TaskColumnHeader({ columnSchema, hideColumn, isDisabled }: TaskColumnHe
 }
 
 function RelatedNodesCell({ task }: { task: TaskListRow }) {
-  const objectUrls = useObjectUrls();
+  const objectUrls = useSourceObjectUrls(task.branch);
 
   return (
     <TableCell role="cell">
@@ -183,14 +183,11 @@ function RelatedNodesCell({ task }: { task: TaskListRow }) {
           if (!item.id || !item.kind) return null;
 
           return (
-            <Link
-              key={item.id}
-              to={objectUrls.details(item.kind, item.id, { sourceBranch: task.branch })}
-            >
+            <Link key={item.id} to={objectUrls.details(item.kind, item.id)}>
               <Id
                 id={item.id}
                 kind={item.kind}
-                branch={task.branch}
+                branch={objectUrls.labelBranch}
                 date={new Date(task.updated_at)}
                 preventCopy
               />

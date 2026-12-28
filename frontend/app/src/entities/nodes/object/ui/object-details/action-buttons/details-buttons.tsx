@@ -3,6 +3,7 @@ import { PencilLineIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Icon } from "@/shared/components/display/icon";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import { ARTIFACT_DEFINITION_KIND } from "@/entities/artifacts/domain/model/artifact";
@@ -15,7 +16,6 @@ import {
 } from "@/entities/generators/domain/model/generator";
 import { GeneratorDefinitionRunButton } from "@/entities/generators/ui/generator-definition-run-button";
 import { GeneratorRunButton } from "@/entities/generators/ui/generator-run-button";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";

@@ -12,10 +12,10 @@ import { Link, matchPath, useLocation } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
 import { useSidebar } from "@/shared/components/layout/sidebar";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import type { MenuItem } from "@/entities/navigation/domain/model/menu";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { CollapsedSidebarMenuItem } from "@/entities/navigation/ui/sidebar/collapsed-sidebar-menu-item";
 import { SidebarMenuItemAvatar } from "@/entities/navigation/ui/sidebar/sidebar-menu-item-avatar";
 import { menuNavigationItemStyle } from "@/entities/navigation/ui/sidebar/styles";

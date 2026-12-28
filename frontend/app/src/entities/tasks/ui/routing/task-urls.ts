@@ -1,7 +1,7 @@
 import { QSP } from "@/shared/config/qsp";
+import { type AppHrefOptions, useAppHref } from "@/shared/routing/use-app-href";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { type AppHrefOptions, useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import {
   EXPECTED_START_AFTER_FILTER,
   EXPECTED_START_BEFORE_FILTER,

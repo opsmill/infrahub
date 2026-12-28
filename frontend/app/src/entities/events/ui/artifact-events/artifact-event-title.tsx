@@ -9,29 +9,33 @@ import {
 } from "@/entities/artifacts/domain/model/artifact";
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
-import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 const ArtifactTitleContent = (props: ArtifactEvent) => {
-  const objectUrls = useObjectUrls();
+  const objectUrls = useSourceObjectUrls(props.branch);
 
   return (
     <>
       <Link
-        to={objectUrls.details(ARTIFACT_OBJECT, props.primary_node?.id, {
-          sourceBranch: props.branch,
-        })}
+        to={objectUrls.details(ARTIFACT_OBJECT, props.primary_node?.id)}
         className="min-w-0 truncate text-foreground"
       >
-        <NodeLabel id={props.primary_node?.id} kind={ARTIFACT_OBJECT} />
+        <NodeLabel
+          branch={objectUrls.labelBranch}
+          id={props.primary_node?.id}
+          kind={ARTIFACT_OBJECT}
+        />
       </Link>
       <span className="whitespace-nowrap">from the definition</span>
       <Link
-        to={objectUrls.details(ARTIFACT_DEFINITION_KIND, props.artifact_definition_id, {
-          sourceBranch: props.branch,
-        })}
+        to={objectUrls.details(ARTIFACT_DEFINITION_KIND, props.artifact_definition_id)}
         className="min-w-0 truncate text-foreground"
       >
-        <NodeLabel id={props.artifact_definition_id} kind={ARTIFACT_DEFINITION_KIND} />
+        <NodeLabel
+          branch={objectUrls.labelBranch}
+          id={props.artifact_definition_id}
+          kind={ARTIFACT_DEFINITION_KIND}
+        />
       </Link>
     </>
   );

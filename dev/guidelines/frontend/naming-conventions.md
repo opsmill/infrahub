@@ -9,7 +9,7 @@
 | `.tsx` | React component | ui/ or shared/components/ | `user-profile.tsx` |
 | `.ts` | TypeScript module | any | `format-date.ts` |
 | `.field.tsx` | Form field component | shared/components/form/fields/ | `input.field.tsx` |
-| `.atom.ts` | Jotai atom | shared/stores/ or ui/stores/ | `time.atom.ts` |
+| `.atom.ts` | Jotai atom | shared/stores/ or ui/stores/ | `page-title.atom.ts` |
 | `.mappers.ts` | Wire → domain mappers (optional) | api/ | `branch.mappers.ts` |
 | `.query.ts` | queryOptions + useQuery hook | ui/queries/ | `get-branches.query.ts` |
 | `.mutation.ts` | useMutation hook | ui/queries/ | `create-branch.mutation.ts` |
@@ -24,7 +24,7 @@
 | `shared/components/` | `kebab-case.tsx` | `button.tsx` |
 | `shared/components/form/fields/` | `kebab-case.field.tsx` | `input.field.tsx` |
 | `shared/hooks/` | `useCamelCase.ts` | `useDebounce.ts` |
-| `shared/stores/` | `kebab-case.atom.ts` | `time.atom.ts` |
+| `shared/stores/` | `kebab-case.atom.ts` | `page-title.atom.ts` |
 | `entities/{name}/api/` | `verb-noun-from-api.ts` | `get-branches-from-api.ts` |
 | `entities/{name}/api/` | `verb-noun-query.ts` (shared query builder only — inline single-consumer builders) | `get-nodes-query.ts` |
 | `entities/{name}/api/` | `{noun}.mappers.ts` (optional) | `branch.mappers.ts` |

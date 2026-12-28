@@ -7,7 +7,7 @@
       "includes": [
         "src/**/routing/*-urls.ts",
         "src/**/routing/*-urls.tsx",
-        "src/entities/navigation/ui/routing/use-app-href.ts",
+        "src/shared/routing/use-app-href.ts",
         "src/shared/routing/build-href.ts"
       ],
       "linter": {

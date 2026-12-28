@@ -2,8 +2,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import React from "react";
 
 import { QSP } from "@/shared/config/qsp";
-
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 const IpamUrlContext = React.createContext<{ namespace: string | null; kind: string | null }>({
   namespace: null,

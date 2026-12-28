@@ -1,7 +1,8 @@
 import { Navigate } from "react-router";
 
+import { useAppHref } from "@/shared/routing/use-app-href";
+
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { UserProfilePage } from "@/entities/user-profile/ui/user-profile";
 
 export function Component() {

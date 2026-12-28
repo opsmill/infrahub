@@ -1,11 +1,10 @@
-import { useAtomValue } from "jotai";
 import { useNavigate } from "react-router";
 
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { Col, Row } from "@/shared/components/container";
 import { NodeId } from "@/shared/components/display/node-id";
 import { Skeleton } from "@/shared/components/loading/skeleton";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-metadata-popover";
@@ -31,7 +30,7 @@ export interface IpPoolHeaderProps {
 export function IpPoolHeader({ pool, schema, permission }: IpPoolHeaderProps) {
   const objectUrls = useObjectUrls();
   const { currentBranch } = useCurrentBranch();
-  const atDate = useAtomValue(datetimeAtom);
+  const atDate = useTimeFrameDate();
   const navigate = useNavigate();
   const refreshedQueryKeys = [
     resourceManagerQueryKeys.all,

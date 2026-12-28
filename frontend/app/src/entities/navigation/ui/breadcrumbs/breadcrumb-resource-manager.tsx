@@ -16,9 +16,9 @@ import { ChevronsUpDownIcon } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { Col, Row } from "@/shared/components/container";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { BreadcrumbObjectDetails } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-object-details";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { useGetIpPoolUtilization } from "@/entities/resource-manager/ui/queries/get-ip-pool-utilization.query";
 import { useIpPoolUrls } from "@/entities/resource-manager/ui/routing/ip-pool-urls";

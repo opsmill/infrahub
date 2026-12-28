@@ -3,10 +3,10 @@ import type { Ref } from "react";
 
 import { Link } from "@/shared/components/ui/link";
 import { Notice } from "@/shared/components/ui/notice";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import type { LicenseNotice as LicenseNoticeContent } from "@/entities/license/domain/rules/license-banner";
-import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 interface LicenseNoticeProps {
   notice: LicenseNoticeContent;

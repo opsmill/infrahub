@@ -1,8 +1,9 @@
 import { Checkbox, LinkButton, Tooltip } from "@infrahub/ui";
 import type { PressEvent } from "react-aria-components";
 
+import type { AppHrefOptions } from "@/shared/routing/use-app-href";
+
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import type { AppHrefOptions } from "@/entities/navigation/ui/routing/use-app-href";
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 

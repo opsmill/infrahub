@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getWeightedPrefixKinds } from "@/entities/resource-manager/domain/rules/get-weighted-prefix-kinds";
@@ -28,7 +28,7 @@ export function useGetIpPoolUtilization(
   { refetchOnMount }: UseGetIpPoolUtilizationOptions = {}
 ) {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
   const nodeSchemas = useAtomValue(nodeSchemasAtom);
 
   return useQuery({

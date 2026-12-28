@@ -4,12 +4,19 @@ import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 import { QSP } from "@/shared/config/qsp";
 import { store } from "@/shared/stores";
 
+import { branchesState } from "@/entities/branches/stores";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../tests/components/render";
+import { render, renderOnWorkingBranch } from "../../../../../../tests/components/render";
+import { generateBranch } from "../../../../../../tests/fake/branch";
 import { generateNodeSchema } from "../../../../../../tests/fake/schema";
-import { getDocumentationUrl, getObjectDetailsTabSegment, useObjectUrls } from "./object-urls";
+import {
+  getDocumentationUrl,
+  getObjectDetailsTabSegment,
+  useObjectUrls,
+  useSourceObjectUrls,
+} from "./object-urls";
 
 function ObjectLink({ kind }: { kind: string }) {
   const urls = useObjectUrls();
@@ -27,9 +34,11 @@ function ActionLinks() {
 }
 
 describe("useObjectUrls", () => {
+  const initialBranches = store.get(branchesState);
   const initialNodeSchemas = store.get(nodeSchemasAtom);
 
   afterEach(() => {
+    store.set(branchesState, initialBranches);
     store.set(nodeSchemasAtom, initialNodeSchemas);
   });
 
@@ -39,10 +48,9 @@ describe("useObjectUrls", () => {
     ]);
 
     function ChangeLink() {
-      const urls = useObjectUrls();
+      const urls = useSourceObjectUrls("origin");
       const href = urls.details("CoreProposedChange", "change", {
         branch: "review",
-        sourceBranch: "origin",
         tab: "data",
       });
       return <a href={href}>Review</a>;
@@ -52,6 +60,28 @@ describe("useObjectUrls", () => {
     await expect
       .element(component.getByRole("link"))
       .toHaveAttribute("href", "/proposed-changes/change/data?branch=review");
+  });
+
+  it.each([
+    ["review", "/objects/BuiltinTag/tag?branch=review"],
+    [null, "/objects/BuiltinTag/tag"],
+    [undefined, "/objects/BuiltinTag/tag?branch=origin"],
+  ])("resolves an aware source with explicit branch %s", async (branch, expected) => {
+    const work = generateBranch({ name: "work" });
+    store.set(branchesState, [
+      generateBranch({ name: "primary", is_default: true }),
+      work,
+      generateBranch({ name: "origin" }),
+    ]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "BuiltinTag", branch: "aware" })]);
+
+    function TagLink() {
+      const urls = useSourceObjectUrls("origin");
+      return <a href={urls.details("BuiltinTag", "tag", { branch })}>Tag</a>;
+    }
+
+    const component = await renderOnWorkingBranch(<TagLink />, work);
+    await expect.element(component.getByRole("link")).toHaveAttribute("href", expected);
   });
 
   it("appends the tab segment to the pool's address", async () => {
