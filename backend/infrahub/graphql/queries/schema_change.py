@@ -189,8 +189,8 @@ InfrahubSchemaChangeRebaseApplication = Field(
         "Retrieve the latest rebase application of a branch: running, refused, failed, rolled back or applied. The "
         "result does not depend on the branch of the request. A branch holds at most one rebase application: each "
         "rebase removes the application of the earlier rebase when it starts. Null when the branch holds none, which "
-        "is the case after a rebase that applied no schema change, and after the branch is deleted. Requires an "
-        "authenticated account."
+        "is the case after an accepted rebase with no schema change to apply, after a rebase whose validations could "
+        "not run, and after the branch is deleted. Requires an authenticated account."
     ),
     resolver=infrahub_schema_change_rebase_application_resolver,
     required=False,

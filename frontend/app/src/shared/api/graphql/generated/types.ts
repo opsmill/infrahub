@@ -29059,7 +29059,7 @@ export type Query = {
   InfrahubSchemaChangeBeforeMergeResult: Maybe<InfrahubSchemaChangeImpact>;
   /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
   InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
-  /** Retrieve the latest rebase application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. A branch holds at most one rebase application: each rebase removes the application of the earlier rebase when it starts. Null when the branch holds none, which is the case after a rebase that applied no schema change, and after the branch is deleted. Requires an authenticated account. */
+  /** Retrieve the latest rebase application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. A branch holds at most one rebase application: each rebase removes the application of the earlier rebase when it starts. Null when the branch holds none, which is the case after an accepted rebase with no schema change to apply, after a rebase whose validations could not run, and after the branch is deleted. Requires an authenticated account. */
   InfrahubSchemaChangeRebaseApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
   /** Retrieve the status of all infrahub workers. */
