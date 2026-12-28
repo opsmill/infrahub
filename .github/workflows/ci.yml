@@ -1449,10 +1449,13 @@ jobs:
     # on a test-only PR is the expected signal, and a suite skipped because its
     # files did not change still concludes), but not when a newer push cancels
     # the run.
+    # `user.login`: the reviewer honors only the markers the pipeline bot wrote, so
+    # it cannot give a verdict on a PR that a person opened.
     if: >-
       !cancelled() &&
       github.event_name == 'pull_request' &&
       startsWith(github.head_ref, 'ai-bug-pipeline-') &&
+      github.event.pull_request.user.login == 'opsmill-bug-pipeline[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     needs: [backend-tests-unit, backend-tests-component, frontend-tests]
     runs-on: ubuntu-latest
