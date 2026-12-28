@@ -1,0 +1,55 @@
+backend/tests/integration/schema_lifecycle/test_schema_rebase_steps.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 229,401-410,413,447,461
+backend/tests/component/core/rebase/test_rebase_rollback.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 12,28,30,49,58,75-100,299,310-315,324-381,396-403
+backend/tests/functional/schema_change/test_rebase_then_merge_schema_changes.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 168-170,173,193
+  s_8dbb9ffbba1b10::t_50087acf828108 167
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 205,216,234-240,242
+backend/tests/component/core/rebase/test_rebase_after_a_rename.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 16
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 39,254,294,391
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 29,33,63,74-75,86-92,101,140-141,163,201,209,219-223,226,247-248,252,261,263,267,307,314
+backend/tests/unit/cli/test_db_rebase_branches.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 27-28,58,62-69,122,125-126,143,148-149
+backend/tests/component/core/rebase/test_rebase_with_steps.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 12
+backend/tests/component/core/rebase/helpers.py
+  s_8dbb9ffbba1b10::t_1b25bee4ad0281 384-385,387-388,557-558,560-565
+  s_8dbb9ffbba1b10::t_a0549680d92549 33-37,79
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 179-185
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 995-1000
+  s_8dbb9ffbba1b10::t_7925ba6566590f 994
+backend/tests/unit/core/schema_change/replay/test_planner.py
+  s_8dbb9ffbba1b10::t_b366d19ea7ff2a 211-217,220-223,225-232
+  s_8dbb9ffbba1b10::t_3cf47d12434642 224
+backend/tests/component/core/rebase/test_rebase_refusals.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 54,70,78-79,84,88,92,96,100,104,159-163,216,218,228,269,273,277-279,393,407,452-461,480,492
+  s_8dbb9ffbba1b10::t_1b25bee4ad0281 435,439,443-446
+backend/tests/component/core/rebase/test_rebase_schema_conflicts.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 97,102
+backend/tests/component/core/test_branch_rebase.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 3,605-613
+backend/tests/component/core/rebase/test_rebase_validations.py
+  s_8dbb9ffbba1b10::t_71a9f6bdbf75c9 70,100,110,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2d6b77299f5ecbeecd370c3bfce8af802950c25",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
