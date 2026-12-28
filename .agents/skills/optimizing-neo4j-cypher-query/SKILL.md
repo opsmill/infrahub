@@ -11,112 +11,120 @@ graph can still fail on a large one.
 | You have | Start with |
 |---|---|
 | No report yet, and you want the queries that fail on a large instance | [Find queries that grow](#find-queries-that-grow) |
-| A question about one query, such as "does it run out of memory?" | [The growth check](#1-run-the-growth-check), with a case for that query |
+| A question about one query, such as "does it run out of memory?" | [Measure how the memory grows](#4-measure-how-the-memory-grows) |
 | A slow operation, or a query that ran out of memory | [Diagnose one query](#diagnose-one-query) |
 
 ## Find queries that grow
 
-### 1. Run the growth check
+### 1. Scan for lists in `DISTINCT` rows
 
 ```bash
-uv run pytest backend/tests/query_benchmark/growth
-```
-
-It needs Docker and takes about a minute. It measures each query at a base size, with 4 times the
-nodes, then with 4 times the open branches, and projects the database hits and the memory to a large
-instance.
-
-| Finding | Meaning |
-|---|---|
-| Runs out of memory on the small size, the small and medium sizes, or every documented size | One call needs more than Neo4j allows for all transactions together, with the heap of the sizes in the Enterprise installation guide |
-| Takes N% of the memory of the small size | One call fits, but a few users at the same time do not |
-| Is slow | The user waits about 5 seconds or more |
-| Does work that grows faster than the data | An expansion or a check is repeated for every row |
-| Reads more to return the same rows | The query reads the whole kind for an answer of a fixed size |
-| Runs out of the memory of the test container | The query failed on the slotted and on the default runtime, which is a finding for its size |
-| Is not projected | The query ran out of memory on the slotted runtime but not on the default one. The two do not compare, so use a smaller graph for the projection |
-
-The projection can be wrong by a factor of two or more. It leaves out the cost of values that were
-changed on the open branches, because these branches are empty. It counts what Neo4j reads and holds,
-not the time it spends comparing values.
-
-The memory is that of the slotted runtime. The default runtime can need less, so when a projection is
-near a limit, measure the query at full size on both. For a query that writes, the memory includes the
-changes that are not committed yet.
-
-The check stores the plan of each query in
-`backend/tests/query_benchmark/query_performance_results/growth/`. To measure one query closer to a
-large instance, select its case and a larger graph of up to 60 units. 40 units take about 2 minutes:
-
-```bash
-uv run pytest backend/tests/query_benchmark/growth -k report --growth-case "a namespace" --growth-units 40
-```
-
-The check measures only the queries in `cases.py`. For each query in the area you examine:
-
-1. Find the call: do the action once on a local instance and list its queries with `find-slow`, which
-   is described below. One action can run several queries, such as a page and its count. Add one case
-   for each.
-2. Use the arguments of that call, with the same order and limit. A query without them measures
-   something else.
-3. Set `reads_every_node` only when the query cannot avoid the read, such as for a sorted page or a
-   count, and give the reason.
-
-A case that returns no rows fails the test, because it does not reach the data.
-
-### 2. Scan for lists in `DISTINCT` rows
-
-```bash
-python .agents/skills/optimizing-neo4j-cypher-query/scripts/scan_distinct_lists.py
+python3 .agents/skills/optimizing-neo4j-cypher-query/scripts/scan_distinct_lists.py
 ```
 
 Each line is a candidate, and `COLLECT { }` stands for a list that the clause itself builds. It is a
 problem when both the number of rows and the length of the list grow with the instance, and the plan runs
 the clause with `Distinct` and not with `OrderedDistinct`.
 
-### 3. Read the query log of a large run
+### 2. Read the query log of a large run
 
 Neo4j Enterprise logs the time, memory and page hits of every query. With the logs of a performance
 test in a folder, rank the queries, or compare the same test on a small and a large dataset:
 
 ```bash
 SCRIPT=.agents/skills/optimizing-neo4j-cypher-query/scripts/profile_slow_query.py
-python $SCRIPT --logs <folder> summary --sort memory
-python $SCRIPT compare <folder of the small run> <folder of the large run> --sort memory
+python3 $SCRIPT --logs <folder> summary --sort memory
+python3 $SCRIPT compare <folder of the small run> <folder of the large run> --sort memory
 ```
 
 The memory in the log leaves out the changes that a query has not committed yet. A query that writes can
-show 0 MiB there, so use `profile` or the growth check for it.
+show 0 MiB there, so use `profile` for it.
 
 Queries that Infrahub runs inside a transaction have no name in the log. They appear as `unnamed` with
 the start of their text. A query that is missing from the log was not called, which does not mean that
 it is fast.
 
-### 4. Read the code for what the tools do not see
+### 3. Read the code for what the tools do not see
 
 Compare the queries of the area with `references/cypher-profile-anti-patterns.md`. Also look for cost
 outside the query: a loop that runs one query per node, a transaction that writes a whole branch, or an
 event that lists every changed node.
 
-### 5. Confirm each candidate
+### 4. Measure how the memory grows
 
-Add it to `cases.py` or profile it. Report only what you measured, and list the candidates that a
-measurement ruled out, so nobody examines them again.
+The three steps above only give candidates. Measure each one with a benchmark in
+`backend/tests/benchmark/`, at three sizes:
+
+1. **Find or write the benchmark.** Search that folder for the query. When no benchmark runs it, write
+   one with `dev/guides/backend/writing-benchmarks.md`. Use the arguments of the real call, with the same
+   order and limit: do the action once on a local instance and list its queries with `find-slow`, which
+   is described below, or read the call in the code. One action can run several queries, such as a page
+   and its count.
+2. **Make the dataset like the instance.** When the query reads every attribute and relationship of a
+   node, their number counts as much as the number of nodes. When it reads what the open branches
+   changed, let each branch change a few nodes. 1,000 nodes and 25 branches take about a minute.
+3. **Check its memory** with the `check_peak_memory` fixture. The section *Limit the memory of Neo4j* of
+   the same guide describes it.
+4. **Run it at three sizes**: as it is, on a copy of the file with 4 times the nodes, and on a copy with 4
+   times the open branches. Change only the constants of the dataset, and delete the copies afterwards.
+
+```bash
+INFRAHUB_LOG_LEVEL=CRITICAL uv run pytest backend/tests/benchmark/<file>.py --dist=no -s
+```
+
+The section *Peak memory in Neo4j* at the end of the output lists the memory of each query, also when a
+copy fails on its limit. `check_peak_memory` measures the default runtime. Infrahub Enterprise runs the
+queries that read outside a transaction on the parallel runtime, which can need more than twice the
+memory. Measure it in the copies only, and print the plan, because the container is gone after the run:
+
+```python
+rendered = exec_async(build_query).render()
+_, metadata = exec_async(
+    db.execute_query_with_metadata,
+    query="CYPHER runtime = parallel\nPROFILE\n" + rendered.text,
+    params=rendered.params,
+    name="growth",
+)
+print(metadata["profile"]["args"]["GlobalMemory"], "bytes")
+print(metadata["profile"]["args"]["string-representation"])
+```
+
+Compare the sizes:
+
+| Memory with 4 times the data | Meaning |
+|---|---|
+| About the same | The memory does not depend on this data |
+| Up to about 4 times | It grows with the data. Divide the added memory by the added nodes, and use that for the nodes that the large instance has more |
+| Clearly more than 4 times | It grows faster than the data, usually because a list or an expansion is repeated for every row. Fix it, even when the memory is small today |
+
+When the memory grows with the nodes and with the branches, multiply the two. Then say how many of these
+queries fit at the same time: all running queries share 70% of the Neo4j heap, and
+`docs/docs/deploy-manage/install-configure/install/enterprise.mdx` has the heap of each documented size.
+The result is a projection, which can be wrong by a factor of two or more.
+
+The plan also shows the database hits. Compare them with the rows returned, because a query can need
+little memory and still read the whole kind. The CodSpeed report shows neither: CodSpeed measures the
+Python process and not Neo4j.
+
+Keep the benchmark and its limit, so that CI fails when a later change makes the query need more memory.
+Report only what you measured, and list the candidates that a measurement ruled out, so nobody examines
+them again.
 
 ## Diagnose one query
 
 `$SCRIPT` is the path above. It reads the log of the local `infrahub-database-1` container. Use
 `--container` for another one. The Community edition writes no query log.
 
-1. **Reproduce the operation once** on a dataset where it is slow. For a query that is only slow on a
-   large instance, add a growth case instead. The check stores its plan, so continue with reading it.
-2. **Find the query**: `python $SCRIPT find-slow`, with `--name <query name>` when you know it, or
-   `--text <part of the query>` for a query without a name. Failed queries come first. Compare `planning ms` with `ms`: when most of the time is planning, the query
-   text is the problem, not the data.
-3. **Get its text and parameters**: `python $SCRIPT extract <bolt_id>`. When the log has no ids, use
+1. **Reproduce the operation once** on a dataset where it is slow. When you have no such dataset, load
+   more nodes or open more branches first, and compare the plans of both sizes.
+2. **Find the query**: `python3 $SCRIPT find-slow`, with `--name <query name>` when you know it, or
+   `--text <part of the query>` for a query without a name. Failed queries come first. Compare
+   `planning ms` with `ms`: when most of the time is planning, the query text is the problem, not the
+   data.
+3. **Get its text and parameters**: `python3 $SCRIPT extract <bolt_id>`. When the log has no ids, use
    `--time` instead. The script warns when a value holds an apostrophe, because the log does not show
    where such a value ends. Compare the values with the call then.
-4. **Profile it**: `python $SCRIPT profile <bolt_id>`. The script removes a runtime option, such as
+4. **Profile it**: `python3 $SCRIPT profile <bolt_id>`. The script removes a runtime option, such as
    `parallel`, and rolls the transaction back, so profiling a write changes nothing. It only plans a
    query that runs out of memory, or one with `CALL IN TRANSACTIONS`, which Neo4j cannot roll back.
    For a query that writes, use the memory that the transaction holds, which is printed after the plan.
@@ -172,7 +180,7 @@ Give one table, ordered by the effect on the user:
 - **Optimizing the first slow query in the log.** Rank by time multiplied by the number of calls.
 - **Comparing the times of two runs.** The first run reads from disk and the second from memory. Compare
   database hits and memory, and report the time of a repeated run for the user's view.
-- **Measuring memory with the default runtime on a small graph.** It reserves a fixed buffer, which
-  hides the growth. The growth check uses `CYPHER runtime = slotted`.
+- **Reading the growth from a very small graph.** The default runtime reserves memory in advance, which
+  hides the growth. Use a dataset that is large enough to change the memory.
 - **Calling a label scan a problem.** A scan of 1,000 nodes that returns 1,000 rows is correct. Compare
   database hits with the rows returned.

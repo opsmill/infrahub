@@ -149,8 +149,6 @@ check that the input drives the changed code before reading anything into the re
 
 Dedicated database query performance testing. Measures query execution time and efficiency using database snapshots for comparison.
 
-`growth/` measures each of its queries while the graph grows and projects the database hits and the memory to a large instance. It is run by hand, and the `optimizing-neo4j-cypher-query` skill explains the report.
-
 ### Scale Tests (`backend/tests/scale/`)
 
 Large dataset testing to verify system behavior under load. Uses heavy data fixtures to test performance at scale.
