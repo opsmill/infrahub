@@ -1,5 +1,4 @@
 import { Card, Spinner } from "@infrahub/ui";
-import { useAtomValue } from "jotai";
 import { Navigate, Outlet } from "react-router";
 
 import { Col } from "@/shared/components/container";
@@ -11,17 +10,17 @@ import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchDetailsHeader } from "@/entities/branches/ui/branch-details/branch-details-header";
 import { BranchTabs } from "@/entities/branches/ui/branch-tabs";
 import { BranchWorkingNotice } from "@/entities/branches/ui/branch-working-notice";
+import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
 import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import type { BranchDetailsOutletContext } from "@/entities/branches/ui/routing/use-branch-details-outlet";
-import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
 function BranchDetailsLayout() {
   const branchUrls = useBranchUrls();
 
   const { branchName } = useRequiredParams("branchName");
-  const branches = useAtomValue(listedBranchesState);
+  const { data: branches } = useGetBranches();
 
-  if (branches.length === 0) {
+  if (!branches?.length) {
     return (
       <Content.Card className="flex min-h-100 items-center justify-center p-5">
         <Spinner />
