@@ -556,7 +556,7 @@ class TestStepsOfARebase:
 
         with pytest.raises(
             RebaseEndedByAnotherWorkerError,
-            match=f"^The rebase of branch '{branch_name}' did not complete, because another worker ended it",
+            match=rf"^Failed to rebase branch '{branch_name}'\. Rebase the branch again\.$",
         ):
             await replace_collaborators(
                 orchestrator,
