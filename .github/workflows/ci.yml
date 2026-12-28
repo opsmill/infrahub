@@ -3,6 +3,11 @@
 name: "CI"
 on:
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   push:
     branches:
       - develop
@@ -30,10 +35,12 @@ env:
 
 jobs:
   prepare-environment:
+    if: ${{ !(github.event.pull_request.draft && contains(format(',{0},', vars.DRAFT_CI_SKIP_USERS), format(',{0},', github.event.pull_request.user.login))) }}
     uses: ./.github/workflows/define-versions.yml
   # ------------------------------------------ Check Files Changes  ------------------------------------------
   files-changed:
     name: Detect which file has changed
+    if: ${{ !(github.event.pull_request.draft && contains(format(',{0},', vars.DRAFT_CI_SKIP_USERS), format(',{0},', github.event.pull_request.user.login))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -525,6 +532,7 @@ jobs:
     # Skipped below the top of a stack, which skips every huge-runner job: the top level covers the whole stack.
     if: |
       always() && !cancelled() &&
+      needs.files-changed.result != 'skipped' &&
       (
         github.event.pull_request.stack == null ||
         github.event.pull_request.stack.position == github.event.pull_request.stack.size ||
@@ -1463,10 +1471,11 @@ jobs:
     # the run.
     if: >-
       !cancelled() &&
+      needs.files-changed.result != 'skipped' &&
       github.event_name == 'pull_request' &&
       startsWith(github.head_ref, 'ai-bug-pipeline-') &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: [backend-tests-unit, backend-tests-component, frontend-tests]
+    needs: [files-changed, backend-tests-unit, backend-tests-component, frontend-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
