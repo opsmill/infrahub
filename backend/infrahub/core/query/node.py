@@ -2069,7 +2069,7 @@ WITH %(tracked_vars)s, created_at, created_by
     END AS to_details
                 """
 
-            # A sort in these subqueries makes the memory in Neo4j grow with the number of nodes, an aggregation does not.
+            # On the pipelined runtime, the memory of a sort in these subqueries grows with the number of nodes.
             updated_query = """
 CALL (n) {
     MATCH (n)-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
