@@ -197,6 +197,7 @@ class TestDependentNodeResolver:
             if any(read in operator.partition(":")[0] for read in ("Seek", "Scan"))
         ]
         assert len(index_and_scan_reads) == 1
+        assert index_and_scan_reads[0].startswith("NodeIndexSeek")
         assert "peer:Node(uuid)" in index_and_scan_reads[0]
 
 

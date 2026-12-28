@@ -99,7 +99,7 @@ def test_dependents_of_a_changed_node(
     fleet: Fleet,
     changed_branch: Branch,
 ) -> None:
-    """Find the cars of one changed owner, as a proposed change does to select artifacts and data checks."""
+    """Find the cars of one changed owner on a branch, as a proposed change does to select artifacts."""
     owner = registry.schema.get_node_schema(name="TestCar", branch=changed_branch).get_relationship(name="owner")
     resolver = QueryDependentNodeResolver(db=db, branch=changed_branch)
     kwargs = {
