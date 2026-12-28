@@ -14,7 +14,6 @@ import { ArrowUpRightIcon, CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucid
 import React from "react";
 import { type ButtonProps as AriaButtonProps, Collection } from "react-aria-components";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Separator } from "@/shared/components/aria/separator";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
@@ -27,6 +26,7 @@ import { BranchDefaultBadge } from "@/entities/branches/ui/branch-list-item/bran
 import { BranchStatusBadge } from "@/entities/branches/ui/branch-list-item/branch-status-badge";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useGetBranchesPaginated } from "@/entities/branches/ui/queries/get-branches.query";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 
 // textValue for the "Create branch X" item.
 // Whitelisted by the Autocomplete filter so it remains visible regardless of the current search input.
@@ -103,6 +103,8 @@ interface BranchListProps {
 }
 
 function BranchList({ closePopover, openCreateForm }: BranchListProps) {
+  const branchUrls = useBranchUrls();
+
   const { currentBranch, setCurrentBranch } = useCurrentBranch();
   const { isAuthenticated } = useAuth();
   const [search, setSearch] = React.useState("");
@@ -174,7 +176,7 @@ function BranchList({ closePopover, openCreateForm }: BranchListProps) {
       <LinkButton
         variant="ghost"
         size="sm"
-        href={constructPath("/branches")}
+        href={branchUrls.list()}
         className="m-1 flex grow justify-between"
         onPress={closePopover}
       >

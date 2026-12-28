@@ -3,17 +3,13 @@ import { BookTextIcon, EllipsisVertical } from "lucide-react";
 
 import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
 
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
-import {
-  getDocumentationUrl,
-  getObjectGraphqlSandboxUrl,
-  getObjectTasksUrl,
-} from "@/entities/nodes/object/ui/routing/object-urls";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { getDocumentationUrl, useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface ArtifactDetailsMenuProps {
@@ -21,6 +17,9 @@ export interface ArtifactDetailsMenuProps {
 }
 
 export function ArtifactDetailsMenu({ artifact }: ArtifactDetailsMenuProps) {
+  const objectUrls = useObjectUrls();
+  const href = useAppHref();
+
   const { schema } = useSchema(ARTIFACT_OBJECT);
   return (
     <MenuTrigger>
@@ -50,17 +49,15 @@ export function ArtifactDetailsMenu({ artifact }: ArtifactDetailsMenuProps) {
             )}
           </MenuSection>
           <MenuSection title="Go to">
-            <MenuItem href={getObjectTasksUrl(artifact.id)}>
+            <MenuItem href={objectUrls.tasks(artifact.id)}>
               <TasksStatusIcon width="12" height="12" className="ml-0.5" />
               Tasks
             </MenuItem>
-            <MenuItem
-              href={constructPath("/schema", [{ name: "kind", value: artifact.__typename }])}
-            >
+            <MenuItem href={href("/schema", { query: { kind: artifact.__typename } })}>
               <Icon icon="mdi:code-json" />
               View Schema
             </MenuItem>
-            <MenuItem href={getObjectGraphqlSandboxUrl(artifact.__typename, artifact.id)}>
+            <MenuItem href={objectUrls.graphqlSandbox(artifact.__typename, artifact.id)}>
               <Icon icon="mdi:graphql" />
               GraphQL sandbox
             </MenuItem>

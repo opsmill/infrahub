@@ -51,7 +51,9 @@ describe("ArtifactEncryptionBadge", () => {
     } as unknown as Awaited<ReturnType<typeof getArtifactFileFromApi>>);
   });
 
+  const initialUrl = window.location.href;
   afterEach(() => {
+    window.history.replaceState(null, "", initialUrl);
     store.set(datetimeAtom, null);
   });
 
@@ -88,7 +90,7 @@ describe("ArtifactEncryptionBadge", () => {
     // GIVEN
     vi.mocked(useGetAppInfo).mockReturnValue(appInfo());
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(check({ encryption: "encrypted" }));
-    store.set(datetimeAtom, new Date("2026-01-01T00:00:00Z"));
+    window.history.replaceState(null, "", "/?at=2026-01-01T00:00:00Z");
 
     // WHEN
     const component = await render(<ArtifactEncryptionBadge artifact={artifact("encrypted")} />);

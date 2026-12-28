@@ -13,7 +13,7 @@ A detail page that has tabs uses **path-based child routes**, never `?tab=` quer
 ├── /                  → index (default tab content)
 ├── /<tab-name>        → child route per tab
 ├── /<dynamic-tab>     → :paramName for schema-driven tabs
-└── /*                 → <Navigate to="." replace /> fallback
+└── /*                 → <AppRedirect to=".." /> fallback
 ```
 
 The parent route is a layout that renders header + tab bar + `<Outlet />`. Each tab is a separate lazy-loaded child route (`Component` named export, react-router `lazy()` convention).
@@ -32,12 +32,15 @@ Every tab bar uses the same skeleton:
 import { Row } from "@/shared/components/container";
 import { LinkTab } from "@/shared/components/ui/link";
 
-export function FeatureTabs() {
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
+
+export function BranchTabs({ branchName }: { branchName: string }) {
+  const branchUrls = useBranchUrls();
   return (
     <nav aria-label="Tabs">
       <Row className="border-gray-200 border-b">
-        <LinkTab to="/feature/index">Index</LinkTab>
-        <LinkTab to="/feature/data">Data</LinkTab>
+        <LinkTab to={branchUrls.details(branchName)}>Index</LinkTab>
+        <LinkTab to={branchUrls.details(branchName, "data")}>Data</LinkTab>
       </Row>
     </nav>
   );
@@ -47,7 +50,7 @@ export function FeatureTabs() {
 Required:
 
 - **`<nav aria-label="Tabs">` wrapper.** Both for accessibility and because E2E tests use `page.getByRole("navigation", { name: "Tabs" })` / `page.getByLabel("Tabs")`. Missing the wrapper silently breaks tests on a future selector tightening.
-- **`LinkTab` from `@/shared/components/ui/link.tsx`.** Owns the active-state styling (uses `useMatch({ path: to, end: true })` internally), focus ring, and optional `scrollIntoViewOnActive` for dynamic tabs.
+- **`LinkTab` from `@/shared/components/ui/link.tsx`.** Owns the active-state styling (matches the pathname from `useResolvedPath(to)`), focus ring, and optional `scrollIntoViewOnActive` for dynamic tabs.
 - **Absolute `to` values** built via a dedicated URL helper (see [URL helpers per detail family](#url-helpers-per-detail-family)).
 
 ## Sharing parent-loaded data with children
@@ -155,18 +158,10 @@ Every shared component that consumes the param then reads a single name. Inconsi
 
 ## URL helpers per detail family
 
-Every detail page family owns a helper that centralizes its URL construction:
-
-| Family | Helper | Location |
-|---|---|---|
-| Generic objects | `getObjectDetailsUrl(kind, id, overrideParams?, tabSegment?)` | `frontend/app/src/entities/nodes/utils.ts` |
-| Branches | `getBranchDetailsUrl(branchName, tab?, overrideParams?)` | `frontend/app/src/entities/branches/utils.ts` |
-| Proposed changes | `getProposedChangeDetailsUrl(id, tab?, overrideParams?)` | `frontend/app/src/entities/proposed-changes/utils.ts` |
-| Resource manager | (use `getObjectDetailsUrl`) | — |
-
-When you add a new detail family with tabs, add a `getXxxDetailsUrl(id, tab?)` helper in the entity's `utils.ts` and use it from the tab bar **and** from any callsite that links into a tab (search bars, summary widgets, deep links). Inline `/feature/${id}/${tab}` strings are antipatterns — see [URL Construction](url-construction.md).
-
-The `tab` argument **must** be a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | "artifacts" | "schema"`), never plain `string`. Plain `string` collides with dynamic path segments like `:relationshipName` and silently routes a typo to a 404-redirect.
+Use the same entity URL hook for the tab bar and for links from other pages. Define
+fixed tabs as a string literal union so a typo cannot select a dynamic relationship
+route. See [URL and path construction](url-construction.md) for examples and the rules
+for keeping or clearing a branch and date.
 
 ## Child route shims
 
@@ -191,14 +186,15 @@ Keep shims under ~10 lines. Real logic lives in the rendered component, not the 
 
 ## Wildcard fallback for unknown sub-paths
 
-Every detail-page subtree must end with a wildcard child that redirects to the index:
+End each detail-page subtree with a wildcard child. Inside a wildcard, `..` resolves
+to the parent route and `.` keeps the unmatched path. `AppRedirect` replaces the history
+entry and carries the current branch and time to the index.
 
 ```tsx
 {
   // Redirect /<feature>/:id/<unknown> back to the index tab.
-  // `.` resolves to the parent matched route.
   path: "*",
-  element: <Navigate to="." replace />,
+  element: <AppRedirect to=".." />,
 },
 ```
 
@@ -239,8 +235,8 @@ interface ProposedChangeTabProps {
   label: string;
 }
 
-<LinkTab to={getBranchDetailsUrl(branchName, "data")}>Data</LinkTab>
-<ProposedChangeTab to={getProposedChangeDetailsUrl(id, "data")} label="Data" />
+<LinkTab to={branchUrls.details(branchName, "data")}>Data</LinkTab>
+<ProposedChangeTab to={proposedChangeUrls.details(id, "data")} label="Data" />
 ```
 
 Reserve `href` for the rendered DOM attribute on `<a>` (which react-router sets automatically). Diverging prop names — e.g. a wrapper that takes `href` and forwards to a primitive that takes `to` — force every caller to remember which name applies and break greppability (`rg "to={"` would miss the wrapper).
@@ -334,7 +330,7 @@ mount on `isAuthenticated`.
 | Children re-calling the same parent query | `<Outlet context>` + typed hook with runtime guard |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` |
 | `useParams() as { foo?: string }` for genuinely optional params | `useParams<{ foo: string }>()` typed generic |
-| Inline `/branches/${branchName}/${tab}` template duplicated across files | Dedicated `getBranchDetailsUrl(branch, tab?)` helper |
+| Inline `/branches/${branchName}/${tab}` template duplicated across files | Dedicated `branchUrls.details(branch, tab?)` helper |
 | Tab helper taking `tabSegment: string` instead of a literal union | `tab?: "data" \| "files" \| ...` so callers can't typo |
 | Detail page subtree without `path: "*"` fallback | Always redirect unknown sub-paths to the index |
 | `default` export from a child route shim | `Component` named export — react-router `lazy()` requires it |

@@ -6,7 +6,7 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { RelationshipsButtons } from "@/entities/nodes/object/ui/object-details/action-buttons/relationships-buttons";
 import { ObjectTableProvider } from "@/entities/nodes/object/ui/object-table/object-table-context";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { RelationshipTable } from "@/entities/nodes/relationships/ui/relationship-table/relationship-table";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -25,6 +25,8 @@ export function ObjectRelationshipsManager({
   relationshipName,
   permission,
 }: ObjectRelationshipsManagerProps) {
+  const objectUrls = useObjectUrls();
+
   const relationshipDefinition = parentNodeSchema.relationships?.find(
     (r) => r?.name === relationshipName
   );
@@ -42,7 +44,9 @@ export function ObjectRelationshipsManager({
         }
       />
     );
-    return <Navigate to={getObjectDetailsUrl(parentNodeData.__typename, parentNodeData.id)} />;
+    return (
+      <Navigate replace to={objectUrls.details(parentNodeData.__typename, parentNodeData.id)} />
+    );
   }
 
   return (

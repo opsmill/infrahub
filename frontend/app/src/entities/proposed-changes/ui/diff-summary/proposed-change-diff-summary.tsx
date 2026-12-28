@@ -8,7 +8,7 @@ import {
   DiffSummaryTag,
   DiffSummaryTagGroup,
 } from "@/entities/proposed-changes/ui/diff-summary/diff-summary-tag-group";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 interface ProposedChangeDiffSummaryProps {
   branchName: string;
@@ -21,6 +21,8 @@ export function ProposedChangeDiffSummary({
   branchName,
   className,
 }: ProposedChangeDiffSummaryProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { error, data, isPending } = useGetDiffSummary({ branch: branchName, proposedChangeId });
 
   if (isPending) {
@@ -42,7 +44,7 @@ export function ProposedChangeDiffSummary({
   }
 
   const dataTabUrl = (status: string) =>
-    getProposedChangeDetailsUrl(proposedChangeId, "data", [{ name: QSP.STATUS, value: status }]);
+    proposedChangeUrls.details(proposedChangeId, "data", { query: { [QSP.STATUS]: status } });
 
   return (
     <DiffSummaryTagGroup className={className}>

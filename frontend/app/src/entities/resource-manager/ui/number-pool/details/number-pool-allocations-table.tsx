@@ -16,13 +16,12 @@ import { Collection } from "react-aria-components";
 import { Col, Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
-import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type {
   NumberPoolDivisionSelector,
   NumberPoolRange,
@@ -78,6 +77,8 @@ export function NumberPoolAllocationsTable({
   selectedRange,
   division,
 }: NumberPoolAllocationsTableProps) {
+  const objectUrls = useObjectUrls();
+  const branchUrls = useBranchUrls();
   const titleId = React.useId();
   const [filters] = useNumberPoolAllocationFilters();
   const {
@@ -150,7 +151,7 @@ export function NumberPoolAllocationsTable({
         >
           <Collection
             items={allocations}
-            dependencies={[showRangeColumn, defaultBranchName, ranges]}
+            dependencies={[showRangeColumn, defaultBranchName, ranges, objectUrls, branchUrls]}
           >
             {(allocation) => {
               const isDefaultBranch = allocation.branch === defaultBranchName;
@@ -162,15 +163,9 @@ export function NumberPoolAllocationsTable({
                   <TableCell>{formatNumberDisplay(allocation.value)}</TableCell>
                   <TableCell>
                     <TableLink
-                      href={getObjectDetailsUrl(
-                        allocation.holder.__typename,
-                        allocation.holder.id,
-                        [
-                          isDefaultBranch
-                            ? { name: QSP.BRANCH, exclude: true }
-                            : { name: QSP.BRANCH, value: allocation.branch },
-                        ]
-                      )}
+                      href={objectUrls.details(allocation.holder.__typename, allocation.holder.id, {
+                        branch: isDefaultBranch ? null : allocation.branch,
+                      })}
                     >
                       {holderLabel}
                     </TableLink>
@@ -179,7 +174,7 @@ export function NumberPoolAllocationsTable({
                     <KindLabel kind={allocation.holder.__typename} />
                   </TableCell>
                   <TableCell>
-                    <TableLink href={getBranchDetailsUrl(allocation.branch)}>
+                    <TableLink href={branchUrls.details(allocation.branch)}>
                       {allocation.branch}
                     </TableLink>
                   </TableCell>

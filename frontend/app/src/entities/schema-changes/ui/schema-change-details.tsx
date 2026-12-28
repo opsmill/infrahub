@@ -15,7 +15,7 @@ import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-bran
 import { useRefreshOnProgress } from "@/entities/schema-changes/ui/hooks/use-refresh-on-progress";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { type ResultOnMain, useResultOnMain } from "@/entities/schema-changes/ui/result-on-main";
-import { getStagedSchemaUrl } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
+import { useSchemaMigrationUrls } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { useSchemaChangeHistory } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SchemaChangeOperations } from "@/entities/schema-changes/ui/schema-change-operations";
@@ -43,6 +43,8 @@ export function SchemaChangeDetails({
   titleRef,
   navigation,
 }: SchemaChangeDetailsProps) {
+  const schemaMigrationUrls = useSchemaMigrationUrls();
+
   const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
   const resultOnMain = useResultOnMain();
   const { scope } = useSchemaChangeHistory();
@@ -100,7 +102,7 @@ export function SchemaChangeDetails({
             {change.status === SchemaChangeStatus.STAGED ? (
               <>
                 This change is still staged. It will appear in the history once applied.{" "}
-                <Link to={getStagedSchemaUrl(branchParam)}>Review the staged schema</Link>
+                <Link to={schemaMigrationUrls.staged(branchParam)}>Review the staged schema</Link>
               </>
             ) : (
               `${change.status === SchemaChangeStatus.RUNNING ? "The schema files are still loading." : "The schema files failed to load."} Only applied schema revisions are eligible to merge.`

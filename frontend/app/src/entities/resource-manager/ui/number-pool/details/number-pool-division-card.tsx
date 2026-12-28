@@ -21,10 +21,7 @@ import type {
 } from "@/entities/resource-manager/domain/model/number-pool";
 import { NumberPoolUsageBar } from "@/entities/resource-manager/ui/number-pool/details/number-pool-usage-bar";
 import { useGetNumberPoolDivisions } from "@/entities/resource-manager/ui/queries/get-number-pool-divisions.query";
-import {
-  getNumberPoolDivisionsUrl,
-  getNumberPoolDivisionUrl,
-} from "@/entities/resource-manager/ui/routing/number-pool-urls";
+import { useNumberPoolUrls } from "@/entities/resource-manager/ui/routing/number-pool-urls";
 
 const NO_VALUE = "No value";
 
@@ -63,6 +60,7 @@ export interface NumberPoolDivisionCardProps {
 }
 
 export function NumberPoolDivisionCard({ pool, division }: NumberPoolDivisionCardProps) {
+  const poolUrls = useNumberPoolUrls();
   const { data, isPending, isError } = useGetNumberPoolDivisions(pool.id);
   const divisions = data?.divisions ?? [];
   const selectedValues = division.map((entry) => entry.value);
@@ -76,7 +74,7 @@ export function NumberPoolDivisionCard({ pool, division }: NumberPoolDivisionCar
             size="xxs"
             variant="ghost"
             className="text-foreground-muted"
-            href={getNumberPoolDivisionsUrl(pool.id)}
+            href={poolUrls.divisions(pool.id)}
           >
             <ArrowLeftIcon />
             All allocation scopes
@@ -96,6 +94,7 @@ export function NumberPoolDivisionCard({ pool, division }: NumberPoolDivisionCar
             <Autocomplete>
               <ListBox
                 selectionMode="single"
+                dependencies={[poolUrls, pool.id]}
                 items={divisions.map((item) => ({ id: divisionKey(divisionValues(item)), item }))}
                 emptyMessage="No matching allocation scope"
               >
@@ -103,7 +102,7 @@ export function NumberPoolDivisionCard({ pool, division }: NumberPoolDivisionCar
                   <SelectItem
                     id={id}
                     textValue={divisionText(item)}
-                    href={getNumberPoolDivisionUrl(pool.id, divisionValues(item))}
+                    href={poolUrls.division(pool.id, divisionValues(item))}
                   >
                     <Row className="w-full">
                       <span className="min-w-0 grow truncate">

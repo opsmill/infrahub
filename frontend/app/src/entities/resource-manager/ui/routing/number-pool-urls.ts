@@ -1,35 +1,29 @@
-import { constructPath } from "@/shared/api/rest/fetch";
+import { parseAsString, useQueryStates } from "nuqs";
+
 import { QSP } from "@/shared/config/qsp";
 
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import type { NumberPoolDivisionValue } from "@/entities/resource-manager/domain/model/number-pool";
 
-const NUMBER_POOL_PRESERVED_QSP = [
-  QSP.IPAM_NAMESPACE,
-  QSP.KIND,
-  QSP.POOL_ALLOCATION_BRANCH,
-  QSP.POOL_ALLOCATION_SOURCE,
-  QSP.ALLOCATION_SCOPE,
-];
+export function useNumberPoolUrls() {
+  const href = useIpamHref();
+  const [query] = useQueryStates({
+    [QSP.POOL_ALLOCATION_BRANCH]: parseAsString,
+    [QSP.POOL_ALLOCATION_SOURCE]: parseAsString,
+    [QSP.ALLOCATION_SCOPE]: parseAsString,
+  });
 
-export function getNumberPoolRangeUrl(poolId: string, rangeId?: string) {
-  const path = rangeId
-    ? `/resource-manager/${poolId}/ranges/${rangeId}`
-    : `/resource-manager/${poolId}`;
-  return constructPath(path, undefined, NUMBER_POOL_PRESERVED_QSP);
-}
-
-export function getNumberPoolDivisionUrl(poolId: string, values: NumberPoolDivisionValue[]) {
-  return constructPath(
-    `/resource-manager/${poolId}`,
-    [{ name: QSP.ALLOCATION_SCOPE, value: JSON.stringify(values) }],
-    NUMBER_POOL_PRESERVED_QSP
-  );
-}
-
-export function getNumberPoolDivisionsUrl(poolId: string) {
-  return constructPath(
-    `/resource-manager/${poolId}`,
-    [{ name: QSP.ALLOCATION_SCOPE, exclude: true }],
-    NUMBER_POOL_PRESERVED_QSP
-  );
+  return {
+    range: (poolId: string, rangeId?: string) =>
+      href(
+        rangeId ? `/resource-manager/${poolId}/ranges/${rangeId}` : `/resource-manager/${poolId}`,
+        { query }
+      ),
+    division: (poolId: string, values: NumberPoolDivisionValue[]) =>
+      href(`/resource-manager/${poolId}`, {
+        query: { ...query, [QSP.ALLOCATION_SCOPE]: JSON.stringify(values) },
+      }),
+    divisions: (poolId: string) =>
+      href(`/resource-manager/${poolId}`, { query: { ...query, [QSP.ALLOCATION_SCOPE]: null } }),
+  };
 }

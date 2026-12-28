@@ -11,19 +11,19 @@ import {
 } from "@infrahub/ui";
 import { useParams } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 
 import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { BreadcrumbSelectorTrigger } from "@/entities/navigation/ui/breadcrumbs/items/breadcrumb-selector-trigger";
 
 export function BreadcrumbBranches() {
+  const branchUrls = useBranchUrls();
   const { branchName } = useParams();
 
   return (
     <Breadcrumbs data-testid="breadcrumb-branches">
-      <BreadcrumbItem href={constructPath("/branches")}>Branches</BreadcrumbItem>
+      <BreadcrumbItem href={branchUrls.list()}>Branches</BreadcrumbItem>
       {branchName && <BreadcrumbBranchSelector currentBranchName={branchName} />}
     </Breadcrumbs>
   );
@@ -34,6 +34,7 @@ interface BreadcrumbBranchSelectorProps {
 }
 
 export function BreadcrumbBranchSelector({ currentBranchName }: BreadcrumbBranchSelectorProps) {
+  const branchUrls = useBranchUrls();
   const { data: branches = [] } = useGetBranches();
   return (
     <Breadcrumb>
@@ -51,7 +52,7 @@ export function BreadcrumbBranchSelector({ currentBranchName }: BreadcrumbBranch
                   onAction={close}
                 >
                   {(branch) => (
-                    <ListBoxItem textValue={branch.name} href={getBranchDetailsUrl(branch.name)}>
+                    <ListBoxItem textValue={branch.name} href={branchUrls.details(branch.name)}>
                       <Icon icon="mdi:source-branch" /> {branch.name}
                     </ListBoxItem>
                   )}

@@ -1,59 +1,116 @@
+import { atom, useAtomValue } from "jotai";
 import { jsonToGraphQLQuery } from "json-to-graphql-query";
 
 import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
-import { constructPath, type overrideQueryParams } from "@/shared/api/rest/fetch";
 import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 import { QSP } from "@/shared/config/qsp";
 
+import { branchesByNameAtom } from "@/entities/branches/stores";
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_NAMESPACE_GENERIC } from "@/entities/ipam/ip-namespaces/domain/model/ip-namespace";
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
+import { type AppHrefOptions, useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
-import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
+import {
+  genericSchemasAtom,
+  nodeSchemasAtom,
+  profileSchemasAtom,
+  templateSchemasAtom,
+} from "@/entities/schema/stores/schema.atom";
 
-export function getObjectDetailsUrl(
-  objectKind: string,
-  objectId?: string,
-  overrideParams?: overrideQueryParams[],
-  tabSegment?: string
-) {
-  const tab = tabSegment ? `/${tabSegment}` : "";
-  const { schema } = getSchema(objectKind);
-  if (!schema) {
-    const path = objectId ? `/objects/${objectKind}/${objectId}${tab}` : `/objects/${objectKind}`;
-    return constructPath(path, overrideParams);
+const schemasByKindAtom = atom((get) => {
+  const schemas = [
+    ...get(templateSchemasAtom),
+    ...get(profileSchemasAtom),
+    ...get(genericSchemasAtom),
+    ...get(nodeSchemasAtom),
+  ];
+  return new Map(schemas.map((schema) => [schema.kind, schema]));
+});
+
+interface ObjectDetailsOptions extends AppHrefOptions {
+  tab?: string;
+  sourceBranch?: string | null;
+}
+
+export function useObjectUrls() {
+  const href = useAppHref();
+  const ipamHref = useIpamHref();
+  const schemas = useAtomValue(schemasByKindAtom);
+  const branches = useAtomValue(branchesByNameAtom);
+
+  function details(
+    objectKind: string,
+    objectId?: string,
+    { tab, sourceBranch, ...options }: ObjectDetailsOptions = {}
+  ) {
+    const schema = schemas.get(objectKind);
+    const suffix = tab ? `/${tab}` : "";
+    const objectPath = objectId ? `/${objectKind}/${objectId}${suffix}` : `/${objectKind}`;
+    if (sourceBranch && options.branch === undefined && schema?.branch !== "agnostic") {
+      const source = branches.get(sourceBranch);
+      if (source) options.branch = source.is_default ? null : source.name;
+      else if (!branches.size) options.branch = sourceBranch;
+    }
+
+    if (schema && isOfKind(IP_PREFIX_GENERIC, schema)) {
+      return ipamHref(objectId ? `/ipam${objectPath}` : "/ipam", options);
+    }
+
+    if (schema && isOfKind(IP_ADDRESS_GENERIC, schema)) {
+      return ipamHref(objectId ? `/ipam${objectPath}` : "/ipam/ip_addresses", options);
+    }
+
+    if (schema && isOfKind(IP_NAMESPACE_GENERIC, schema)) {
+      return ipamHref(objectId ? `/ipam/namespaces${objectPath}` : "/ipam/namespaces", options);
+    }
+
+    if (schema && isOfKind(RESOURCE_GENERIC_KIND, schema)) {
+      return ipamHref(
+        objectId ? `/resource-manager/${objectId}${suffix}` : "/resource-manager/",
+        options
+      );
+    }
+
+    if (schema && isOfKind(PROPOSED_CHANGE_OBJECT, schema)) {
+      return href(
+        objectId ? `/proposed-changes/${objectId}${suffix}` : "/proposed-changes",
+        options
+      );
+    }
+
+    return href(`/objects${objectPath}`, options);
   }
 
-  if (isOfKind(IP_PREFIX_GENERIC, schema)) {
-    const path = objectId ? `/ipam/${objectKind}/${objectId}${tab}` : "/ipam";
-    return constructPathForIpam(path, overrideParams);
+  function convert(objectKind: string, objectId: string) {
+    return href(`/objects/${objectKind}/${objectId}/convert`);
   }
 
-  if (isOfKind(IP_ADDRESS_GENERIC, schema)) {
-    const path = objectId ? `/ipam/${objectKind}/${objectId}${tab}` : "/ipam/ip_addresses";
-    return constructPathForIpam(path, overrideParams);
+  function tasks(objectId: string) {
+    return href("/tasks", {
+      query: { [QSP.FILTER]: JSON.stringify([{ name: "node__value", value: objectId }]) },
+    });
   }
 
-  if (isOfKind(IP_NAMESPACE_GENERIC, schema)) {
-    const path = objectId ? `/ipam/namespaces/${objectKind}/${objectId}${tab}` : "/ipam/namespaces";
-    return constructPathForIpam(path, overrideParams);
+  function graphqlSandbox(objectKind: string, objectId: string) {
+    const query = jsonToGraphQLQuery(
+      {
+        query: {
+          [objectKind]: {
+            __args: { ids: [objectId] },
+            edges: { node: nodeCoreFragment },
+          },
+        },
+      },
+      { pretty: true }
+    );
+    return href("/graphql", { query: { query } });
   }
 
-  if (isOfKind(RESOURCE_GENERIC_KIND, schema)) {
-    const path = objectId ? `/resource-manager/${objectId}${tab}` : "/resource-manager/";
-    return constructPathForIpam(path, overrideParams);
-  }
-
-  if (isOfKind(PROPOSED_CHANGE_OBJECT, schema)) {
-    const path = objectId ? `/proposed-changes/${objectId}${tab}` : "/proposed-changes";
-    return constructPathForIpam(path, overrideParams);
-  }
-
-  const path = objectId ? `/objects/${objectKind}/${objectId}${tab}` : `/objects/${objectKind}`;
-  return constructPath(path, overrideParams);
+  return { details, convert, tasks, graphqlSandbox };
 }
 
 export function getObjectDetailsTabSegment(pathname: string, objectId: string) {
@@ -61,29 +118,6 @@ export function getObjectDetailsTabSegment(pathname: string, objectId: string) {
   const segment = segments[segments.indexOf(objectId) + 1];
   // The convert form is a sibling route of the object, not one of its tabs.
   return segment && segment !== "convert" ? segment : undefined;
-}
-
-export function getObjectTasksUrl(objectId: string) {
-  return constructPath(`/tasks?${QSP.FILTER}=[{"name":"node__value","value":"${objectId}"}]`);
-}
-
-export function getObjectGraphqlSandboxUrl(objectKind: string, objectId: string) {
-  return constructPath("/graphql", [
-    {
-      name: "query",
-      value: jsonToGraphQLQuery(
-        {
-          query: {
-            [objectKind]: {
-              __args: { ids: [objectId] },
-              edges: { node: nodeCoreFragment },
-            },
-          },
-        },
-        { pretty: true }
-      ),
-    },
-  ]);
 }
 
 export function getDocumentationUrl(documentation: string) {

@@ -28,7 +28,7 @@ import {
   templateSchemasAtom,
 } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../../tests/components/utils";
 import {
   generateNodeAttributeWithMetadata,

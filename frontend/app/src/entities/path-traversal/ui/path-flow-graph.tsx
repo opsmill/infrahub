@@ -10,11 +10,13 @@ import {
 import dagre from "dagre";
 import { exportGraph } from "infrahub-schema-visualizer";
 import { type ReactNode, useState } from "react";
+
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import "@xyflow/react/dist/style.css";
 
 import type { LayoutDirection } from "@infrahub/graph";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
 import type { PathResult } from "../domain/model/path-traversal";
@@ -98,6 +100,9 @@ function NodeContextMenu({
   onClose: () => void;
   onExcludeKind?: (kind: string) => void;
 }) {
+  const objectUrls = useObjectUrls();
+  const href = useAppHref();
+
   const { copyToClipboard } = useCopyToClipboard();
 
   function handleCopyId() {
@@ -105,13 +110,9 @@ function NodeContextMenu({
     onClose();
   }
 
-  const detailsUrl = constructPath(`/objects/${menu.nodeKind}/${menu.nodeId}`);
-  const pathAsSourceUrl = constructPath("/path-traversal", [
-    { name: "source", value: menu.nodeId },
-  ]);
-  const pathAsDestUrl = constructPath("/path-traversal", [
-    { name: "destination", value: menu.nodeId },
-  ]);
+  const detailsUrl = objectUrls.details(menu.nodeKind, menu.nodeId);
+  const pathAsSourceUrl = href("/path-traversal", { query: { source: menu.nodeId } });
+  const pathAsDestUrl = href("/path-traversal", { query: { destination: menu.nodeId } });
 
   return (
     <>

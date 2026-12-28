@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import { toast } from "react-toastify";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
@@ -13,6 +12,7 @@ import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { useCancelTaskMutation } from "@/entities/tasks/ui/queries/cancel-task.mutation";
 import { useRetryTaskMutation } from "@/entities/tasks/ui/queries/retry-task.mutation";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
@@ -39,6 +39,8 @@ const isActionAvailable = (task: TaskActionsTask, action: string) =>
   task.available_actions.some((entry) => entry.action === action && entry.available);
 
 export const TaskActions = ({ task, className }: { task: TaskActionsTask; className?: string }) => {
+  const appHref = useAppHref();
+
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
   const [isRetryConfirmOpen, setIsRetryConfirmOpen] = useState(false);
@@ -50,7 +52,7 @@ export const TaskActions = ({ task, className }: { task: TaskActionsTask; classN
       // The new run is a sibling of the current one, so swap the task id in the path we are
       // already on. This keeps the link pointing at whichever task view the retry was triggered
       // from — the standalone task page or an object's task tab.
-      const newRunPath = constructPath(`${pathname.replace(/\/[^/]+\/?$/, "")}/${result}`);
+      const newRunPath = appHref(`${pathname.replace(/\/[^/]+\/?$/, "")}/${result}`);
       const message = result ? (
         <>
           Task retried.{" "}

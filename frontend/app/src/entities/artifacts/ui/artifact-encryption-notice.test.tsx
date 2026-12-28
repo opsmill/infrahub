@@ -33,7 +33,9 @@ describe("ArtifactEncryptionNotice", () => {
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(check(undefined));
   });
 
+  const initialUrl = window.location.href;
   afterEach(() => {
+    window.history.replaceState(null, "", initialUrl);
     store.set(datetimeAtom, null);
   });
 
@@ -41,7 +43,7 @@ describe("ArtifactEncryptionNotice", () => {
     // GIVEN
     vi.mocked(useGetAppInfo).mockReturnValue(appInfo(true));
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(check({ encryption: "encrypted" }));
-    store.set(datetimeAtom, new Date("2026-01-01T00:00:00Z"));
+    window.history.replaceState(null, "", "/?at=2026-01-01T00:00:00Z");
 
     // WHEN
     const component = await render(<ArtifactEncryptionNotice artifact={artifact("plaintext")} />);
@@ -58,7 +60,7 @@ describe("ArtifactEncryptionNotice", () => {
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(
       check({ encryption: "unreadable", reason: "unknown_key" })
     );
-    store.set(datetimeAtom, new Date("2026-01-01T00:00:00Z"));
+    window.history.replaceState(null, "", "/?at=2026-01-01T00:00:00Z");
 
     // WHEN
     const component = await render(<ArtifactEncryptionNotice artifact={artifact("unreadable")} />);

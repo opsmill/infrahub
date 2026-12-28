@@ -7,8 +7,11 @@ import { classNames } from "@/shared/utils/common";
 
 import type { EventType } from "@/entities/events/domain/model/event";
 import { EventTitle } from "@/entities/events/ui/event-title";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export const Event = (props: EventType) => {
+  const href = useAppHref();
+
   return (
     <div
       className={classNames(
@@ -35,7 +38,7 @@ export const Event = (props: EventType) => {
       </div>
 
       <div className="relative">
-        <Link to={`/activities/${props.id}`} className="text-xs text-foreground-muted">
+        <Link to={href(`/activities/${props.id}`)} className="text-xs text-foreground-muted">
           View details
         </Link>
 

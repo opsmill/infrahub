@@ -8,7 +8,7 @@ import {
   ProfileBadge,
   TemplateBadge,
 } from "@/entities/nodes/object/ui/metadata/profile-template-badges";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export function RelationshipPropertiesList({
@@ -16,6 +16,8 @@ export function RelationshipPropertiesList({
 }: {
   properties: NodeRelationshipMetadata;
 }) {
+  const objectUrls = useObjectUrls();
+
   const { source, owner, updated_at: updatedAt } = properties;
   const { formatDate } = useFormatDate();
 
@@ -35,7 +37,7 @@ export function RelationshipPropertiesList({
     {
       name: "Owner",
       value: owner ? (
-        <Link to={getObjectDetailsUrl(owner.__typename, owner.id)}>{getNodeLabel(owner)}</Link>
+        <Link to={objectUrls.details(owner.__typename, owner.id)}>{getNodeLabel(owner)}</Link>
       ) : (
         "-"
       ),
@@ -53,11 +55,13 @@ export function RelationshipPropertiesList({
 }
 
 function SourceValue({ source }: { source: NodeCore | null }) {
+  const objectUrls = useObjectUrls();
+
   const { isProfile, isTemplate } = useSchema(source?.__typename);
 
   if (!source) return "-";
   if (isProfile) return <ProfileBadge node={source} />;
   if (isTemplate) return <TemplateBadge node={source} />;
 
-  return <Link to={getObjectDetailsUrl(source.__typename, source.id)}>{getNodeLabel(source)}</Link>;
+  return <Link to={objectUrls.details(source.__typename, source.id)}>{getNodeLabel(source)}</Link>;
 }

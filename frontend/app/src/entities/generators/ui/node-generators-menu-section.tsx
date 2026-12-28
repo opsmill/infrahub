@@ -5,8 +5,8 @@ import { useGetNodeGeneratorDefinitions } from "@/entities/generators/ui/queries
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 import {
-  getRunForNodeMutationCallbacks,
   RunForNodeMenuItem,
+  useRunForNodeMutationCallbacks,
 } from "@/entities/groups/ui/run-for-node-menu-item";
 import { RunForNodeMenuSection } from "@/entities/groups/ui/run-for-node-menu-section";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
@@ -52,7 +52,7 @@ function RunGeneratorMenuItem({ definition, node }: RunGeneratorMenuItemProps) {
   });
   const { mutate } = useRunGeneratorMutation({
     mutationKey,
-    ...getRunForNodeMutationCallbacks({
+    ...useRunForNodeMutationCallbacks({
       startedMessage: `Generator ${definition.label} started for ${nodeLabel}.`,
       runLabel: `generator ${definition.label}`,
     }),

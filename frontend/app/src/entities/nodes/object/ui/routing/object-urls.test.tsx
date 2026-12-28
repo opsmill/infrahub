@@ -7,23 +7,54 @@ import { store } from "@/shared/stores";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
+import { render } from "../../../../../../tests/components/render";
 import { generateNodeSchema } from "../../../../../../tests/fake/schema";
-import {
-  getDocumentationUrl,
-  getObjectDetailsTabSegment,
-  getObjectDetailsUrl,
-  getObjectGraphqlSandboxUrl,
-  getObjectTasksUrl,
-} from "./object-urls";
+import { getDocumentationUrl, getObjectDetailsTabSegment, useObjectUrls } from "./object-urls";
 
-describe("getObjectDetailsUrl for a resource pool", () => {
+function ObjectLink({ kind }: { kind: string }) {
+  const urls = useObjectUrls();
+  return <a href={urls.details(kind, "pool-id", { tab: "ranges/range-id" })}>Pool</a>;
+}
+
+function ActionLinks() {
+  const urls = useObjectUrls();
+  return (
+    <>
+      <a href={urls.tasks("pool-id")}>Tasks</a>
+      <a href={urls.graphqlSandbox("CoreNumberPool", "pool-id")}>GraphQL</a>
+    </>
+  );
+}
+
+describe("useObjectUrls", () => {
   const initialNodeSchemas = store.get(nodeSchemasAtom);
 
   afterEach(() => {
     store.set(nodeSchemasAtom, initialNodeSchemas);
   });
 
-  it("appends the tab segment to the pool's address", () => {
+  it("honors an explicit branch even for an agnostic object with a different event source", async () => {
+    store.set(nodeSchemasAtom, [
+      generateNodeSchema({ kind: "CoreProposedChange", branch: "agnostic" }),
+    ]);
+
+    function ChangeLink() {
+      const urls = useObjectUrls();
+      const href = urls.details("CoreProposedChange", "change", {
+        branch: "review",
+        sourceBranch: "origin",
+        tab: "data",
+      });
+      return <a href={href}>Review</a>;
+    }
+
+    const component = await render(<ChangeLink />);
+    await expect
+      .element(component.getByRole("link"))
+      .toHaveAttribute("href", "/proposed-changes/change/data?branch=review");
+  });
+
+  it("appends the tab segment to the pool's address", async () => {
     // GIVEN
     store.set(nodeSchemasAtom, [
       generateNodeSchema({
@@ -35,10 +66,12 @@ describe("getObjectDetailsUrl for a resource pool", () => {
     ]);
 
     // WHEN
-    const url = getObjectDetailsUrl("CoreNumberPool", "pool-id", undefined, "ranges/range-id");
+    const component = await render(<ObjectLink kind="CoreNumberPool" />);
 
     // THEN
-    expect(url).toBe("/resource-manager/pool-id/ranges/range-id");
+    await expect
+      .element(component.getByRole("link"))
+      .toHaveAttribute("href", "/resource-manager/pool-id/ranges/range-id");
   });
 });
 
@@ -78,20 +111,25 @@ describe("getObjectDetailsTabSegment", () => {
   });
 });
 
-describe("getObjectTasksUrl", () => {
-  it("filters the tasks list on the node id", () => {
+describe("useObjectUrls().tasks", () => {
+  it("filters the tasks list on the node id", async () => {
     // WHEN
-    const url = getObjectTasksUrl("pool-id");
+    const component = await render(<ActionLinks />);
+    const url = component.getByRole("link", { name: "Tasks" }).element().getAttribute("href");
 
     // THEN
-    expect(url).toBe(`/tasks?${QSP.FILTER}=[{"name":"node__value","value":"pool-id"}]`);
+    expect(url).toBe(
+      `/tasks?${QSP.FILTER}=${encodeURIComponent('[{"name":"node__value","value":"pool-id"}]')}`
+    );
   });
 });
 
-describe("getObjectGraphqlSandboxUrl", () => {
-  it("opens the sandbox with a query for the node by id", () => {
+describe("useObjectUrls().graphqlSandbox", () => {
+  it("opens the sandbox with a query for the node by id", async () => {
     // WHEN
-    const url = getObjectGraphqlSandboxUrl("CoreNumberPool", "pool-id");
+    const component = await render(<ActionLinks />);
+    const url =
+      component.getByRole("link", { name: "GraphQL" }).element().getAttribute("href") ?? "";
 
     // THEN
     const [path, search] = url.split("?");

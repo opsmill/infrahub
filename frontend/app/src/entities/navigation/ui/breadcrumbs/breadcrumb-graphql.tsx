@@ -1,11 +1,12 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export function BreadcrumbGraphql() {
+  const href = useAppHref();
   return (
     <Breadcrumbs data-testid="breadcrumb-graphql">
-      <BreadcrumbItem href={constructPath("/graphql")}>GraphQL Sandbox</BreadcrumbItem>
+      <BreadcrumbItem href={href("/graphql")}>GraphQL Sandbox</BreadcrumbItem>
     </Breadcrumbs>
   );
 }

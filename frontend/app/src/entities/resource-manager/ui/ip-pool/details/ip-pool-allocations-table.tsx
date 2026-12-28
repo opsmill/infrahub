@@ -20,7 +20,7 @@ import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { IpPoolResource } from "@/entities/resource-manager/domain/model/ip-pool";
 import { IP_ADDRESS_POOL, type IpPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import { KindLabel } from "@/entities/resource-manager/ui/pool/kind-label";
@@ -37,6 +37,7 @@ export function IpPoolAllocationsTable({
   poolKind,
   resource,
 }: IpPoolAllocationsTableProps) {
+  const objectUrls = useObjectUrls();
   const titleId = React.useId();
   const {
     data,
@@ -73,7 +74,7 @@ export function IpPoolAllocationsTable({
         <span className="min-w-0 truncate text-sm text-foreground-muted">
           in{" "}
           <Link
-            to={getObjectDetailsUrl(resource.__typename, resource.id)}
+            to={objectUrls.details(resource.__typename, resource.id)}
             className={classNames(
               "text-foreground tabular-nums",
               "no-underline decoration-solid underline-offset-4 hover:underline"
@@ -97,11 +98,11 @@ export function IpPoolAllocationsTable({
             isPending ? <TableSkeleton /> : <TableEmptyMessage>{emptyMessage}</TableEmptyMessage>
           }
         >
-          <Collection items={allocations}>
+          <Collection items={allocations} dependencies={[objectUrls]}>
             {(allocation) => (
               <TableRow id={allocation.id}>
                 <TableCell textValue={allocation.display_label}>
-                  <TableLink href={getObjectDetailsUrl(allocation.__typename, allocation.id)}>
+                  <TableLink href={objectUrls.details(allocation.__typename, allocation.id)}>
                     {allocation.display_label}
                   </TableLink>
                 </TableCell>

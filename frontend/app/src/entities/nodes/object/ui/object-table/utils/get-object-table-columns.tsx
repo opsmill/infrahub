@@ -1,11 +1,11 @@
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 
-import type { overrideQueryParams } from "@/shared/api/rest/fetch";
 import { TableCell } from "@/shared/components/table/table-cell";
 import { sortByOrderWeight } from "@/shared/utils/common";
 
 import { IP_ADDRESS_AVAILABLE_KIND } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_PREFIX_AVAILABLE_KIND } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
+import type { AppHrefOptions } from "@/entities/navigation/ui/routing/use-app-href";
 import type {
   NodeAttribute,
   NodeObject,
@@ -44,7 +44,7 @@ const columnHelper = createColumnHelper<NodeObject>();
 
 export function getObjectIdentifierColumns(
   schema: ModelSchema,
-  identifierOverrideParams?: overrideQueryParams[]
+  identifierHrefOptions?: AppHrefOptions
 ): Array<ColumnDef<NodeObject, string>> {
   return [
     columnHelper.accessor((node) => getNodeLabel(node), {
@@ -69,7 +69,7 @@ export function getObjectIdentifierColumns(
             label={label}
             isSelected={row.getIsSelected()}
             onClickCheckbox={getToggleSelectedRowHandler({ row, table })}
-            overrideParams={identifierOverrideParams}
+            hrefOptions={identifierHrefOptions}
           />
         );
       },
@@ -166,7 +166,7 @@ export interface GetObjectTableColumnsOptions {
   /** Spread onto every schema-derived column header, e.g. `{ isDisabled: true }`. */
   headerProps?: Partial<TableColumnHeaderProps>;
   /** Extra query params to carry onto the identity column's links. */
-  identifierOverrideParams?: overrideQueryParams[];
+  identifierHrefOptions?: AppHrefOptions;
   /** An already-resolved, already-ordered field list; omit to derive the default visible set. */
   fields?: Array<AttributeSchema | RelationshipSchema>;
 }
@@ -175,10 +175,10 @@ export const getObjectTableColumns = (
   schema: ModelSchema,
   options: GetObjectTableColumnsOptions = {}
 ): Array<ColumnDef<NodeObject>> => {
-  const { headerProps, identifierOverrideParams, fields } = options;
+  const { headerProps, identifierHrefOptions, fields } = options;
 
   return [
-    ...getObjectIdentifierColumns(schema, identifierOverrideParams),
+    ...getObjectIdentifierColumns(schema, identifierHrefOptions),
     ...getObjectGenericColumns(schema),
     ...getObjectFieldsColumns(schema, headerProps, fields),
   ] as Array<ColumnDef<NodeObject>>;

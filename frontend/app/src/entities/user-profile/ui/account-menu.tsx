@@ -21,7 +21,6 @@ import React from "react";
 import { useLocation } from "react-router";
 
 import { queryClient } from "@/shared/api/rest/client";
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Avatar } from "@/shared/components/display/avatar";
 import { Icon } from "@/shared/components/display/icon";
 import { Skeleton } from "@/shared/components/loading/skeleton";
@@ -39,6 +38,7 @@ import { AboutModal } from "@/entities/config/ui/about-modal";
 import { AppInfo } from "@/entities/config/ui/app-info";
 import { ThemeMenuItem } from "@/entities/config/ui/theme-menu-item";
 import { LicenseStatusMenuItem } from "@/entities/license/ui/license-status-menu-item";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { MANAGE_GLOBAL_PREFERENCES } from "@/entities/permission/domain/model/permission";
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-account-profile.query";
@@ -60,6 +60,7 @@ export const AccountMenu = () => {
 };
 
 const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
+  const href = useAppHref();
   return (
     <>
       <ThemeMenuItem />
@@ -76,7 +77,7 @@ const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
         <FileTextIcon /> Infrahub documentation
       </MenuItem>
 
-      <MenuItem href={constructPath("/graphql")}>
+      <MenuItem href={href("/graphql")}>
         <Icon icon="mdi:graphql" className="text-base" />
         GraphQL Sandbox
       </MenuItem>
@@ -158,6 +159,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
 };
 
 const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }) => {
+  const href = useAppHref();
   const { setToken } = useAuth();
   const { data: profile, isPending } = useGetAccountProfile();
   const { data: canManageGlobalPreferences = false } =
@@ -201,12 +203,12 @@ const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }
 
       <Popover placement="right bottom">
         <Menu variant="picker" aria-label="Account menu">
-          <MenuItem href={constructPath("/profile")}>
+          <MenuItem href={href("/profile")}>
             <CircleUserIcon /> Account settings
           </MenuItem>
 
           {canManageGlobalPreferences && (
-            <MenuItem href={constructPath("/global-preferences")}>
+            <MenuItem href={href("/global-preferences")}>
               <SlidersHorizontalIcon /> Global preferences
             </MenuItem>
           )}

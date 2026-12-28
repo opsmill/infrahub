@@ -87,7 +87,7 @@ For the Cancel and submit buttons of a form that can scroll, use `FormActions` f
 | Tab item (active styling, optional scroll-on-active) | `LinkTab` | `shared/components/ui/link.tsx` |
 | Whole tab-bar pattern (parent layout + Outlet + LinkTab) | See [route-architecture.md](../../guidelines/frontend/route-architecture.md) | — |
 
-`LinkTab` derives active state from the URL via `useMatch({ path: to, end: true })`; styling, focus ring, and the optional `scrollIntoViewOnActive` flag live inside the component. Wrap the row of `LinkTab`s in `<nav aria-label="Tabs">` for accessibility and E2E selector stability.
+`LinkTab` matches the pathname from `useResolvedPath(to)` so query parameters and fragments do not affect its active state. It owns styling, the focus ring and the optional `scrollIntoViewOnActive` flag. Wrap the row of `LinkTab`s in `<nav aria-label="Tabs">` for accessibility and E2E selector stability.
 
 When you wrap `LinkTab` for a feature (e.g. `ProposedChangeTab`), keep the prop name `to` — matching react-router's `NavLink`/`Link`. Don't rename to `href` (that's the rendered DOM attribute, not a prop).
 
@@ -105,13 +105,9 @@ Each hook throws if used outside its parent route's `<Outlet>`, so misuse fails 
 
 ### URL helpers
 
-| Family | Helper | Location |
-|---|---|---|
-| Generic objects (incl. IPAM, resource manager) | `getObjectDetailsUrl(kind, id?, overrideParams?, tabSegment?)` | `entities/nodes/object/ui/routing/object-urls.ts` |
-| Branches | `getBranchDetailsUrl(branchName, tab?, overrideParams?)` | `entities/branches/ui/routing/branch-urls.ts` |
-| Proposed changes | `getProposedChangeDetailsUrl(id, tab?, overrideParams?)` | `entities/proposed-changes/ui/routing/proposed-change-urls.ts` |
-
-The `tab` argument on each helper is a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | …`) so callers can't pass an unknown tab.
+Use `useObjectUrls`, `useBranchUrls` or `useProposedChangeUrls` from the entity’s
+`ui/routing/` directory. See [URL and path construction](../../guidelines/frontend/url-construction.md)
+for the shared behavior and examples.
 
 ### Diff rows
 

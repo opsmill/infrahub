@@ -2,19 +2,22 @@ import { describe, expect, test } from "vitest";
 
 import { QSP } from "@/shared/config/qsp";
 
-import { getScheduledWorkflowRunsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import {
   getTaskFieldSchemas,
   getTaskFilterDefinitions,
 } from "@/entities/tasks/ui/task-list-table/task-list-fields";
 
+import { renderUrlHook } from "../../../../../tests/components/render-url-hook";
+
 const getFieldName = (filterName: string) => filterName.split("__").slice(0, -1).join("__");
 
 describe("getTaskFilterDefinitions", () => {
-  test("gives a tag to every filter of a scheduled task's runs link", () => {
+  test("gives a tag to every filter of a scheduled task's runs link", async () => {
     // GIVEN
+    const urls = await renderUrlHook(useTaskUrls);
     const url = new URL(
-      getScheduledWorkflowRunsUrl(
+      urls.scheduledRuns(
         "clean-up-deadlocks",
         "2026-12-03T12:00:00+00:00",
         "2026-12-04T12:00:00+00:00"

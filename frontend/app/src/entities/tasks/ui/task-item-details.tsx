@@ -11,11 +11,13 @@ import { List } from "@/shared/components/table/list";
 import { Badge } from "@/shared/components/ui/badge";
 import { Id } from "@/shared/components/ui/id";
 import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 
 import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
-import { CheckInstancesLink } from "@/entities/checks/ui/check-run-started-message";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import {
+  CheckInstancesLink,
+  useCheckInstancesUrl,
+} from "@/entities/checks/ui/check-run-started-message";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import {
@@ -43,6 +45,9 @@ interface TaskItemDetailsProps {
 }
 
 export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
+  const objectUrls = useObjectUrls();
+  const checkInstancesUrl = useCheckInstancesUrl();
+
   const [search, setSearch] = React.useState("");
 
   const { taskId } = useParams();
@@ -116,9 +121,9 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
             const relatedNode = (
               <Link
                 key={item.id}
-                to={getObjectDetailsUrl(item.kind, item.id, [
-                  { name: QSP.BRANCH, value: object.branch ?? undefined },
-                ])}
+                to={objectUrls.details(item.kind, item.id, {
+                  sourceBranch: object.branch ?? undefined,
+                })}
               >
                 <Id
                   id={item.id}
@@ -142,11 +147,7 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
             return (
               <React.Fragment key={item.id}>
                 {relatedNode}
-                <CheckInstancesLink
-                  definitionKind={item.kind}
-                  definitionId={item.id}
-                  branchName={object.branch}
-                />
+                <CheckInstancesLink url={checkInstancesUrl(item.id, object.branch, item.kind)} />
               </React.Fragment>
             );
           }}

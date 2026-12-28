@@ -2,7 +2,6 @@ import { Card, Spinner } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { Navigate, Outlet } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Col } from "@/shared/components/container";
 import Content from "@/shared/components/layout/content";
 import { useRequiredParams } from "@/shared/hooks/use-required-params";
@@ -12,10 +11,13 @@ import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchDetailsHeader } from "@/entities/branches/ui/branch-details/branch-details-header";
 import { BranchTabs } from "@/entities/branches/ui/branch-tabs";
 import { BranchWorkingNotice } from "@/entities/branches/ui/branch-working-notice";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import type { BranchDetailsOutletContext } from "@/entities/branches/ui/routing/use-branch-details-outlet";
 import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
 function BranchDetailsLayout() {
+  const branchUrls = useBranchUrls();
+
   const { branchName } = useRequiredParams("branchName");
   const branches = useAtomValue(listedBranchesState);
 
@@ -30,7 +32,7 @@ function BranchDetailsLayout() {
   const branch = branches.find((b) => b.name === branchName);
 
   if (!branch) {
-    return <Navigate to={constructPath("/branches")} replace />;
+    return <Navigate replace to={branchUrls.list()} />;
   }
 
   return <BranchDetailsContent branch={branch} />;

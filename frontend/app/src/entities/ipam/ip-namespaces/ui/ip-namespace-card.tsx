@@ -8,7 +8,7 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { IpNamespace } from "@/entities/ipam/ip-namespaces/domain/use-cases/get-ip-namespace-list";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 export interface IpNamespaceCardProps {
   ipNamespace: IpNamespace;
@@ -26,8 +26,9 @@ const CARD_STYLES = {
 };
 
 export function IpNamespaceCard({ ipNamespace }: IpNamespaceCardProps) {
+  const objectUrls = useObjectUrls();
   const { id, __typename, description, ip_prefixes, ip_addresses } = ipNamespace;
-  const detailsUrl = getObjectDetailsUrl(__typename, id);
+  const detailsUrl = objectUrls.details(__typename, id);
   const nodeLabel = getNodeLabel(ipNamespace);
 
   return (

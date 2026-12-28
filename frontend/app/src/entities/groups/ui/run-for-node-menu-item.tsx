@@ -4,7 +4,7 @@ import { PlayIcon } from "lucide-react";
 import type React from "react";
 
 import { showRunNotStartedAlert } from "@/entities/definition-runs/ui/run-not-started-alert";
-import { showRunForNodeStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
+import { useShowRunForNodeStartedAlert } from "@/entities/definition-runs/ui/run-started-alert";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 
 export interface RunForNodeMenuItemProps {
@@ -41,17 +41,18 @@ export function RunForNodeMenuItem({
   );
 }
 
-export interface GetRunForNodeMutationCallbacksParams {
+export interface UseRunForNodeMutationCallbacksParams {
   startedMessage: React.ReactNode;
   runLabel: string;
 }
 
 // Choosing the item closes the menu and unmounts it before the request returns, so these callbacks
 // go to the mutation hook: callbacks given to mutate would not run.
-export function getRunForNodeMutationCallbacks({
+export function useRunForNodeMutationCallbacks({
   startedMessage,
   runLabel,
-}: GetRunForNodeMutationCallbacksParams) {
+}: UseRunForNodeMutationCallbacksParams) {
+  const showRunForNodeStartedAlert = useShowRunForNodeStartedAlert();
   return {
     onSuccess: ({ taskId }: { taskId: string }) => {
       showRunForNodeStartedAlert(startedMessage, taskId);

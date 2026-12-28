@@ -8,7 +8,7 @@ import { getPermission } from "@/entities/permission/domain/rules/get-permission
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 
-import { render } from "../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../tests/components/render";
 import { generateBranch } from "../../../../tests/fake/branch";
 import { generateNodePermissionData, generatePermission } from "../../../../tests/fake/permission";
 import { RequireObjectPermissions } from "./require-object-permissions";

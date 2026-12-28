@@ -8,12 +8,11 @@ import { COLUMN_MAX_WIDTH, cellHeaderStyle, cellsStyle } from "@/shared/componen
 import { TableCell } from "@/shared/components/table/table-cell";
 import { Id } from "@/shared/components/ui/id";
 import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 import { TableColumnHeader } from "@/entities/nodes/object/ui/object-table/cells/table-column-header";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
 import { getWorkflowLabel } from "@/entities/tasks/domain/rules/get-workflow-label";
@@ -173,6 +172,8 @@ function TaskColumnHeader({ columnSchema, hideColumn, isDisabled }: TaskColumnHe
 }
 
 function RelatedNodesCell({ task }: { task: TaskListRow }) {
+  const objectUrls = useObjectUrls();
+
   return (
     <TableCell role="cell">
       <InlineDisplay
@@ -184,9 +185,7 @@ function RelatedNodesCell({ task }: { task: TaskListRow }) {
           return (
             <Link
               key={item.id}
-              to={getObjectDetailsUrl(item.kind, item.id, [
-                { name: QSP.BRANCH, value: task.branch },
-              ])}
+              to={objectUrls.details(item.kind, item.id, { sourceBranch: task.branch })}
             >
               <Id
                 id={item.id}

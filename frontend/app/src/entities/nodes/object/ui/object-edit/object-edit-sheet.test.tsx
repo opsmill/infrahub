@@ -14,7 +14,7 @@ import { getProfiles } from "@/entities/nodes/profiles/domain/use-cases/get-prof
 import { RelationshipActionsCell } from "@/entities/nodes/relationships/ui/relationship-table/relationship-actions-cell";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../tests/components/render";
 import {
   generateFieldMetadata,
   generateRelationshipNodeWithMetadata,

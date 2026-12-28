@@ -2,7 +2,6 @@ import { Tooltip } from "@infrahub/ui";
 import { ListBoxItem } from "react-aria-components";
 import { Link } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
@@ -11,6 +10,7 @@ import { classNames } from "@/shared/utils/common";
 import { CHECK_OBJECT } from "@/entities/diff/domain/model/check";
 import type { ProposedChangeItem } from "@/entities/proposed-changes/domain/use-cases/get-proposed-changes";
 import { ProposedChangeDiffSummary } from "@/entities/proposed-changes/ui/diff-summary/proposed-change-diff-summary";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 type ProposedChangesItemLightProps = {
@@ -50,10 +50,12 @@ type ProposedChangesInfoProps = {
 };
 
 const ProposedChangesInfo = ({ id, name, isDraft, isApproved }: ProposedChangesInfoProps) => {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   return (
     <span className="flex max-w-full min-w-0 items-center gap-4 whitespace-nowrap">
       <Link
-        to={constructPath(`/proposed-changes/${id}`)}
+        to={proposedChangeUrls.details(id)}
         className={classNames("truncate font-semibold transition-all hover:text-foreground-muted")}
       >
         {name}

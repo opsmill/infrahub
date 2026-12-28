@@ -11,9 +11,9 @@ import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-bran
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
-  getStagedSchemaUrl,
   SCHEMA_MIGRATIONS_PATH,
   STAGED_SCHEMA_PATH,
+  useSchemaMigrationUrls,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { getStatusLook } from "@/entities/schema-changes/ui/schema-change.view";
 
@@ -21,6 +21,8 @@ import { getStatusLook } from "@/entities/schema-changes/ui/schema-change.view";
 const STAGED_ICON = getStatusLook(SchemaChangeStatus.STAGED).icon;
 
 function Banner({ branchName }: { branchName: string }) {
+  const schemaMigrationUrls = useSchemaMigrationUrls();
+
   const { canManage } = useCanManageStagedSchema(branchName);
   const { data: staged, isSuccess } = useGetStagedSchemaChange(
     { branchName },
@@ -46,7 +48,7 @@ function Banner({ branchName }: { branchName: string }) {
         variant="outline"
         size="sm"
         className="shrink-0"
-        href={getStagedSchemaUrl(branchParam)}
+        href={schemaMigrationUrls.staged(branchParam)}
       >
         Review the staged schema
       </LinkButton>

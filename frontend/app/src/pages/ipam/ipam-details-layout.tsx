@@ -9,7 +9,7 @@ import { FormContext } from "@/shared/components/form/utils/form-context";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { LinkTab } from "@/shared/components/ui/link";
 
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { IpamDetailsHeader } from "@/entities/ipam/ip-prefixes/ui/ipam-details-header";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getRelationshipsVisibleInTab } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-tab";
@@ -27,12 +27,13 @@ export interface IpamDetailsTabsProps {
 }
 
 function IpamDetailsTabs({ objectSchema, objectData }: IpamDetailsTabsProps) {
+  const ipamHref = useIpamHref();
   const relationshipVisible = getRelationshipsVisibleInTab(objectSchema.relationships ?? []);
 
   return (
     <ScrollArea type="auto" scrollX scrollY={false} className="shrink-0 border-b">
       <Row>
-        <LinkTab to={constructPathForIpam("details")}>
+        <LinkTab to={ipamHref("details")}>
           <IdCardIcon className="size-4" />
           Details
         </LinkTab>

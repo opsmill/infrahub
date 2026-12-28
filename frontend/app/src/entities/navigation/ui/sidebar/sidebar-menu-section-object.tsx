@@ -10,12 +10,12 @@ import {
 } from "react-aria-components";
 import { Link, matchPath, useLocation } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import { useSidebar } from "@/shared/components/layout/sidebar";
 import { classNames } from "@/shared/utils/common";
 
 import type { MenuItem } from "@/entities/navigation/domain/model/menu";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { CollapsedSidebarMenuItem } from "@/entities/navigation/ui/sidebar/collapsed-sidebar-menu-item";
 import { SidebarMenuItemAvatar } from "@/entities/navigation/ui/sidebar/sidebar-menu-item-avatar";
 import { menuNavigationItemStyle } from "@/entities/navigation/ui/sidebar/styles";
@@ -66,11 +66,12 @@ function ObjectTreeItemLabel({ item }: { item: MenuItem }) {
 }
 
 function ObjectTreeItem({ item }: { item: MenuItem }) {
+  const href = useAppHref();
   return (
     <NavigationTreeItem
       id={item.identifier}
       textValue={item.label || item.name}
-      href={item.path ? constructPath(item.path) : undefined}
+      href={item.path ? href(item.path) : undefined}
       className="group/row relative cursor-default outline-hidden data-href:cursor-pointer"
     >
       <NavigationTreeItemContent>
@@ -175,17 +176,18 @@ function ObjectGroup({ item }: { item: MenuItem }) {
 }
 
 function TopLevelMenuItem({ item }: { item: MenuItem }) {
+  const href = useAppHref();
   const { isCollapsed } = useSidebar();
 
   if (!item.children?.length) {
     return (
       <Link
-        to={constructPath(item.path)}
+        to={href(item.path)}
         className={classNames(menuNavigationItemStyle, isCollapsed && "p-2")}
       >
         <MenuItemIcon item={item} />
         <span
-          className={classNames("truncate text-sm", isCollapsed && "hidden")}
+          className={classNames("truncate text-sm", isCollapsed && "sr-only")}
           title={item.label}
         >
           {item.label}

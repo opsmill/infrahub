@@ -1,39 +1,20 @@
 import { Transition } from "@headlessui/react";
 import { Button } from "@infrahub/ui";
 import { isPast } from "date-fns";
-import { useAtom } from "jotai";
 import { parseAsIsoDateTime, useQueryState } from "nuqs";
-import React from "react";
 import DateTimePicker from "react-datepicker";
 
 import { Icon } from "@/shared/components/display/icon";
 import { QSP } from "@/shared/config/qsp";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
-import { datetimeAtom } from "@/shared/stores/time.atom";
 import { classNames } from "@/shared/utils/common";
 
 import "react-datepicker/dist/react-datepicker.css";
 import "@/shared/components/inputs/datepicker-overrides.css";
 
 export const TimeFrameSelector = () => {
-  const [qspDate, setQspDate] = useQueryState(QSP.DATETIME, parseAsIsoDateTime);
-  const [date, setDate] = useAtom(datetimeAtom);
+  const [date, setDate] = useQueryState(QSP.DATETIME, parseAsIsoDateTime);
   const { formatDate } = useFormatDate();
-
-  React.useEffect(() => {
-    if (date === qspDate) return;
-    setDate(qspDate ?? null);
-  }, []);
-
-  const onChange = (newDate: Date | null) => {
-    setDate(newDate);
-    setQspDate(newDate);
-  };
-
-  const reset = () => {
-    setDate(null);
-    setQspDate(null);
-  };
 
   return (
     <div
@@ -50,7 +31,7 @@ export const TimeFrameSelector = () => {
         }
         className="h-8 w-8"
         selected={date}
-        onChange={onChange}
+        onChange={(newDate) => setDate(newDate)}
         showTimeSelect
         timeIntervals={1}
         calendarStartDay={1}
@@ -81,7 +62,7 @@ export const TimeFrameSelector = () => {
         <Button
           shape="square"
           variant="ghost"
-          onPress={reset}
+          onPress={() => setDate(null)}
           className="h-8 w-8 data-hovered:bg-neutral-700"
           data-testid="reset-timeframe-selector"
         >

@@ -24,7 +24,7 @@ import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-d
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import type { RunCheckParams } from "@/entities/diff/domain/use-cases/run-check";
 import { useRunCheckMutation } from "@/entities/diff/ui/queries/run-check.mutation";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 import type { ScopeAction } from "./checks-actions";
 import {
@@ -62,7 +62,7 @@ const runOfType = (checkType: CheckType): RunEntry => ({
   scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
-function toastRunResult(message: string, proposedChangeId: string, failures: string[]) {
+function toastRunResult(message: string, tasksUrl: string, failures: string[]) {
   const hasFailures = failures.length > 0;
   toast(
     <Alert
@@ -72,10 +72,7 @@ function toastRunResult(message: string, proposedChangeId: string, failures: str
           {message && (
             <>
               {message}{" "}
-              <Link
-                to={getProposedChangeDetailsUrl(proposedChangeId, "tasks")}
-                className="underline"
-              >
+              <Link to={tasksUrl} className="underline">
                 View the tasks
               </Link>
             </>
@@ -107,6 +104,7 @@ export function useCheckActions({
   /** Called when the backend accepted at least one request; `fromCard` is true for the action of one check. */
   onRunRequested: (fromCard: boolean) => void;
 }) {
+  const proposedChangeUrls = useProposedChangeUrls();
   const tracker = useRunTracker(proposedChangeId, loaded);
   const validators = loaded ?? NO_VALIDATORS;
   const { mutateAsync } = useRunCheckMutation(sourceBranch);
@@ -153,7 +151,11 @@ export function useCheckActions({
       const reason = result.reason instanceof Error ? result.reason.message : "Request failed.";
       return [`${label}: ${reason}`];
     });
-    toastRunResult(accepted.length ? message(accepted) : "", proposedChangeId, failures);
+    toastRunResult(
+      accepted.length ? message(accepted) : "",
+      proposedChangeUrls.details(proposedChangeId, "tasks"),
+      failures
+    );
     if (accepted.length > 0) onRunRequested(fromCard);
     return accepted;
   };

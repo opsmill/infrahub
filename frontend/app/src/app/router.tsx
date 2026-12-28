@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet } from "react-router";
+import { createBrowserRouter, Outlet } from "react-router";
 import { Slide, ToastContainer } from "react-toastify";
 
 import { ReactAriaRouterProvider } from "@/app/providers/react-aria-router-provider";
@@ -8,6 +8,8 @@ import { ErrorBoundaryRouter } from "@/shared/components/errors/error-boundary-r
 import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
 import { RequireAuth } from "@/entities/authentication/ui/require-auth";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
+import { AppRedirect } from "@/entities/navigation/ui/routing/app-redirect";
+import { TimeFrameProvider } from "@/entities/navigation/ui/routing/time-frame-provider";
 import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
 import {
   SCHEMA_MIGRATIONS_PATH,
@@ -38,9 +40,11 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth>
             <BranchesProvider>
-              <SchemaProvider>
-                <Outlet />
-              </SchemaProvider>
+              <TimeFrameProvider>
+                <SchemaProvider>
+                  <Outlet />
+                </SchemaProvider>
+              </TimeFrameProvider>
             </BranchesProvider>
           </RequireAuth>
         ),
@@ -90,9 +94,8 @@ export const router = createBrowserRouter([
                       },
                       {
                         // Redirect /branches/:branchName/<unknown> back to the branch's index tab.
-                        // `.` resolves to the parent matched route, i.e. /branches/:branchName.
                         path: "*",
-                        element: <Navigate to="." replace />,
+                        element: <AppRedirect to=".." />,
                       },
                     ],
                   },
@@ -167,7 +170,7 @@ export const router = createBrowserRouter([
                           {
                             // Redirect /objects/:kind/:id/<unknown> back to the index.
                             path: "*",
-                            element: <Navigate to="." replace />,
+                            element: <AppRedirect to=".." />,
                           },
                         ],
                       },
@@ -197,7 +200,7 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: "*",
-                    element: <Navigate to="/profile" replace />,
+                    element: <AppRedirect to="/profile" />,
                   },
                 ],
               },
@@ -284,7 +287,7 @@ export const router = createBrowserRouter([
                       {
                         // Redirect unknown sub-paths back to the proposed-change overview.
                         path: "*",
-                        element: <Navigate to="." replace />,
+                        element: <AppRedirect to=".." />,
                       },
                     ],
                   },
@@ -424,7 +427,7 @@ export const router = createBrowserRouter([
                               },
                               {
                                 path: "*",
-                                element: <Navigate to="." replace />,
+                                element: <AppRedirect to=".." />,
                               },
                             ],
                           },
@@ -498,13 +501,13 @@ export const router = createBrowserRouter([
               },
               {
                 path: "*",
-                element: <Navigate to="/" />,
+                element: <AppRedirect to="/" />,
               },
             ],
           },
           {
             path: "*",
-            element: <Navigate to="/" />,
+            element: <AppRedirect to="/" />,
           },
         ],
       },

@@ -61,6 +61,31 @@ class TestBranchesCreationDeletion:
         await expect(admin_page.get_by_role("button", name=new_branch_name, exact=True)).to_be_visible()
         await expect(admin_page).to_have_url(re.compile(rf".*?branch={new_branch_name}"))
 
+    async def test_sidebar_keeps_the_branch_after_revisiting_it(self, admin_page: Page, existing_branch: str) -> None:
+        await admin_page.goto("/")
+        selector = admin_page.get_by_test_id("branch-selector-trigger")
+        sidebar = admin_page.get_by_test_id("sidebar")
+        changes = sidebar.get_by_role("link", name="Proposed Changes")
+        await expect(changes).to_have_attribute("href", "/proposed-changes")
+
+        default_branch = await selector.inner_text()
+        for branch in (existing_branch, default_branch, existing_branch):
+            await selector.click()
+            await admin_page.get_by_placeholder("Search...").fill(branch)
+            await admin_page.get_by_label("branch list").get_by_title(branch, exact=True).click()
+            await expect(selector).to_contain_text(branch)
+            query = f"?branch={branch}" if branch == existing_branch else ""
+            await expect(changes).to_have_attribute("href", f"/proposed-changes{query}")
+
+        await changes.click()
+        await expect(admin_page).to_have_url(f"/proposed-changes?branch={existing_branch}")
+        await sidebar.get_by_role("button", name="Actions", exact=True).click()
+        await admin_page.get_by_role("menuitem", name="Generator Definitions").click()
+        await expect(admin_page).to_have_url(f"/objects/CoreGeneratorDefinition?branch={existing_branch}")
+        await sidebar.get_by_role("link", name="Infrahub home").click()
+        await expect(admin_page).to_have_url(f"/?branch={existing_branch}")
+        await expect(selector).to_contain_text(existing_branch)
+
     async def test_should_display_the_new_branch(self, admin_page: Page, existing_branch: str) -> None:
         await admin_page.goto("/")
         await admin_page.get_by_test_id("branch-selector-trigger").click()

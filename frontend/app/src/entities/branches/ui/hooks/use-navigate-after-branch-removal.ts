@@ -1,59 +1,62 @@
-import type { NavigateFunction, NavigateOptions } from "react-router";
-import { matchPath, useNavigate } from "react-router";
+import {
+  matchRoutes,
+  type NavigateFunction,
+  type NavigateOptions,
+  useNavigate,
+} from "react-router";
 
-import { constructPath, getCurrentQsp } from "@/shared/api/rest/fetch";
 import { QSP } from "@/shared/config/qsp";
+import { buildHref } from "@/shared/routing/build-href";
 
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
-
+// A merge can finish after the user switches branches.
 export function buildNavigateToPage(navigate: NavigateFunction) {
   return (listPath: string, deletedBranchName?: string, options?: NavigateOptions) => {
-    const currentBranch = getCurrentQsp().get(QSP.BRANCH);
-    const path =
-      deletedBranchName && currentBranch === deletedBranchName
-        ? constructPath(listPath, [{ name: QSP.BRANCH, exclude: true }])
-        : constructPath(listPath);
-
-    // replace, not push: Back would otherwise land on a page of the removed branch.
+    const params = new URLSearchParams(window.location.search);
+    const branch = params.get(QSP.BRANCH);
+    const path = buildHref(
+      listPath,
+      { [QSP.BRANCH]: branch, [QSP.DATETIME]: params.get(QSP.DATETIME) },
+      {
+        [QSP.BRANCH]: deletedBranchName && branch === deletedBranchName ? null : undefined,
+      }
+    );
     return navigate(path, { ...options, replace: true });
   };
 }
 
 export function buildClearBranchIfCurrent(navigate: NavigateFunction) {
   return (deletedBranchName?: string) => {
-    const currentBranch = getCurrentQsp().get(QSP.BRANCH);
-    if (deletedBranchName && currentBranch === deletedBranchName) {
-      const path = constructPath(window.location.pathname, [{ name: QSP.BRANCH, exclude: true }]);
-      return navigate(path, { replace: true });
+    if (!deletedBranchName) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get(QSP.BRANCH) === deletedBranchName) {
+      params.delete(QSP.BRANCH);
+      return navigate(
+        {
+          pathname: window.location.pathname,
+          search: params.toString(),
+          hash: window.location.hash,
+        },
+        { replace: true }
+      );
     }
   };
 }
 
-function isBranchPageOpen(branchName: string) {
-  const [path = ""] = getBranchDetailsUrl(branchName).split("?");
-
-  return matchPath({ path, end: false, caseSensitive: true }, window.location.pathname) !== null;
-}
-
-export function buildLeaveDeletedBranch(navigate: NavigateFunction) {
+export function useNavigateAfterBranchRemoval() {
+  const navigate = useNavigate();
   const navigateToPage = buildNavigateToPage(navigate);
   const clearBranchIfCurrent = buildClearBranchIfCurrent(navigate);
 
-  return (deletedBranchName: string) =>
-    isBranchPageOpen(deletedBranchName)
-      ? navigateToPage("/branches", deletedBranchName)
-      : clearBranchIfCurrent(deletedBranchName);
-}
+  function onBranchesDeleted(names: string[]) {
+    const viewed = matchRoutes([{ path: "/branches/:name/*" }], window.location.pathname)?.[0]
+      ?.params.name;
+    const current = new URLSearchParams(window.location.search).get(QSP.BRANCH);
+    const removed = current && names.includes(current) ? current : undefined;
+    if (viewed && names.includes(viewed)) {
+      return navigateToPage("/branches", removed);
+    }
+    return clearBranchIfCurrent(removed);
+  }
 
-export function useNavigateAfterBranchRemoval() {
-  const navigate = useNavigate();
-
-  return {
-    /** Navigate to a different page, stripping the branch QSP if the deleted branch was active. */
-    navigateToPage: buildNavigateToPage(navigate),
-    /** Clear the branch QSP on the current page if the deleted branch is the active one. No navigation. */
-    clearBranchIfCurrent: buildClearBranchIfCurrent(navigate),
-    /** Open the branch list from a page of the deleted branch. Any other page stays open, without the branch QSP. */
-    leaveDeletedBranch: buildLeaveDeletedBranch(navigate),
-  };
+  return { navigateToPage, clearBranchIfCurrent, onBranchesDeleted };
 }

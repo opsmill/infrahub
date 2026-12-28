@@ -31,6 +31,11 @@ The current branch lives in the URL, and the default branch is represented by th
 branch parameter — so its pages keep clean, shareable URLs. Writing the branch means writing that
 parameter; there is no separate client-side store to keep in step.
 
+`BranchesProvider` reads the selection through nuqs. A shallow branch switch can leave
+React Router’s location unchanged while the selected branch changes. Links built with
+`useAppHref` subscribe to the branch context, so a cached sidebar menu updates its links
+on each switch. See [URL and path construction](../../guidelines/frontend/url-construction.md).
+
 ## A branch being deleted
 
 A deletion runs as a background task. The server keeps listing the branch until that task sets its

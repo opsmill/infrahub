@@ -1,4 +1,4 @@
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { ObjectDetailsTab } from "@/entities/nodes/object/ui/object-details/object-details-tab";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
@@ -8,6 +8,7 @@ interface IpNamespaceTabsProps {
 }
 
 export function IpNamespaceTabs({ objectId, schema }: IpNamespaceTabsProps) {
+  const ipamHref = useIpamHref();
   const relationshipSchemaWithIpPrefix = schema.relationships?.find(
     (rel) => rel.name === "ip_prefixes"
   );
@@ -22,7 +23,7 @@ export function IpNamespaceTabs({ objectId, schema }: IpNamespaceTabsProps) {
           parentKind={schema.kind!}
           parentId={objectId}
           relationship={relationshipSchemaWithIpPrefix}
-          to={constructPathForIpam("/ipam")}
+          to={ipamHref("/ipam")}
         />
       )}
 
@@ -31,7 +32,7 @@ export function IpNamespaceTabs({ objectId, schema }: IpNamespaceTabsProps) {
           parentKind={schema.kind!}
           parentId={objectId}
           relationship={relationshipSchemaWithIpAddress}
-          to={constructPathForIpam("/ipam/ip_addresses")}
+          to={ipamHref("/ipam/ip_addresses")}
         />
       )}
     </div>

@@ -29,7 +29,7 @@ import {
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetValidatorDetails } from "@/entities/diff/ui/queries/get-validator-details.query";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 import { CheckCard } from "./check";
 import { ActionsMenu, type ScopeAction } from "./checks-actions";
@@ -86,6 +86,8 @@ interface ValidatorHeaderProps {
 }
 
 function ValidatorHeader({ validator, isStarting, actions }: ValidatorHeaderProps) {
+  const objectUrls = useObjectUrls();
+
   const name = nameOf(validator);
   const failed = failedCountOf(validator);
   const running = isValidatorRunning(validator);
@@ -113,7 +115,7 @@ function ValidatorHeader({ validator, isStarting, actions }: ValidatorHeaderProp
         {definition?.id && (
           <Tooltip message={definitionLabel}>
             <Link
-              to={getObjectDetailsUrl("CoreArtifactDefinition", definition.id)}
+              to={objectUrls.details("CoreArtifactDefinition", definition.id)}
               aria-label={definitionLabel}
               className="text-subtle-muted hover:text-subtle"
             >

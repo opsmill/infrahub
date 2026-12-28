@@ -1,6 +1,6 @@
 import { createSerializer, parseAsBoolean, parseAsString } from "nuqs";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export const SEARCH_RESULTS_PATH = "/search";
 
@@ -23,10 +23,12 @@ interface SearchResultsUrlParams {
   caseSensitive: boolean;
 }
 
-export function getSearchResultsUrl({ search, caseSensitive }: SearchResultsUrlParams): string {
-  return constructPath(
-    serializeSearchResultsParams(SEARCH_RESULTS_PATH, { search, caseSensitive })
-  );
+export function useSearchResultsUrl() {
+  const appHref = useAppHref();
+
+  return ({ search, caseSensitive }: SearchResultsUrlParams) => {
+    return appHref(serializeSearchResultsParams(SEARCH_RESULTS_PATH, { search, caseSensitive }));
+  };
 }
 
 const OPENED_FROM_SEARCH_DIALOG_KEY = "openedFromSearchDialog";

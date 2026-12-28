@@ -3,7 +3,6 @@ import { ChevronsUpDownIcon } from "lucide-react";
 import React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Col, Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import {
@@ -19,6 +18,7 @@ import { classNames, debounce } from "@/shared/utils/common";
 import type { IpNamespace } from "@/entities/ipam/ip-namespaces/domain/use-cases/get-ip-namespace-list";
 import { useCurrentIpNamespace } from "@/entities/ipam/ip-namespaces/ui/ip-namespace-provider";
 import { useGetIpNamespaceList } from "@/entities/ipam/ip-namespaces/ui/queries/get-ip-namespace-list.query";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 
 interface IpNamespaceSelectorProps {
@@ -26,6 +26,7 @@ interface IpNamespaceSelectorProps {
 }
 
 export default function IpNamespaceSelector({ className }: IpNamespaceSelectorProps) {
+  const href = useAppHref();
   const { currentIpNamespace, setCurrentIpNamespace } = useCurrentIpNamespace();
   const [isOpen, setIsOpen] = React.useState(false);
 
@@ -58,7 +59,7 @@ export default function IpNamespaceSelector({ className }: IpNamespaceSelectorPr
 
         <Col className="border-t p-2">
           <LinkButton
-            href={constructPath("/ipam/namespaces")}
+            href={href("/ipam/namespaces")}
             variant="ghost"
             size="sm"
             className="justify-start text-xs"

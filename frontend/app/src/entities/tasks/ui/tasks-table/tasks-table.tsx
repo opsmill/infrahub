@@ -10,7 +10,7 @@ import { TASK_STATE_CRASHED, TASK_STATE_FAILED } from "@/entities/tasks/domain/m
 import type { TaskListItem } from "@/entities/tasks/domain/model/task-list-item";
 import { getTaskRelatedLabel } from "@/entities/tasks/domain/rules/get-task-related-label";
 import { getWorkflowLabel } from "@/entities/tasks/domain/rules/get-workflow-label";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import { getLogBadge } from "@/entities/tasks/ui/task-display";
 
 interface TasksTableProps {
@@ -54,13 +54,15 @@ interface TaskRowProps {
 }
 
 function TaskRow({ task, relatedNames, emptyRelatedLabel }: TaskRowProps) {
+  const taskUrls = useTaskUrls();
+
   const isFailed = task.state === TASK_STATE_FAILED || task.state === TASK_STATE_CRASHED;
 
   return (
     <tr className={classNames("h-10 border-b last:border-b-0", isFailed && "bg-danger-surface")}>
       <td className="px-3">
         <Link
-          to={getTaskDetailsUrl(task.id)}
+          to={taskUrls.details(task.id)}
           title={task.title}
           className="block truncate rounded-none leading-10"
         >

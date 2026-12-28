@@ -8,6 +8,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isGenericSchema } from "@/entities/schema/domain/rules/is-generic-schema";
 import { isNodeSchema } from "@/entities/schema/domain/rules/is-node-schema";
@@ -73,6 +74,8 @@ export const SchemaViewer = ({
   defaultTab?: "properties" | "attributes" | "relationships";
   targetField?: string;
 }) => {
+  const appHref = useAppHref();
+
   return (
     <section
       style={style}
@@ -93,7 +96,7 @@ export const SchemaViewer = ({
           {schema.kind && (
             <Tooltip message="View in graph">
               <LinkButton
-                href={`/schema/graph?${QSP.HIGHLIGHT}=${encodeURIComponent(schema.kind)}`}
+                href={appHref("/schema/graph", { query: { [QSP.HIGHLIGHT]: schema.kind } })}
                 size="xs"
                 shape="circle"
                 variant="outline"

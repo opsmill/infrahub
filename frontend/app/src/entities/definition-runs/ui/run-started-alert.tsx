@@ -6,8 +6,8 @@ import { toast } from "react-toastify";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 interface RunStartedAlertProps {
   message: React.ReactNode;
@@ -34,13 +34,16 @@ function RunStartedAlert({ message, taskUrl, taskLinkLabel }: RunStartedAlertPro
 
 // The toast renders outside the page's route, so the task URL is resolved from the caller's route.
 export function useShowDefinitionRunStartedAlert() {
+  const objectUrls = useObjectUrls();
+  const taskUrls = useTaskUrls();
+
   const { objectKind, objectId } = useParams<{ objectKind: string; objectId: string }>();
 
   return (message: React.ReactNode, taskId: string) => {
     const taskUrl =
       objectKind && objectId
-        ? getObjectDetailsUrl(objectKind, objectId, undefined, `tasks/${taskId}`)
-        : getTaskDetailsUrl(taskId);
+        ? objectUrls.details(objectKind, objectId, { tab: `tasks/${taskId}` })
+        : taskUrls.details(taskId);
 
     toast(
       <RunStartedAlert message={message} taskUrl={taskUrl} taskLinkLabel="View task details" />
@@ -48,16 +51,19 @@ export function useShowDefinitionRunStartedAlert() {
   };
 }
 
-export function showRunForNodeStartedAlert(message: React.ReactNode, taskId: string) {
-  toast(
-    <RunStartedAlert
-      message={message}
-      taskUrl={getTaskDetailsUrl(taskId)}
-      taskLinkLabel={
-        <>
-          View task <ArrowUpRightIcon className="size-3.5" />
-        </>
-      }
-    />
-  );
+export function useShowRunForNodeStartedAlert() {
+  const taskUrls = useTaskUrls();
+  return (message: React.ReactNode, taskId: string) => {
+    toast(
+      <RunStartedAlert
+        message={message}
+        taskUrl={taskUrls.details(taskId)}
+        taskLinkLabel={
+          <>
+            View task <ArrowUpRightIcon className="size-3.5" />
+          </>
+        }
+      />
+    );
+  };
 }

@@ -1,9 +1,17 @@
 import { Link } from "@/shared/components/ui/link";
 
-import { getBranchQsp } from "@/entities/branches/ui/routing/branch-urls";
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { MergeNotice } from "@/entities/schema-changes/ui/merge-overview";
-import { getStagedSchemaUrl } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
+import { useSchemaMigrationUrls } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
+
+function StagedSchemaLink({ branchName }: { branchName: string }) {
+  const urls = useSchemaMigrationUrls();
+  return (
+    <Link className="font-medium" to={urls.staged(branchName)}>
+      staged schema
+    </Link>
+  );
+}
 
 export function getMergeBlockers(
   result: BeforeMergeResult | null,
@@ -35,11 +43,8 @@ export function getMergeBlockers(
         </>
       ) : (
         <>
-          Apply or discard the{" "}
-          <Link className="font-medium" to={getStagedSchemaUrl(getBranchQsp(branchName))}>
-            staged schema
-          </Link>{" "}
-          on <strong>{branchName}</strong> before merging.
+          Apply or discard the <StagedSchemaLink branchName={branchName} /> on{" "}
+          <strong>{branchName}</strong> before merging.
         </>
       ),
     });

@@ -7,8 +7,10 @@ import { Separator } from "@/shared/components/aria/separator";
 import { Icon } from "@/shared/components/display/icon";
 
 import { HomeCard } from "@/entities/homepage/ui/home-card";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export const GettingStarted = ({ className }: { className?: string }) => {
+  const href = useAppHref();
   return (
     <HomeCard className={className}>
       <HomeCard.Title>
@@ -79,7 +81,7 @@ export const GettingStarted = ({ className }: { className?: string }) => {
                 Docs
               </GettingStartedContentItem.Link>
               <Separator orientation="vertical" className="h-6" />
-              <GettingStartedContentItem.Link href={"/schema"} hideExternal>
+              <GettingStartedContentItem.Link href={href("/schema")} hideExternal>
                 Explore Schema
               </GettingStartedContentItem.Link>
             </GettingStartedContentItem.Title>

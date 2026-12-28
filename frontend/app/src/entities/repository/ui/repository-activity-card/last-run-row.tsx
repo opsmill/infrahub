@@ -5,7 +5,7 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import type {
   RepositoryLastRun,
   RepositoryRunBranchOutcome,
@@ -64,6 +64,8 @@ function BranchLinks({
   branches: RepositoryRunBranchOutcome[];
   className: string;
 }) {
+  const branchUrls = useBranchUrls();
+
   if (branches.length === 0) return null;
 
   return (
@@ -73,7 +75,7 @@ function BranchLinks({
         {branches.map(({ branchName }) => (
           <li key={branchName} className="min-w-0">
             <Link
-              to={getBranchDetailsUrl(branchName)}
+              to={branchUrls.details(branchName)}
               className="block truncate no-underline decoration-solid hover:underline"
             >
               {branchName}

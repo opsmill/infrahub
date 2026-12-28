@@ -1,13 +1,16 @@
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { CheckRunStartedMessage } from "@/entities/checks/ui/check-run-started-message";
+import {
+  CheckRunStartedMessage,
+  useCheckInstancesUrl,
+} from "@/entities/checks/ui/check-run-started-message";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { checksMutationKeys } from "@/entities/checks/ui/queries/check.query-keys";
 import { useGetNodeCheckDefinitions } from "@/entities/checks/ui/queries/get-node-check-definitions.query";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 import {
-  getRunForNodeMutationCallbacks,
   RunForNodeMenuItem,
+  useRunForNodeMutationCallbacks,
 } from "@/entities/groups/ui/run-for-node-menu-item";
 import { RunForNodeMenuSection } from "@/entities/groups/ui/run-for-node-menu-section";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
@@ -44,6 +47,8 @@ interface RunCheckMenuItemProps {
 }
 
 function RunCheckMenuItem({ definition, node }: RunCheckMenuItemProps) {
+  const checkInstancesUrl = useCheckInstancesUrl();
+
   const nodeLabel = getNodeLabel(node);
   const { currentBranch } = useCurrentBranch();
   const mutationKey = checksMutationKeys.runForNode({
@@ -53,12 +58,10 @@ function RunCheckMenuItem({ definition, node }: RunCheckMenuItemProps) {
   });
   const { mutate } = useRunCheckDefinitionMutation({
     mutationKey,
-    ...getRunForNodeMutationCallbacks({
+    ...useRunForNodeMutationCallbacks({
       startedMessage: (
         <CheckRunStartedMessage
-          definitionId={definition.id}
-          definitionKind={definition.kind}
-          branchName={currentBranch.name}
+          url={checkInstancesUrl(definition.id, currentBranch.name, definition.kind)}
         >
           {`Check ${definition.label} started for ${nodeLabel}.`}
         </CheckRunStartedMessage>

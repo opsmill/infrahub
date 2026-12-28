@@ -2,7 +2,6 @@ import { Button, LinkButton, Tooltip } from "@infrahub/ui";
 import { PencilLineIcon } from "lucide-react";
 import { useState } from "react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
@@ -16,6 +15,7 @@ import {
 } from "@/entities/generators/domain/model/generator";
 import { GeneratorDefinitionRunButton } from "@/entities/generators/ui/generator-definition-run-button";
 import { GeneratorRunButton } from "@/entities/generators/ui/generator-run-button";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
@@ -38,6 +38,8 @@ export function DetailsButtons({
   permission,
   className,
 }: DetailsButtonsProps) {
+  const href = useAppHref();
+
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   const nodeLabel = getNodeLabel(objectDetailsData);
@@ -98,7 +100,7 @@ export function DetailsButtons({
         <LinkButton
           variant="outline"
           size="sm"
-          href={constructPath("/schema", [{ name: "kind", value: schema.kind }])}
+          href={href("/schema", { query: { kind: schema.kind } })}
         >
           <Icon icon="mdi:code-json" />
           Schema

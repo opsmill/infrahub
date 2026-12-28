@@ -55,11 +55,11 @@ if (isUserData(response)) {
 
 ```tsx
 // ❌ Bad — type lie
-<Link to={getObjectDetailsUrl(metadata?.created_by?.__typename!, metadata?.created_by?.id)} />
+<Link to={objectUrls.details(metadata?.created_by?.__typename!, metadata?.created_by?.id)} />
 
 // ✅ Good — narrow with a conditional
 {metadata?.created_by ? (
-  <Link to={getObjectDetailsUrl(metadata.created_by.__typename, metadata.created_by.id)} />
+  <Link to={objectUrls.details(metadata.created_by.__typename, metadata.created_by.id)} />
 ) : null}
 
 // ✅ Good — early return guard at the parent

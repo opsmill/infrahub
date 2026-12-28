@@ -11,7 +11,7 @@ import { getRelationships } from "@/entities/nodes/relationships/domain/use-case
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { nodeSchemasAtom, templateSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../../tests/components/render";
 import { generateBranch } from "../../../../../../../tests/fake/branch";
 import {
   generateFieldMetadata,

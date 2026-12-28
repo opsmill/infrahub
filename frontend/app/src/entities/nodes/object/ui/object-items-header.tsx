@@ -1,13 +1,13 @@
 import { LinkButton } from "@infrahub/ui";
 import { BookTextIcon } from "lucide-react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { Icon } from "@/shared/components/display/icon";
 import { HeaderContainer } from "@/shared/components/layout/header-container";
-import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { getDocumentationUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 interface ObjectItemsHeaderProps {
@@ -15,6 +15,8 @@ interface ObjectItemsHeaderProps {
 }
 
 export function ObjectItemsHeader({ schema }: ObjectItemsHeaderProps) {
+  const href = useAppHref();
+
   return (
     <HeaderContainer className="items-start">
       <div>
@@ -26,7 +28,7 @@ export function ObjectItemsHeader({ schema }: ObjectItemsHeaderProps) {
       <LinkButton
         variant="outline"
         size="sm"
-        href={constructPath("/schema", [{ name: "kind", value: schema.kind }])}
+        href={href("/schema", { query: { kind: schema.kind } })}
       >
         <Icon icon="mdi:code-json" />
         Schema
@@ -35,11 +37,7 @@ export function ObjectItemsHeader({ schema }: ObjectItemsHeaderProps) {
         <LinkButton
           variant="outline"
           size="sm"
-          href={
-            schema.documentation.startsWith("http")
-              ? schema.documentation
-              : INFRAHUB_DOC_LOCAL + schema.documentation
-          }
+          href={getDocumentationUrl(schema.documentation)}
           className="gap-1"
           target="_blank"
           rel="noreferrer"

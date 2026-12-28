@@ -1,17 +1,13 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
-import { getSearchResultsUrl } from "@/entities/search/ui/routing/search-results-urls";
+import { useSearchResultsUrl } from "@/entities/search/ui/routing/search-results-urls";
 
-const initialUrl = `${window.location.pathname}${window.location.search}`;
+import { renderUrlHook } from "../../../../../tests/components/render-url-hook";
 
-describe("getSearchResultsUrl", () => {
-  afterEach(() => {
-    window.history.replaceState(null, "", initialUrl);
-  });
-
-  test("leaves out case sensitivity when the search ignores case", () => {
+describe("useSearchResultsUrl", () => {
+  test("leaves out case sensitivity when the search ignores case", async () => {
     // GIVEN
-    window.history.replaceState(null, "", "/");
+    const getSearchResultsUrl = await renderUrlHook(useSearchResultsUrl);
 
     // WHEN
     const url = getSearchResultsUrl({ search: "atl", caseSensitive: false });
@@ -20,9 +16,9 @@ describe("getSearchResultsUrl", () => {
     expect(url).toBe("/search?q=atl");
   });
 
-  test("keeps case sensitivity when the search uses it", () => {
+  test("keeps case sensitivity when the search uses it", async () => {
     // GIVEN
-    window.history.replaceState(null, "", "/");
+    const getSearchResultsUrl = await renderUrlHook(useSearchResultsUrl);
 
     // WHEN
     const url = getSearchResultsUrl({ search: "atl", caseSensitive: true });
@@ -31,20 +27,23 @@ describe("getSearchResultsUrl", () => {
     expect(url).toBe("/search?q=atl&case_sensitive=true");
   });
 
-  test("keeps the branch and the time of the current page", () => {
+  test("keeps the branch and the time of the current page", async () => {
     // GIVEN
-    window.history.replaceState(null, "", "/objects/InfraDevice?branch=feature&at=2026-11-01");
+    const getSearchResultsUrl = await renderUrlHook(useSearchResultsUrl, {
+      branch: "feature",
+      at: new Date("2026-11-01"),
+    });
 
     // WHEN
     const url = getSearchResultsUrl({ search: "atl", caseSensitive: false });
 
     // THEN
-    expect(url).toBe("/search?q=atl&branch=feature&at=2026-11-01");
+    expect(url).toBe("/search?q=atl&branch=feature&at=2026-11-01T00%3A00%3A00.000Z");
   });
 
-  test("keeps characters that have a meaning in a URL as part of the search text", () => {
+  test("keeps characters that have a meaning in a URL as part of the search text", async () => {
     // GIVEN
-    window.history.replaceState(null, "", "/");
+    const getSearchResultsUrl = await renderUrlHook(useSearchResultsUrl);
 
     // WHEN
     const url = new URL(

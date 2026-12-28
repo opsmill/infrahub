@@ -1,5 +1,5 @@
 import { useGetDiffSummary } from "@/entities/diff/ui/queries/get-diff-summary.query";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
 
 export interface SchemaTabProps {
@@ -8,6 +8,8 @@ export interface SchemaTabProps {
 }
 
 export function SchemaTab({ sourceBranch, proposedChangeId }: SchemaTabProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { isPending, data, error } = useGetDiffSummary({
     branch: sourceBranch,
     proposedChangeId,
@@ -21,7 +23,7 @@ export function SchemaTab({ sourceBranch, proposedChangeId }: SchemaTabProps) {
 
   return (
     <ProposedChangeTab
-      to={getProposedChangeDetailsUrl(proposedChangeId, "schema")}
+      to={proposedChangeUrls.details(proposedChangeId, "schema")}
       label="Schema"
       count={count}
       isCountLoading={isPending}

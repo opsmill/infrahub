@@ -73,16 +73,16 @@ export function RelationshipTable({
   // namespace lives in the route path, not the `namespace` query param that IPAM links
   // rely on. Forward it explicitly so child IP links stay in this namespace instead of
   // falling back to the default one.
-  const identifierOverrideParams =
+  const identifierHrefOptions =
     parentSchema && isOfKind(IP_NAMESPACE_GENERIC, parentSchema)
-      ? [{ name: QSP.IPAM_NAMESPACE, value: parentId }]
+      ? { query: { [QSP.IPAM_NAMESPACE]: parentId } }
       : undefined;
 
   const columns = [
     // No `fields`: this surface cannot reveal, so its defaults are already the whole candidate set.
     ...getObjectTableColumns(relationshipSchema, {
       headerProps: { isDisabled: true },
-      identifierOverrideParams,
+      identifierHrefOptions,
     }),
     getRelationshipActionsColumn({
       parentId,

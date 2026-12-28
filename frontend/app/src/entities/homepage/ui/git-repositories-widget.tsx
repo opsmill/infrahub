@@ -1,7 +1,6 @@
 import { ScrollArea } from "@infrahub/ui";
 import { Collection, ListBox, ListBoxLoadMoreItem } from "react-aria-components";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
@@ -11,6 +10,7 @@ import { EmptyHomeCard } from "@/entities/homepage/ui/empty-home-card";
 import { type GitRepositoryData, GitRepositoryItem } from "@/entities/homepage/ui/git-repository";
 import { HomeCard } from "@/entities/homepage/ui/home-card";
 import { useObjects } from "@/entities/nodes/object/ui/queries/get-objects.query";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import {
   GENERIC_REPOSITORY_KIND,
   REPOSITORY_SYNC_STATUS_ATTRIBUTE_NAME,
@@ -22,6 +22,7 @@ interface GitRepositoriesWidgetProps {
 }
 
 export function GitRepositoriesWidget({ className }: GitRepositoriesWidgetProps) {
+  const objectUrls = useObjectUrls();
   return (
     <HomeCard className={className}>
       <HomeCard.Title>
@@ -29,7 +30,7 @@ export function GitRepositoriesWidget({ className }: GitRepositoriesWidgetProps)
           <Icon icon={"mdi:git"} /> Git repositories
         </Row>
 
-        <HomeCard.Link to={constructPath(`/objects/${GENERIC_REPOSITORY_KIND}`)}>
+        <HomeCard.Link to={objectUrls.details(GENERIC_REPOSITORY_KIND)}>
           View all <Icon icon={"mdi:chevron-right"} />
         </HomeCard.Link>
       </HomeCard.Title>

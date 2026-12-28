@@ -9,6 +9,7 @@ import { Icon } from "@/shared/components/display/icon";
 import Content from "@/shared/components/layout/content";
 import { useTitle } from "@/shared/hooks/useTitle";
 
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import {
   genericSchemasAtom,
   nodeSchemasAtom,
@@ -17,6 +18,8 @@ import {
 } from "@/entities/schema/stores/schema.atom";
 
 function SchemaLayout() {
+  const appHref = useAppHref();
+
   useTitle("Schema");
   const nodes = useAtomValue(nodeSchemasAtom);
   const generics = useAtomValue(genericSchemasAtom);
@@ -32,11 +35,11 @@ function SchemaLayout() {
         className="w-full"
         end={
           <LinkToggleButtonGroup>
-            <LinkToggleButton to="/schema">
+            <LinkToggleButton to={appHref("/schema")}>
               <Icon icon="mdi:format-list-bulleted" />
               List
             </LinkToggleButton>
-            <LinkToggleButton to="/schema/graph">
+            <LinkToggleButton to={appHref("/schema/graph")}>
               <Icon icon="mdi:graph" />
               Graph
             </LinkToggleButton>

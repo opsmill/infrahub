@@ -4,7 +4,7 @@ import { Icon } from "@/shared/components/display/icon";
 import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 
 import { MENU_EXCLUDELIST } from "@/entities/navigation/domain/model/menu";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 type SchemaHelpMenuProps = {
@@ -12,6 +12,8 @@ type SchemaHelpMenuProps = {
 };
 
 export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
+  const objectUrls = useObjectUrls();
+
   const isListViewDisabled = MENU_EXCLUDELIST.includes(schema.kind as string);
 
   const documentationUrl = schema.documentation
@@ -36,7 +38,7 @@ export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
 
           <MenuItem
             isDisabled={isListViewDisabled}
-            href={getObjectDetailsUrl(schema.kind as string)}
+            href={objectUrls.details(schema.kind as string)}
           >
             <Icon icon="mdi:table-eye" className="text-lg text-accent" />
             Open list view

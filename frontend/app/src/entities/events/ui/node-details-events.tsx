@@ -1,7 +1,6 @@
 import { Button } from "@infrahub/ui";
 import React from "react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
@@ -9,6 +8,7 @@ import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
 import { useGetEvents } from "@/entities/events/ui/queries/get-events.query";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { useNodeLabel } from "@/entities/nodes/object/ui/queries/get-display-label.query";
 
@@ -29,6 +29,8 @@ export const NodeEvents = ({
   objectKind?: string;
   maxEvent?: number;
 }) => {
+  const href = useAppHref();
+
   const { isPending, data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useGetEvents({
     parentIds: parentId ? [parentId] : undefined,
     relatedNodeIds: objectId ? [objectId] : undefined,
@@ -88,9 +90,7 @@ export const NodeEvents = ({
       {!parentId && !isLoadingNodeLabel && (
         <div className="flex items-center justify-center">
           <Link
-            to={constructPath("/activities", [
-              { name: QSP.FILTER, value: JSON.stringify([filter]) },
-            ])}
+            to={href("/activities", { query: { [QSP.FILTER]: JSON.stringify([filter]) } })}
             className="p-1 text-center text-sm text-foreground-muted"
           >
             View all activities

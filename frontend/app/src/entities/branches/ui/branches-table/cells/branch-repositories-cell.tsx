@@ -15,8 +15,8 @@ import {
   getRepositoryNoun,
 } from "@/entities/branch-git-status/domain/rules/format-branch-git-status";
 import type { BranchTableRow } from "@/entities/branches/ui/branches-table/branch-table-row";
-import { getBranchDetailsUrl, getBranchQsp } from "@/entities/branches/ui/routing/branch-urls";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 interface BranchRepositoriesCellProps {
   branch: BranchTableRow;
@@ -72,6 +72,9 @@ function FailedRepositoriesNotice({ failed }: { failed: readonly FailedRepositor
 }
 
 function BranchRepositoriesCellContent({ branch }: BranchRepositoriesCellProps) {
+  const objectUrls = useObjectUrls();
+  const branchUrls = useBranchUrls();
+
   const { gitStatus } = branch;
 
   if (gitStatus.status === "pending") return <RepositoriesLoading />;
@@ -101,7 +104,7 @@ function BranchRepositoriesCellContent({ branch }: BranchRepositoriesCellProps) 
   }
 
   const { repository } = first;
-  const href = getObjectDetailsUrl(repository.kind, repository.id, [getBranchQsp(branch.name)]);
+  const href = objectUrls.details(repository.kind, repository.id, { branch: branch.name });
   const moreLabel = `+${others.length} more ${getRepositoryNoun(others.length)} on ${branch.name}`;
 
   return (
@@ -116,7 +119,7 @@ function BranchRepositoriesCellContent({ branch }: BranchRepositoriesCellProps) 
 
         {others.length > 0 && (
           <Link
-            to={getBranchDetailsUrl(branch.name)}
+            to={branchUrls.details(branch.name)}
             aria-label={moreLabel}
             className="shrink-0 text-sm whitespace-nowrap text-foreground-muted hover:underline"
           >

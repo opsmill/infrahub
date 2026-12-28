@@ -14,7 +14,7 @@ import {
   IpPoolUsageBreakdown,
 } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-usage-bar";
 import { formatUsagePercent } from "@/entities/resource-manager/ui/pool/format-usage-percent";
-import { getIpPoolResourceUrl } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
+import { useIpPoolUrls } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
 
 interface NoResourcesCardProps {
   poolKind: IpPoolKind;
@@ -68,6 +68,7 @@ export function IpPoolResourcesCard({
   areWeightsUnavailable = false,
   selectedResourceId,
 }: IpPoolResourcesCardProps) {
+  const poolUrls = useIpPoolUrls();
   if (resources.length === 0) return <NoResourcesCard poolKind={poolKind} />;
 
   return (
@@ -95,11 +96,12 @@ export function IpPoolResourcesCard({
             : []
         }
         items={resources}
+        dependencies={[poolUrls, poolId]}
       >
         {(resource) => (
           <ListBoxItem
             id={resource.id}
-            href={getIpPoolResourceUrl(poolId, resource.id)}
+            href={poolUrls.resource(poolId, resource.id)}
             textValue={resource.display_label}
             className="flex-col items-stretch gap-1.5 rounded-xl px-2.5 py-2"
           >

@@ -8,7 +8,7 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { DELETE_BRANCH_SCOPE, ModalDeleteBranch } from "@/entities/branches/ui/modal-delete-branch";
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { StickyRightCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 
 export interface BranchActionsCellProps {
@@ -16,6 +16,8 @@ export interface BranchActionsCellProps {
 }
 
 export function BranchActionsCell({ branch }: BranchActionsCellProps) {
+  const branchUrls = useBranchUrls();
+
   const { isAuthenticated } = useAuth();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation();
@@ -42,7 +44,7 @@ export function BranchActionsCell({ branch }: BranchActionsCellProps) {
 
           <Popover placement="bottom end">
             <Menu aria-label="Branch actions">
-              <MenuItem href={getBranchDetailsUrl(branch.name)}>
+              <MenuItem href={branchUrls.details(branch.name)}>
                 <Icon icon="mdi:arrow-expand" />
                 <span>View details</span>
               </MenuItem>

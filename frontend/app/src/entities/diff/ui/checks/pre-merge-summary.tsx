@@ -2,7 +2,7 @@ import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
 
 import { usePreMergeRun } from "@/entities/diff/ui/queries/pre-merge-run";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
   getCalculationWarning,
@@ -51,6 +51,8 @@ export function useSchemaCheck({
   sourceBranch,
   destinationBranch,
 }: SchemaCheckProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const query = useGetBeforeMergeResult(
     { branchName: sourceBranch },
     { enabled: enabled && isAuthenticated }
@@ -61,7 +63,7 @@ export function useSchemaCheck({
   const details = (
     <Link
       className="text-sm font-medium whitespace-nowrap"
-      to={getProposedChangeDetailsUrl(proposedChangeId, "schema-migrations")}
+      to={proposedChangeUrls.details(proposedChangeId, "schema-migrations")}
     >
       Schema Migrations
     </Link>

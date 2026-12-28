@@ -15,7 +15,7 @@ import {
 import { IpPoolResourcesCard } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-resources-card";
 import { useGetIpPool } from "@/entities/resource-manager/ui/queries/get-ip-pool.query";
 import { useGetIpPoolUtilization } from "@/entities/resource-manager/ui/queries/get-ip-pool-utilization.query";
-import { getIpPoolResourceUrl } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
+import { useIpPoolUrls } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 export interface IpPoolDetailsPageProps {
@@ -53,6 +53,7 @@ interface IpPoolBodyProps {
 }
 
 function IpPoolBody({ poolId, poolKind }: IpPoolBodyProps) {
+  const poolUrls = useIpPoolUrls();
   const { resourceId } = useParams<{ resourceId?: string }>();
   const { data: utilization, error, isPending } = useGetIpPoolUtilization(poolId);
 
@@ -64,7 +65,7 @@ function IpPoolBody({ poolId, poolKind }: IpPoolBodyProps) {
   const [onlyResource] = resources;
 
   if (!resourceId && resources.length === 1 && onlyResource) {
-    return <Navigate replace to={getIpPoolResourceUrl(poolId, onlyResource.id)} />;
+    return <Navigate replace to={poolUrls.resource(poolId, onlyResource.id)} />;
   }
 
   const selectedResourceId = resourceId ?? null;

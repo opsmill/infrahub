@@ -1,9 +1,8 @@
-import type { overrideQueryParams } from "@/shared/api/rest/fetch";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { Link } from "@/shared/components/ui/link";
 import { pluralize } from "@/shared/utils/string";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type {
   FailingNode,
   FailingNodes,
@@ -23,13 +22,15 @@ export function FailingNodeLink({
   branchParam,
 }: {
   node: FailingNode;
-  branchParam?: overrideQueryParams;
+  branchParam?: string | null;
 }) {
+  const objectUrls = useObjectUrls();
+
   const label = node.display_label ?? node.id;
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-sm">
-      {node.kind && branchParam ? (
-        <Link to={getObjectDetailsUrl(node.kind, node.id, [branchParam])}>{label}</Link>
+      {node.kind && branchParam !== undefined ? (
+        <Link to={objectUrls.details(node.kind, node.id, { branch: branchParam })}>{label}</Link>
       ) : (
         <span>{label}</span>
       )}
@@ -46,7 +47,7 @@ export function FailingNodeList({
   "aria-label": ariaLabel,
 }: {
   failingNodes: FailingNodes;
-  branchParam?: overrideQueryParams;
+  branchParam?: string | null;
   "aria-label"?: string;
 }) {
   const notShown = failingNodes.count - failingNodes.items.length;

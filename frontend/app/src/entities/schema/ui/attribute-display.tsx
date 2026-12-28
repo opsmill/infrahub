@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import type { components } from "@/shared/api/rest/types.generated";
 import Accordion from "@/shared/components/display/accordion";
 import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 
@@ -131,6 +131,8 @@ const getPoolRanges = ({ start_range, end_range, ranges }: NumberPoolParameters)
 };
 
 const AttributeParameters = ({ attribute }: { attribute: AttributeSchema }) => {
+  const appHref = useAppHref();
+
   if (attribute.kind === "Text") {
     const parameters = attribute.parameters as components["schemas"]["TextAttributeParametersRead"];
     return (
@@ -173,7 +175,7 @@ const AttributeParameters = ({ attribute }: { attribute: AttributeSchema }) => {
           <PropertyRow
             title="Number pool"
             value={
-              <Link to={constructPath(`/resource-manager/${parameters.number_pool_id}`)}>
+              <Link to={appHref(`/resource-manager/${parameters.number_pool_id}`)}>
                 <NodeLabel id={parameters.number_pool_id ?? undefined} />
               </Link>
             }

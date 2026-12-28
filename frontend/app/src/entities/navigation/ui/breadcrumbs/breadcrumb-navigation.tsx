@@ -14,6 +14,7 @@ import { BreadcrumbRoleManagement } from "@/entities/navigation/ui/breadcrumbs/b
 import { BreadcrumbSchemaViewer } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-schema-viewer";
 import { BreadcrumbSearchResults } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-search-results";
 import { BreadcrumbTasks } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-tasks";
+import { ROLE_MANAGEMENT_PATH } from "@/entities/role-manager/ui/routing/role-management-tabs";
 import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
 
 export function BreadcrumbNavigation() {
@@ -59,7 +60,7 @@ export function BreadcrumbNavigation() {
     return <BreadcrumbSchemaViewer />;
   }
 
-  if (matchPath({ path: "/role-management", end: false }, pathname)) {
+  if (matchPath({ path: ROLE_MANAGEMENT_PATH, end: false }, pathname)) {
     return <BreadcrumbRoleManagement />;
   }
 

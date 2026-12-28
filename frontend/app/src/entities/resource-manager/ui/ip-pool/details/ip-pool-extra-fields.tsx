@@ -10,7 +10,7 @@ import type {
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import {
   getIpPoolExtraFields,
   type IpPoolExtraFields,
@@ -66,6 +66,7 @@ interface RelationshipValueProps {
 }
 
 function RelationshipValue({ pool, name }: RelationshipValueProps) {
+  const objectUrls = useObjectUrls();
   const relationship = pool[name];
   const peer = isNodeRelationshipOne(relationship) ? relationship.node : null;
 
@@ -75,7 +76,7 @@ function RelationshipValue({ pool, name }: RelationshipValueProps) {
 
   return (
     <Link
-      to={getObjectDetailsUrl(peer.__typename, peer.id)}
+      to={objectUrls.details(peer.__typename, peer.id)}
       title={label}
       className="text-foreground"
     >

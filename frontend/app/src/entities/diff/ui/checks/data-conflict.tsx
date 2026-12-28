@@ -8,7 +8,7 @@ import { Id } from "@/shared/components/ui/id";
 import { classNames } from "@/shared/utils/common";
 
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 /** The backend stores any attribute value, including null, as the previous and new value. */
@@ -51,6 +51,8 @@ const valueText = (value: unknown) => {
 };
 
 export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const proposedChange = useProposedChange();
   const schemaLabels = useAtomValue(schemaKindLabelState);
 
@@ -58,7 +60,7 @@ export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => 
     return null;
   }
 
-  const url = `${getProposedChangeDetailsUrl(proposedChange.id, "data")}#${id}`;
+  const url = `${proposedChangeUrls.details(proposedChange.id, "data")}#${id}`;
 
   const destinationBranch = proposedChange.destination_branch.value;
 

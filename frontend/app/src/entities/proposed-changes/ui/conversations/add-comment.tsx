@@ -1,7 +1,7 @@
 import { Button, LinkButton } from "@infrahub/ui";
 import type React from "react";
+import { useLocation } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import TextareaField from "@/shared/components/form/fields/textarea.field";
 import { isRequired } from "@/shared/components/form/utils/validation";
@@ -21,6 +21,8 @@ interface AddCommentProps {
 }
 
 export const AddComment = ({ ref, onSubmit, onCancel }: AddCommentProps) => {
+  const location = useLocation();
+
   const { isAuthenticated } = useAuth();
 
   if (isAuthenticated) {
@@ -59,7 +61,12 @@ export const AddComment = ({ ref, onSubmit, onCancel }: AddCommentProps) => {
 
   return (
     <div>
-      <LinkButton size="sm" variant="primary" href={constructPath("/login")}>
+      <LinkButton
+        size="sm"
+        variant="primary"
+        href="/login"
+        routerOptions={{ state: { from: location } }}
+      >
         Login
       </LinkButton>{" "}
       to be able to add a comment.

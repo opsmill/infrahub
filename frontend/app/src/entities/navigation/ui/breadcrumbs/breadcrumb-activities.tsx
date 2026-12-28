@@ -1,18 +1,17 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 import { useParams } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 export function BreadcrumbActivities() {
+  const href = useAppHref();
   const { activityId } = useParams();
 
   return (
     <Breadcrumbs data-testid="breadcrumb-activities">
-      <BreadcrumbItem href={constructPath("/activities")}>Activities</BreadcrumbItem>
+      <BreadcrumbItem href={href("/activities")}>Activities</BreadcrumbItem>
       {activityId && (
-        <BreadcrumbItem href={constructPath(`/activities/${activityId}`)}>
-          {activityId}
-        </BreadcrumbItem>
+        <BreadcrumbItem href={href(`/activities/${activityId}`)}>{activityId}</BreadcrumbItem>
       )}
     </Breadcrumbs>
   );

@@ -24,7 +24,7 @@ import {
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
   STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 const APPLYING_REASON = "The staged schema is being applied.";
 
@@ -130,6 +130,8 @@ interface StagedSchemaChangeActionsProps {
 
 /** Apply, Recalculate impact and Discard on one line; an unavailable one says why in its tooltip. */
 export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeActionsProps) {
+  const taskUrls = useTaskUrls();
+
   const [confirm, setConfirm] = React.useState<{
     action: "apply" | "discard";
     mark: string;
@@ -138,7 +140,7 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
   const { denial, writeDenial } = useCanManageStagedSchema(change.branch);
   const location = { branchName: change.branch, schemaChangeId: change.id };
   const { waitForStart: waitForApply } = useRefreshStagedUntilStarted(change, state);
-  const taskLink = (taskId: string) => <Link to={getTaskDetailsUrl(taskId)}>View task</Link>;
+  const taskLink = (taskId: string) => <Link to={taskUrls.details(taskId)}>View task</Link>;
   const apply = useApplyStagedSchemaChange(
     location,
     (taskId) => {

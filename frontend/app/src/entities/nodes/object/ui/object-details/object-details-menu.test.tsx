@@ -7,7 +7,7 @@ import type { NodePermissionData, Permission } from "@/entities/permission/domai
 import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../../tests/components/utils";
 import {
   generateNodePermissionData,

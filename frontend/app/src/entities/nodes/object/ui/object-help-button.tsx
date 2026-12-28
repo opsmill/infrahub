@@ -1,9 +1,10 @@
 import { Button, type ButtonProps, Menu, MenuItem, MenuTrigger, Popover } from "@infrahub/ui";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
-import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 import { QSP } from "@/shared/config/qsp";
+
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
+import { getDocumentationUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 interface ObjectHelpButtonProps extends ButtonProps {
   className?: string;
@@ -12,11 +13,9 @@ interface ObjectHelpButtonProps extends ButtonProps {
 }
 
 export const ObjectHelpButton = ({ documentationUrl, kind, ...props }: ObjectHelpButtonProps) => {
-  const docFullUrl = documentationUrl
-    ? documentationUrl.startsWith("http")
-      ? documentationUrl
-      : `${INFRAHUB_DOC_LOCAL}${documentationUrl}`
-    : "";
+  const href = useAppHref();
+
+  const docFullUrl = documentationUrl ? getDocumentationUrl(documentationUrl) : "";
 
   return (
     <MenuTrigger>
@@ -37,10 +36,7 @@ export const ObjectHelpButton = ({ documentationUrl, kind, ...props }: ObjectHel
             <Icon icon="mdi:open-in-new" />
           </MenuItem>
 
-          <MenuItem
-            isDisabled={!kind}
-            href={constructPath("/schema", [{ name: QSP.KIND, value: kind }])}
-          >
+          <MenuItem isDisabled={!kind} href={href("/schema", { query: { [QSP.KIND]: kind } })}>
             <Icon icon="mdi:code-json" className="text-lg" />
             Schema
           </MenuItem>

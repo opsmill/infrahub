@@ -1,92 +1,72 @@
-import { describe, expect, it, vi } from "vitest";
-
-import { constructPath, getCurrentQsp } from "@/shared/api/rest/fetch";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildClearBranchIfCurrent,
   buildNavigateToPage,
 } from "./use-navigate-after-branch-removal";
 
-vi.mock("@/shared/api/rest/fetch", () => ({
-  constructPath: vi.fn(),
-  getCurrentQsp: vi.fn(),
-}));
-
-vi.mock("@/shared/config/qsp", () => ({
-  QSP: { BRANCH: "branch" },
-}));
-
-const constructPathMock = vi.mocked(constructPath);
-const getCurrentQspMock = vi.mocked(getCurrentQsp);
+const initialUrl = window.location.href;
+afterEach(() => {
+  window.history.replaceState(null, "", initialUrl);
+});
 
 describe("buildNavigateToPage", () => {
   it("should strip branch QSP when deleted branch matches current branch", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams("branch=feature-1"));
-    constructPathMock.mockReturnValue("/branches");
+    window.history.replaceState(null, "", "/branches?branch=feature-1");
     const navigateToPage = buildNavigateToPage(navigate);
 
     // WHEN
     navigateToPage("/branches", "feature-1");
 
     // THEN
-    expect(constructPathMock).toHaveBeenCalledWith("/branches", [
-      { name: "branch", exclude: true },
-    ]);
     expect(navigate).toHaveBeenCalledWith("/branches", { replace: true });
   });
 
   it("should preserve branch QSP when deleted branch does not match current branch", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams("branch=main"));
-    constructPathMock.mockReturnValue("/branches?branch=main");
+    window.history.replaceState(null, "", "/branches?branch=main");
     const navigateToPage = buildNavigateToPage(navigate);
 
     // WHEN
     navigateToPage("/branches", "feature-1");
 
     // THEN
-    expect(constructPathMock).toHaveBeenCalledWith("/branches");
     expect(navigate).toHaveBeenCalledWith("/branches?branch=main", { replace: true });
   });
 
   it("should preserve branch QSP when deletedBranchName is undefined", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams("branch=main"));
-    constructPathMock.mockReturnValue("/branches?branch=main");
+    window.history.replaceState(null, "", "/branches?branch=main");
     const navigateToPage = buildNavigateToPage(navigate);
 
     // WHEN
     navigateToPage("/branches");
 
     // THEN
-    expect(constructPathMock).toHaveBeenCalledWith("/branches");
     expect(navigate).toHaveBeenCalledWith("/branches?branch=main", { replace: true });
   });
 
   it("should navigate when no branch QSP is set", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams());
-    constructPathMock.mockReturnValue("/branches");
+    window.history.replaceState(null, "", "/branches");
     const navigateToPage = buildNavigateToPage(navigate);
 
     // WHEN
     navigateToPage("/branches", "feature-1");
 
     // THEN
-    expect(constructPathMock).toHaveBeenCalledWith("/branches");
     expect(navigate).toHaveBeenCalledWith("/branches", { replace: true });
   });
 
   it("should pass the navigation state to the target page", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams());
-    constructPathMock.mockReturnValue("/branches");
+    window.history.replaceState(null, "", "/branches");
     const navigateToPage = buildNavigateToPage(navigate);
 
     // WHEN
@@ -101,28 +81,43 @@ describe("buildNavigateToPage", () => {
 });
 
 describe("buildClearBranchIfCurrent", () => {
+  it("uses the location at completion and leaves unrelated parameters and the fragment intact", () => {
+    const navigate = vi.fn();
+    window.history.replaceState(null, "", "/branches?branch=first");
+    const clear = buildClearBranchIfCurrent(navigate);
+
+    window.history.replaceState(null, "", "/tasks?branch=second&filter=a&filter=b#logs");
+    clear("first");
+    expect(navigate).not.toHaveBeenCalled();
+
+    clear("second");
+    expect(navigate).toHaveBeenCalledWith(
+      { pathname: "/tasks", search: "filter=a&filter=b", hash: "#logs" },
+      { replace: true }
+    );
+  });
+
   it("should clear branch QSP when deleted branch matches current branch", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams("branch=feature-1"));
+    window.history.replaceState(null, "", "/branches?branch=feature-1");
     const currentPathname = window.location.pathname;
-    constructPathMock.mockReturnValue(currentPathname);
     const clearBranchIfCurrent = buildClearBranchIfCurrent(navigate);
 
     // WHEN
     clearBranchIfCurrent("feature-1");
 
     // THEN
-    expect(constructPathMock).toHaveBeenCalledWith(currentPathname, [
-      { name: "branch", exclude: true },
-    ]);
-    expect(navigate).toHaveBeenCalledWith(currentPathname, { replace: true });
+    expect(navigate).toHaveBeenCalledWith(
+      { pathname: currentPathname, search: "", hash: "" },
+      { replace: true }
+    );
   });
 
   it("should not navigate when deleted branch does not match current branch", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams("branch=main"));
+    window.history.replaceState(null, "", "/branches?branch=main");
     const clearBranchIfCurrent = buildClearBranchIfCurrent(navigate);
 
     // WHEN
@@ -135,7 +130,7 @@ describe("buildClearBranchIfCurrent", () => {
   it("should not navigate when deletedBranchName is undefined", () => {
     // GIVEN
     const navigate = vi.fn();
-    getCurrentQspMock.mockReturnValue(new URLSearchParams("branch=main"));
+    window.history.replaceState(null, "", "/branches?branch=main");
     const clearBranchIfCurrent = buildClearBranchIfCurrent(navigate);
 
     // WHEN

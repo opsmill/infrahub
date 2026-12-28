@@ -13,7 +13,7 @@ import { classNames } from "@/shared/utils/common";
 import { useGetTreeNodesByParent } from "@/entities/nodes/hierarchy/ui/queries/get-tree-nodes-by-parent.query";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
@@ -29,6 +29,8 @@ export function ObjectHierarchyTree({
   currentNodeId,
   defaultExpandedIds,
 }: ObjectHierarchyTreeProps) {
+  const objectUrls = useObjectUrls();
+
   const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useGetTreeNodesByParent({
       objectKind: treeSchema.kind!,
@@ -60,7 +62,7 @@ export function ObjectHierarchyTree({
   return (
     <>
       <Link
-        to={getObjectDetailsUrl(treeSchema.kind!)}
+        to={objectUrls.details(treeSchema.kind!)}
         className="block p-2 text-sm text-subtle hover:underline"
       >
         {treeSchema.label}
@@ -107,6 +109,8 @@ export function ObjectTreeItem({
   currentNodeId,
   defaultExpanded = false,
 }: ObjectTreeItemProps) {
+  const objectUrls = useObjectUrls();
+
   const [isExpanded, setExpanded] = React.useState(defaultExpanded);
   const { data, fetchNextPage, isFetchingNextPage, isPending, hasNextPage } =
     useGetTreeNodesByParent(
@@ -125,7 +129,7 @@ export function ObjectTreeItem({
     <TreeItem
       id={node.id}
       textValue={nodeLabel}
-      href={getObjectDetailsUrl(node.__typename, node.id)}
+      href={objectUrls.details(node.__typename, node.id)}
       className={classNames(
         currentNodeId === node.id &&
           "bg-selected text-selected-foreground shadow-selected hover:bg-selected-highlight"

@@ -2,16 +2,18 @@ import type { ReactElement } from "react";
 
 import type { StandardEvent } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
-export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => ReactElement> = {
+export const STANDARD_EVENTS_MAPPING: Record<
+  string,
+  (props: StandardEvent, objectUrls: ReturnType<typeof useObjectUrls>) => ReactElement
+> = {
   "infrahub.schema.update": () => {
     return <div className="flex flex-wrap items-center gap-1">updated the schema</div>;
   },
-  "infrahub.repository.update_commit": (props) => {
+  "infrahub.repository.update_commit": (props, objectUrls) => {
     return (
       <div className="flex flex-wrap items-center gap-1">
         updated the commit
@@ -19,9 +21,9 @@ export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => R
         from repository
         <Link
           className="text-foreground"
-          to={getObjectDetailsUrl("CoreRepository", props.payload?.repository_id, [
-            { name: QSP.BRANCH, value: props.payload?.context?.branch?.name },
-          ])}
+          to={objectUrls.details("CoreRepository", props.payload?.repository_id, {
+            sourceBranch: props.payload?.context?.branch?.name,
+          })}
         >
           {props.payload?.repository_name}
         </Link>
@@ -31,6 +33,7 @@ export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => R
 };
 
 export const StandardEventTitle = (props: StandardEvent) => {
+  const objectUrls = useObjectUrls();
   const { event, account_id, occurred_at } = props;
 
   return (
@@ -38,7 +41,7 @@ export const StandardEventTitle = (props: StandardEvent) => {
       <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
 
       <div className="text-foreground-muted">
-        {STANDARD_EVENTS_MAPPING[event] && STANDARD_EVENTS_MAPPING[event](props)}
+        {STANDARD_EVENTS_MAPPING[event] && STANDARD_EVENTS_MAPPING[event](props, objectUrls)}
 
         {!STANDARD_EVENTS_MAPPING[event] && event}
       </div>

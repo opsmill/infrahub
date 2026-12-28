@@ -1,4 +1,3 @@
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import Content from "@/shared/components/layout/content";
@@ -8,10 +7,13 @@ import { useRequiredParams } from "@/shared/hooks/use-required-params";
 import { useTitle } from "@/shared/hooks/useTitle";
 
 import { useGetTaskDetailsTitle } from "@/entities/tasks/ui/queries/get-task-details-title.query";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import { TaskActions } from "@/entities/tasks/ui/task-actions";
 import { TaskItemDetails } from "@/entities/tasks/ui/task-item-details";
 
 const TaskDetailsPage = () => {
+  const taskUrls = useTaskUrls();
+
   useTitle("Task Details");
   const { taskId } = useRequiredParams("taskId");
 
@@ -38,7 +40,7 @@ const TaskDetailsPage = () => {
   const title = (
     <div className="flex items-center gap-2">
       <div className="flex text-sm font-normal">
-        <Link to={constructPath("/tasks")} className="flex items-center p-2">
+        <Link to={taskUrls.list()} className="flex items-center p-2">
           <Icon icon={"mdi:chevron-left"} />
           All tasks
         </Link>

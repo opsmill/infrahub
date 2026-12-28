@@ -6,6 +6,7 @@ import { Notice } from "@/shared/components/ui/notice";
 import { classNames } from "@/shared/utils/common";
 
 import type { LicenseNotice as LicenseNoticeContent } from "@/entities/license/domain/rules/license-banner";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 
 interface LicenseNoticeProps {
   notice: LicenseNoticeContent;
@@ -14,6 +15,7 @@ interface LicenseNoticeProps {
 }
 
 export function LicenseNotice({ notice, className, ref }: LicenseNoticeProps) {
+  const href = useAppHref();
   const { message, link, tone } = notice;
 
   return (
@@ -30,7 +32,7 @@ export function LicenseNotice({ notice, className, ref }: LicenseNoticeProps) {
         {link && (
           <>
             {" "}
-            <Link to={link.href} {...newTabProps(link.href)}>
+            <Link to={href(link.href)} {...newTabProps(link.href)}>
               {link.label}
             </Link>
           </>

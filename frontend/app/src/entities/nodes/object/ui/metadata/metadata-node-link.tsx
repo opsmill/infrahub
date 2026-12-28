@@ -11,7 +11,7 @@ import {
   ProfileBadge,
   TemplateBadge,
 } from "@/entities/nodes/object/ui/metadata/profile-template-badges";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -20,6 +20,8 @@ interface MetadataNodeProps {
 }
 
 export function MetadataNodeLink({ node }: MetadataNodeProps) {
+  const objectUrls = useObjectUrls();
+
   const { isProfile, isTemplate } = useSchema(node.__typename);
 
   if (isProfile) return <ProfileBadge node={node} />;
@@ -32,7 +34,7 @@ export function MetadataNodeLink({ node }: MetadataNodeProps) {
     <Row className="min-w-0 gap-1.5">
       <NodeKindIcon node={node} />
       <Link
-        to={getObjectDetailsUrl(node.__typename, node.id)}
+        to={objectUrls.details(node.__typename, node.id)}
         title={label}
         className="min-w-0 truncate"
       >

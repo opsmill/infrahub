@@ -7,7 +7,7 @@ import Kbd, { MODIFIER_KEY } from "@/shared/components/ui/kbd";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
@@ -16,8 +16,8 @@ import {
   useGetSearchAnywhere,
 } from "@/entities/search/ui/queries/search-anywhere.query";
 import {
-  getSearchResultsUrl,
   OpenedFromSearchDialogState,
+  useSearchResultsUrl,
 } from "@/entities/search/ui/routing/search-results-urls";
 import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/search/ui/search-anywhere/search-anywhere-item";
@@ -96,20 +96,23 @@ interface ViewAllSearchResultsProps {
   caseSensitive: boolean;
 }
 
-const ViewAllSearchResults = ({ search, caseSensitive }: ViewAllSearchResultsProps) => (
-  <SearchAnywhereItem
-    to={getSearchResultsUrl({ search, caseSensitive })}
-    state={OpenedFromSearchDialogState}
-    value="view-all-search-results"
-    aria-keyshortcuts="Meta+Enter Control+Enter"
-    className="justify-between text-foreground-muted"
-  >
-    <span className="min-w-0 truncate">
-      View all results for <q className="font-medium text-foreground">{search}</q>
-    </span>
-    <Kbd keys={[MODIFIER_KEY, "enter"]} className="shrink-0" />
-  </SearchAnywhereItem>
-);
+const ViewAllSearchResults = ({ search, caseSensitive }: ViewAllSearchResultsProps) => {
+  const resultsUrl = useSearchResultsUrl();
+  return (
+    <SearchAnywhereItem
+      to={resultsUrl({ search, caseSensitive })}
+      state={OpenedFromSearchDialogState}
+      value="view-all-search-results"
+      aria-keyshortcuts="Meta+Enter Control+Enter"
+      className="justify-between text-foreground-muted"
+    >
+      <span className="min-w-0 truncate">
+        View all results for <q className="font-medium text-foreground">{search}</q>
+      </span>
+      <Kbd keys={[MODIFIER_KEY, "enter"]} className="shrink-0" />
+    </SearchAnywhereItem>
+  );
+};
 
 interface SearchNodesHeadingProps {
   count: number;
@@ -127,11 +130,13 @@ type NodesOptionsProps = {
 };
 
 export const NodesOptions = ({ node }: NodesOptionsProps) => {
+  const objectUrls = useObjectUrls();
+
   const { schema } = useSchema(node.kind);
 
   if (!schema) return null;
 
-  const url = getObjectDetailsUrl(node.kind, node.id);
+  const url = objectUrls.details(node.kind, node.id);
 
   // Selectable while its details load, so Enter does not skip the row and open the next one.
   return (

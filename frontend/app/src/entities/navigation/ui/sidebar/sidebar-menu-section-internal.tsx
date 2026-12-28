@@ -2,20 +2,21 @@ import { Menu, MenuItem, MenuTrigger, Popover, SubmenuTrigger } from "@infrahub/
 import { Button as AriaButton } from "react-aria-components";
 import { Link } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Col } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { useSidebar } from "@/shared/components/layout/sidebar";
 import { classNames } from "@/shared/utils/common";
 
 import type { MenuItem as NavigationMenuItem } from "@/entities/navigation/domain/model/menu";
+import { useAppHref } from "@/entities/navigation/ui/routing/use-app-href";
 import { CollapsedSidebarMenuItem } from "@/entities/navigation/ui/sidebar/collapsed-sidebar-menu-item";
 import { menuNavigationItemStyle } from "@/entities/navigation/ui/sidebar/styles";
 
 function RecursiveInternalMenuItem({ item }: { item: NavigationMenuItem }) {
+  const href = useAppHref();
   if (!item.children?.length) {
     return (
-      <MenuItem href={constructPath(item.path)} textValue={item.label || item.name}>
+      <MenuItem href={href(item.path)} textValue={item.label || item.name}>
         <Icon icon={item.icon} className="size-4" />
         {item.label}
       </MenuItem>
@@ -40,16 +41,16 @@ function RecursiveInternalMenuItem({ item }: { item: NavigationMenuItem }) {
 }
 
 function CollapsedMenuItemLink({ item }: { item: NavigationMenuItem }) {
+  const href = useAppHref();
   return (
-    <Link to={constructPath(item.path)} tabIndex={-1}>
-      <CollapsedSidebarMenuItem icon={item.icon} tooltipContent={item.label} />
-    </Link>
+    <CollapsedSidebarMenuItem icon={item.icon} tooltipContent={item.label} href={href(item.path)} />
   );
 }
 
 function ExpandedMenuItemLink({ item }: { item: NavigationMenuItem }) {
+  const href = useAppHref();
   return (
-    <Link to={constructPath(item.path)} className={menuNavigationItemStyle}>
+    <Link to={href(item.path)} className={menuNavigationItemStyle}>
       <Icon icon={item.icon} className="size-4 shrink-0" />
       <span className="truncate text-sm" title={item.label}>
         {item.label}
