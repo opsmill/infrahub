@@ -106,9 +106,7 @@ def refuse_rebase_for_data_constraints(
 
 def describe_rebase_ended_by_another_worker(*, branch_name: str) -> str:
     """Return the error of a rebase that another worker ended while it still ran."""
-    return (
-        f"The rebase of branch '{branch_name}' did not complete, because another worker ended it. {REBASE_AGAIN_ADVICE}"
-    )
+    return f"Failed to rebase branch '{branch_name}'. {REBASE_AGAIN_ADVICE}"
 
 
 def describe_running_rebase(*, branch_name: str) -> str:
