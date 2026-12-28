@@ -52,7 +52,7 @@ of the project, also when the request is about some of them, because later runs 
 | `question` | The goal that the project states for its CI. When it states none: which tests to make cheaper next |
 | `repo`, `branch` | The git remote, and the branch that pull requests merge into. When there are several, the one with the most passed runs of the test jobs |
 | `workflow`, `event`, `jobs` | The CI workflow files, and the job names of one passed run (`gh run view <run> --json jobs`). Leave out benchmarks |
-| `codecov` | `true` when the repository is public and the CI workflow uploads test results to Codecov (`report_type: test_results`, or the action `codecov/test-results-action`). `false` when it uploads only coverage, or nothing |
+| `codecov` | `true` when the repository is public and the CI workflow uploads test results to Codecov (`report_type: test_results`, or the action `codecov/test-results-action`). `false` when it uploads only coverage or nothing, or when the pytest settings leave the setup out of the reports (`junit_duration_report = "call"`) |
 | `days` | 7, or more until at least two passed runs are in them. The comparison needs two on each side, and looks back four times as many days |
 | `minimum_saving_minutes` | 3% of the total duration of these jobs in one passed run, in whole minutes, and at least 1 |
 | `guides` | The files that the project's agent or contributor instructions name for writing and measuring tests, or `[]` |
@@ -121,9 +121,10 @@ How to read the numbers:
 **Codecov is the second source** when the frame says `codecov = true`. The script reads its times for the same
 tests and the same runs:
 
-- `codecov_machine_seconds`: the time that pytest measured for the tests of the file. Use it in place of
-  `machine_seconds`, also in the estimate and the proposal, because the logs charge a pause of the CI worker to a
-  test. The script already sorts by it, and `slowest_tests` and `first_test_seconds` come from it too.
+- `codecov_machine_seconds`: the time that pytest measured for the tests of the file, with setup and teardown. Use
+  it in place of `machine_seconds`, also in the estimate and the proposal, because the logs charge a pause of the
+  CI worker to a test. The script already sorts by it, and `slowest_tests` and `first_test_seconds` come from it
+  too.
 - `became_slower_in`: the commits between the last run with the old time and the first run with the new time.
   `git log --oneline <became_slower_in>` lists them after a `git fetch`. When the time did not move from another
   test, look for the cause in them first.

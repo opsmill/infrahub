@@ -74,10 +74,6 @@ MIN_RUNS_TO_COMPARE = 2
 # Most runs to search on each side of the comparison for jobs that passed.
 MAX_RUNS_SEARCHED = 30
 
-# Codecov times are not used below this share of the time from the logs. With the setup and the teardown in
-# them, they have about 98%.
-MIN_CODECOV_SHARE = 0.9
-
 SLOWEST_TESTS_PER_FILE = 3
 
 DOWNLOAD_THREADS = 8
@@ -745,13 +741,6 @@ def _codecov_times(job: JobTimes, seconds: dict[tuple[str, str], float]) -> JobT
     return replace(job, start_seconds=0.0, first_tests=frozenset(), results=results)
 
 
-def _share_of_logs(codecov: Iterable[JobTimes], logs: Iterable[JobTimes]) -> float | None:
-    """Return the Codecov time of the tests that both sources have, as a share of their time in the logs."""
-    codecov_times, log_times = _median_times(codecov), _median_times(logs)
-    in_logs = sum(log_times[test] for test in codecov_times)
-    return sum(codecov_times.values()) / in_logs if in_logs else None
-
-
 def _names(runs: Sequence[int]) -> str:
     return f"run{'s' if len(runs) > 1 else ''} {', '.join(str(run) for run in runs)}"
 
@@ -759,7 +748,7 @@ def _names(runs: Sequence[int]) -> str:
 def read_codecov(
     period: Period, read: Callable[[int], dict[tuple[str, str], float]]
 ) -> tuple[list[JobTimes], list[str]]:
-    """Read the Codecov times for the tests of a period, and the warnings about runs that have none to use.
+    """Read the Codecov times for the tests of a period, and a warning that names the runs without any.
 
     Raises:
         CodecovError: If Codecov cannot be read.
@@ -769,30 +758,12 @@ def read_codecov(
     with ThreadPoolExecutor(CODECOV_THREADS) as pool:
         seconds_of_run = dict(zip(runs, pool.map(read, runs), strict=True))
 
-    times: list[JobTimes] = []
-    without_results: list[int] = []
-    low_shares: dict[int, float] = {}
-    for run in runs:
-        logs = [job for job in period.jobs if job.run == run]
-        codecov = [_codecov_times(job, seconds_of_run[run]) for job in logs]
-        share = _share_of_logs(codecov, logs)
-        if share is None:
-            without_results.append(run)
-        elif share < MIN_CODECOV_SHARE:
-            low_shares[run] = share
-        else:
-            times.extend(codecov)
-
-    warnings: list[str] = []
-    if without_results:
-        warnings.append(f"Codecov has no results for the tests of {_names(without_results)}")
-    if low_shares:
-        warnings.append(
-            f"Codecov is not used for {_names(list(low_shares))}: it has only "
-            f"{statistics.median(low_shares.values()):.0%} of the time from the logs, probably because the test "
-            "reports leave out the setup (junit_duration_report in the pytest settings)"
-        )
-    return times, warnings
+    all_times = [_codecov_times(job, seconds_of_run[job.run]) for job in period.jobs]
+    times = [job for job in all_times if job.results]
+    without_results = sorted(set(runs) - {job.run for job in times})
+    if not without_results:
+        return times, []
+    return times, [f"Codecov has no results for the tests of {_names(without_results)}"]
 
 
 def slower_since(

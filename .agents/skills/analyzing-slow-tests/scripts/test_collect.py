@@ -768,19 +768,6 @@ def test_codecov_times_are_machine_time_of_the_tests_that_the_logs_timed() -> No
     assert warnings == []
 
 
-def test_codecov_times_without_the_setup_are_not_used() -> None:
-    period = collect.Period(jobs=[job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2, 3)], newest_run={})
-    call_only = codecov_seconds({"a.py::test_1": 12})
-    total = codecov_seconds({"a.py::test_1": 20})
-
-    times, warnings = collect.read_codecov(period, {1: call_only, 2: call_only, 3: total}.__getitem__)
-
-    assert [times_of_job.run for times_of_job in times] == [3]
-    assert len(warnings) == 1
-    assert "60%" in warnings[0]
-    assert "runs 1, 2" in warnings[0]
-
-
 def test_runs_without_codecov_results_are_named() -> None:
     period = collect.Period(jobs=[job(INTEGRATION, {"a.py::test_1": 10}, run=run) for run in (1, 2)], newest_run={})
 
