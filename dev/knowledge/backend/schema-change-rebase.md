@@ -191,8 +191,8 @@ restore of the start times would change it if the steps were reverted later. Eve
 rebase moved starts at the rebase time until its start time is restored, so a revert at that time
 would delete it.
 
-A part that fails stops the rollback, closes the application as `failed`, and leaves the branch
-`NEED_REBASE` with `rebase_started_at`. The merge watcher or the next rebase of the branch runs the
+A part that fails stops the rollback and leaves the branch `NEED_REBASE` with `rebase_started_at`.
+The application is closed as `failed`, except when only part 6 fails: it then stays `rolled_back`. The merge watcher or the next rebase of the branch runs the
 rollback again, and each part selects only what is left to revert.
 
 The user reads one of these results of a rebase that raised under the graph lock:
