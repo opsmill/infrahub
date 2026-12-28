@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, override
 
 import pytest
 import typer
@@ -9,6 +10,10 @@ from infrahub.cli.db import trigger_rebase_branches
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.graph import GRAPH_VERSION
+from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseRolledBackError
+from infrahub.core.registry import registry
+from infrahub.core.schema.manager import SchemaManager
+from infrahub.exceptions import RebaseNotEndedError, RebaseRefusedError
 from infrahub.services.component import CommandHeartbeatWriter
 from infrahub.services.heartbeat import WorkerHeartbeat
 from infrahub.worker import WORKER_IDENTITY
@@ -17,11 +22,41 @@ from tests.adapters.log import FakeLogger
 from tests.unit.cli.helpers import printed_words
 
 if TYPE_CHECKING:
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
     from infrahub.services.adapters.cache import InfrahubCache
 
 BRANCH_NAME = "branch-1"
 HEARTBEAT_INTERVAL_SECONDS = 0.05
+ERROR_TEXT = "The rebase failed on purpose"
+
+
+class FailingSchemaManager(SchemaManager):
+    """A schema manager that raises the given error when the upgrade loads the schema of a branch to rebase it."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+
+    @override
+    async def load_schema(self, db: InfrahubDatabase, branch: Branch | str | None = None) -> SchemaBranch:
+        raise self.error
+
+
+@dataclass(frozen=True)
+class FailedRebaseCase:
+    name: str
+    error: Exception
+
+
+REBASES_THAT_LEAVE_THE_BRANCH_UNCHANGED = [
+    FailedRebaseCase(name="refused", error=RebaseRefusedError(ERROR_TEXT)),
+    FailedRebaseCase(name="rolled_back", error=RebaseRolledBackError(ERROR_TEXT)),
+]
+REBASES_THAT_EXIT_WITH_AN_ERROR = [
+    FailedRebaseCase(name="not_ended", error=RebaseNotEndedError(ERROR_TEXT)),
+    FailedRebaseCase(name="ended_by_another_worker", error=RebaseEndedByAnotherWorkerError(ERROR_TEXT)),
+]
 
 
 def build_command_heartbeat(cache: InfrahubCache, first_beat_timeout_seconds: float) -> WorkerHeartbeat:
@@ -70,4 +105,44 @@ async def test_rebase_of_an_upgrade_stops_its_heartbeat_after_the_last_branch(
     assert printed_words(capsys.readouterr().out) == (
         "Planning rebase and migrations for 1 branch: branch-1 "
         "Ignoring branch rebase and migrations for 'branch-1' (ID: None), it is already up-to-date"
+    )
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REBASES_THAT_LEAVE_THE_BRANCH_UNCHANGED])
+async def test_upgrade_ends_without_an_error_after_a_rebase_that_left_its_branch_unchanged(
+    case: FailedRebaseCase,
+    unconnected_db: InfrahubDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(registry, "_schema", FailingSchemaManager(error=case.error))
+    branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
+    heartbeat = build_command_heartbeat(cache=MemoryCache(), first_beat_timeout_seconds=2)
+
+    await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
+
+    assert printed_words(capsys.readouterr().out) == (
+        "Planning rebase and migrations for 1 branch: branch-1 Rebased branch 'branch-1' (ID: None) FAILED"
+    )
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REBASES_THAT_EXIT_WITH_AN_ERROR])
+async def test_upgrade_prints_the_error_and_exits_with_an_error_after_a_rebase_that_was_not_undone(
+    case: FailedRebaseCase,
+    unconnected_db: InfrahubDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(registry, "_schema", FailingSchemaManager(error=case.error))
+    branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
+    heartbeat = build_command_heartbeat(cache=MemoryCache(), first_beat_timeout_seconds=2)
+
+    with pytest.raises(typer.Exit, match=r"^1$"):
+        await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
+
+    report = printed_words(capsys.readouterr().out)
+    assert f"{type(case.error).__name__}: {ERROR_TEXT}" in report
+    assert report.endswith(
+        "Rebased branch 'branch-1' (ID: None) FAILED The rebase of 1 branch raised an unexpected error: branch-1. "
+        "Read the errors above, then run 'infrahub upgrade --rebase-branches' again. FAILED"
     )

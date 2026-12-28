@@ -204,8 +204,7 @@ The user reads one of these results of a rebase that raised under the graph lock
   later end.
 - `RebaseEndedByAnotherWorkerError`: another worker ended the rebase while this worker still ran it,
   so the branch no longer holds the start time of this rebase and its `branched_from` is not the
-  rebase time. This worker ends nothing, because the branch can hold a later rebase. The branch can
-  hold writes that this worker made after the other worker rolled the rebase back.
+  rebase time. This worker ends nothing, because the branch can hold a later rebase.
 - No error: the rebase was done, so the ender finished it and the work that follows a rebase runs. A
   cancelled rebase is ended in the same way, and the cancellation is raised again.
 
