@@ -44,7 +44,7 @@ Every bug issue and pipeline PR must carry the `state/ai-pipeline-ready` label b
 - **Where to invoke:**
   - On the bug **issue** (initial test mode) — opens a draft PR with a failing test.
   - On the resulting test **PR** (revision mode) — reworks the test based on reviewer feedback.
-- **What it does:** writes a single failing test that reproduces the bug, verifies it fails for the right reason, opens (or updates) a draft PR against `stable` from a branch named `ai-bug-pipeline-<issue_number>-<slug>`, and stamps `AGENT_TEST_COMPLETE` in the PR body. The branch prefix is what the reviewer keys off — do not rename the branch. Production code is never modified.
+- **What it does:** writes a single failing test that reproduces the bug, verifies it fails for the right reason, opens (or updates) a draft PR against `stable` from a branch named `ai-bug-pipeline-<issue_number>-<slug>`, and stamps `AGENT_TEST_COMPLETE` in the PR body. The reviewer runs only on a PR that `opsmill-bug-pipeline[bot]` opened from a branch with this prefix — do not rename the branch. Production code is never modified.
 - **Preconditions:**
   - Initial mode: a comment from the bug pipeline bot on the issue containing `AGENT_ANALYSIS_COMPLETE`.
   - The bug is reproducible with a backend pytest test or a frontend vitest test. The pipeline does not write Playwright E2E tests (the worker sandbox cannot build the Infrahub image they need).
