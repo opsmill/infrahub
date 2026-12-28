@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 DEVICE_KIND = "TestNetworkDevice"
 DEFINITION_NAME = "device-artifact"
 MERGING_BRANCH = "other-branch"
+LOG = logging.getLogger("test")
 
 DEVICE_SCHEMA = SchemaRoot(
     nodes=[
@@ -230,9 +231,9 @@ class TestStaleArtifactCleaner(TestInfrahubAppWithoutLocalWorkflow):
         artifacts = await client.filters(kind=CoreArtifact, ids=artifact_ids, include=["object"], branch=branch)
         assert len(artifacts) == len(artifact_ids)
         cleaner = StaleArtifactCleaner(
-            merge_waiter=MergeWriteBlockWaiter(merge_write_blocker=sleep.merge_write_blocker, sleep=sleep),
+            merge_waiter=MergeWriteBlockWaiter(merge_write_blocker=sleep.merge_write_blocker, sleep=sleep, log=LOG),
             workflow=workflow,
-            log=logging.getLogger("test"),
+            log=LOG,
         )
         await cleaner.clean(
             artifacts=artifacts,
@@ -379,9 +380,9 @@ class TestStaleArtifactCleaner(TestInfrahubAppWithoutLocalWorkflow):
         await already_deleted.delete(db=db)
         sleep = MergeDuringSleep(db=db, merge_write_blocker=merge_write_blocker, group_id=group.id)
         cleaner = StaleArtifactCleaner(
-            merge_waiter=MergeWriteBlockWaiter(merge_write_blocker=merge_write_blocker, sleep=sleep),
+            merge_waiter=MergeWriteBlockWaiter(merge_write_blocker=merge_write_blocker, sleep=sleep, log=LOG),
             workflow=workflow_recorder,
-            log=logging.getLogger("test"),
+            log=LOG,
         )
 
         await cleaner.clean(

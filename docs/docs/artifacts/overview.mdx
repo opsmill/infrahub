@@ -84,7 +84,7 @@ An artifact is the cached output of a Transformation, so Infrahub regenerates it
 
 - **The target's data changes** — a node read by the artifact's GraphQL query is modified, so that target's artifact is regenerated.
 - **A new target joins the group** — an artifact is generated for the new member; existing artifacts are left untouched.
-- **A target leaves the group** — the former member's artifact is deleted on the next generation pass over the definition (for example after the change merges), so no stale artifact is left behind.
+- **A target leaves the group** — the former member's artifact is deleted on the next generation pass over the definition (for example after the change merges).
 - **The definition's code or configuration changes** — when a proposed change commits to a linked repository, Infrahub regenerates an artifact only if the change touches that definition's GraphQL query, its Transformation's [dependency closure](../transformations/overview#dependency-tracking-and-regeneration), or the artifact definition itself. An unrelated commit — a README edit, or a helper no Transformation uses — regenerates nothing, once the Transformation is precise enough to say so: a Python Transformation that has not declared [`watch`](../git-integration/infrahub-yml#declaring-extra-dependencies-with-watch) regenerates on every commit, because Infrahub cannot rule out a dependency it has no way to see.
 
 Data a Generator creates during a proposed change is not a reliable trigger for an artifact in that same pipeline: the two run concurrently, so the artifact can render before the data exists. To review artifacts built from Generator output, run the Generator on the branch before the pipeline starts. See [Ordering between Generators and artifacts](../proposed-changes/overview#ordering-between-generators-and-artifacts).
@@ -108,7 +108,9 @@ Which artifacts the task regenerates depends on the `INFRAHUB_SELECTIVE_EXECUTIO
 
 Infrahub also regenerates everything when it cannot build the selection, for example because the summary of the merge is not available. When it regenerates everything, Infrahub queues the Generators and the artifacts at the same time, so an artifact can be generated before a Generator writes the data the artifact reads.
 
-With either value, when the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch. If another merge is running at that moment, Infrahub waits for it to end before it deletes the artifact.
+With either value, when the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch.
+
+If another merge is running when Infrahub tries to delete the artifact, Infrahub waits up to one hour for that merge to end. It then deletes the artifact, unless that merge put the target back in the target group. If that merge fails or runs for longer, the artifact stays on the default branch. To delete it once the default branch accepts writes again, open the artifact definition and select **Generate**.
 
 See [Configuration](../reference/configuration.mdx) for the setting. Each artifact is generated in its own task.
 

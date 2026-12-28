@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.exceptions import MergeInProgressError
 
+from infrahub.core.merge.write_block_waiter import WriteBlockWaitOutcome
 from infrahub.workflows.catalogue import REQUEST_ARTIFACT_DEFINITION_GENERATE
 
 if TYPE_CHECKING:
@@ -47,10 +48,16 @@ class StaleArtifactCleaner:
             f"The merge of branch {merging_branch} blocks the deletion of stale artifacts on branch {request.branch}; "
             "waiting for the merge to end"
         )
-        if not await self.merge_waiter.wait():
+        outcome = await self.merge_waiter.wait()
+        if outcome is not WriteBlockWaitOutcome.LIFTED:
+            reason = (
+                "a merge failed, and an administrator has to run `infrahub recover merge`"
+                if outcome is WriteBlockWaitOutcome.MERGE_FAILED
+                else "the merge was not seen to end within the time limit"
+            )
             self.log.warning(
-                f"Branch {request.branch} is still blocked by a merge, so the remaining stale artifacts of "
-                f"{request.artifact_definition_name} stay until its artifacts are generated again"
+                f"The remaining stale artifacts of {request.artifact_definition_name} stay on branch {request.branch}: "
+                f"{reason}. Once the branch accepts writes again, generate every artifact of the definition to delete them"
             )
             return
 
@@ -74,7 +81,7 @@ class StaleArtifactCleaner:
                 await artifact.delete()
             # A deletion can fail in ways this code cannot list, and one failure must not keep the other artifacts.
             except Exception as exc:
-                # A branch stays read-only after its own merge, so waiting for that merge would not help.
+                # A merge leaves its source branch read-only unless it fails, so waiting for it would rarely help.
                 if isinstance(exc, MergeInProgressError) and exc.merging_branch != branch:
                     return exc.merging_branch
                 self.log.warning(

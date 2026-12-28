@@ -1157,13 +1157,14 @@ async def generate_request_artifact_definition(
 ) -> None:
     await add_tags(branches=[model.branch])
 
+    log = get_run_logger()
     workflow = get_workflow()
     stale_artifact_cleaner = StaleArtifactCleaner(
         merge_waiter=MergeWriteBlockWaiter(
-            merge_write_blocker=MergeWriteBlocker(cache=await get_cache()), sleep=asyncio.sleep
+            merge_write_blocker=MergeWriteBlocker(cache=await get_cache()), sleep=asyncio.sleep, log=log
         ),
         workflow=workflow,
-        log=get_run_logger(),
+        log=log,
     )
     client = get_client()
     client.request_context = context.to_request_context()

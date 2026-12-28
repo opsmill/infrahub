@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import pytest
 
-from infrahub.core.merge.write_block_waiter import MergeWriteBlockWaiter
+from infrahub.core.merge.write_block_waiter import MergeWriteBlockWaiter, WriteBlockWaitOutcome
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from tests.adapters.cache import MemoryCache
 
@@ -16,7 +17,9 @@ class WaitCase:
     name: str
     states: tuple[MergeProtectionState | None, ...]
     """The state of the write block during each sleep; the last one stays."""
-    expected_writable: bool
+    failed_reads: int = 0
+    """How many reads of the write block fail before one succeeds."""
+    expected_outcome: WriteBlockWaitOutcome
     expected_waited_seconds: int
 
 
@@ -24,28 +27,56 @@ WAIT_CASES = [
     WaitCase(
         name="merge_already_ended",
         states=(None,),
-        expected_writable=True,
+        expected_outcome=WriteBlockWaitOutcome.LIFTED,
         expected_waited_seconds=5,
     ),
     WaitCase(
         name="merge_ends_during_the_wait",
         states=(MergeProtectionState.MERGING, MergeProtectionState.MERGING, None),
-        expected_writable=True,
+        expected_outcome=WriteBlockWaitOutcome.LIFTED,
         expected_waited_seconds=15,
     ),
     WaitCase(
         name="merge_fails_during_the_wait",
         states=(MergeProtectionState.MERGING, MergeProtectionState.MERGE_FAILED),
-        expected_writable=False,
+        expected_outcome=WriteBlockWaitOutcome.MERGE_FAILED,
         expected_waited_seconds=10,
     ),
     WaitCase(
         name="merge_still_runs_at_the_time_limit",
         states=(MergeProtectionState.MERGING,),
-        expected_writable=False,
+        expected_outcome=WriteBlockWaitOutcome.TIME_LIMIT,
+        expected_waited_seconds=3600,
+    ),
+    WaitCase(
+        name="failed_read_is_tried_again",
+        states=(MergeProtectionState.MERGING, None),
+        failed_reads=1,
+        expected_outcome=WriteBlockWaitOutcome.LIFTED,
+        expected_waited_seconds=10,
+    ),
+    WaitCase(
+        name="write_block_cannot_be_read_until_the_time_limit",
+        states=(None,),
+        failed_reads=720,
+        expected_outcome=WriteBlockWaitOutcome.TIME_LIMIT,
         expected_waited_seconds=3600,
     ),
 ]
+
+
+class FailingReadsCache(MemoryCache):
+    """A memory cache whose first reads time out."""
+
+    def __init__(self, failed_reads: int) -> None:
+        super().__init__()
+        self.remaining_failures = failed_reads
+
+    async def get(self, key: str) -> str | None:
+        if self.remaining_failures:
+            self.remaining_failures -= 1
+            raise TimeoutError("cache read timed out")
+        return await super().get(key=key)
 
 
 class ScriptedMergeSleep:
@@ -67,9 +98,9 @@ class ScriptedMergeSleep:
 
 @pytest.mark.parametrize("case", WAIT_CASES, ids=lambda case: case.name)
 async def test_wait_ends_with_the_write_block(case: WaitCase) -> None:
-    merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+    merge_write_blocker = MergeWriteBlocker(cache=FailingReadsCache(failed_reads=case.failed_reads))
     sleep = ScriptedMergeSleep(merge_write_blocker=merge_write_blocker, states=case.states)
-    waiter = MergeWriteBlockWaiter(merge_write_blocker=merge_write_blocker, sleep=sleep)
+    waiter = MergeWriteBlockWaiter(merge_write_blocker=merge_write_blocker, sleep=sleep, log=logging.getLogger("test"))
 
-    assert await waiter.wait() is case.expected_writable
+    assert await waiter.wait() is case.expected_outcome
     assert sum(sleep.delays) == case.expected_waited_seconds

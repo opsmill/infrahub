@@ -54,14 +54,15 @@ Artifacts are branch-local, so a merge does not carry the deletion of an artifac
 
 A merge can remove members and change none of the remaining ones. The selector then has no member to render, and an empty `members` filter would regenerate every member, so it emits a request with `cleanup_only` set, which deletes and generates nothing. It does so only when an existing artifact has a target outside the group. Consolidation drops a cleanup-only request when the same definition has another request, because that request deletes the same artifacts.
 
-While another merge runs, the API rejects every write to the default branch ([Branch Status](branch-status.md#write-protection-during-merge)), so it also rejects these deletions. `StaleArtifactCleaner` (`git/stale_artifacts.py`) then stops deleting, and `MergeWriteBlockWaiter` (`core/merge/write_block_waiter.py`) checks the write block every `WRITE_BLOCK_POLL_SECONDS` until it is lifted. The task then submits a `cleanup_only` request for the definition instead of deleting the artifacts it had selected, because the other merge can have put a target back in the group. No request follows, and the artifacts stay until the next generation of the definition, in these cases:
+While another merge runs, the API rejects every write to the default branch ([Branch Status](branch-status.md#write-protection-during-merge)), so it also rejects these deletions. `StaleArtifactCleaner` (`git/stale_artifacts.py`) then stops deleting, and `MergeWriteBlockWaiter` (`core/merge/write_block_waiter.py`) checks the write block every `WRITE_BLOCK_POLL_SECONDS` until it is lifted. The task then submits a `cleanup_only` request for the definition instead of deleting the artifacts it had selected, because the other merge can have put a target back in the group. A failed read of the write block is logged and tried again. No request follows, and the artifacts stay until the next generation of the definition without a `limit`, in these cases:
 
 - The other merge failed and waits for `infrahub recover merge`.
-- A merge still blocks the writes after `WRITE_BLOCK_WAIT_LIMIT_SECONDS`.
+- A merge still blocks the writes, or the write block cannot be read, for `WRITE_BLOCK_WAIT_LIMIT_SECONDS`.
 - The task worker stops during the wait.
-- The request targets the branch being merged, which stays read-only after its merge. The task does not wait in this case.
 
-The wait takes no capacity from the running merge: a task worker has no limit on the number of flow runs it executes at once ([Task Workers](task-workers.md)).
+The task does not wait when the request targets the branch being merged: a successful merge leaves that branch read-only, so its artifacts can no longer be deleted.
+
+The wait takes no capacity from the running merge, because a task worker started without Prefect's `--limit` runs any number of flows at once ([Task Workers](task-workers.md)). With `--limit`, each waiting task holds one of the slots that the workflows of the merge need.
 
 Generator instances have no such cleanup: a generator definition with no member to run produces no request.
 
@@ -144,6 +145,8 @@ A per-merge line records the path taken (selective, with generator/artifact coun
 | `core/constants/__init__.py` | `FullRegenerationReason`, the reasons of a fallback to a full regeneration |
 | `core/merge/regeneration_barrier.py` | `RegenerationBarrier`, `NarrowedHoldCache`, `OwnedRegeneration` |
 | `core/merge/regeneration_release.py` | `HeldRegenerationReleaser`, `HeldDefinitionResolver` |
+| `core/merge/write_block_waiter.py` | `MergeWriteBlockWaiter`, the wait for a merge that blocks the writes to the default branch |
+| `git/stale_artifacts.py` | `StaleArtifactCleaner`, the deletion of the artifacts of former members and its retry |
 | `core/merge/selective_regen/orchestrator.py` | `RegenerationPlanner` / `MergeSelectiveRegeneration`, `build_merge_selective_regeneration` |
 | `core/merge/selective_regen/participant.py` | `CascadeParticipant`, `CascadeSource`, `CascadeTerminal` |
 | `core/merge/selective_regen/definition_selector/` | Shared select loop (`base.py`) and the artifact / generator selectors |
