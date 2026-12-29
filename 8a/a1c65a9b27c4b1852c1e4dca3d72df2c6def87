@@ -1,0 +1,32 @@
+docs/docs/schema/migration.mdx
+  s_9197b5bb24a0dd::t_9e68dce4ae6719 339
+backend/tests/component/core/migrations/schema/test_generic_and_inheriting_kind_loads.py
+  s_9197b5bb24a0dd::t_7c3be5b793fde3 15
+  s_9197b5bb24a0dd::t_e1864856cb7fe2 73,218,225-227,231-239
+  s_9197b5bb24a0dd::t_998a646aca5d79 119,128-140,201,219,265
+  s_9197b5bb24a0dd::t_b6ff4ef4369d39 427-431
+backend/tests/unit/core/schema_change/test_candidate.py
+  s_9197b5bb24a0dd::t_7c3be5b793fde3 810-811,815,823-828,830,833,842
+backend/infrahub/core/schema_change/candidate.py
+  s_9197b5bb24a0dd::t_7c3be5b793fde3 7,101,324-325
+changelog/+generic-attribute-rename-onto-own-attribute.fixed.md
+  s_9197b5bb24a0dd::t_9e68dce4ae6719 1
+dev/knowledge/backend/schema-change-candidates.md
+  s_9197b5bb24a0dd::t_9e68dce4ae6719 114-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8aa1c65a9b27c4b1852c1e4dca3d72df2c6def87",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
