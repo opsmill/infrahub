@@ -10,7 +10,7 @@ from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.constraints import MergeConstraintValidator
-from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
+from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder, StoredSchemaChangesReader
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver, MigrationScopeSelector
@@ -39,13 +39,11 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
-    SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
-from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
@@ -127,7 +125,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.merge.before_merge_check import BeforeMergeCheck
-    from infrahub.core.merge.schema_plan_builder import CurrentSchemaReader
+    from infrahub.core.merge.schema_plan_builder import CurrentSchemaReader, SchemaChangesReader
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
@@ -253,11 +251,16 @@ def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeReposito
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
 
 
+def build_stored_schema_changes_reader(db: InfrahubDatabase) -> StoredSchemaChangesReader:
+    return StoredSchemaChangesReader(records=build_schema_change_repository(db=db))
+
+
 def build_merge_schema_plan_builder(
     *,
     db: InfrahubDatabase,
     schema_reader: StoredSchemaReader,
     current_schemas: CurrentSchemaReader,
+    schema_changes_reader: SchemaChangesReader,
     unresolved_conflict_advice: str,
 ) -> MergeSchemaPlanBuilder:
     """Build the component that plans the steps of an operation on a branch.
@@ -269,7 +272,7 @@ def build_merge_schema_plan_builder(
     return MergeSchemaPlanBuilder(
         current_schemas=current_schemas,
         schema_reader=schema_reader,
-        records=build_schema_change_repository(db=db),
+        schema_changes_reader=schema_changes_reader,
         selection_reader=SchemaConflictSelectionReader(db=db),
         planner=build_schema_replay_planner(unresolved_conflict_advice=unresolved_conflict_advice),
     )
@@ -315,6 +318,7 @@ async def build_before_merge_calculation_runner(
         db=db,
         schema_reader=schema_reader,
         current_schemas=current_schemas,
+        schema_changes_reader=build_stored_schema_changes_reader(db=db),
         unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
     )
     constraint_validator = build_merge_constraint_validator(
@@ -482,16 +486,12 @@ def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_na
     )
 
 
-def build_rebase_schema_change_updater(
-    db: InfrahubDatabase, default_branch_name: str, schema_reader: StoredSchemaReader
-) -> RebaseSchemaChangeUpdater:
+def build_rebase_schema_change_updater(db: InfrahubDatabase, default_branch_name: str) -> RebaseSchemaChangeUpdater:
     repository = build_schema_change_repository(db=db)
     return RebaseSchemaChangeUpdater(
         store=repository,
+        built_change_store=build_rebase_application_repository(db=db),
         version_resolver=SchemaChangeVersionResolver(repository=repository, default_branch_name=default_branch_name),
-        schema_reader=schema_reader,
-        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
-        records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     )
 
 

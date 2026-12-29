@@ -328,6 +328,94 @@ DIFFERENCE_CASES: list[DifferenceCase] = [
             ]
         ],
     ),
+    DifferenceCase(
+        name="removed_attribute_that_the_kind_states_before_the_attribute_that_takes_its_name",
+        loads=[
+            [remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer")],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="manufacturer")],
+        ],
+        changed_kinds=[TestKind.DEVICE],
+        expected=[
+            [
+                (SchemaOperationType.ELEMENT_REMOVE, TestKind.DEVICE, ATTRIBUTES, "manufacturer", None),
+                (SchemaOperationType.ELEMENT_PROPERTY, TestKind.DEVICE, ATTRIBUTES, "part_number", "name"),
+            ]
+        ],
+    ),
+    DifferenceCase(
+        name="renamed_attribute_that_path_properties_name",
+        loads=[[rename_element(kind=TestKind.SFP, section=ATTRIBUTES, name="serial_number", new_name="serial")]],
+        changed_kinds=[TestKind.SFP],
+        expected=[[(SchemaOperationType.ELEMENT_PROPERTY, TestKind.SFP, ATTRIBUTES, "serial_number", "name")]],
+    ),
+    DifferenceCase(
+        name="removed_attribute_whose_name_a_renamed_relationship_takes",
+        loads=[
+            [remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer")],
+            [
+                rename_element(
+                    kind=TestKind.DEVICE,
+                    section=RELATIONSHIPS,
+                    name=DEVICE_SPARE_SFPS_RELATIONSHIP,
+                    new_name="manufacturer",
+                )
+            ],
+        ],
+        changed_kinds=[TestKind.DEVICE],
+        expected=[
+            [
+                (SchemaOperationType.ELEMENT_REMOVE, TestKind.DEVICE, ATTRIBUTES, "manufacturer", None),
+                (
+                    SchemaOperationType.ELEMENT_PROPERTY,
+                    TestKind.DEVICE,
+                    RELATIONSHIPS,
+                    DEVICE_SPARE_SFPS_RELATIONSHIP,
+                    "name",
+                ),
+            ]
+        ],
+    ),
+    DifferenceCase(
+        name="removed_relationship_whose_name_a_renamed_attribute_takes",
+        loads=[
+            [remove_element(kind=TestKind.DEVICE, section=RELATIONSHIPS, name=DEVICE_SPARE_SFPS_RELATIONSHIP)],
+            [
+                rename_element(
+                    kind=TestKind.DEVICE,
+                    section=ATTRIBUTES,
+                    name="manufacturer",
+                    new_name=DEVICE_SPARE_SFPS_RELATIONSHIP,
+                )
+            ],
+        ],
+        changed_kinds=[TestKind.DEVICE],
+        expected=[
+            [
+                (
+                    SchemaOperationType.ELEMENT_REMOVE,
+                    TestKind.DEVICE,
+                    RELATIONSHIPS,
+                    DEVICE_SPARE_SFPS_RELATIONSHIP,
+                    None,
+                ),
+                (SchemaOperationType.ELEMENT_PROPERTY, TestKind.DEVICE, ATTRIBUTES, "manufacturer", "name"),
+            ]
+        ],
+    ),
+    DifferenceCase(
+        name="removed_attribute_whose_name_a_renamed_attribute_of_a_generic_takes",
+        loads=[
+            [remove_element(kind=TestKind.PHYSICAL_INTERFACE, section=ATTRIBUTES, name="phys_type")],
+            [rename_element(kind=TestKind.INTERFACE, section=ATTRIBUTES, name="enabled", new_name="phys_type")],
+        ],
+        changed_kinds=[TestKind.INTERFACE, TestKind.PHYSICAL_INTERFACE, TestKind.VIRTUAL_INTERFACE],
+        expected=[
+            [
+                (SchemaOperationType.ELEMENT_PROPERTY, TestKind.INTERFACE, ATTRIBUTES, "enabled", "name"),
+                (SchemaOperationType.ELEMENT_REMOVE, TestKind.PHYSICAL_INTERFACE, ATTRIBUTES, "phys_type", None),
+            ]
+        ],
+    ),
 ]
 
 
@@ -379,10 +467,52 @@ def test_build_states_an_added_kind_without_the_attributes_that_it_inherits(
     assert [attribute["name"] for attribute in attributes if isinstance(attribute, dict)] == ["address"]
 
 
+def test_build_gives_no_operation_on_the_id_of_an_attribute_that_a_kind_defines_after_it_inherited_it(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    end_schema = _with_new_id(
+        schema=_schema_after_loads(
+            schema=equivalence_base_schema,
+            loads=[
+                [
+                    set_element_property(
+                        kind=TestKind.PHYSICAL_INTERFACE,
+                        section=ATTRIBUTES,
+                        name="enabled",
+                        property_name="inherited",
+                        value=False,
+                    ),
+                    set_element_property(
+                        kind=TestKind.PHYSICAL_INTERFACE,
+                        section=ATTRIBUTES,
+                        name="enabled",
+                        property_name="label",
+                        value="In use",
+                    ),
+                ]
+            ],
+        ),
+        kind=TestKind.PHYSICAL_INTERFACE,
+        attribute_name="enabled",
+    )
+
+    groups = _build(start_schema=equivalence_base_schema, end_schema=end_schema)
+
+    assert [[_target(operation) for operation in group] for group in groups] == [
+        [
+            (SchemaOperationType.ELEMENT_PROPERTY, TestKind.PHYSICAL_INTERFACE, ATTRIBUTES, "enabled", "inherited"),
+            (SchemaOperationType.ELEMENT_PROPERTY, TestKind.PHYSICAL_INTERFACE, ATTRIBUTES, "enabled", "label"),
+        ]
+    ]
+
+
 @dataclass(frozen=True)
 class RefusedRenamesCase:
     name: str
     loads: list[list[SchemaOperation]]
+    kind: str
+    """The kind that holds the attributes, which it defines or inherits."""
+
     expected_attributes: list[str]
 
 
@@ -394,6 +524,7 @@ REFUSED_RENAMES_CASES: list[RefusedRenamesCase] = [
             [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="manufacturer")],
             [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="vendor", new_name="part_number")],
         ],
+        kind=TestKind.DEVICE,
         expected_attributes=["manufacturer", "part_number"],
     ),
     RefusedRenamesCase(
@@ -402,7 +533,30 @@ REFUSED_RENAMES_CASES: list[RefusedRenamesCase] = [
             [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="reference")],
             [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="part_number")],
         ],
+        kind=TestKind.DEVICE,
         expected_attributes=["manufacturer", "part_number", "reference"],
+    ),
+    RefusedRenamesCase(
+        name="rename_of_an_attribute_then_rename_of_an_inherited_one_to_its_name",
+        loads=[
+            [rename_element(kind=TestKind.PHYSICAL_INTERFACE, section=ATTRIBUTES, name="phys_type", new_name="media")],
+            [rename_element(kind=TestKind.INTERFACE, section=ATTRIBUTES, name="enabled", new_name="phys_type")],
+        ],
+        kind=TestKind.PHYSICAL_INTERFACE,
+        expected_attributes=["enabled", "media", "phys_type"],
+    ),
+    RefusedRenamesCase(
+        name="rename_of_an_inherited_attribute_then_rename_of_another_one_to_its_name",
+        loads=[
+            [rename_element(kind=TestKind.INTERFACE, section=ATTRIBUTES, name="enabled", new_name="active")],
+            [
+                rename_element(
+                    kind=TestKind.PHYSICAL_INTERFACE, section=ATTRIBUTES, name="phys_type", new_name="enabled"
+                )
+            ],
+        ],
+        kind=TestKind.PHYSICAL_INTERFACE,
+        expected_attributes=["active", "enabled", "phys_type"],
     ),
 ]
 
@@ -417,13 +571,13 @@ def test_build_refuses_attribute_renames_that_pass_a_name_from_one_attribute_to_
     with pytest.raises(
         SchemaAttributeRenameChainError,
         match=(
-            rf"^The attributes {attributes} of the kind TestingDevice were renamed so that one of them takes the "
+            rf"^The attributes {attributes} of the kind {test_case.kind} were renamed so that one of them takes the "
             r"name that another one had, which Infrahub cannot apply as one schema change\.$"
         ),
     ) as exc_info:
         _build(start_schema=equivalence_base_schema, end_schema=end_schema)
 
-    assert exc_info.value.kind == TestKind.DEVICE
+    assert exc_info.value.kind == test_case.kind
     assert exc_info.value.attributes == test_case.expected_attributes
 
 

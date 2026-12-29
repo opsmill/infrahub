@@ -173,6 +173,9 @@ class SchemaChangeEdgeType(InfrahubStringEnum):
 
     SCHEMA_STEP_HAS_MIGRATION = "SCHEMA_STEP_HAS_MIGRATION"
     SCHEMA_STEP_HAS_VALIDATION = "SCHEMA_STEP_HAS_VALIDATION"
+    SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE = "SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE"
+    """From an application to a schema change that it owns, which has no `branch` property and is deleted with it."""
+
     SCHEMA_APPLICATION_HAS_VALIDATION = "SCHEMA_APPLICATION_HAS_VALIDATION"
     """From an application to a validation record that belongs to no single step of it."""
 

@@ -28,13 +28,14 @@ class PlannedKindRenames:
         """Return the last name of each kind that the schema changes of these steps renamed, by its name before them, in the order of these names.
 
         Args:
+            steps: The steps of one direction, in their order.
             as_applied: Whether a kind has the name of the schema that the steps are applied to, or the name that the
                 side of the schema changes gave it before them.
 
         """
         schema_changes = [
             replace(step.schema_change, operations=step.operations) if as_applied else step.schema_change
-            for step in sorted(steps, key=lambda step: step.schema_change.version)
+            for step in steps
         ]
         renamed: dict[SchemaElementKey, SchemaElementKey] = self.lineage_builder.build(
             schema_changes=schema_changes

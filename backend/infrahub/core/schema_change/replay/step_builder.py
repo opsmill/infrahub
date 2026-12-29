@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.replay.planner import LeftOutOperation, PlannedStep
 from infrahub.core.schema_change.replay.refusals import UNAPPLICABLE_OPERATIONS_ERRORS
 from infrahub.core.schema_change.schema_elements import section_path_type, split_property_path
@@ -132,7 +132,7 @@ class SchemaReplayStepBuilder:
                 branch_schema=schema,
                 operations=operations,
                 default_branch_schema=schema,
-                enforce_update_support=schema_change.source != SchemaChangeSource.CORE_SCHEMA_UPDATE,
+                enforce_update_support=not schema_change.accepts_properties_without_migration,
                 operation_positions=operation_positions,
             )
         except UNAPPLICABLE_OPERATIONS_ERRORS as exc:

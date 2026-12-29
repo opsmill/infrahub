@@ -172,13 +172,14 @@ class RenamedFieldChangeDetector:
         """Return the fields that the schema changes of these steps renamed, each with the schema change that gave it its last name.
 
         Args:
+            steps: The steps of one direction, in their order.
             as_applied: Whether a field has the names of the schema that the steps are applied to, or the names that
                 the side of the schema changes had before them.
 
         """
         schema_changes = [
             replace(step.schema_change, operations=step.operations) if as_applied else step.schema_change
-            for step in sorted(steps, key=lambda step: step.schema_change.version)
+            for step in steps
         ]
         stored = {step.schema_change.schema_change_id: step.schema_change for step in steps}
         lineage = self.lineage_builder.build(schema_changes=schema_changes)

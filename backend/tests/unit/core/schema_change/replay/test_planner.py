@@ -2912,10 +2912,10 @@ UPDATE_SUPPORT_CASES: list[UpdateSupportCase] = [
         enforce_update_support=None,
     ),
     UpdateSupportCase(
-        name="upgrade_schema_change_is_refused",
+        name="upgrade_schema_change_is_checked_without_update_support",
         source=SchemaChangeSource.UPGRADE,
-        refusal="'not_supported': TestingDevice manufacturer None",
-        enforce_update_support=None,
+        refusal=None,
+        enforce_update_support=False,
     ),
 ]
 
@@ -3329,14 +3329,16 @@ def test_refusal_of_a_conflict_without_a_selection_ends_with_the_advice_of_the_p
     assert [step.refusal for step in plan.refusals] == [refusal, refusal]
 
 
-def test_steps_follow_the_versions_of_the_schema_changes_whatever_their_order(
+def test_schema_changes_with_no_version_are_planned_in_the_order_given_before_a_stored_one(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     sides = build_sides(
         base_schema=equivalence_base_schema,
         default_branch_changes=[],
-        branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR], [REMOVE_WEIGHT]],
     )
+    *built, stored = sides.branch_changes
+    changes = [*(replace(schema_change, version=None) for schema_change in built), stored]
 
     steps = build_schema_replay_planner(unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE).plan_direction(
         direction=BRANCH_ON_DEFAULT,
@@ -3344,12 +3346,16 @@ def test_steps_follow_the_versions_of_the_schema_changes_whatever_their_order(
         base_schema=sides.base_schema,
         target_schema=sides.default_branch_schema,
         target_changes=[],
-        changes=list(reversed(sides.branch_changes)),
+        changes=changes,
         resolutions=NO_CONFLICT,
     )
 
-    assert [step.schema_change.version for step in steps] == [BRANCH_FIRST_VERSION, BRANCH_FIRST_VERSION + 1]
-    assert summarize_steps(steps) == [applied(RENAME_MANUFACTURER_TO_MAKER), applied(RENAME_MAKER_TO_VENDOR)]
+    assert [step.schema_change for step in steps] == changes
+    assert summarize_steps(steps) == [
+        applied(RENAME_MANUFACTURER_TO_MAKER),
+        applied(RENAME_MAKER_TO_VENDOR),
+        applied(REMOVE_WEIGHT),
+    ]
 
 
 def test_causes_of_a_step_that_leaves_out_its_first_operation_name_the_stored_positions(

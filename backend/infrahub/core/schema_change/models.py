@@ -41,6 +41,8 @@ class SchemaChange:
 
     uuid: str
     branch: str
+    """The branch whose schema it changed. It is not stored on a schema change that an application owns, and is then read from the application."""
+
     status: SchemaChangeStatus
     source: SchemaChangeSource
     summary: str
@@ -50,7 +52,10 @@ class SchemaChange:
     updated_at: str
     updated_by: str
     version: int | None = None
-    """Set when the status becomes applied; unique among the applied schema changes of the branch."""
+    """Set when the status becomes applied; unique among the applied schema changes of the branch.
+
+    A schema change that an application owns has none.
+    """
 
     applied_at: str | None = None
     """The timestamp of the graph writes of the application that applied it."""

@@ -235,7 +235,7 @@ class StagedImpactCalculator:
 
         with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR):
             await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_PLANNING)
-            step = self._plan(schema=reading.schema, staged=staged)
+            step = self._plan(reading=reading, staged=staged)
         if step.refusal is not None:
             with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR):
                 await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_STORE)
@@ -332,17 +332,18 @@ class StagedImpactCalculator:
             ),
         )
 
-    def _plan(self, schema: SchemaBranch, staged: StagedSchemaChangeState) -> PlannedStep:
+    def _plan(self, reading: _BranchReading, staged: StagedSchemaChangeState) -> PlannedStep:
         (step,) = self.planner.plan_direction(
             direction=SchemaChangeStepDirection.DIRECT,
             saves_schema=True,
-            base_schema=schema,
-            target_schema=schema,
+            base_schema=reading.schema,
+            target_schema=reading.schema,
             target_changes=[],
             changes=[
                 StoredSchemaChange(
                     schema_change_id=staged.schema_change.uuid,
                     version=STAGED_SCHEMA_CHANGE_PLANNING_VERSION,
+                    applied_at=reading.facts.calculated_at,
                     summary=staged.schema_change.summary,
                     source=staged.schema_change.source,
                     operations=staged.operations,

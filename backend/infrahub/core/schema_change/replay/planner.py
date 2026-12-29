@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStepDirection
 from infrahub.core.schema_change.replay.side_replay import Decisions
 
 if TYPE_CHECKING:
@@ -12,12 +12,18 @@ if TYPE_CHECKING:
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate
-    from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason, SchemaChangeSource
+    from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.deciders.decider import Decider
     from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
     from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
+    from infrahub.core.timestamp import Timestamp
+
+SOURCES_ACCEPTING_PROPERTIES_WITHOUT_MIGRATION = frozenset(
+    {SchemaChangeSource.CORE_SCHEMA_UPDATE, SchemaChangeSource.UPGRADE}
+)
+"""The sources whose schema change can hold an update of the core schema, which changes properties that have no migration."""
 
 
 @dataclass(frozen=True)
@@ -25,10 +31,20 @@ class StoredSchemaChange:
     """An applied schema change of one branch, with its operations in their stored order."""
 
     schema_change_id: str
-    version: int
+    version: int | None
+    """None for a schema change that was built from the difference between two schemas and is not stored yet."""
+
+    applied_at: Timestamp
+    """The time from which the schema of its branch holds it; the time of the calculation for a staged one."""
+
     summary: str
     source: SchemaChangeSource
     operations: tuple[SchemaOperation, ...]
+
+    @property
+    def accepts_properties_without_migration(self) -> bool:
+        """Whether the schema change can change a property that has no migration, which refuses one of any other source."""
+        return self.source in SOURCES_ACCEPTING_PROPERTIES_WITHOUT_MIGRATION
 
 
 @dataclass(frozen=True)
@@ -143,8 +159,9 @@ class SchemaReplayPlanner:
 
         Args:
             ancestor_schema: The schema of the default branch when the branch was created or last rebased.
-            default_branch_changes: The schema changes that the default branch applied after that moment.
-            branch_changes: The schema changes that the branch applied.
+            default_branch_changes: The schema changes that the default branch applied after that moment, in the order
+                in which it applied them.
+            branch_changes: The schema changes that the branch applied, in the order in which it applied them.
 
         """
         default_on_branch = self.plan_direction(
@@ -186,7 +203,7 @@ class SchemaReplayPlanner:
         changes: Sequence[StoredSchemaChange],
         resolutions: SchemaConflictResolutions,
     ) -> tuple[PlannedStep, ...]:
-        """Plan one step for each schema change of `changes`, in version order; no schema that it receives is changed.
+        """Plan one step for each schema change of `changes`, in their order; no schema that it receives is changed.
 
         A schema change that cannot be applied gives its step a refusal, and the steps after it are not checked.
 
@@ -195,8 +212,9 @@ class SchemaReplayPlanner:
                 schema as that of the default branch.
             base_schema: The schema that both sides started from.
             target_schema: The schema now of the side that the schema changes are applied to.
-            target_changes: The schema changes that this side applied after `base_schema`.
-            changes: The schema changes to apply.
+            target_changes: The schema changes that this side applied after `base_schema`, in the order in which it
+                applied them.
+            changes: The schema changes to apply, in the order in which their side applied them.
 
         """
         replay = self.side_reader.read(

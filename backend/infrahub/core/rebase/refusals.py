@@ -3,13 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from pydantic import ValidationError as PydanticValidationError
+
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.replay.refusals import CURRENT_SCHEMA_ADVICE
 from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.exceptions import (
+    Error,
     MergeFinalCheckFailedError,
     MergeRefusedError,
     MergeSchemaStepFailedError,
     RebaseSchemaChangeRecordsError,
+    SchemaAttributeRenameChainError,
+    SchemaNameReusedError,
 )
 
 if TYPE_CHECKING:
@@ -32,8 +38,23 @@ REBASE_UNRESOLVED_CONFLICT_ADVICE = (
 )
 """What a user does about a conflict on a schema property that has no selection, because a rebase keeps the side of the branch."""
 
+# A new branch stores each schema load in order, and a merge applies a reused name when each change has a load of its own.
+REUSED_NAME_REBASE_ADVICE = (
+    "Make the branch's changes again on a new branch, and make each change that reuses a name in a separate "
+    "schema load."
+)
+"""What a user does about schema changes that reuse a name, which the difference between two schemas cannot state."""
+
+# A merge refuses a kind that takes the name under which its branch removed another kind, also in a later schema load.
+REUSED_KIND_NAME_REBASE_ADVICE = (
+    f"{REUSED_NAME_REBASE_ADVICE} To give the name of a kind that you remove to another kind, load three schema files "
+    "in this order: the first renames the kind that you remove, the second removes it, and the third gives its "
+    "earlier name to the other kind."
+)
+"""What a user does about a kind that takes the name of another kind, whether the branch renamed or removed that one."""
+
 REBASE_AGAIN_ADVICE = "Rebase the branch again."
-"""What a user does after a rebase that was undone, unless its failure names another action."""
+"""What a user does after a rebase that was undone."""
 
 REBASE_NOT_ROLLED_BACK_OUTCOME = (
     "The rebase could not be rolled back, so the branch accepts no write. The merge watcher task, which runs each "
@@ -82,15 +103,94 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
     """
     failed = f"Failed to rebase branch '{branch_name}'"
     if isinstance(error.__cause__, RebaseSchemaChangeRecordsError):
-        return RebaseFailure(
-            reason=f"{failed}. {error.__cause__.reason}", advice=error.__cause__.advice or REBASE_AGAIN_ADVICE
-        )
+        return RebaseFailure(reason=f"{failed}. {error.__cause__.message}")
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         failed = f"{failed}: {error.message}"
     outcomes = error.outcomes if isinstance(error, MergeFinalCheckFailedError) else ()
     return RebaseFailure(
         reason=f"{failed.removesuffix('.')}.",
         advice=" ".join(REBASE_REFUSED_BY_VALIDATIONS_ADVICE.lines(outcomes=outcomes)) or REBASE_AGAIN_ADVICE,
+    )
+
+
+def _describe_error_on_one_line(*, error: Exception) -> str:
+    """Return the text of an error on one line, without the input and the URL that a validation error of a model holds."""
+    if isinstance(error, PydanticValidationError):
+        details = "; ".join(
+            f"{'.'.join(str(part) for part in detail['loc'])}: {detail['msg']}"
+            for detail in error.errors(include_url=False, include_input=False)
+        )
+        return f"{error.title}: {details}"
+    text = error.message if isinstance(error, Error) and error.message else str(error)
+    return " ".join(text.split())
+
+
+def _describe_schema_difference_error(*, branch_name: str, error: Exception) -> str:
+    """Return why the difference between two schemas of a branch cannot be stated as schema changes, with the names that were reused."""
+    if isinstance(error, SchemaAttributeRenameChainError):
+        attributes = ", ".join(f"'{name}'" for name in error.attributes)
+        return (
+            f"The branch '{branch_name}' renamed the attributes {attributes} of '{error.kind}' so that one of them "
+            "took the name that another one had."
+        )
+    if isinstance(error, SchemaNameReusedError):
+        return f"The branch '{branch_name}' freed the kind name '{error.kind}' and gave it to another kind."
+    return _describe_error_on_one_line(error=error)
+
+
+def _advise_on_schema_difference_error(*, error: Exception) -> str:
+    match error:
+        case SchemaAttributeRenameChainError():
+            return REUSED_NAME_REBASE_ADVICE
+        case SchemaNameReusedError():
+            return REUSED_KIND_NAME_REBASE_ADVICE
+        case _:
+            return CURRENT_SCHEMA_ADVICE
+
+
+def _advise_new_branch(*, rebased_branch_name: str) -> str:
+    return (
+        f"Make the changes of the branch '{rebased_branch_name}' again on a new branch, which starts with the current "
+        "schema of the default branch."
+    )
+
+
+def refuse_rebase_for_unstated_schema_changes(
+    *, changed_branch_name: str, rebased_branch_name: str, error: Exception
+) -> MergeRefusedError:
+    """Refuse a rebase because the changes that a branch made to its schema before the upgrade cannot be stated as schema changes.
+
+    Args:
+        changed_branch_name: The branch that made these changes, which is the rebased branch or the default branch.
+        rebased_branch_name: The branch whose changes the user makes again.
+        error: What reading the last schema from before the upgrade, or building the difference that leads to it, raised.
+
+    """
+    reason = _describe_schema_difference_error(branch_name=changed_branch_name, error=error)
+    if changed_branch_name == rebased_branch_name:
+        advice = _advise_on_schema_difference_error(error=error)
+    else:
+        advice = _advise_new_branch(rebased_branch_name=rebased_branch_name)
+    return MergeRefusedError(
+        f"Infrahub did not store the schema changes that the branch '{changed_branch_name}' made before the upgrade of "
+        f"Infrahub, and cannot calculate them from the schema of the branch. {reason.removesuffix('.')}. {advice}"
+    )
+
+
+def refuse_rebase_for_unreadable_start_schema(
+    *, default_branch_name: str, rebased_branch_name: str, error: Exception
+) -> MergeRefusedError:
+    """Refuse a rebase because this version of Infrahub does not accept the schema that both branches started from.
+
+    Args:
+        error: What reading that schema raised.
+
+    """
+    return MergeRefusedError(
+        f"This version of Infrahub does not accept the schema that the branch '{default_branch_name}' had when the "
+        f"branch '{rebased_branch_name}' was created or last rebased. "
+        f"{_describe_error_on_one_line(error=error).removesuffix('.')}. "
+        f"{_advise_new_branch(rebased_branch_name=rebased_branch_name)}"
     )
 
 

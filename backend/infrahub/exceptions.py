@@ -854,19 +854,10 @@ class ValidationError(Error):
 
 
 class RebaseSchemaChangeRecordsError(ValidationError):
-    """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
+    """A rebase could not write the records of the schema changes of its branch.
 
-    def __init__(self, reason: str, advice: str | None = None) -> None:
-        """Build the error.
-
-        Args:
-            reason: What failed, as one or more sentences that hold no message of the database.
-            advice: What the user does next; none when another rebase of the branch can succeed.
-
-        """
-        super().__init__(reason if advice is None else f"{reason} {advice}")
-        self.reason = reason
-        self.advice = advice
+    Its text holds no message of the database, because the user reads it as the reason why the rebase was rolled back.
+    """
 
 
 @suppress_traceback_in_logs

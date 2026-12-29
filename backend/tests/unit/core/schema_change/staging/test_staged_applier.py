@@ -238,6 +238,7 @@ def plan_step(schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> Pl
             StoredSchemaChange(
                 schema_change_id=SCHEMA_CHANGE_ID,
                 version=0,
+                applied_at=Timestamp(),
                 summary="Add the serial of a device",
                 source=SchemaChangeSource.USER,
                 operations=tuple(operations),

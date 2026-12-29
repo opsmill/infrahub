@@ -34,6 +34,7 @@ from infrahub.core.schema_change.factory import (
     build_merge_schema_plan_builder,
     build_rebase_application_repository,
     build_schema_change_repository,
+    build_stored_schema_changes_reader,
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
@@ -259,6 +260,7 @@ async def plan_rebase(db: InfrahubDatabase, branch: Branch, default_branch: Bran
         db=db,
         schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema),
         current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
+        schema_changes_reader=build_stored_schema_changes_reader(db=db),
         unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE,
     )
     return await plan_builder.build(branch=branch, default_branch=default_branch, at=Timestamp())

@@ -402,6 +402,24 @@ async def test_check_stores_a_refused_application_and_raises_for_a_changed_node_
     assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
 
 
+async def test_check_stores_a_refused_application_without_steps_when_the_schema_changes_cannot_be_given(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    refusal = MergeRefusedError("The branch 'feature' freed the kind name 'TestingTag' and gave it to another kind.")
+    harness = build_harness(build_merge_plan(base_schema=equivalence_base_schema))
+    harness.reader.error = refusal
+
+    with pytest.raises(MergeRefusedError, match=rf"^{re.escape(refusal.message)}$") as raised:
+        await harness.check()
+
+    assert raised.value is refusal
+    assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
+    assert (
+        harness.reader.reading.plan.plan.default_on_branch == harness.reader.reading.plan.plan.branch_on_default == ()
+    )
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=refusal.message)
+
+
 @pytest.mark.parametrize("with_steps", [False, True])
 @pytest.mark.parametrize(
     ("conflict", "message"),

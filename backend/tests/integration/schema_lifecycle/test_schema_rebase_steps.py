@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -17,10 +16,13 @@ from infrahub.database.validation import verify_graph
 from infrahub.proposed_change.constants import ProposedChangeState
 from tests.functional.schema_change.shared import (
     MergeStep,
+    RebaseApplication,
+    RebaseStep,
     create_node,
     kind_with,
     load_kinds,
     read_merge_application,
+    read_rebase_application,
     stored_branch_status,
     with_attribute_property,
     with_renamed_attribute,
@@ -71,30 +73,6 @@ CREATED_ON_THE_DEFAULT_BRANCH = "created-on-the-default-branch"
 LABEL_OF_THE_BRANCH = "Paint"
 LABEL_OF_THE_DEFAULT_BRANCH = "Finish"
 
-REBASE_APPLICATION_QUERY = """
-query Application($branch: String!) {
-  InfrahubSchemaChangeRebaseApplication(branch: $branch) {
-    type
-    status
-    target_branch
-    source_branch
-    error
-    steps {
-      edges {
-        node {
-          position
-          direction
-          status
-          schema_change { name branch }
-          left_out_operations { reason operation { kind element_name property_name } }
-          migrations { edges { node { migration_name path status } } }
-        }
-      }
-    }
-  }
-}
-"""
-
 REBASE_EVENT_QUERY = """
 query RebaseEvent($branch: String!) {
   InfrahubEvent(event_type_filter: { branch_rebased: { branches: [$branch] } }) {
@@ -131,58 +109,6 @@ mutation Resolve($id: String!) {
   ResolveDiffConflict(data: { conflict_id: $id, selected_branch: DIFF_BRANCH }) { ok }
 }
 """
-
-
-@dataclass(frozen=True)
-class RebaseStep:
-    direction: str
-    status: str
-    schema_change: str
-    """The branch and the name of the schema change of the step, as `<branch>:<name>`."""
-
-    migrations: tuple[str, ...] = ()
-    """Each migration of the step, as `<name> <path>`."""
-
-    left_out: tuple[tuple[str, str], ...] = ()
-    """Each operation that the step does not apply, as `<kind>.<element>.<property>`, with its reason."""
-
-
-@dataclass(frozen=True)
-class RebaseApplication:
-    type: str
-    status: str
-    target_branch: str
-    source_branch: str
-    error: str | None
-    steps: list[RebaseStep]
-
-
-async def _read_rebase_application(client: InfrahubClient, branch_name: str) -> RebaseApplication:
-    result = await client.execute_graphql(query=REBASE_APPLICATION_QUERY, variables={"branch": branch_name})
-    application = result["InfrahubSchemaChangeRebaseApplication"]
-    steps = [edge["node"] for edge in application.pop("steps")["edges"]]
-    assert [step["position"] for step in steps] == list(range(len(steps)))
-    return RebaseApplication(
-        **application,
-        steps=[
-            RebaseStep(
-                direction=step["direction"],
-                status=step["status"],
-                schema_change=f"{step['schema_change']['branch']}:{step['schema_change']['name']}",
-                migrations=tuple(
-                    f"{edge['node']['migration_name']} {edge['node']['path']}" for edge in step["migrations"]["edges"]
-                ),
-                left_out=tuple(
-                    (
-                        ".".join(left_out["operation"][key] for key in ("kind", "element_name", "property_name")),
-                        left_out["reason"],
-                    )
-                    for left_out in step["left_out_operations"]
-                ),
-            )
-            for step in steps
-        ],
-    )
 
 
 async def _read_nodes(client: InfrahubClient, kind: str, *, branch_name: str) -> dict[str, dict[str, Any]]:
@@ -295,7 +221,7 @@ class TestRebaseWithSteps(TestInfrahubApp):
         """Each widget has a value for the computed attribute that the other branch added."""
         assert await client.branch.rebase(branch_name=BRANCH_NAME)
 
-        assert await _read_rebase_application(client, BRANCH_NAME) == RebaseApplication(
+        assert await read_rebase_application(client, BRANCH_NAME) == RebaseApplication(
             type="REBASE",
             status="APPLIED",
             target_branch=BRANCH_NAME,
@@ -434,7 +360,7 @@ class TestRebaseWithSteps(TestInfrahubApp):
 
         assert await client.branch.rebase(branch_name=SELECTING_BRANCH)
 
-        assert (await _read_rebase_application(client, SELECTING_BRANCH)).steps == [
+        assert (await read_rebase_application(client, SELECTING_BRANCH)).steps == [
             RebaseStep(
                 direction="DEFAULT_ON_BRANCH",
                 status="SKIPPED",

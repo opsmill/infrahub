@@ -1034,6 +1034,7 @@ class TestListAppliedSchemaChanges:
                     StoredSchemaChange(
                         schema_change_id=seeded.id,
                         version=version,
+                        applied_at=seeded.at,
                         summary="testcar_color_update_and_1_more",
                         source=SchemaChangeSource.USER,
                         operations=operations,
@@ -1048,6 +1049,7 @@ class TestListAppliedSchemaChanges:
                     StoredSchemaChange(
                         schema_change_id=seeded.id,
                         version=version,
+                        applied_at=seeded.at,
                         summary="testcar_color_update_and_1_more",
                         source=SchemaChangeSource.USER,
                         operations=operations,
@@ -1227,186 +1229,6 @@ async def test_rewrite_applied_schema_changes_changes_and_removes_only_the_appli
         (first.schema_change_id, 5, (label, removal)),
         (last.schema_change_id, 6, (label,)),
     ]
-
-
-UPGRADE_VERSION = 7
-UPGRADE_RENAME = SchemaOperation(
-    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
-    kind="TestCar",
-    section=SchemaOperationSection.ATTRIBUTES,
-    element_name="color",
-    property_name="name",
-    value="paint",
-    previous_value="color",
-)
-UPGRADE_KIND_CHANGE = SchemaOperation(
-    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
-    kind="TestCar",
-    section=SchemaOperationSection.ATTRIBUTES,
-    element_name="paint",
-    property_name="kind",
-    value="TextArea",
-    previous_value="Text",
-)
-UPGRADE_REMOVAL = SchemaOperation(
-    operation_type=SchemaOperationType.ELEMENT_REMOVE,
-    kind="TestCar",
-    section=SchemaOperationSection.RELATIONSHIPS,
-    element_name="owner",
-)
-NBR_RECORDS_OF_THREE_LOADS = 15
-"""Three loads, each with a schema change, one operation, one application, one step and one migration record."""
-
-
-async def _seed_branches_for_a_replacement(db: InfrahubDatabase) -> str:
-    """Store one schema change on main, loads with migration records on the other branch, and return the one of main."""
-    migrations = [MigrationSeed(migration=attribute_migration(), status=SchemaChangeMigrationStatus.APPLIED)]
-    history = await seed_schema_change_history(
-        db=db,
-        branches=[
-            BranchHistorySeed(branch=BRANCH_NAME, changes=[SchemaChangeStatus.APPLIED], migrations=migrations),
-            BranchHistorySeed(
-                branch=OTHER_BRANCH_NAME,
-                changes=[SchemaChangeStatus.APPLIED, SchemaChangeStatus.FAILED, SchemaChangeStatus.RUNNING],
-                migrations=migrations,
-                first_version=2,
-            ),
-        ],
-    )
-    return history.on_branch(BRANCH_NAME)[0].id
-
-
-async def test_replace_with_upgrade_schema_change_deletes_the_records_of_the_branch_and_stores_one_schema_change_for_each_group(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    parent_id = await _seed_branches_for_a_replacement(db=db)
-    kept = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
-    replaced = await read_branch_schema_change_records(db=db, branch=OTHER_BRANCH_NAME)
-    assert len(replaced) == NBR_RECORDS_OF_THREE_LOADS
-    repository = build_schema_change_repository(db=db)
-    at = Timestamp()
-
-    created_ids = await repository.replace_with_upgrade_schema_change(
-        branch=OTHER_BRANCH_NAME,
-        operation_groups=[[UPGRADE_RENAME], [UPGRADE_KIND_CHANGE, UPGRADE_REMOVAL]],
-        version=UPGRADE_VERSION,
-        parent_id=parent_id,
-        at=at,
-    )
-
-    assert len(created_ids) == 2
-    renames_id, others_id = created_ids
-    records = await read_schema_change_records(db=db)
-    assert await read_branch_schema_change_records(db=db, branch=BRANCH_NAME) == kept
-    assert replaced.keys().isdisjoint(records.keys())
-    nbr_created_records = 5
-    assert len(records) == len(kept) + nbr_created_records
-    expected_properties = {
-        "branch": OTHER_BRANCH_NAME,
-        "status": "applied",
-        "source": "upgrade",
-        "format_version": 1,
-        "applied_at": at.to_string(),
-        "created_at": at.to_string(),
-        "created_by": SYSTEM_USER_ID,
-        "updated_at": at.to_string(),
-        "updated_by": SYSTEM_USER_ID,
-    }
-    assert records[renames_id].properties == {
-        **expected_properties,
-        "uuid": renames_id,
-        "version": UPGRADE_VERSION,
-        "summary": "testcar_color_update",
-    }
-    assert records[others_id].properties == {
-        **expected_properties,
-        "uuid": others_id,
-        "version": UPGRADE_VERSION + 1,
-        "summary": "testcar_paint_update_and_1_more",
-    }
-    assert records[renames_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [parent_id]
-    assert records[others_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [renames_id]
-    assert {edge_type for schema_change_id in created_ids for edge_type, _, _ in records[schema_change_id].edges} == {
-        SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value,
-        SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value,
-    }
-    applied = await repository.list_applied_schema_changes(ranges=[AppliedSchemaChangeRange(branch=OTHER_BRANCH_NAME)])
-    assert applied[OTHER_BRANCH_NAME] == AppliedSchemaChanges(
-        schema_changes=(
-            StoredSchemaChange(
-                schema_change_id=renames_id,
-                version=UPGRADE_VERSION,
-                summary="testcar_color_update",
-                source=SchemaChangeSource.UPGRADE,
-                operations=(UPGRADE_RENAME,),
-            ),
-            StoredSchemaChange(
-                schema_change_id=others_id,
-                version=UPGRADE_VERSION + 1,
-                summary="testcar_paint_update_and_1_more",
-                source=SchemaChangeSource.UPGRADE,
-                operations=(UPGRADE_KIND_CHANGE, UPGRADE_REMOVAL),
-            ),
-        ),
-        highest_version=UPGRADE_VERSION + 1,
-        highest_version_at_or_before=UPGRADE_VERSION + 1,
-    )
-
-
-@pytest.mark.parametrize(
-    ("operation_groups", "expected_summaries"),
-    [
-        pytest.param([], [], id="no_group_stores_no_schema_change"),
-        pytest.param([[], []], [], id="empty_groups_store_no_schema_change"),
-        pytest.param([[], [UPGRADE_REMOVAL]], ["testcar_owner_remove"], id="one_group_takes_the_version_given"),
-    ],
-)
-async def test_replace_with_upgrade_schema_change_stores_nothing_for_an_empty_group(
-    db: InfrahubDatabase,
-    empty_database: None,
-    operation_groups: list[list[SchemaOperation]],
-    expected_summaries: list[str],
-) -> None:
-    await _seed_branches_for_a_replacement(db=db)
-    repository = build_schema_change_repository(db=db)
-
-    created_ids = await repository.replace_with_upgrade_schema_change(
-        branch=OTHER_BRANCH_NAME,
-        operation_groups=operation_groups,
-        version=UPGRADE_VERSION,
-        parent_id=None,
-        at=Timestamp(),
-    )
-
-    stored = await read_branch_schema_change_records(db=db, branch=OTHER_BRANCH_NAME)
-    assert len(created_ids) == len(expected_summaries)
-    assert [
-        (stored[schema_change_id].properties["summary"], stored[schema_change_id].properties["version"])
-        for schema_change_id in created_ids
-    ] == [(summary, UPGRADE_VERSION) for summary in expected_summaries]
-    nbr_records_of_one_schema_change_with_one_operation = 2
-    assert len(stored) == len(created_ids) * nbr_records_of_one_schema_change_with_one_operation
-
-
-async def test_replace_with_upgrade_schema_change_writes_nothing_when_the_transaction_of_the_caller_rolls_back(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    parent_id = await _seed_branches_for_a_replacement(db=db)
-    before = await read_schema_change_records(db=db)
-
-    with pytest.raises(RuntimeError, match=r"The caller stops its transaction"):
-        async with db.start_transaction() as dbt:
-            created_ids = await build_schema_change_repository(db=dbt).replace_with_upgrade_schema_change(
-                branch=OTHER_BRANCH_NAME,
-                operation_groups=[[UPGRADE_RENAME], [UPGRADE_KIND_CHANGE]],
-                version=UPGRADE_VERSION,
-                parent_id=parent_id,
-                at=Timestamp(),
-            )
-            assert len(created_ids) == 2
-            raise RuntimeError("The caller stops its transaction")
-
-    assert await read_schema_change_records(db=db) == before
 
 
 NBR_STAGED_OPERATIONS = 3
@@ -1982,36 +1804,6 @@ async def test_staging_again_that_waits_for_the_staged_change_to_be_applied_keep
     assert len(records) == len(before) - len(impact_ids) + BUILT_IMPACT_NBR_OPERATIONS + len(
         ["schema change", "impact"]
     )
-
-
-async def test_replace_with_upgrade_schema_change_keeps_the_staged_change_with_its_operations_and_its_impact(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    repository = build_schema_change_repository(db=db)
-    applied = await store_applied_schema_change(
-        repository=repository, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=1), version=1
-    )
-    staged = await stage_with_completed_impact(
-        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
-    )
-    before = await read_schema_change_records(db=db)
-    staged_before = {record_id: before[record_id] for record_id in staged_record_ids(records=before, staged=staged)}
-
-    created_ids = await repository.replace_with_upgrade_schema_change(
-        branch=BRANCH_NAME,
-        operation_groups=[[UPGRADE_REMOVAL]],
-        version=UPGRADE_VERSION,
-        parent_id=None,
-        at=Timestamp(),
-    )
-
-    records = await read_schema_change_records(db=db)
-    assert len(staged_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE
-    assert {record_id: record for record_id, record in records.items() if record_id in staged_before} == staged_before
-    assert applied.schema_change_id in before
-    assert applied.schema_change_id not in records
-    assert len(created_ids) == 1
-    assert len(records) == len(staged_before) + len(["upgrade schema change", "operation"])
 
 
 THIRD_BRANCH_NAME = "third-branch"

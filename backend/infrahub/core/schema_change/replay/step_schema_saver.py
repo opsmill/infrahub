@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, override
 
-from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.replay.step_runner import StepSchemaSaver
 from infrahub.exceptions import ValidationError
 
@@ -81,7 +80,7 @@ class SchemaCandidateSaver(StepSchemaSaver):
             branch_schema=registry_schema,
             operations=step.operations,
             default_branch_schema=registry_schema,
-            enforce_update_support=step.schema_change.source != SchemaChangeSource.CORE_SCHEMA_UPDATE,
+            enforce_update_support=not step.schema_change.accepts_properties_without_migration,
             operation_positions=step.operation_positions,
         )
         if candidate.validation.errors:

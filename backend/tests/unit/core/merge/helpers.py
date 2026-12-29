@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from tests.adapters.lock import LockTimeline
 
 BRANCHED_FROM = "2026-12-01T08:00:00.000000Z"
+SCHEMA_CHANGE_APPLIED_AT = Timestamp("2026-12-01T09:00:00.000000Z")
 
 COPY_PREVIOUS_METADATA = "copy_previous_metadata"
 VALIDATE_CONSTRAINTS = "validate_constraints"
@@ -239,17 +240,20 @@ class FixedBeforeMergeCheck(BeforeMergeCheck):
 
 
 class FixedBeforeMergeReader(BeforeMergeReadingSource):
-    """Return one reading and keep the branches and the time the merge asked for."""
+    """Return one reading, or raise one error, and keep the branches and the time the merge asked for."""
 
     def __init__(self, *, order: list[str], reading: BeforeMergeReading) -> None:
         self.order = order
         self.reading = reading
+        self.error: Exception | None = None
         self.requests: list[tuple[Branch, Branch, Timestamp]] = []
 
     @override
     async def read(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> BeforeMergeReading:
         self.order.append(READ_BEFORE_MERGE)
         self.requests.append((branch, default_branch, at))
+        if self.error is not None:
+            raise self.error
         return self.reading
 
 
@@ -620,6 +624,7 @@ def planned_step(
         schema_change=StoredSchemaChange(
             schema_change_id=schema_change_id,
             version=version,
+            applied_at=SCHEMA_CHANGE_APPLIED_AT,
             summary=summary,
             source=SchemaChangeSource.USER,
             operations=operations,

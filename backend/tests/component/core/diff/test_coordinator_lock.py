@@ -29,6 +29,7 @@ from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.factory import build_stored_schema_changes_reader
 from infrahub.core.schema_change.replay.deciders.conflict import MERGE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -115,6 +116,7 @@ class TestDiffCoordinatorLocks:
                         schema_reader=await get_component_registry().get_component(
                             DatabaseStoredSchemaReader, db=session_db, branch=diff_branch
                         ),
+                        schema_changes_reader=build_stored_schema_changes_reader(db=session_db),
                         unresolved_conflict_advice=MERGE_UNRESOLVED_CONFLICT_ADVICE,
                     ),
                     diff_repository=diff_repository,

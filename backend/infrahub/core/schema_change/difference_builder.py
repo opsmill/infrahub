@@ -10,7 +10,8 @@ from infrahub.core.constants.schema import (
     SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS,
     USED_BY_PROPERTY,
 )
-from infrahub.core.schema import GenericSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema import GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.operation_builder import LaidOverSchema
 from infrahub.core.schema_change.operations import INSTANCE_ID_KEY, KindName
@@ -66,6 +67,17 @@ class _Renames:
         return not self.kinds and not self.elements and not self.freed_elements
 
 
+@dataclass(frozen=True)
+class _SectionRenames:
+    """What the attributes or the relationships that a kind defines itself became in the end schema, found by their IDs."""
+
+    name_changes: dict[str, tuple[str, str]]
+    """The name in the start schema and the name in the end schema of each renamed element, by the ID of the element."""
+
+    freed: set[str]
+    """The ID of each element that the end schema lacks and whose name another element of the kind holds there."""
+
+
 class SchemaDifferenceOperationBuilder:
     """Builds the operations that turn one processed schema into another one.
 
@@ -87,7 +99,7 @@ class SchemaDifferenceOperationBuilder:
 
         Raises:
             SchemaAttributeRenameChainError: When an attribute of a kind takes the name that another attribute of
-                the kind had, as in a swap or a chain of renames.
+                the kind had, as in a swap or a chain of renames. The attributes that the kind inherits count.
             SchemaNameReusedError: When a kind takes the name that another kind had, by a rename or by an addition.
             SchemaNotFoundError: When a schema file built from one schema names a kind that the other does not hold.
             ValueError: When a schema file built from the end schema cannot be laid over the start schema.
@@ -126,6 +138,8 @@ class SchemaDifferenceOperationBuilder:
 
     def _find_renames(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> _Renames:
         renames = _Renames()
+        kept_kinds: list[tuple[MainSchemaTypes, MainSchemaTypes]] = []
+        attribute_name_changes: dict[str, list[tuple[str, str]]] = {}
         for kind, kind_id in start_schema.get_all_kind_id_map(nodes_and_generics_only=True).items():
             if kind_id is None:
                 continue
@@ -133,11 +147,27 @@ class SchemaDifferenceOperationBuilder:
             if end_node is None:
                 continue
             start_node = start_schema.get(name=kind, duplicate=False)
+            kept_kinds.append((start_node, end_node))
             if end_node.kind != start_node.kind:
                 renames.kinds[start_node.kind] = KindName(name=end_node.name, namespace=end_node.namespace)
             for section in SchemaOperationSection:
-                self._find_element_renames(renames=renames, section=section, start_node=start_node, end_node=end_node)
+                found = self._find_element_renames(section=section, start_node=start_node, end_node=end_node)
+                if found.name_changes:
+                    renames.elements[start_node.kind, section] = {
+                        element_id: new_name for element_id, (_, new_name) in found.name_changes.items()
+                    }
+                if found.freed:
+                    renames.freed_elements[start_node.kind, section] = found.freed
+                if section == SchemaOperationSection.ATTRIBUTES:
+                    attribute_name_changes[start_node.kind] = list(found.name_changes.values())
 
+        for start_node, end_node in kept_kinds:
+            # The renames of a generic also run on the nodes of each kind that inherits it.
+            holders = [start_node.kind, *(start_node.inherit_from if isinstance(start_node, NodeSchema) else [])]
+            self._refuse_a_name_passed_between_attributes(
+                kind=end_node.kind,
+                names=[change for holder in holders for change in attribute_name_changes.get(holder, [])],
+            )
         if reused_kinds := self._reused_kinds(start_schema=start_schema, end_schema=end_schema):
             raise SchemaNameReusedError(kind=reused_kinds[0])
         return renames
@@ -152,42 +182,29 @@ class SchemaDifferenceOperationBuilder:
         )
 
     def _find_element_renames(
-        self,
-        *,
-        renames: _Renames,
-        section: SchemaOperationSection,
-        start_node: MainSchemaTypes,
-        end_node: MainSchemaTypes,
-    ) -> None:
-        names: list[tuple[str, str]] = []
-        defined_renames: dict[str, str] = {}
+        self, *, section: SchemaOperationSection, start_node: MainSchemaTypes, end_node: MainSchemaTypes
+    ) -> _SectionRenames:
+        name_changes: dict[str, tuple[str, str]] = {}
         lost_elements: dict[str, str] = {}
         for start_element in section_elements(node=start_node, section=section):
-            if start_element.id is None:
+            if start_element.inherited or start_element.id is None:
                 continue
             end_element = find_element_by_id(node=end_node, section=section, element_id=start_element.id)
             if end_element is None:
-                if not start_element.inherited:
-                    lost_elements[start_element.id] = start_element.name
-                continue
-            if end_element.name == start_element.name:
-                continue
-            names.append((start_element.name, end_element.name))
-            if not start_element.inherited and not end_element.inherited:
-                defined_renames[start_element.id] = end_element.name
+                lost_elements[start_element.id] = start_element.name
+            elif end_element.name != start_element.name:
+                name_changes[start_element.id] = (start_element.name, end_element.name)
 
-        if section == SchemaOperationSection.ATTRIBUTES:
-            self._refuse_a_name_passed_between_attributes(kind=end_node.kind, names=names)
-        if defined_renames:
-            renames.elements[start_node.kind, section] = defined_renames
-
+        # A node cannot hold two fields with one name, whether the other is an attribute, a relationship or an inherited one.
         taken_names = {
             element.name
-            for element in section_elements(node=end_node, section=section)
-            if element.id is not None and not element.inherited
+            for end_section in SchemaOperationSection
+            for element in section_elements(node=end_node, section=end_section)
         }
-        if freed := {element_id for element_id, name in lost_elements.items() if name in taken_names}:
-            renames.freed_elements[start_node.kind, section] = freed
+        return _SectionRenames(
+            name_changes=name_changes,
+            freed={element_id for element_id, name in lost_elements.items() if name in taken_names},
+        )
 
     def _refuse_a_name_passed_between_attributes(self, *, kind: str, names: list[tuple[str, str]]) -> None:
         # The data migrations of the attribute renames of one schema change find the attributes by name, in no order.
@@ -208,7 +225,10 @@ class SchemaDifferenceOperationBuilder:
         definitions: list[tuple[MainSchemaTypes, Definition]] = []
         for kind in start_schema.node_and_generic_names:
             node = start_schema.get(name=kind, duplicate=False)
-            definition = self._definition(node=node)
+            # Applying a rename or a removal rewrites each path property that the file does not state.
+            definition = {
+                name: value for name, value in self._definition(node=node).items() if name not in SCHEMA_PATH_PROPERTIES
+            }
             renamed = deepcopy(definition)
             if node.kind in renames.kinds:
                 renamed[NAME_KEY] = renames.kinds[node.kind].name
@@ -229,6 +249,13 @@ class SchemaDifferenceOperationBuilder:
                             property_names=SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS,
                             kinds=new_kinds,
                         )
+                if freed:
+                    # An operation reads the first element that the file states under a name, so a removed one comes last.
+                    elements = self._elements(definition=renamed, section=section)
+                    renamed[section.value] = [
+                        *[element for element in elements if element.get(INSTANCE_ID_KEY) not in freed],
+                        *[element for element in elements if element.get(INSTANCE_ID_KEY) in freed],
+                    ]
             if renamed != definition:
                 definitions.append((node, renamed))
         return self._schema_file(definitions=definitions)
@@ -303,6 +330,9 @@ class SchemaDifferenceOperationBuilder:
                     self._state_removed_choices(
                         definition=element_definition, start_element=start_element, element=element
                     )
+                    if start_element.inherited:
+                        # An inherited element has no ID, so the ID of the one that replaces it would read as a changed value.
+                        element_definition.pop(INSTANCE_ID_KEY, None)
                 elements.append(element_definition)
             if start_node is not None:
                 for start_element in section_elements(node=start_node, section=section):

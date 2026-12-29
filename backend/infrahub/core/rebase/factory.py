@@ -46,12 +46,15 @@ from infrahub.core.rebase.step_migrator import RebaseStepMigrator
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder
 from infrahub.core.rebase.stopped_rebase_scanner import StoppedRebaseScanner
 from infrahub.core.rebase.stored_schema_updater import StoredSchemaUpdater
+from infrahub.core.rebase.upgrade_schema_changes import UpgradeSchemaChangesReader
 from infrahub.core.rebase.validation_recorder import RebaseValidationRecorder
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
+from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.factory import (
     build_before_merge_step_validator,
     build_merge_constraint_validator,
@@ -61,8 +64,10 @@ from infrahub.core.schema_change.factory import (
     build_renamed_kind_node_change_detector,
     build_schema_change_repository,
     build_staged_apply_gate,
+    build_stored_schema_changes_reader,
     build_unstored_before_merge_check,
 )
+from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import EVERY_NODE_CHANGE
@@ -338,6 +343,12 @@ def build_rebase_schema_gate(
                 current_schemas=StoredHashSchemaReader(
                     db=db, schema_manager=schema_manager, schema_reader=schema_reader
                 ),
+                schema_changes_reader=UpgradeSchemaChangesReader(
+                    stored_schema_changes_reader=build_stored_schema_changes_reader(db=db),
+                    schema_reader=schema_reader,
+                    difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
+                    records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+                ),
                 unresolved_conflict_advice=REBASE_UNRESOLVED_CONFLICT_ADVICE,
             ),
             # The conflict rule of a rebase decides on a value whose attribute the branch renamed.
@@ -419,7 +430,6 @@ def build_rebase_step_applier(
         completion=RebaseCompletion(
             db=db,
             lock_registry=lock_registry,
-            schema_manager=schema_manager,
             branch=branch,
             default_branch=default_branch,
         ),

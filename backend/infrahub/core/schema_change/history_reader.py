@@ -8,6 +8,7 @@ from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType
 from infrahub.core.schema_change.models import CausedMigration, CausedValidation
+from infrahub.core.schema_change.queries.owned import branch_of_schema_change
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -207,7 +208,7 @@ def _causes(edge: str) -> str:
 
 
 def _application_in_history_of(schema_change: str) -> str:
-    """Return the end of a path from a step to its application, for the applications in the history of a schema change.
+    """Return the end of a path from `step` to its application, for the applications in the history of a schema change.
 
     A rebase changes the rebased branch only, so it is in the history of the schema changes of that branch and of no other.
 
@@ -217,8 +218,14 @@ def _application_in_history_of(schema_change: str) -> str:
     """
     return """
         <-[:%(application_has_step)s]-(application:%(application_label)s)
-        WHERE application.application_type <> "%(rebase)s" OR application.target_branch = %(schema_change)s.branch
-    """ % {**CYPHER_NAMES, "rebase": SchemaChangeApplicationType.REBASE.value, "schema_change": schema_change}
+        WHERE application.application_type <> "%(rebase)s" OR application.target_branch = %(schema_change_branch)s
+    """ % {
+        **CYPHER_NAMES,
+        "rebase": SchemaChangeApplicationType.REBASE.value,
+        "schema_change_branch": branch_of_schema_change(
+            schema_change=schema_change, step="step", application="application"
+        ),
+    }
 
 
 class RecordPageQuery(Query):
@@ -500,7 +507,7 @@ class SchemaChangeStepSchemaChangeQueryResult:
 
 
 class SchemaChangeStepSchemaChangeQuery(Query):
-    """Return the schema change that each step of a set is linked to; a step that is linked to none gives no row."""
+    """Return the schema change that each step of a set is linked to, with its branch; a step that is linked to none gives no row."""
 
     name = "schema-change-step-schema-change"
     type = QueryType.READ
@@ -510,15 +517,16 @@ class SchemaChangeStepSchemaChangeQuery(Query):
     def __init__(self, step_ids: Sequence[str], **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["step_ids"] = list(step_ids)
-        query = (
-            """
+        query = """
         MATCH (step:%(step_label)s)
         WHERE step.uuid IN $step_ids
         MATCH (schema_change:%(schema_change_label)s)-[:%(schema_change_has_step)s]->(step)
-        RETURN step.uuid AS step_id, schema_change {.*} AS schema_change_record
-        """
-            % CYPHER_NAMES
-        )
+        OPTIONAL MATCH (application:%(application_label)s)-[:%(application_has_step)s]->(step)
+        RETURN step.uuid AS step_id, schema_change {.*, branch: %(branch)s} AS schema_change_record
+        """ % {
+            **CYPHER_NAMES,
+            "branch": branch_of_schema_change(schema_change="schema_change", step="step", application="application"),
+        }
         self.add_to_query(query)
         self.return_labels = ["step_id", "schema_change_record"]
 
@@ -592,7 +600,7 @@ class SchemaOperationMigrationPageQuery(Query):
         CALL (schema_change, stored_operation) {
             CALL (schema_change, stored_operation) {
                 MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
-                    <-[:%(step_has_migration)s]-(:%(step_label)s)%(application_in_history)s
+                    <-[:%(step_has_migration)s]-(step:%(step_label)s)%(application_in_history)s
                 RETURN counted
                 UNION ALL
                 MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)

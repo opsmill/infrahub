@@ -301,7 +301,8 @@ write, so two schema changes cannot take the same version.
 
 A rebase with steps gives the applied schema changes of its branch new versions and parents, which
 start from `resolve_first`: the version after the last one that the default branch had applied at
-the rebase time ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). So do the
-`upgrade` schema changes of a rebase. The next schema change of the branch takes the version after
-the branch's own last one, which can equal a version that the default branch applies after the
+the rebase time ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). The schema changes
+that the rebase built for a branch open at the upgrade get theirs in the same write. The ones that it
+built for the default branch have no version. The next schema change of the branch takes the version
+after the branch's own last one, which can equal a version that the default branch applies after the
 rebase. The copies of a merge take the versions after the last one of the default branch.

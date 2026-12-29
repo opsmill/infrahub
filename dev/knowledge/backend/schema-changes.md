@@ -31,6 +31,7 @@ change, its application, its step or its impact.
 (SchemaChange)-[:SCHEMA_CHANGE_HAS_PARENT]->(SchemaChange)
 (SchemaChange)-[:SCHEMA_CHANGE_HAS_STEP]->(SchemaChangeStep)
 (SchemaChangeApplication)-[:SCHEMA_APPLICATION_HAS_STEP]->(SchemaChangeStep)
+(SchemaChangeApplication)-[:SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE]->(SchemaChange)
 (SchemaChangeImpact)-[:SCHEMA_IMPACT_HAS_VALIDATION]->(SchemaChangeValidation)
 (SchemaChangeImpact)-[:SCHEMA_IMPACT_HAS_STEP]->(SchemaChangeStep)
 (SchemaChangeImpact)-[:SCHEMA_IMPACT_HAS_SCHEMA_CHANGE]->(SchemaChange)
@@ -44,9 +45,10 @@ change, its application, its step or its impact.
 - `SchemaChange`: the branch name as a `branch` property, the status, the source, the version, the
   summary, the operation format version, and `applied_at`. The source is `user` for a schema load or
   a dropdown or enum mutation, `core_schema_update` for the core schema update of an upgrade, and
-  `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy
+  `upgrade` for the schema changes that the rebase of a branch open at the upgrade builds; a copy
   that a merge writes takes the source of the schema change it copies. A vertex without the property
-  reads as `user`. A `staged` schema change is stored and not applied: it has no version, no parent,
+  reads as `user`. A schema change that an application owns has no `branch` and no `version` property
+  ([Schema changes that an application owns](#schema-changes-that-an-application-owns)). A `staged` schema change is stored and not applied: it has no version, no parent,
   and no `applied_at`. Its steps are the step of each apply of it and at most one step of its
   impact: none while the calculation runs, and none when an operation no longer fits the branch or
   the schema it produces is invalid. Staging replaces the one the branch holds ([Staged Schema
@@ -91,6 +93,8 @@ change, its application, its step or its impact.
 - `SchemaChangeImpact` records what a [staged change](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)
   or [merge](schema-change-merge.md#the-before-merge-result) would run. Its `impact_type` is `staged`
   or `before_merge` and its `status` is `running`, `done`, or `failed`.
+- `SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE`: from the application of a rebase to a schema change that it
+  owns.
 - `SCHEMA_OPERATION_CAUSED_MIGRATION` and `SCHEMA_OPERATION_CAUSED_VALIDATION`: from an operation to
   a record of a step of the same schema change, with `cause` set to `stated` or `derived`; at most
   one edge for each pair. A record can have several, and one with none has no recorded cause. The
@@ -106,6 +110,29 @@ and the GraphQL `id` of the record. No query reads a Neo4j element ID.
 writes, and the properties a query returns back into a record. A field that is `None` is a property
 that is not set, so a text property keeps any text, the text `NULL` included. A new field is added
 to the dataclass, the serializer and the Cypher that reads or writes it.
+
+## Schema changes that an application owns
+
+The [rebase of a branch that was open at the
+upgrade](schema-change-rebase.md#the-rebase-of-a-branch-that-was-open-at-the-upgrade) builds the
+schema changes that the default branch and the branch made before the upgrade. The gate stores them
+with the application of the rebase, in one statement (`MergeApplicationCreateQuery`), because the
+migration records of a step need the operations of its schema change. The application owns them, by the
+edge `SCHEMA_APPLICATION_HAS_SCHEMA_CHANGE`.
+
+- An owned schema change is `applied`, has the source `upgrade`, and has no `branch` and no `version`
+  property. The reads and the writes that select the schema changes of a branch by `branch` leave it
+  out, so the history and the versions of the default branch do not change.
+- A read that reaches it through a step returns a branch: the `source_branch` of the application for a
+  `default_on_branch` step, and the `target_branch` for a `branch_on_default` step
+  (`queries/owned.py::branch_of_schema_change`). The branch of a schema change is never null, in Python
+  and in GraphQL.
+- The completion of the rebase sets `branch` on the ones built for the rebased branch and deletes their
+  edge (`give_built_schema_changes_to_branch`), then gives them a version in the same transaction. A
+  refusal or a rollback before that leaves the schema changes of the branch as they were.
+- The others are deleted with their application, by the next rebase of the branch or by the deletion of
+  the branch: those built for the default branch and, when the rebase was not applied, those built for
+  the rebased branch.
 
 ## Indexes
 
@@ -154,7 +181,8 @@ branch select edges by their `branch` property. An edge without one is invisible
   out of it, in `core/schema_change/enums.py::SchemaChangeEdgeType`.
 
 The branch of a record is the `branch` property of the `SchemaChange` vertex, and the history query
-and the branch deletion select by it. An operation and the migration records it caused belong to one
+and the branch deletion select by it. A schema change that an application owns has none, and is reached
+through its application. An operation and the migration records it caused belong to one
 schema change, so the edge between them needs no branch of its own either. An application names the
 branch that it writes in `target_branch`, which the deletion of that branch selects by. A merge
 application holds the default branch there and the merged branch in `source_branch`, which the
@@ -174,8 +202,10 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
 - `queries/applied.py`: the reads of the applied schema changes of a branch, the highest version
   included;
 - `queries/rebase.py`: the writes of a rebase to the schema changes of its branch: the operations,
-  the version and the parent of the ones it keeps, the deletion of the ones that keep no operation,
-  and the `upgrade` schema changes that replace the loads of a branch;
+  the version and the parent of the ones it keeps, and the deletion of the ones that keep no
+  operation;
+- `queries/owned.py`: the Cypher that reads the branch of a schema change through its step, and the
+  Cypher that deletes the schema changes that applications own;
 - `queries/staged.py`: the staging, the read and the discard of the staged schema change of a
   branch, the read that the staged schema view starts from, and the subquery that deletes its impact;
 - `queries/impact.py` handles staged impacts for `SchemaChangeImpactRepository`.
@@ -191,7 +221,8 @@ merge ([Schema Changes at Merge](schema-change-merge.md)), with the `Query` clas
 module, as `history_reader.py` and `kind_node_change_repository.py` do. The same class writes and
 reads the records of a rebase. Its `ApplicationScope` gives the `application_type` that it creates,
 finds by branch and deletes, and the property that names the branch of the user: `source_branch` for
-a merge, `target_branch` for a rebase.
+a merge, `target_branch` for a rebase. It also creates the schema changes that an application owns, and
+gives those of the rebased branch to that branch.
 
 - `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load`
   with one `direct` step, in one statement.
@@ -250,43 +281,25 @@ updater raises an error that `is_retriable_db_error` accepts, such as a deadlock
 `RebaseCompletion` runs the whole transaction again. Any other failure raises
 `RebaseSchemaChangeRecordsError`, the transaction does not commit, and the rebase is rolled back.
 
-- A branch whose graph version is `SCHEMA_CHANGE_RECORDS_GRAPH_VERSION` or higher
-  (`rewrite_applied_schema_changes`):
-  - Each applied schema change of the branch keeps the operations that its step applied, with the
-    names, the values and the previous values of the step. The operations are numbered from 0, and
-    the summary is built from them. An operation that the step left out is deleted, for example the
-    addition of a kind that both branches added.
-  - The schema changes get new versions and new parents: the first one follows the last schema
-    change that the default branch applied at or before the rebase time (`resolve_first`), and each
-    next one follows the one before it.
-  - A schema change keeps its ID, its `applied_at`, its load and the migration records of that load.
-  - A schema change whose step left out all its operations is deleted with its load
-    (`SchemaChangeDeleteAppliedQuery`). The step of the rebase stays, with its summary and its
-    `source_schema_change_id`.
-- A branch with a lower graph version, or none, which was open at the upgrade, when the plan of the
-  rebase has a step (a rebase with no step stores nothing, see *Known limits* in
-  [schema-change-rebase.md](schema-change-rebase.md)): its schema changes that are not `staged` are deleted with their loads (`SchemaChangeDeleteLoadsOfBranchQuery`); the
-  staged schema change of the branch is kept with its operations and its impact. Then
-  `replace_with_upgrade_schema_change` stores one or two applied schema changes with the source
-  `upgrade`, with no step and no application, built from the difference between the schema of the
-  default branch and the rebased schema of the branch (`SchemaDifferenceOperationBuilder`). Both
-  schemas are read from the database in the transaction of the completion, the default branch's at
-  the rebase time: the worker's memory can hold a load of the default branch that committed after
-  the rebase time, or miss one that committed before it. Of the stored schema changes, the first
-  holds the renames, with the removal of each attribute or relationship whose name another attribute
-  or relationship of its kind holds in the rebased schema, through a rename or through an addition
-  after the removal, the second every other operation. Two kinds, attributes or relationships are
-  the same when their IDs match, and are compared by name only when one of them has no ID. The first
-  takes `resolve_first` as its version and parent, the second the next version with the first as its
-  parent; both are created and applied at the rebase time by the system user. An attribute that
-  takes the name that another attribute of its kind had, as in a swap or a chain, or a kind that
-  takes the name of another kind, by a rename or by an addition after the other kind's removal,
-  fails the rebase before any write of the records, and the rebase is rolled back with a text that
-  advises making the branch's changes again on a new branch and making each change that reuses a
-  name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`): the difference cannot state such
-  changes as operations, while a branch that makes each one in a load of its own stores them as
-  separate schema changes, which a merge applies in order. The deletion runs without batches,
-  because `IN TRANSACTIONS` needs an auto-commit transaction.
+1. The branch gets the schema changes that the rebase built for it, which are the ones of its steps
+   that have no version ([Schema changes that an application
+   owns](#schema-changes-that-an-application-owns)). Only the rebase of a branch that was open at the
+   upgrade builds some.
+2. `rewrite_applied_schema_changes` writes each applied schema change of the branch, the ones that it
+   got included, in the order of the steps:
+   - It keeps the operations that its step applied, with the names, the values and the previous values
+     of the step. The operations are numbered from 0, and the summary is built from them. An operation
+     that the step left out is deleted, for example the addition of a kind that both branches added.
+   - It gets a new version and a new parent: the first one follows the last schema change that the
+     default branch applied at or before the rebase time (`resolve_first`), and each next one follows
+     the one before it.
+   - It keeps its ID, its `applied_at`, and its load with the migration records of that load, when it
+     has one. This includes a load that a user made on the branch between the upgrade and the rebase.
+   - When its step left out all its operations, it is deleted with its load
+     (`SchemaChangeDeleteAppliedQuery`). The step of the rebase stays, with its summary and its
+     `source_schema_change_id`.
+
+The staged schema change of the branch is not changed.
 
 ## Deleting a branch
 
@@ -298,7 +311,8 @@ OF $batch_size ROWS`:
 1. The applications whose `target_branch` is the branch, which are its loads, the `apply`
    applications of its staged schema change and its rebase, and the merges whose `source_branch` is
    the branch and whose status is not `applied`: the migration and validation records of their
-   steps, the validation records of the applications, their steps, then the applications.
+   steps, the validation records of the applications, their steps, the schema changes that they own
+   with their operations, then the applications.
 2. Each impact's step records and data validations, then its steps and the impact itself.
 3. The operations of the branch's schema changes, then the schema changes, the staged one included.
 
@@ -324,16 +338,15 @@ Other writes delete records:
   schema changes of the default branch, with their operations (`undo_merge_completion`);
 - The recovery of a failed merge deletes the copies of that merge in the same way;
 - A rebase deletes the application of the earlier rebase of the branch, whatever its status, with
-  its steps and its records, in batches of the same size, before it sets `NEED_REBASE`;
+  its steps, its records and the schema changes that it owns, in batches of the same size, before it
+  sets `NEED_REBASE`;
 - A rebase deletes each operation that its steps left out, and each schema change of the branch that
   keeps none ([What a rebase writes](#what-a-rebase-writes));
-- The rebase of a branch open at the upgrade deletes the schema changes of the branch that are not
-  `staged`, with their loads ([What a rebase writes](#what-a-rebase-writes));
 - Staging replaces the branch's staged schema change and its impact. Replacing an impact deletes
   the previous impact of that type on the same branch.
 
-So the applied schema changes of the default branch are deleted only when a merge that wrote them as
-copies does not reach `MERGED`.
+So the schema changes in the history of the default branch are deleted only when a merge that wrote
+them as copies does not reach `MERGED`.
 
 ## Reading the history
 
@@ -343,7 +356,10 @@ by `created_at`, so a `running`, `failed` or `staged` schema change sits among t
 the time it was created. Loads, dropdown or enum mutations, the copies of a merge and the apply of a
 staged schema change take `applied_at` under the global schema lock, so on one branch this is also
 the order of the versions, which `created_at` does not give for an applied staged schema change
-([Applying a Staged Schema Change](schema-change-apply.md#the-records-of-an-apply)). It pages them with `limit` (default 10, maximum 50)
+([Applying a Staged Schema Change](schema-change-apply.md#the-records-of-an-apply)). The schema
+changes that a rebase built for the branch have an `applied_at` before the first stored one, and two
+of them have the same one: schema changes with the same time are listed by `uuid`, the last one first.
+It pages them with `limit` (default 10, maximum 50)
 and `offset`. A `status` filter that is an empty list returns no schema change. An `ids` filter
 returns only the schema changes with one of the IDs given: it combines with `status`, a schema
 change must match both, and with the pages and the `count`. An ID of a schema change of another
@@ -362,7 +378,8 @@ The nested fields have a `count` of all matching records.
 - a step gives its `application` (null for a step of an impact), its `schema_change` (after a merge,
   the copy for a `branch_on_default` step; none for a skipped step whose branch was deleted, or for
   a step of a rebase that left out every operation) and its `left_out_operations` with their
-  reasons. Staged steps return `PASSES` or `WOULD_FAIL`. Pre-merge steps can also return `SKIPPED`,
+  reasons. The `schema_change` of a step can be one that the application owns: its `branch` is then
+  read from the application, and its name has no version. Staged steps return `PASSES` or `WOULD_FAIL`. Pre-merge steps can also return `SKIPPED`,
   `CONFLICT`, or `NOT_CHECKED`.
 - `migrations` and `validations` of a step, `data_validations` of an impact, and `final_validations`
   of an application, by position (default 50, maximum 500). The loader reads failing nodes separately.

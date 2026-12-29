@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import pytest
 from graphql import graphql
@@ -18,7 +20,7 @@ from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaOperat
 from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
-from infrahub.exceptions import MergeSchemaStepFailedError, RebaseSchemaChangeRecordsError
+from infrahub.exceptions import MergeSchemaStepFailedError
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.rebase.helpers import USER_ID, plan_rebase
 from tests.component.core.schema_change.helpers import read_applied_schema_changes
@@ -38,7 +40,6 @@ NAME = {"name": "name", "kind": "Text", "unique": True}
 COLOR = {"name": "color", "kind": "Text", "optional": True}
 SIZE = {"name": "size", "kind": "Number", "optional": True}
 WEIGHT = {"name": "weight", "kind": "Number", "optional": True}
-OLDER_GRAPH_VERSION = 84
 
 REBASE_APPLICATION_QUERY = """
 query($branch: String!) {
@@ -95,7 +96,6 @@ def _build_completion(db: InfrahubDatabase, branch: Branch, default_branch: Bran
     return RebaseCompletion(
         db=db,
         lock_registry=lock.registry,
-        schema_manager=registry.schema,
         branch=branch,
         default_branch=default_branch,
     )
@@ -110,36 +110,47 @@ async def default_branch_with_widgets(
 
 
 class TestCompletionOfARebase:
-    async def test_completion_that_cannot_build_the_schema_changes_writes_neither_them_nor_the_application(
+    async def test_completion_that_fails_after_its_first_write_leaves_every_record_as_it_was(
         self, db: InfrahubDatabase, default_branch_with_widgets: Branch
     ) -> None:
-        """The records of a branch from before the upgrade cannot state that an attribute took the name of another one."""
+        """The application owns a schema change that was built for the branch, and the plan lacks a position of the next one."""
         default_branch = default_branch_with_widgets
-        branch = await create_branch(db=db, branch_name="reused-name")
-        await _load(db, branch, _widget(renamed_attribute(branch, WIDGET_KIND, SIZE, "length")))
-        await _load(db, branch, _widget(renamed_attribute(branch, WIDGET_KIND, COLOR, "size")))
+        branch = await create_branch(db=db, branch_name="failed-completion")
+        await _load(db, branch, _widget(WEIGHT))
+        await _load(db, branch, _widget({**COLOR, "label": "Paint"}))
         branched_from = Timestamp(branch.get_branched_from())
         plan = await plan_rebase(db=db, branch=branch, default_branch=default_branch)
+        stored, last = plan.plan.branch_on_default
+        built = replace(
+            stored, schema_change=replace(stored.schema_change, schema_change_id=str(uuid4()), version=None)
+        )
         await rebase_branch_graph(db=db, branch=branch)
         gate_result = await _start_application(
-            db=db, branch=branch, default_branch=default_branch, plan=plan, branched_from=branched_from
+            db=db,
+            branch=branch,
+            default_branch=default_branch,
+            plan=replace(plan, plan=replace(plan.plan, branch_on_default=(built, last))),
+            branched_from=branched_from,
         )
         assert gate_result.application_id is not None
-        branch.graph_version = OLDER_GRAPH_VERSION
+        plan_without_a_position = replace(
+            plan, plan=replace(plan.plan, branch_on_default=(built, replace(last, operation_positions=())))
+        )
         before = await read_schema_change_records(db=db)
         step_timestamps = [Timestamp()]
 
         with pytest.raises(MergeSchemaStepFailedError, match=re.escape(REBASE_COMPLETION_FAILED_PART)) as exc_info:
             await _build_completion(db=db, branch=branch, default_branch=default_branch).complete(
                 application_id=gate_result.application_id,
-                gate_result=gate_result,
+                gate_result=replace(gate_result, plan=plan_without_a_position),
                 step_timestamps=step_timestamps,
                 user_id=USER_ID,
             )
 
-        assert isinstance(exc_info.value.__cause__, RebaseSchemaChangeRecordsError)
+        assert isinstance(exc_info.value.__cause__, ValueError)
         assert list(exc_info.value.step_timestamps) == step_timestamps
         assert before[gate_result.application_id].properties["status"] == "running"
+        assert "branch" not in before[built.schema_change.schema_change_id].properties
         assert await read_schema_change_records(db=db) == before
 
     async def test_completion_leaves_the_schema_changes_of_the_plan_and_an_applied_application_that_names_what_it_left_out(

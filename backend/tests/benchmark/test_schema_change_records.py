@@ -1,4 +1,4 @@
-"""Benchmarks of the reads and the deletions of the schema change records that the rebases of branches leave."""
+"""Benchmarks of the reads and the writes of the schema change records that the rebases of branches leave."""
 
 import itertools
 from collections.abc import Awaitable, Callable
@@ -19,7 +19,11 @@ from infrahub.core.schema_change.factory import build_rebase_application_reposit
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.benchmark.conftest import NBR_WARMUP, reset_database
-from tests.component.core.schema_change.helpers import build_direct_planned_step, store_applied_rebase
+from tests.component.core.schema_change.helpers import (
+    build_direct_planned_step,
+    build_planned_step_of_built_change,
+    store_applied_rebase,
+)
 from tests.helpers.schema_change import (
     STAGING_ACCOUNT_ID,
     BranchHistorySeed,
@@ -34,8 +38,9 @@ from tests.helpers.schema_change import (
 
 DEFAULT_BRANCH_CHANGES = 10
 BRANCH_CHANGES = 3
+BUILT_CHANGE_OPERATIONS = 3
 REBASED_BRANCHES = 30
-DELETION_ROUNDS = 5
+WRITE_ROUNDS = 5
 
 HISTORY_QUERY = """
 query {
@@ -44,7 +49,7 @@ query {
     edges {
       node {
         id
-        steps { count edges { node { id status application { id type } } } }
+        steps { count edges { node { id status application { id type } schema_change { id branch } } } }
         operations { edges { node { position migrations { count edges { node { migration_name status } } } } } }
       }
     }
@@ -66,7 +71,7 @@ class RebasedHistory:
 async def rebase_new_branch(
     db: InfrahubDatabase, default_branch: Branch, default_branch_changes: list[SeededSchemaChange], branch_name: str
 ) -> None:
-    """Store the schema changes of a branch, then its rebase on the schema changes of the default branch."""
+    """Store the schema changes of a branch, then its rebase, which also owns a schema change built for each branch."""
     history = await seed_schema_change_history(
         db=db,
         branches=[
@@ -87,14 +92,23 @@ async def rebase_new_branch(
         branched_from=rebase_at.subtract(hours=1),
         at=rebase_at,
         steps=[
-            replace(
-                build_direct_planned_step(schema_change_id=change.id, operations=change.operations), direction=direction
-            )
+            step
             for changes, direction in (
                 (default_branch_changes, SchemaChangeStepDirection.DEFAULT_ON_BRANCH),
                 (history.schema_changes, SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
             )
-            for change in changes
+            for step in (
+                build_planned_step_of_built_change(
+                    direction=direction, operations=build_seeded_operations(nbr_operations=BUILT_CHANGE_OPERATIONS)
+                ),
+                *(
+                    replace(
+                        build_direct_planned_step(schema_change_id=change.id, operations=change.operations),
+                        direction=direction,
+                    )
+                    for change in changes
+                ),
+            )
         ],
     )
 
@@ -130,7 +144,7 @@ async def rebased_history(db: InfrahubDatabase) -> RebasedHistory:
 
 @pytest.fixture(scope="module")
 def branch_numbers() -> itertools.count[int]:
-    """Number each branch whose records are deleted, so that each one has a name of its own."""
+    """Number each branch whose records are written, so that each one has a name of its own."""
     return itertools.count()
 
 
@@ -152,7 +166,9 @@ def test_read_of_the_schema_changes_of_the_default_branch(run_graphql: Callable[
         for edge in data["InfrahubSchemaChange"]["edges"]:
             steps = edge["node"]["steps"]
             assert steps["count"] == 1
-            assert [step["node"]["application"]["type"] for step in steps["edges"]] == ["LOAD"]
+            assert [
+                (step["node"]["application"]["type"], step["node"]["schema_change"]["id"]) for step in steps["edges"]
+            ] == [("LOAD", edge["node"]["id"])]
             [operation] = edge["node"]["operations"]["edges"]
             assert operation["node"]["migrations"]["count"] == 1
 
@@ -175,25 +191,11 @@ async def delete_rebase_of_the_branch(db: InfrahubDatabase, branch_name: str) ->
     assert deleted == 1
 
 
-async def replace_schema_changes_of_the_branch(db: InfrahubDatabase, branch_name: str) -> None:
-    """Replace the schema changes of a branch, as the first rebase after an upgrade does."""
-    async with db.start_transaction() as dbt:
-        created_ids = await build_schema_change_repository(db=dbt).replace_with_upgrade_schema_change(
-            branch=branch_name,
-            operation_groups=[build_seeded_operations(nbr_operations=BRANCH_CHANGES)],
-            version=1,
-            parent_id=None,
-            at=Timestamp(),
-        )
-    assert len(created_ids) == 1
-
-
 @pytest.mark.parametrize(
     "delete",
     [
         pytest.param(delete_records_of_the_branch, id="branch"),
         pytest.param(delete_rebase_of_the_branch, id="earlier-rebase"),
-        pytest.param(replace_schema_changes_of_the_branch, id="schema-changes-before-an-upgrade"),
     ],
 )
 def test_deletion_of_the_records_of_a_rebased_branch(
@@ -220,6 +222,53 @@ def test_deletion_of_the_records_of_a_rebased_branch(
     def run(db: InfrahubDatabase, branch_name: str) -> None:
         exec_async(delete, db, branch_name)
 
-    benchmark.pedantic(run, setup=rebase_branch, rounds=DELETION_ROUNDS, warmup_rounds=NBR_WARMUP)
+    benchmark.pedantic(run, setup=rebase_branch, rounds=WRITE_ROUNDS, warmup_rounds=NBR_WARMUP)
 
     assert rebased_history.records <= exec_async(read_schema_change_records, db=db).keys()
+
+
+def test_change_of_the_owner_of_the_schema_change_built_for_a_branch(
+    exec_async: Callable[..., Any],
+    benchmark: BenchmarkFixture,
+    db: InfrahubDatabase,
+    rebased_history: RebasedHistory,
+    branch_numbers: itertools.count[int],
+) -> None:
+    """Give a branch the schema change that its rebase built for it, as the end of a rebase after an upgrade does."""
+    schema_changes = build_schema_change_repository(db=db)
+    rebases = build_rebase_application_repository(db=db)
+
+    def rebase_branch() -> tuple[tuple[str, str, str], dict[str, Any]]:
+        branch_name = f"upgraded-{next(branch_numbers)}"
+        exec_async(
+            rebase_new_branch,
+            db=db,
+            default_branch=rebased_history.default_branch,
+            default_branch_changes=rebased_history.default_branch_changes,
+            branch_name=branch_name,
+        )
+        rebase = exec_async(rebases.get_latest_merge_application, branch=branch_name)
+        built_change_id = next(
+            step.source_schema_change_id
+            for step in rebase.steps
+            if step.direction is SchemaChangeStepDirection.BRANCH_ON_DEFAULT
+        )
+        return (rebase.application.uuid, built_change_id, branch_name), {}
+
+    def run(application_id: str, built_change_id: str, branch_name: str) -> None:
+        exec_async(
+            rebases.give_built_schema_changes_to_branch,
+            application_id=application_id,
+            schema_change_ids=[built_change_id],
+            branch=branch_name,
+        )
+
+    benchmark.pedantic(run, setup=rebase_branch, rounds=WRITE_ROUNDS, warmup_rounds=NBR_WARMUP)
+
+    last_branch_name = f"upgraded-{next(branch_numbers) - 1}"
+    deleted = exec_async(
+        schema_changes.delete_branch_schema_changes,
+        branch=last_branch_name,
+        batch_size=config.SETTINGS.database.query_size_limit,
+    )
+    assert deleted == BRANCH_CHANGES + 1

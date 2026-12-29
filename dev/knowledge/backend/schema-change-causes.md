@@ -303,4 +303,4 @@ What each way of changing the schema stores:
 | Schema load whose candidate has a diff and no operation | none | none | none |
 | Dropdown or enum mutation | one | none | none |
 | Merge | one copy on the default branch for each step that applied a schema change of the branch | yes, under each step that ran | yes, from the operations of the copy, or of the default branch's schema change for a step that applied it to the branch |
-| Rebase | the operations that its steps applied, in the branch's schema changes, or one or two `upgrade` schema changes | yes, under each step that ran | yes, from the operations of the schema change that the step applied |
+| Rebase | the operations that its steps applied, in the branch's schema changes, and every operation of the schema changes that it built for the default branch | yes, under each step that ran | yes, from the operations of the schema change that the step applied |
