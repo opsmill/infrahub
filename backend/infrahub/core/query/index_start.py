@@ -14,6 +14,8 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.types import is_large_attribute_type
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.database import InfrahubDatabase
@@ -86,18 +88,18 @@ class PeerAttributeIndexStart(IndexStart):
         """Count the edges on the values, and on the peers that hold them unless the values alone rule the start out.
 
         One value can lead to a peer that most nodes of the kind relate to, so the edges on the values do not tell
-        what the start reads. Finding the peers expands the edges on the values, which `kind_count` puts a limit on.
+        what the start reads. Finding the peers expands the edges on the values, up to `max_value_edges` of them.
         """
         return """
-            CALL (kind_count) {
+            CALL (max_value_edges) {
                 CALL () {
                     %(indexed_vertex_match)s
                     RETURN collect(%(indexed_vertex)s) AS indexed_vertices,
                         sum(COUNT { ()%(last_edge)s(%(indexed_vertex)s) }) AS value_edges
                 }
-                CALL (kind_count, indexed_vertices, value_edges) {
+                CALL (max_value_edges, indexed_vertices, value_edges) {
                     WITH *
-                    WHERE value_edges * %(min_kind_nodes_per_edge)s <= kind_count
+                    WHERE value_edges <= max_value_edges
                     UNWIND indexed_vertices AS %(indexed_vertex)s
                     MATCH %(peer)s%(path_from_peer)s(%(indexed_vertex)s)
                     WITH DISTINCT %(peer_name)s
@@ -109,7 +111,6 @@ class PeerAttributeIndexStart(IndexStart):
             "indexed_vertex_match": self.indexed_vertex_match,
             "last_edge": self.last_edge,
             "indexed_vertex": self.indexed_vertex.name,
-            "min_kind_nodes_per_edge": INDEX_START_MIN_KIND_NODES_PER_EDGE,
             "peer": self.peer,
             "peer_name": self.peer.name,
             "path_from_peer": "".join(str(item) for item in self.path_from_peer),
@@ -310,10 +311,31 @@ class NodeGetListIndexStartQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["kind_count"]
 
-        for index_start in self.index_starts:
+        peer_attribute_starts = [start for start in index_starts if isinstance(start, PeerAttributeIndexStart)]
+        other_starts = [start for start in index_starts if not isinstance(start, PeerAttributeIndexStart)]
+        self._add_edge_counts(index_starts=other_starts)
+        if peer_attribute_starts:
+            self._add_max_value_edges(counted_starts=other_starts)
+            self._add_edge_counts(index_starts=peer_attribute_starts)
+
+    def _add_edge_counts(self, index_starts: Sequence[IndexStart]) -> None:
+        for index_start in index_starts:
             self.params.update(index_start.params)
             self.add_to_query(index_start.edge_count_subquery)
             self.return_labels.append(index_start.edges_variable)
+
+    def _add_max_value_edges(self, counted_starts: list[IndexStart]) -> None:
+        """Set the number of edges above which a start is ruled out by the nodes of the kind or by a counted start."""
+        query = """
+        WITH *, reduce(
+            fewest = kind_count / %(min_kind_nodes_per_edge)s, edges IN [%(counted_edges)s] |
+            CASE WHEN edges < fewest THEN edges ELSE fewest END
+        ) AS max_value_edges
+        """ % {
+            "min_kind_nodes_per_edge": INDEX_START_MIN_KIND_NODES_PER_EDGE,
+            "counted_edges": ", ".join(index_start.edges_variable for index_start in counted_starts),
+        }
+        self.add_to_query(query)
 
     def get_selected_index_start(self) -> IndexStart | None:
         """Return the index start that reads the fewest edges, or None when reading every node of the kind costs less."""

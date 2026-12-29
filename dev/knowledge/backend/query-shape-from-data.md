@@ -24,7 +24,9 @@ class NodeGetListQueryBuilder:
         self.db = db
 
     async def build(self, schema: MainSchemaTypes, branch: Branch, filters: dict[str, Any]) -> NodeGetListQuery:
-        index_starts = get_index_starts(schema=schema, filters=filters, partial_match=False)
+        index_starts = get_index_starts(
+            db=self.db, schema=schema, branch=branch, filters=filters, partial_match=False
+        )
         index_start = await self._select_index_start(node_kind=schema.kind, index_starts=index_starts)
         return await NodeGetListQuery.init(
             db=self.db, schema=schema, branch=branch, filters=filters, index_start=index_start
@@ -33,7 +35,9 @@ class NodeGetListQueryBuilder:
 # ❌ The query runs another query while it builds its own text
 class NodeGetListQuery(Query):
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
-        index_starts = get_index_starts(schema=self.schema, filters=self.filters, partial_match=self.partial_match)
+        index_starts = get_index_starts(
+            db=db, schema=self.schema, branch=self.branch, filters=self.filters, partial_match=self.partial_match
+        )
         count_query = NodeGetListIndexStartQuery(node_kind=self.schema.kind, index_starts=index_starts)
         await count_query.execute(db=db)
 ```
@@ -61,8 +65,8 @@ A read that filters a kind on an exact attribute value, on peer ids or on an exa
 
 - **Count, do not infer from the schema.** Starting from an indexed vertex reads every edge on it, whatever is at the other end. A value vertex is shared by the attributes of every kind that hold the value, and a peer can relate to most nodes of a kind, so a unique attribute or a cardinality-one relationship says nothing about the cost.
 - **Use counts that expand nothing.** `COUNT { ()-[:HAS_VALUE]-(av) }` reads the degree stored on the vertex, and `MATCH (n:<Kind>) RETURN count(n)` reads the count store. Run both in one query. They include deleted nodes and every branch, so use them to compare the two starts, never as a result.
-- **Count the peers behind a value too.** The degree of a value vertex does not tell how many nodes a filter on an attribute of a peer reaches: one site name can lead to a site that every device relates to. Read the degree of the value first, find the peers only when that degree alone does not rule the start out, and add the degrees of the peers. The degree of the value then limits the expansion to a fraction of the nodes of the kind.
-- **Do not start from an attribute of a peer in a hierarchy.** A filter such as `parent__name__value` also matches the ancestors above the parent, so a start that follows one relationship loses nodes.
+- **Count the peers behind a value too.** The degree of a value vertex does not tell how many nodes a filter on an attribute of a peer reaches: one site name can lead to a site that every device relates to. Read the degree of the value first, find the peers only when that degree alone does not rule the start out, and add the degrees of the peers. The degree rules the start out when it is too high for the number of nodes of the kind, or higher than the count of another start that expands nothing. Otherwise a request that already has a cheap start pays for an expansion that cannot change the choice.
+- **Do not start from an attribute of the `parent` or `children` peers of a hierarchy.** A filter such as `parent__name__value` also matches the ancestors above the parent, so a start that follows one relationship loses nodes. Other relationships to a node of a hierarchy, such as `site__name__value` on a device, match one relationship and can use the start.
 - **Change the start only with a margin.** Start from the vertex with the fewest edges, and only when the kind holds several nodes per edge: following an edge to its node costs more than reading one node of the kind.
 - **Let the new start return a superset.** Give its `MATCH` no branch, time or status condition. The filter subqueries that already decide the result run after it, unchanged, so those rules stay in one place.
 - **Leave the other path byte-identical.** One statement that holds both starts in a `UNION` changes the text of every query: the planner can plan the previous start differently inside it, and the part that is not used can still scan the kind. With the choice made before the query is built, a query that keeps the previous start keeps its text and its plan.

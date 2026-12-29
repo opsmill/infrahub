@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 class NodeGetListQueryBuilder:
-    """Build the list query of a kind, entered from the filter whose indexed vertices have the fewest edges.
+    """Build the list query of a kind, entered from the filter that reads the fewest edges to find the nodes.
 
     The count that picks the start runs here, before the text of the list query is built.
     """

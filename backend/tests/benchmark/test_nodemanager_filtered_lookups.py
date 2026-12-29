@@ -159,6 +159,25 @@ def test_lookup_by_owner_with_few_cars(
     )
 
 
+def test_lookup_by_name_of_owner_with_few_cars(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    filtered_lookup_data: FilteredLookupData,
+) -> None:
+    """One owner with few cars holds the name, so the lookup starts from the name and goes through the owner."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.query,
+        db=db,
+        branch=default_branch,
+        filters={"owner__name__value": "john"},
+        expected=CARS_OF_JOHN,
+    )
+
+
 def test_count_by_owner_with_most_cars(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],

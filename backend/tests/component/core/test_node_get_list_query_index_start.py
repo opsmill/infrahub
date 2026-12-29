@@ -9,7 +9,7 @@ import pytest
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.query.index_start import build_index_start, get_index_starts
+from infrahub.core.query.index_start import NodeGetListIndexStartQuery, build_index_start, get_index_starts
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
 from infrahub.core.schema import AttributeSchema, RelationshipSchema
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 MAIN = "main"
 BRANCH = "branch2"
 FLEET_CAR_COUNT = 9
+OWNER_COUNT = 3
 PERSONS_SHARING_A_CAR_VALUE = 8
 
 
@@ -68,7 +69,7 @@ async def index_start_data(
     On main:
     - john owns car-0 and car-1, jane owns car-2, fleet owns car-3 to car-11
     - car-0 and car-1 have 2 seats, a value that many persons hold as their height; the other cars have 4
-    - car-0 is the only car with a color of its own, a transmission and the electric flag
+    - car-0 is the only car with a color of its own, a transmission, the electric flag and a driver, jane
     - after `before_changes`, car-1 is renamed to car-1-renamed and car-3 is deleted
 
     On the branch:
@@ -95,7 +96,7 @@ async def index_start_data(
         car = await Node.init(db=db, schema="TestCar", branch=default_branch_scope_class)
         details: dict[str, Any] = {"name": f"car-{idx}", "nbr_seats": 2 if idx < 2 else 4, "owner": persons[owner]}
         if idx == 0:
-            details |= {"color": "#111111", "transmission": "manual", "is_electric": True}
+            details |= {"color": "#111111", "transmission": "manual", "is_electric": True, "driver": persons["jane"]}
         await car.new(db=db, **details)
         await car.save(db=db)
         car_ids[f"car-{idx}"] = car.id
@@ -275,6 +276,11 @@ LIST_RESULT_TEST_CASES: list[ListResultTestCase] = [
     ),
     ListResultTestCase(name="peer_attribute", filters={"owner__name__value": "john"}, expected=["car-0", "car-1"]),
     ListResultTestCase(
+        name="peer_attribute_through_bidirectional_relationship",
+        filters={"driver__name__value": "jane"},
+        expected=["car-0"],
+    ),
+    ListResultTestCase(
         name="peer_attribute_values_with_one_that_no_peer_holds",
         filters={"owner__name__values": ["john", "jane", "missing"]},
         expected=["car-0", "car-1", "car-2"],
@@ -371,6 +377,11 @@ INDEX_START_SELECTION_TEST_CASES: list[IndexStartSelectionTestCase] = [
         name="value_with_fewer_edges_than_peer_attribute",
         filters={"owner__name__value": "john", "name__value": "car-0"},
         expected="name__value",
+    ),
+    IndexStartSelectionTestCase(
+        name="values_with_as_many_edges_as_the_name_of_the_peer_with_most_nodes",
+        filters={"owner__name__value": "fleet", "name__values": ["car-0", "car-2"]},
+        expected="name__values",
     ),
 ]
 
@@ -625,6 +636,23 @@ class TestNodeGetListQueryIndexStart:
             assert index_start_data.car_names(node_ids=query.get_node_ids()) == sorted(test_case.expected)
             assert await query.count(db=db) == len(test_case.expected)
 
+    async def test_list_from_peer_attribute_through_inbound_relationship(
+        self, db: InfrahubDatabase, index_start_data: IndexStartData
+    ) -> None:
+        schema = db.schema.get_node_schema(name="TestPerson", branch=index_start_data.main)
+        filters = {"cars__name__value": "car-2"}
+        index_starts = get_index_starts(
+            db=db, schema=schema, branch=index_start_data.main, filters=filters, partial_match=False
+        )
+        assert len(index_starts) == 1
+
+        query = await NodeGetListQuery.init(
+            db=db, branch=index_start_data.main, schema=schema, filters=filters, index_start=index_starts[0]
+        )
+        await query.execute(db=db)
+
+        assert query.get_node_ids() == [index_start_data.person_ids["jane"]]
+
     async def test_limit_and_offset(self, db: InfrahubDatabase, index_start_data: IndexStartData) -> None:
         owned_by_john = sorted(index_start_data.car_ids[name] for name in ("car-0", "car-1", "car-branch"))
 
@@ -667,6 +695,27 @@ class TestNodeGetListQueryIndexStart:
         # Every filter of these cases has an index start, so the positions follow the order of the filters.
         selected = list(filters)[query.index_start.position - 1] if query.index_start else None
         assert selected == test_case.expected
+
+    async def test_peers_are_not_counted_when_another_filter_has_fewer_edges(
+        self, db: InfrahubDatabase, index_start_data: IndexStartData
+    ) -> None:
+        schema = db.schema.get_node_schema(name="TestCar", branch=index_start_data.main)
+        index_starts = get_index_starts(
+            db=db,
+            schema=schema,
+            branch=index_start_data.main,
+            filters={"owner__height__value": 180, "name__value": "car-0"},
+            partial_match=False,
+        )
+
+        query = NodeGetListIndexStartQuery(node_kind=schema.kind, index_starts=index_starts)
+        await query.execute(db=db)
+
+        result = query.get_result()
+        assert result
+        edges = [result.get_as_type(index_start.edges_variable, return_type=int) for index_start in index_starts]
+        # Every owner has this height, and counting the owners would add their relationships.
+        assert edges == [OWNER_COUNT, 1]
 
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in NO_INDEX_START_TEST_CASES])
     async def test_filter_without_index_start(
