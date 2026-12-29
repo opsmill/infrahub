@@ -111,10 +111,12 @@ helm upgrade infrahub oci://registry.opsmill.io/opsmill/chart/infrahub-enterpris
   --version "${CHART_VERSION:?Set CHART_VERSION to the target chart version}" -f values.yml
 ```
 
-Continue only after Helm reports a successful upgrade. If `infrahub.upgrade.enabled` is true, the chart already ran the migration job. Otherwise, run the upgrade in the new API server deployment and wait for it to succeed.
+Continue only after Helm reports a successful upgrade. If `infrahub.upgrade.enabled` is true, the chart already ran the migration job. Otherwise, wait until Kubernetes has replaced the pods of the task manager and the API server, then run the upgrade. If you run `infrahub upgrade` earlier, `kubectl exec` can select an API server pod that still runs the previous version.
 
 ```bash
-kubectl exec deployment/infrahub-infrahub-server -- infrahub upgrade
+kubectl rollout status deployment/infrahub-task-manager &&
+  kubectl rollout status deployment/infrahub-infrahub-server &&
+  kubectl exec deployment/infrahub-infrahub-server -- infrahub upgrade
 ```
 
 Restart the deployments after the migration succeeds.

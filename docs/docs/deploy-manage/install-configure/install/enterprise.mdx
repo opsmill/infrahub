@@ -325,11 +325,11 @@ Starting with version 4.0.0 of the Helm chart, you can use flavored Helm charts 
 
 | Flavor      | Chart version example | Required memory |
 |-------------|-----------------------|-----------------|
-| small       | 4.26.0-small          | 16 GB           |
-| medium      | 4.26.0-medium         | 32 GB           |
-| medium-data | 4.26.0-medium-data    | 32 GB           |
-| large       | 4.26.0-large          | 64 GB           |
-| large-data  | 4.26.0-large-data     | 64 GB           |
+| small       | 5.0.0-small           | 16 GB           |
+| medium      | 5.0.0-medium          | 32 GB           |
+| medium-data | 5.0.0-medium-data     | 32 GB           |
+| large       | 5.0.0-large           | 64 GB           |
+| large-data  | 5.0.0-large-data      | 64 GB           |
 
 You can review the configuration values for each sizing preset here:
 
@@ -360,13 +360,13 @@ The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/c
 Install using a flavored chart from the OpsMill registry (recommended for production):
 
 ```bash
-helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.26.0-medium
+helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 5.0.0-medium
 ```
 
 Or install the base chart and provide your own sizing configuration:
 
 ```bash
-helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.26.0
+helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 5.0.0
 ```
 
 Install using a local chart:

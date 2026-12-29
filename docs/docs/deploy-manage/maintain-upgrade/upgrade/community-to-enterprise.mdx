@@ -10,6 +10,8 @@ import EnterpriseBadge from "../../../../src/components/EnterpriseBadge";
 
 This guide describes how to convert an existing Infrahub Community deployment into an Infrahub Enterprise deployment **in place**, preserving the existing graph database, object storage, and Prefect flow run history.
 
+This guide applies to Infrahub 1.13 and later. If you run Infrahub Community 1.12 or earlier, first [upgrade Community](./community.mdx) to 1.13, then follow this guide.
+
 The procedure covers the two container-based deployment methods — Docker Compose and Helm on Kubernetes. Both follow the same steps: replace the Community images with the Enterprise images while keeping every data volume attached, then run `infrahub upgrade` against the existing databases.
 
 :::note Bare metal deployments
@@ -20,7 +22,7 @@ Infrahub Enterprise also supports [bare metal installations](../../install-confi
 
 ## What changes during the migration
 
-The data layers — Neo4j, Redis, RabbitMQ or NATS, and the Prefect PostgreSQL database — are reused. The task workers' Git working directory is not one of them: no volume backs it in either deployment method, so it is discarded with the old containers and repopulated by re-cloning the remote repositories after the replacement. What changes is the container images and the process each one runs:
+The data layers — Neo4j, the Valkey cache, which also holds the message bus, and the Prefect PostgreSQL database — are reused. The task workers' Git working directory is not one of them: no volume backs it in either deployment method, so it is discarded with the old containers and repopulated by re-cloning the remote repositories after the replacement. What changes is the container images and the process each one runs:
 
 | Component | Before | After |
 |---|---|---|
@@ -40,13 +42,13 @@ The task worker changes type, but the Prefect work pool keeps the name `infrahub
 
 A Prefect work pool is typed, and a worker whose type does not match its pool's type is an unsupported combination — Prefect logs a `Worker type mismatch!` warning for it and its behavior is undefined. The Enterprise deployment addresses both sides of that pairing: it starts the workers with `--type infrahubentasync`, and it sets `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE` to `infrahubentasync` so that the work pool setup run by `infrahub upgrade` and by the primary server's startup uses the Enterprise worker type. Running `infrahub upgrade` after the replacement — a required step in both procedures below — applies the task manager configuration before the new workers start polling. After the migration, confirm the pairing came out right by checking that the workers registered as `InfrahubEntWorkerAsync`, as shown in [Verify the migration](#verify-the-migration).
 
-`infrahub upgrade` runs its full six-step pipeline, not only the task manager step. Because the prerequisites keep the version unchanged, Step 1/6 reports no pending database migrations; Step 5/6 is the task manager step that applies the work pool configuration. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the whole pipeline and the output to expect.
+`infrahub upgrade` runs its full seven-step pipeline, not only the task manager step. Because the prerequisites keep the version unchanged, Step 1/7 reports no pending database migrations; Step 5/7 is the task manager step that applies the work pool configuration. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the whole pipeline and the output to expect.
 
 :::info Licensing
 
 No license file, license key, or image pull secret is required. Images can be pulled from the Enterprise registry (`registry.opsmill.io/opsmill/infrahub-enterprise`) without authentication.
 
-For Infrahub Enterprise 1.13 and later, review the [license terms](../../install-configure/install/enterprise.mdx#before-you-start) before you [prepare the new configuration](#prepare-the-new-configuration). Choose the agreement values for your deployment. Keep the same Infrahub version during the edition change.
+Review the [license terms](../../install-configure/install/enterprise.mdx#before-you-start) before you [prepare the new configuration](#prepare-the-new-configuration). Choose the agreement values for your deployment. Keep the same Infrahub version during the edition change.
 
 :::
 
@@ -57,7 +59,7 @@ OpsMill recommends running Neo4j using the Neo4j deployment bundled with Infrahu
 - OpsMill validates the performance of Infrahub Enterprise against the bundled Neo4j deployment. OpsMill does not validate the performance of managed Neo4j instances.
 - The Neo4j Enterprise license is already included in your Infrahub Enterprise agreement. With a managed offering, you would pay for the Neo4j license twice.
 
-No separate Neo4j license key is required when using the bundled deployment, but Neo4j Enterprise Edition starts only when you accept its license agreement. Accepting it is your decision, so review the terms listed in [Before you start](../../install-configure/install/enterprise.mdx#before-you-start) first. The `NEO4J_ACCEPT_LICENSE_AGREEMENT` environment variable is `no` by default. [Prepare the new configuration](#prepare-the-new-configuration) shows where to set the acceptance for Docker Compose and Helm. The sources for this page do not say which OpsMill agreement covers the Neo4j license. Confirm this with [OpsMill](https://cal.com/team/opsmill/meet).
+No separate Neo4j license key is required when using the bundled deployment, but Neo4j Enterprise Edition starts only when you accept its license agreement. Accepting it is your decision, so review the terms listed in [Before you start](../../install-configure/install/enterprise.mdx#before-you-start) first. `NEO4J_ACCEPT_LICENSE_AGREEMENT` has no default in the Enterprise Compose file, and Docker Compose reports an error until you set it. The Enterprise Helm chart also requires a value for the bundled Neo4j. [Prepare the new configuration](#prepare-the-new-configuration) shows where to set the acceptance for Docker Compose and Helm. The sources for this page do not say which OpsMill agreement covers the Neo4j license. Confirm this with [OpsMill](https://cal.com/team/opsmill/meet).
 
 ## Prerequisites
 
@@ -81,20 +83,23 @@ Keep the Community Compose file, then fetch the Enterprise Compose file for the 
 cp docker-compose.yml docker-compose.community.yml
 
 # Retrieve the Enterprise Compose file, pinned to your current version
-curl https://infrahub.opsmill.io/enterprise/1.12.1 > docker-compose.yml
+curl https://infrahub.opsmill.io/enterprise/1.13.0 > docker-compose.yml
 ```
 
-Replace `1.12.1` with the version reported by `/api/info`. Fetching `https://infrahub.opsmill.io/enterprise` without a version returns the latest release, which would combine the edition switch with a version upgrade.
+Replace `1.13.0` with the version reported by `/api/info`. Fetching `https://infrahub.opsmill.io/enterprise` without a version returns the latest release, which would combine the edition switch with a version upgrade.
 
-For 1.13 and later, [set the two agreement values in `.env`](../../install-configure/install/enterprise.mdx#start-an-infrahub-enterprise-environment). For earlier versions, follow the Neo4j terms for the bundled database.
+[Set the two agreement values in `.env`](../../install-configure/install/enterprise.mdx#start-an-infrahub-enterprise-environment). Docker Compose does not start the services until both have a value.
 
 You can append a sizing preset — `?size=small`, `?size=medium`, `?size=large` — to configure replica counts and Neo4j memory settings for your hardware. See [Install Infrahub Enterprise](../../install-configure/install/enterprise.mdx) for the sizing table.
 
 **Configuration reused from Community:**
 
-Environment variable names are identical between editions, so an existing `.env` file or Compose override file applies unchanged, apart from the two license lines you add above. The Enterprise Compose file adds an `x-infrahub-config-enterprise` block with three variables:
+Environment variable names are identical between editions, so an existing `.env` file or Compose override file applies unchanged, apart from the two license lines you add above. The Enterprise Compose file adds an `x-infrahub-config-enterprise` block with six variables:
 
+- `INFRAHUB_LICENSE_AGREEMENT`, which has no default. You set it in `.env`.
 - `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE`, defaulting to `infrahubentasync` — the variable behind the [work pool switch](#how-the-work-pool-is-switched).
+- `INFRAHUB_TASK_MANAGER_DISTRIBUTED`, defaulting to `true`, because the Enterprise Compose file runs the background services of the task manager in their own service. The Community Compose file defaults to `false`.
+- `INFRAHUB_SIZE`, defaulting to `small`, as in the Community Compose file.
 - `INFRAHUB_POLICY_REQUIRED_PROPOSED_CHANGE_APPROVALS` and `INFRAHUB_POLICY_REVOKE_PROPOSED_CHANGE_APPROVALS`, which the Community Compose file already defines with the same defaults (`0` and `false`), so they change nothing until you set them.
 
 It also adds a `task-manager-background-svc` service, which starts fresh and holds no persistent state of its own.
@@ -115,6 +120,9 @@ The Enterprise Helm chart (`infrahub-enterprise`) is a wrapper chart that declar
 **Before** (`values-community.yaml`):
 
 ```yaml
+neo4j:
+  enabled: false
+
 infrahubServer:
   replicas: 2
   ingress:
@@ -137,8 +145,13 @@ infrahubTaskWorker:
 
 ```yaml
 infrahub:
+  licenseAgreement: "eval"  # or the value OpsMill provided for your contract
+
   global:
-    infrahubTag: "1.12.1"  # set to your current Infrahub version
+    infrahubTag: "1.13.0"  # set to your current Infrahub version
+
+  neo4j:
+    enabled: false
 
   infrahubServer:
     replicas: 2
@@ -156,17 +169,13 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: neo4j.example.internal
         INFRAHUB_DB_PASSWORD: <password>
-
-  prefect-server:
-    global:
-      prefect:
-        image:
-          prefectTag: "1.12.1"  # set to your current Infrahub version
 ```
+
+This example connects to a Neo4j instance outside the release, so it sets `neo4j.enabled` to `false`. If you use the bundled Neo4j, leave out the `neo4j` section and the `INFRAHUB_DB_*` variables, and accept the Neo4j license agreement as described below.
 
 **Accept the Infrahub license agreement:**
 
-For 1.13 and later, set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) in `values-enterprise.yaml`. The chart passes this value to the API server and task workers whether you use bundled or external Neo4j.
+Set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) in `values-enterprise.yaml`. The chart passes this value to the API server and task workers whether you use bundled or external Neo4j.
 
 **Accept the Neo4j license agreement:**
 
@@ -182,51 +191,37 @@ infrahub:
 
 **Pin the Infrahub version:**
 
-`global.infrahubTag` is an override, not a required value. Left unset, the image tag defaults to the chart's `appVersion` — chart `4.26.1` declares `appVersion: "1.12.1"`, so it deploys Infrahub 1.12.1.
+`global.infrahubTag` is an override, not a required value. Left unset, the image tag defaults to the chart's `appVersion` — chart `5.0.0` declares `appVersion: "1.13.0"`, so it deploys Infrahub 1.13.0.
 
-The chart version and the `appVersion` move independently, so choosing a chart version also chooses an Infrahub version, whether or not you meant to. Prerequisite 1 requires the version to stay unchanged across the edition switch, so set both tags explicitly — that pins the outcome to your current version and keeps it pinned when the chart version moves:
+The chart version and the `appVersion` move independently, so choosing a chart version also chooses an Infrahub version, whether or not you meant to. Prerequisite 1 requires the version to stay unchanged across the edition switch, so set the tag explicitly — that pins the API server, the task workers and the task manager to your current version and keeps them pinned when the chart version moves:
 
 ```yaml
 infrahub:
   global:
-    infrahubTag: "1.12.1"         # pins infrahub-server and infrahub-task-worker
-  prefect-server:
-    global:
-      prefect:
-        image:
-          prefectTag: "1.12.1"    # pins the Prefect server container
+    infrahubTag: "1.13.0"
 ```
+
+If your values set `prefect-server.global.prefect.image.prefectTag`, remove it. From chart version 5.0.0, the task manager uses the same image tag as Infrahub.
 
 **Choose a chart version:**
 
-The chart version is separate from the image tags above, and is set with `--version` on the `helm upgrade` command rather than in the values file. Pin it explicitly — without `--version`, Helm resolves the latest published chart, which changes more than the edition.
+Use chart version 5.0.0 or later. Earlier Enterprise charts have no `infrahub.licenseAgreement` value. The chart version is separate from the image tag above, and is set with `--version` on the `helm upgrade` command rather than in the values file. Pin it explicitly — without `--version`, Helm resolves the latest published chart, which changes more than the edition.
 
-For production, use a flavored chart. Available from chart version 4.0.0, these come pre-configured with replica counts and resource allocations for a sizing plan, so the values you would otherwise hand-write are already set. Appending the flavor to any chart version selects it:
+For production, use a flavored chart. These come pre-configured with replica counts and resource allocations for a sizing plan, so the values you would otherwise hand-write are already set. Appending the flavor to any chart version selects it:
 
 | Flavor      | Chart version example | Required memory |
 |-------------|-----------------------|-----------------|
-| small       | 4.26.0-small          | 16 GB           |
-| medium      | 4.26.0-medium         | 32 GB           |
-| medium-data | 4.26.0-medium-data    | 32 GB           |
-| large       | 4.26.0-large          | 64 GB           |
-| large-data  | 4.26.0-large-data     | 64 GB           |
+| small       | 5.0.0-small           | 16 GB           |
+| medium      | 5.0.0-medium          | 32 GB           |
+| medium-data | 5.0.0-medium-data     | 32 GB           |
+| large       | 5.0.0-large           | 64 GB           |
+| large-data  | 5.0.0-large-data      | 64 GB           |
 
-Pick the flavor matching the sizing your Community deployment already runs at. The base chart (for example, `4.26.0`) is the alternative when you provide your own sizing configuration. See [Install Infrahub Enterprise](../../install-configure/install/enterprise.mdx) for the values behind each preset.
+Pick the flavor matching the sizing your Community deployment already runs at. The base chart (for example, `5.0.0`) is the alternative when you provide your own sizing configuration. See [Install Infrahub Enterprise](../../install-configure/install/enterprise.mdx) for the values behind each preset.
 
-:::info Redis host configuration for flavored charts
+:::info Background services of the task manager
 
-When using a flavored chart, you must also configure the Redis host for the Prefect background services. Add the following to your values file:
-
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache-master"
-```
-
-The `host` value should match your Redis service name. If you deployed Redis using the bundled dependency, this defaults to `infrahub-cache-master`. This configuration is only required when using sizing presets — the base chart does not require it.
+The Enterprise chart runs the background services of the task manager in their own Deployment, `infrahub-task-manager-background-services`, so check that your cluster has capacity for at least one more pod. These services use the cache server of Infrahub. If you run your own cache server, set its `INFRAHUB_CACHE_*` variables in `infrahub.global.env`, so that the API server, the task workers and the task manager all read them.
 
 :::
 
@@ -260,12 +255,12 @@ docker compose -p infrahub config
 
 Review the rendered configuration for:
 
-- Identical volume names — `database_data`, `database_logs`, `storage_data`, `workflow_db`, `workflow_data`.
+- Identical volume names — `database_data`, `database_logs`, `cache_data`, `storage_data`, `workflow_db`, `workflow_data`.
 - Image references showing `infrahub-enterprise:<version>` at the version you pinned.
-- For 1.13 and later, `INFRAHUB_LICENSE_AGREEMENT` set to your chosen value on both `infrahub-server` and `task-worker`.
+- `INFRAHUB_LICENSE_AGREEMENT` set to your chosen value on both `infrahub-server` and `task-worker`.
 - A `database` service on `neo4j:<version>-enterprise`, with `NEO4J_ACCEPT_LICENSE_AGREEMENT` set to the value you chose for Neo4j.
 
-For 1.13 and later, check both Enterprise configurations while Community is still running. Continue only if both commands exit with code 0. If either fails, [correct the target settings](./enterprise.mdx#check-the-target-configuration) and repeat both checks.
+Check both Enterprise configurations while Community is still running. Continue only if both commands exit with code 0. If either fails, [correct the target settings](./enterprise.mdx#check-the-target-configuration) and repeat both checks.
 
 ```bash
 docker compose -p infrahub run --rm --no-deps infrahub-server infrahub-enterprise license check &&
@@ -292,7 +287,7 @@ helm history <release-name> -n <namespace>
 
 # Dry-run the upgrade to inspect the rendered manifests
 helm upgrade <release-name> oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise \
-  -n <namespace> -f values-enterprise.yaml --version 4.26.0-small --dry-run
+  -n <namespace> -f values-enterprise.yaml --version 5.0.0-small --dry-run
 ```
 
 Use the same `--version` you intend to run for real — a dry-run against a different chart version renders manifests you are not going to apply.
@@ -302,7 +297,7 @@ Review the dry-run output for:
 - Identical PVC names (the StatefulSet `volumeClaimTemplates` and any standalone PVCs should match what `kubectl get pvc` showed).
 - Identical service names.
 - Image references showing `infrahub-enterprise:<version>`.
-- For 1.13 and later, `infrahub.licenseAgreement` set to your chosen value in `values-enterprise.yaml`.
+- `infrahub.licenseAgreement` set to your chosen value in `values-enterprise.yaml`.
 - For bundled Neo4j, `NEO4J_ACCEPT_LICENSE_AGREEMENT` in the rendered ConfigMap matches your choice.
 
 </TabItem>
@@ -341,7 +336,7 @@ docker compose -p infrahub up -d
 Expected behavior:
 
 - The `database` service restarts on the Neo4j Enterprise image, attached to the same `database_data` volume. Neo4j rewrites license metadata in the store on this first boot.
-- `infrahub upgrade` runs its six-step pipeline. Step 5/6 is the task manager step, which applies the work pool configuration for the `infrahub-worker` pool. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
+- `infrahub upgrade` runs its seven-step pipeline. Step 5/7 is the task manager step, which applies the work pool configuration for the `infrahub-worker` pool. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
 - The `task-manager-background-svc` service starts for the first time.
 - Task workers register against the `infrahub-worker` pool as `InfrahubEntWorkerAsync`.
 
@@ -355,21 +350,24 @@ Old Community images stay on the host and consume disk space. Remove them with `
 helm upgrade <release-name> oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise \
   -n <namespace> \
   -f values-enterprise.yaml \
-  --version 4.26.0-small \
+  --version 5.0.0-small \
   --timeout 15m
 
-# Run the upgrade pipeline from inside the new server pod
-kubectl -n <namespace> exec deploy/<release-name>-infrahub-server -- infrahub upgrade
+# Wait until the new task manager and API server run, then run the upgrade pipeline
+kubectl -n <namespace> rollout status deployment/infrahub-task-manager &&
+  kubectl -n <namespace> rollout status deployment/<release-name>-infrahub-server &&
+  kubectl -n <namespace> exec deployment/<release-name>-infrahub-server -- infrahub upgrade
 ```
 
 Helm replaces the chart on the existing release. Expected behavior during the rollout:
 
 - The `infrahub-server` Deployment rolls. Old Community pods drain as new Enterprise pods become Ready. On a single-replica setup expect a brief period of HTTP 502 errors through the ingress.
 - The `infrahub-task-worker` Deployment rolls. The worker registers against the same `infrahub-worker` pool with the new `InfrahubEntWorkerAsync` type — any flows running at the moment of the replacement may need to be triggered again.
-- The `prefect-server` Deployment rolls. Flow run history in PostgreSQL is preserved.
+- The `infrahub-task-manager` Deployment rolls. Flow run history in PostgreSQL is preserved.
+- The `infrahub-task-manager-background-services` Deployment starts for the first time.
 - The first Enterprise server pod may crash once or twice with `ServiceUnavailable` against Neo4j if Neo4j is restarting. The Kubernetes restart policy resolves any transient connection failure shortly after Neo4j accepts connections again.
 
-Run `infrahub upgrade` once the server Deployment reports Ready. Step 5/6 is the task manager step, which applies the work pool configuration for the `infrahub-worker` pool. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
+Run `infrahub upgrade` only after both rollouts finish. Earlier, `kubectl exec` can select a Community pod. Step 5/7 is the task manager step, which applies the work pool configuration for the `infrahub-worker` pool. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
 
 **Watch the rollout:**
 
@@ -377,7 +375,7 @@ Run `infrahub upgrade` once the server Deployment reports Ready. Step 5/6 is the
 watch -n 2 kubectl -n <namespace> get pods
 ```
 
-Wait until all `infrahub-server-*`, `infrahub-task-worker-*`, and `prefect-server-*` pods are `1/1 Running` on the new image.
+Wait until all `infrahub-server-*`, `infrahub-task-worker-*`, and `infrahub-task-manager-*` pods are `1/1 Running` on the new image.
 
 </TabItem>
 </Tabs>
