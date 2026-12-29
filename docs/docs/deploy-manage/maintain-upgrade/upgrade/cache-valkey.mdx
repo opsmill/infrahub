@@ -13,7 +13,7 @@ Infrahub keeps its cache, its distributed locks and, with the Redis message bus 
 Infrahub connects to Valkey with the same settings as to Redis: the `INFRAHUB_CACHE_*` and `INFRAHUB_BROKER_*` settings, the `redis` cache and message bus drivers, and URLs that start with `redis://`, `rediss://`, `redis+sentinel://` or `rediss+sentinel://`. Redis 7.2 or later stays supported.
 
 :::warning
-Stop Infrahub completely for the upgrade, as the steps below do. Valkey starts with an empty cache, which Infrahub fills again when it starts. Valkey does not load the data files of Redis 7.4 and later: when it finds one in its data directory, it stops at startup and restarts in a loop, so do not start Valkey on a volume that Redis used.
+Stop the Infrahub server and the task workers for the upgrade, as the steps below do. Valkey starts with an empty cache, which Infrahub fills again when it starts. Valkey does not load the data files of Redis 7.4 and later: when it finds one in its data directory, it stops at startup and restarts in a loop, so do not start Valkey on a volume that Redis used.
 :::
 
 ## Move a Docker Compose deployment to Valkey
@@ -61,7 +61,7 @@ The charts 5.0.0 refuse to install while your values have a `redis` key, or `inf
 - For a password, set `valkey.auth.enabled: true`, the `default` user and its permissions in `valkey.auth.aclUsers`, and its password under the key `default` of the Secret that `valkey.auth.usersExistingSecret` names.
 - Do not move the other Bitnami values: the Valkey chart ignores some of them, such as `architecture` and `master`, and reads others, such as `image`, `auth` and `metrics`, with another meaning.
 
-Replace `<release>-cache-master` with `<release>-cache` wherever your values name the cache. Remove the values under `prefect-server.backgroundServices.messaging` that name it for the Prefect messaging host and the Docket URL: the task manager now takes these connections from the Infrahub cache settings, as [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx) describes. Then upgrade the release as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show.
+Replace `<release>-cache-master` with `<release>-cache` wherever your values name the cache. Remove the values under `prefect-server.backgroundServices.messaging` that name it for the Prefect messaging host and the Docket URL: the task manager now takes these connections from the Infrahub cache settings, as [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx) describes. Then stop the Infrahub server and the task workers, and upgrade the release, as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show.
 
 If the Bitnami chart stored Redis on a persistent volume, delete the volume claim that the upgrade leaves:
 
