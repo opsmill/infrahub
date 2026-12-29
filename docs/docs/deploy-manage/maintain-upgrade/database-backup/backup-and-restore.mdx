@@ -86,7 +86,33 @@ For Kubernetes deployments using Helm, see the dedicated backup guide:
 </TabItem>
 <TabItem value="manual" label="Docker Compose">
 
-Connect to your Neo4j container and create a backup:
+The commands depend on your Neo4j edition. Infrahub Community includes Neo4j Community, and Infrahub Enterprise includes Neo4j Enterprise.
+
+**Neo4j Community:** Stop Infrahub and its database, then dump the `neo4j` and `system` databases. Neo4j Community has no `neo4j-admin database backup` command, and it cannot dump a database that is running:
+
+```bash
+# Stop Infrahub and its database
+docker compose stop
+
+# Create a directory that the Neo4j user of the container can write to
+mkdir -p neo4j-dumps && chmod 777 neo4j-dumps
+
+# Dump both databases
+docker compose run --rm --no-deps \
+  -v "$(pwd)/neo4j-dumps:/backups" database \
+  bash -c "neo4j-admin database dump system --to-path=/backups &&
+    neo4j-admin database dump neo4j --to-path=/backups"
+
+# Verify that system.dump and neo4j.dump exist
+ls -lh neo4j-dumps
+
+# Start Infrahub again
+docker compose start
+```
+
+The dumps contain all the data in your graph database, so create the `neo4j-dumps` directory inside a directory that only you can access. Use a new directory for each backup, because the dump command does not overwrite existing files by default.
+
+**Neo4j Enterprise:** Create a backup while the database is running:
 
 ```bash
 # Connect as neo4j user to avoid permission issues
@@ -215,6 +241,26 @@ For Kubernetes deployments using Helm, see the dedicated restore guide:
 </TabItem>
 <TabItem value="manual" label="Docker Compose">
 
+Restore the Neo4j databases with the commands for your Neo4j edition.
+
+**Neo4j Community:** Load the `system.dump` and `neo4j.dump` files from the `neo4j-dumps` directory. This replaces the current databases, including the Neo4j users and passwords:
+
+```bash
+# Stop the application services and the database
+docker compose stop task-worker infrahub-server task-manager database
+
+# Load both databases
+docker compose run --rm --no-deps \
+  -v "$(pwd)/neo4j-dumps:/backups" database \
+  bash -c "neo4j-admin database load system --from-path=/backups --overwrite-destination=true &&
+    neo4j-admin database load neo4j --from-path=/backups --overwrite-destination=true"
+
+# Start the database again
+docker compose start database
+```
+
+**Neo4j Enterprise:** Restore the backup that you created with `neo4j-admin database backup`:
+
 ```bash
 # Stop app services
 docker compose stop task-worker infrahub-server task-manager
@@ -245,7 +291,7 @@ CREATE DATABASE neo4j;
 SHOW DATABASES;
 ```
 
-Restore the task manager PostgreSQL database
+For both editions, restore the task manager PostgreSQL database:
 
 ```bash
 # Restore Prefect database

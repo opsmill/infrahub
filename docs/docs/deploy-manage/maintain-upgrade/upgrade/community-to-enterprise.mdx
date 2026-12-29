@@ -38,18 +38,16 @@ The container images, and the process that each one runs, change:
 | Neo4j store format | `aligned` | `block`, after the [store format migration](#migrate-the-neo4j-store-to-the-block-format) |
 | `/api/config` `installation_type` | `community` | `enterprise` |
 
-### How the work pool is switched
+### Task worker and work pool types
 
-The task worker changes type, but the Prefect work pool keeps the name `infrahub-worker`, so any externally registered flows continue to route to it.
+The task workers change type, but the existing Prefect work pool does not:
 
-The type of a worker must match the type of its Prefect work pool. If the types differ, Prefect logs a `Worker type mismatch!` warning and the behavior of the worker is undefined. The Enterprise deployment sets the same type for both:
+- **Task workers**: Start with `--type infrahubentasync` and register as `InfrahubEntWorkerAsync`.
+- **Work pool**: Keeps the name `infrahub-worker`, so flows that you registered outside Infrahub still use it. It also keeps the type `infrahubasync` that it had on Community, because Prefect does not change the type of an existing work pool.
 
-- **Workers**: Start with `--type infrahubentasync`.
-- **Work pool**: Takes its type from `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE`, which the Enterprise deployment sets to `infrahubentasync`. `infrahub upgrade` and the startup of the primary server both apply this type.
+Because the two types differ, each Enterprise task worker logs a `Worker type mismatch!` warning when it starts, and Prefect continues to report the type of the pool as `infrahubasync`. After the migration, check that the task workers registered as `InfrahubEntWorkerAsync`, as shown in [Verify the migration](#verify-the-migration).
 
-Both procedures below therefore require you to run `infrahub upgrade`. After the migration, check that the workers registered as `InfrahubEntWorkerAsync`, as shown in [Verify the migration](#verify-the-migration).
-
-`infrahub upgrade` runs its full seven-step pipeline, not only the task manager step. Because the prerequisites keep the version unchanged, Step 1/7 reports no pending database migrations; Step 5/7 is the task manager step that applies the work pool configuration. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the whole pipeline and the output to expect.
+`infrahub upgrade` runs its full seven-step pipeline, not only the task manager step. Because the prerequisites keep the version unchanged, Step 1/7 reports no pending database migrations; Step 5/7 updates the task manager configuration. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the whole pipeline and the output to expect.
 
 :::info Licensing
 
@@ -68,7 +66,7 @@ No separate Neo4j license key is required when using the bundled deployment, but
 Before starting, confirm the following:
 
 1. **Your target Enterprise version matches your current Community version.** Check the running version with `curl -H "X-INFRAHUB-KEY: <api-token>" https://<your-infrahub-host>/api/info | jq .version`, or inspect the running image tag. The endpoint requires the API token only when anonymous access is disabled. Do not combine an edition switch with a version upgrade in a single step.
-2. **A database backup exists and you have verified that it can be restored.** Take a recent `neo4j-admin database dump` of the `neo4j` and `system` databases, or an equivalent volume snapshot, with the database stopped or paused. You need it to [roll back](#roll-back) once Neo4j has started as Enterprise edition. See [Backup and restore](../database-backup/backup-and-restore.mdx).
+2. **A database backup exists and you have verified that it can be restored.** See [Backup and restore](../database-backup/backup-and-restore.mdx). During the maintenance window you also [dump the Neo4j databases](#dump-the-neo4j-databases), because you need the dumps to [roll back](#roll-back) once Neo4j has started as Enterprise edition.
 3. **The name that binds your deployment to its data is recorded and does not change.** For Helm this is the release name; for Docker Compose it is the project name. Reusing it is what guarantees the existing volumes, service DNS entries, and credentials are picked up by the Enterprise deployment. The tabs below cover each case.
 4. **The existing configuration is in source control.** You will be replacing the Compose file or restructuring the values file; keep the original so you can revert to it.
 5. **If your Neo4j runs outside the deployment**, plan the Neo4j edition switch as a separate operation. See [External Neo4j edition switch](#external-neo4j-edition-switch).
@@ -96,10 +94,12 @@ You can append a sizing preset — `?size=small`, `?size=medium`, `?size=large` 
 
 **Configuration reused from Community:**
 
-Environment variable names are identical between editions, so an existing `.env` file or Compose override file applies unchanged, apart from the two license lines you add above. The Enterprise Compose file adds an `x-infrahub-config-enterprise` block with six variables:
+Environment variable names are identical between editions, so an existing `.env` file or Compose override file applies unchanged, apart from the two license lines you add above. If your `.env` file sets `NEO4J_DOCKER_IMAGE` or `INFRAHUB_DOCKER_IMAGE`, change those values to the Enterprise images.
+
+The Enterprise Compose file adds an `x-infrahub-config-enterprise` block with six variables:
 
 - `INFRAHUB_LICENSE_AGREEMENT`, which has no default. You set it in `.env`.
-- `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE`, defaulting to `infrahubentasync`, which sets the [type of the work pool](#how-the-work-pool-is-switched).
+- `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE`, defaulting to `infrahubentasync`, which sets the type of a new work pool. It does not change the [type of your existing pool](#task-worker-and-work-pool-types).
 - `INFRAHUB_TASK_MANAGER_DISTRIBUTED`, defaulting to `true`, because the Enterprise Compose file runs the background services of the task manager in their own service. The Community Compose file defaults to `false`.
 - `INFRAHUB_SIZE`, defaulting to `small`, as in the Community Compose file.
 - `INFRAHUB_POLICY_REQUIRED_PROPOSED_CHANGE_APPROVALS` and `INFRAHUB_POLICY_REVOKE_PROPOSED_CHANGE_APPROVALS`, which the Community Compose file already defines with the same defaults (`0` and `false`), so they change nothing until you set them.
@@ -313,6 +313,72 @@ Expect a few minutes of API unavailability while the Infrahub server containers 
 
 Add time for the [Neo4j store format migration](#migrate-the-neo4j-store-to-the-block-format) if you convert the store in the same window. That conversion is offline and its duration scales with the size of the graph, so measure it against a copy of your data before committing to a window length.
 
+### Dump the Neo4j databases
+
+The rollback needs a dump of the `neo4j` and `system` databases, taken while Neo4j is stopped. Take the dumps at the start of the maintenance window, and do not start Community again before you replace the services: a rollback loses every change made after the dumps. If you use an external Neo4j, take the dumps on that instance when you [switch its edition](#external-neo4j-edition-switch).
+
+The dumps contain all the data in your graph database, so create the `neo4j-dumps` directory inside a directory that only you can access.
+
+<Tabs groupId="deployment" queryString>
+<TabItem value="docker" label="Docker Compose" default>
+
+Use the Community Compose file that you saved as `docker-compose.community.yml`. The new `docker-compose.yml` would start the Enterprise image on your data.
+
+```bash
+# Stop the Community deployment, keeping the volumes
+docker compose -p infrahub -f docker-compose.community.yml stop
+
+# Create a directory that the Neo4j user of the container can write to
+mkdir -p neo4j-dumps && chmod 777 neo4j-dumps
+
+# Dump both databases
+docker compose -p infrahub -f docker-compose.community.yml run --rm --no-deps \
+  -v "$(pwd)/neo4j-dumps:/backups" database \
+  bash -c "neo4j-admin database dump system --to-path=/backups &&
+    neo4j-admin database dump neo4j --to-path=/backups"
+
+# Confirm that system.dump and neo4j.dump exist
+ls -lh neo4j-dumps
+```
+
+</TabItem>
+<TabItem value="helm" label="Helm">
+
+:::danger Check that Neo4j stores its data on a persistent volume
+
+By default, the chart stores the Neo4j data in an `emptyDir` volume, which Kubernetes deletes with the pod. The commands below and the migration both replace the Neo4j pod. Continue only if `kubectl -n <namespace> get pvc` lists a volume for the Neo4j data. See [Enable storage persistence](../../install-configure/install/community.mdx#enable-storage-persistence).
+
+:::
+
+Restart the Neo4j pod in offline maintenance mode, in which the pod runs without starting the database. Use the Community chart version that the release runs now, as listed by `helm history`:
+
+```bash
+helm upgrade <release-name> oci://registry.opsmill.io/opsmill/chart/infrahub \
+  -n <namespace> -f values-community.yaml --version <community-chart-version> \
+  --set neo4j.neo4j.offlineMaintenanceModeEnabled=true
+```
+
+When the new Neo4j pod is running, dump both databases and copy the dumps to your workstation. The pod does not become `Ready` in this mode:
+
+```bash
+# Dump both databases
+kubectl -n <namespace> exec <neo4j-pod> -- bash -c \
+  "neo4j-admin database dump --expand-commands system --to-path=/backups &&
+   neo4j-admin database dump --expand-commands neo4j --to-path=/backups"
+
+# Copy the dumps to your workstation
+mkdir -p neo4j-dumps
+kubectl -n <namespace> cp <neo4j-pod>:/backups/system.dump neo4j-dumps/system.dump
+kubectl -n <namespace> cp <neo4j-pod>:/backups/neo4j.dump neo4j-dumps/neo4j.dump
+```
+
+The migration turns off offline maintenance mode, because `values-enterprise.yaml` does not set it.
+
+</TabItem>
+</Tabs>
+
+Continue only when `neo4j-dumps` contains both `system.dump` and `neo4j.dump`.
+
 ### Replace the services
 
 <Tabs groupId="deployment" queryString>
@@ -338,9 +404,9 @@ docker compose -p infrahub up -d
 Expected behavior:
 
 - The `database` service restarts on the Neo4j Enterprise image, attached to the same `database_data` volume.
-- `infrahub upgrade` runs its seven steps and sets the [type of the work pool](#how-the-work-pool-is-switched).
+- `infrahub upgrade` runs its seven steps. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
 - The `task-manager-background-svc` service starts for the first time.
-- Task workers register against the `infrahub-worker` pool as `InfrahubEntWorkerAsync`.
+- Task workers register against the `infrahub-worker` pool as `InfrahubEntWorkerAsync`, and log a [`Worker type mismatch!` warning](#task-worker-and-work-pool-types).
 
 Old Community images stay on the host and consume disk space. Remove them with `docker image prune -a` once the migration is verified.
 
@@ -364,7 +430,7 @@ kubectl -n <namespace> rollout status deployment/infrahub-task-manager &&
 Helm replaces the chart on the existing release. Expected behavior during the rollout:
 
 - The `infrahub-server` Deployment rolls. Old Community pods drain as new Enterprise pods become Ready. On a single-replica setup expect a brief period of HTTP 502 errors through the ingress.
-- The `infrahub-task-worker` Deployment rolls. The worker registers against the same `infrahub-worker` pool with the new `InfrahubEntWorkerAsync` type. You may need to trigger again any flow that was running during the replacement.
+- The `infrahub-task-worker` Deployment rolls. The worker registers against the same `infrahub-worker` pool as `InfrahubEntWorkerAsync`, and logs a [`Worker type mismatch!` warning](#task-worker-and-work-pool-types). You may need to trigger again any flow that was running during the replacement.
 - The `infrahub-task-manager` Deployment rolls. Flow run history in PostgreSQL is preserved.
 - The `infrahub-task-manager-background-services` Deployment starts for the first time.
 - The first Enterprise server pod may crash once or twice with `ServiceUnavailable` against Neo4j if Neo4j is restarting. The Kubernetes restart policy resolves any transient connection failure shortly after Neo4j accepts connections again.
@@ -392,7 +458,7 @@ Convert the store after the edition switch, because the conversion requires Neo4
 
 :::danger Plan to stay on Enterprise before you convert
 
-Neo4j Community 2026.10 cannot open a `block` store. Neo4j supports converting a `block` store back to `aligned`, but does not recommend it. To return to Community, restore the dump from the [prerequisites](#prerequisites). Verify that you can restore the dump before you convert the store.
+Neo4j Community 2026.10 cannot open a `block` store. Neo4j supports converting a `block` store back to `aligned`, but does not recommend it. To return to Community, load the [dumps that you took before the migration](#dump-the-neo4j-databases). Verify that you can load the dumps before you convert the store.
 
 :::
 
@@ -532,7 +598,7 @@ Finally, confirm the Neo4j store reports a `block` format, as described in [Migr
 How you return to Community depends on the edition that Neo4j runs:
 
 - **Neo4j still runs Community edition**: This applies to an external Neo4j that you have not switched yet. Put the Community configuration back and leave out the steps that load the dumps.
-- **Neo4j runs Enterprise edition**: This always applies to the bundled Neo4j. Put the Community configuration back and load the `neo4j` and `system` dumps from the [prerequisites](#prerequisites). If you took a volume snapshot instead, restore the snapshot. For an external Neo4j, load the dumps into your Community instance.
+- **Neo4j runs Enterprise edition**: This always applies to the bundled Neo4j. Put the Community configuration back and load the `neo4j` and `system` [dumps that you took before the migration](#dump-the-neo4j-databases). If you took a volume snapshot instead, restore the snapshot. For an external Neo4j, load the dumps into your Community instance.
 
 :::warning You lose the changes made after the dump
 
@@ -540,12 +606,12 @@ Loading the dumps replaces the graph database with its state before the migratio
 
 :::
 
-The steps below are for the bundled Neo4j, with the dumps `neo4j.dump` and `system.dump` in a local `neo4j-dumps` directory.
+The steps below are for the bundled Neo4j, with `neo4j.dump` and `system.dump` in the `neo4j-dumps` directory that you created in [Dump the Neo4j databases](#dump-the-neo4j-databases).
 
 <Tabs groupId="deployment" queryString>
 <TabItem value="docker" label="Docker Compose" default>
 
-1. Stop the Enterprise deployment and put the Community Compose file back:
+1. Stop the Enterprise deployment and put the Community Compose file back. If you changed `NEO4J_DOCKER_IMAGE` or `INFRAHUB_DOCKER_IMAGE` in `.env` for the migration, also change them back to the Community images:
 
     ```bash
     docker compose -p infrahub down
@@ -555,10 +621,10 @@ The steps below are for the bundled Neo4j, with the dumps `neo4j.dump` and `syst
 2. Load the dumps while Neo4j is stopped:
 
     ```bash
-    for db in system neo4j; do
-      docker compose -p infrahub run --rm --no-deps -v "$(pwd)/neo4j-dumps:/backups" database \
-        neo4j-admin database load "$db" --from-path=/backups --overwrite-destination=true || break
-    done
+    docker compose -p infrahub run --rm --no-deps \
+      -v "$(pwd)/neo4j-dumps:/backups" database \
+      bash -c "neo4j-admin database load system --from-path=/backups --overwrite-destination=true &&
+        neo4j-admin database load neo4j --from-path=/backups --overwrite-destination=true"
     ```
 
 3. After both dumps load without an error, start Community:
@@ -608,7 +674,7 @@ When all services are running, check that `installation_type` in `/api/config` i
 The procedures in [Perform the migration](#perform-the-migration) reuse the storage of the existing deployment. A Docker Compose deployment and a Kubernetes cluster do not share storage, so they do not apply when you run Community with Docker Compose and Enterprise on Kubernetes. Choose one of these options:
 
 - **Start a new Enterprise deployment and load your data from files.** Install Enterprise on Kubernetes by following [Using Helm and Kubernetes](../../install-configure/install/enterprise.mdx#using-helm-and-kubernetes). Then load your schema and objects with `infrahubctl schema load` and `infrahubctl object load` from the files or Git repository where you keep them. Data that exists only in the Community database is not transferred.
-- **Restore your backups into the new Enterprise deployment.** Back up the Community deployment as described in [Prerequisites](#prerequisites), install Enterprise on Kubernetes, and restore the Neo4j, PostgreSQL, and file storage backups into it. The Infrahub and Neo4j versions must match on both sides. This page does not document the restore on Kubernetes, and OpsMill has not tested it for this guide. Confirm the procedure with [OpsMill](https://cal.com/team/opsmill/meet) before you start.
+- **Restore your backups into the new Enterprise deployment.** Back up the Community deployment as described in [Backup and restore](../database-backup/backup-and-restore.mdx), install Enterprise on Kubernetes, and restore the Neo4j, PostgreSQL, and file storage backups into it. The Infrahub and Neo4j versions must match on both sides. This page does not document the restore on Kubernetes, and OpsMill has not tested it for this guide. Confirm the procedure with [OpsMill](https://cal.com/team/opsmill/meet) before you start.
 
 After either option, follow [Verify the migration](#verify-the-migration) to check the data.
 
