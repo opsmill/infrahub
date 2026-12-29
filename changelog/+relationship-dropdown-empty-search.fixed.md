@@ -1,0 +1,1 @@
+Fixed relationship dropdowns that opened slowly for a kind with many objects and that, on the default branch, opened empty or without some objects after a schema change removed an attribute from the kind.

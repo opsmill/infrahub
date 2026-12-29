@@ -227,7 +227,7 @@ Replace `<your-namespace>` and `infrahub-server-*` with your actual namespace an
 First, get the name of your Infrahub pod:
 
 ```bash
-kubectl get pods -n <your-namespace> -l app=infrahub-server
+kubectl get pods -n <your-namespace> -l service=infrahub-server
 ```
 
 Then check the environment variable inside the pod:

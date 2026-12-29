@@ -141,7 +141,7 @@ Infrahub blocks some actions on a branch while a merge is running, after a merge
 
 A [staged schema change](../schema/stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged) also blocks merging the branch, and schema loads and dropdown or enum changes on it unless they are forced. It sets no branch status.
 
-In the web interface, Infrahub shows a badge on the branch: **Open** for `OPEN` on the branch details page, **Rebase needed** for `NEED_REBASE`, **Rebase needed (upgrade)** for `NEED_UPGRADE_REBASE`, **Deleting** for `DELETING`, and **Merged** for `MERGED`. It shows no badge for `MERGING` or `MERGE_FAILED`, so query the branch's `status` to see those.
+In the web interface, Infrahub shows a badge on the branch: **Rebase needed** for `NEED_REBASE`, **Rebase needed (upgrade)** for `NEED_UPGRADE_REBASE`, **Merging** for `MERGING`, **Merge failed** for `MERGE_FAILED`, and **Merged** for `MERGED`. The **Status** column of the **Branches** page also shows **Open** for `OPEN`. The branch selector and the branch details page show no badge for an open branch.
 
 `OPEN` does not mean a branch is up to date with the default branch. Rebase the branch to include changes merged there since.
 

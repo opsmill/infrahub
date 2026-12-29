@@ -12,6 +12,7 @@ data they load or return.
 - The same applies when a change adds a loop of database calls, changes how data is batched or cached, or makes the cost of a request grow with the amount of stored data.
 - Give the benchmark an input that reaches the changed path, and assert on the result so a broken input fails the test.
 - When the benchmark cannot run in CI, put it in `backend/tests/query_benchmark/` and state why in the pull request description.
+- The result CI compares counts the CPU work of the Python process, not the time Neo4j spends on a query: when a change is about the speed of a query, put a before and after time of a changed query in the pull request description.
 - A change that only renames, moves or reformats a query needs no benchmark.
 
 Full reference: `dev/guides/backend/writing-benchmarks.md`.

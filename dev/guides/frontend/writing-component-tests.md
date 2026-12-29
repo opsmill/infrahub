@@ -69,8 +69,20 @@ Follow BDD structure consistently:
 
 ## The test has to fail when the behavior breaks
 
-Before you call a test done, ask what would make it fail. Three shapes pass no matter what the component
-does:
+Before you call a test done, ask what would make it fail. Four shapes pass when the component is wrong:
+
+- **A name that promises more than the assertions check.** Assert every outcome the name states, or
+  rename the test:
+
+  ```tsx
+  // In a test named "lists the deleted owners last"
+
+  // ❌ Passes in any order
+  await expect.element(component.getByText("1 deleted owner")).toBeVisible();
+
+  // ✅ Checks the order that the name states
+  await expect.element(component.getByRole("listitem").last()).toHaveTextContent("1 deleted owner");
+  ```
 
 - **An assertion on the static part of the output.** `getByText("Now working on")` passes when the
   branch name beside it is wrong, missing, or blank. Assert the whole user-visible string, including the
@@ -331,25 +343,6 @@ src/entities/schema/components/status-badge.tsx
 src/entities/schema/components/status-badge.test.tsx
 ```
 
-## Best Practices
-
-### Do
-
-- Use accessibility-first queries (`getByRole`, `getByLabelText`) over `getByTestId`
-- Test user interactions and visible outcomes, not internal state
-- Follow BDD structure: GIVEN = arrange props/state (and the render when an interaction follows), WHEN = the action that triggers the expectation, THEN = assertion
-- Give every test exactly one GIVEN, one WHEN, and one THEN - split multi-phase flows into separate tests
-- Keep GIVEN/WHEN/THEN comments separate
-- Test component-specific behavior only
-- Name the test for the behavior, and assert every outcome the name states: a test named for a retry asserts the retry control, not only the error message
-
-### Don't
-
-- Don't use `getByTestId` unless absolutely necessary
-- Don't test behavior implemented by third-party libraries (e.g., radix-ui, react-aria-components)
-- Don't test internal implementation details
-- Don't repeat a marker within one test (two WHENs/THENs)
-
 ## Example: Complete Test File
 
 ```tsx
@@ -487,6 +480,8 @@ Before submitting your component tests:
 - [ ] `getByTestId` is only used as a last resort
 - [ ] Tests focus on component-specific behavior
 - [ ] Tests verify user-facing outcomes, not internal state
+- [ ] Every store atom, URL parameter or mock that the file changes is restored in `afterEach` or `afterAll`, not at the end of a test, which a failed assertion skips
+- [ ] Test data comes from the `generate*` factories in `tests/fake/`, not from a copy in each test file
 - [ ] Mocks are used for API hooks, context providers, and hooks with side effects
 - [ ] Test file is colocated with component (`.test.tsx` next to `.tsx`)
 - [ ] Test names state the behavior, and the assertions cover every outcome the name states
