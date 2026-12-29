@@ -40,9 +40,11 @@ class BranchEditor:
     db: InfrahubDatabase
     branch: Branch
 
-    async def load(self, *nodes: dict[str, Any]) -> None:
+    async def load(self, *nodes: dict[str, Any], generics: Sequence[dict[str, Any]] = ()) -> None:
         """Load one schema file, which gives one schema change."""
-        await load_schema_on_branch(db=self.db, branch=self.branch, schema=SchemaRoot(**schema_file(*nodes)))
+        await load_schema_on_branch(
+            db=self.db, branch=self.branch, schema=SchemaRoot(**schema_file(*nodes, generics=generics))
+        )
 
     def renamed_attribute(self, name: str, attribute: dict[str, Any], new_name: str) -> dict[str, Any]:
         """Return the definition that renames an attribute of a kind."""

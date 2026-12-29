@@ -27,6 +27,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepStatus,
 )
 from infrahub.core.schema_change.factory import (
+    build_merge_application_repository,
     build_rebase_application_repository,
     build_schema_candidate_builder,
     build_schema_change_history_reader,
@@ -35,6 +36,7 @@ from infrahub.core.schema_change.factory import (
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.database.validation import verify_graph
 from tests.component.core.agnostic_retirement.support import rebase_branch
+from tests.component.core.merge.helpers import merge_branch
 from tests.component.core.rebase.helpers import USER_ID, RebaseStopper, build_ender, plan_rebase
 from tests.component.core.rebase.refused_rebase import BranchEditor, rebase_and_read_refusal
 from tests.helpers.failing_migration import MigrationFailure, failing_migration
@@ -59,6 +61,7 @@ if TYPE_CHECKING:
     from tests.adapters.workflow import WorkflowRecorder
 
 WIDGET_KIND = "TestingWidget"
+GAUGE_KIND = "TestingGauge"
 TEXT: dict[str, Any] = {"kind": "Text", "optional": True}
 NAME: dict[str, Any] = {"name": "name", "kind": "Text"}
 COLOR: dict[str, Any] = {"name": "color", **TEXT}
@@ -72,6 +75,10 @@ LATE: dict[str, Any] = {"name": "late", "kind": "Number", "optional": True, "def
 WIDGET = kind_definition("Widget", attributes=[NAME, COLOR, FINISH])
 SHELF = kind_definition("Shelf", attributes=[NAME, {"name": "left", **TEXT}, {"name": "right", **TEXT}])
 CRATE = kind_definition("Crate", attributes=[NAME])
+SERIAL: dict[str, Any] = {"name": "serial", **TEXT}
+INSTRUMENT = kind_definition("Instrument", attributes=[SERIAL])
+INHERITS_INSTRUMENT = {"inherit_from": ["TestingInstrument"]}
+GAUGE = kind_definition("Gauge", attributes=[NAME], **INHERITS_INSTRUMENT)
 
 UNCHANGED = "unchanged-schema"
 CHANGED = "changed-before-the-upgrade"
@@ -85,6 +92,7 @@ NAME_TAKEN = "attribute-takes-a-name"
 NAMES_EXCHANGED = "attributes-exchange-their-names"
 KIND_NAME_TAKEN = "kind-takes-a-name"
 NAMES_EXCHANGED_ON_THE_DEFAULT_BRANCH = "opened-before-an-exchange-of-names"
+INHERITED_ATTRIBUTE_DEFINED = "inherited-attribute-defined-on-the-kind"
 
 BEFORE_THE_BRANCHES = "of-the-default-branch-before-the-branches"
 AFTER_THE_BRANCHES = "of-the-default-branch-after-the-branches"
@@ -193,6 +201,13 @@ async def _read_history(db: InfrahubDatabase, branch_name: str) -> set[str]:
     return {entry.schema_change.uuid for entry in page.entries}
 
 
+async def _read_ids_of_merged_changes(db: InfrahubDatabase, branch_name: str) -> list[str]:
+    """Return the ID of the schema change of the branch that each step of its latest merge applied, in the order of the steps."""
+    merge = await build_merge_application_repository(db=db).get_latest_merge_application(branch=branch_name)
+    assert merge is not None, f"The merge of the branch {branch_name} stored no application"
+    return [step.source_schema_change_id for step in merge.steps]
+
+
 async def _read_application(db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord | None:
     return await build_rebase_application_repository(db=db).get_latest_merge_application(branch=branch_name)
 
@@ -296,7 +311,7 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
         main_editor = BranchEditor(db=db, branch=main)
         remove_attribute_of_the_core_schema_update(schema_branch=register_core_models_schema_scope_class)
         await store_default_branch_schema(db=db, default_branch=main)
-        await main_editor.load(WIDGET, SHELF, CRATE)
+        await main_editor.load(WIDGET, SHELF, CRATE, GAUGE, generics=[INSTRUMENT])
         ids_of_the_default_branch: dict[str, str] = {}
         first = await create_and_save(
             db=db, branch=main, schema=WIDGET_KIND, name=BEFORE_THE_BRANCHES, color="red", finish="matt"
@@ -345,6 +360,10 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
         editor = await open_branch(KIND_NAME_TAKEN, finish=COATING)
         await editor.load(editor.renamed_kind("Shelf", "Rack"))
         await editor.load(editor.renamed_kind("Crate", "Shelf"))
+        editor = await open_branch(INHERITED_ATTRIBUTE_DEFINED, finish=COATING)
+        await editor.load(
+            kind_definition("Gauge", attributes=[{**SERIAL, "label": "Serial number"}], **INHERITS_INSTRUMENT)
+        )
 
         last = await create_and_save(
             db=db, branch=main, schema=WIDGET_KIND, name=AFTER_THE_BRANCHES, color="red", coating="matt"
@@ -747,3 +766,116 @@ class TestRebaseOfABranchThatWasOpenAtTheUpgrade:
             branch_name=CHANGED_BEFORE_THE_CORE_SCHEMA_UPDATE,
             attributes={"paint": "red", "coating": "matt", "size": 3, "extra": 5, "weight": 7},
         )
+
+    async def test_merge_after_the_rebase_gives_the_default_branch_the_renamed_attribute_and_the_values_of_both_branches(
+        self,
+        db: InfrahubDatabase,
+        default_branch_changed_after_the_upgrade: UpgradedDatabase,
+        dependency_provider: Provider,
+    ) -> None:
+        """The branch is the one that the test before this one rebased, and the merge changes the schema of the default branch."""
+        database = default_branch_changed_after_the_upgrade
+        main = database.default_branch
+        branch_name = CHANGED_BEFORE_THE_CORE_SCHEMA_UPDATE
+        stored_on_the_default_branch = await _read_changes_after_the_upgrade(db=db, database=database)
+        built = list((await _read_applied_changes(db=db, branch_name=branch_name)).values())
+
+        await merge_branch(
+            db=db,
+            branch=database.branches[branch_name],
+            default_branch=main,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+        )
+
+        assert await _read_ids_of_merged_changes(db=db, branch_name=branch_name) == [
+            change.schema_change_id for change in built
+        ]
+        merged = list((await _read_applied_changes(db=db, branch_name=main.name)).values())
+        assert merged[:2] == stored_on_the_default_branch
+        assert [change.content for change in merged[2:]] == [
+            (main.name, SchemaChangeSource.UPGRADE, [RENAME_OF_COLOR]),
+            (main.name, SchemaChangeSource.UPGRADE, [ADDITION_OF_EXTRA]),
+        ]
+        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=main)
+        assert sorted(stored_schema.get_node(name=WIDGET_KIND, duplicate=False).attribute_names) == [
+            "coating",
+            "extra",
+            "name",
+            "paint",
+            "size",
+            "weight",
+        ]
+        widget_ids = database.widget_ids[branch_name]
+        values = await read_stored_attribute_values(db=db, branch=main, node_ids=list(widget_ids.values()))
+        assert {name: values[widget_id] for name, widget_id in widget_ids.items()} == {
+            name: {"name": [name], "paint": ["red"], "coating": ["matt"], "size": [3], "extra": [5], "weight": [7]}
+            for name in (*WIDGETS_OF_THE_DEFAULT_BRANCH, *WIDGETS_OF_A_BRANCH)
+        }
+        await verify_graph(db=db)
+
+    async def test_merge_applies_the_built_schema_change_of_the_branch_then_the_one_that_it_loaded_after_the_upgrade(
+        self,
+        db: InfrahubDatabase,
+        default_branch_changed_after_the_upgrade: UpgradedDatabase,
+        dependency_provider: Provider,
+    ) -> None:
+        """Before the upgrade, the branch defined an attribute that its kind inherited. The test before this one merged a branch."""
+        database = default_branch_changed_after_the_upgrade
+        main = database.default_branch
+        branch_name = INHERITED_ATTRIBUTE_DEFINED
+        stored_on_the_default_branch = list((await _read_applied_changes(db=db, branch_name=main.name)).values())
+        definition_of_serial = [
+            "element_property TestingGauge.serial.inherited",
+            "element_property TestingGauge.serial.label",
+        ]
+        label_of_name = ["element_property TestingGauge.name.label"]
+        await BranchEditor(db=db, branch=database.branches[branch_name]).load(
+            kind_definition("Gauge", attributes=[{**NAME, "label": "Gauge name"}], **INHERITS_INSTRUMENT)
+        )
+        [loaded] = (await _read_applied_changes(db=db, branch_name=branch_name)).values()
+        assert loaded.content == (branch_name, SchemaChangeSource.USER, label_of_name)
+
+        rebased = await rebase_branch(
+            db=db,
+            default_branch=main,
+            branch=database.branches[branch_name],
+            dependency_provider=dependency_provider,
+        )
+
+        application = await _read_applied_application(db=db, branch_name=branch_name)
+        steps = await _read_changes_of_steps(db=db, application=application)
+        nbr_default_branch_steps = len(stored_on_the_default_branch)
+        assert nbr_default_branch_steps == 4
+        assert [change for _, change in steps[:nbr_default_branch_steps]] == stored_on_the_default_branch
+        [(_, built), (_, kept)] = steps[nbr_default_branch_steps:]
+        assert built.content == (branch_name, SchemaChangeSource.UPGRADE, definition_of_serial)
+        assert kept == loaded
+
+        await merge_branch(
+            db=db,
+            branch=rebased,
+            default_branch=main,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+        )
+
+        assert await _read_ids_of_merged_changes(db=db, branch_name=branch_name) == [
+            built.schema_change_id,
+            loaded.schema_change_id,
+        ]
+        merged = list((await _read_applied_changes(db=db, branch_name=main.name)).values())
+        assert merged[:nbr_default_branch_steps] == stored_on_the_default_branch
+        assert [change.content for change in merged[nbr_default_branch_steps:]] == [
+            (main.name, SchemaChangeSource.UPGRADE, definition_of_serial),
+            (main.name, SchemaChangeSource.USER, label_of_name),
+        ]
+        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=main)
+        gauge = stored_schema.get_node(name=GAUGE_KIND, duplicate=False)
+        serial = gauge.get_attribute(name="serial")
+        assert (serial.inherited, serial.label, gauge.get_attribute(name="name").label) == (
+            False,
+            "Serial number",
+            "Gauge name",
+        )
+        await verify_graph(db=db)
