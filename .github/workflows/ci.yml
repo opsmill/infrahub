@@ -3,6 +3,11 @@
 name: "CI"
 on:
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   push:
     branches:
       - develop
@@ -30,18 +35,30 @@ env:
 
 jobs:
   prepare-environment:
+    if: ${{ !(github.event.pull_request.draft && contains(format(',{0},', vars.DRAFT_CI_SKIP_USERS), format(',{0},', github.event.pull_request.user.login))) }}
     uses: ./.github/workflows/define-versions.yml
   # ------------------------------------------ Check Files Changes  ------------------------------------------
   files-changed:
     name: Detect which file has changed
+    if: ${{ !(github.event.pull_request.draft && contains(format(',{0},', vars.DRAFT_CI_SKIP_USERS), format(',{0},', github.event.pull_request.user.login))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # Only the top PR runs the huge-runner jobs, so it must cover changes from every level.
+      STACK_BASE: ${{ github.event.pull_request.stack && github.event.pull_request.stack.position == github.event.pull_request.stack.size && github.event.pull_request.stack.base.sha || '' }}
     outputs:
       backend: ${{ steps.changes.outputs.backend_all }}
+      backend_unit: ${{ steps.changes.outputs.backend_unit }}
+      backend_component: ${{ steps.changes.outputs.backend_component }}
+      backend_integration: ${{ steps.changes.outputs.backend_integration }}
+      backend_docker: ${{ steps.changes.outputs.backend_docker }}
+      backend_functional: ${{ steps.changes.outputs.backend_functional }}
+      backend_benchmark: ${{ steps.changes.outputs.backend_benchmark }}
+      backend_generated: ${{ steps.changes.outputs.backend_generated }}
       documentation: ${{ steps.changes.outputs.documentation_all }}
       documentation_generated: ${{ steps.changes.outputs.documentation_generated_all }}
-      release: ${{ steps.changes.outputs.release_all }}
       frontend: ${{ steps.changes.outputs.frontend_all }}
+      frontend_lint: ${{ steps.changes.outputs.frontend_lint }}
       e2e: ${{ steps.changes.outputs.e2e_all }}
       demo: ${{ steps.changes.outputs.demo_files }}
       python: ${{ steps.changes.outputs.python_all }}
@@ -52,6 +69,7 @@ jobs:
       version_upgrade_workflow: ${{ steps.changes.outputs.version_upgrade_workflow }}
       e2e_pytest_tests: ${{ steps.changes.outputs.e2e_pytest_test_files }}
       testcontainers: ${{ steps.changes.outputs.testcontainers_files }}
+      testcontainers_unit: ${{ steps.changes.outputs.testcontainers_unit }}
       openapi_schema: ${{ steps.changes.outputs.openapi_schema_all }}
       graphql_schema: ${{ steps.changes.outputs.graphql_schema_all }}
       error_catalogue: ${{ steps.changes.outputs.error_catalogue_all }}
@@ -67,7 +85,12 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: changes
         with:
-          token: ${{ github.token }}
+          # With a token the action lists only the current PR's files and ignores the base.
+          token: ${{ !env.STACK_BASE && github.token || '' }}
+          # The default base would include every change since develop diverged from stable.
+          base: ${{ env.STACK_BASE || github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha || '' }}
+          predicate-quantifier: some-with-excludes
           filters: .github/file-filters.yml
 
   # ------------------------------------------ All Linter  ------------------------------------------
@@ -83,7 +106,7 @@ jobs:
         with:
           submodules: true
       - name: Run prek hooks
-        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
         with:
           # Keep in sync with the prek version locked in uv.lock
           prek-version: "0.4.1"
@@ -104,6 +127,8 @@ jobs:
         run: "uv run invoke ci.validate-huge-runner-gate"
 
   frontend-lint:
+    needs: ["files-changed"]
+    if: needs.files-changed.outputs.frontend_lint == 'true'
     defaults:
       run:
         working-directory: ./frontend/app
@@ -419,10 +444,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (
-        needs.files-changed.outputs.testcontainers == 'true' ||
-        needs.files-changed.outputs.github_workflows == 'true'
-      )
+      needs.files-changed.outputs.testcontainers_unit == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
     strategy:
       matrix:
@@ -456,7 +478,7 @@ jobs:
         run: "uv run pytest --rootdir=. -c pyproject.toml -vs tests --junitxml=pytest-junit.xml"
       - name: Upload testcontainers test results
         if: ${{ !cancelled() && steps.testcontainers_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -481,7 +503,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_unit == 'true')
     needs: ["prepare-environment", "files-changed", "lint", "infrahub-testcontainers-check"]
     strategy:
       fail-fast: false
@@ -520,7 +542,7 @@ jobs:
           fi
       - name: Upload backend unit coverage
         if: ${{ !cancelled() && env.MEASURE_COVERAGE == 'true' && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -529,7 +551,7 @@ jobs:
           flags: backend-unit-python-${{ matrix.python-version }}
       - name: Upload backend unit test results
         if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -544,6 +566,7 @@ jobs:
     # Skipped below the top of a stack, which skips every huge-runner job: the top level covers the whole stack.
     if: |
       always() && !cancelled() &&
+      needs.files-changed.result != 'skipped' &&
       (
         github.event.pull_request.stack == null ||
         github.event.pull_request.stack.position == github.event.pull_request.stack.size ||
@@ -602,14 +625,16 @@ jobs:
             exit 1
           fi
       - name: Debounce push events
-        if: github.event_name == 'push'
+        # Wait for a newer release push to cancel this run before it takes a huge runner.
+        # Each stable and develop push has its own concurrency group, so waiting saves no work.
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-')
         run: sleep "$PUSH_DEBOUNCE_SECONDS"
 
   backend-tests-component:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_component == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     strategy:
       fail-fast: false
@@ -655,7 +680,7 @@ jobs:
         run: "uv run invoke backend.test-component --shard ${{ matrix.shard }}"
       - name: Upload component coverage
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -664,7 +689,7 @@ jobs:
           flags: backend-component-${{ matrix.shard }}
       - name: Upload component test results
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -686,7 +711,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_integration == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     strategy:
       fail-fast: false
@@ -730,7 +755,7 @@ jobs:
         run: "uv run invoke backend.test-integration --shard ${{ matrix.shard }}"
       - name: Upload integration coverage
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -739,7 +764,7 @@ jobs:
           flags: backend-integration-${{ matrix.shard }}
       - name: Upload integration test results
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -752,7 +777,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_functional == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     runs-on:
       group: "huge-runners"
@@ -787,7 +812,7 @@ jobs:
         run: "uv run invoke backend.test-functional"
       - name: Upload functional coverage
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -796,7 +821,7 @@ jobs:
           flags: backend-functional
       - name: Upload functional test results
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -810,6 +835,7 @@ jobs:
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
       (needs.files-changed.outputs.backend == 'true' ||
+      needs.files-changed.outputs.backend_docker == 'true' ||
       needs.files-changed.outputs.testcontainers == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     strategy:
@@ -894,7 +920,7 @@ jobs:
         run: "exec tini -s -g -- uv run pytest backend/tests/integration_docker/ -m shard_${{ matrix.shard }}"
       - name: Upload Docker integration test results
         if: ${{ !cancelled() && steps.docker_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -955,9 +981,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.backend == 'true' ||
-      needs.files-changed.outputs.documentation == 'true' ||
-      needs.files-changed.outputs.error_catalogue == 'true')
+      needs.files-changed.outputs.backend_generated == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: ubuntu-latest
     steps:
@@ -1016,7 +1040,7 @@ jobs:
         run: "pnpm test:coverage --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload frontend coverage
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1025,7 +1049,7 @@ jobs:
           flags: frontend-unit
       - name: Upload frontend test results
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1039,7 +1063,7 @@ jobs:
         run: "pnpm test --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload graph test results
         if: ${{ !cancelled() && steps.graph_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1136,7 +1160,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.release == 'true') || (needs.files-changed.outputs.documentation == 'true')
+      needs.files-changed.outputs.documentation == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 5
@@ -1173,8 +1197,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.python == 'true' ||
-      needs.files-changed.outputs.documentation == 'true')
+      needs.files-changed.outputs.documentation_generated == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 5
@@ -1311,7 +1334,6 @@ jobs:
         id: e2e_tests
         if: matrix.shard != 'tutorial'
         env:
-          # Pull requests only: on a push to `develop`, the filter compares it with `stable`, whatever the push changed.
           INFRAHUB_TESTING_RESPONSE_DELAY: ${{ github.event_name == 'pull_request' && needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e --ignore=tests/e2e/tutorial -m shard_${{ matrix.shard }}
       - name: Run tutorial Playwright tests
@@ -1320,7 +1342,7 @@ jobs:
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e/tutorial
       - name: Upload E2E test results
         if: ${{ !cancelled() && (steps.e2e_tests.outcome != 'skipped' || steps.tutorial_tests.outcome != 'skipped') }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1445,7 +1467,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_benchmark == 'true')
     runs-on:
       group: huge-runners
     env:
@@ -1478,7 +1500,7 @@ jobs:
 
       - name: Run all benchmarks
         if: contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation,telemetry
@@ -1487,8 +1509,39 @@ jobs:
       - name: Run non-intensive benchmarks
         if: |
           !contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"
+
+  # --- Bug pipeline: dispatch the reviewer once the authoritative checks conclude.
+  # Template: opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
+  # `needs:` lists the checks named in .github/bug-pipeline/profile.yml.
+  # The reviewer is .github/workflows/bug-agent-review.md; CONTRIBUTING.md describes it.
+  bug-pipeline-review:
+    # `!cancelled()`: run after the needed jobs whatever their result (a red check
+    # on a test-only PR is the expected signal, and a suite skipped because its
+    # files did not change still concludes), but not when a newer push cancels
+    # the run.
+    if: >-
+      !cancelled() &&
+      needs.files-changed.result != 'skipped' &&
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'ai-bug-pipeline-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: [files-changed, backend-tests-unit, backend-tests-component, frontend-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write      # `gh workflow run` on the installed reviewer
+    steps:
+      - name: Dispatch the bug-pipeline reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh workflow run bug-agent-review.lock.yml -f pr_number="$PR_NUMBER"
+          echo "::notice::Dispatched the bug-pipeline reviewer for PR #$PR_NUMBER."

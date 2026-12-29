@@ -12,7 +12,7 @@ import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { DataTable } from "@/shared/components/table/data-table";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
-import { branchesState } from "@/entities/branches/stores";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { ColumnsChecklist } from "@/entities/nodes/columns/ui/columns-editor";
 import { ColumnsPickerTrigger } from "@/entities/nodes/columns/ui/columns-picker";
 import {
@@ -49,7 +49,7 @@ interface TaskItemsProps {
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const { pathname } = useLocation();
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
   const [filters, setFilters] = useFilters();
   const { requestFilters } = useTaskListFilters(relatedNodeId);
 

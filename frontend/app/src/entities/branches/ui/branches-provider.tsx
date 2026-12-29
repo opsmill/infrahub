@@ -3,6 +3,7 @@ import React from "react";
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
 
+import { isErrorNotToastedByClient } from "@/shared/api/graphql/error-handling";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -57,6 +58,21 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     );
   }, [goneBranchName]);
 
+  const reloadErrorMessage =
+    error && currentBranch && isErrorNotToastedByClient(error) ? error.message : null;
+
+  React.useEffect(() => {
+    if (reloadErrorMessage === null) return;
+
+    toast(
+      <Alert
+        type={ALERT_TYPES.ERROR}
+        message={`The branch list could not be reloaded. ${reloadErrorMessage}`}
+      />,
+      { toastId: "alert-branch-list-reload" }
+    );
+  }, [reloadErrorMessage]);
+
   // The branch QSP is the source of truth: the default branch is represented by its absence
   const setCurrentBranch = (branch: BranchListItem) => {
     setBranchInQueryString(branch.is_default ? null : branch.name);
@@ -77,7 +93,7 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     return <InfrahubLoading>Loading branches...</InfrahubLoading>;
   }
 
-  if (error) {
+  if (error && !currentBranch) {
     return <ErrorScreen message={error.message} />;
   }
 

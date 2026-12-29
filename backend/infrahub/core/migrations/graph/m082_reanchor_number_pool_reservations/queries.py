@@ -58,35 +58,41 @@ WITH collect({
     END
 }) AS branch_windows
 // ----------------
-// CoreNumberPool is branch-agnostic, so we can do this simplified check for activeness
+// The rows are made distinct in a subquery that does not import `branch_windows`, because Neo4j counts the memory of
+// every value that rows are made distinct on once per row
 // ----------------
-MATCH (pool:CoreNumberPool)-[part:IS_PART_OF]->(:Root)
-WHERE part.status = "active" AND part.to IS NULL
-AND NOT EXISTS {
-    MATCH (pool)-[:IS_PART_OF {status: "deleted"}]->(:Root)
+CALL () {
+    // ----------------
+    // CoreNumberPool is branch-agnostic, so we can do this simplified check for activeness
+    // ----------------
+    MATCH (pool:CoreNumberPool)-[part:IS_PART_OF]->(:Root)
+    WHERE part.status = "active" AND part.to IS NULL
+    AND NOT EXISTS {
+        MATCH (pool)-[:IS_PART_OF {status: "deleted"}]->(:Root)
+    }
+    // ----------------
+    // Get the attribute name for the pool. The attribute is also branch-agnostic, so this simple check
+    // is safe. We also prevent changing the "node_attribute" on a NumberPool as of 1.11.x
+    // ----------------
+    CALL (pool) {
+        MATCH (pool)-[:HAS_ATTRIBUTE]->(:Attribute { name: "node_attribute" })-[hv:HAS_VALUE]->(av:AttributeValue)
+        WHERE hv.status = "active" AND hv.to IS NULL
+        RETURN av.value AS attribute_name
+        ORDER BY hv.from DESC
+        LIMIT 1
+    }
+    // ----------------
+    // The pre-upgrade code never closed an IS_RESERVED edge except to replace it, so only open ones matter
+    // ----------------
+    MATCH (pool)-[res:IS_RESERVED]->(reserved:AttributeValue)
+    WHERE res.status = "active" AND res.to IS NULL
+    // ----------------
+    // The pre-upgrade code released a number only by deleting or updating the attribute, so the edge is
+    // kept for an attribute that some branch still reads as owned by the object and holding the reserved value
+    // ----------------
+    MATCH (node:Node { uuid: res.identifier })-[:HAS_ATTRIBUTE]->(attr:Attribute { name: attribute_name })-[:HAS_VALUE]->(reserved)
+    RETURN DISTINCT pool, res, reserved.value AS reserved_value, node, attr
 }
-// ----------------
-// Get the attribute name for the pool. The attribute is also branch-agnostic, so this simple check
-// is safe. We also prevent changing the "node_attribute" on a NumberPool as of 1.11.x
-// ----------------
-CALL (pool) {
-    MATCH (pool)-[:HAS_ATTRIBUTE]->(:Attribute { name: "node_attribute" })-[hv:HAS_VALUE]->(av:AttributeValue)
-    WHERE hv.status = "active" AND hv.to IS NULL
-    RETURN av.value AS attribute_name
-    ORDER BY hv.from DESC
-    LIMIT 1
-}
-// ----------------
-// The pre-upgrade code never closed an IS_RESERVED edge except to replace it, so only open ones matter
-// ----------------
-MATCH (pool)-[res:IS_RESERVED]->(reserved:AttributeValue)
-WHERE res.status = "active" AND res.to IS NULL
-// ----------------
-// The pre-upgrade code released a number only by deleting or updating the attribute, so the edge is
-// kept for an attribute that some branch still reads as owned by the object and holding the reserved value
-// ----------------
-MATCH (node:Node { uuid: res.identifier })-[:HAS_ATTRIBUTE]->(attr:Attribute { name: attribute_name })-[:HAS_VALUE]->(reserved)
-WITH DISTINCT pool, res, reserved.value AS reserved_value, node, attr, branch_windows
 UNWIND branch_windows AS branch_window
 // ----------------
 // The latest HAS_ATTRIBUTE edge this branch can see

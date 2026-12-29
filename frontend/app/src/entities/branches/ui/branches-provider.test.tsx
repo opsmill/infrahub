@@ -1,3 +1,4 @@
+import { CombinedError } from "@urql/core";
 import React, { act } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -284,6 +285,60 @@ describe("BranchesProvider", () => {
 
     // THEN
     await expect.element(component.getByText("Branches are unreachable")).toBeVisible();
+  });
+
+  test("keeps its children and reports the error when a later fetch of the branches fails", async () => {
+    // GIVEN
+    const { advanceList } = mockBranchesQuery(
+      { data: [defaultBranch, featureBranch], isPending: false, error: null },
+      {
+        data: [defaultBranch, featureBranch],
+        isPending: false,
+        error: new Error("Branches are unreachable"),
+      }
+    );
+    const component = await render(
+      <BranchesProvider>
+        <BranchProbe />
+      </BranchesProvider>
+    );
+
+    // WHEN
+    await actOnQuery(advanceList);
+
+    // THEN
+    await expect.element(component.getByText("Current branch: primary")).toBeVisible();
+    await expect
+      .element(
+        component.getByText("The branch list could not be reloaded. Branches are unreachable")
+      )
+      .toBeVisible();
+  });
+
+  test("adds no message to the one the GraphQL client shows", async () => {
+    // GIVEN
+    const { advanceList } = mockBranchesQuery(
+      { data: [defaultBranch, featureBranch], isPending: false, error: null },
+      {
+        data: [defaultBranch, featureBranch],
+        isPending: false,
+        error: new Error("Database unavailable", {
+          cause: new CombinedError({ graphQLErrors: ["Database unavailable"] }),
+        }),
+      }
+    );
+    const component = await render(
+      <BranchesProvider>
+        <BranchProbe />
+      </BranchesProvider>
+    );
+
+    // WHEN
+    await actOnQuery(advanceList);
+
+    // THEN
+    await expect.element(component.getByText("Current branch: primary")).toBeVisible();
+    expect(component.getByText(/could not be reloaded/).query()).toBeNull();
   });
 
   test("drops the branch parameter when switching to the default branch", async () => {
