@@ -42,7 +42,9 @@ there is no infrastructure to record or to kill when a pending run is cancelled.
 
 The worker skips the `Submitting` state that Prefect workers propose between `Pending` and `Running`.
 The flow starts right after its claim, so that state would last a few milliseconds and cost the task
-manager one more state transition, of the four each run made, for every run.
+manager one more state transition, of the four each run made, for every run. In Prefect 3.9.8, neither
+the worker nor the server makes a decision based on this state. Check this again when you upgrade
+Prefect, and stop skipping the state if a later version does.
 
 A run that has been claimed (`Pending` or later) belongs to one worker and is never reordered: queue
 precedence orders runs only while they are still `SCHEDULED` on the server.
@@ -102,9 +104,9 @@ gives back the slots of its batch. The worker keeps polling, and the runs it did
 scheduled on the server for the next poll.
 
 The window bounds runs being claimed, not runs executing: a worker runs any number of flows at once.
-Prefect's `--limit` does not cap executing flows either. Prefect frees a run's limit slot as soon as
-the worker signals the start without an infrastructure id, so `--limit` caps only the runs being
-claimed and started.
+Prefect's `--limit` does not cap executing flows either. Prefect 3.9.8 frees a run's limit slot as
+soon as the worker signals the start without an infrastructure id, so `--limit` caps only the runs
+being claimed and started. Check this again when you upgrade Prefect.
 
 ## Awaited child runs
 
