@@ -717,6 +717,30 @@ class TestNodeGetListQueryIndexStart:
         # Every owner has this height, and counting the owners would add their relationships.
         assert edges == [OWNER_COUNT, 1]
 
+    async def test_peers_are_not_counted_when_the_value_has_too_many_edges_for_the_kind(
+        self, db: InfrahubDatabase, index_start_data: IndexStartData
+    ) -> None:
+        schema = db.schema.get_node_schema(name="TestPerson", branch=index_start_data.main)
+        index_starts = get_index_starts(
+            db=db,
+            schema=schema,
+            branch=index_start_data.main,
+            filters={"cars__nbr_seats__value": 4},
+            partial_match=False,
+        )
+
+        query = NodeGetListIndexStartQuery(node_kind=schema.kind, index_starts=index_starts)
+        await query.execute(db=db)
+
+        result = query.get_result()
+        assert result
+        edges_on_value = await db.execute_query(
+            query="MATCH (av:AttributeValueIndexed {value: 4}) RETURN sum(COUNT { ()-[:HAS_VALUE]-(av) }) AS edges",
+            name="edges_on_value",
+        )
+        # Counting the cars that have this number of seats would add their relationships.
+        assert result.get_as_type(index_starts[0].edges_variable, return_type=int) == edges_on_value[0]["edges"]
+
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in NO_INDEX_START_TEST_CASES])
     async def test_filter_without_index_start(
         self, db: InfrahubDatabase, index_start_data: IndexStartData, test_case: NoIndexStartTestCase
