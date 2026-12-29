@@ -82,7 +82,7 @@ jobs:
         with:
           submodules: true
       - name: Run prek hooks
-        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
         env:
           SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
@@ -429,7 +429,7 @@ jobs:
         run: "uv run pytest --rootdir=. -c pyproject.toml -vs tests --junitxml=pytest-junit.xml"
       - name: Upload testcontainers test results
         if: ${{ !cancelled() && steps.testcontainers_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -486,7 +486,7 @@ jobs:
         run: uv run invoke backend.test-unit
       - name: Upload backend unit coverage
         if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -495,7 +495,7 @@ jobs:
           flags: backend-unit-python-${{ matrix.python-version }}
       - name: Upload backend unit test results
         if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -552,7 +552,9 @@ jobs:
           jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "  \(.key): \(.value.result)"' <<< "$NEEDS"
           exit 1
       - name: Debounce push events
-        if: github.event_name == 'push'
+        # Wait for a newer release push to cancel this run before it takes a huge runner.
+        # Each stable and develop push has its own concurrency group, so waiting saves no work.
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-')
         run: sleep "$PUSH_DEBOUNCE_SECONDS"
 
   backend-tests-component:
@@ -604,7 +606,7 @@ jobs:
         run: "uv run invoke backend.test-component --shard ${{ matrix.shard }}"
       - name: Upload component coverage
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -613,7 +615,7 @@ jobs:
           flags: backend-component-${{ matrix.shard }}
       - name: Upload component test results
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -679,7 +681,7 @@ jobs:
         run: "uv run invoke backend.test-integration --shard ${{ matrix.shard }}"
       - name: Upload integration coverage
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -688,7 +690,7 @@ jobs:
           flags: backend-integration-${{ matrix.shard }}
       - name: Upload integration test results
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -736,7 +738,7 @@ jobs:
         run: "uv run invoke backend.test-functional"
       - name: Upload functional coverage
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -745,7 +747,7 @@ jobs:
           flags: backend-functional
       - name: Upload functional test results
         if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -843,7 +845,7 @@ jobs:
         run: "exec tini -s -g -- uv run pytest backend/tests/integration_docker/ -m shard_${{ matrix.shard }}"
       - name: Upload Docker integration test results
         if: ${{ !cancelled() && steps.docker_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -965,7 +967,7 @@ jobs:
         run: "pnpm test:coverage --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload frontend coverage
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -974,7 +976,7 @@ jobs:
           flags: frontend-unit
       - name: Upload frontend test results
         if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -988,7 +990,7 @@ jobs:
         run: "pnpm test --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
       - name: Upload graph test results
         if: ${{ !cancelled() && steps.graph_tests.outcome != 'skipped' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1269,7 +1271,7 @@ jobs:
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e/tutorial
       - name: Upload E2E test results
         if: ${{ !cancelled() && (steps.e2e_tests.outcome != 'skipped' || steps.tutorial_tests.outcome != 'skipped') }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1423,7 +1425,7 @@ jobs:
 
       - name: Run all benchmarks
         if: contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation,telemetry
@@ -1432,8 +1434,38 @@ jobs:
       - name: Run non-intensive benchmarks
         if: |
           !contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"
+
+  # --- Bug pipeline: dispatch the reviewer once the authoritative checks conclude.
+  # Template: opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
+  # `needs:` lists the checks named in .github/bug-pipeline/profile.yml.
+  # The reviewer is .github/workflows/bug-agent-review.md; CONTRIBUTING.md describes it.
+  bug-pipeline-review:
+    # `!cancelled()`: run after the needed jobs whatever their result (a red check
+    # on a test-only PR is the expected signal, and a suite skipped because its
+    # files did not change still concludes), but not when a newer push cancels
+    # the run.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'ai-bug-pipeline-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: [backend-tests-unit, backend-tests-component, frontend-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write      # `gh workflow run` on the installed reviewer
+    steps:
+      - name: Dispatch the bug-pipeline reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh workflow run bug-agent-review.lock.yml -f pr_number="$PR_NUMBER"
+          echo "::notice::Dispatched the bug-pipeline reviewer for PR #$PR_NUMBER."

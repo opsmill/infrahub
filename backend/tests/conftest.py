@@ -88,6 +88,7 @@ from tests.helpers.git import clone_repository
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.test_client import dummy_async_request
+from tests.helpers.testcontainers_session import install_unique_session_id
 from tests.helpers.utils import get_exposed_port, start_neo4j_container, start_prefect_server_container
 
 ResponseClass = TypeVar("ResponseClass")
@@ -97,6 +98,9 @@ pytest.register_assert_rewrite("tests.db_snapshot")
 pytest.register_assert_rewrite("tests.helpers.agnostic_edges")
 
 graphql_registry.clear_cache()
+
+# CodSpeed's simulation mode repeats the same random bytes in every run, so concurrent runs on one Docker host would share an ID.
+install_unique_session_id()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
