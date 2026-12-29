@@ -29,9 +29,10 @@ async def test_every_attribute_has_its_value_on_the_branch(
         for index in range(CAR_COUNT)
     ]
     branch = await create_branch(branch_name="renamed", db=db)
-    unchanged_car_id, *changed_car_ids = car_ids
-    cars = await NodeManager.get_many(db=db, ids=changed_car_ids, branch=branch)
-    for index, car_id in enumerate(changed_car_ids):
+    unchanged_index = CAR_COUNT // 2
+    unchanged_car_id = car_ids.pop(unchanged_index)
+    cars = await NodeManager.get_many(db=db, ids=car_ids, branch=branch)
+    for index, car_id in enumerate(car_ids):
         cars[car_id].get_attribute("name").value = f"renamed-{index}"
         cars[car_id].get_attribute("color").value = "#222222"
         await cars[car_id].save(db=db)
@@ -48,6 +49,6 @@ async def test_every_attribute_has_its_value_on_the_branch(
     await query.execute(db=db)
 
     assert query.get_result_map(schema_paths) == {
-        unchanged_car_id: ["car-0", "#111111", "John"],
-        **{car_id: [f"renamed-{index}", "#222222", "John"] for index, car_id in enumerate(changed_car_ids)},
+        unchanged_car_id: [f"car-{unchanged_index}", "#111111", "John"],
+        **{car_id: [f"renamed-{index}", "#222222", "John"] for index, car_id in enumerate(car_ids)},
     }
