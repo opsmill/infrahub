@@ -20,7 +20,9 @@ Stop Infrahub completely for the upgrade, as the steps below do. Valkey starts w
 
 When you upgrade from Infrahub 1.12, the steps of [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx#move-a-docker-compose-deployment-to-the-redis-message-bus) also move the cache to Valkey, because they download the Docker Compose file of Infrahub 1.13: add step 2 below to them.
 
-Otherwise, run these steps in the directory that holds your `docker-compose.yml` file and your `.env` file:
+Otherwise, run the steps below in the directory that holds your `docker-compose.yml` file and your `.env` file.
+
+With Infrahub Enterprise, first set the two license values and check them, as [Check the target configuration](./enterprise.mdx#check-the-target-configuration) describes: without them, Docker Compose stops with an error when you run the new file.
 
 1. Stop Infrahub, and delete the `cache` container with the anonymous volume where the `redis` image kept its data:
 
@@ -82,4 +84,4 @@ The high-availability guide of Infrahub 1.12 and earlier installs Redis with Sen
    - Move `INFRAHUB_CACHE_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker` to `infrahub.global.env`, so that the task manager also reads it.
    - Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`. They name the Service `prefect-server`, which chart 5.0.0 replaces with `infrahub-task-manager`, and the chart now sets the address of the task manager.
    - Remove `infrahub.prefect-server.backgroundServices.messaging`, which holds the Prefect messaging and Docket URLs, and `infrahub.prefect-server.global.prefect.image.prefectTag`.
-5. Upgrade the Infrahub release to chart 5.0.0 with these values.
+5. Set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) in these values, then upgrade the Infrahub release to chart 5.0.0.

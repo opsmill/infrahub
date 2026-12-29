@@ -53,6 +53,8 @@ The least-privilege Redis user that the [production deployment guide](../../inst
 
 These steps replace the steps of the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) for the upgrade to Infrahub 1.13. They also move the `cache` service from Redis to Valkey: add the step that [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-docker-compose-deployment-to-valkey) describes. Run the steps in the directory that holds your `docker-compose.yml` file and your `.env` file.
 
+With Infrahub Enterprise, first set the two license values and check them, as [Check the target configuration](./enterprise.mdx#check-the-target-configuration) describes: without them, Docker Compose stops with an error when you run the new file.
+
 1. Note the name of the Docker volume that holds the RabbitMQ data. `docker compose down` removes the RabbitMQ container but keeps this volume. The volume is the one that this command shows next to `/var/lib/rabbitmq`:
 
    ```bash
@@ -145,7 +147,7 @@ The `infrahub` and `infrahub-enterprise` charts 5.0.0 no longer install RabbitMQ
 
 In the commands below, replace `<release>` with the name of your Helm release and `<namespace>` with its namespace. With the `infrahub-enterprise` chart, the values below sit under the `infrahub:` key of your values file.
 
-1. Remove the `rabbitmq` section from your values file.
+1. Remove the `rabbitmq` section from your values file. With the `infrahub-enterprise` chart, also set the license values and check them, as [Check the target configurations](./enterprise.mdx#check-the-target-configurations) describes.
 
 2. Remove the `INFRAHUB_BROKER_*` variables that describe RabbitMQ (see step 3 of the [Docker Compose steps](#move-a-docker-compose-deployment-to-the-redis-message-bus)) from these places:
    - `infrahubServer.infrahubServer.env`, which the API server and the upgrade job read
@@ -190,7 +192,7 @@ infrahubTaskWorker:
       INFRAHUB_BROKER_ADDRESS: <release>-cache-master
 ```
 
-- With the `infrahub-enterprise` chart, put these values under the `infrahub:` key.
+- With the `infrahub-enterprise` chart, put these values under the `infrahub:` key, and add `INFRAHUB_LICENSE_AGREEMENT` with your license value to both `env` maps, because charts earlier than 5.0.0 have no `infrahub.licenseAgreement` value.
 - If you enable the demo data job, set the same two variables in `infrahubDemoData.env`.
 - The upgrade job reads the `env` map of the API server, so it needs no separate setting.
 
@@ -207,6 +209,7 @@ When Redis requires a password, write it in the URL as [Connecting to a Sentinel
 
 With the charts 5.0.0, also change these values:
 
+- Set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement), which these charts require.
 - Replace `infrahub.redis.enabled: false` with `infrahub.valkey.enabled: false`, because these charts refuse the `redis` key.
 - Remove `infrahub.rabbitmq`, because these charts have no RabbitMQ.
 - Move `INFRAHUB_CACHE_URL` to `infrahub.global.env`, so that the task manager also reads it, and remove the Prefect messaging and Docket URLs under `infrahub.prefect-server.backgroundServices.messaging`.
