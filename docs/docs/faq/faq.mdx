@@ -139,9 +139,9 @@ Upgrading is a routine operation, not a major project. The schema is stored in I
 
 Upgrades are supported from the previous minor version, so anything further behind moves one version at a time. A minor release can also include breaking changes that need work first, such as renaming a schema element or updating a GraphQL query. Check the release notes for each version in between.
 
-On Kubernetes, the Helm chart can run the upgrade as a pre-upgrade hook job, which you enable with `upgrade.enabled`. On Docker Compose, the sequence is stop the instance, fetch the new compose file, run the upgrade, and start again. Neither path is zero downtime, so plan a maintenance window. [Bare metal deployments](../deploy-manage/install-configure/install/enterprise.mdx) are supported, and we provide the upgrade procedure on request.
+On Kubernetes, the Helm chart can run the upgrade as a pre-upgrade hook job, which you enable with `upgrade.enabled`. Stop the Infrahub server and the task workers before you upgrade the release. On Docker Compose, the sequence is stop the instance, fetch the new compose file, run the upgrade, and start again. Neither path is zero downtime, so plan a maintenance window. [Bare metal deployments](../deploy-manage/install-configure/install/enterprise.mdx) are supported, and we provide the upgrade procedure on request.
 
-We recommend a full database backup before every upgrade and validation in a staging environment that mirrors production topology. The [upgrade guide](../deploy-manage/maintain-upgrade/upgrade/overview) has the detailed steps for each edition and deployment method.
+We recommend a full database backup before every upgrade and validation in a staging environment that mirrors production topology. The [upgrade guide](../deploy-manage/maintain-upgrade/upgrade/overview) has the detailed steps for each edition and deployment method, and [Return to the previous version](../deploy-manage/maintain-upgrade/upgrade/return-to-previous-version.mdx) describes how to restore the version and the data from before an upgrade.
 
 ### What monitoring and observability does Infrahub provide?
 

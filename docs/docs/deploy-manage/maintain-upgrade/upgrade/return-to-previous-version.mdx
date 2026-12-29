@@ -15,14 +15,19 @@ These steps are for a deployment whose databases run in the Docker Compose proje
 
 ## Before you upgrade, save your data and your configuration
 
-1. Create a backup of the databases and of the object storage, as the [backup guide](../database-backup/backup-and-restore.mdx#create-a-full-backup) describes. Keep both outside the containers and volumes of Infrahub.
+1. Create a backup of the databases and of the object storage, as the [backup guide](../database-backup/backup-and-restore.mdx#create-a-full-backup) describes. Keep both outside the containers and volumes of Infrahub. With Helm, when Infrahub stores files on a local volume, copy them with:
+
+   ```bash
+   mkdir -p /backup/object_store
+   kubectl cp --namespace <namespace> <server pod>:/opt/infrahub/storage/. /backup/object_store/
+   ```
 
 2. Save the configuration of the version you run:
 
    <Tabs groupId="deployment" queryString>
    <TabItem value="docker" label="Docker" default>
 
-   Copy your Docker Compose file, your `.env` file and, if you have them, your `docker-compose.override.yml` file and the files that they mount, such as `infrahub.toml`:
+   Copy your Docker Compose file and, if you have them, your `.env` file, your `docker-compose.override.yml` file and the files that they mount, such as `infrahub.toml`:
 
    ```bash
    mkdir before-upgrade
@@ -48,10 +53,10 @@ These steps are for a deployment whose databases run in the Docker Compose proje
 
 ## Restore the previous version
 
-:::danger The first step deletes data
-The first step deletes the databases and, when you store files on a local volume, the object storage. Before you start, check that you have the backup archive, the copy of the object storage and the saved configuration.
+:::danger The first steps delete data
+Step 1 with Docker Compose, and steps 1 and 2 with Helm, delete the databases and, when you store files on a local volume, the object storage. Before you start, check that you have the backup archive, the copy of the object storage and the saved configuration.
 
-Do not skip this step. The previous version cannot start on the data of the new version: Neo4j does not start on a database that a later Neo4j version has upgraded, and Redis and Valkey do not read each other's data files.
+Do not skip these steps, because the previous version does not support the data of the new version. Neo4j does not start on a database that a later Neo4j version has upgraded. When both versions of Infrahub run the same Neo4j version, the previous version can start, but on a database that the new version has migrated.
 :::
 
 <Tabs groupId="deployment" queryString>
@@ -59,19 +64,19 @@ Do not skip this step. The previous version cannot start on the data of the new 
 
 Run these steps in the directory that holds your `docker-compose.yml` file. If you name the project with `-p`, add it to each `docker compose` command, and add `--project <name>` to `infrahub-backup`.
 
-1. Stop Infrahub and delete its containers and volumes, with the Docker Compose file of the new version. This also deletes the volumes of the other services in the file, such as the observability stack:
+1. Stop Infrahub and delete its containers and volumes, with the Docker Compose file of the new version. This also deletes the volumes of the other services in the file, such as the observability stack. If your override file stores the databases in directories of the host, delete the content of these directories too:
 
    ```bash
    docker compose down --volumes --remove-orphans
    ```
 
-2. Put the saved configuration back:
+2. Put the saved configuration back. If you created a `.env` or a `docker-compose.override.yml` file for the upgrade, delete it first:
 
    ```bash
    cp -a before-upgrade/. .
    ```
 
-3. Start the previous version with empty databases, and check that `version` is the version you return to:
+3. Start the previous version with empty databases, and check that `version` is the version you return to. If you disabled anonymous access, add your API token to the `curl` command with `--header "X-INFRAHUB-KEY: <token>"`:
 
    ```bash
    docker compose up -d --wait
@@ -84,7 +89,7 @@ Run these steps in the directory that holds your `docker-compose.yml` file. If y
    ./infrahub-backup restore <backup archive>
    ```
 
-5. If you store files on a local volume, restore the object storage:
+5. If you store files on a local volume, restore the object storage. If you set `INFRAHUB_STORAGE_LOCAL_PATH`, use its value instead of `/opt/infrahub/storage`:
 
    ```bash
    docker compose cp /backup/object_store/. infrahub-server:/opt/infrahub/storage/
@@ -110,13 +115,19 @@ Do not use `helm rollback`: it puts the previous chart and values back, but not 
 
    Also delete the claims of the cache and of RabbitMQ, if the list shows them.
 
-3. Install the chart version that you noted, with the saved values. For Infrahub Enterprise, use the `infrahub-enterprise` chart:
+3. Apply the Secrets that you saved, and install the chart version that you noted with the saved values. For Infrahub Enterprise, use the `infrahub-enterprise` chart. If your values set `upgrade.enabled: true`, add `--set upgrade.enabled=false` (`infrahub.upgrade.enabled` for Enterprise), because there is no data to upgrade yet:
 
    ```bash
    helm install <release> oci://registry.opsmill.io/opsmill/chart/infrahub --version <chart version> --namespace <namespace> --values values-before-upgrade.yml
    ```
 
-4. When the pods are ready, restore the databases as the [Kubernetes restore guide](https://docs.infrahub.app/backup/backup/kubernetes-restore) describes.
+4. When the pods are ready, restore the databases from the backup archive:
+
+   ```bash
+   ./infrahub-backup restore <backup archive> --k8s-namespace <namespace>
+   ```
+
+   To restore from S3 with a Kubernetes job instead, see the [Kubernetes restore guide](https://docs.infrahub.app/backup/backup/kubernetes-restore). Add `--version <chart version>` to each `helm upgrade` command of that guide, because Helm otherwise installs the latest chart, and use the `infrahub-enterprise` chart for Infrahub Enterprise.
 
 5. If you store files on a local volume, restore the object storage:
 

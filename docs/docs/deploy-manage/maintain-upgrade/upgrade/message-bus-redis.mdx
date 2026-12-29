@@ -213,6 +213,8 @@ With the charts 5.0.0, also change these values:
 - Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`. They name the Service `prefect-server`, which chart 5.0.0 replaces with `infrahub-task-manager`, and the chart now sets the address of the task manager.
 - Remove `infrahub.prefect-server.global.prefect.image.prefectTag`, so that the task manager follows the version of Infrahub.
 
+Then upgrade the release as the [Enterprise upgrade guide](./enterprise.mdx) shows, which stops the Infrahub server and the task workers first.
+
 After the move, you can uninstall the RabbitMQ release, `helm uninstall messagequeue --namespace infrahub` in the guide. Helm does not delete the volume claims of the RabbitMQ StatefulSet: list them with `kubectl get pvc --namespace infrahub` and delete the ones of the RabbitMQ release when you no longer need its data.
 
 ### Keep RabbitMQ with Helm

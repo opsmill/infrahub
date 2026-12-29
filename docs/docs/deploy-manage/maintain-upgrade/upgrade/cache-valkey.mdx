@@ -13,7 +13,7 @@ Infrahub keeps its cache, its distributed locks and, with the Redis message bus 
 Infrahub connects to Valkey with the same settings as to Redis: the `INFRAHUB_CACHE_*` and `INFRAHUB_BROKER_*` settings, the `redis` cache and message bus drivers, and URLs that start with `redis://`, `rediss://`, `redis+sentinel://` or `rediss+sentinel://`. Redis 7.2 or later stays supported.
 
 :::warning
-Stop Infrahub completely for the upgrade, as the steps below do. Valkey starts with an empty cache, which Infrahub fills again when it starts. Valkey does not load the data files of Redis 7.4 and later: when it finds one in its data directory, it stops at startup and restarts in a loop, so do not start Valkey on a volume that Redis used.
+Stop the Infrahub server and the task workers for the upgrade, as the steps below do. Valkey starts with an empty cache, which Infrahub fills again when it starts. Valkey does not load the data files of Redis 7.4 and later: when it finds one in its data directory, it stops at startup and restarts in a loop, so do not start Valkey on a volume that Redis used.
 :::
 
 ## Move a Docker Compose deployment to Valkey
