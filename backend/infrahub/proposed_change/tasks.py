@@ -524,7 +524,7 @@ async def run_generators(model: RequestProposedChangeRunGenerators, context: Inf
         )
 
 
-@flow(name="proposed-changed-repository-checks", flow_run_name="Process user defined checks")
+@flow(name="proposed-changed-repository-checks", flow_run_name="Start the checks of the repositories")
 async def repository_checks(model: RequestProposedChangeRepositoryChecks, context: InfrahubContext) -> None:
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
 
