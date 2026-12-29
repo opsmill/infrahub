@@ -1,0 +1,1 @@
+A GraphQL query that selects the `source` or the `owner` of relationships of cardinality one, for a list of nodes, takes less time. Infrahub reads these relationships of all the nodes together, and loads each source and owner once. The `hfid` of the related node is also complete now when the query does not select the attributes that it consists of.

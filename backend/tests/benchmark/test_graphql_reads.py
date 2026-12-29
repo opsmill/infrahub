@@ -176,6 +176,32 @@ def test_list_with_attribute_metadata(run_graphql: Callable[..., Any], fleet: Fl
     run_graphql(source=query, check=check, variables=LIMIT)
 
 
+def test_list_with_relationship_metadata(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
+    """Reading the properties of a relationship, which the SDK selects for every relationship when a client asks."""
+    query = """
+    query ($limit: Int) {
+        TestCar(limit: $limit) {
+            edges {
+                node {
+                    id
+                    owner {
+                        node { id display_label }
+                        properties { is_protected owner { id display_label } source { id display_label } }
+                    }
+                }
+            }
+        }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        owners = [edge["node"]["owner"]["node"] for edge in data["TestCar"]["edges"]]
+        assert len(owners) == PAGE_SIZE
+        assert {owner["id"] for owner in owners} <= set(fleet.owner_ids)
+
+    run_graphql(source=query, check=check, variables=LIMIT)
+
+
 def test_one_level_relationship_traversal(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     """An owner with the cars it owns, which is the one-to-many read of a detail view."""
     query = """

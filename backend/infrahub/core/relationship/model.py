@@ -651,6 +651,11 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
         return self
 
+    def _get_node_property_reference(self, name: str) -> dict[str, str] | None:
+        """Return the id of the node that a property names, for the field resolver of the property to load."""
+        node_id = getattr(self, f"{name}_id")
+        return {"id": str(node_id)} if node_id else None
+
     async def to_graphql(self, fields: dict | None, db: InfrahubDatabase, related_node_ids: set | None = None) -> dict:
         """Generate GraphQL Payload for the associated Peer."""
         if not fields:
@@ -672,14 +677,7 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
         for field_name in rel_fields.keys():
             if field_name in self._node_properties:
-                node_prop_getter = getattr(self, f"get_{field_name}")
-                node_prop = await node_prop_getter(db=db)
-                if not node_prop:
-                    response[f"{PREFIX_PROPERTY}{field_name}"] = None
-                else:
-                    response[f"{PREFIX_PROPERTY}{field_name}"] = await node_prop.to_graphql(
-                        db=db, fields=rel_fields[field_name], related_node_ids=related_node_ids
-                    )
+                response[f"{PREFIX_PROPERTY}{field_name}"] = self._get_node_property_reference(name=field_name)
             if field_name in self._flag_properties:
                 response[f"{PREFIX_PROPERTY}{field_name}"] = getattr(self, field_name)
             if field_name == "created_at":
