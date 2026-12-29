@@ -884,6 +884,7 @@ class UserCheckPipeline:
                     check_definition_id=deletion.check_definition_id,
                     validator_id=deletion.validator_id,
                     proposed_change=model.proposed_change,
+                    source_branch=model.source_branch,
                 )
             )
 

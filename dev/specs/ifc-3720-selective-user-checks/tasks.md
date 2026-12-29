@@ -804,7 +804,7 @@ members, and the task log states why.
   (`check_definition: CheckDefinitionModel | QuerylessCheckDefinition`,
   `selection_reasons: list[RegenerationTrigger]`, plus the proposed change fields) and
   `RequestUserCheckValidatorDeletion` (`check_definition_id: str`, `validator_id: str`,
-  `proposed_change: str`) to `proposed_change/models.py`. Give the two request models a `Literal`
+  `proposed_change: str`, `source_branch: str`) to `proposed_change/models.py`. Give the two request models a `Literal`
   discriminator, because the flow takes their union.
 - [X] T083 [US1] Add `GATHER_CHECK_DEFINITIONS` and a parse function for check definitions in
   `core/regeneration/definitions.py`, next to `GATHER_ARTIFACT_DEFINITIONS` and

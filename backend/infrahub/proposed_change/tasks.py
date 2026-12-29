@@ -607,7 +607,7 @@ async def validate_user_check_definition(model: UserCheckDefinitionRequest, cont
         if isinstance(model, RequestUserCheckValidatorDeletion)
         else model.check_definition.definition_id
     )
-    await add_tags(nodes=[model.proposed_change, check_definition_id], db_change=True)
+    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change, check_definition_id], db_change=True)
     log = get_run_logger()
     client = get_client()
     client.request_context = context.to_request_context()
