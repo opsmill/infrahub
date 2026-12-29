@@ -2,6 +2,8 @@
 
 Neo4j counts the memory of every key for each distinct row of a `Distinct` and each group of an aggregation, so a key
 that holds one entry per branch makes the memory grow with the numbers of the pool times the branches.
+
+The cases are the variants whose memory no benchmark limits.
 """
 
 from __future__ import annotations
@@ -12,9 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core.query.resource_manager import (
-    NumberPoolAttributeBranchValuesQuery,
     NumberPoolGetAllocated,
-    NumberPoolGetDivisions,
     NumberPoolGetFree,
     NumberPoolGetHeldOutsideRanges,
     NumberPoolGetUsed,
@@ -45,7 +45,6 @@ class PoolQueryCase:
 
 
 CASES = [
-    PoolQueryCase(name="allocated", query_class=NumberPoolGetAllocated, arguments={"ranges": RANGES}),
     PoolQueryCase(
         name="allocated-without-inheriting-branches",
         query_class=NumberPoolGetAllocated,
@@ -57,16 +56,10 @@ CASES = [
         arguments={"ranges": RANGES, "division": SITE_AND_ROLE},
     ),
     PoolQueryCase(name="used", query_class=NumberPoolGetUsed, arguments={"ranges": RANGES}),
-    PoolQueryCase(name="free", query_class=NumberPoolGetFree, arguments={"min_value": 1, "max_value": 100}),
     PoolQueryCase(
         name="free-in-a-division",
         query_class=NumberPoolGetFree,
         arguments={"min_value": 1, "max_value": 100, "division": SITE_AND_ROLE},
-    ),
-    PoolQueryCase(
-        name="divisions",
-        query_class=NumberPoolGetDivisions,
-        arguments={"ranges": RANGES, "elements": [SITE_ELEMENT, ROLE_ELEMENT]},
     ),
     PoolQueryCase(
         name="held-outside-ranges",
@@ -78,12 +71,6 @@ CASES = [
             "ranges": RANGES,
             "listed": 10,
         },
-        reads_pool=False,
-    ),
-    PoolQueryCase(
-        name="attribute-branch-values",
-        query_class=NumberPoolAttributeBranchValuesQuery,
-        arguments={"attribute_ids": ["attribute-id"]},
         reads_pool=False,
     ),
 ]
