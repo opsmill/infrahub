@@ -9,8 +9,8 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.query.index_start import (
-    INDEX_START_MAX_VISITED_VERTICES,
-    NodeGetListIndexStartQuery,
+    INDEX_START_MAX_COMPARED_HIERARCHY_NODES,
+    INDEX_START_MAX_PARTIAL_VALUES,
     get_index_starts,
 )
 from infrahub.core.query.node import NodeGetListQuery
@@ -255,7 +255,8 @@ class HierarchySelectionTestCase:
     name: str
     kind: str
     filters: dict[str, Any]
-    is_selected: bool
+    expected: str | None
+    """The filter the list query enters from, None when it reads every node of the kind."""
 
 
 HIERARCHY_SELECTION_TEST_CASES: list[HierarchySelectionTestCase] = [
@@ -263,25 +264,46 @@ HIERARCHY_SELECTION_TEST_CASES: list[HierarchySelectionTestCase] = [
         name="parent_with_few_nodes_below",
         kind="LocationRack",
         filters={"parent__name__value": "singapore"},
-        is_selected=True,
+        expected="parent__name__value",
     ),
     HierarchySelectionTestCase(
         name="parent_with_many_nodes_below",
         kind="LocationRack",
         filters={"parent__name__value": "europe"},
-        is_selected=False,
+        expected=None,
     ),
     HierarchySelectionTestCase(
         name="child_of_a_kind_with_few_nodes",
         kind="LocationRegion",
         filters={"children__name__value": "singapore-r1"},
-        is_selected=True,
+        expected="children__name__value",
     ),
     HierarchySelectionTestCase(
         name="value_of_most_children",
         kind="LocationRegion",
         filters={"children__status__value": "online"},
-        is_selected=False,
+        expected=None,
+    ),
+    HierarchySelectionTestCase(
+        name="child_and_names_of_every_node",
+        kind="LocationRegion",
+        filters={"children__name__value": "singapore-r1", "name__values": ["asia", "europe", "north-america"]},
+        expected="children__name__value",
+    ),
+    HierarchySelectionTestCase(
+        name="children_of_every_site_and_names_of_every_node",
+        kind="LocationRegion",
+        filters={
+            "children__name__values": ["beijing-r1", "chicago-r1", "london-r2", "seattle-r1", "singapore-r1"],
+            "name__values": ["asia", "europe", "north-america"],
+        },
+        expected=None,
+    ),
+    HierarchySelectionTestCase(
+        name="child_and_name_with_fewer_edges",
+        kind="LocationRack",
+        filters={"parent__name__value": "singapore", "name__value": "singapore-r1"},
+        expected="name__value",
     ),
 ]
 
@@ -323,61 +345,101 @@ class TestHierarchyStart:
             filters=test_case.filters,
         )
 
-        assert (query.index_start is not None) is test_case.is_selected
+        # Every filter of these cases has an index start, so the positions follow the order of the filters.
+        selected = list(test_case.filters)[query.index_start.position - 1] if query.index_start else None
+        assert selected == test_case.expected
 
 
 @pytest.fixture(scope="class")
-async def crowded_site(
+async def large_hierarchy(
     db: InfrahubDatabase, default_branch_scope_class: Branch, hierarchical_location_schema_scope_class: None
 ) -> None:
-    """A site with so many racks that a walk stops, among enough racks that the edges alone do not rule the start out.
+    """Three times as many sites as the comparison counts, one region, and names that few or many attributes hold.
 
-    The names of the racks also exceed the number of values that a search of a part of a name reads.
+    - the number of attributes with the name "shared" is within the budget of the sites, not within the one of a region
+    - the names that start with "Row" are more than a search of a part of a name reads, and no attribute holds them
     """
-    site = await Node.init(db=db, branch=default_branch_scope_class, schema="LocationSite")
     region = await Node.init(db=db, branch=default_branch_scope_class, schema="LocationRegion")
-    await region.new(db=db, name="crowded-region")
+    await region.new(db=db, name="lonely-region")
     await region.save(db=db)
-    await site.new(db=db, name="crowded-site", parent=region)
-    await site.save(db=db)
     await db.execute_query(
         query="""
-        MATCH (site:Node {uuid: $site_id})
-        UNWIND range(1, $rack_count) AS rack_number
-        CREATE (rack:Node:LocationGeneric:LocationRack {uuid: "rack-" + toString(rack_number)})
-        CREATE (:AttributeValue:AttributeValueIndexed {value: "Row " + toString(rack_number), is_default: false})
-        WITH site, rack, rack_number
-        WHERE rack_number <= $racks_in_site
-        CREATE (rack)-[:IS_RELATED {hierarchy: "LocationGeneric"}]->(:Relationship {name: "parent__child"})
-            -[:IS_RELATED {hierarchy: "LocationGeneric"}]->(site)
+        UNWIND range(1, $site_count) AS number
+        CREATE (:Node:LocationGeneric:LocationSite {uuid: "site-" + toString(number)})
         """,
-        params={
-            "site_id": site.id,
-            "rack_count": 3 * INDEX_START_MAX_VISITED_VERTICES,
-            "racks_in_site": INDEX_START_MAX_VISITED_VERTICES // 2 + 1,
-        },
-        name="create_racks",
+        params={"site_count": 3 * INDEX_START_MAX_COMPARED_HIERARCHY_NODES},
+        name="create_sites",
+    )
+    await db.execute_query(
+        query="""
+        CREATE (shared:AttributeValue:AttributeValueIndexed {value: "shared", is_default: false})
+        WITH shared
+        UNWIND range(1, $attribute_count) AS number
+        CREATE (:Attribute {name: "name"})-[:HAS_VALUE]->(shared)
+        """,
+        params={"attribute_count": INDEX_START_MAX_COMPARED_HIERARCHY_NODES},
+        name="create_attributes",
+    )
+    await db.execute_query(
+        query="""
+        UNWIND range(0, $value_count) AS number
+        CREATE (:AttributeValue:AttributeValueIndexed {value: "Row " + toString(number), is_default: false})
+        """,
+        params={"value_count": INDEX_START_MAX_PARTIAL_VALUES},
+        name="create_values",
     )
 
 
-class TestVisitedVerticesLimit:
-    @pytest.mark.parametrize(
-        "filters",
-        [
-            pytest.param({"parent__name__value": "crowded-site"}, id="walk_down_the_hierarchy"),
-            pytest.param({"name__value": "row"}, id="values_that_contain_a_text"),
-        ],
-    )
-    async def test_count_stops_at_the_limit(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, crowded_site: None, filters: dict[str, Any]
+@dataclass
+class LargeHierarchyTestCase:
+    name: str
+    kind: str
+    filters: dict[str, Any]
+    is_selected: bool
+    partial_match: bool = False
+
+
+LARGE_HIERARCHY_TEST_CASES: list[LargeHierarchyTestCase] = [
+    LargeHierarchyTestCase(
+        name="kind_with_few_nodes",
+        kind="LocationRegion",
+        filters={"children__name__value": "shared"},
+        is_selected=False,
+    ),
+    LargeHierarchyTestCase(
+        name="kind_with_most_nodes", kind="LocationSite", filters={"children__name__value": "shared"}, is_selected=True
+    ),
+    LargeHierarchyTestCase(
+        name="text_in_too_many_values",
+        kind="LocationSite",
+        filters={"name__value": "row"},
+        is_selected=False,
+        partial_match=True,
+    ),
+    LargeHierarchyTestCase(
+        name="longer_text_in_few_values",
+        kind="LocationSite",
+        filters={"name__value": "row 777"},
+        is_selected=True,
+        partial_match=True,
+    ),
+]
+
+
+class TestLargeHierarchy:
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LARGE_HIERARCHY_TEST_CASES])
+    async def test_selected_start(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        large_hierarchy: None,
+        test_case: LargeHierarchyTestCase,
     ) -> None:
-        schema = db.schema.get(name="LocationRack", branch=default_branch_scope_class, duplicate=False)
-        index_starts = get_index_starts(
-            db=db, schema=schema, branch=default_branch_scope_class, filters=filters, partial_match=True
+        query = await NodeGetListQueryBuilder(db=db).build(
+            schema=db.schema.get(name=test_case.kind, branch=default_branch_scope_class, duplicate=False),
+            branch=default_branch_scope_class,
+            filters=test_case.filters,
+            partial_match=test_case.partial_match,
         )
-        assert len(index_starts) == 1
 
-        query = NodeGetListIndexStartQuery(node_kind=schema.kind, index_starts=index_starts)
-        await query.execute(db=db)
-
-        assert query.get_selected_index_start() is None
+        assert (query.index_start is not None) is test_case.is_selected

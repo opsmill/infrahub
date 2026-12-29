@@ -2253,21 +2253,7 @@ WITH %(tracked_vars)s,
         the result.
         """
         self.params.update(index_start.params)
-
-        # Collecting the indexed vertices first makes Neo4j expand from them instead of from the kind label.
-        query = """
-        %(indexed_vertex_match)s
-        WITH collect(%(indexed_vertex)s) AS index_start_vertices
-        UNWIND index_start_vertices AS %(indexed_vertex)s
-        MATCH (n:%(node_kind)s)%(path_to_indexed_vertex)s(%(indexed_vertex)s)
-        WITH DISTINCT n
-        """ % {
-            "indexed_vertex_match": index_start.lookup.match,
-            "indexed_vertex": index_start.lookup.vertex.name,
-            "node_kind": self.schema.kind,
-            "path_to_indexed_vertex": index_start.path_to_indexed_vertex,
-        }
-        self.add_to_query(query)
+        self.add_to_query(index_start.get_node_match(node_kind=self.schema.kind))
 
         if self.branch.is_default:
             query = """

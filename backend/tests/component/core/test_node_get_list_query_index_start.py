@@ -70,6 +70,7 @@ async def index_start_data(
     - car-0 and car-1 have 2 seats, a value that many persons hold as their height; the other cars have 4
     - car-0 is the only car with a color of its own, a transmission, the electric flag and a driver, jane
     - after `before_changes`, car-1 is renamed to car-1-renamed and car-3 is deleted
+    - an indexed value outside the cars is a list, as a default value in a schema can be
 
     On the branch:
     - car-2 gets 2 seats, car-4 is deleted, car-5 moves from fleet to jane
@@ -100,6 +101,10 @@ async def index_start_data(
         await car.save(db=db)
         car_ids[f"car-{idx}"] = car.id
 
+    await db.execute_query(
+        query="CREATE (:AttributeValue:AttributeValueIndexed {value: ['car-0', 'john'], is_default: false})",
+        name="create_list_value",
+    )
     before_changes = Timestamp()
 
     renamed = await NodeManager.get_one(db=db, id=car_ids["car-1"], branch=default_branch_scope_class)

@@ -11,7 +11,7 @@ from infrahub.core.query.index_start import (
     PeerAttributeIndexStart,
     build_index_start,
 )
-from infrahub.core.schema import AttributeSchema, RelationshipSchema
+from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema
 from tests.constants import TestKind
 from tests.helpers.schema import CAR, PERSON
 
@@ -96,6 +96,7 @@ class NoIndexStartTestCase:
     filter_name: str
     filter_value: Any
     partial_match: bool = False
+    peer_schema: NodeSchema | None = PERSON
 
 
 NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
@@ -139,6 +140,13 @@ NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
         filter_value="blue",
     ),
     NoIndexStartTestCase(name="peer_null_check", field=PREVIOUS_OWNER, filter_name="isnull", filter_value=False),
+    NoIndexStartTestCase(
+        name="peer_attribute_without_the_schema_of_the_peer",
+        field=PREVIOUS_OWNER,
+        filter_name="name__value",
+        filter_value="john",
+        peer_schema=None,
+    ),
     NoIndexStartTestCase(name="peer_ids_without_value", field=PREVIOUS_OWNER, filter_name="ids", filter_value=None),
     NoIndexStartTestCase(
         name="peer_attribute_without_value", field=PREVIOUS_OWNER, filter_name="name__value", filter_value=None
@@ -183,7 +191,7 @@ def test_filter_without_index_start(test_case: NoIndexStartTestCase) -> None:
         filter_value=test_case.filter_value,
         partial_match=test_case.partial_match,
         position=1,
-        peer_schema=PERSON,
+        peer_schema=test_case.peer_schema,
     )
 
     assert index_start is None

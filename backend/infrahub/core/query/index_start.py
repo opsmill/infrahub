@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from infrahub import config
@@ -26,8 +26,11 @@ if TYPE_CHECKING:
 # profiles that reads more than a read of every node of the kind at one node per edge, and less at two.
 INDEX_START_MIN_KIND_NODES_PER_EDGE = 2
 
-# A count that has no stored total to read visits the vertices, and LIMIT cannot take the number of nodes of the kind.
-INDEX_START_MAX_VISITED_VERTICES = 10_000
+# No total is stored for the values that contain a text, and LIMIT cannot take the number of nodes of the kind.
+INDEX_START_MAX_PARTIAL_VALUES = 10_000
+
+# The nodes below the nodes of a kind are not counted anywhere, so a larger hierarchy does not justify a larger start.
+INDEX_START_MAX_COMPARED_HIERARCHY_NODES = 10_000
 
 # The edges around a Relationship vertex point the way the relationship does, so the path to the peer follows them.
 PEER_PATH_DIRECTIONS: dict[RelationshipDirection, tuple[QueryRelDirection, QueryRelDirection]] = {
@@ -74,8 +77,8 @@ class PartialValueLookup(IndexLookup):
 
     @property
     def _contains_text(self) -> str:
-        # Cypher can evaluate this condition first, and toLower fails on a number.
-        return f"toLower(toString({self.vertex.name}.value)) CONTAINS toLower(${self.text_param})"
+        # Cypher can evaluate this condition on every indexed value, and toLower and toString fail on a list.
+        return f"toLower(toStringOrNull({self.vertex.name}.value)) CONTAINS toLower(${self.text_param})"
 
     @property
     def match(self) -> str:
@@ -103,9 +106,9 @@ class PartialValueLookup(IndexLookup):
             MATCH %(vertex)s
             WHERE %(vertex_name)s.value CONTAINS spelling
             WITH %(vertex_name)s
-            LIMIT %(max_visited)s + 1
+            LIMIT %(max_values)s + 1
             WITH CASE
-                WHEN count(%(vertex_name)s) <= %(max_visited)s THEN collect(DISTINCT %(vertex_name)s)
+                WHEN count(%(vertex_name)s) <= %(max_values)s THEN collect(DISTINCT %(vertex_name)s)
             END AS candidates
             WITH [%(vertex_name)s IN candidates WHERE %(contains_text)s] AS indexed_vertices
             CALL (indexed_vertices) {
@@ -117,7 +120,7 @@ class PartialValueLookup(IndexLookup):
             "spellings_param": self.spellings_param,
             "vertex": self.vertex,
             "vertex_name": self.vertex.name,
-            "max_visited": INDEX_START_MAX_VISITED_VERTICES,
+            "max_values": INDEX_START_MAX_PARTIAL_VALUES,
             "contains_text": self._contains_text,
             "last_edge": self.last_edge,
         }
@@ -129,6 +132,7 @@ class IndexStart:
 
     position: int
     path: list[QueryElement]
+    """The path to the indexed vertices, from the nodes of the kind or, in a hierarchy, from the peers."""
     lookup: IndexLookup
     params: dict[str, Any]
 
@@ -138,17 +142,46 @@ class IndexStart:
         return f"index_start{self.position}_edges"
 
     @property
+    def budget_variable(self) -> str:
+        """The number of edges above which the read costs less without the start."""
+        return f"index_start{self.position}_budget"
+
+    @property
     def max_edges_variable(self) -> str:
+        """The number of edges above which the count can stop, because the budget or another start rules this one out."""
         return f"index_start{self.position}_max_edges"
 
     @property
-    def node_count_variable(self) -> str:
+    def compared_node_count(self) -> str:
         """The number of nodes that a list query goes through for this filter without the start."""
         return "kind_count"
 
     @property
     def path_to_indexed_vertex(self) -> str:
         return "".join(str(item) for item in self.path)
+
+    @property
+    def _indexed_vertices(self) -> str:
+        # Collecting the indexed vertices first makes Neo4j expand from them instead of from a label of the nodes.
+        return """
+        %(indexed_vertex_match)s
+        WITH collect(%(indexed_vertex)s) AS index_start_vertices
+        UNWIND index_start_vertices AS %(indexed_vertex)s""" % {
+            "indexed_vertex_match": self.lookup.match,
+            "indexed_vertex": self.lookup.vertex.name,
+        }
+
+    def get_node_match(self, node_kind: str) -> str:
+        """Match once, as `n`, each node of the kind that the start reaches."""
+        return """%(indexed_vertices)s
+        MATCH (n:%(node_kind)s)%(path_to_indexed_vertex)s(%(indexed_vertex)s)
+        WITH DISTINCT n
+        """ % {
+            "indexed_vertices": self._indexed_vertices,
+            "indexed_vertex": self.lookup.vertex.name,
+            "node_kind": node_kind,
+            "path_to_indexed_vertex": self.path_to_indexed_vertex,
+        }
 
     @property
     def edge_count_subquery(self) -> str:
@@ -217,49 +250,92 @@ class PeerAttributeIndexStart(IndexStart):
 class HierarchyIndexStart(PeerAttributeIndexStart):
     """A filter on an attribute of the parents or the children, which also matches the nodes further up or down.
 
-    The path from the peer to the nodes of the kind follows the relationships of the hierarchy, level after level.
+    The start goes from the peers to the nodes of the kind one level at a time and keeps each node of a level once,
+    because many peers can share a parent and a path per peer reads the edges of this parent once per peer.
     """
 
     hierarchy: str
-    walk: QueryRel
+    hierarchy_edge: QueryRel
+    max_depth: int
 
     @property
-    def node_count_variable(self) -> str:
+    def compared_node_count(self) -> str:
         # Without the start, a filter on the parents goes up one path per node of the kind, and a filter on the
         # children goes down to every node below them, however few nodes the kind has.
-        if self.walk.direction == QueryRelDirection.INBOUND:
-            return "hierarchy_count"
-        return super().node_count_variable
+        if self.peer_edge.direction == QueryRelDirection.INBOUND:
+            return """
+            CASE
+                WHEN hierarchy_count < %(max_nodes)s THEN hierarchy_count
+                WHEN kind_count > %(max_nodes)s THEN kind_count
+                ELSE %(max_nodes)s
+            END""" % {"max_nodes": INDEX_START_MAX_COMPARED_HIERARCHY_NODES}
+        return super().compared_node_count
+
+    def _get_next_level(self, level: str, next_level: str) -> str:
+        return """
+                CALL (%(level)s) {
+                    UNWIND %(level)s AS reached
+                    MATCH (next_reached)%(edge)s()%(edge)s(reached)
+                    RETURN collect(DISTINCT next_reached) AS %(next_level)s
+                }""" % {"level": level, "next_level": next_level, "edge": self.hierarchy_edge}
+
+    def get_node_match(self, node_kind: str) -> str:
+        return """%(indexed_vertices)s
+        MATCH %(peer)s%(path_from_peer)s(%(indexed_vertex)s)
+        WITH collect(DISTINCT %(peer_name)s) AS level0%(next_levels)s
+        UNWIND %(levels)s AS n
+        WITH DISTINCT n
+        WHERE n:%(node_kind)s
+        """ % {
+            "indexed_vertices": self._indexed_vertices,
+            "indexed_vertex": self.lookup.vertex.name,
+            "peer": self.peer,
+            "peer_name": self.peer.name,
+            "path_from_peer": self.path_to_indexed_vertex,
+            "next_levels": "".join(
+                self._get_next_level(level=f"level{depth}", next_level=f"level{depth + 1}")
+                for depth in range(self.max_depth)
+            ),
+            "levels": " + ".join(f"level{depth + 1}" for depth in range(self.max_depth)),
+            "node_kind": node_kind,
+        }
+
+    def _get_next_level_count(self, depth: int) -> str:
+        """Count the edges on the next level, or return null when the edges counted so far exceed the maximum.
+
+        The edges that a vertex stores include those outside the hierarchy, which are read to find the others.
+        """
+        return """
+                WITH *, CASE WHEN edges%(depth)s <= %(max_edges)s THEN level%(depth)s END AS expanded%(depth)s%(next_level)s
+                CALL (level%(next_depth)s) {
+                    UNWIND level%(next_depth)s AS reached
+                    RETURN sum(COUNT { ()%(peer_edge)s(reached) }) AS level_edges%(next_depth)s
+                }
+                WITH *, CASE
+                    WHEN expanded%(depth)s IS NOT NULL THEN edges%(depth)s + level_edges%(next_depth)s
+                END AS edges%(next_depth)s""" % {
+            "depth": depth,
+            "next_depth": depth + 1,
+            "max_edges": self.max_edges_variable,
+            "next_level": self._get_next_level(level=f"expanded{depth}", next_level=f"level{depth + 1}"),
+            "peer_edge": self.peer_edge,
+        }
 
     @property
     def edge_count_subquery(self) -> str:
-        """Count the edges on every vertex between the peers and the end of the hierarchy.
-
-        The edges on the peers can rule the start out before the hierarchy is walked.
-        """
+        """Count the edges on the values, on the peers and on each level that the start goes on from."""
         return """
             CALL (%(max_edges)s) {
                 %(peer_edge_count)s
-                CALL (%(max_edges)s, indexed_edges, peers, peer_edges) {
-                    WITH *
-                    WHERE indexed_edges + peer_edges <= %(max_edges)s
-                    UNWIND peers AS %(peer_name)s
-                    MATCH (walked)%(walk)s(%(peer_name)s)
-                    WITH DISTINCT walked
-                    LIMIT %(max_visited)s + 1
-                    RETURN CASE
-                        WHEN count(walked) <= %(max_visited)s THEN sum(COUNT { ()%(peer_edge)s(walked) })
-                    END AS walked_edges
-                }
-                RETURN indexed_edges + peer_edges + walked_edges AS %(edges_variable)s
+                WITH *, peers AS level0,
+                    CASE WHEN indexed_edges <= %(max_edges)s THEN indexed_edges + peer_edges END AS edges0%(next_levels)s
+                RETURN edges%(last_depth)s AS %(edges_variable)s
             }
             """ % {
             "max_edges": self.max_edges_variable,
             "peer_edge_count": self._peer_edge_count,
-            "peer_name": self.peer.name,
-            "walk": replace(self.walk, length_min=1),
-            "max_visited": INDEX_START_MAX_VISITED_VERTICES,
-            "peer_edge": self.peer_edge,
+            "next_levels": "".join(self._get_next_level_count(depth=depth) for depth in range(self.max_depth - 1)),
+            "last_depth": self.max_depth - 1,
             "edges_variable": self.edges_variable,
         }
 
@@ -386,18 +462,6 @@ def _build_peer_start(
     )
 
 
-def _build_hierarchy_walk(field: RelationshipSchema, hierarchy_param: str) -> QueryRel:
-    direction, _ = PEER_PATH_DIRECTIONS[field.direction]
-    return QueryRel(
-        labels=[DatabaseEdgeType.IS_RELATED.value],
-        direction=direction,
-        # One relationship between two nodes is two edges.
-        length_min=2,
-        length_max=config.SETTINGS.database.max_depth_search_hierarchy * 2,
-        params={"hierarchy": f"${hierarchy_param}"},
-    )
-
-
 def _build_peer_attribute_start(
     field: RelationshipSchema,
     peer_schema: MainSchemaTypes,
@@ -425,18 +489,19 @@ def _build_peer_attribute_start(
     path_from_peer = _build_path_to_value(attribute_name_param=f"{prefix}_name")
     params = {**lookup.params, f"{prefix}_name": attribute.name}
     if field.hierarchical:
-        peer = QueryNode(name="peer", labels=[field.hierarchical])
-        walk = _build_hierarchy_walk(field=field, hierarchy_param=f"{prefix}_hierarchy")
+        direction, _ = PEER_PATH_DIRECTIONS[field.direction]
+        labels = [DatabaseEdgeType.IS_RELATED.value]
         return HierarchyIndexStart(
             position=position,
-            path=[walk, peer, *path_from_peer],
+            path=path_from_peer,
             lookup=lookup,
             params={**params, f"{prefix}_hierarchy": field.hierarchical},
-            peer=peer,
-            peer_edge=QueryRel(labels=walk.labels, direction=walk.direction),
+            peer=QueryNode(name="peer", labels=[field.hierarchical]),
+            peer_edge=QueryRel(labels=labels, direction=direction),
             path_from_peer=path_from_peer,
             hierarchy=field.hierarchical,
-            walk=walk,
+            hierarchy_edge=QueryRel(labels=labels, direction=direction, params={"hierarchy": f"${prefix}_hierarchy"}),
+            max_depth=config.SETTINGS.database.max_depth_search_hierarchy,
         )
 
     peer = QueryNode(name="peer", labels=["Node"])
@@ -537,6 +602,8 @@ class NodeGetListIndexStartQuery(Query):
 
         peer_attribute_starts = [start for start in index_starts if isinstance(start, PeerAttributeIndexStart)]
         other_starts = [start for start in index_starts if not isinstance(start, PeerAttributeIndexStart)]
+        for index_start in index_starts:
+            self._add_budget(index_start=index_start)
         for index_start in other_starts:
             self._add_edge_count(index_start=index_start)
         for index_start in peer_attribute_starts:
@@ -558,17 +625,31 @@ class NodeGetListIndexStartQuery(Query):
         self.add_to_query(index_start.edge_count_subquery)
         self.return_labels.append(index_start.edges_variable)
 
+    def _add_budget(self, index_start: IndexStart) -> None:
+        query = """
+        WITH *, %(compared_node_count)s / %(min_kind_nodes_per_edge)s AS %(budget)s
+        """ % {
+            "compared_node_count": index_start.compared_node_count,
+            "min_kind_nodes_per_edge": INDEX_START_MIN_KIND_NODES_PER_EDGE,
+            "budget": index_start.budget_variable,
+        }
+        self.add_to_query(query)
+        self.return_labels.append(index_start.budget_variable)
+
     def _add_max_edges(self, index_start: PeerAttributeIndexStart, counted_starts: Sequence[IndexStart]) -> None:
-        """Set the number of edges above which the start is ruled out by the nodes to read without it or by a counted start."""
+        """Set the number of edges above which the start is ruled out by its budget or by a start within its own."""
+        edges_within_budget = ", ".join(
+            f"CASE WHEN {start.edges_variable} <= {start.budget_variable} THEN {start.edges_variable} END"
+            for start in counted_starts
+        )
         query = """
         WITH *, reduce(
-            fewest = %(node_count)s / %(min_kind_nodes_per_edge)s, edges IN [%(counted_edges)s] |
+            fewest = %(budget)s, edges IN [%(edges_within_budget)s] |
             CASE WHEN edges < fewest THEN edges ELSE fewest END
         ) AS %(max_edges)s
         """ % {
-            "node_count": index_start.node_count_variable,
-            "min_kind_nodes_per_edge": INDEX_START_MIN_KIND_NODES_PER_EDGE,
-            "counted_edges": ", ".join(counted_start.edges_variable for counted_start in counted_starts),
+            "budget": index_start.budget_variable,
+            "edges_within_budget": edges_within_budget,
             "max_edges": index_start.max_edges_variable,
         }
         self.add_to_query(query)
@@ -582,8 +663,8 @@ class NodeGetListIndexStartQuery(Query):
         edges_by_position: dict[int, int] = {}
         for index_start in self.index_starts:
             edges = result.get_as_optional_type(index_start.edges_variable, return_type=int)
-            node_count = result.get_as_type(index_start.node_count_variable, return_type=int)
-            if edges is not None and edges * INDEX_START_MIN_KIND_NODES_PER_EDGE <= node_count:
+            budget = result.get_as_type(index_start.budget_variable, return_type=int)
+            if edges is not None and edges <= budget:
                 edges_by_position[index_start.position] = edges
 
         return min(
