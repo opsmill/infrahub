@@ -3,7 +3,8 @@
 Neo4j counts the memory of every key for each distinct row of a `Distinct` and each group of an aggregation, so a key
 that holds one entry per branch makes the memory grow with the numbers of the pool times the branches.
 
-The cases are the variants whose memory no benchmark limits.
+The cases are the variants whose memory no benchmark limits, and the numbers per division: its benchmark stays under its
+limit when the list is a key of only one grouping.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import pytest
 
 from infrahub.core.query.resource_manager import (
     NumberPoolGetAllocated,
+    NumberPoolGetDivisions,
     NumberPoolGetFree,
     NumberPoolGetHeldOutsideRanges,
     NumberPoolGetUsed,
@@ -60,6 +62,11 @@ CASES = [
         name="free-in-a-division",
         query_class=NumberPoolGetFree,
         arguments={"min_value": 1, "max_value": 100, "division": SITE_AND_ROLE},
+    ),
+    PoolQueryCase(
+        name="numbers-per-division",
+        query_class=NumberPoolGetDivisions,
+        arguments={"ranges": RANGES, "elements": [SITE_ELEMENT, ROLE_ELEMENT]},
     ),
     PoolQueryCase(
         name="held-outside-ranges",
