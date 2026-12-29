@@ -898,7 +898,11 @@ class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
 
 
 class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
-    """A store of the records of a rebase that records each call, and raises a database error from its two writes."""
+    """A store of the records of a rebase that records each call, and raises its error from its two writes."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
 
     @override
     async def rewrite_applied_schema_changes(
@@ -907,7 +911,7 @@ class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
         await super().rewrite_applied_schema_changes(
             branch=branch, schema_changes=schema_changes, version=version, parent_id=parent_id
         )
-        raise DatabaseError(message=FAILING_STORE_ERROR)
+        raise self.error
 
     @override
     async def replace_with_upgrade_schema_change(
@@ -922,7 +926,7 @@ class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
         await super().replace_with_upgrade_schema_change(
             branch=branch, operation_groups=operation_groups, version=version, parent_id=parent_id, at=at
         )
-        raise DatabaseError(message=FAILING_STORE_ERROR)
+        raise self.error
 
 
 @dataclass(frozen=True)

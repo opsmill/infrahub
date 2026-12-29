@@ -245,9 +245,10 @@ the repositories and the reader.
 transaction that sets the application of the rebase to `applied`
 (`core/rebase/completion.py::RebaseCompletion`), after [the steps and the final
 check](schema-change-rebase.md), so the application and the schema changes of the branch change
-together. It does not run for a rebase with no step, which leaves the records as they are. A failure
-raises `RebaseSchemaChangeRecordsError`, the transaction does not commit, and the rebase is rolled
-back.
+together. It does not run for a rebase with no step, which leaves the records as they are. The
+updater raises an error that `is_retriable_db_error` accepts, such as a deadlock, as it is, so that
+`RebaseCompletion` runs the whole transaction again. Any other failure raises
+`RebaseSchemaChangeRecordsError`, the transaction does not commit, and the rebase is rolled back.
 
 - A branch whose graph version is `SCHEMA_CHANGE_RECORDS_GRAPH_VERSION` or higher
   (`rewrite_applied_schema_changes`):
