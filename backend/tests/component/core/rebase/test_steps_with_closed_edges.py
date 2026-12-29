@@ -455,7 +455,18 @@ class TestStepsOnABranchThatHoldsClosedEdges:
     ) -> None:
         rebased = dataset.with_closed_edges
         graph_rebaser = BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE)
-        assert await graph_rebaser.delete_closed_edges(branch=rebased.branch, at=rebased.rebase_at) > 0
+        edges_before = await read_edges(db=db, branch_name=rebased.branch.name)
+        nbr_edges_ended_before_the_rebase = len(
+            [
+                edge
+                for edge in edges_before.values()
+                if has_end_time(edge) and edge.properties["to"] < rebased.rebase_at.to_string()
+            ]
+        )
+
+        nbr_deleted = await graph_rebaser.delete_closed_edges(branch=rebased.branch, at=rebased.rebase_at)
+
+        assert nbr_deleted == nbr_edges_ended_before_the_rebase > 0
         await graph_rebaser.remove_start_times(branch=rebased.branch)
 
         edges = await read_edges(db=db, branch_name=rebased.branch.name)

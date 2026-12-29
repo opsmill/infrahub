@@ -30,7 +30,11 @@ from infrahub.core.rebase.refusals import REBASE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.registry import registry
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType, SchemaChangeRecordLabel
-from infrahub.core.schema_change.factory import build_merge_schema_plan_builder, build_schema_change_repository
+from infrahub.core.schema_change.factory import (
+    build_merge_schema_plan_builder,
+    build_rebase_application_repository,
+    build_schema_change_repository,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
@@ -72,6 +76,7 @@ if TYPE_CHECKING:
     from infrahub.core.rebase.refusals import RebaseFailure
     from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.database import InfrahubDatabase
     from tests.helpers.branch_state import BranchState
 
@@ -169,6 +174,13 @@ async def read_statuses_of_rebase_applications(db: InfrahubDatabase, branch_name
         and record.properties["application_type"] == SchemaChangeApplicationType.REBASE.value
         and record.properties["target_branch"] == branch_name
     }
+
+
+async def read_rebase_application(db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
+    """Return the latest stored application of a rebase of the branch, with its steps."""
+    application = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=branch_name)
+    assert application is not None
+    return application
 
 
 async def set_value_on_branch(
@@ -369,6 +381,14 @@ def replace_collaborators(
     )
 
 
+def describe_rebase_that_was_not_ended(branch_name: str, failed_step: str | None = None) -> str:
+    failure = f"Failed to rebase branch '{branch_name}'" + (f": {failed_step}." if failed_step else ".")
+    return (
+        f"{failure} The rebase could not be ended, so the branch accepts no write. The merge watcher task, which runs "
+        "each minute, ends the rebase, and so does the next rebase of the branch."
+    )
+
+
 class RemovalStoppedError(Exception):
     """The error of a removal of the stored start times whose statement was terminated."""
 
@@ -534,6 +554,12 @@ class RebaseStopper:
         )
 
     async def _rebase_until_it_stops(self, *, orchestrator: RebaseOrchestrator, cause: type[Exception]) -> None:
-        with pytest.raises(RebaseNotEndedError, match=orchestrator.branch.name) as exc_info:
+        branch_name = orchestrator.branch.name
+        with pytest.raises(RebaseNotEndedError, match=rf"^Failed to rebase branch '{branch_name}'") as exc_info:
             await orchestrator.rebase(context=build_context(default_branch=self.default_branch), user_id=USER_ID)
-        assert isinstance(exc_info.value.__cause__, cause)
+        error = exc_info.value.__cause__
+        assert isinstance(error, cause)
+        failed_step = error.message if isinstance(error, MergeSchemaStepFailedError) else None
+        assert exc_info.value.message == describe_rebase_that_was_not_ended(
+            branch_name=branch_name, failed_step=failed_step
+        )

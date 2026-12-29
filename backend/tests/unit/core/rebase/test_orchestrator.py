@@ -992,6 +992,13 @@ FAILURE_UNDER_GRAPH_LOCK_CASES = [
         expected_sequence=SEQUENCE_UNTIL_THE_READ_BEFORE_THE_MOVE,
     ),
     FailureUnderGraphLockCase(
+        name="read_before_the_move_after_which_the_end_restores_only_the_status",
+        failures=StepFailures(read_before_move_error=READ_FAILURE, end_outcome=StoppedRebaseOutcome.STATUS_RESTORED),
+        expected_cause=READ_FAILURE,
+        expected_failure=GENERAL_FAILURE,
+        expected_sequence=SEQUENCE_UNTIL_THE_READ_BEFORE_THE_MOVE,
+    ),
+    FailureUnderGraphLockCase(
         name="second_batch_of_the_move_of_the_edges",
         failures=StepFailures(edge_move_error=EDGE_MOVE_FAILURE),
         expected_cause=EDGE_MOVE_FAILURE,

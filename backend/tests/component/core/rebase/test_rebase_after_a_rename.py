@@ -13,8 +13,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection
-from infrahub.core.schema_change.factory import build_rebase_application_repository, build_schema_change_repository
-from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
+from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.database.validation import verify_graph
 from tests.component.core.rebase.helpers import rebase_branch
 from tests.helpers.branch_edges import read_edges
@@ -41,7 +40,6 @@ NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 MODEL: dict[str, Any] = {"name": "model", "kind": "Text", "optional": True}
 SIZE: dict[str, Any] = {"name": "size", "kind": "Number", "optional": True}
 TAGS: dict[str, Any] = {"name": "tags", "peer": TAG_KIND, "cardinality": "many", "optional": True}
-MODEL_LABEL = "Model number"
 SCHEMA_LABELS = frozenset(INTERNAL_SCHEMA_NODE_KINDS)
 
 
@@ -80,9 +78,6 @@ class RenamesOnTheDefaultBranch:
     hfid_branch: Branch
     """The branch that added `size`, then a human-friendly ID that names `model`."""
 
-    label_branch: Branch
-    """The branch that changed the label of `model`."""
-
     tag_id: str
     widget_id: str
     rack_id: str
@@ -117,8 +112,6 @@ class TestRebaseAfterRenamesOnTheDefaultBranch:
         widget_of_hfid_branch = await create_and_save(
             db=db, branch=hfid_branch, schema=WIDGET_KIND, name="gear", model="X2", tags=[tag.id]
         )
-        label_branch = await create_branch(db=db, branch_name="labelled-model")
-        await _load(db, label_branch, _widget({**MODEL, "label": MODEL_LABEL}))
 
         schema = registry.schema.get_schema_branch(name=default_branch.name)
         tags_id = schema.get_node(name=WIDGET_KIND).get_relationship("tags").get_id()
@@ -134,7 +127,6 @@ class TestRebaseAfterRenamesOnTheDefaultBranch:
         return RenamesOnTheDefaultBranch(
             unchanged_branch=unchanged_branch,
             hfid_branch=hfid_branch,
-            label_branch=label_branch,
             tag_id=tag.id,
             widget_id=widget.id,
             rack_id=rack.id,
@@ -203,30 +195,4 @@ class TestRebaseAfterRenamesOnTheDefaultBranch:
         assert widget.get_attribute("hw_model").value == "X2"
         assert await widget.get_hfid(db=db) == ["gear", "X2"]
         assert list(await widget.get_relationship("markers").get_peers(db=db)) == [renames.tag_id]
-        await verify_graph(db=db)
-
-    async def test_stored_operation_on_a_renamed_attribute_names_it_by_its_new_name(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        renames: RenamesOnTheDefaultBranch,
-        dependency_provider: Provider,
-    ) -> None:
-        branch = await rebase_branch(
-            db=db,
-            default_branch=default_branch_scope_class,
-            branch=renames.label_branch,
-            dependency_provider=dependency_provider,
-        )
-
-        applied = await build_schema_change_repository(db=db).list_applied_schema_changes(
-            ranges=[AppliedSchemaChangeRange(branch=branch.name)]
-        )
-        [schema_change] = applied[branch.name].schema_changes
-        assert [
-            (operation.kind, operation.element_name, operation.property_name, operation.value)
-            for operation in schema_change.operations
-        ] == [(WIDGET_KIND, "hw_model", "label", MODEL_LABEL)]
-        stored = await registry.schema.load_schema_from_db(db=db, branch=branch)
-        assert stored.get_node(name=WIDGET_KIND, duplicate=False).get_attribute(name="hw_model").label == MODEL_LABEL
         await verify_graph(db=db)

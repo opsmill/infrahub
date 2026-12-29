@@ -14,19 +14,18 @@ from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseR
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.exceptions import RebaseNotEndedError, RebaseRefusedError
-from infrahub.services.component import CommandHeartbeatWriter
-from infrahub.services.heartbeat import WorkerHeartbeat
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache, UnreachableCache
-from tests.adapters.log import FakeLogger
+from tests.helpers.component import build_command_heartbeat
 from tests.unit.cli.helpers import printed_words
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
-    from infrahub.services.adapters.cache import InfrahubCache
 
 BRANCH_NAME = "branch-1"
+NEXT_BRANCH_NAME = "branch-2"
+REPORT_OF_THE_NEXT_BRANCH = "Ignoring branch rebase and migrations for 'branch-2' (ID: None), it is already up-to-date"
 HEARTBEAT_INTERVAL_SECONDS = 0.05
 ERROR_TEXT = "The rebase failed on purpose"
 
@@ -56,27 +55,25 @@ REBASES_THAT_LEAVE_THE_BRANCH_UNCHANGED = [
 REBASES_THAT_EXIT_WITH_AN_ERROR = [
     FailedRebaseCase(name="not_ended", error=RebaseNotEndedError(ERROR_TEXT)),
     FailedRebaseCase(name="ended_by_another_worker", error=RebaseEndedByAnotherWorkerError(ERROR_TEXT)),
+    FailedRebaseCase(name="unexpected_error", error=RuntimeError(ERROR_TEXT)),
 ]
 
 
-def build_command_heartbeat(cache: InfrahubCache, first_beat_timeout_seconds: float) -> WorkerHeartbeat:
-    async def cache_factory() -> InfrahubCache:
-        return cache
-
-    return WorkerHeartbeat(
-        writer=CommandHeartbeatWriter(),
-        cache_factory=cache_factory,
-        log=FakeLogger(),
-        interval_seconds=HEARTBEAT_INTERVAL_SECONDS,
-        first_beat_timeout_seconds=first_beat_timeout_seconds,
-    )
+def build_branches_to_rebase() -> list[Branch]:
+    """Return a branch that the upgrade rebases, then one that is already at the current graph version."""
+    return [
+        Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1),
+        Branch(name=NEXT_BRANCH_NAME, graph_version=GRAPH_VERSION),
+    ]
 
 
 async def test_rebase_of_an_upgrade_rebases_no_branch_and_exits_with_an_error_when_no_heartbeat_is_written(
     unconnected_db: InfrahubDatabase, capsys: pytest.CaptureFixture[str]
 ) -> None:
     branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
-    heartbeat = build_command_heartbeat(cache=UnreachableCache(), first_beat_timeout_seconds=0.1)
+    heartbeat = build_command_heartbeat(
+        cache=UnreachableCache(), interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=0.1
+    )
 
     with pytest.raises(typer.Exit, match=r"^1$") as exit_info:
         await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
@@ -96,7 +93,9 @@ async def test_rebase_of_an_upgrade_stops_its_heartbeat_after_the_last_branch(
     """A branch at the current graph version is reported and not rebased, so the command sends no query."""
     cache = MemoryCache()
     branch = Branch(name=BRANCH_NAME, graph_version=GRAPH_VERSION)
-    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(
+        cache=cache, interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=2
+    )
 
     await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
 
@@ -116,13 +115,15 @@ async def test_upgrade_ends_without_an_error_after_a_rebase_that_left_its_branch
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(registry, "_schema", FailingSchemaManager(error=case.error))
-    branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
-    heartbeat = build_command_heartbeat(cache=MemoryCache(), first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(
+        cache=MemoryCache(), interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=2
+    )
 
-    await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
+    await trigger_rebase_branches(db=unconnected_db, branches=build_branches_to_rebase(), heartbeat=heartbeat)
 
     assert printed_words(capsys.readouterr().out) == (
-        "Planning rebase and migrations for 1 branch: branch-1 Rebased branch 'branch-1' (ID: None) FAILED"
+        "Planning rebase and migrations for 2 branches: branch-1, branch-2 Rebased branch 'branch-1' (ID: None) FAILED "
+        f"{REPORT_OF_THE_NEXT_BRANCH}"
     )
 
 
@@ -134,15 +135,17 @@ async def test_upgrade_prints_the_error_and_exits_with_an_error_after_a_rebase_t
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(registry, "_schema", FailingSchemaManager(error=case.error))
-    branch = Branch(name=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE, graph_version=GRAPH_VERSION - 1)
-    heartbeat = build_command_heartbeat(cache=MemoryCache(), first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(
+        cache=MemoryCache(), interval_seconds=HEARTBEAT_INTERVAL_SECONDS, first_beat_timeout_seconds=2
+    )
 
     with pytest.raises(typer.Exit, match=r"^1$"):
-        await trigger_rebase_branches(db=unconnected_db, branches=[branch], heartbeat=heartbeat)
+        await trigger_rebase_branches(db=unconnected_db, branches=build_branches_to_rebase(), heartbeat=heartbeat)
 
     report = printed_words(capsys.readouterr().out)
     assert f"{type(case.error).__name__}: {ERROR_TEXT}" in report
     assert report.endswith(
-        "Rebased branch 'branch-1' (ID: None) FAILED The rebase of 1 branch raised an unexpected error: branch-1. "
+        f"Rebased branch 'branch-1' (ID: None) FAILED {REPORT_OF_THE_NEXT_BRANCH} "
+        "The rebase of 1 branch raised an unexpected error: branch-1. "
         "Read the errors above, then run 'infrahub upgrade --rebase-branches' again. FAILED"
     )

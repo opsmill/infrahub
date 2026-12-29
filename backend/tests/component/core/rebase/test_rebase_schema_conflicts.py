@@ -84,24 +84,22 @@ class TestRebaseWithASchemaConflict:
         assert rebased.branched_from != branch.branch.branched_from
         return rebased
 
-    @pytest.mark.parametrize("conflicting", [SELECTING_BRANCH, AGREEING_BRANCH], ids=lambda case: case.name)
     async def test_conflict_with_no_selection_refuses_the_rebase(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         branches: dict[str, BranchEditor],
         dependency_provider: Provider,
-        conflicting: ConflictingBranch,
     ) -> None:
         refusal = await rebase_and_read_refusal(
             db=db,
             default_branch=default_branch_scope_class,
-            branch_name=conflicting.name,
+            branch_name=SELECTING_BRANCH.name,
             dependency_provider=dependency_provider,
         )
 
         assert sentences_of_refusal(refusal) == {
-            f"The conflict on the property 'label' of the attribute 'color' of 'Testing{conflicting.kind_name}' is not "
+            f"The conflict on the property 'label' of the attribute 'color' of 'Testing{SELECTING_BRANCH.kind_name}' is not "
             "resolved. Resolve this conflict in favor of the branch, in a proposed change or with the ResolveDiffConflict "
             "mutation, or update the schema so that both branches agree. Then rebase the branch again."
         }

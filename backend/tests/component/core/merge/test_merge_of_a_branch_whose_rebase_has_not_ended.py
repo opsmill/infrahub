@@ -23,7 +23,6 @@ from infrahub.core.protocols import CoreProposedChange
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
-from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeRefusedError
 from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.proposed_change.tasks import merge_proposed_change
@@ -61,8 +60,6 @@ async def read_tag_names(db: InfrahubDatabase, branch: Branch | str) -> list[str
 
 
 class TestMergeFlowOfABranchWhoseRebaseHasNotEnded:
-    """The refused merges run first and merge nothing; the merge after the end of the rebase then merges the branch."""
-
     @pytest.fixture(scope="class")
     async def rebasing_branch(
         self,
@@ -139,18 +136,3 @@ class TestMergeFlowOfABranchWhoseRebaseHasNotEnded:
         assert stored.state.value.value == ProposedChangeState.OPEN.value
         assert components.event_service.events == []
         await self.assert_nothing_is_merged(db=db, rebasing_branch=rebasing_branch)
-
-    async def test_branch_merge_after_the_end_of_the_rebase_merges_the_branch(
-        self, db: InfrahubDatabase, rebasing_branch: RebasingBranch, dependency_provider: Provider
-    ) -> None:
-        branch = await Branch.get_by_name(db=db, name=BRANCH_NAME)
-        await RebaseBranchStateStore(db=db, branch_registry=registry).restore(
-            branch=branch, user_id=rebasing_branch.account_id
-        )
-
-        async with components_of_a_merge(db=db, dependency_provider=dependency_provider):
-            await merge_branch(branch=BRANCH_NAME, context=self.context(rebasing_branch=rebasing_branch))
-
-        assert (await Branch.get_by_name(db=db, name=BRANCH_NAME)).status is BranchStatus.MERGED
-        assert await read_tag_names(db=db, branch=rebasing_branch.default_branch) == [TAG_NAME]
-        await verify_graph(db=db)

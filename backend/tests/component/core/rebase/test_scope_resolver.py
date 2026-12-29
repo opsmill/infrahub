@@ -20,6 +20,7 @@ from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
+from tests.helpers.branch_edges import has_end_time, read_edges
 from tests.helpers.schema.agnostic_retirement import AGNOSTIC_RETIREMENT_SCHEMA, BEACON_KIND, GADGET_KIND
 
 if TYPE_CHECKING:
@@ -122,12 +123,15 @@ class TestNodeSetsOfARebase:
         changed_branch: ChangedBranch,
         scope_resolver: RebaseScopeResolver,
     ) -> None:
+        edges = await read_edges(db=db, branch_name=changed_branch.branch.name)
+        nbr_open_edges = len([edge for edge in edges.values() if not has_end_time(edge)])
+
         nbr_edges_moved = await BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE).move(
             branch=changed_branch.branch, at=changed_branch.rebase_at
         )
         changed_branch.branch.branched_from = changed_branch.rebase_at.to_string()
         await changed_branch.branch.save(db=db)
-        assert nbr_edges_moved > 0
+        assert nbr_edges_moved == nbr_open_edges > 0
 
         await self._assert_sets(
             changed_branch=changed_branch, default_branch=default_branch_scope_class, scope_resolver=scope_resolver

@@ -165,11 +165,14 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
     """Merge of a branch that changed its schema before the upgrade from a version that stored no schema change."""
 
     @pytest.fixture(scope="class")
+    async def stored_default_branch_schema(self, db: InfrahubDatabase, initialize_registry: None) -> None:
+        await store_default_branch_schema(db=db)
+
+    @pytest.fixture(scope="class")
     async def branch_open_at_the_upgrade(
-        self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient
+        self, db: InfrahubDatabase, stored_default_branch_schema: None, client: InfrahubClient
     ) -> str:
         """A branch with a schema change from before the upgrade, which stored no schema change and marked the branch for a rebase."""
-        await store_default_branch_schema(db=db)
         default_branch = registry.default_branch
         await load_kinds(client, RACK, branch_name=default_branch)
         await create_node(client, RACK_KIND, name="rack-1")
@@ -187,10 +190,9 @@ class TestMergeOfABranchThatWasOpenAtTheUpgrade(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def branch_with_a_rename_open_at_the_upgrade(
-        self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient
+        self, db: InfrahubDatabase, stored_default_branch_schema: None, client: InfrahubClient
     ) -> str:
         """A branch that renamed an attribute before the upgrade, from a default branch that has not changed its schema since."""
-        await store_default_branch_schema(db=db)
         await load_kinds(client, SHELF, branch_name=registry.default_branch)
         for name in ("shelf-1", "shelf-2"):
             await create_node(client, SHELF_KIND, name=name, color="red")
