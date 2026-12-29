@@ -13,16 +13,16 @@ import {
   getRepositoryGroup,
 } from "@/entities/repository/domain/use-cases/get-repository-group";
 
-export function getRepositoryGroupQueryOption(params: GetRepositoryGroupParams) {
+export function getRepositoryGroupQueryOption({ branchName, nodeId }: GetRepositoryGroupParams) {
   return queryOptions({
     queryKey: relationshipsQueryKeys.lists({
-      branchName: params.branchName,
+      branchName,
       atDate: null,
       objectKind: REPOSITORY_KIND,
-      objectId: params.nodeId,
+      objectId: nodeId,
       relationshipName: REPOSITORY_OBJECTS_TAB,
     }),
-    queryFn: () => getRepositoryGroup(params),
+    queryFn: () => getRepositoryGroup({ branchName, nodeId }),
   });
 }
 

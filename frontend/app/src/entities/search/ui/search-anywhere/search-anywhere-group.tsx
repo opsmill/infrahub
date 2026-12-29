@@ -30,7 +30,7 @@ export function SearchAnywhereGroup({
         <Command.Group
           heading={
             heading && (
-              <span className="block px-2 py-1.5 font-medium text-subtle text-xs">{heading}</span>
+              <span className="block px-2 py-1.5 text-xs font-medium text-subtle">{heading}</span>
             )
           }
           className="p-2"

@@ -57,9 +57,9 @@ export function MetadataDisclosure({
           scopes={scopes}
           disabledReason={disabledReason}
         />
-        <AriaDisclosurePanel className="disclosure-panel-motion -mx-2 -mb-1 px-2 pb-1">
+        <AriaDisclosurePanel className="-mx-2 -mb-1 disclosure-panel-motion px-2 pb-1">
           {hasExpanded && editedScopes.length > 0 && (
-            <div className="mt-2 border-border border-t pt-1.5">
+            <div className="mt-2 border-t border-border pt-1.5">
               {editedScopes.map(({ id, inputs }, index) => (
                 <React.Fragment key={id}>
                   {index > 0 && <Separator className="my-1.5 bg-border" />}

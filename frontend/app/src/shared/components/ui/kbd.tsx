@@ -3,14 +3,7 @@ import type React from "react";
 import { classNames } from "@/shared/utils/common";
 
 export type KbdKey =
-  | "command"
-  | "shift"
-  | "ctrl"
-  | "option"
-  | "enter"
-  | "delete"
-  | "escape"
-  | "tab";
+  "command" | "shift" | "ctrl" | "option" | "enter" | "delete" | "escape" | "tab";
 
 export const MODIFIER_KEY: KbdKey = navigator.userAgent.includes("Macintosh") ? "command" : "ctrl";
 
@@ -59,7 +52,7 @@ function Kbd({ children, keys, keyClassName, className, ref }: KbdProps) {
     <kbd
       ref={ref}
       className={classNames(
-        "rounded-sm bg-background px-1.5 py-0.5 font-sans text-subtle text-xs",
+        "rounded-sm bg-background px-1.5 py-0.5 font-sans text-xs text-subtle",
         className
       )}
     >

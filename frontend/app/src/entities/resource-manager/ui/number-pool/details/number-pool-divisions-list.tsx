@@ -81,7 +81,7 @@ interface DivisionsCountProps {
 
 function DivisionsCount({ shown, total }: DivisionsCountProps) {
   return (
-    <span className="text-foreground-muted text-sm tabular-nums">
+    <span className="text-sm text-foreground-muted tabular-nums">
       {shown === total
         ? formatNumberDisplay(total)
         : `${formatNumberDisplay(shown)} of ${formatNumberDisplay(total)}`}
@@ -154,7 +154,7 @@ export function NumberPoolDivisionsList({ pool }: NumberPoolDivisionsListProps) 
   return (
     <Card className="mx-2 mb-2 min-h-0 grow overflow-hidden">
       <Row className="border-b px-3 py-2">
-        <h2 className="font-semibold text-sm">Allocation scopes</h2>
+        <h2 className="text-sm font-semibold">Allocation scopes</h2>
         <DivisionsCount shown={shown.length} total={divisions.length} />
         <DivisionsSearch />
       </Row>

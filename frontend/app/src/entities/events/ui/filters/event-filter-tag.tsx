@@ -71,7 +71,7 @@ export function EventFilterTag({
         </PopoverTrigger>
 
         <PopoverContent className="relative rounded-tl-none" align="start">
-          <div className="absolute -top-filter-tab -left-px rounded-t-md border border-b-0 bg-input px-2 py-1">
+          <div className="-top-filter-tab absolute -left-px rounded-t-md border border-b-0 bg-input px-2 py-1">
             Filter by
             <span className="ml-1 font-semibold">{tabLabel}</span>
           </div>

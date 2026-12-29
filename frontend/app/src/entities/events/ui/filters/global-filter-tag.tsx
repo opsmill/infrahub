@@ -15,7 +15,7 @@ export const FilterTag = ({ children, label, currentFilter, ...props }: FilterTa
     <Tag
       className={classNames(
         focusVisibleStyle,
-        "group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong text-sm",
+        "group inline-flex items-center gap-1.5 rounded-full border border-border-strong text-sm whitespace-nowrap",
         currentFilter?.value && "cursor-pointer bg-background pl-1 text-subtle",
         !currentFilter?.value && "cursor-pointer border-dashed px-1 text-subtle-muted",
         "data-hovered:border-subtle data-hovered:bg-highlight data-hovered:text-subtle"

@@ -16,7 +16,7 @@ export const Event = (props: EventType) => {
         "rounded-md border bg-card shadow-card transition-all"
       )}
     >
-      <div className="flex items-center whitespace-nowrap font-medium text-foreground-muted text-xs">
+      <div className="flex items-center text-xs font-medium whitespace-nowrap text-foreground-muted">
         <DateDisplay date={props.occurred_at} fullTimestamp />
       </div>
 
@@ -24,7 +24,7 @@ export const Event = (props: EventType) => {
         <EventTitle event={props} />
       </div>
 
-      <div className="flex items-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground-muted text-xs">
+      <div className="flex items-center gap-1 overflow-hidden text-xs font-medium text-ellipsis whitespace-nowrap text-foreground-muted">
         {props.branch && (
           <>
             <Icon icon={"mdi:source-branch"} />
@@ -35,7 +35,7 @@ export const Event = (props: EventType) => {
       </div>
 
       <div className="relative">
-        <Link to={`/activities/${props.id}`} className="text-foreground-muted text-xs">
+        <Link to={`/activities/${props.id}`} className="text-xs text-foreground-muted">
           View details
         </Link>
 

@@ -22,41 +22,41 @@ const buttonVariants = tv({
     "data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-60 data-disabled:shadow-none",
     "data-pending:cursor-default data-pending:select-none",
     "data-pressed:scale-97 data-pressed:shadow-none data-pressed:duration-75",
-    "[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   ],
   variants: {
     variant: {
       primary: [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.15)] border-cyan-800 bg-gradient-to-b from-cyan-900 to-cyan-900/80 text-white",
+        "border-cyan-800 bg-gradient-to-b from-cyan-900 to-cyan-900/80 text-white inset-shadow-[0_1px_0_rgba(255,255,255,0.15)]",
         "data-hovered:inset-shadow-[0_-2px_2px_rgba(255,255,255,0.15),0_2px_2px_rgba(255,255,255,0.15)]",
       ],
       "primary-outline": [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.9)] border-cyan-700 bg-gradient-to-b from-stone-100 to-white text-cyan-800 dark:text-cyan-500",
+        "border-cyan-700 bg-gradient-to-b from-stone-100 to-white text-cyan-800 inset-shadow-[0_1px_0_rgba(255,255,255,0.9)] dark:text-cyan-500",
         "data-hovered:from-neutral-100",
-        "dark:inset-shadow-[0_1px_0_rgba(255,255,255,0.12)] dark:from-stone-500/15 dark:to-stone-500/5",
+        "dark:from-stone-500/15 dark:to-stone-500/5 dark:inset-shadow-[0_1px_0_rgba(255,255,255,0.12)]",
         "dark:data-hovered:from-stone-500/25",
       ],
       danger: [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.15)] border-rose-700 bg-gradient-to-b from-rose-700 to-rose-700/80 text-white",
+        "border-rose-700 bg-gradient-to-b from-rose-700 to-rose-700/80 text-white inset-shadow-[0_1px_0_rgba(255,255,255,0.15)]",
         "data-hovered:inset-shadow-[0_-2px_2px_rgba(255,255,255,0.15),0_2px_2px_rgba(255,255,255,0.15)]",
       ],
       "danger-outline": [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.9)] border-danger-surface bg-gradient-to-b from-stone-100 to-white text-danger",
+        "border-danger-surface bg-gradient-to-b from-stone-100 to-white text-danger inset-shadow-[0_1px_0_rgba(255,255,255,0.9)]",
         "data-hovered:from-rose-50",
-        "dark:inset-shadow-[0_1px_0_rgba(255,255,255,0.12)] dark:from-stone-500/15 dark:to-stone-500/5",
+        "dark:from-stone-500/15 dark:to-stone-500/5 dark:inset-shadow-[0_1px_0_rgba(255,255,255,0.12)]",
         "dark:data-hovered:from-rose-500/15",
       ],
       warning: [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.15)] border-amber-700 bg-gradient-to-b from-amber-700 to-amber-800/80 text-white",
+        "border-amber-700 bg-gradient-to-b from-amber-700 to-amber-800/80 text-white inset-shadow-[0_1px_0_rgba(255,255,255,0.15)]",
         "data-hovered:inset-shadow-[0_-2px_2px_rgba(255,255,255,0.15),0_2px_2px_rgba(255,255,255,0.15)]",
       ],
       active: [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.15)] border-emerald-700 bg-gradient-to-b from-emerald-700 to-emerald-800/80 text-white",
+        "border-emerald-700 bg-gradient-to-b from-emerald-700 to-emerald-800/80 text-white inset-shadow-[0_1px_0_rgba(255,255,255,0.15)]",
         "data-hovered:inset-shadow-[0_-2px_2px_rgba(255,255,255,0.15),0_2px_2px_rgba(255,255,255,0.15)]",
       ],
       outline: [
-        "inset-shadow-[0_1px_0_rgba(255,255,255,0.9)] bg-gradient-to-b from-stone-100 to-white text-foreground",
-        "dark:inset-shadow-[0_1px_0_rgba(255,255,255,0.07)] dark:border-stone-700 dark:from-stone-700/70 dark:to-stone-900",
+        "bg-gradient-to-b from-stone-100 to-white text-foreground inset-shadow-[0_1px_0_rgba(255,255,255,0.9)]",
+        "dark:border-stone-700 dark:from-stone-700/70 dark:to-stone-900 dark:inset-shadow-[0_1px_0_rgba(255,255,255,0.07)]",
         "data-hovered:from-neutral-100 dark:data-hovered:from-stone-700",
       ],
       ghost: [

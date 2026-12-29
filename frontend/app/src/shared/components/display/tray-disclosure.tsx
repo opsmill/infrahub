@@ -50,7 +50,7 @@ export function TrayDisclosure({ trigger, children }: TrayDisclosureProps) {
               )}
             />
           </Button>
-          <DisclosurePanel className="disclosure-panel-motion relative">
+          <DisclosurePanel className="relative disclosure-panel-motion">
             <div className="px-1 pb-1">
               <div className="overflow-hidden rounded-lg border border-border bg-content">
                 {children}

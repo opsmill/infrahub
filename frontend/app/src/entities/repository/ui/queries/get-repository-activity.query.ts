@@ -14,6 +14,7 @@ import {
 
 export function getRepositoryActivityQueryOptions(params: GetRepositoryActivityParams) {
   return queryOptions({
+    // biome-ignore lint/nursery/useTanstackQueryExhaustiveDependencies: the activity is the same on every branch
     queryKey: repositoriesQueryKeys.activity({ repositoryId: params.id }),
     queryFn: () => getRepositoryActivity(params),
     refetchInterval: ({ state }) => {

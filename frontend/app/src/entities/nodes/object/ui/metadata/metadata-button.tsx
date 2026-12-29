@@ -63,7 +63,7 @@ function MetadataButton({
         aria-disabled={disabledReason ? true : undefined}
         data-testid={testId}
         className={classNames(
-          "group/trigger flex items-center gap-1.5 rounded-md text-foreground-muted text-xs outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
+          "group/trigger flex items-center gap-1.5 rounded-md text-xs text-foreground-muted outline-hidden transition-colors duration-150 ease-out aria-expanded:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo motion-reduce:transition-none",
           disabledReason ? "cursor-not-allowed opacity-50" : "cursor-pointer",
           className
         )}

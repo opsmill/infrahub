@@ -55,7 +55,7 @@ export function RepositoryErrorBands({
         <Notice
           variant="danger"
           icon={null}
-          className="items-center justify-between border-t px-4 text-danger-strong text-xs"
+          className="items-center justify-between border-t px-4 text-xs text-danger-strong"
         >
           <span className="tabular-nums">
             {isExpanded
@@ -73,7 +73,7 @@ export function RepositoryErrorBands({
 
 export function RepositoryHealthFailedBand() {
   return (
-    <Row role="alert" className="border-t px-4 py-2 text-danger text-xs">
+    <Row role="alert" className="border-t px-4 py-2 text-xs text-danger">
       <AlertCircleIcon className="size-4 shrink-0" aria-hidden />
       Repository health couldn't be checked.
     </Row>

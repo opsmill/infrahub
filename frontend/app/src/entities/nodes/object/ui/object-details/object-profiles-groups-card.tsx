@@ -64,11 +64,11 @@ function SectionHeader({ children }: { children: ReactNode }) {
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
-  return <h3 className="font-semibold text-sm text-subtle">{children}</h3>;
+  return <h3 className="text-sm font-semibold text-subtle">{children}</h3>;
 }
 
 function SectionEmptyMessage({ children }: { children: ReactNode }) {
-  return <p className="text-foreground-muted text-sm">{children}</p>;
+  return <p className="text-sm text-foreground-muted">{children}</p>;
 }
 
 function ShowMoreButton({ showAll, onClick }: { showAll: boolean; onClick: () => void }) {
@@ -79,7 +79,7 @@ function ShowMoreButton({ showAll, onClick }: { showAll: boolean; onClick: () =>
       onPress={() => {
         onClick();
       }}
-      className="h-auto gap-1 px-0.5 text-subtle-muted text-xs"
+      className="h-auto gap-1 px-0.5 text-xs text-subtle-muted"
     >
       {showAll ? (
         <>

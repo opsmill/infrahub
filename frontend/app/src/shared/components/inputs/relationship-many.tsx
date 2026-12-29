@@ -56,7 +56,7 @@ export function RelationshipManyInput({
         <div
           className={classNames(
             inputStyle,
-            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
+            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo has-[>:last-child:focus]:outline-hidden",
             "cursor-pointer",
             className
           )}

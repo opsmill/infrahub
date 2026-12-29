@@ -71,7 +71,7 @@ export function NumberPoolDivisionCard({ pool, division }: NumberPoolDivisionCar
     <Card>
       <Col className="gap-1.5 px-3 py-3 text-sm">
         <Row className="justify-between">
-          <span className="font-medium text-foreground-muted text-sm">Allocation scope</span>
+          <span className="text-sm font-medium text-foreground-muted">Allocation scope</span>
           <LinkButton
             size="xxs"
             variant="ghost"
@@ -109,7 +109,7 @@ export function NumberPoolDivisionCard({ pool, division }: NumberPoolDivisionCar
                       <span className="min-w-0 grow truncate">
                         <DivisionLabels division={item} />
                       </span>
-                      <div className="in-[button]:hidden w-28 shrink-0">
+                      <div className="w-28 shrink-0 in-[button]:hidden">
                         <NumberPoolUsageBar usage={item.usage} />
                       </div>
                     </Row>

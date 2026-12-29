@@ -166,7 +166,7 @@ export function ChecksSummary({ validators, actions, schema }: ChecksSummaryProp
         <Col className="min-h-10 justify-center gap-0">
           <p className="font-semibold tabular-nums">{banner.headline}</p>
           {banner.details && (
-            <p className="text-foreground-muted text-xs tabular-nums">{banner.details}</p>
+            <p className="text-xs text-foreground-muted tabular-nums">{banner.details}</p>
           )}
         </Col>
       </Row>

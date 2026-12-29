@@ -74,7 +74,7 @@ function PlannedCounts({ migration }: { migration: SchemaChangeMigration }) {
             )
             .join(", ");
 
-  return <p className="text-foreground-muted text-xs">{text}</p>;
+  return <p className="text-xs text-foreground-muted">{text}</p>;
 }
 
 function MigrationGroup({
@@ -114,12 +114,12 @@ function MigrationGroup({
             {items.map(({ migration, cause }) => (
               <tr key={migration.id} className="align-baseline">
                 <td className="px-3 py-1.5">
-                  <span className="wrap-anywhere font-mono text-xs">
+                  <span className="font-mono text-xs wrap-anywhere">
                     {getMigrationPath(migration)}
                   </span>
                   <PlannedCounts migration={migration} />
                   {migration.errors.map((error) => (
-                    <p key={error} className="text-danger text-xs">
+                    <p key={error} className="text-xs text-danger">
                       {error}
                     </p>
                   ))}
@@ -128,7 +128,7 @@ function MigrationGroup({
                   {(isPartOfAPage || isCauseMixed) &&
                     cause === SchemaChangeMigrationCause.DERIVED && <CauseTag cause={cause} />}
                 </td>
-                <td className="w-0 whitespace-nowrap px-3 py-1.5 text-right">
+                <td className="w-0 px-3 py-1.5 text-right whitespace-nowrap">
                   <SchemaChangeStatusText status={migration.status} />
                 </td>
               </tr>

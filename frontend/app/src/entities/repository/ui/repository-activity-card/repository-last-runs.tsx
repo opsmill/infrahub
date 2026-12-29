@@ -15,7 +15,7 @@ export function RepositoryLastRuns({ runs }: { runs: RepositoryLastRun[] }) {
 
   if (!latest) {
     return (
-      <p className="flex h-10 items-center border-t pr-3 pl-7.5 text-foreground-muted text-xs">
+      <p className="flex h-10 items-center border-t pr-3 pl-7.5 text-xs text-foreground-muted">
         No finished run recorded
       </p>
     );
@@ -29,7 +29,7 @@ export function RepositoryLastRuns({ runs }: { runs: RepositoryLastRun[] }) {
         <>
           <Button
             slot="trigger"
-            className="flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-xs hover:bg-content-strong/60 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+            className="flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-xs hover:bg-content-strong/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <IconMarker>
               <ChevronRightIcon

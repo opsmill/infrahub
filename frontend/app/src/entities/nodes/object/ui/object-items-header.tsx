@@ -18,7 +18,7 @@ export function ObjectItemsHeader({ schema }: ObjectItemsHeaderProps) {
   return (
     <HeaderContainer className="items-start">
       <div>
-        <h1 className="truncate font-bold text-xl">{schema.label}</h1>
+        <h1 className="truncate text-xl font-bold">{schema.label}</h1>
         <div className="text-sm">{schema.description}</div>
       </div>
 

@@ -23,6 +23,7 @@ export function getSchemaChangeStepMigrationsQueryOptions({
   offset,
 }: SchemaChangeStepMigrationsQueryParams) {
   return queryOptions({
+    // biome-ignore lint/nursery/useTanstackQueryExhaustiveDependencies: the step ID identifies the migrations, and the query fails when the step at this offset is another one
     queryKey: schemaChangesQueryKeys.stepMigrations({
       branchName,
       schemaChangeId,

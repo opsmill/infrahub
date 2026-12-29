@@ -103,7 +103,7 @@ export function Component() {
             {metadata?.created_by ? (
               <Link
                 to={getObjectDetailsUrl(metadata.created_by.__typename, metadata.created_by.id)}
-                className="font-semibold text-custom-blue-green"
+                className="text-custom-blue-green font-semibold"
               >
                 {getNodeLabel(metadata.created_by)}
               </Link>

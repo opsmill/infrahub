@@ -66,9 +66,8 @@ export function useGetBeforeMergeResult(
   const queryClient = useQueryClient();
   const query = useQuery({ ...getBeforeMergeResultQueryOptions({ branchName }), enabled });
   const result = query.isError ? undefined : query.data;
-  const resultKey = {
-    branchName,
-    resultId: result?.id,
+  const resultId = result?.id;
+  const resultRevision = {
     status: result?.status,
     calculatedAt: result?.calculated_at,
   };
@@ -88,13 +87,18 @@ export function useGetBeforeMergeResult(
     : [];
 
   const nextSteps = useQuery({
-    queryKey: schemaChangesQueryKeys.beforeMergeNextSteps({ ...resultKey, offsets: stepOffsets }),
+    queryKey: schemaChangesQueryKeys.beforeMergeNextSteps({
+      branchName,
+      resultId,
+      ...resultRevision,
+      offsets: stepOffsets,
+    }),
     queryFn:
-      enabled && result && stepOffsets.length > 0
+      enabled && resultId && stepOffsets.length > 0
         ? () =>
             getBeforeMergeNextSteps({
               branchName,
-              resultId: result.id,
+              resultId,
               offsets: stepOffsets,
               limit: BEFORE_MERGE_STEPS_PAGE_SIZE,
               ...STEP_LIMITS,
@@ -105,15 +109,17 @@ export function useGetBeforeMergeResult(
 
   const nextValidations = useQuery({
     queryKey: schemaChangesQueryKeys.beforeMergeNextDataValidations({
-      ...resultKey,
+      branchName,
+      resultId,
+      ...resultRevision,
       offsets: validationOffsets,
     }),
     queryFn:
-      enabled && result && validationOffsets.length > 0
+      enabled && resultId && validationOffsets.length > 0
         ? () =>
             getBeforeMergeNextDataValidations({
               branchName,
-              resultId: result.id,
+              resultId,
               offsets: validationOffsets,
               limit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
               failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,

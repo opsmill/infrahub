@@ -142,11 +142,11 @@ export function SchemaChangeOperationRow({
       }
     >
       {unknown ? (
-        <p className="text-foreground-muted text-sm">
+        <p className="text-sm text-foreground-muted">
           Planned migrations are unavailable for this operation.
         </p>
       ) : migrationCount === 0 ? (
-        <p className="text-foreground-muted text-sm">No migration recorded for this operation.</p>
+        <p className="text-sm text-foreground-muted">No migration recorded for this operation.</p>
       ) : (
         <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
       )}
@@ -197,15 +197,15 @@ export function OperationRowFrame({
         />
         <span className="flex min-w-0 grow basis-40 flex-col gap-0.5">
           <span className="break-words">{getOperationTitle(operation)}</span>
-          <span className="text-foreground-muted text-xs">
-            <span className="wrap-anywhere font-mono">{getOperationPath(operation)}</span>
+          <span className="text-xs text-foreground-muted">
+            <span className="font-mono wrap-anywhere">{getOperationPath(operation)}</span>
             {migrationCount > 0 && <> · {pluralize(migrationCount, "migration")}</>}
           </span>
           <SchemaChangeOperationDiffInline operation={operation} />
         </span>
         <span
           className={classNames(
-            "wrap-anywhere ml-auto flex max-w-full flex-col items-end gap-0.5 text-right tabular-nums",
+            "ml-auto flex max-w-full flex-col items-end gap-0.5 text-right wrap-anywhere tabular-nums",
             // A reason is a sentence, so it wraps instead of squeezing the title of the operation.
             isInvalid ? "max-w-xs text-pretty" : "shrink-0"
           )}

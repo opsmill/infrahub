@@ -63,7 +63,7 @@ function ObjectGroupItem({ objectId, group }: ObjectGroupItemProps) {
               undefined,
               GROUP_MEMBERS_RELATIONSHIP
             )}
-            className="font-light text-sm hover:underline"
+            className="text-sm font-light hover:underline"
           >
             {pluralize(group.members.count, "member")}
           </Link>
@@ -114,7 +114,7 @@ function RemoveGroupButton({ objectId, group }: ObjectGroupItemProps) {
           onPress={() => setShowDeleteModal(true)}
           data-testid="leave-group-button"
         >
-          <Icon icon="mdi:link-variant-remove" className="text-danger text-lg" />
+          <Icon icon="mdi:link-variant-remove" className="text-lg text-danger" />
         </Button>
       </Tooltip>
 

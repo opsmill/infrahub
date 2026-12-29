@@ -94,7 +94,7 @@ export function IpPoolForm({
               label: (
                 <div className="flex w-full items-center justify-between">
                   <span>{schema.label}</span>
-                  <span className="text-subtle-muted text-xs">{schema.namespace}</span>
+                  <span className="text-xs text-subtle-muted">{schema.namespace}</span>
                 </div>
               ),
             };

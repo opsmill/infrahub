@@ -98,6 +98,20 @@ to a token:
   Seed one only when all three hold: the family is complete, its values come from the call sites it
   will replace, and the consuming ticket exists. A lone unconsumed token is dead code.
 
+## Class order
+
+`lint/nursery/useTailwindSortedClasses` runs at **`error`** in the whole workspace. It puts classes in
+the order in which Tailwind v4 writes its CSS, and `pnpm biome:fix` applies that order.
+
+- **Declare a theme value, utility or variant in CSS, not in `tailwind.config.js`.** Biome reads the
+  file named in `tailwind.stylesheet` of each package's `biome.jsonc`, and the files it imports. It
+  does not read `tailwind.config.js`, so it treats the colors declared there (`text-custom-blue-700`)
+  as unknown and puts them first.
+- **Order changes the result when two classes of one string conflict inside `classNames` or `cn`,**
+  because the last one wins. These helpers do not know `text-xxs` and take it for a color:
+  `classNames("text-xxs text-white")` drops `text-xxs`. Put the two on separate elements, or in a plain
+  `className`.
+
 ## Arbitrary values
 
 `lint/nursery/noTailwindArbitraryValue` runs at **`error`** in `frontend/app`. It reports arbitrary
@@ -107,19 +121,13 @@ grammar node and are structurally exempt, so there is no need to work around fal
 
 Two things about the config are worth knowing before you change it:
 
-- The rule reads `class`/`className` plus the attributes listed in `biome.jsonc`. This codebase has
-  **24 class-carrying props** (`loadingClassName`, `textareaClassName`, `scrollBarClassName`, …), and
-  a class arriving through one that is not listed is invisible to the rule. Add new ones to
-  `options.attributes` when you introduce them.
-- `options.functions` **is** needed, and defaults to empty. Without it, a helper call is only
-  checked when it sits directly inside a listed attribute (`className={classNames("w-[400px]")}`);
-  the same call assigned to a variable first is invisible to the rule. `classNames` is this
-  codebase's dominant helper at ~270 call sites, so it is listed along with the other helpers
-  actually in use here — plus `tv`, because `packages/ui` is built on `tailwind-variants` and it
-  is the one name likely to arrive later. Add a helper when you introduce it, rather than carrying
-  names the tree does not use. Add it also to `useSortedClasses` in `frontend/biome.jsonc`, which
-  keeps a second list (it also covers `cn` from `packages/ui`): a helper missing there has its
-  classes checked but never sorted.
+- `tailwind.attributes` in `frontend/app/biome.jsonc` lists the props that carry classes, `class` and
+  `className` included. The rule does not check a class string written directly in a prop missing from
+  the list, so add each new one (`loadingClassName`, `textareaClassName`, …) when you introduce it.
+- `tailwind.mergeFunctions` and `tailwind.variantFunctions` in `frontend/biome.jsonc` list the class
+  helpers for the whole workspace, in addition to those of the `ultracite` preset. A call to a listed
+  helper is checked wherever it sits, also when it is assigned to a variable first. Add a helper when
+  you introduce it, rather than carrying names the tree does not use.
 
 Prefer, in order: an on-scale utility (`min-w-33`) → an existing token (`text-xxs`, `bg-accent`) →
 a new token in `theme.css` → a suppression. Reach for a suppression last, and only for one of these:

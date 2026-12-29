@@ -42,7 +42,7 @@ export function JsonValueButton({
         onPress={() => setIsOpen(true)}
         aria-label={`View ${attributeLabel} ${subtitle}`}
         className={classNames(
-          "min-w-0 max-w-full justify-start font-mono font-normal hover:underline",
+          "max-w-full min-w-0 justify-start font-mono font-normal hover:underline",
           className
         )}
       >

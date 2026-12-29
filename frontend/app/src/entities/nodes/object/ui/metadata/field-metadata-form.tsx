@@ -87,12 +87,12 @@ export function FieldMetadataForm({
       />
 
       {serverError && (
-        <p role="alert" className="border-border-strong border-t p-2 text-danger text-xs">
+        <p role="alert" className="border-t border-border-strong p-2 text-xs text-danger">
           {serverError}
         </p>
       )}
 
-      <Row className="justify-end gap-2 border-border-strong border-t p-2">
+      <Row className="justify-end gap-2 border-t border-border-strong p-2">
         <Button variant="outline" size="xs" onPress={onCancel}>
           Cancel
         </Button>

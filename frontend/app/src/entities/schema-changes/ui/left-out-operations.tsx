@@ -17,7 +17,7 @@ export function LeftOutOperations({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h4 className="flex items-center gap-2 font-medium text-sm">
+      <h4 className="flex items-center gap-2 text-sm font-medium">
         Operations left out
         <CountBadge count={leftOut.length} variant="pill" />
       </h4>

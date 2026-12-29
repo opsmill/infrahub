@@ -25,8 +25,8 @@ export function FilterKindSelect({
         <div
           className={classNames(
             inputStyle,
-            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
-            "min-w-33 max-w-75 cursor-pointer"
+            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo has-[>:last-child:focus]:outline-hidden",
+            "max-w-75 min-w-33 cursor-pointer"
           )}
         >
           <div className="flex grow flex-wrap gap-2">{value && schemaKindLabel[value]}</div>

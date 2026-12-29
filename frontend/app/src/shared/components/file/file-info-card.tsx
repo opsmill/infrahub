@@ -28,9 +28,9 @@ export function FileInfoCard({
     <Row className="overflow-hidden">
       <FileIconComponent className="size-5 shrink-0 text-subtle-muted" />
       <div className="min-w-0 flex-1 truncate">
-        <p className="truncate font-medium text-foreground text-sm">{fileName}</p>
+        <p className="truncate text-sm font-medium text-foreground">{fileName}</p>
         {(fileSize !== undefined || contentType) && (
-          <p className="mt-0.5 text-foreground-muted text-xs">
+          <p className="mt-0.5 text-xs text-foreground-muted">
             {[fileSize !== undefined && formatFileSize(fileSize), contentType]
               .filter(Boolean)
               .join(" • ")}

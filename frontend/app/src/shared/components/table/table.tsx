@@ -36,13 +36,13 @@ export const Table = ({ columns, rows, className }: TableProps) => {
           className
         )}
       >
-        <thead className="rounded-md border-border-strong border-b bg-table-cell-pinned text-left">
+        <thead className="rounded-md border-b border-border-strong bg-table-cell-pinned text-left">
           <tr>
             {columns.map((column) => (
               <th
                 key={column.name}
                 scope="col"
-                className="p-2 font-semibold text-foreground text-xs"
+                className="p-2 text-xs font-semibold text-foreground"
               >
                 {column.label}
               </th>
@@ -65,7 +65,7 @@ export const Table = ({ columns, rows, className }: TableProps) => {
                   <td key={index} className="p-0">
                     {cellLink && (
                       <Link
-                        className="whitespace-wrap flex items-center px-2 py-1 text-foreground text-xs"
+                        className="whitespace-wrap flex items-center px-2 py-1 text-xs text-foreground"
                         to={cellLink}
                       >
                         {renderRowValue(row.values[column.name])}
@@ -73,7 +73,7 @@ export const Table = ({ columns, rows, className }: TableProps) => {
                     )}
 
                     {!cellLink && (
-                      <div className="whitespace-wrap flex items-center px-2 py-1 text-foreground text-xs">
+                      <div className="whitespace-wrap flex items-center px-2 py-1 text-xs text-foreground">
                         {renderRowValue(row.values[column.name])}
                       </div>
                     )}

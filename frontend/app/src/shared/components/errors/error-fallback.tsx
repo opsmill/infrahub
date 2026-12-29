@@ -45,13 +45,13 @@ function ErrorFallback({ error, onReset }: ErrorFallbackProps) {
         <CardContent>
           <Col className="items-center gap-4">
             <div>
-              <h1 className="font-semibold text-lg">Uh-oh, something went wrong :(</h1>
+              <h1 className="text-lg font-semibold">Uh-oh, something went wrong :(</h1>
 
               <p className="flex items-center gap-1">
                 You might have encounter a{" "}
                 <Icon
                   icon="mdi:bug"
-                  className="relative cursor-pointer text-custom-blue-600 text-xl transition-all"
+                  className="text-custom-blue-600 relative cursor-pointer text-xl transition-all"
                   style={bugPosition}
                   onMouseEnter={handleMoveOnBug}
                   onClick={handleMoveOnBug}
@@ -68,14 +68,14 @@ function ErrorFallback({ error, onReset }: ErrorFallbackProps) {
             </Row>
 
             <Col className="gap-1">
-              <p className="font-medium text-xs">
+              <p className="text-xs font-medium">
                 Press{" "}
                 <Kbd keys={["enter"]} keyClassName="relative top-px mr-1">
                   enter
                 </Kbd>{" "}
                 to try again
               </p>
-              <p className="font-medium text-xs">
+              <p className="text-xs font-medium">
                 Press{" "}
                 <Kbd keys={["delete"]} keyClassName="mr-1">
                   backspace
@@ -84,7 +84,7 @@ function ErrorFallback({ error, onReset }: ErrorFallbackProps) {
               </p>
             </Col>
 
-            <p className="text-foreground-muted text-xs">
+            <p className="text-xs text-foreground-muted">
               If this was unexpected, please reach out to us on{" "}
               <a
                 className="underline"
@@ -109,7 +109,7 @@ function ErrorFallback({ error, onReset }: ErrorFallbackProps) {
       </Card>
 
       {error?.stack && (
-        <Accordion className="text-foreground-muted text-sm" title="View error stack">
+        <Accordion className="text-sm text-foreground-muted" title="View error stack">
           <pre className="rounded-sm bg-danger-surface p-2 text-danger">{error.stack}</pre>
         </Accordion>
       )}

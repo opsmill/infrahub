@@ -84,7 +84,7 @@ interface PendingPushDetailsProps {
 
 function PendingPushDetails({ pushState }: PendingPushDetailsProps) {
   if (pushState.status === "none") {
-    return <p className="px-3 py-2 text-foreground-muted text-sm">Nothing pending</p>;
+    return <p className="px-3 py-2 text-sm text-foreground-muted">Nothing pending</p>;
   }
 
   // While a retry runs, the cause and the message of the last failure no longer apply.

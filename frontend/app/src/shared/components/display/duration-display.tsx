@@ -27,7 +27,7 @@ export const DurationDisplay = (props: DateDisplayProps) => {
   return (
     <span className="flex flex-wrap items-center">
       <Tooltip message={tooltip} nonInteractiveTrigger>
-        <span className="font-normal text-xs">
+        <span className="text-xs font-normal">
           {formatDistanceStrict(
             date ? new Date(date) : new Date(),
             endDate ? new Date(endDate) : new Date()

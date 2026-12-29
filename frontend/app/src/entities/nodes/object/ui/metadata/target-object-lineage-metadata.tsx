@@ -32,7 +32,7 @@ export function TargetObjectLineageMetadata({ state }: TargetObjectLineageMetada
   if (state.status === "error") {
     return (
       <TargetObjectLineageMetadataFrame>
-        <p role="alert" className="py-1.5 text-danger text-xs">
+        <p role="alert" className="py-1.5 text-xs text-danger">
           Cannot load the owners and sources given to target objects: {state.message}
         </p>
       </TargetObjectLineageMetadataFrame>

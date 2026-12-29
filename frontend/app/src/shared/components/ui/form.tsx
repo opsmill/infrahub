@@ -90,7 +90,7 @@ export const Form = <TValues extends FieldValues = FieldValues>({
         }}
         className={classNames(
           // A control scrolled into view at the bottom edge must land above the pinned buttons and the padding beneath them; the buttons themselves are always in view, and list options keep their own scrolling.
-          "timeline-scope-form-end space-y-6 has-[>[data-form-actions]]:[&_:is(input,textarea,select,button,[contenteditable]):not([data-form-actions]_*)]:scroll-mb-24",
+          "space-y-6 timeline-scope-form-end has-[>[data-form-actions]]:[&_:is(input,textarea,select,button,[contenteditable]):not([data-form-actions]_*)]:scroll-mb-24",
           className
         )}
         {...props}
@@ -191,7 +191,7 @@ export const FormMessage = ({
 
   return (
     <p
-      className={classNames("text-foreground-muted text-sm", error && "text-danger", className)}
+      className={classNames("text-sm text-foreground-muted", error && "text-danger", className)}
       {...props}
     >
       {message}
@@ -211,13 +211,13 @@ export const FormActions = ({ className, ...props }: FormActionsProps) => (
     <Row
       data-form-actions
       className={classNames(
-        "pinned-until-form-end sticky bottom-0 -mt-3.25 mb-0 justify-end border-t border-b-0 py-3",
+        "sticky bottom-0 -mt-3.25 mb-0 pinned-until-form-end justify-end border-t border-b-0 py-3",
         className
       )}
       {...props}
     />
     {/* One pixel tall so sub-pixel layout at the end of the form never reads as pinned, and pulled into the bar so it adds no space. */}
-    <div className="view-timeline-form-end -mt-px h-px" aria-hidden />
+    <div className="-mt-px h-px view-timeline-form-end" aria-hidden />
   </>
 );
 

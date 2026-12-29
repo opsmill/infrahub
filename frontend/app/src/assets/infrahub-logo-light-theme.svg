@@ -11,7 +11,7 @@
   />
   <mask
     id="logo-light-theme-mask"
-    style="mask-type:luminance"
+    style="mask-type: luminance;"
     maskUnits="userSpaceOnUse"
     x="5"
     y="5"

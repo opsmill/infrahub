@@ -15,18 +15,35 @@ import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-sch
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import { SchemaReadyContext } from "@/entities/schema/ui/providers/schema-provider";
 
-export function getObjectForEditingQueryOptions(params: GetObjectForEditingParams) {
-  const { objectKind, objectId, extraRelationshipNames, branchName, atDate } = params;
-
+export function getObjectForEditingQueryOptions({
+  schema,
+  templateTarget,
+  objectKind,
+  objectId,
+  extraRelationshipNames,
+  branchName,
+  atDate,
+}: GetObjectForEditingParams) {
   return queryOptions({
     queryKey: objectItemEditQueryKeys.detail({
+      schema,
+      templateTarget,
       objectKind,
       objectId,
       extraRelationshipNames,
       branchName,
       atDate,
     }),
-    queryFn: () => getObjectForEditing(params),
+    queryFn: () =>
+      getObjectForEditing({
+        schema,
+        templateTarget,
+        objectKind,
+        objectId,
+        extraRelationshipNames,
+        branchName,
+        atDate,
+      }),
   });
 }
 

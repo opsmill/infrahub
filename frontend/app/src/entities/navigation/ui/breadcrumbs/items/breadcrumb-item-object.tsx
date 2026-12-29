@@ -69,14 +69,14 @@ export function BreadcrumbItemObject({
         <Col className="gap-0 py-0.5">
           <Link
             to={getObjectDetailsUrl(node.__typename)}
-            className="truncate text-foreground-muted text-xs leading-3.5 hover:underline"
+            className="truncate text-xs leading-3.5 text-foreground-muted hover:underline"
           >
             {schema?.label}
           </Link>
 
           <Link
             to={getObjectDetailsUrl(node.__typename, node.id)}
-            className="truncate font-medium text-sm leading-4 hover:underline"
+            className="truncate text-sm leading-4 font-medium hover:underline"
           >
             {getNodeLabel(node)}
           </Link>

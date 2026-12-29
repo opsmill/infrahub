@@ -50,7 +50,7 @@ export function AttemptError({ children, isRaw = false }: { children: string; is
   return (
     <p
       className={classNames(
-        "wrap-anywhere whitespace-pre-line rounded-md bg-content-strong px-3 py-2 text-foreground",
+        "rounded-md bg-content-strong px-3 py-2 wrap-anywhere whitespace-pre-line text-foreground",
         isRaw ? "font-mono text-xs leading-5" : "text-sm"
       )}
     >
@@ -68,7 +68,7 @@ export function NotAppliedMigrations({ migrations }: { migrations: SchemaChangeM
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-foreground-muted text-xs">
+      <span className="text-xs text-foreground-muted">
         {pluralize(migrations.length, "migration")}:{" "}
         {[...counts]
           .map(
@@ -84,10 +84,10 @@ export function NotAppliedMigrations({ migrations }: { migrations: SchemaChangeM
               <AttemptStatusText status={migration.status} />
               <span className="font-mono">{migration.migration_name}</span>
               <span className="text-foreground-muted">on</span>
-              <span className="wrap-anywhere font-mono">{migration.path}</span>
+              <span className="font-mono wrap-anywhere">{migration.path}</span>
             </span>
             {migration.errors.map((error) => (
-              <span key={error} className="wrap-anywhere pl-5 text-danger">
+              <span key={error} className="pl-5 wrap-anywhere text-danger">
                 {error}
               </span>
             ))}

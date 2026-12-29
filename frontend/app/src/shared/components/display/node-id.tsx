@@ -11,7 +11,7 @@ export function NodeId({ id, className }: NodeIdProps) {
   return (
     <Row className={classNames("min-w-0 gap-1 text-sm", className)}>
       <span className="shrink-0">ID</span>
-      <span className="min-w-0 truncate font-mono text-foreground-muted text-xs">{id}</span>
+      <span className="min-w-0 truncate font-mono text-xs text-foreground-muted">{id}</span>
       <CopyToClipboardButton data={id} aria-label="Copy ID" />
     </Row>
   );

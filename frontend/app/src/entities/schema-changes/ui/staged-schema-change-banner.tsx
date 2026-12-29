@@ -39,7 +39,7 @@ function Banner({ branchName }: { branchName: string }) {
     >
       <Icon icon={STAGED_ICON} aria-hidden="true" className="size-4 shrink-0 text-info" />
       <span className="min-w-0 grow basis-48">
-        The branch <span className="wrap-anywhere font-semibold">{branchName}</span> has a staged
+        The branch <span className="font-semibold wrap-anywhere">{branchName}</span> has a staged
         schema.
       </span>
       <LinkButton

@@ -40,10 +40,10 @@ export const SearchDocs = () => {
             to={INFRAHUB_API_SERVER_URL + doc.url}
             className="flex-col items-start gap-0"
           >
-            <div title={doc.title} className="max-w-full truncate font-medium text-sm">
+            <div title={doc.title} className="max-w-full truncate text-sm font-medium">
               {doc.title}
             </div>
-            <div title={breadcrumb} className="max-w-full truncate text-foreground-muted text-xs">
+            <div title={breadcrumb} className="max-w-full truncate text-xs text-foreground-muted">
               {breadcrumb}
             </div>
           </SearchAnywhereItem>

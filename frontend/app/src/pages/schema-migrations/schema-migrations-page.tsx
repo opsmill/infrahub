@@ -15,7 +15,7 @@ export function SchemaMigrationsPage() {
         description={
           <>
             Review schema revisions on{" "}
-            <span className="font-mono text-foreground text-xs">{currentBranch.name}</span>,
+            <span className="font-mono text-xs text-foreground">{currentBranch.name}</span>,
             including operations and migrations.
           </>
         }

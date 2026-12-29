@@ -69,7 +69,7 @@ function StagedSchema() {
         icon={<Icon icon="mdi:file-document-edit-outline" className="mb-2 text-3xl" />}
         title="No staged schema"
         message={
-          <p className="max-w-prose text-pretty text-center">
+          <p className="max-w-prose text-center text-pretty">
             Staging lets you review schema changes and see which objects they would affect before
             applying them to this branch.
           </p>
@@ -97,7 +97,7 @@ export function StagedSchemaPage() {
         description={
           <>
             Review the changes staged for{" "}
-            <span className="font-mono text-foreground text-xs">{branchName}</span> before applying
+            <span className="font-mono text-xs text-foreground">{branchName}</span> before applying
             them.
           </>
         }

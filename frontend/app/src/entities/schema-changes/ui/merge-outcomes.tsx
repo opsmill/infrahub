@@ -90,7 +90,7 @@ export function MergeTotals({
   incomplete?: boolean;
 }) {
   return (
-    <p className="text-foreground-muted text-sm">
+    <p className="text-sm text-foreground-muted">
       {partial && "At least "}
       <Count count={changes} word="schema revision" />
       {" → "}

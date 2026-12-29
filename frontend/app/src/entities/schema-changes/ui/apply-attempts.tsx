@@ -44,7 +44,7 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
                 <DateDisplay
                   date={attempt.at}
                   fullTimestamp
-                  className="text-foreground-muted text-xs"
+                  className="text-xs text-foreground-muted"
                 />
               </span>
               {getUnrepeatedErrors([attempt.error], getMigrationErrors(attempt.migrations)).map(
@@ -55,7 +55,7 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
                 )
               )}
               {attempt.failing_objects === "CURRENT_IMPACT" && hasValidations && (
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground-muted text-xs">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
                   <span>The impact that refused it is the current one and lists its objects.</span>
                   <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
                     View the failing objects
@@ -63,7 +63,7 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
                 </span>
               )}
               {attempt.failing_objects === "NO_LONGER_STORED" && change.impact && (
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground-muted text-xs">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
                   <span>
                     Its failing objects are no longer stored: the impact was calculated again on{" "}
                     <DateDisplay

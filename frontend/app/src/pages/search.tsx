@@ -45,7 +45,7 @@ export function Component() {
   return (
     <Content.Card className="flex min-h-0 grow flex-col overflow-hidden">
       <header className="flex shrink-0 items-center gap-4 border-b p-4">
-        <h1 className="font-semibold text-lg">Search</h1>
+        <h1 className="text-lg font-semibold">Search</h1>
 
         <SearchResultsField
           ref={fieldRef}

@@ -38,8 +38,8 @@ export default function TabUpdatePassword() {
       <main className="p-2">
         <Card className="m-auto w-full max-w-md">
           <CardContent>
-            <h3 className="mb-2 font-semibold leading-6">Password managed externally</h3>
-            <p className="text-foreground-muted text-sm">
+            <h3 className="mb-2 leading-6 font-semibold">Password managed externally</h3>
+            <p className="text-sm text-foreground-muted">
               This account authenticates through an external directory. Change your password in the
               directory provider; local password updates are not accepted.
             </p>
@@ -53,7 +53,7 @@ export default function TabUpdatePassword() {
     <main className="p-2">
       <Card className="m-auto w-full max-w-md">
         <CardContent>
-          <h3 className="mb-4 font-semibold leading-6">Update your password</h3>
+          <h3 className="mb-4 leading-6 font-semibold">Update your password</h3>
 
           <Form
             onSubmit={async (formData) => {

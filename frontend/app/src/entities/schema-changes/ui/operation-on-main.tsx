@@ -36,13 +36,13 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h4 id={headingId} className="font-medium text-sm">
+      <h4 id={headingId} className="text-sm font-medium">
         On {target}
         {location.historical && " at last check"}
       </h4>
 
       {result.state === "NOT_CHECKED" && (
-        <p className="text-foreground-muted text-sm">
+        <p className="text-sm text-foreground-muted">
           Not checked against {target}: the merge would be refused before this operation.
         </p>
       )}
@@ -55,13 +55,13 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
       )}
 
       {incomplete && result.state !== "NOT_CHECKED" && (
-        <p className="text-foreground-muted text-sm">Only part of this check is available.</p>
+        <p className="text-sm text-foreground-muted">Only part of this check is available.</p>
       )}
 
       {result.failedValidations.map((validation) => (
         <div key={validation.id} className="flex flex-col gap-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
+            <span className="font-mono text-xs wrap-anywhere">{validation.path}</span>
             <span className="text-foreground-muted">
               {getMigrationLabel(validation.constraint_name)}
             </span>
@@ -71,7 +71,7 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
               </span>
             )}
           </p>
-          {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
+          {validation.error && <p className="text-sm text-danger">{validation.error}</p>}
           {validation.failing_nodes.total > 0 && (
             <PagedFailingObjects
               branchName={location.branchName}
@@ -87,7 +87,7 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
       {result.state !== "NOT_CHECKED" &&
         (result.migrations.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <h5 className="flex items-center gap-2 font-medium text-sm">
+            <h5 className="flex items-center gap-2 text-sm font-medium">
               Migrations on {target}
               <CountBadge count={result.migrations.length} variant="pill" />
             </h5>
@@ -98,7 +98,7 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
           </div>
         ) : (
           !result.leftOut &&
-          !incomplete && <p className="text-foreground-muted text-sm">No migration on {target}.</p>
+          !incomplete && <p className="text-sm text-foreground-muted">No migration on {target}.</p>
         ))}
     </section>
   );

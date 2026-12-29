@@ -110,7 +110,7 @@ export function SchemaChangeOperations(
 
   return (
     <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-4">
-      <h2 id="schema-change-operations-title" className="font-semibold text-base">
+      <h2 id="schema-change-operations-title" className="text-base font-semibold">
         {data ? pluralize(data.count, "operation") : "Operations"}{" "}
         {"fromMain" in props && <>on {props.fromMain.targetLabel} </>}
         <Explanation label="About operations">

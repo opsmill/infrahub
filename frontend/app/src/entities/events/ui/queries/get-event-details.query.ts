@@ -5,11 +5,11 @@ import {
   getEventDetails,
 } from "@/entities/events/domain/use-cases/get-event-details";
 
-export function getEventDetailsQueryOptions(params: GetEventDetailsParams) {
+export function getEventDetailsQueryOptions({ id }: GetEventDetailsParams) {
   return queryOptions({
-    queryKey: ["events", params.id],
+    queryKey: ["events", id],
     queryFn: () => {
-      return getEventDetails(params);
+      return getEventDetails({ id });
     },
   });
 }

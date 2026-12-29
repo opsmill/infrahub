@@ -24,8 +24,7 @@ export type FailedRepository =
   | { status: "error"; repository: BranchGitRepository; message: string };
 
 export type UnloadedRepository =
-  | { status: "pending"; repository: BranchGitRepository }
-  | FailedRepository;
+  { status: "pending"; repository: BranchGitRepository } | FailedRepository;
 
 // `repositories` is ordered worst first, and `counts` follows the same order.
 export type BranchGitStatus =

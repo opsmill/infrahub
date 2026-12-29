@@ -59,7 +59,7 @@ function WithDescriptionRender(args: ComponentProps<typeof RadioCardGroup>) {
         <RadioCard key={fruit.value} value={fruit.value}>
           <span className="flex flex-col gap-0.5">
             {fruit.label}
-            <span className="text-foreground-muted text-xs">Picked fresh this morning</span>
+            <span className="text-xs text-foreground-muted">Picked fresh this morning</span>
           </span>
         </RadioCard>
       ))}

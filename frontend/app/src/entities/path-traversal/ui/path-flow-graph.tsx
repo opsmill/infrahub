@@ -126,8 +126,8 @@ function NodeContextMenu({
         style={{ left: menu.x, top: menu.y }}
       >
         <div className="border-b px-3 py-1.5">
-          <div className="truncate font-medium text-xs">{menu.nodeLabel}</div>
-          <div className="truncate text-subtle-muted text-xxs">{menu.nodeKind}</div>
+          <div className="truncate text-xs font-medium">{menu.nodeLabel}</div>
+          <div className="truncate text-xxs text-subtle-muted">{menu.nodeKind}</div>
         </div>
         <a
           href={detailsUrl}
@@ -166,7 +166,7 @@ function NodeContextMenu({
                 onExcludeKind(menu.nodeKind);
                 onClose();
               }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger text-xs hover:bg-danger-surface"
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-danger hover:bg-danger-surface"
             >
               Exclude {menu.nodeKind}
             </button>

@@ -28,7 +28,7 @@ export function SearchResultsField({
   return (
     <div ref={ref} role="search" className={className}>
       <SearchFieldGroup className="h-11 py-0 pr-1.5 pl-3">
-        <Icon icon="mdi:magnify" className="shrink-0 text-accent text-xl" />
+        <Icon icon="mdi:magnify" className="shrink-0 text-xl text-accent" />
         <SearchFieldInput
           aria-label="Search"
           autoFocus

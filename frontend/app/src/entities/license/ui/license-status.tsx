@@ -80,7 +80,7 @@ function LicenseDetails() {
       {tag.note && (
         <>
           <Separator />
-          <p className="text-foreground-muted text-sm">{tag.note}</p>
+          <p className="text-sm text-foreground-muted">{tag.note}</p>
         </>
       )}
       {isError && (

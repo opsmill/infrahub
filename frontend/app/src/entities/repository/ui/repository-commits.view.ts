@@ -245,9 +245,7 @@ export const BRANCH_MERGE_FAILED =
   "The merge of this branch failed. Recover the merge before changing the branch.";
 
 export type ActionAccess =
-  | { status: "allowed" }
-  | { status: "pending" }
-  | { status: "denied"; reason: string };
+  { status: "allowed" } | { status: "pending" } | { status: "denied"; reason: string };
 
 const ALLOWED: ActionAccess = { status: "allowed" };
 const PENDING: ActionAccess = { status: "pending" };
@@ -325,12 +323,7 @@ export function getRebaseAccess({
 export type CommitLogStatusTone = "success" | "info" | "warning" | "neutral";
 
 export type CommitLogStatusIcon =
-  | "in-sync"
-  | "pending-import"
-  | "behind"
-  | "warning"
-  | "unknown"
-  | "running";
+  "in-sync" | "pending-import" | "behind" | "warning" | "unknown" | "running";
 
 export type CommitLogActionKind = "import" | "rebase" | "check";
 

@@ -128,7 +128,7 @@ function FilteredElements({
   return (
     <>
       {shownElements.length === 0 ? (
-        <p className="px-1 py-2 text-foreground-muted text-sm">No element matches “{query}”</p>
+        <p className="px-1 py-2 text-sm text-foreground-muted">No element matches “{query}”</p>
       ) : (
         <div className="max-h-96 overflow-auto rounded-lg border bg-table-frame">
           <DataTable
@@ -146,7 +146,7 @@ function FilteredElements({
         </div>
       )}
 
-      <p aria-live="polite" className="min-h-4 text-foreground-muted text-xs">
+      <p aria-live="polite" className="min-h-4 text-xs text-foreground-muted">
         {query.trim() !== "" &&
           `${shownElements.length} of ${pluralize(elements.length, "element")}`}
       </p>

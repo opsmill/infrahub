@@ -24,15 +24,10 @@ import type {
 export type AccountEvent = AccountLoggedInEventType | AccountLoggedOutEventType;
 
 export type BranchEvent =
-  | BranchCreatedEvent
-  | BranchMergedEvent
-  | BranchRebasedEvent
-  | BranchDeletedEvent;
+  BranchCreatedEvent | BranchMergedEvent | BranchRebasedEvent | BranchDeletedEvent;
 
 export type GroupAutoCreateEvent =
-  | GroupAutoCreatedEventType
-  | GroupAutoCreateRejectedEventType
-  | GroupAutoCreateCappedEventType;
+  GroupAutoCreatedEventType | GroupAutoCreateRejectedEventType | GroupAutoCreateCappedEventType;
 
 // The events query selects only these shared event fields for proposed change events.
 type CommonEventFields<T extends EventNodeInterface & { __typename: string }> = Pick<

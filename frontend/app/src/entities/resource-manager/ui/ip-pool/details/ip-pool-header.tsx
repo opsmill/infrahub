@@ -42,7 +42,7 @@ export function IpPoolHeader({ pool, schema, permission }: IpPoolHeaderProps) {
       <Row className="mb-3 items-start">
         <Col className="min-w-0 grow gap-0">
           <Row className="gap-1">
-            <h1 className="truncate font-bold text-xl" title={pool.name.value}>
+            <h1 className="truncate text-xl font-bold" title={pool.name.value}>
               {pool.name.value}
             </h1>
             <NodeMetadataPopover objectKind={pool.__typename} objectId={pool.id} />

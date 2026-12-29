@@ -96,7 +96,7 @@ export function ActionsMenu({ actions, label }: ActionsMenuProps) {
               <span className="flex flex-col">
                 <span className="tabular-nums">{a.label}</span>
                 {(a.reason ?? a.description) && (
-                  <span className="max-w-64 text-foreground-muted text-xs">
+                  <span className="max-w-64 text-xs text-foreground-muted">
                     {a.reason ?? a.description}
                   </span>
                 )}

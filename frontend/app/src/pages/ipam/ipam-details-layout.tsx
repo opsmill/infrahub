@@ -72,7 +72,7 @@ function IpamDetailsLayout({ objectSchema, objectId, permission }: IpamDetailsPa
   return (
     <FormContext value={{ parentSchema: objectSchema, parentData: data }}>
       <Col className="gap-0 overflow-hidden pt-2">
-        <Row className="gap-1.5 px-2.5 text-custom-blue-800 text-xs">
+        <Row className="text-custom-blue-800 gap-1.5 px-2.5 text-xs">
           <Icon icon={getSchemaIcon(objectSchema)} />
           {objectSchema.label}
         </Row>

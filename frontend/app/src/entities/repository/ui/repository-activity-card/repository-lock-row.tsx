@@ -18,7 +18,7 @@ export function RepositoryLockRow({ lock, isWorkerRunning }: RepositoryLockRowPr
       <IconMarker>
         <LockIcon className="size-3.5 shrink-0" />
       </IconMarker>
-      <span className="min-w-0 text-foreground-muted text-xs">
+      <span className="min-w-0 text-xs text-foreground-muted">
         Repository lock held by worker {lock.workerId}
         {lock.requestedAt && (
           <>

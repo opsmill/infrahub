@@ -38,7 +38,7 @@ export function BranchGitStateCell({ branch }: BranchGitStateCellProps) {
           <>
             {/* Only one tooltip shows at a time and the state already has its own, so the counts go on the n/N text. */}
             <Tooltip message={syncStatusCountsText} nonInteractiveTrigger>
-              <span className="text-foreground-muted text-xs">
+              <span className="text-xs text-foreground-muted">
                 {worstStatusCount?.count}/{total}
               </span>
             </Tooltip>

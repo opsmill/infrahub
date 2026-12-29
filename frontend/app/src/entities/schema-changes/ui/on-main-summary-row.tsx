@@ -70,7 +70,7 @@ export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
           </span>
         )}
         {step?.target_version != null && (
-          <span className="text-foreground-muted text-xs">
+          <span className="text-xs text-foreground-muted">
             Would become{" "}
             <span className="font-mono">{formatSchemaChangeVersion(step.target_version)}</span> on{" "}
             {mainBranchName}

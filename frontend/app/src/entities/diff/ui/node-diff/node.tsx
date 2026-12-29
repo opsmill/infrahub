@@ -50,7 +50,7 @@ export function DiffNode({ sourceBranch, destinationBranch, node }: DiffNodeProp
       className={classNames(
         // biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: content-visibility and contain-intrinsic-size have no Tailwind utility or theme namespace
         "[contain-intrinsic-size:auto_68px] [content-visibility:auto]",
-        isSelectedOnNavigation && "ring-2 ring-custom-blue-500"
+        isSelectedOnNavigation && "ring-custom-blue-500 ring-2"
       )}
     >
       {rows.length > 0 && (

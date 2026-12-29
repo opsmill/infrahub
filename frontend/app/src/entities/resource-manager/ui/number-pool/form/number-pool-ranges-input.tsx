@@ -207,7 +207,7 @@ function NumberPoolRangeRowInput({
         </Button>
       </Row>
       {message && (
-        <p id={messageId} className="text-danger text-xs">
+        <p id={messageId} className="text-xs text-danger">
           {message}
         </p>
       )}
@@ -236,14 +236,14 @@ export function NumberPoolRangesInput() {
   return (
     <Col>
       <Col className="gap-0.5">
-        <h3 className="font-medium text-sm">Ranges</h3>
-        <p className="text-foreground-muted text-xs">
+        <h3 className="text-sm font-medium">Ranges</h3>
+        <p className="text-xs text-foreground-muted">
           Highest weight is used first. Ranges with equal weight are used from the lowest start.
         </p>
       </Col>
 
       {fields.length > 0 && (
-        <Row className="px-0.5 font-medium text-foreground-muted text-xs">
+        <Row className="px-0.5 text-xs font-medium text-foreground-muted">
           <span className={boundClassName}>Start</span>
           <span className={boundClassName}>End</span>
           <span className={weightClassName}>Weight</span>
@@ -262,7 +262,7 @@ export function NumberPoolRangesInput() {
       ))}
 
       {fields.length === 0 && (
-        <p className="rounded-lg border border-dashed px-3 py-2.5 text-foreground-muted text-sm">
+        <p className="rounded-lg border border-dashed px-3 py-2.5 text-sm text-foreground-muted">
           No ranges. The pool can't hand out numbers until you add one.
         </p>
       )}

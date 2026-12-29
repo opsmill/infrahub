@@ -142,7 +142,7 @@ function StatusBlock({ status, log, repository, actions }: StatusBlockProps) {
               <StatusText parts={status.headline} />
             </h2>
             {status.detail.length > 0 && (
-              <p className="max-w-3xl text-foreground text-sm">
+              <p className="max-w-3xl text-sm text-foreground">
                 <StatusText parts={status.detail} />
               </p>
             )}
@@ -218,7 +218,7 @@ function Freshness({
   if (!trackedRef && !checkedAt && !updatedAt) return null;
 
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 text-foreground-muted text-xs tabular-nums">
+    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-foreground-muted tabular-nums">
       {trackedRef && (
         <span className={FRESHNESS_ITEM_CLASS_NAME}>
           Tracking <InlineCode>{trackedRef}</InlineCode>

@@ -15,13 +15,13 @@ interface InfoRowProps {
 export function InfoRow({ label, value, isLoading, isCopyable = false }: InfoRowProps) {
   return (
     <Row className="min-h-7 justify-between gap-4">
-      <span className="text-foreground-muted text-sm">{label}</span>
+      <span className="text-sm text-foreground-muted">{label}</span>
       <Row>
         {isLoading ? (
           <Skeleton className="h-7 w-20" />
         ) : (
           <>
-            <span className="text-foreground text-sm">{value}</span>
+            <span className="text-sm text-foreground">{value}</span>
             {isCopyable && value && value !== UNAVAILABLE && (
               <CopyToClipboardButton data={value} aria-label={`Copy ${label}`} />
             )}

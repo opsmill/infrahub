@@ -33,8 +33,8 @@ export function FailingNodeLink({
       ) : (
         <span>{label}</span>
       )}
-      {node.kind && <span className="font-mono text-foreground-muted text-xs">{node.kind}</span>}
-      {node.detail && <span className="text-foreground-muted text-xs">{node.detail}</span>}
+      {node.kind && <span className="font-mono text-xs text-foreground-muted">{node.kind}</span>}
+      {node.detail && <span className="text-xs text-foreground-muted">{node.detail}</span>}
     </li>
   );
 }
@@ -61,12 +61,12 @@ export function FailingNodeList({
         </ul>
       )}
       {notShown > 0 && (
-        <p className="px-3 text-foreground-muted text-xs">
+        <p className="px-3 text-xs text-foreground-muted">
           {pluralize(notShown, "more object")} not shown
         </p>
       )}
       {failingNodes.hidden_count > 0 && (
-        <p className="px-3 text-foreground-muted text-xs">
+        <p className="px-3 text-xs text-foreground-muted">
           {getHiddenFailingObjectsText(failingNodes.hidden_count)}
         </p>
       )}
@@ -92,7 +92,7 @@ export function SchemaChangeValidations({
   return (
     <div className="flex flex-col gap-2">
       {title && (
-        <h4 className="flex items-center gap-2 font-medium text-sm">
+        <h4 className="flex items-center gap-2 text-sm font-medium">
           {title}
           <CountBadge count={validations.count} variant="pill" />
         </h4>
@@ -102,7 +102,7 @@ export function SchemaChangeValidations({
           <li key={validation.id}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm">
               <span className="min-w-0 grow">
-                <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
+                <span className="font-mono text-xs wrap-anywhere">{validation.path}</span>
                 <span className="text-foreground-muted">
                   {" "}
                   · {getMigrationLabel(validation.constraint_name)}
@@ -117,7 +117,7 @@ export function SchemaChangeValidations({
               )}
             </div>
             {validation.error && (
-              <p className="px-3 pb-2 text-danger text-sm">{validation.error}</p>
+              <p className="px-3 pb-2 text-sm text-danger">{validation.error}</p>
             )}
             {validation.failing_nodes.total > 0 && (
               <FailingNodeList failingNodes={validation.failing_nodes} branchParam={branchParam} />
@@ -126,7 +126,7 @@ export function SchemaChangeValidations({
         ))}
       </ul>
       {notShown > 0 && (
-        <p className="text-foreground-muted text-xs">
+        <p className="text-xs text-foreground-muted">
           {pluralize(notShown, "more validation")} not shown
         </p>
       )}

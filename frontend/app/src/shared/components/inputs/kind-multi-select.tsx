@@ -53,7 +53,7 @@ export function KindMultiSelect({
         <Label htmlFor={id} className="inline-block w-fit">
           {label}
           {value.length > 0 && (
-            <span className="ml-1 font-normal text-foreground-muted text-xs">({value.length})</span>
+            <span className="ml-1 text-xs font-normal text-foreground-muted">({value.length})</span>
           )}
         </Label>
       )}
@@ -63,7 +63,7 @@ export function KindMultiSelect({
           <div
             className={classNames(
               inputStyle,
-              "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
+              "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo has-[>:last-child:focus]:outline-hidden",
               "cursor-pointer",
               className
             )}
@@ -120,7 +120,7 @@ export function KindMultiSelect({
                   onSelect={() => toggle(kind)}
                 >
                   <span className="truncate">{s.label ?? kind}</span>
-                  <span className="ml-auto text-subtle-muted text-xs">{s.namespace}</span>
+                  <span className="ml-auto text-xs text-subtle-muted">{s.namespace}</span>
                 </ComboboxItem>
               );
             })}

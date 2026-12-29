@@ -24,7 +24,7 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 
 export const InputUniqueTips = ({ className }: { className?: string }) => (
-  <span className={classNames("text-foreground-muted text-xs italic leading-3", className)}>
+  <span className={classNames("text-xs leading-3 text-foreground-muted italic", className)}>
     must be unique
   </span>
 );
@@ -173,7 +173,7 @@ export const ResetAction = ({ field, defaultValue }: ResetActionProps) => {
           }
           return field.onChange(fieldValue.fromDefault());
         }}
-        className="font-normal text-foreground-muted text-xs"
+        className="text-xs font-normal text-foreground-muted"
       >
         Set empty
       </Checkbox>

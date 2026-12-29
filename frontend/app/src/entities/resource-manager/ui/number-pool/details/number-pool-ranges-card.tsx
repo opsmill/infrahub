@@ -90,7 +90,7 @@ export function NumberPoolRangesCard({
 
   return (
     <Card className="overflow-hidden">
-      <div className="px-3 pt-2 pb-1 font-medium text-foreground-muted text-sm">Ranges</div>
+      <div className="px-3 pt-2 pb-1 text-sm font-medium text-foreground-muted">Ranges</div>
       <ListBox
         aria-label="Ranges"
         selectionMode="single"
@@ -109,7 +109,7 @@ export function NumberPoolRangesCard({
               <Text slot="label" className="font-medium tabular-nums">
                 {item.title}
               </Text>
-              <Text slot="description" className="text-foreground-muted text-xs">
+              <Text slot="description" className="text-xs text-foreground-muted">
                 {item.subtitle}
               </Text>
             </Row>

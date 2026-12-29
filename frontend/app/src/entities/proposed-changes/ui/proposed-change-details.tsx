@@ -175,7 +175,7 @@ export const ProposedChangeDetails = ({
       {!loadingCheck && !!checkCount && (
         <Card>
           <CardContent>
-            <Accordion title={<div className="font-normal text-xs">Actions in progress</div>}>
+            <Accordion title={<div className="text-xs font-normal">Actions in progress</div>}>
               <div className="mt-2">
                 <TaskDisplay
                   relatedNode={proposedChangeId}
@@ -201,7 +201,7 @@ export const ProposedChangeDetails = ({
 
                 <DateDisplay
                   date={proposedChangeData.description.updated_at}
-                  className="ml-auto font-normal text-foreground-muted text-xs"
+                  className="ml-auto text-xs font-normal text-foreground-muted"
                 />
               </CardHeader>
 
@@ -216,7 +216,7 @@ export const ProposedChangeDetails = ({
           <CardHeader className="flex items-center justify-between">
             <div
               onClick={() => navigate(path)}
-              className="cursor-pointer font-semibold text-base text-foreground leading-6 hover:underline"
+              className="cursor-pointer text-base leading-6 font-semibold text-foreground hover:underline"
             >
               Proposed change
             </div>

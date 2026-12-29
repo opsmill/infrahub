@@ -57,11 +57,11 @@ export function LineageMetadataSelect<TChoice extends string>(
 ) {
   if (!props.disabledReason) return <EditableLineageMetadataSelect {...props} />;
   return (
-    <div className="flex items-start gap-2 px-1 py-1 text-foreground-muted text-xs">
+    <div className="flex items-start gap-2 px-1 py-1 text-xs text-foreground-muted">
       <span className={classNames("shrink-0", props.rowLabelClassName ?? DEFAULT_ROW_LABEL_WIDTH)}>
         {props.label}
       </span>
-      <div className="wrap-anywhere min-w-0 flex-1">
+      <div className="min-w-0 flex-1 wrap-anywhere">
         <LineageMetadataNodeNames
           nodes={props.value}
           itemName={props.itemName}
@@ -136,7 +136,7 @@ function EditableLineageMetadataSelect<TChoice extends string>({
       selectionMode="multiple"
       value={selectedKeys}
       onChange={(keys) => change(keys.map(String))}
-      className={variant === "row" ? "w-full min-w-0" : "min-w-0 max-w-full"}
+      className={variant === "row" ? "w-full min-w-0" : "max-w-full min-w-0"}
     >
       <LineageMetadataSelectTrigger
         variant={variant}
@@ -165,7 +165,7 @@ function EditableLineageMetadataSelect<TChoice extends string>({
             emptyMessage={`No ${itemName} found`}
           >
             {choices && (
-              <ListBoxSection className="mb-1 border-border border-b pb-1">
+              <ListBoxSection className="mb-1 border-b border-border pb-1">
                 {choices.items.map((choice) => (
                   <SelectItem key={choice.id} id={choice.id} textValue={choice.label}>
                     {choice.label}
@@ -248,7 +248,7 @@ function LineageMetadataSelectTrigger({
       return (
         <Group
           ref={groupRef}
-          className="flex min-w-0 max-w-full items-start gap-1 rounded-md border border-input-border bg-input py-0.5 pr-0.5 pl-1 shadow-input transition-colors duration-150 ease-out focus-within:border-ring data-hovered:border-border-strong"
+          className="flex max-w-full min-w-0 items-start gap-1 rounded-md border border-input-border bg-input py-0.5 pr-0.5 pl-1 shadow-input transition-colors duration-150 ease-out focus-within:border-ring data-hovered:border-border-strong"
         >
           {tags.length > 0 && (
             <SelectValue className="flex min-w-0 justify-end">
@@ -327,7 +327,7 @@ function LineageMetadataTag({
     <Tag
       id={tag.id}
       textValue={label}
-      className="group/tag flex h-5 min-w-0 cursor-pointer items-center gap-1 overflow-hidden whitespace-nowrap rounded pr-px pl-1 text-foreground outline-hidden transition-colors duration-150 ease-out hover:bg-border data-focus-visible:bg-border"
+      className="group/tag flex h-5 min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded pr-px pl-1 whitespace-nowrap text-foreground outline-hidden transition-colors duration-150 ease-out hover:bg-border data-focus-visible:bg-border"
     >
       {({ allowsRemoving }) => (
         <>
@@ -342,7 +342,7 @@ function LineageMetadataTag({
             <Button
               slot="remove"
               excludeFromTabOrder
-              className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-muted opacity-0 transition-colors duration-150 ease-out group-hover/tag:opacity-100 data-hovered:bg-border-strong data-hovered:text-foreground group-data-focus-visible/tag:opacity-100"
+              className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-muted opacity-0 transition-colors duration-150 ease-out group-hover/tag:opacity-100 group-data-focus-visible/tag:opacity-100 data-hovered:bg-border-strong data-hovered:text-foreground"
             >
               <XIcon aria-hidden className="size-3" />
             </Button>

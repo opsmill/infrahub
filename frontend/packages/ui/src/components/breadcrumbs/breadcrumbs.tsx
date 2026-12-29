@@ -31,7 +31,7 @@ export function Breadcrumb({ children, className, ...props }: BreadcrumbProps) {
           <span
             role="presentation"
             aria-hidden="true"
-            className="select-none font-medium text-border-strong text-lg"
+            className="text-lg font-medium text-border-strong select-none"
           >
             /
           </span>
@@ -55,8 +55,7 @@ const breadcrumbItemVariants = tv({
 });
 
 export type BreadcrumbItemProps =
-  | AriaButtonProps
-  | (AriaLinkProps & { href: AriaLinkProps["href"] });
+  AriaButtonProps | (AriaLinkProps & { href: AriaLinkProps["href"] });
 
 export function BreadcrumbItem(props: BreadcrumbItemProps) {
   if ("href" in props) {

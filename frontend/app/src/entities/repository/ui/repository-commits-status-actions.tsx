@@ -90,7 +90,7 @@ export function RepositoryCommitsStatusActions({
           </Row>
         )}
         {deniedReason && (
-          <p id={reasonId} className="max-w-72 text-foreground-muted text-xs">
+          <p id={reasonId} className="max-w-72 text-xs text-foreground-muted">
             {deniedReason}
           </p>
         )}
@@ -190,7 +190,7 @@ function RebaseConfirm({
       onConfirm={onConfirm}
       description={
         <>
-          <span className="break-all font-semibold text-foreground">{branchName}</span> is rebased
+          <span className="font-semibold break-all text-foreground">{branchName}</span> is rebased
           on{" "}
           {defaultBranchName ? <InlineCode>{defaultBranchName}</InlineCode> : "the default branch"}.
           Every change on this branch is rebased: all its data and all its repositories, not only{" "}

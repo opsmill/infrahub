@@ -102,7 +102,7 @@ export function ModalDeleteBranch({
           Delete
         </Heading>
 
-        <p className="px-8 text-foreground-muted text-sm">{description}</p>
+        <p className="px-8 text-sm text-foreground-muted">{description}</p>
 
         <RadioGroup
           value={scope}
@@ -118,8 +118,8 @@ export function ModalDeleteBranch({
             )}
           >
             <div>
-              <div className="font-medium text-sm">Local only</div>
-              <div className="text-foreground-muted text-xs">
+              <div className="text-sm font-medium">Local only</div>
+              <div className="text-xs text-foreground-muted">
                 Remove the branch from Infrahub. The remote Git repository will not be affected.
               </div>
             </div>
@@ -134,8 +134,8 @@ export function ModalDeleteBranch({
             )}
           >
             <div>
-              <div className="font-medium text-sm">Local and remote</div>
-              <div className="text-foreground-muted text-xs">
+              <div className="text-sm font-medium">Local and remote</div>
+              <div className="text-xs text-foreground-muted">
                 Remove the branch from Infrahub and delete it from the remote Git repository.
               </div>
             </div>

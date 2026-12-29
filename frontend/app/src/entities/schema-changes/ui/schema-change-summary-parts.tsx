@@ -9,7 +9,7 @@ import { plural } from "@/entities/schema-changes/ui/schema-change.view";
 /** A value the reader looks for first, such as a branch name, set apart from the sentence. */
 export function Highlight({ children }: { children: React.ReactNode }) {
   return (
-    <span className="wrap-anywhere rounded bg-content-strong px-1 py-0.5 font-medium font-mono text-foreground text-xs">
+    <span className="rounded bg-content-strong px-1 py-0.5 font-mono text-xs font-medium wrap-anywhere text-foreground">
       {children}
     </span>
   );

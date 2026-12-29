@@ -93,7 +93,7 @@ function MergeStep({
           className="pointer-events-none absolute top-1/2 -left-7 hidden size-5 -translate-y-1/2 text-foreground-muted md:block"
         />
       )}
-      <div className="wrap-anywhere flex flex-wrap items-center gap-x-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2 text-sm wrap-anywhere">
         <span className="font-semibold">{title}</span>
         {isMain && (
           <Explanation label={`About changes from ${source}`}>
@@ -102,7 +102,7 @@ function MergeStep({
           </Explanation>
         )}
       </div>
-      <p className="wrap-anywhere text-foreground-muted text-xs">{where}</p>
+      <p className="text-xs wrap-anywhere text-foreground-muted">{where}</p>
       {steps && steps.length > 0 && operations && result ? (
         <>
           <MergeTotals
@@ -115,7 +115,7 @@ function MergeStep({
           {operations.total > 0 && <OperationCounts operations={operations} title={title} />}
         </>
       ) : (
-        <p className="wrap-anywhere text-foreground-muted text-sm tabular-nums">{countLabel()}</p>
+        <p className="text-sm wrap-anywhere text-foreground-muted tabular-nums">{countLabel()}</p>
       )}
       {error && (
         <SchemaChangeLoadFailed

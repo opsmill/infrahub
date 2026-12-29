@@ -136,13 +136,13 @@ const SchemaViewerTitle = ({ schema }: { schema: ModelSchema }) => {
       {schema.icon && (
         <Icon
           icon={schema.icon}
-          className="self-start rounded-sm border border-accent/20 p-2 text-accent text-xl"
+          className="self-start rounded-sm border border-accent/20 p-2 text-xl text-accent"
         />
       )}
 
       <div>
         <h1 className="font-semibold">{schema.label}</h1>
-        <p className="text-foreground-muted text-sm">{schema.description}</p>
+        <p className="text-sm text-foreground-muted">{schema.description}</p>
       </div>
     </header>
   );

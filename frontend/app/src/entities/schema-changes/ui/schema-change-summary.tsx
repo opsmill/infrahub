@@ -288,7 +288,7 @@ function ParentRevision({
       {isOtherBranch && (
         <>
           {" "}
-          of <span className="wrap-anywhere font-mono">{parent.branch}</span>
+          of <span className="font-mono wrap-anywhere">{parent.branch}</span>
         </>
       )}
     </span>
@@ -326,7 +326,7 @@ export function SchemaChangeSummaryFrame({
         <div className="flex min-h-7 flex-wrap items-start gap-x-3 gap-y-2">
           {header}
           {navigation && (
-            <div className="@2xl:order-4 order-3 ml-auto flex h-7 shrink-0 items-center">
+            <div className="order-3 ml-auto flex h-7 shrink-0 items-center @2xl:order-4">
               {navigation}
             </div>
           )}
@@ -399,7 +399,7 @@ export function SchemaChangeSummary({
       header={
         <>
           {change.version !== null && (
-            <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono font-semibold text-content text-xs tabular-nums">
+            <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono text-xs font-semibold text-content tabular-nums">
               <span className="sr-only">Revision </span>
               {formatSchemaChangeVersion(change.version)}
             </span>
@@ -410,13 +410,13 @@ export function SchemaChangeSummary({
             id="schema-change-title"
             tabIndex={-1}
             title={title}
-            className="@2xl:order-2 order-4 line-clamp-2 min-w-0 grow @2xl:basis-0 basis-full text-pretty break-words font-semibold text-lg leading-7 outline-none"
+            className="order-4 line-clamp-2 min-w-0 grow basis-full text-lg leading-7 font-semibold text-pretty break-words outline-none @2xl:order-2 @2xl:basis-0"
           >
             {title}
           </h2>
           <Badge
             variant={STATUS_TONE_BADGE[tone]}
-            className="@2xl:order-3 order-2 mt-0.5 shrink-0 gap-1"
+            className="order-2 mt-0.5 shrink-0 gap-1 @2xl:order-3"
           >
             <Icon icon={icon} aria-hidden="true" />
             {formatEnumValue(badgeStatus)}
@@ -425,8 +425,8 @@ export function SchemaChangeSummary({
       }
       meta={
         <>
-          <div className="flex min-w-0 items-center gap-0.5 text-foreground-muted text-xs">
-            <span className="wrap-anywhere font-mono">{change.name}</span>
+          <div className="flex min-w-0 items-center gap-0.5 text-xs text-foreground-muted">
+            <span className="font-mono wrap-anywhere">{change.name}</span>
             <CopyToClipboardButton
               data={change.name}
               aria-label="Copy the schema change name"
@@ -434,7 +434,7 @@ export function SchemaChangeSummary({
               className="relative text-foreground-muted before:absolute before:-inset-1.5"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-muted text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground-muted">
             <span className="inline-flex items-center gap-1">
               Created
               <DateDisplay

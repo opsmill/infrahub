@@ -112,11 +112,11 @@ function InstanceLabelField({ defaultLabel }: { defaultLabel: string | null }) {
                   onChange={(event) => field.onChange(toFieldValue(event.target.value))}
                 />
               </FormInput>
-              <p id={countId} className="mt-1 text-foreground-muted text-xs tabular-nums">
+              <p id={countId} className="mt-1 text-xs text-foreground-muted tabular-nums">
                 {count}/{INSTANCE_LABEL_MAX_LENGTH}
               </p>
               {showsDefaultHelp && (
-                <p id={defaultHelpId} className="mt-1 text-foreground-muted text-xs">
+                <p id={defaultHelpId} className="mt-1 text-xs text-foreground-muted">
                   Leave empty to use the deployment default: {defaultLabel}.
                 </p>
               )}

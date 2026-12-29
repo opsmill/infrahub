@@ -59,7 +59,7 @@ export function NumberPoolNodeAttributeSelect({
           {(item) => (
             <SelectItem textValue={item.label} className="items-baseline">
               <span className="min-w-0 truncate">{item.label}</span>
-              <Row className="in-[button]:hidden text-subtle-muted text-xs tabular-nums">
+              <Row className="text-xs text-subtle-muted tabular-nums in-[button]:hidden">
                 {item.limits && <span>{item.limits}</span>}
                 {item.unique && <span>Unique</span>}
               </Row>

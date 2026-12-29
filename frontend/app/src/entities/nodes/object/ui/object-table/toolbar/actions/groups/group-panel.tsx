@@ -17,7 +17,7 @@ export function GroupPanelHeader({
   return (
     <h3
       className={classNames(
-        "flex h-10 shrink-0 items-center border-b p-2 font-medium text-foreground-muted text-xs",
+        "flex h-10 shrink-0 items-center border-b p-2 text-xs font-medium text-foreground-muted",
         className
       )}
       {...props}

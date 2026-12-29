@@ -74,7 +74,7 @@ function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: Sch
         className="bg-border"
         elements={[{ value: (data.done / data.total) * 100, color: "var(--info)" }]}
       />
-      <span className="text-foreground-muted text-xs tabular-nums">
+      <span className="text-xs text-foreground-muted tabular-nums">
         {formatNumberDisplay(data.done)} of {pluralize(data.total, "migration")} done
       </span>
     </span>
@@ -272,7 +272,7 @@ export function StagedStatusRow({ change, state }: StagedRowProps) {
         {runningApply && (
           <>
             <ApplyProgress change={change} step={runningApply} />
-            <span className="text-foreground-muted text-xs">
+            <span className="text-xs text-foreground-muted">
               If the worker stopped, ask an administrator to confirm that the apply is no longer
               running, then use <code className="wrap-anywhere">infrahub recover apply BRANCH</code>{" "}
               with this branch’s name.

@@ -22,7 +22,7 @@ const HomeCardLink = ({ className, ...props }: LinkProps) => {
   return (
     <Link
       className={classNames(
-        "flex items-center font-normal text-foreground-muted text-sm hover:underline",
+        "flex items-center text-sm font-normal text-foreground-muted hover:underline",
         className
       )}
       {...props}

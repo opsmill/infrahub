@@ -59,8 +59,8 @@ export function LinkTab({
       end
       className={({ isActive }) =>
         classNames(
-          "transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring-halo",
-          "inline-flex h-11 scroll-m-10 items-center gap-2 truncate border-transparent border-b-2 px-3 py-2 font-medium text-sm",
+          "transition-all focus-visible:ring-2 focus-visible:ring-ring-halo focus-visible:outline-hidden",
+          "inline-flex h-11 scroll-m-10 items-center gap-2 truncate border-b-2 border-transparent px-3 py-2 text-sm font-medium",
           isActive
             ? "border-custom-blue-600 text-custom-blue-600"
             : "text-foreground-muted hover:border-border-strong hover:text-foreground",

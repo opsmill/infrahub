@@ -14,12 +14,17 @@ export function useGetBeforeMergeFailingNodes(
   { enabled }: { enabled: boolean }
 ) {
   const { offset, ...validation } = params;
-  const validationKey = schemaChangesQueryKeys.beforeMergeFailingNodes(validation);
   return useQuery({
-    queryKey: [...validationKey, offset],
+    queryKey: [...schemaChangesQueryKeys.beforeMergeFailingNodes(validation), offset],
     queryFn: () =>
-      getBeforeMergeFailingNodes({ ...params, limit: SCHEMA_CHANGE_FAILING_NODES_LIMIT }),
-    placeholderData: keepPreviousDataWithin(validationKey),
+      getBeforeMergeFailingNodes({
+        ...validation,
+        offset,
+        limit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,
+      }),
+    placeholderData: keepPreviousDataWithin(
+      schemaChangesQueryKeys.beforeMergeFailingNodes(validation)
+    ),
     enabled,
   });
 }

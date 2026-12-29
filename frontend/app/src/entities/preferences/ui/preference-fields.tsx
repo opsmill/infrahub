@@ -170,7 +170,7 @@ export function DateFormatField({
           />
         </div>
         <div className="min-w-0 flex-1 truncate">
-          <p id={exampleId} className="truncate text-foreground-muted text-xs">
+          <p id={exampleId} className="truncate text-xs text-foreground-muted">
             Example: {example}
           </p>
         </div>

@@ -15,6 +15,7 @@ import {
 
 export function getRepositoryPushStateQueryOptions(params: GetRepositoryPushStateParams) {
   return queryOptions({
+    // biome-ignore lint/nursery/useTanstackQueryExhaustiveDependencies: only the default branch holds the push state
     queryKey: repositoriesQueryKeys.pushState({ repositoryId: params.repositoryId }),
     queryFn: () => getRepositoryPushState(params),
     // No run reports the end of a push or of an abandon, so the state polls while pushes are pending.

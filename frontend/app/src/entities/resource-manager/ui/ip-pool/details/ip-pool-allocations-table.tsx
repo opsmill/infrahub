@@ -66,11 +66,11 @@ export function IpPoolAllocationsTable({
   return (
     <Col className="min-h-0 min-w-0 flex-1 gap-0">
       <Row className="border-b px-3 py-2">
-        <h2 id={titleId} className="font-semibold text-sm">
+        <h2 id={titleId} className="text-sm font-semibold">
           {title}
         </h2>
         {count !== undefined && <CountBadge variant="pill" count={count} />}
-        <span className="min-w-0 truncate text-foreground-muted text-sm">
+        <span className="min-w-0 truncate text-sm text-foreground-muted">
           in{" "}
           <Link
             to={getObjectDetailsUrl(resource.__typename, resource.id)}
