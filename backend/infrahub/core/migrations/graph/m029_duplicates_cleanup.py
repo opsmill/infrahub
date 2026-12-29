@@ -193,12 +193,8 @@ CALL (n_uuid, vertex_element_ids, element_id_to_keep) {
         AND %(id_func_name)s(n) IN vertex_element_ids
         AND type(e) = edge_type
         AND %(id_func_name)s(peer) = peer_element_id
-        RETURN CASE
-            WHEN e.status = "active" THEN e.to
-            ELSE e.from
-        END AS latest_deleted_time
-        ORDER BY latest_deleted_time DESC
-        LIMIT 1
+        // in a list, NULL ranks above every time, so an edge that is still open wins
+        RETURN max([CASE WHEN e.status = "active" THEN e.to ELSE e.from END])[0] AS latest_deleted_time
     }
     // ------------
     // Add the %(direction)s edges to the node we are keeping, if necessary
