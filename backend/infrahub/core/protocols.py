@@ -176,6 +176,7 @@ class CoreMenu(CoreNode):
     order_weight: Integer
     required_permissions: ListAttributeOptional
     section: Enum
+    collapsed: Boolean
     parent: RelationshipManager[CoreMenu]
     children: RelationshipManager[CoreMenu]
 

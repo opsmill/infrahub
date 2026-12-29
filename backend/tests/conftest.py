@@ -53,7 +53,8 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
-from infrahub.database import InfrahubDatabase
+from infrahub.database import InfrahubDatabase, load_signal_registry
+from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.manager import registry as graphql_registry
 from infrahub.lock import initialize_lock
@@ -87,6 +88,7 @@ from tests.helpers.git import clone_repository
 from tests.helpers.prefect_services import prefect_api_target
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.test_client import dummy_async_request
+from tests.helpers.testcontainers_session import install_unique_session_id
 from tests.helpers.utils import get_exposed_port, start_neo4j_container, start_prefect_server_container
 
 ResponseClass = TypeVar("ResponseClass")
@@ -97,11 +99,16 @@ pytest.register_assert_rewrite("tests.helpers.agnostic_edges")
 
 graphql_registry.clear_cache()
 
+# CodSpeed's simulation mode repeats the same random bytes in every run, so concurrent runs on one Docker host would share an ID.
+install_unique_session_id()
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--neo4j", action="store_true", dest="neo4j", default=False, help="enable neo4j tests")
 
 
+# Sets the test log level before pytest-codspeed >= 5.1 lowers the root logger level to the level its telemetry run exports.
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     markexpr = getattr(config.option, "markexpr", "")
 
@@ -1401,6 +1408,14 @@ def exclusive_lock_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 def short_exclusive_lock_wait(exclusive_lock_wait: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Refuse an exclusive lock request after one second of waiting for shared holders."""
     monkeypatch.setattr(config.SETTINGS.cache, "exclusive_lock_wait_secs", 1)
+
+
+@pytest.fixture
+def stress_tracker(monkeypatch: pytest.MonkeyPatch) -> ReferenceQueryLoadTracker:
+    # A clock that never advances keeps every sample inside the window.
+    tracker = ReferenceQueryLoadTracker(observers=[], clock=lambda: 0.0)
+    monkeypatch.setattr(load_signal_registry, "_reference_query_load_tracker", tracker)
+    return tracker
 
 
 @pytest.fixture

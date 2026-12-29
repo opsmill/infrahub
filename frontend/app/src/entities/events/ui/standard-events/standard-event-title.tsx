@@ -4,7 +4,7 @@ import type { StandardEvent } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
-import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => ReactElement> = {
@@ -31,11 +31,11 @@ export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => R
 };
 
 export const StandardEventTitle = (props: StandardEvent) => {
-  const { event, account_id } = props;
+  const { event, account_id, occurred_at } = props;
 
   return (
     <div className="flex flex-wrap items-center gap-1 text-sm">
-      <NodeLabel id={account_id} kind="CoreAccount" />
+      <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
 
       <div className="text-foreground-muted">
         {STANDARD_EVENTS_MAPPING[event] && STANDARD_EVENTS_MAPPING[event](props)}

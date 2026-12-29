@@ -109,7 +109,7 @@ async def initialize_registry(db: InfrahubDatabase, initialize: bool = False) ->
     # ---------------------------------------------------
     # Load existing branches into the registry
     # ---------------------------------------------------
-    branches: list[Branch] = await Branch.get_list(db=db)
+    branches: list[Branch] = await Branch.get_list(db=db, limit=None)
     for branch in branches:
         registry.branch[branch.name] = branch
 

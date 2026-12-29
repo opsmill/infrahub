@@ -1,0 +1,83 @@
+"""Benchmarks of the branch operations that a change goes through before it is merged."""
+
+import itertools
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from infrahub.core.branch import Branch
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.initialization import create_branch
+from infrahub.core.timestamp import Timestamp
+from infrahub.database import InfrahubDatabase
+from infrahub.dependencies.registry import build_component_registry, get_component_registry
+from tests.benchmark.conftest import CHANGED_CARS, NBR_WARMUP, NEW_CARS, Fleet, create_changed_branch
+
+OWNERS_OF_NEW_CARS = 1
+"""The new cars share one owner, whose `cars` relationship changes with them."""
+
+
+@pytest.fixture(scope="module", autouse=True)
+def load_component_dependency_registry() -> None:
+    build_component_registry()
+
+
+@pytest.fixture(scope="module")
+async def changed_branch(db: InfrahubDatabase, fleet: Fleet) -> Branch:
+    return await create_changed_branch(db=db, fleet=fleet, branch_name="changed")
+
+
+def test_branch_create(aio_benchmark: Callable[..., Any], db: InfrahubDatabase, fleet: Fleet) -> None:
+    """Create a branch, which copies the schema of the default branch and writes the branch node."""
+    names = (f"created-branch-{index}" for index in itertools.count())
+
+    async def create() -> None:
+        await create_branch(db=db, branch_name=next(names))
+
+    aio_benchmark(create)
+
+
+def test_branch_rebase(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+    changed_branch: Branch,
+) -> None:
+    """Move the fork point of a branch that changed 30 nodes to the present."""
+
+    async def rebase() -> None:
+        await changed_branch.rebase(db=db, at=Timestamp())
+
+    exec_async(rebase)
+    for _ in range(NBR_WARMUP):
+        exec_async(rebase)
+
+    aio_benchmark(rebase)
+
+
+def test_diff_of_a_branch(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+    changed_branch: Branch,
+) -> None:
+    """Calculate the diff of a branch that changed nodes and added nodes, without storing it."""
+    component_registry = get_component_registry()
+    coordinator = exec_async(component_registry.get_component, DiffCoordinator, db=db, branch=changed_branch)
+    kwargs = {
+        "base_branch": fleet.branch,
+        "diff_branch": changed_branch,
+        "from_time": Timestamp(changed_branch.branched_from),
+        "to_time": Timestamp(),
+    }
+
+    diff = exec_async(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)
+    assert len(diff.nodes) == CHANGED_CARS + NEW_CARS + OWNERS_OF_NEW_CARS
+
+    for _ in range(NBR_WARMUP):
+        exec_async(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)
+
+    aio_benchmark(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)

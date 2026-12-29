@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.ipam.size import PREFIX_SPACE_ATTRIBUTES, get_prefix_space
-from infrahub.core.ipam.utilization import PrefixUtilizationGetter
 from infrahub.core.manager import NodeManager
 
 from . import Node
@@ -34,12 +33,6 @@ class BuiltinIPPrefix(Node):
             for read_only_attr in ["netmask", "hostmask", "network_address", "broadcast_address"]:
                 if read_only_attr in fields:
                     response[read_only_attr] = {"value": getattr(self.prefix, read_only_attr)}  # type: ignore[attr-defined,has-type]
-
-            if "utilization" in fields:
-                await self._load_prefix_space_attributes(db=db)
-                utilization_getter = PrefixUtilizationGetter(db=db, ip_prefixes=[self], branch=self._branch)
-                utilization = await utilization_getter.get_use_percentage(ip_prefixes=[self])
-                response["utilization"] = {"value": int(utilization)}
 
         return response
 

@@ -1,0 +1,1 @@
+Removed the results reporting of the `infrahub-testcontainers` pytest plugin, which OpenTelemetry replaces: the `--performance-report` and `--performance-result-*` options, the `perf_test` fixture, `InfrahubPerformanceTest` and the host data collection. The measurement names (`infrahub_testcontainers.measurements`), `MeasurementDefinition` and the backup options and markers stay.

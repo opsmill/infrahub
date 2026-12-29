@@ -14,11 +14,15 @@ minute) gathers the payload, stores it as a `TelemetrySnapshot`, then conditiona
 
 ```text
 anonymous_telemetry_send (daily)
-  └─ build_anonymous_telemetry_gatherer() → AnonymousTelemetryGatherer.gather() → TelemetryData
+  └─ build_anonymous_telemetry_gatherer(database) → AnonymousTelemetryGatherer.gather() → TelemetryData
        └─ TelemetrySnapshot.save()        ← ALWAYS stored locally first
             └─ opted out?  → mark "skipped"
                opted in?   → POST to endpoint → mark "sent" / "failed"
 ```
+
+Each run opens a database session of its own and gives it to the gatherer. Runs can start at
+the same time, for example the overdue runs a task worker finds after a restore of the task
+manager database, and a session serves one coroutine at a time.
 
 The random cron minute spreads load across deployments; it is why the windowing below is
 anchored to a calendar boundary rather than to the moment the flow happens to run.

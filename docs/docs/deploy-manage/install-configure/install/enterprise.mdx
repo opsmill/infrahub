@@ -18,6 +18,12 @@ Infrahub Enterprise is based on the Community version, with several enhancements
 
 Infrahub Enterprise can be deployed using the same methods as Infrahub Community.
 
+:::info Container image variants
+
+Infrahub Enterprise is published as a default Debian-based image and a hardened image built on Wolfi, each with an AVD variant. The hardened image has fewer OS vulnerabilities and fewer OS packages. It is opt-in and uses the `-hardened` tag suffix. Choose between them, and see the compatibility changes to review before switching, in [Container image variants](../production-deployment/container-image-variants.mdx).
+
+:::
+
 <Tabs groupId="install-method" queryString>
 <TabItem value="Docker compose via curl" default>
 

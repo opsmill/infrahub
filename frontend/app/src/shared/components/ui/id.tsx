@@ -30,7 +30,7 @@ export const Id = ({ id, kind = NODE_OBJECT, preventCopy, branch, date }: tId) =
     return <LoadingIndicator />;
   }
 
-  if (error || !getNodeLabel(object)) {
+  if (error || !object) {
     return <Badge variant="white">Name not found</Badge>;
   }
 

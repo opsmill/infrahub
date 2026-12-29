@@ -3,7 +3,8 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
+from uuid import UUID
 
 import typer
 from anyio.abc import TaskStatus
@@ -11,7 +12,10 @@ from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.exceptions import Error as SdkError
 from prefect import Flow
 from prefect import settings as prefect_settings
+from prefect.client.orchestration import PrefectClient
+from prefect.client.schemas.objects import Flow as FlowSchema
 from prefect.client.schemas.objects import FlowRun
+from prefect.client.schemas.responses import DeploymentResponse
 from prefect.context import AsyncClientContext
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
@@ -48,8 +52,10 @@ from infrahub.workers.dependencies import (
     set_component_type,
 )
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
+from infrahub.workers.read_cache import ModelReadCache
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
+from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
 
@@ -98,6 +104,26 @@ def build_worker_client_config(log: Any | None = None) -> Config:
     return client_config
 
 
+def cache_definition_reads(client: PrefectClient) -> None:
+    """Serve the deployment and flow reads of `client` from memory for as long as the client lives."""
+    # Prefect 3.9 reads every claimed run's deployment and flow through this client, without a hook to supply them.
+    # A deployment saved by another version can still be on the server when the worker starts during an upgrade.
+    deployments = ModelReadCache(
+        read=client.read_deployment, keep=lambda deployment: deployment.version == infrahub_version
+    )
+    # Infrahub never changes a flow once it exists.
+    flows = ModelReadCache(read=client.read_flow, keep=lambda _flow: True)
+
+    async def read_deployment(deployment_id: UUID | str) -> DeploymentResponse:
+        return await deployments.read(key=deployment_id)
+
+    async def read_flow(flow_id: UUID) -> FlowSchema:
+        return await flows.read(key=flow_id)
+
+    client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+    client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+
+
 class InfrahubWorkerAsyncConfiguration(BaseJobConfiguration):
     env: dict[str, str | None] = {
         "PREFECT_WORKER_QUERY_SECONDS": WORKER_QUERY_SECONDS,
@@ -126,6 +152,7 @@ class InfrahubWorkerAsync(BaseWorker):
     service: InfrahubServices  # keep a reference to `service` so we can inject it within flows parameters.
     component_type = ComponentType.GIT_AGENT
     _submission_window: SubmissionWindow
+    _startup_completed: bool = False
 
     async def setup(
         self,
@@ -184,6 +211,7 @@ class InfrahubWorkerAsync(BaseWorker):
             )
         )
         await super().setup(**kwargs)
+        cache_definition_reads(client=self.client)
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -208,6 +236,21 @@ class InfrahubWorkerAsync(BaseWorker):
         build_component_registry()
         await self.service.scheduler.start_schedule()
         self._logger.info("Worker initialization completed .. ")
+
+    async def __aenter__(self) -> Self:
+        worker = await super().__aenter__()
+        self._startup_completed = True
+        return worker
+
+    def is_worker_still_polling(self, query_interval_seconds: float) -> bool:
+        """Report the worker unhealthy until its startup has completed.
+
+        Prefect 3.8.8 and later serve the health check of `prefect worker start --with-healthcheck` from the start of
+        the process, so a readiness check on it would otherwise pass for a worker that then fails its startup.
+        """
+        return self._startup_completed and super().is_worker_still_polling(
+            query_interval_seconds=query_interval_seconds
+        )
 
     async def run(
         self,
@@ -238,6 +281,7 @@ class InfrahubWorkerAsync(BaseWorker):
         with (
             track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
             bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+            skip_flow_run_suspension_observer(flow_run_id=flow_run.id),
         ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client

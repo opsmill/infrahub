@@ -40,6 +40,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import count_nodes, get_nodes
 from infrahub.database import InfrahubDatabase
 from tests.helpers.number_pool import add_pool_range
+from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema import TICKET, load_schema
 
 
@@ -64,6 +65,18 @@ async def test_query_NodeCreateAllQuery(
     await query.execute(db=db)
 
     assert query.get_self_ids()
+
+
+async def test_query_NodeCreateAllQuery_of_a_node_without_a_number_pool_plans_no_pool_step(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
+) -> None:
+    person = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+    await person.new(db=db, name="John", height=180)
+
+    query = await NodeCreateAllQuery.init(db=db, node=person, user_id="abcd")
+    operators = await explain_plan_operators(db=db, query=query)
+
+    assert [operator for operator in operators if "pool" in operator.lower()] == []
 
 
 async def test_query_NodeCreateAllQuery_iphost(

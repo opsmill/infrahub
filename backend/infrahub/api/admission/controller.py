@@ -111,6 +111,9 @@ class AdmissionController:
     keys off the measured sojourn, so it only runs once a slot is held — a request shed by stress
     never reaches it. The backstop is a third, unconditional per-class memory-safety cap that
     bounds the waiter queue regardless of either signal.
+
+    Stress never sheds a class in ``stress_exempt_priorities``. CoDel and the backstop still shed it,
+    with the same Retry-After as for any other class.
     """
 
     def __init__(
@@ -121,6 +124,7 @@ class AdmissionController:
         backstop_max_waiters: dict[Priority, int],
         stress_signal: LoadSignal,
         stress_thresholds: dict[Priority, float],
+        stress_exempt_priorities: frozenset[Priority],
         stress_min_samples: int,
         retry_policy: RetryAfterPolicy,
         observers: list[AdmissionObserver],
@@ -132,6 +136,7 @@ class AdmissionController:
         self._backstop_max_waiters = backstop_max_waiters
         self._stress_signal = stress_signal
         self._stress_thresholds = stress_thresholds
+        self._stress_exempt_priorities = stress_exempt_priorities
         self._stress_min_samples = stress_min_samples
         # Source of the [0, 1) draw used to shed a fraction of a stressed class's requests.
         self._rng = rng
@@ -167,7 +172,11 @@ class AdmissionController:
         # a random fraction of its requests, and a shed one gets its fast 429 without waiting behind
         # a saturated pool or consuming waiter capacity. CoDel keys off the measured sojourn, so it
         # can only run once a slot is held — a request shed here never reaches it.
-        if tier >= 1 and self._rng() < stress_shed_fraction(tier=tier):
+        if (
+            tier >= 1
+            and priority not in self._stress_exempt_priorities
+            and self._rng() < stress_shed_fraction(tier=tier)
+        ):
             self._observe_rejected(priority=priority, reason=RejectionReason.STRESS)
             return Rejected(reason=RejectionReason.STRESS, retry_after=self._retry_policy.retry_after(tier=tier))
 

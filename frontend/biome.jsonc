@@ -108,7 +108,17 @@
         "useUniqueElementIds": "off"
       },
       "nursery": {
-        "useExhaustiveSwitchCases": "off"
+        "useExhaustiveSwitchCases": "off",
+        "useSortedClasses": {
+          "fix": "safe",
+          "level": "error",
+          "options": {
+            // Replaces ultracite's list rather than extending it. The Tailwind helpers in use
+            // here: classNames (app), cn (packages/ui) and the libraries they wrap.
+            // noTailwindArbitraryValue in app/biome.jsonc keeps its own list.
+            "functions": ["classNames", "clsx", "cn", "cva", "twMerge", "tv"]
+          }
+        }
       },
       "performance": {
         "noAccumulatingSpread": "off",

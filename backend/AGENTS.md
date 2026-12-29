@@ -65,6 +65,10 @@ Also see `dev/knowledge/backend/query-pattern.md` for the Query class pattern us
 
 When a query selects vertices or edges by a property (a value, a name, a time window on `from` or `to`), check that an index on that property exists and add it in the same change: `dev/knowledge/backend/database-indexes.md`.
 
+When the result of a read query depends on row order (`head(collect())` after an `ORDER BY`, a `LIMIT` that keeps the first rows), put the `ORDER BY` directly before the clause that uses the order, and run its tests on the parallel runtime locally before you push. Never commit a test or a fixture that sets the parallel runtime: `dev/knowledge/backend/cypher-runtimes.md`.
+
+Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not let a `LIMIT` end a read that sorts on one indexed property alone, or that reads the value of an indexed property without sorting, because the query can then fail on the pipelined runtime: sort on a second key that no index holds together with the first, or keep the first row with `head(collect())`. This applies to read and write queries: `dev/knowledge/backend/cypher-runtimes.md`.
+
 ## Testing
 
 See `dev/knowledge/backend/testing.md` for the test infrastructure; read it before writing a
@@ -83,22 +87,22 @@ already exists.
 - Type hint all function parameters and returns
 - Use Pydantic models for data structures
 - Use Query class pattern for database operations
+- Make sure a CodSpeed benchmark covers a change that adds or alters a database query or changes how much work a request does: `dev/guides/backend/writing-benchmarks.md`
 - Create changelog fragments with `towncrier create` — never hand-write the file. Use the `creating-changelog-entries` skill.
 - Declare a new `INFRAHUB_*` environment setting in the `environment:` blocks of both `docker-compose.yml` and `development/docker-compose.yml` — compose forwards only declared variables, so a missing entry silently ignores the setting in that stack
 
 ### Ask First
 
-- New database indexes
-- Core schema definition changes
-- New GraphQL mutations/queries
-- New REST endpoints — serve SDK/client needs through existing GraphQL queries first; every REST
+- Ask before making a backend change listed under *Name in the summary* in `REVIEW.md`: new database
+  indexes, core schema definitions, new GraphQL queries or mutations, new REST endpoints
+- Serve SDK/client needs through existing GraphQL queries before adding a REST endpoint: every REST
   endpoint is a second public contract that ripples into `schema/openapi.json` and the generated
   frontend REST types
 
 ### Never Do
 
-- Unparameterized Cypher queries
-- Block event loop with sync I/O (file or `/proc` reads, `psutil` calls) — offload with `asyncio.to_thread`
+- Make a change listed under *Never accept* in `REVIEW.md`, such as a Cypher query with user input in
+  its text or synchronous I/O on the event loop
 - Edit files in `infrahub/core/schema/generated/`
 
 ## See Also
@@ -106,12 +110,14 @@ already exists.
 ### Guidelines
 
 - `dev/guidelines/backend/python.md` - Python coding standards — load before writing or reviewing backend Python (imports, data structures, docstrings)
+- `dev/guidelines/backend/naming.md` - Naming — load when naming a variable, a parameter, an attribute or a method, or reviewing code that does
 - `dev/guidelines/backend/typing.md` - Typing — load when a checker flags your change, when narrowing a union or reviewing code that does, or when clearing a mypy/ty suppression
 - `dev/guidelines/backend/exceptions.md` - Exception handling — load when adding, changing or reviewing a `try`/`except`, or when ruff flags a blind except
 - `dev/guidelines/backend/testing.md` - Testing standards — load before adding, moving, or deleting a test (tier choice, what not to test, finding the coverage that already exists)
 - `dev/guidelines/backend/asgi-middleware.md` - ASGI middleware — load when adding, changing or reviewing middleware in `server.py`
 - `dev/guidelines/backend/prefect-payloads.md` - Prefect payloads — load when adding, changing or reviewing a `@flow` or `@task`, or passing data across one (return values, task arguments, subflow parameters)
 - `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
+- `dev/guidelines/backend/supported-python-versions.md` - Supported Python versions — load before changing the Python versions a package supports, writing code that `python_testcontainers` uses, or writing a Python version into a doc, a skill or a comment
 - `dev/guidelines/backend/checklist.md` - feature checklist — walk when planning, implementing or reviewing a backend feature (migrations, query efficiency, permissions)
 - Use the `creating-changelog-entries` skill - Changelog fragment creation
 
@@ -124,6 +130,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/query-shape-from-data.md` - Where a lookup that decides the text of a query runs (a builder or planner, never the query), which Cypher helpers not to call, and how to choose the start of a filtered read; read before a query runs another query, before building Cypher from a schema class, or before changing where a list read starts
 - `dev/knowledge/backend/database-schema.md` - Neo4j temporal graph (vertices, edges, branch/time metadata); read before writing Cypher
 - `dev/knowledge/backend/database-indexes.md` - Which indexes exist, how to add one (no migration needed) or drop one (migration needed), and the read shape that uses it; read before writing a query that selects vertices or edges by a property
+- `dev/knowledge/backend/cypher-runtimes.md` - Which Cypher runtime a query runs on, which query shapes the parallel runtime reorders, which `ORDER BY` on one indexed property with `LIMIT`, inside a `CALL` subquery, can fail on the pipelined runtime after a write in the same transaction, and how to run its tests on the parallel runtime locally without committing it; read before writing or changing a read query that uses `ORDER BY`, `head(collect())` or `LIMIT`, or its test, and before writing an `ORDER BY` on one indexed property with `LIMIT` inside a `CALL` subquery of any query
 - `dev/knowledge/backend/schema-definitions.md` - Defining nodes/relationships (cardinality, `on_delete`, constraints); read before changing the core schema
 - `dev/knowledge/backend/graphql-execution.md` - How graphql-core resolves fields and why each query resolver opens its own database session; read before adding a GraphQL query resolver or middleware
 - `dev/knowledge/backend/mutations.md` - GraphQL mutation flow, upsert and HFID derivation; read before adding or overriding a mutation

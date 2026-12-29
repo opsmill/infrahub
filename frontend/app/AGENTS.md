@@ -13,7 +13,8 @@ cd frontend/app && pnpm dev        # Start dev server
 cd frontend/app && pnpm build      # Production build
 cd frontend/app && pnpm test       # Run unit tests
 cd frontend && pnpm biome:fix      # Format and lint the whole workspace (app + packages/*)
-cd frontend/app && pnpm codegen    # Generate GraphQL types
+cd frontend/app && pnpm codegen && pnpm codegen:graphql  # Generate GraphQL types
+cd frontend/app && pnpm codegen:openapi                  # Generate REST types
 ```
 
 ## Before pushing (run the full CI gate locally)
@@ -38,14 +39,14 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 - `dev/guidelines/frontend/page-architecture.md` - State ownership, URL sync, size budgets, backend-authoritative rule
 - `dev/guidelines/frontend/route-architecture.md` - Detail-page nested routes, tab bars, outlet context, route param hooks
 - `dev/guidelines/frontend/naming-conventions.md` - File naming patterns and query-key shape
-- `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns
+- `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns — load before declaring a component's props or adding a type assertion
 - `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
 - `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
-- `dev/guidelines/frontend/url-construction.md` - URL building utilities
+- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
 
 ### Knowledge (How the system works)
 
-- `dev/knowledge/frontend/react.md` - React 19, React Compiler, and effect/retry patterns — load before writing a `useEffect` that drives a fetch or redirect
+- `dev/knowledge/frontend/react.md` - React 19, React Compiler, query retry and error states, effect-driven retries — load before writing a `useEffect` that drives a fetch or redirect, or the options or error handling of a query hook
 - `dev/knowledge/frontend/architecture.md` - Project organization
 - `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, variables-not-inlined-values rule, backend authority
 - `dev/knowledge/frontend/shared-components.md` - **Reuse-first inventory** — look here before building anything generic

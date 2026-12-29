@@ -1,0 +1,45 @@
+---
+coverage:
+  status:
+    project: false
+    patch: false
+
+flags:
+  backend-unit-python-3.12:
+    carryforward: true
+  backend-unit-python-3.13:
+    carryforward: true
+  backend-unit-python-3.14:
+    carryforward: true
+  backend-component-graphql:
+    carryforward: true
+  backend-component-core-diff:
+    carryforward: true
+  backend-component-core-schema:
+    carryforward: true
+  backend-component-resource-manager-git:
+    carryforward: true
+  backend-component-other:
+    carryforward: true
+  backend-integration-a:
+    carryforward: true
+  backend-integration-b:
+    carryforward: true
+  backend-functional:
+    carryforward: true
+  frontend-unit:
+    carryforward: true
+
+component_management:
+  individual_components:
+    - component_id: backend
+      name: Backend
+      paths:
+        - backend/infrahub/**
+    - component_id: frontend
+      name: Frontend
+      paths:
+        - frontend/app/src/**
+
+comment:
+  layout: "reach,diff,flags,components,files"

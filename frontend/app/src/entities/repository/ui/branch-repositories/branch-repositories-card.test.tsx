@@ -53,6 +53,8 @@ const rowNames = (container: HTMLElement) =>
 const requestedOffsets = () =>
   vi.mocked(getBranchRepositories).mock.calls.map(([params]) => params.offset);
 
+const pageInUrl = () => new URL(window.location.href).searchParams.get("repositories_page");
+
 describe("BranchRepositoriesCard", () => {
   let initialUrl: string;
 
@@ -189,7 +191,7 @@ describe("BranchRepositoriesCard", () => {
       .element(component.getByRole("button", { name: "Page 2" }))
       .toHaveAttribute("aria-current", "page");
     expect(bodyRows(component.container)).toHaveLength(1);
-    expect(new URL(window.location.href).searchParams.get("repositories_page")).toBe("2");
+    await expect.poll(pageInUrl).toBe("2");
     expect(requestedOffsets()).toContain(10);
   });
 
@@ -209,7 +211,7 @@ describe("BranchRepositoriesCard", () => {
       .element(component.getByRole("button", { name: "Page 2" }))
       .toHaveAttribute("aria-current", "page");
     expect(bodyRows(component.container)).toHaveLength(1);
-    expect(new URL(window.location.href).searchParams.get("repositories_page")).toBe("2");
+    await expect.poll(pageInUrl).toBe("2");
   });
 
   test("shows the loading rows, not an empty table, while the last page loads after a page past the end", async () => {
@@ -328,7 +330,7 @@ describe("BranchRepositoriesCard", () => {
 
     // THEN
     await expect.poll(() => bodyRows(component.container)).toHaveLength(10);
-    expect(new URL(window.location.href).searchParams.get("repositories_page")).toBeNull();
+    await expect.poll(pageInUrl).toBeNull();
   });
 
   test("offers to try again when the first page fails", async () => {

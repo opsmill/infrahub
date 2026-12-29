@@ -34,6 +34,8 @@ COMPONENT_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/component"
 # Shard names are labels, not a taxonomy: contents are balanced from measured CI
 # durations so the jobs finish together, which is why suites unrelated to a shard's
 # name sit in it. The catch-all is the one that grows; rebalance when it pulls ahead.
+#
+# Other repositories reuse these shards: announce any shard change to the Infrahub Enterprise maintainers.
 COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
     "graphql": ["graphql", "pools"],
     "core-diff": ["core/diff", "core/migrations", "core/changelog", "merge_recompute_coalescing"],

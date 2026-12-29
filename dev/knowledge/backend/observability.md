@@ -44,6 +44,12 @@ carries the template in `http.route`. Code adds its own spans with
 `execute_db_query_with_metadata` span with the query name and the row count, and GraphQL execution,
 resolvers, diff computation and some mutations have named spans.
 
+The database query span lasts from sending the query until reading its last row, so it includes the
+network and the driver. When the span is recorded, it also carries the two timings that Neo4j
+returns with each result, in whole milliseconds: `neo4j.result_available_after_ms`, until the first
+row was ready, and `neo4j.result_consumed_after_ms`, until the last row was read. The time inside
+Neo4j is therefore told apart from the time around it without `PROFILE` or another round trip.
+
 ### FastAPI's own telemetry stays off
 
 Since 0.142.0, FastAPI traces the requests of a FastAPI app in a process that has a tracer provider,
