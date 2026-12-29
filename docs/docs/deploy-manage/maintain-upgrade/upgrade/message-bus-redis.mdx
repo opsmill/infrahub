@@ -190,7 +190,7 @@ infrahubTaskWorker:
       INFRAHUB_BROKER_ADDRESS: <release>-cache-master
 ```
 
-- With the `infrahub-enterprise` chart, put these values under the `infrahub:` key.
+- With the `infrahub-enterprise` chart, put these values under the `infrahub:` key, and add `INFRAHUB_LICENSE_AGREEMENT` with your [license value](./enterprise.mdx#set-the-license-values) to both `env` maps.
 - If you enable the demo data job, set the same two variables in `infrahubDemoData.env`.
 - The upgrade job reads the `env` map of the API server, so it needs no separate setting.
 
@@ -207,6 +207,7 @@ When Redis requires a password, write it in the URL as [Connecting to a Sentinel
 
 With the charts 5.0.0, also change these values:
 
+- Set `infrahub.licenseAgreement`, as [Set the license values](./enterprise.mdx#set-the-license-values) describes.
 - Replace `infrahub.redis.enabled: false` with `infrahub.valkey.enabled: false`, because these charts refuse the `redis` key.
 - Remove `infrahub.rabbitmq`, because these charts have no RabbitMQ.
 - Move `INFRAHUB_CACHE_URL` to `infrahub.global.env`, so that the task manager also reads it, and remove the Prefect messaging and Docket URLs under `infrahub.prefect-server.backgroundServices.messaging`.

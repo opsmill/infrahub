@@ -292,6 +292,8 @@ From chart version 5.0.0, the task manager runs the image that you select for In
 
 5. Check that your cluster has capacity for one more pod if you use no sizing preset. The background services of the task manager now run in their own Deployment, `infrahub-task-manager-background-services`, also without a preset.
 
+6. [Set the license values](../../maintain-upgrade/upgrade/enterprise.mdx#set-the-license-values) of Infrahub and Neo4j.
+
 The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/README.md#upgrading-from-a-chart-version-before-500) list every change, such as the values of the cache, which move from `redis` to `valkey`.
 
 ### Step 2: install the chart

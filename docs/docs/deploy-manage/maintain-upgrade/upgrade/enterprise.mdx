@@ -49,6 +49,8 @@ Read the [Infrahub license agreement](https://opsmill.com/legal) and the [Neo4j 
 - Infrahub license agreement: `eval` to evaluate Infrahub Enterprise. If your organization has a contract with OpsMill, set the value that OpsMill gave you.
 - Neo4j license terms: `eval` to evaluate Neo4j Enterprise, or `yes` if your organization has a Neo4j Enterprise license.
 
+The examples below use `eval`. If you have a contract or a license, replace it with your own value.
+
 <Tabs groupId="deployment" queryString>
 <TabItem value="docker" label="Docker" default>
 
@@ -59,7 +61,9 @@ INFRAHUB_LICENSE_AGREEMENT=eval
 NEO4J_ACCEPT_LICENSE_AGREEMENT=eval
 ```
 
-With the Docker Compose file of this release, `docker compose run` and `docker compose up` stop with an error until both values are set. `docker compose down` also stops with an error, unless you name the project with `-p` or `COMPOSE_PROJECT_NAME`. The Docker Compose file of Infrahub 1.12 does not need these values.
+`docker compose` commands that read the Docker Compose file of this release, such as `run`, `up`, `ps` and `down`, stop with an error until both values are set.
+
+Run Infrahub 1.13 with the Docker Compose file of this release. The file of Infrahub 1.12 does not pass `INFRAHUB_LICENSE_AGREEMENT` to the containers, so the Infrahub server and the task workers do not start, even when your `.env` file sets the value. If you maintain your own Docker Compose file, add `INFRAHUB_LICENSE_AGREEMENT` to the `environment` of both services.
 
 After you download the new Docker Compose file, check the Infrahub value before you run `infrahub upgrade`:
 
@@ -67,7 +71,7 @@ After you download the new Docker Compose file, check the Infrahub value before 
 docker compose run --rm --no-deps infrahub-server infrahub-enterprise license check
 ```
 
-The command prints `The Infrahub license agreement is accepted in this configuration.` It does not check the Neo4j value.
+When Infrahub accepts the value, the command prints `The Infrahub license agreement is accepted in this configuration.` Otherwise, it prints an error and exits with code 1. Correct the value before you continue: `infrahub upgrade` does not stop when the agreement is not accepted, and the Infrahub server and the task workers then do not start on the upgraded database. The command does not check the Neo4j value.
 
 </TabItem>
 <TabItem value="helm" label="Helm">
@@ -82,10 +86,16 @@ infrahub:
       acceptLicenseAgreement: "eval"
 ```
 
-- `helm upgrade` stops with an error until both values are set.
-- Keep the quotes. YAML reads an unquoted `yes` as a boolean, which the chart refuses for both values.
+- With chart 5.0.0 or later, `helm upgrade` stops with an error until both values are set. Charts earlier than 5.0.0 do not have the `licenseAgreement` value.
+- Keep the quotes. YAML reads some unquoted words, such as `yes`, as a boolean, and the chart refuses a boolean.
 - If you run your own Neo4j server (`infrahub.neo4j.enabled: false`), leave out `acceptLicenseAgreement`.
 - If you set `NEO4J_ACCEPT_LICENSE_AGREEMENT` in `infrahub.neo4j.env`, remove it. The chart refuses a value there that differs from `acceptLicenseAgreement`.
+
+The chart does not check that Infrahub accepts the value. Before you stop Infrahub, check it with the image of the new release:
+
+```bash
+docker run --rm --env INFRAHUB_LICENSE_AGREEMENT=eval registry.opsmill.io/opsmill/infrahub-enterprise:<version> infrahub-enterprise license check
+```
 
 </TabItem>
 </Tabs>
@@ -103,6 +113,9 @@ docker compose down
 
 # Retrieve the latest docker-compose version
 curl https://infrahub.opsmill.io/enterprise > docker-compose.yml
+
+# Check that Infrahub accepts the license value
+docker compose run --rm --no-deps infrahub-server infrahub-enterprise license check
 
 # Run the unified upgrade command
 docker compose run infrahub-server infrahub upgrade
