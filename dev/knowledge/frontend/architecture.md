@@ -51,7 +51,7 @@ entities/{name}/
 │   │                   #   (MAY import generated types, incl. wire DTOs)
 │   ├── rules/          # Pure, no-I/O functions (predicates, extraction, shaping)
 │   └── use-cases/      # Orchestration: composes model + rules, calls own api/
-└── ui/                 # React. Nested subfolders OK (queries/, hooks/, routing/, component groups)
+└── ui/                 # React. Nested subfolders OK (queries/, hooks/, stores/, routing/, component groups)
 ```
 
 Do **not** add an entity-root `types.ts`/`constants.ts`, an entity-root `utils/` folder, or an
