@@ -13,10 +13,12 @@ from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddM
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
+from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from tests.constants import TestKind
 from tests.helpers.agnostic_edges import remove_attribute_from_schema
+from tests.helpers.query_plan import explain_plan_operators, operators_comparing
 from tests.helpers.schema import CAR_SCHEMA, load_schema
 
 if TYPE_CHECKING:
@@ -227,3 +229,18 @@ class TestAnyAttributeFilter:
             dataset.branch_after_removal.name: (case.expected, len(case.expected)),
             dataset.branch_before_removal.name: (case.expected_before_removal, len(case.expected_before_removal)),
         }
+
+    async def test_no_group_is_made_for_each_attribute(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: RemovedAttributesDataset
+    ) -> None:
+        query = await NodeGetListQueryBuilder(db=db).build(
+            schema=registry.schema.get_node_schema(name=TRUCK_KIND, branch=default_branch_scope_class),
+            branch=default_branch_scope_class,
+            filters={"any__value": "re"},
+            partial_match=True,
+        )
+
+        operators = await explain_plan_operators(db=db, query=query)
+
+        assert any("HAS_ATTRIBUTE]-(i)" in operator for operator in operators)
+        assert operators_comparing(operators=operators, variable="i") == []

@@ -118,12 +118,18 @@ async def build_subquery_filter(
     if extra_tail_properties:
         for variable_name, tail_property in extra_tail_properties.items():
             to_return += f", {tail_node.name}.{tail_property} AS {variable_name}"
-    ranking_key = ""
-    limit = ""
+    path_vertices = node_alias
+    latest_path = f"WITH head(collect([is_active, {node_alias}{with_extra}])) AS latest_node_details"
     if field is None:
-        # `any` and `attribute` match several attributes of a node, and each one is active or removed on its own.
-        ranking_key = "".join(f"{item.name}, " for item in field_filter[:-1] if isinstance(item, QueryNode))
-        limit = "\n    LIMIT 1"
+        attribute = next(item.name for item in field_filter if isinstance(item, QueryNode))
+        path_vertices = f"{node_alias}, {attribute}"
+        # `any` and `attribute` match several attributes of a node, so one list finds the newest path of each: the
+        # parallel runtime would keep a group for each attribute of every node in memory until the query ends.
+        latest_path = f"""WITH collect([is_active, {node_alias}{with_extra}, {attribute}]) AS paths
+    WITH head([
+        idx IN range(0, size(paths) - 1)
+        WHERE paths[idx][0] AND none(newer IN paths[0..idx] WHERE newer[-1] = paths[idx][-1]) | paths[idx]
+    ]) AS latest_node_details"""
     match = "MATCH"
     if optional_match or is_isnull:
         match = "OPTIONAL MATCH"
@@ -137,15 +143,15 @@ async def build_subquery_filter(
     {match} path = {filter_str}
     WHERE {where_str}
     WITH
-        {node_alias},
-        {ranking_key}path,
+        {path_vertices},
+        path,
         {branch_level_str} AS branch_level,
         {froms_str} AS froms,
         all(r IN relationships(path) WHERE r.status = "active") AS is_active{with_extra}
     ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
-    WITH {ranking_key}head(collect([is_active, {node_alias}{with_extra}])) AS latest_node_details
+    {latest_path}
     WHERE {is_active_filter}
-    WITH latest_node_details[1] AS {prefix}{final_with_extra}{limit}
+    WITH latest_node_details[1] AS {prefix}{final_with_extra}
     RETURN {to_return}
     """
     return query, params, prefix
