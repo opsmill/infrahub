@@ -75,7 +75,6 @@ class ExecutorStartingARebase:
         *,
         branch: Branch,
         origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext,
@@ -96,7 +95,6 @@ class ExecutorStartingARebase:
         schema_hash = await self.executor.execute(
             branch=branch,
             origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
             candidate_schema=candidate_schema,
             at=at,
             context=context,

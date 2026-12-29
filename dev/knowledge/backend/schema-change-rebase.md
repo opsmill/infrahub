@@ -44,8 +44,9 @@ checks. The `diff-update` lock keeps that diff in place, because a recalculation
 it before it saves another one. The queries of the diff page take the same lock, so they wait until
 the rebase of the branch ends.
 
-An error before the graph lock is held sets the status of the branch back. An error or a
-cancellation after that ends the rebase ([When a rebase fails](#when-a-rebase-fails-or-stops)).
+An error or a cancellation before the graph lock is held closes a `running` application as
+`rolled_back`, then sets the status of the branch back. An error or a cancellation after that ends
+the rebase ([When a rebase fails](#when-a-rebase-fails-or-stops)).
 
 The work that follows a rebase runs in `core/branch/tasks.py`, only when `rebase` returns: the
 reconciliation of IP addresses and prefixes, the graph migrations of the branch, the update of the
@@ -260,8 +261,9 @@ After the completion, the step of a schema change that lost all its operations h
   list them.
 - **Kind created on the branch.** It does not get a property that a schema change of the default
   branch gives to every kind, such as one of the core schema update.
-- **Rebase that another process finishes.** The work that follows a rebase does not run, and the
-  ender logs it. Display labels, human-friendly IDs and computed attributes that depend on a change
+- **Rebase that another process finishes.** The work that follows a rebase does not run. The
+  caller of the ender, which is the next rebase of the branch or the flow `branch-rebase-end-stopped`,
+  logs a warning. Display labels, human-friendly IDs and computed attributes that depend on a change
   of the default branch can be out of date on the branch. Another rebase recomputes only what the
   changes of the branch affect, because it reads the changes of the default branch from the
   `branched_from` that the finished rebase set.
@@ -276,7 +278,5 @@ After the completion, the step of a schema change that lost all its operations h
   then plans without the schema changes of the branch, and returns no error. After a rename of an
   attribute, the default branch keeps the previous name in its schema and reads no value for the nodes
   that existed on the branch, because the merge moved their values under the new name.
-- **Cancelled wait for the global graph lock.** The application that the gate accepted stays
-  `running` until the next rebase of the branch, or its deletion, deletes it.
 - **Edge of another user on the global branch.** The rollback also reverts an edge that was written
   there at exactly the time of a step or of the rebase.

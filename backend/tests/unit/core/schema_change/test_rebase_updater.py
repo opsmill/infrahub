@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from neo4j.exceptions import TransientError
 from structlog.testing import capture_logs
 
 from infrahub.core.branch import Branch
@@ -335,7 +336,7 @@ async def test_update_from_steps_raises_a_rebase_error_without_the_text_of_a_fai
         branch_changes=side_schema_changes([[LABEL_OF_MANUFACTURER]], first_version=3),
     )
     setup = _build_updater(
-        store=FailingRebaseSchemaChangeStore(),
+        store=FailingRebaseSchemaChangeStore(error=DatabaseError(message=FAILING_STORE_ERROR)),
         default_branch_schema=equivalence_base_schema,
         stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
@@ -354,6 +355,29 @@ async def test_update_from_steps_raises_a_rebase_error_without_the_text_of_a_fai
     assert [(entry["event"], entry["branch"], entry["exc_info"], entry["log_level"]) for entry in logs] == [
         ("Could not write the schema change records of the branch during its rebase", FEATURE, True, "error")
     ]
+    assert setup.store.calls[-1].method == test_case.failed_write
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FAILED_WRITE_CASES])
+async def test_update_from_steps_raises_an_error_that_a_new_transaction_can_clear_as_it_is(
+    equivalence_base_schema: SchemaBranch, test_case: FailedWriteCase
+) -> None:
+    plan = plan_schema_changes(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[],
+        branch_changes=side_schema_changes([[LABEL_OF_MANUFACTURER]], first_version=3),
+    )
+    deadlock = TransientError("The transaction waits for a lock that another transaction holds")
+    setup = _build_updater(
+        store=FailingRebaseSchemaChangeStore(error=deadlock),
+        default_branch_schema=equivalence_base_schema,
+        stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
+    )
+
+    with pytest.raises(TransientError) as exc_info:
+        await _update_from_steps(setup, graph_version=test_case.graph_version, steps=plan.branch_on_default)
+
+    assert exc_info.value is deadlock
     assert setup.store.calls[-1].method == test_case.failed_write
 
 

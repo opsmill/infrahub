@@ -73,7 +73,6 @@ async def _add_car_attribute(
     await build_direct_coordinator(db=db).execute(
         branch=branch,
         origin_schema=update.origin_schema,
-        rollback_schema=update.origin_schema,
         candidate_schema=update.candidate_schema,
         at=at,
         diff=update.diff,
@@ -122,7 +121,6 @@ async def test_schema_update_with_a_node_scope_migrates_only_the_nodes_of_the_sc
     await build_direct_coordinator(db=db).execute(
         branch=default_branch,
         origin_schema=update.origin_schema,
-        rollback_schema=update.origin_schema,
         candidate_schema=update.candidate_schema,
         at=at,
         diff=update.diff,

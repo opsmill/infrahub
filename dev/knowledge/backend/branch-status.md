@@ -53,8 +53,10 @@ refuses a write on the branch with the error of a `NEED_REBASE` branch, and with
   (`STATUSES_THAT_ACCEPT_A_REBASE`), such as a branch whose merge saved `MERGING` after the rebase read the branch.
   It raises a `ValidationError` (`The rebase of branch '<name>' cannot start, because the status of the branch is
   <status>. The branch is unchanged.`) and writes nothing.
-- A refusal by the checks of the rebase, or an error before the rebase holds the global graph lock, sets the
-  status back to `status_before_rebase` and clears both properties.
+- A refusal by the checks of the rebase, or an error or a cancellation before the rebase holds the global graph
+  lock, sets the status back to `status_before_rebase` and clears both properties. An application that is still
+  `running` is closed as `rolled_back` first, so that a worker that stops in between leaves a start time that another
+  end reads.
 - An error or a cancellation under the global graph lock reads the branch again from the database, then calls
   `StoppedRebaseEnder.end_under_graph_lock` (`RebaseOrchestrator._end_failed_rebase`), because the database can commit
   a transaction whose reply never arrives. The rebase is rolled back or finished by the rules of [What ends a stopped
@@ -306,7 +308,8 @@ its branch.
   cleanup of Step 7/7 does not run. Each branch keeps `NEED_UPGRADE_REBASE`, and a second run of the command rebases
   the branches. Without this stop, a worker would read each rebase of the command as stopped.
 - A branch whose rebase is refused or rolled back is printed as `FAILED`, and the command still ends with exit code 0.
-  When a rebase raises another error, or could not be ended, the command prints its traceback, rebases the next
+  When a rebase raises another error, could not be ended, or is followed by a graph migration that fails, which does
+  not undo the rebase, the command prints the traceback, rebases the next
   branches, then raises `typer.Exit(1)`, so Step 7/7 does not run.
 - Each write that fails is logged as `Heartbeat refresh failed` on the `infrahub` logger, which the command shows
   with `--verbose`, and the thread tries again. A worker reads the command as not active once 15 seconds have passed

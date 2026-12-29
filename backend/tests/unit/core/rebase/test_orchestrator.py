@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import gc
 import logging
 import re
@@ -28,13 +29,16 @@ from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseR
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.orchestrator import RebaseOrchestrator, RebaseResult
 from infrahub.core.rebase.rebase_locker import RebaseLocker
-from infrahub.core.rebase.refusals import RebaseFailure
+from infrahub.core.rebase.refusals import RebaseFailure, describe_work_left_out_of_finished_rebase
 from infrahub.core.rebase.replaced_kind_deleter import ReplacedKindDeleter
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
+from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
+from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
+from infrahub.core.schema_change.models import SchemaChangeApplication
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
@@ -54,8 +58,10 @@ from infrahub.locks.cleaner import StaleLockCleaner
 from tests.adapters.cache import MemoryCache
 from tests.adapters.lock import RecordingLockRegistry
 from tests.adapters.worker_liveness import StaticWorkerLiveness
+from tests.helpers.lock import wait_until_waiting
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
+    CLOSE_MERGE_APPLICATION,
     DELETE_MERGE_APPLICATIONS,
     MergeStoreCall,
     RecordingMergeApplicationStore,
@@ -311,13 +317,9 @@ class Rebase:
         return read_sequence(timeline=self.calls.timeline)
 
 
-def read_logged_errors(caplog: pytest.LogCaptureFixture) -> list[str]:
-    """Return the message of each error that the orchestrator of the test logged, in their order."""
-    return [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == LOGGER_NAME and record.levelno == logging.ERROR
-    ]
+def read_logged_messages(caplog: pytest.LogCaptureFixture, *, level: int) -> list[str]:
+    """Return each message that the orchestrator of the test logged at the level, in their order."""
+    return [record.getMessage() for record in caplog.records if record.name == LOGGER_NAME and record.levelno == level]
 
 
 def build_branch_changes() -> EnrichedDiffRoot:
@@ -694,7 +696,9 @@ async def test_rebase_refuses_a_branch_whose_rebase_runs_before_it_takes_a_lock_
     assert rebase.cache.storage == {REBASE_LOCK_KEY: f"{STOPPED_REBASE_STARTED_AT}::{STOPPED_WORKER_ID}"}
 
 
-async def test_rebase_ends_a_stopped_rebase_of_the_branch_before_it_starts_its_own_state() -> None:
+async def test_rebase_ends_a_stopped_rebase_of_the_branch_before_it_starts_its_own_state(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     rebase = build_rebase(earlier_rebase=STOPPED_REBASE)
     await rebase.cache.set(key=REBASE_LOCK_KEY, value=f"{STOPPED_REBASE_STARTED_AT}::{STOPPED_WORKER_ID}")
 
@@ -712,6 +716,9 @@ async def test_rebase_ends_a_stopped_rebase_of_the_branch_before_it_starts_its_o
     assert result.previous_branched_from == Timestamp(BRANCHED_FROM_AFTER_THE_END_OF_A_STOPPED_REBASE)
     [read] = rebase.branched_from_mover.reads
     assert read.previous_branched_from == Timestamp(BRANCHED_FROM_AFTER_THE_END_OF_A_STOPPED_REBASE)
+    assert read_logged_messages(caplog, level=logging.WARNING) == [
+        describe_work_left_out_of_finished_rebase(branch_name=BRANCH_NAME)
+    ]
 
 
 async def test_rebase_ends_a_stopped_rebase_of_the_branch_whose_lock_no_worker_holds() -> None:
@@ -966,6 +973,74 @@ STEP_FAILURE_TEXT = (
 ROLLED_BACK_TEXT = "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
 
 
+def build_running_application() -> MergeApplicationRecord:
+    """Build the application that the gate stored for the rebase, before any of its steps ran."""
+    at = REBASE_AT.to_string()
+    return MergeApplicationRecord(
+        application=SchemaChangeApplication(
+            uuid=APPLICATION_ID,
+            target_branch=BRANCH_NAME,
+            application_type=SchemaChangeApplicationType.REBASE,
+            status=SchemaChangeApplicationStatus.RUNNING,
+            at=at,
+            created_at=at,
+            created_by=USER_ID,
+            updated_at=at,
+            updated_by=USER_ID,
+            source_branch=DEFAULT_BRANCH_NAME,
+            branched_from=BRANCHED_FROM,
+        ),
+        steps=(),
+    )
+
+
+@dataclass(frozen=True)
+class CancelledWaitCase:
+    name: str
+    close_error: Exception | None
+    """The error of the close of the application, which must not replace the cancellation."""
+
+
+CANCELLED_WAIT_CASES = [
+    CancelledWaitCase(name="application_closed", close_error=None),
+    CancelledWaitCase(
+        name="close_of_the_application_fails", close_error=RebaseStepError("The database is unreachable")
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CANCELLED_WAIT_CASES])
+async def test_rebase_cancelled_while_it_waits_for_the_graph_lock_closes_its_application_and_restores_the_state(
+    case: CancelledWaitCase,
+) -> None:
+    rebase = build_rebase()
+    rebase.merge_applications.stored_application = build_running_application()
+    rebase.merge_applications.close_error = case.close_error
+    graph_lock = rebase.orchestrator.lock_registry.global_graph_lock()
+    await graph_lock.acquire()
+    # A context without the lock of the test, because a lock is re-entrant for the tasks that its holder starts.
+    running = asyncio.create_task(rebase.run(), context=contextvars.Context())
+    try:
+        await wait_until_waiting(timeline=rebase.calls.timeline, name=GLOBAL_GRAPH_LOCK)
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+    finally:
+        await graph_lock.release()
+
+    assert rebase.merge_applications.calls_of(CLOSE_MERGE_APPLICATION) == [
+        {
+            "application_id": APPLICATION_ID,
+            "status": SchemaChangeApplicationStatus.ROLLED_BACK,
+            "error": f"{GENERAL_FAILURE} {ROLLED_BACK_TEXT}",
+            "user_id": USER_ID,
+        }
+    ]
+    assert rebase.state_store.restores == [StateRestore(branch=rebase.branch, user_id=USER_ID)]
+    assert rebase.calls.order.index(CLOSE_MERGE_APPLICATION) < rebase.calls.order.index(RESTORE_STATE)
+    assert rebase.graph_rebaser.passes == []
+
+
 @dataclass(frozen=True)
 class FailureUnderGraphLockCase:
     name: str
@@ -1085,7 +1160,7 @@ async def test_rebase_raises_that_it_could_not_be_ended_and_logs_the_error_of_an
         await rebase.run()
 
     assert exc_info.value.__cause__ is STEP_FAILURE
-    assert read_logged_errors(caplog) == [
+    assert read_logged_messages(caplog, level=logging.ERROR) == [
         f"The rebase of branch '{BRANCH_NAME}' failed and could not be ended; the next rebase of the branch ends it, "
         "and so does the merge watcher task"
     ]

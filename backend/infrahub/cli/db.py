@@ -49,7 +49,6 @@ from infrahub.core.graph.schema import (
 )
 from infrahub.core.initialization import get_root_node, initialize_registry, reset_deployment_id
 from infrahub.core.merge.merge_locker import MergeLocker
-from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.migrations.graph import MIGRATIONS, get_graph_migrations, get_migration_by_number
 from infrahub.core.migrations.shared import (
     BaseMigration,
@@ -58,7 +57,7 @@ from infrahub.core.migrations.shared import (
     get_migration_console,
     suppress_internal_logs,
 )
-from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
@@ -1148,8 +1147,8 @@ async def _rebase_branch_and_report(db: InfrahubDatabase, branch: Branch) -> boo
         )
     # The rebase of a branch can raise any error, and the other branches do not depend on it.
     except Exception as exc:  # noqa: BLE001
-        is_unexpected = isinstance(exc, (RebaseNotEndedError, RebaseEndedByAnotherWorkerError)) or not isinstance(
-            exc, (ValidationError, MigrationFailureError)
+        is_unexpected = isinstance(exc, RebaseNotEndedError) or not isinstance(
+            exc, (ValidationError, RebaseRolledBackError)
         )
         if is_unexpected:
             # The command can hide the internal logs, so the console is the only place that always shows the error.
