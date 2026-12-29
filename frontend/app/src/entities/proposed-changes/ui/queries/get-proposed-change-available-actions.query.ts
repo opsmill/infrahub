@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 
 import {
@@ -19,6 +20,7 @@ export function getProposedChangeAvailableActionsQueryOptions({
     queryFn: () => {
       return getProposedChangeAvailableActions({ proposedChangeId });
     },
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

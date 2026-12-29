@@ -16,8 +16,11 @@ export function getDefaultParentQueryOptions(params: DefaultParentParams) {
   return queryOptions({
     queryKey: [
       ...objectQueryKeys.allWithContext(params),
+      "default-parent",
       params.defaultValue?.value?.id,
-      params.parentRelationship?.peer,
+      params.parentRelationship,
+      params.parentSchema?.kind,
+      params.parentData?.id,
     ],
     queryFn: () => getDefaultParent(params),
   });

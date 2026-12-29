@@ -10,6 +10,14 @@ import { schemaQueryKeys } from "@/entities/schema/ui/queries/schema.query-keys"
 import { shedResponse } from "../../../../tests/fake/shed-response";
 import { apiClient, authMiddleware, queryClient } from "./client";
 
+function createResponse() {
+  let resolve: (data: string) => void = () => {};
+  const promise = new Promise<string>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve: (data: string) => resolve(data) };
+}
+
 describe("queryClient — how long fetched data stays fresh", () => {
   const PAGE_KEY = ["some-query"];
 
@@ -106,6 +114,61 @@ describe("queryClient — how long fetched data stays fresh", () => {
 
     // THEN
     expect(await openPage()).toEqual({ sentRequest: false });
+  });
+
+  describe("a request sent before a change whose response arrives after it", () => {
+    const requestPage = () => {
+      const { promise, resolve } = createResponse();
+      const queryFn = vi.fn(() => promise);
+      const request = queryClient.query({ queryKey: PAGE_KEY, queryFn });
+      return { request, respondWith: resolve };
+    };
+
+    it("loads the page again when the user opens it later", async () => {
+      // GIVEN
+      const { request, respondWith } = requestPage();
+      await save({ mutationFn: () => Promise.resolve(null) });
+
+      // WHEN
+      respondWith("data from before the change");
+      await request;
+
+      // THEN
+      expect(await openPage()).toEqual({ sentRequest: true });
+    });
+
+    it("loads a page on screen again at once", async () => {
+      // GIVEN
+      const { promise, resolve } = createResponse();
+      const queryFn = vi.fn(async () => "data from after the change");
+      queryFn.mockReturnValueOnce(promise);
+      const page = new QueryObserver(queryClient, { queryKey: PAGE_KEY, queryFn });
+      const closePage = page.subscribe(() => undefined);
+      await save({ mutationFn: () => Promise.resolve(null) });
+
+      // WHEN
+      resolve("data from before the change");
+
+      // THEN
+      await vi.waitFor(() =>
+        expect(page.getCurrentResult().data).toBe("data from after the change")
+      );
+      expect(queryFn).toHaveBeenCalledTimes(2);
+      closePage();
+    });
+
+    it("keeps the response of a request sent after the change", async () => {
+      // GIVEN
+      await save({ mutationFn: () => Promise.resolve(null) });
+      const { request, respondWith } = requestPage();
+
+      // WHEN
+      respondWith("data from after the change");
+      await request;
+
+      // THEN
+      expect(await openPage()).toEqual({ sentRequest: false });
+    });
   });
 
   it("does not download the schema again after a change", async () => {

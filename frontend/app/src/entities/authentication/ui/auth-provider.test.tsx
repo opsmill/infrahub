@@ -129,7 +129,7 @@ describe("AuthProvider — cross-tab storage reconciliation", () => {
     await expect.element(component.getByTestId("token")).toHaveTextContent("");
   });
 
-  it("marks the cached queries stale when another tab signs in with a different account", async () => {
+  it("drops the cached data when another tab signs in with a different account", async () => {
     // GIVEN this tab holds the first account's cached profile
     const firstAccountToken = tokenOfAccount("account-1", 1);
     const secondAccountToken = tokenOfAccount("account-2", 2);
@@ -153,12 +153,12 @@ describe("AuthProvider — cross-tab storage reconciliation", () => {
       })
     );
 
-    // THEN this tab follows the new account and no longer treats the first account's data as fresh
+    // THEN this tab follows the new account and no longer holds the first account's data
     await expect.element(component.getByTestId("token")).toHaveTextContent(secondAccountToken);
-    expect(client?.getQueryState(ACCOUNT_PROFILE_KEY)?.isInvalidated).toBe(true);
+    expect(client?.getQueryData(ACCOUNT_PROFILE_KEY)).toBeUndefined();
   });
 
-  it("keeps the cached queries fresh when another tab refreshes the token of the same account", async () => {
+  it("keeps the cached data when another tab refreshes the token of the same account", async () => {
     // GIVEN this tab holds the account's cached profile
     const firstToken = tokenOfAccount("account-1", 1);
     const refreshedToken = tokenOfAccount("account-1", 2);
@@ -184,10 +184,10 @@ describe("AuthProvider — cross-tab storage reconciliation", () => {
 
     // THEN this tab uses the new token and keeps its cache
     await expect.element(component.getByTestId("token")).toHaveTextContent(refreshedToken);
-    expect(client?.getQueryState(ACCOUNT_PROFILE_KEY)?.isInvalidated).toBe(false);
+    expect(client?.getQueryData(ACCOUNT_PROFILE_KEY)).toEqual({ name: "First account" });
   });
 
-  it("marks the cached queries stale when another tab signs out", async () => {
+  it("drops the cached data when another tab signs out", async () => {
     // GIVEN this tab holds the account's cached profile
     const token = tokenOfAccount("account-1", 1);
     localStorage.setItem(ACCESS_TOKEN_KEY, token);
@@ -208,6 +208,6 @@ describe("AuthProvider — cross-tab storage reconciliation", () => {
 
     // THEN
     await expect.element(component.getByTestId("status")).toHaveTextContent("anon");
-    expect(client?.getQueryState(ACCOUNT_PROFILE_KEY)?.isInvalidated).toBe(true);
+    expect(client?.getQueryData(ACCOUNT_PROFILE_KEY)).toBeUndefined();
   });
 });

@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import {
   type GetBranchActionStateParams,
   getBranchActionState,
@@ -14,6 +16,7 @@ export function getBranchActionStateQueryOptions({
   return queryOptions({
     queryKey: branchesQueryKeys.actionState({ branchName, workflow, state }),
     queryFn: () => getBranchActionState({ branchName, workflow, state }),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

@@ -11,12 +11,14 @@ import { datetimeAtom } from "@/shared/stores/time.atom";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { shouldExcludeIpAvailability } from "@/entities/ipam/ip-availability/domain/rules/should-exclude-ip-availability";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
+import { getPrefixAttributesVisibleInListView } from "@/entities/ipam/ip-prefixes/domain/rules/get-prefix-attributes-visible-in-list-view";
 import {
   type GetIpPrefixListParams,
   getIpPrefixList,
 } from "@/entities/ipam/ip-prefixes/domain/use-cases/get-ip-prefix-list";
+import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-list-view";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { getNames, objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 
 type GetIpPrefixListInfiniteQueryParams = Omit<GetIpPrefixListParams, keyof PaginationParams>;
 
@@ -26,7 +28,19 @@ export function getIpPrefixListInfiniteQueryOptions(
 ) {
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
-      queryKey: objectQueryKeys.list({ ...params, objectKind: params.schema.kind! }),
+      queryKey: objectQueryKeys.list({
+        ...params,
+        objectKind: params.schema.kind!,
+        request: {
+          name: "ip-prefixes",
+          attributes: getNames(
+            getPrefixAttributesVisibleInListView(params.schema.attributes ?? [])
+          ),
+          relationships: getNames(
+            getRelationshipsVisibleInListView(params.schema.relationships ?? [])
+          ),
+        },
+      }),
       queryFn: ({ pageParam }) =>
         getIpPrefixList({
           ...params,

@@ -28,7 +28,11 @@ export function getIpNamespaceListInfiniteQueryOptions(
 ) {
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
-      queryKey: objectQueryKeys.list({ ...params, objectKind: IP_NAMESPACE_GENERIC }),
+      queryKey: objectQueryKeys.list({
+        ...params,
+        objectKind: IP_NAMESPACE_GENERIC,
+        request: { name: "ip-namespaces" },
+      }),
       queryFn: ({ pageParam }) =>
         getIpNamespaceList({
           ...params,

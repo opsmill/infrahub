@@ -4,6 +4,8 @@ import { userEvent } from "vitest/browser";
 
 import { SchemaMigrationsTabContent } from "@/pages/schema-migrations/schema-migrations-tab-content";
 
+import { queryClient } from "@/shared/api/rest/client";
+
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getBranchActionState } from "@/entities/branches/domain/use-cases/get-branch-action-state";
 import { rebaseBranch } from "@/entities/branches/domain/use-cases/rebase-branch";
@@ -27,6 +29,10 @@ import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schem
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 
+import {
+  createPendingResponse,
+  openPage,
+} from "../../../../tests/components/application-query-client";
 import { render } from "../../../../tests/components/render";
 import { initPointerTracking } from "../../../../tests/components/utils";
 import {
@@ -902,6 +908,35 @@ describe("the result of the merge into the default branch", () => {
       if (shouldStart) expect(calculateApiMock).toHaveBeenCalledWith({ branchName: SOURCE_BRANCH });
     }
   );
+
+  test("requests a new calculation after a rebase, also when the diff update is faster than the refreshed result", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire());
+    vi.mocked(rebaseBranch).mockResolvedValue({
+      branch: generateBranch({ name: SOURCE_BRANCH }),
+      relatedTaskId: null,
+    });
+    vi.mocked(updateDiff).mockResolvedValue(undefined);
+    const component = await openPage(<SchemaMigrationsTabContent branchName={SOURCE_BRANCH} />);
+    const rebase = component.getByRole("button", { name: "Rebase", exact: true });
+    await expect.element(rebase).toBeEnabled();
+    const outOfDate = generateBeforeMergeResultApiResult(
+      generateBeforeMergeResultWire({ out_of_date: true })
+    );
+    const refreshedResult = createPendingResponse<typeof outOfDate>();
+    resultApiMock.mockReturnValueOnce(refreshedResult.response).mockResolvedValue(outOfDate);
+
+    // WHEN
+    await rebase.click();
+    await vi.waitFor(() => expect(getStagedSchemaChangeFromApi).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    refreshedResult.respondWith(outOfDate);
+
+    // THEN
+    await vi.waitFor(() => expect(calculateApiMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(updateDiff).toHaveBeenCalledWith(SOURCE_BRANCH));
+    queryClient.clear();
+  });
 
   test("refreshes the diff after rebase and hides the previous verdict if the result cannot reload", async () => {
     mockResult(generateBeforeMergeResultWire());

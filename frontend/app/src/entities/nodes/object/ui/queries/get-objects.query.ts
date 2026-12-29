@@ -9,12 +9,13 @@ import {
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { getObjectListFields } from "@/entities/nodes/object/domain/rules/get-object-list-fields";
 import {
   type GetObjectsParams,
   getObjects,
 } from "@/entities/nodes/object/domain/use-cases/get-objects";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { getNames, objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 
 type GetObjectsQueryParams = Omit<GetObjectsParams, keyof PaginationParams>;
 
@@ -22,9 +23,19 @@ export function getObjectsInfiniteQueryOptions(
   params: GetObjectsQueryParams,
   config?: OptimizedPageSizeConfig
 ) {
+  const { attributes, relationships } = getObjectListFields(params);
+
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
-      queryKey: objectQueryKeys.list({ ...params, objectKind: params.schema.kind! }),
+      queryKey: objectQueryKeys.list({
+        ...params,
+        objectKind: params.schema.kind!,
+        request: {
+          attributes: getNames(attributes),
+          relationships: getNames(relationships),
+          options: [params.attributesOptions, params.relationshipsOptions],
+        },
+      }),
       queryFn: ({ pageParam }) =>
         getObjects({
           ...params,

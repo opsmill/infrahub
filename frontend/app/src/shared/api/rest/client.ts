@@ -1,4 +1,4 @@
-import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import createClient, { type Middleware } from "openapi-fetch";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
@@ -11,11 +11,17 @@ import { INFRAHUB_API_SERVER_URL } from "@/shared/config/config";
 import { getAccessToken } from "@/entities/authentication/api/token-storage";
 import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redirect-to-login";
 import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/queries/refresh-access-token.query";
-import { markQueriesStaleExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
+import {
+  invalidateResponseFromBeforeChange,
+  markQueriesStaleExceptSchemaLoad,
+} from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 
 const markQueriesStale = () => markQueriesStaleExceptSchemaLoad(queryClient);
 
 export const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onSuccess: (_data, query) => invalidateResponseFromBeforeChange(queryClient, query),
+  }),
   mutationCache: new MutationCache({
     // Runs before the callbacks of the mutation itself, so that a query they refetch stays fresh.
     onSuccess: markQueriesStale,

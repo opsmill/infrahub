@@ -1,4 +1,8 @@
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
 import React from "react";
+
+import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -14,6 +18,7 @@ import { FieldMetadataForm } from "@/entities/nodes/object/ui/metadata/field-met
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { FieldWriteRestriction } from "@/entities/nodes/object/ui/metadata/field-write-restriction";
 import { RelationshipMetadataList } from "@/entities/nodes/object/ui/metadata/relationship-metadata-list";
+import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import { getFieldEditDecision } from "@/entities/permission/domain/rules/can-edit-field";
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
@@ -24,8 +29,10 @@ interface FieldMetadataProps {
 }
 
 export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetadataProps) {
-  const [isEditingMetadata, setIsEditingMetadata] = React.useState(false);
+  const queryClient = useQueryClient();
+  const [editor, setEditor] = React.useState<"closed" | "loading" | "open">("closed");
   const { currentBranch, mergeProtection } = useCurrentBranch();
+  const atDate = useAtomValue(datetimeAtom);
   const restriction = React.use(FieldWriteRestriction);
   const fieldPermission = getFieldEditDecision({
     fieldSchema,
@@ -38,6 +45,20 @@ export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetad
     fieldPermission.isAllowed && restriction
       ? { isAllowed: false as const, message: restriction }
       : fieldPermission;
+
+  const openEditor = async () => {
+    setEditor("loading");
+    // The form saves the complete lists of owners and sources, so older lists would remove what others added.
+    await queryClient.refetchQueries({
+      queryKey: objectQueryKeys.allWithContext({ branchName: currentBranch.name, atDate }),
+      type: "active",
+      predicate: (query) => query.queryKey.includes(objectData.id),
+    });
+    // The page receives the loaded data through this queue, so the form opens after it.
+    notifyManager.schedule(() =>
+      setEditor((current) => (current === "loading" ? "open" : current))
+    );
+  };
 
   if (fieldSchema.read_only) {
     return (
@@ -52,25 +73,26 @@ export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetad
       revealOnHover
       fieldSchema={fieldSchema}
       onOpenChange={(isOpen) => {
-        if (!isOpen) setIsEditingMetadata(false);
+        if (!isOpen) setEditor("closed");
       }}
       action={
-        !isEditingMetadata && (
+        editor !== "open" && (
           <EditMetadataButton
-            onPress={() => setIsEditingMetadata(true)}
+            onPress={openEditor}
+            isPending={editor === "loading"}
             permission={editPermission}
           />
         )
       }
     >
-      {isEditingMetadata && editPermission.isAllowed ? (
+      {editor === "open" && editPermission.isAllowed ? (
         <FieldMetadataForm
           objectKind={objectData.__typename}
           objectId={objectData.id}
           fieldName={fieldSchema.name}
           fieldData={fieldData}
-          onCancel={() => setIsEditingMetadata(false)}
-          onSuccess={() => setIsEditingMetadata(false)}
+          onCancel={() => setEditor("closed")}
+          onSuccess={() => setEditor("closed")}
         />
       ) : (
         <FieldMetadataList fieldData={fieldData} />

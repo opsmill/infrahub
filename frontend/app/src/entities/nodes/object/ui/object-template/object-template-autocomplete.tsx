@@ -1,6 +1,7 @@
 import { Spinner } from "@infrahub/ui";
 import React from "react";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import {
   ComboboxEmpty,
@@ -27,14 +28,18 @@ export function ObjectTemplateAutocomplete({
   ...props
 }: ObjectTemplateAutocompleteProps) {
   const [search, setSearch] = React.useState("");
-  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useObjects({
-    schema: templateSchema,
-    filters: search ? [{ name: "any__value", value: search }] : undefined,
-    getAttributesVisible: (attributes) => attributes,
-    getRelationshipsVisible: (relationships) => relationships,
-    attributesOptions: { withMetadata: true },
-    relationshipsOptions: { withMetadata: true },
-  });
+  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useObjects(
+    {
+      schema: templateSchema,
+      filters: search ? [{ name: "any__value", value: search }] : undefined,
+      getAttributesVisible: (attributes) => attributes,
+      getRelationshipsVisible: (relationships) => relationships,
+      attributesOptions: { withMetadata: true },
+      relationshipsOptions: { withMetadata: true },
+    },
+    // A create form starts from the values of the selected template.
+    { staleTime: LIVE_QUERY_STALE_TIME_MS }
+  );
 
   if (error) return <ErrorScreen message={error.message} />;
 

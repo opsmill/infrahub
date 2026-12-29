@@ -20,7 +20,9 @@ export function DiffRebaseButton({ branchName, onRebased, ...props }: DiffRebase
     try {
       await rebaseBranchMutation.mutateAsync({ branchName });
       toast(<Alert type={ALERT_TYPES.SUCCESS} message="Branch rebased!" />);
-      await Promise.all([onRebased?.(), updateDiffMutation.mutateAsync(branchName)]);
+      // The end of the diff update marks every query as stale, so what follows the rebase first reads its data.
+      await onRebased?.();
+      await updateDiffMutation.mutateAsync(branchName);
     } catch (error: unknown) {
       if (error instanceof Error) {
         toast(<Alert type={ALERT_TYPES.ERROR} message={error.message} />);

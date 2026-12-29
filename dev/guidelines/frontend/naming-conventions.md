@@ -144,6 +144,20 @@ queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAdd
 queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
 ```
 
+**The key must contain everything the request depends on**, because every page that builds the same key gets the same data. The lint rule cannot check a value that passes through a key helper, so check these yourself:
+
+- The fields that the request selects. Two tables of the same kind can show different columns, which is why `objectQueryKeys.list` requires a `request`.
+- Values from a React context, such as the object that a create form was opened from.
+- The name of the GraphQL query, when two queries read the same kind.
+
+```ts
+// ✅ Good: the form of another device has another key
+queryKey: [..., "default-parent", params.parentRelationship, params.parentData?.id],
+
+// ❌ Bad: the form of device B starts with device A
+queryKey: [..., params.parentRelationship?.peer],
+```
+
 Keep the key outside the root when the page already refreshes the query itself, or when many copies of the query are on screen, such as the comment thread of each node in a diff: every node change would load all of them again.
 
 ## Stale Times
@@ -151,11 +165,17 @@ Keep the key outside the root when the page already refreshes the query itself, 
 `shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
 
 - `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`.
-- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) is for a query whose old data misleads the user even while nothing changes in this browser: the events, the tasks, the validators of a proposed change, the schema hash, the preferences and the values of an edit form use it.
+- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) is for a query whose old data misleads the user even while nothing changes in this browser: the events, the tasks and whether one runs, the validators and the available actions of a proposed change, the schema hash, the preferences, and the values that a form starts from use it.
 
-After each mutation, the `queryClient` in `shared/api/rest/client.ts` marks every cached query as stale, except the schema download, and refetches none. A page that the user opens after the change therefore loads its data again. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
+After each mutation, the `queryClient` in `shared/api/rest/client.ts` marks every cached query as stale, except the schema download, and refetches none. A page that the user opens after the change therefore loads its data again. A response that was requested before the change and arrives after it is marked as stale too. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
+
+**A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The editor of a proposed change and the metadata editor of a field do this.
 
 A background task writes its result after the mutation has answered: a diff, a computed attribute, a profile value or the nodes that a generator creates. A page that loads its data before the task ends can display the earlier result for up to 30 seconds. When that misleads the user, refresh the queries at the end of the task, as `useRefreshQueriesOnTaskEnd` does for a merge and a rebase.
+
+### Testing what a page shows after a change
+
+The query client that `render` creates in a test is new for each page and marks nothing as stale, so it hides most problems with cached data. To test what a user sees when a page is opened again, use `openPage` from `tests/components/application-query-client.tsx`. It renders on the query client of the application. `passTime` moves the clock, and `createPendingResponse` lets a response arrive after the change.
 
 ## Mutation Invalidation
 
