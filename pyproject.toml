@@ -161,6 +161,7 @@ asyncio_default_fixture_loop_scope = "session"
 timeout = 300 # 5 minutes
 session_timeout = 2400 # 40 minutes
 testpaths = ["tests"]
+pythonpath = ["."]  # Import this repository's tasks package before python_sdk/tasks.py.
 filterwarnings = [
     "ignore:Module already imported so cannot be rewritten",
     "ignore:Deprecated call to",

@@ -40,7 +40,8 @@ INFRAHUB_DEBUG_TRACE: bool = str_to_bool(value=os.getenv("INFRAHUB_DEBUG_TRACE",
 
 DATABASE_DOCKER_IMAGE = os.getenv("DATABASE_DOCKER_IMAGE", None)
 MEMGRAPH_DOCKER_IMAGE = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
-NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", "neo4j:2026.10.1-community")
+DEFAULT_NEO4J_DOCKER_IMAGE = "neo4j:2026.10.1-community"
+NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", DEFAULT_NEO4J_DOCKER_IMAGE)
 MESSAGE_QUEUE_DOCKER_IMAGE = os.getenv("MESSAGE_QUEUE_DOCKER_IMAGE", "rabbitmq:4.2.1-management")
 # The stack runs the message bus on the cache service. INFRAHUB_BROKER_DRIVER=rabbitmq starts the RabbitMQ service
 # instead, for example to run an Infrahub release that does not have the Redis driver.

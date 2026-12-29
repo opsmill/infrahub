@@ -3,36 +3,65 @@ import os
 import shlex
 import shutil
 import subprocess
+from dataclasses import dataclass
 
 import pytest
 from invoke import Context
 
 from tasks import shared
 
+COMMUNITY_IMAGE = "neo4j:2026.10.1-community"
+ENTERPRISE_IMAGE = "neo4j:2026.10.1-enterprise"
+
+
+@dataclass(frozen=True)
+class Neo4jCase:
+    name: str
+    expected_image: str
+    neo4j_image: str = shared.DEFAULT_NEO4J_DOCKER_IMAGE
+    database_image: str | None = None
+    agreement: str | None = None
+    expected_agreement: str | None = None
+
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="Docker Compose is required")
 @pytest.mark.parametrize("namespace", [shared.Namespace.DEFAULT, shared.Namespace.DEV])
 @pytest.mark.parametrize(
-    ("neo4j_image", "database_image", "expected_edition"),
+    "case",
     [
-        (None, None, "community"),
-        ("neo4j:2026.10.1-enterprise", None, "enterprise"),
-        (None, "neo4j:2026.10.1-enterprise", "enterprise"),
-        ("neo4j:2026.10.1-enterprise", "neo4j:2026.10.1-community", "community"),
+        Neo4jCase("default_community", COMMUNITY_IMAGE),
+        Neo4jCase("default_eval", ENTERPRISE_IMAGE, neo4j_image=ENTERPRISE_IMAGE, expected_agreement="eval"),
+        Neo4jCase(
+            "empty_uses_eval", ENTERPRISE_IMAGE, neo4j_image=ENTERPRISE_IMAGE, agreement="", expected_agreement="eval"
+        ),
+        Neo4jCase(
+            "licensed", ENTERPRISE_IMAGE, database_image=ENTERPRISE_IMAGE, agreement="yes", expected_agreement="yes"
+        ),
+        Neo4jCase(
+            "community_ignores_agreement",
+            COMMUNITY_IMAGE,
+            neo4j_image=ENTERPRISE_IMAGE,
+            database_image=COMMUNITY_IMAGE,
+            agreement="yes",
+        ),
     ],
+    ids=lambda case: case.name,
 )
 def test_neo4j_compose_edition(
     monkeypatch: pytest.MonkeyPatch,
     namespace: shared.Namespace,
-    neo4j_image: str | None,
-    database_image: str | None,
-    expected_edition: str,
+    case: Neo4jCase,
 ) -> None:
     monkeypatch.delenv("CI", raising=False)
-    monkeypatch.setattr(shared, "DATABASE_DOCKER_IMAGE", database_image)
+    monkeypatch.setenv("COMPOSE_DISABLE_ENV_FILE", "1")
+    if case.agreement is None:
+        monkeypatch.delenv("NEO4J_ACCEPT_LICENSE_AGREEMENT", raising=False)
+    else:
+        monkeypatch.setenv("NEO4J_ACCEPT_LICENSE_AGREEMENT", case.agreement)
+
+    monkeypatch.setattr(shared, "DATABASE_DOCKER_IMAGE", case.database_image)
     monkeypatch.setattr(shared, "INFRAHUB_DATABASE", "neo4j")
-    if neo4j_image is not None:
-        monkeypatch.setattr(shared, "NEO4J_DOCKER_IMAGE", neo4j_image)
+    monkeypatch.setattr(shared, "NEO4J_DOCKER_IMAGE", case.neo4j_image)
 
     if namespace == shared.Namespace.DEFAULT:
         files = shared.build_compose_files_cmd("neo4j", namespace)
@@ -47,17 +76,17 @@ def test_neo4j_compose_edition(
         check=True,
     )
     database = json.loads(result.stdout)["services"]["database"]
-    assert database["image"] == f"neo4j:2026.10.1-{expected_edition}"
+    assert database["image"] == case.expected_image
     enterprise_settings = {
         key: value
         for key, value in database["environment"].items()
         if key == "NEO4J_ACCEPT_LICENSE_AGREEMENT" or key.startswith(("NEO4J_server_backup", "NEO4J_metrics"))
     }
-    if expected_edition == "community":
+    if case.expected_image == COMMUNITY_IMAGE:
         assert enterprise_settings == {}
     else:
         assert enterprise_settings == {
-            "NEO4J_ACCEPT_LICENSE_AGREEMENT": "yes",
+            "NEO4J_ACCEPT_LICENSE_AGREEMENT": case.expected_agreement,
             "NEO4J_server_backup_enabled": "true",
             "NEO4J_server_backup_listen__address": "0.0.0.0:6362",
             "NEO4J_metrics_prometheus_enabled": "true",

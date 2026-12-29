@@ -1,1 +1,1 @@
-Changed local demo and development environments to use Neo4j Community Edition by default without license acceptance, and updated the installation documentation.
+Changed local demo and development environments to use Neo4j Community Edition by default. If you select Neo4j Enterprise, `NEO4J_ACCEPT_LICENSE_AGREEMENT` now defaults to `eval`. Set it to `yes` if you have a Neo4j Enterprise license.
