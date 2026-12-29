@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from enum import Enum
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
+from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME
 from infrahub.core.query.node import AttributeFromDB
 from infrahub.core.schema import NodeSchema, ProfileSchema, TemplateSchema
+from infrahub.core.schema.basenode_schema import build_node_property_attribute_schema
 
 from ..attribute import BaseAttribute, IndexedListAttribute, StringOptional
 
 if TYPE_CHECKING:
+    from infrahub.core.constants import BranchSupportType
     from infrahub.core.node import Node
     from infrahub.core.schema import NodeSchema, ProfileSchema, TemplateSchema
     from infrahub.core.schema.attribute_schema import AttributeSchema
@@ -18,6 +22,26 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 T = TypeVar("T")
+
+MAX_CACHED_LABEL_TEMPLATES = 1024
+
+
+@lru_cache(maxsize=MAX_CACHED_LABEL_TEMPLATES)
+def get_template_variables(template: str) -> tuple[str, ...]:
+    """Return the variables that a display label template reads.
+
+    The text alone decides the variables, so the nodes that share a template share one parse of it.
+    """
+    return tuple(InfrahubJinja2Template(template=template).get_variables())
+
+
+@lru_cache
+def get_node_property_attribute_schema(name: str, branch: BranchSupportType) -> AttributeSchema:
+    """Return the attribute schema of a node label, shared by every node with the same branch support.
+
+    A caller must not change the returned schema.
+    """
+    return build_node_property_attribute_schema(name=name, branch=branch)
 
 
 class NodePropertyAttribute[T]:
@@ -98,7 +122,7 @@ class DisplayLabel(NodePropertyAttribute[str]):
     ) -> None:
         super().__init__(node_schema=node_schema, template=template, value=value)
 
-        self.schema = node_schema.get_attribute(name="display_label")
+        self.schema = get_node_property_attribute_schema(name=DISPLAY_LABEL_ATTRIBUTE_NAME, branch=node_schema.branch)
 
     @property
     def is_jinja2_template(self) -> bool:
@@ -121,8 +145,7 @@ class DisplayLabel(NodePropertyAttribute[str]):
         if self.template is None or not self.is_jinja2_template:
             return
 
-        tpl = InfrahubJinja2Template(template=self.template)
-        for variable in tpl.get_variables():
+        for variable in get_template_variables(template=self.template):
             items = variable.split("__", maxsplit=1)
             if items[0] in self.node_schema.attribute_names:
                 self.node_attributes.append(items[0])
@@ -160,12 +183,11 @@ class DisplayLabel(NodePropertyAttribute[str]):
                 self.set_value(value=str(path_value if not isinstance(path_value, Enum) else path_value.value))
             return
 
-        jinja2_template = InfrahubJinja2Template(template=self.template)
-
         variables: dict[str, Any] = {}
-        for variable in jinja2_template.get_variables():
+        for variable in get_template_variables(template=self.template):
             variables[variable] = await node.get_path_value(db=db, path=variable)
 
+        jinja2_template = InfrahubJinja2Template(template=self.template)
         self.set_value(value=await jinja2_template.render(variables=variables))
 
     def get_node_attribute(self, node: Node, at: Timestamp) -> StringOptional:
@@ -189,7 +211,7 @@ class HumanFriendlyIdentifier(NodePropertyAttribute[list[str]]):
     ) -> None:
         super().__init__(node_schema=node_schema, template=template, value=value)
 
-        self.schema = node_schema.get_attribute(name="human_friendly_id")
+        self.schema = get_node_property_attribute_schema(name=HFID_ATTRIBUTE_NAME, branch=node_schema.branch)
 
     def _analyze_single_variable(self, value: str) -> None:
         items = value.split("__", maxsplit=1)

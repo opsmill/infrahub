@@ -11,7 +11,7 @@ from infrahub_sdk.utils import compare_lists, intersection
 from pydantic import ConfigDict, ValidationError, field_validator
 
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
-from infrahub.core.constants import HashableModelState, RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import BranchSupportType, HashableModelState, RelationshipCardinality, RelationshipKind
 from infrahub.core.constants.schema import (
     DISPLAY_LABEL_ATTRIBUTE_NAME,
     HFID_ATTRIBUTE_NAME,
@@ -35,7 +35,8 @@ if TYPE_CHECKING:
 
 
 NODE_METADATA_ATTRIBUTES = ["_source", "_owner"]
-NODE_PROPERTY_ATTRIBUTES = [DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME]
+NODE_PROPERTY_ATTRIBUTE_KINDS = {DISPLAY_LABEL_ATTRIBUTE_NAME: "Text", HFID_ATTRIBUTE_NAME: "List"}
+NODE_PROPERTY_ATTRIBUTES = list(NODE_PROPERTY_ATTRIBUTE_KINDS)
 INHERITED = "INHERITED"
 
 
@@ -55,6 +56,11 @@ OPTIONAL_TEXT_FIELDS: dict[str, EmptyTextUpdate] = {
     "parent": EmptyTextUpdate.IS_A_VALUE,
     "children": EmptyTextUpdate.IS_A_VALUE,
 }
+
+
+def build_node_property_attribute_schema(name: str, branch: BranchSupportType) -> AttributeSchema:
+    """Build the schema of the attribute that stores the display label or the human-friendly ID of a node."""
+    return AttributeSchema(name=name, kind=NODE_PROPERTY_ATTRIBUTE_KINDS[name], optional=True, branch=branch)
 
 
 def _json_schema_extra(schema: JsonDict) -> None:
@@ -333,10 +339,8 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         return None
 
     def get_attribute(self, name: str) -> AttributeSchema:
-        if name == HFID_ATTRIBUTE_NAME:
-            return AttributeSchema(name=HFID_ATTRIBUTE_NAME, kind="List", optional=True, branch=self.branch)
-        if name == DISPLAY_LABEL_ATTRIBUTE_NAME:
-            return AttributeSchema(name=DISPLAY_LABEL_ATTRIBUTE_NAME, kind="Text", optional=True, branch=self.branch)
+        if name in NODE_PROPERTY_ATTRIBUTE_KINDS:
+            return build_node_property_attribute_schema(name=name, branch=self.branch)
 
         for item in self.attributes:
             if item.name == name:
