@@ -26,11 +26,12 @@ function EditForm({ schema }: { schema: NodeSchema | TemplateSchema }) {
   return <p>{data ? `Editing ${data.objectDetails.display_label}` : "Loading"}</p>;
 }
 
-const objectForEditing = (displayLabel: string) =>
-  ({
-    objectDetails: { id: "device-1", display_label: displayLabel },
-    profiles: [],
-  }) as unknown as ObjectForEditing;
+const objectForEditing = (displayLabel: string): ObjectForEditing => ({
+  objectDetails: { id: "device-1", display_label: displayLabel, __typename: "InfraDevice" },
+  objectLineageMetadata: null,
+  targetLineageMetadata: null,
+  profiles: [],
+});
 
 describe("useGetObjectForEditing", () => {
   beforeEach(() => {
