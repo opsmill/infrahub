@@ -209,7 +209,7 @@ Deleting a branch does not remove the flow runs tagged with it; they persist in 
 
 Scoping the purge to terminal states, and running it as one reaction to the deletion event, has a limit: `BranchDeletedEvent` also triggers the schema-refresh setup flows (profile refresh, computed attributes, hfid, display labels), which tag themselves with the same branch and can complete after the purge has already run. Those runs linger and can surface on a same-named recreation. Removing the race means scoping the branch-filtered task query by the branch's stable UUID instead of its name, which touches tagging and UUID resolution at every submission site.
 
-The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails or never ends. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
+The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails with a `WorkflowOrchestrationError`, although the run itself may have succeeded. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
 
 ## Execution Flow
 
