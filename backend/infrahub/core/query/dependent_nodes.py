@@ -17,8 +17,22 @@ START_FROM_PEERS_MIN_EDGE_RATIO = 2
 # A relationship normally connects two nodes. History can add edges, so this is a cost estimate.
 ESTIMATED_EDGES_PER_RELATIONSHIP = 2
 
-# We accept scanning up to 10,000 IS_RELATED edges across peers (a few extra ms in local tests) to save a round trip.
 MAX_PEER_EDGES_WITHOUT_NAME_COUNT = 10_000
+"""How many edges across all changed peers we are willing to scan to save a database round trip.
+
+Ownership and membership both use IS_RELATED. To find a group's owner starting from the group, Neo4j
+has to follow every membership edge to check Relationship.name. In a local test with 10,000 members,
+the owner lookup took about 9 ms from the group and 4 ms from the name index, excluding the queries
+to choose a starting point. For a membership lookup at the same scale, counting by name added about
+3 ms without changing the starting point.
+
+The cutoff is a rule of thumb. Up to 10,000 edges in the requested direction, we skip the extra round
+trip. Above that, if the peers have at most half as many edges as the target kind, we check whether
+the name is rare enough to offer a cheaper start. We stop counting as soon as the peers win.
+
+A native Neo4j relationship type per schema identifier would let us follow ownership edges directly,
+skipping all membership edges. That could eliminate the name count and this cutoff.
+"""
 
 
 @dataclass(frozen=True)
@@ -37,7 +51,6 @@ class DependentNodesStartCounts:
     @property
     def name_count_limit(self) -> int:
         """Stop at the first number of matching relationships that makes the peer start worthwhile."""
-        # A native Neo4j relationship type per identifier could let owner lookups skip this count and membership edges.
         if not self.peers_beat_kind or self.peer_edges <= MAX_PEER_EDGES_WITHOUT_NAME_COUNT:
             return 0
         required_edges = self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO
