@@ -372,6 +372,13 @@ schema changes.
   - the constraints that the default branch's steps add MUST be validated on the nodes that the
     branch created or changed, against the final schema.
 
+  After the last step, the difference between the default branch's schema at the earlier
+  `branched_from` and the branch's schema MUST be validated on every node of the branch, as the
+  final check of a merge does on the default branch. A validation that does not pass rolls the
+  rebase back. The validations before any write cannot find a node of the branch that breaks a
+  constraint of a kind, an attribute or a relationship that the default branch renamed, because the
+  node holds the previous name until the steps migrate it.
+
   Verify: SC-001.
 - **FR-014, rename on the default branch.** A rebase after the default branch renamed a kind, an
   attribute or a relationship MUST succeed for a branch with no conflicting change. This replaces

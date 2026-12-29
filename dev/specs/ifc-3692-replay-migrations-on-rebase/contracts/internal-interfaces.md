@@ -246,7 +246,8 @@ What differs, and what carries it:
   ```
 
   The rebase passes a check that reads the stored schema of the branch with validation and
-  compares it with the final schema of the plan.
+  compares it with the final schema of the plan. When they are the same, it runs the final check
+  of the merge on the branch, which it receives as a collaborator.
 - **The completion.** Today `_complete` writes one schema change on the default branch for each
   step of the branch. It moves to a collaborator:
 
