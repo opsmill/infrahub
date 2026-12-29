@@ -5,8 +5,13 @@ from typing import Any
 
 import pytest
 
-from infrahub.core.query.index_start import IndexStart, PeerAttributeIndexStart, build_index_start
-from infrahub.core.schema import AttributeSchema, RelationshipSchema
+from infrahub.core.query.index_start import (
+    HierarchyIndexStart,
+    IndexStart,
+    PeerAttributeIndexStart,
+    build_index_start,
+)
+from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema
 from tests.constants import TestKind
 from tests.helpers.schema import CAR, PERSON
 
@@ -24,6 +29,7 @@ class IndexStartTestCase:
     filter_name: str
     filter_value: Any
     expected: type[IndexStart]
+    partial_match: bool = False
 
 
 INDEX_START_TEST_CASES: list[IndexStartTestCase] = [
@@ -41,6 +47,45 @@ INDEX_START_TEST_CASES: list[IndexStartTestCase] = [
     IndexStartTestCase(
         name="peer_ids_in_a_hierarchy", field=PARENT, filter_name="ids", filter_value=["abc"], expected=IndexStart
     ),
+    IndexStartTestCase(
+        name="peer_attribute_in_a_hierarchy",
+        field=PARENT,
+        filter_name="name__value",
+        filter_value="john",
+        expected=HierarchyIndexStart,
+    ),
+    IndexStartTestCase(
+        name="partial_value",
+        field=NAME,
+        filter_name="value",
+        filter_value="car",
+        expected=IndexStart,
+        partial_match=True,
+    ),
+    IndexStartTestCase(
+        name="values_with_partial_match",
+        field=NAME,
+        filter_name="values",
+        filter_value=["car-0", "car-1"],
+        expected=IndexStart,
+        partial_match=True,
+    ),
+    IndexStartTestCase(
+        name="peer_attribute_with_partial_match",
+        field=PREVIOUS_OWNER,
+        filter_name="name__value",
+        filter_value="john",
+        expected=PeerAttributeIndexStart,
+        partial_match=True,
+    ),
+    IndexStartTestCase(
+        name="peer_attribute_in_a_hierarchy_with_partial_match",
+        field=PARENT,
+        filter_name="name__value",
+        filter_value="john",
+        expected=HierarchyIndexStart,
+        partial_match=True,
+    ),
 ]
 
 
@@ -51,10 +96,30 @@ class NoIndexStartTestCase:
     filter_name: str
     filter_value: Any
     partial_match: bool = False
+    peer_schema: NodeSchema | None = PERSON
 
 
 NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
-    NoIndexStartTestCase(name="partial_match", field=NAME, filter_name="value", filter_value="car", partial_match=True),
+    NoIndexStartTestCase(
+        name="partial_value_shorter_than_an_index_entry",
+        field=NAME,
+        filter_name="value",
+        filter_value="ca",
+        partial_match=True,
+    ),
+    NoIndexStartTestCase(
+        name="partial_value_of_a_number",
+        field=AttributeSchema(name="height", kind="Number"),
+        filter_name="value",
+        filter_value="180",
+        partial_match=True,
+    ),
+    NoIndexStartTestCase(
+        name="partial_value_that_is_not_text", field=NAME, filter_name="value", filter_value=180, partial_match=True
+    ),
+    NoIndexStartTestCase(
+        name="partial_match_with_null_check", field=NAME, filter_name="isnull", filter_value=True, partial_match=True
+    ),
     NoIndexStartTestCase(name="null_check", field=NAME, filter_name="isnull", filter_value=True),
     NoIndexStartTestCase(name="no_value", field=NAME, filter_name="value", filter_value=None),
     NoIndexStartTestCase(name="protected_flag", field=NAME, filter_name="is_protected", filter_value=True),
@@ -75,14 +140,14 @@ NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
         filter_value="blue",
     ),
     NoIndexStartTestCase(name="peer_null_check", field=PREVIOUS_OWNER, filter_name="isnull", filter_value=False),
-    NoIndexStartTestCase(name="peer_ids_without_value", field=PREVIOUS_OWNER, filter_name="ids", filter_value=None),
     NoIndexStartTestCase(
-        name="peer_attribute_with_partial_match",
+        name="peer_attribute_without_the_schema_of_the_peer",
         field=PREVIOUS_OWNER,
         filter_name="name__value",
         filter_value="john",
-        partial_match=True,
+        peer_schema=None,
     ),
+    NoIndexStartTestCase(name="peer_ids_without_value", field=PREVIOUS_OWNER, filter_name="ids", filter_value=None),
     NoIndexStartTestCase(
         name="peer_attribute_without_value", field=PREVIOUS_OWNER, filter_name="name__value", filter_value=None
     ),
@@ -96,7 +161,10 @@ NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
         name="relationship_of_peer", field=PREVIOUS_OWNER, filter_name="cars__name__value", filter_value="car-0"
     ),
     NoIndexStartTestCase(
-        name="attribute_of_peer_in_a_hierarchy", field=PARENT, filter_name="name__value", filter_value="john"
+        name="relationship_of_peer_in_a_hierarchy",
+        field=PARENT,
+        filter_name="cars__name__value",
+        filter_value="car-0",
     ),
 ]
 
@@ -107,7 +175,7 @@ def test_filter_with_index_start(test_case: IndexStartTestCase) -> None:
         field=test_case.field,
         filter_name=test_case.filter_name,
         filter_value=test_case.filter_value,
-        partial_match=False,
+        partial_match=test_case.partial_match,
         position=1,
         peer_schema=PERSON,
     )
@@ -123,7 +191,7 @@ def test_filter_without_index_start(test_case: NoIndexStartTestCase) -> None:
         filter_value=test_case.filter_value,
         partial_match=test_case.partial_match,
         position=1,
-        peer_schema=PERSON,
+        peer_schema=test_case.peer_schema,
     )
 
     assert index_start is None

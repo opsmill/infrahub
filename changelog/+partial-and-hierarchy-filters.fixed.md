@@ -1,0 +1,1 @@
+Fixed slow lists and counts filtered by a part of a text attribute, as the column filters of the list view do, or by an attribute of `parent` or `children`, when few results match; a part of a text needs three consecutive ASCII characters to be found faster, and `TextArea` attributes are unchanged.

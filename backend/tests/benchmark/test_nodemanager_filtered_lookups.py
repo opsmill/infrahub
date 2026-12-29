@@ -22,6 +22,8 @@ CAR_COUNT = 600
 CARS_OF_JOHN = 3
 LOOKED_UP_CAR_INDEX = 300
 """A car owned by the fleet, so a lookup by its name starts from a value that one node holds."""
+SITE_COUNT = 20
+RACKS_PER_SITE = 10
 
 
 @dataclass
@@ -53,7 +55,31 @@ async def car_owner_schema(db: InfrahubDatabase, default_branch: Branch) -> Sche
     schema_branch.load_schema(schema=SchemaRoot(**core_models))
     schema_branch.load_schema(
         schema=SchemaRoot(
+            generics=[
+                {
+                    "name": "Location",
+                    "namespace": "Test",
+                    "default_filter": "name__value",
+                    "branch": BranchSupportType.AWARE.value,
+                    "hierarchical": True,
+                    "attributes": [{"name": "name", "kind": "Text"}],
+                }
+            ],
             nodes=[
+                {
+                    "name": "Site",
+                    "namespace": "Test",
+                    "inherit_from": ["TestLocation"],
+                    "parent": "",
+                    "children": "TestRack",
+                },
+                {
+                    "name": "Rack",
+                    "namespace": "Test",
+                    "inherit_from": ["TestLocation"],
+                    "parent": "TestSite",
+                    "children": "",
+                },
                 {
                     "name": "Person",
                     "namespace": "Test",
@@ -70,7 +96,7 @@ async def car_owner_schema(db: InfrahubDatabase, default_branch: Branch) -> Sche
                     "attributes": [{"name": "name", "kind": "Text"}],
                     "relationships": [{"name": "owner", "peer": "TestPerson", "cardinality": "one"}],
                 },
-            ]
+            ],
         )
     )
     schema_branch.process()
@@ -102,6 +128,19 @@ async def filtered_lookup_data(
     )
 
 
+@pytest.fixture(scope="module")
+async def racks_in_sites(db: InfrahubDatabase, default_branch: Branch, car_owner_schema: SchemaBranch) -> None:
+    """`SITE_COUNT` sites with `RACKS_PER_SITE` racks each."""
+    for site_index in range(SITE_COUNT):
+        site = await Node.init(db=db, schema="TestSite", branch=default_branch)
+        await site.new(db=db, name=f"site-{site_index}")
+        await site.save(db=db)
+        for rack_index in range(RACKS_PER_SITE):
+            rack = await Node.init(db=db, schema="TestRack", branch=default_branch)
+            await rack.new(db=db, name=f"rack-{site_index}-{rack_index}", parent=site)
+            await rack.save(db=db)
+
+
 def _run_lookup(
     exec_async: Callable[..., Any],
     aio_benchmark: Callable[..., Any],
@@ -110,15 +149,18 @@ def _run_lookup(
     branch: Branch,
     filters: dict[str, Any],
     expected: int,
+    schema: str = "TestCar",
+    partial_match: bool = False,
 ) -> None:
     """Benchmark `lookup` after a warm-up, which gives Neo4j the time to plan the query text once."""
-    result = exec_async(lookup, db=db, schema="TestCar", filters=filters, branch=branch)
+    arguments = {"db": db, "schema": schema, "filters": filters, "branch": branch, "partial_match": partial_match}
+    result = exec_async(lookup, **arguments)
     assert (len(result) if isinstance(result, list) else result) == expected
 
     for _ in range(NBR_WARMUP):
-        exec_async(lookup, db=db, schema="TestCar", filters=filters, branch=branch)
+        exec_async(lookup, **arguments)
 
-    aio_benchmark(lookup, db=db, schema="TestCar", filters=filters, branch=branch)
+    aio_benchmark(lookup, **arguments)
 
 
 def test_lookup_by_exact_name(
@@ -194,4 +236,84 @@ def test_count_by_owner_with_most_cars(
         branch=default_branch,
         filters={"owner__ids": [filtered_lookup_data.fleet_id]},
         expected=CAR_COUNT - CARS_OF_JOHN,
+    )
+
+
+def test_lookup_by_part_of_a_name(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    filtered_lookup_data: FilteredLookupData,
+) -> None:
+    """One name contains the text in another case, so the lookup starts from the values that contain it."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.query,
+        db=db,
+        branch=default_branch,
+        filters={"name__value": filtered_lookup_data.car_name.upper()},
+        expected=1,
+        partial_match=True,
+    )
+
+
+def test_count_by_part_of_every_name(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    filtered_lookup_data: FilteredLookupData,
+) -> None:
+    """Every name contains the text, so the count keeps reading every node of the kind and the extra query is a cost."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.count,
+        db=db,
+        branch=default_branch,
+        filters={"name__value": "car-"},
+        expected=CAR_COUNT,
+        partial_match=True,
+    )
+
+
+def test_lookup_by_name_of_parent(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    racks_in_sites: None,
+) -> None:
+    """One site holds the name, so the lookup starts from the name and goes down the hierarchy."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.query,
+        db=db,
+        branch=default_branch,
+        filters={"parent__name__value": "site-7"},
+        expected=RACKS_PER_SITE,
+        schema="TestRack",
+    )
+
+
+def test_lookup_by_name_of_child(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    racks_in_sites: None,
+) -> None:
+    """One rack holds the name, so the lookup starts from the name and goes up the hierarchy."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.query,
+        db=db,
+        branch=default_branch,
+        filters={"children__name__value": "rack-7-3"},
+        expected=1,
+        schema="TestSite",
     )
