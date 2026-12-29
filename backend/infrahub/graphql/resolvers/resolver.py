@@ -13,6 +13,7 @@ from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.order import OrderModel
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError
+from infrahub.graphql.constants import KIND_GRAPHQL_FIELD_NAME
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.loaders.hierarchy import QueryHierarchyParams
 from infrahub.graphql.metadata import build_metadata_query_options
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
     from infrahub.core.node import Node
     from infrahub.core.schema import MainSchemaTypes, NodeSchema
     from infrahub.graphql.initialization import GraphqlContext
+
+
+IDENTITY_FIELDS = frozenset({"id", "__typename"})
 
 
 @trace.get_tracer(__name__).start_as_current_span("account_resolver")
@@ -213,6 +217,12 @@ def validate_offset_and_limit(offset: int | None, limit: int | None) -> None:
         raise GraphQLError("offset must be a non-negative integer")
 
 
+def _selects_only_identity(edges: dict[str, Any]) -> bool:
+    """Whether the rows of the list query, which hold the id and the kind of each node, answer the selection."""
+    node_fields = edges.get("node")
+    return bool(node_fields) and not edges.keys() - {"node", "__typename"} and not node_fields.keys() - IDENTITY_FIELDS
+
+
 @trace.get_tracer(__name__).start_as_current_span("default_paginated_list_resolver")
 @retry_db_transaction(name="default_paginated_list_resolver")
 async def default_paginated_list_resolver(
@@ -270,7 +280,25 @@ async def default_paginated_list_resolver(
                     permission_set = edge["node"]
 
         objs = []
-        if edges or "hfid" in filters:
+        if _selects_only_identity(edges=edges) and "hfid" not in filters:
+            identities = await NodeManager.query_identities(
+                db=db,
+                schema=schema,
+                filters=filters or None,
+                at=graphql_context.at,
+                branch=graphql_context.branch,
+                limit=limit,
+                offset=offset,
+                partial_match=partial_match,
+                order=order_model,
+            )
+            response["edges"] = [
+                {"node": {"id": identity.uuid, KIND_GRAPHQL_FIELD_NAME: identity.kind}, "node_metadata": {}}
+                for identity in identities
+            ]
+            if graphql_context.related_node_ids is not None:
+                graphql_context.related_node_ids.update(identity.uuid for identity in identities)
+        elif edges or "hfid" in filters:
             objs = await NodeManager.query(
                 db=db,
                 schema=schema,

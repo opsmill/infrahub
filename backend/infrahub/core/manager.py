@@ -23,6 +23,7 @@ from infrahub.core.query.node import (
     GroupedPeerNodes,
     NodeGetByHFIDQuery,
     NodeGetHierarchyQuery,
+    NodeIdentity,
     NodeListGetAttributeQuery,
     NodeListGetInfoQuery,
     NodeListGetRelationshipsQuery,
@@ -212,6 +213,33 @@ class NodeManager:
         )
 
         return list(response.values()) if node_ids else []
+
+    @classmethod
+    async def query_identities(
+        cls,
+        db: InfrahubDatabase,
+        schema: MainSchemaTypes,
+        filters: dict[str, Any] | None,
+        offset: int | None,
+        limit: int | None,
+        at: Timestamp | str | None,
+        branch: Branch | str | None,
+        partial_match: bool,
+        order: OrderModel | None,
+    ) -> list[NodeIdentity]:
+        """Return the id and the concrete kind of the nodes that match the filters, without loading the nodes."""
+        query = await NodeGetListQueryBuilder(db=db).build(
+            schema=schema,
+            branch=await registry.get_branch(branch=branch, db=db),
+            offset=offset,
+            limit=limit,
+            filters=filters,
+            at=Timestamp(at),
+            partial_match=partial_match,
+            order=order,
+        )
+        await query.execute(db=db)
+        return query.get_node_identities()
 
     @classmethod
     async def count(

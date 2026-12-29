@@ -1921,6 +1921,12 @@ class NodeGetByHFIDQuery(Query):
         return [result.get_as_type(label="node_uuid", return_type=str) for result in self.get_results()]
 
 
+@dataclass(frozen=True)
+class NodeIdentity:
+    uuid: str
+    kind: str
+
+
 class NodeGetListQuery(Query):
     name = "node_get_list"
     type = QueryType.READ
@@ -2145,7 +2151,7 @@ WITH %(tracked_vars)s,
         self.order_by = []
         index_start = self.index_start
 
-        self.return_labels = ["n.uuid", "rb.branch", f"{db.get_id_function_name()}(rb) as rb_id"]
+        self.return_labels = ["n.uuid", "n.kind", "rb.branch", f"{db.get_id_function_name()}(rb) as rb_id"]
 
         branch_filter, branch_params = self.branch.get_query_filter_path(
             at=self.at, branch_agnostic=self.branch_agnostic
@@ -2642,6 +2648,12 @@ WITH %(tracked_variables)s, CASE WHEN latest_path[3] THEN latest_path[4] END AS 
 
     def get_node_ids(self) -> list[str]:
         return [str(result.get("n.uuid")) for result in self.get_results()]
+
+    def get_node_identities(self) -> list[NodeIdentity]:
+        return [
+            NodeIdentity(uuid=result.get_as_type("n.uuid", str), kind=result.get_as_type("n.kind", str))
+            for result in self.get_results()
+        ]
 
 
 @dataclass(frozen=True)

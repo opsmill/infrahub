@@ -35,6 +35,22 @@ def test_paginated_list(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     run_graphql(source=query, check=check, variables=LIMIT)
 
 
+def test_list_of_identifiers(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
+    """A client that needs only the ids, for example to read the nodes later or to delete them."""
+    query = """
+    query ($limit: Int) {
+        TestCar(limit: $limit) { edges { node { id __typename } } }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        nodes = [edge["node"] for edge in data["TestCar"]["edges"]]
+        assert len({node["id"] for node in nodes}) == PAGE_SIZE
+        assert {node["__typename"] for node in nodes} == {"TestCar"}
+
+    run_graphql(source=query, check=check, variables=LIMIT)
+
+
 def test_list_filtered_on_attribute(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     query = """
     query ($limit: Int) {
