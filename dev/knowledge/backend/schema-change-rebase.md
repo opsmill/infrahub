@@ -76,8 +76,8 @@ write](schema-change-merge.md#the-checks-before-the-first-write)), with these di
   Merge and Rebase](merge-schema-checks.md#which-constraints-a-rebase-runs)).
 - **Records of the validations.** `RebaseValidationRecorder` stores the validations of each step
   under that step, and the validations of the data under the application, on acceptance and on
-  refusal. It leaves out the error text of a checker. When it cannot store them for a refused
-  rebase, the refusal says so. A rebase does not write the pre-merge result of the branch.
+  refusal. When it cannot store them for a refused rebase, the refusal says so. A rebase does not
+  write the pre-merge result of the branch.
 
 `_rebase_branch` raises each refusal as `RebaseRefusedError`. A validation that raises an error
 gives a `ValidationError`, which `infrahub upgrade` prints as `FAILED` before it rebases the next
@@ -140,8 +140,14 @@ loads it into the registry, and compares it with the final schema of the plan wi
 difference raises `MergeFinalCheckFailedError`, which names the kinds that differ, and the rebase is
 rolled back.
 
-It validates no data, unlike [the final check of a merge](schema-change-merge.md#the-final-check).
-The validations of the data all run before the first write.
+When the two schemas are the same, it runs [the final check of a
+merge](schema-change-merge.md#the-final-check), `MergeFinalCheck`, on the branch. This check validates
+the difference between the schema of the default branch at the earlier `branched_from` and the schema of
+the branch after the steps, on every node of the branch. The validations before the first write do not
+find a node that breaks a constraint of an element that the default branch renamed ([Schema Checks at
+Merge and Rebase](merge-schema-checks.md#which-constraints-a-rebase-runs)), and this check does. A
+validation that did not pass raises `MergeFinalCheckFailedError`, the rebase is rolled back, and the
+error advises to fix the nodes that fail.
 
 ## The two closing transactions
 
@@ -233,7 +239,9 @@ did not change its schema.
 `InfrahubSchemaChangeRebaseApplication(branch)` returns the latest application of the rebases of a
 branch, whatever its status and the branch of the request. A branch holds at most one, because each
 rebase deletes the one of the rebase before it. Its `final_validations` are the validations of the
-data that ran before the first write.
+data that ran before the first write, then those of the final check, with positions that follow each
+other. The records of a rebase leave out the error text of a checker
+(`ApplicationScope.stores_validation_errors`).
 
 After the completion, the step of a schema change that lost all its operations has no
 `schema_change`. It keeps its `summary`, its `source_schema_change_id` and its
