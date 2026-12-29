@@ -1,0 +1,60 @@
+backend/tests/component/core/migrations/schema/test_generic_and_inheriting_kind_loads.py
+  s_9197b5bb24a0dd::t_d239bb8cfa9e89 15,38,65-72,74-75,78,86-87,91-92,94,96,98-99,101-102,107-108,157-161,176-184,187-188,190-192,195,197-245,247-269,292-294,298-299,301-305,320,331-332,390,399,432-433,437-438,441,459,463,468-480,482-490,492-493,509,511,513,517,520-522,529,531-535,538-542,547-548,555-557,559-563,568-569,576-582,584-588,593
+  s_9197b5bb24a0dd::t_07c4091a203837 39,435,439,445-458,464,466-467,481,494-508,510,512,514-516,518-519,523-528,537,543-546,549-554,558,564-567,570-575,583,589-592
+  s_9197b5bb24a0dd::t_5fae051fe684cf 193-194,271-291,295-297
+  s_9197b5bb24a0dd::t_921f5dec032252 141-147,150
+  s_9197b5bb24a0dd::t_59dbccab92849e 148
+backend/tests/unit/core/migrations/schema/test_attribute_supports_generated_schema.py
+  s_9197b5bb24a0dd::t_efbbf179821810 1-20
+backend/tests/unit/core/migrations/schema/test_node_uniqueness_constraints_update.py
+  s_9197b5bb24a0dd::t_efbbf179821810 1-23
+backend/tests/unit/core/migrations/schema/test_node_attribute_add.py
+  s_9197b5bb24a0dd::t_efbbf179821810 1-14,16,18-27,29,31-38,40,42-49,51,53-57,91-93,95,97-108,112,116-123
+backend/tests/unit/core/schema_change/test_candidate.py
+  s_9197b5bb24a0dd::t_b45b43f701963e 770-772,776,779-780,784,811
+  s_9197b5bb24a0dd::t_d9cc8efedaf6e8 790-793
+  s_9197b5bb24a0dd::t_313763b55689ce 764-766
+  s_9197b5bb24a0dd::t_516777f29c648a 767
+backend/tests/component/core/migrations/schema/test_attribute_name_update.py
+  s_9197b5bb24a0dd::t_d9cc8efedaf6e8 630-633
+backend/tests/unit/core/schema_change/test_generic_attribute_loads.py
+  s_9197b5bb24a0dd::t_efbbf179821810 3,70-83
+changelog/+generic-attribute-template-support.fixed.md
+  s_9197b5bb24a0dd::t_a9144b73a37fbf 1
+dev/knowledge/backend/schema-change-recording.md
+  s_9197b5bb24a0dd::t_a9144b73a37fbf 203-209
+  s_9197b5bb24a0dd::t_eb06e99345f2be 185-189
+backend/infrahub/core/migrations/schema/attribute_supports_generated_schema.py
+  s_9197b5bb24a0dd::t_c85858d003f1b4 10,64-75,120,123,140,143,185-186,207-214
+  s_9197b5bb24a0dd::t_23c92374246086 215
+backend/infrahub/core/migrations/schema/node_attribute_remove.py
+  s_9197b5bb24a0dd::t_d487c611fc3d0e 38
+changelog/+generic-attribute-removal-generic-profiles.fixed.md
+  s_9197b5bb24a0dd::t_a116a7d1a83912 1
+backend/tests/component/core/migrations/schema/test_migration_selection_count.py
+  s_9197b5bb24a0dd::t_fa55ee619040d7 453,462
+backend/infrahub/core/migrations/schema/node_attribute_add.py
+  s_9197b5bb24a0dd::t_59dbccab92849e 23-28,130-135
+backend/infrahub/core/migrations/shared.py
+  s_9197b5bb24a0dd::t_a80ad0ab30af8f 22,541-580
+  s_9197b5bb24a0dd::t_fa370f0a06bc68 581-582
+backend/infrahub/core/migrations/schema/node_kind_update.py
+  s_9197b5bb24a0dd::t_a80ad0ab30af8f 4-6,14-20,155
+  s_9197b5bb24a0dd::t_59dbccab92849e 27,72-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f5a345cbbb55a8ae7cb4efa5038d9cc41162e60",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
