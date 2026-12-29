@@ -26,103 +26,48 @@ Before starting, make sure you have:
 
 - Access to Infrahub Enterprise, with the license terms reviewed, as described in [Before you start](./enterprise.mdx#before-you-start)
 - A Kubernetes cluster and [Helm](https://helm.sh/docs/intro/install/)
-- A Neo4j Enterprise instance that accepts Bolt connections from the cluster, on port `7687` or the port you set in Step 3
-- An administrator account on that Neo4j instance, to create the database and the user for Infrahub as described in [Create the Infrahub database and user in Neo4j](#create-the-infrahub-database-and-user-in-neo4j)
+- A Neo4j Enterprise instance that accepts Bolt connections from the cluster, on port `7687` or the port you set in Step 2
+- The address of that Neo4j instance, and the name and password of a Neo4j user for Infrahub. To give Infrahub a restricted user instead of an administrator, create one with the statements in [Least-privilege service credentials](../production-deployment/overview.mdx#neo4j)
 
 ## License settings with your own Neo4j
 
 When you install Infrahub Enterprise with the bundled Neo4j, you set one value for each of two license agreements, as described in [Before you start](./enterprise.mdx#before-you-start). With your own Neo4j, you set only the value for the Infrahub license agreement:
 
-- **Infrahub license agreement:** for Infrahub Enterprise 1.13 and later, set `infrahub.licenseAgreement` in Step 3. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
+- **Infrahub license agreement:** for Infrahub Enterprise 1.13 and later, set `infrahub.licenseAgreement` in Step 2. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
 - **Neo4j license agreement:** omit `infrahub.neo4j.neo4j.acceptLicenseAgreement`. The chart does not install Neo4j, and your own Neo4j license covers your instance.
 
-## Create the Infrahub database and user in Neo4j
+## Step 1: Store the Neo4j password in a Kubernetes Secret
 
-Infrahub writes to the `neo4j` database unless you set another name with `INFRAHUB_DB_DATABASE`. If that database does not exist, Infrahub creates it when it starts, which requires the `CREATE DATABASE` privilege. Create the database beforehand, so that the Infrahub user needs only the privileges listed in [Least-privilege service credentials](../production-deployment/overview.mdx#neo4j).
-
-As a Neo4j administrator, run these statements against the `system` database, for example with `cypher-shell -u <admin-user> -d system`. They create a database named `infrahub`, a role named `infrahub` with the privileges that Infrahub needs on that database, and a user named `infrahub` with that role:
-
-```cypher
-CREATE DATABASE infrahub IF NOT EXISTS WAIT;
-
-CREATE ROLE infrahub IF NOT EXISTS;
-GRANT ACCESS ON DATABASE infrahub TO infrahub;
-GRANT MATCH {*} ON GRAPH infrahub TO infrahub;
-GRANT WRITE ON GRAPH infrahub TO infrahub;
-GRANT NAME MANAGEMENT ON DATABASE infrahub TO infrahub;
-GRANT INDEX MANAGEMENT ON DATABASE infrahub TO infrahub;
-GRANT CONSTRAINT MANAGEMENT ON DATABASE infrahub TO infrahub;
-
-CREATE USER infrahub IF NOT EXISTS SET PLAINTEXT PASSWORD '<password>' CHANGE NOT REQUIRED;
-GRANT ROLE infrahub TO infrahub;
-```
-
-To store Infrahub data in a database that already exists, such as `neo4j`, leave out the `CREATE DATABASE` statement, and replace `infrahub` after `ON DATABASE` and `ON GRAPH` with the name of that database. Enclose names containing `-` or `.` in backticks in those clauses.
-
-You use the password in Step 2, and the user name and the database name in Step 3.
-
-## Step 1: Remove the bundled Neo4j
-
-Set `enabled` to `false` under `infrahub.neo4j` in your `values.yml` file, so that the Infrahub Enterprise chart does not install Neo4j:
-
-```yaml title="values.yml"
-infrahub:
-  neo4j:
-    enabled: false
-```
-
-With the bundled Neo4j removed, the chart no longer sets `INFRAHUB_DB_ADDRESS` and `INFRAHUB_DB_PORT` for the API server and the task workers. Without them, Infrahub tries to connect to `localhost`, so you set both in Step 3.
-
-## Step 2: Store the Neo4j password in a Kubernetes Secret
-
-The Secret must be in the namespace where you install Infrahub. If that namespace does not exist yet, create it:
+Create the namespace where you install Infrahub, if it does not exist yet, and a Secret in it that contains the password of the Neo4j user. Kubernetes sets one environment variable for each key of the Secret, named after the key, so name the key `INFRAHUB_DB_PASSWORD`:
 
 ```shell
 kubectl create namespace <namespace>
-```
 
-Create a Secret that contains the password of the Neo4j user, in that namespace. Kubernetes sets one environment variable for each key of the Secret, named after the key, so name the key `INFRAHUB_DB_PASSWORD`:
-
-```shell
 kubectl create secret generic infrahub-neo4j \
   --namespace <namespace> \
   --from-literal=INFRAHUB_DB_PASSWORD='<password>'
 ```
 
-In Step 3, you list the Secret under `envFromExistingSecrets` for the API server and the task workers.
+## Step 2: Connect Infrahub to your Neo4j
 
-The chart can also run `infrahub upgrade` in a job after the installation and before each `helm upgrade`. It runs this job only when you set `infrahub.upgrade.enabled` to `true`. The chart sets the same environment variables on the upgrade job as on the API server, so the upgrade job also reads the password from the Secret.
-
-## Step 3: Connect Infrahub to your Neo4j
-
-The API server and the task workers each connect to Neo4j, so configure both connections in the `values.yml` file from Step 1. The chart passes the single Infrahub agreement value to both workloads.
+In your `values.yml` file, turn off the bundled Neo4j and set the connection to your own. The settings under `infrahub.global` require chart version 5.0.0 or later:
 
 ```yaml title="values.yml"
 infrahub:
   licenseAgreement: "eval"
+
   neo4j:
     enabled: false
 
-  infrahubServer:
-    infrahubServer:
-      envFromExistingSecrets:
-        - infrahub-neo4j
-      env:
-        INFRAHUB_DB_ADDRESS: neo4j.example.com
-        INFRAHUB_DB_PORT: 7687
-        INFRAHUB_DB_USERNAME: infrahub
-        INFRAHUB_DB_DATABASE: infrahub
-
-  infrahubTaskWorker:
-    infrahubTaskWorker:
-      envFromExistingSecrets:
-        - infrahub-neo4j
-      env:
-        INFRAHUB_DB_ADDRESS: neo4j.example.com
-        INFRAHUB_DB_PORT: 7687
-        INFRAHUB_DB_USERNAME: infrahub
-        INFRAHUB_DB_DATABASE: infrahub
+  global:
+    envFromExistingSecrets:
+      - infrahub-neo4j
+    env:
+      INFRAHUB_DB_ADDRESS: neo4j.example.com
+      INFRAHUB_DB_USERNAME: infrahub
 ```
+
+The chart passes the settings under `infrahub.global` to the API server, the task workers and the upgrade job, which all connect to Neo4j. It also passes them to the task manager, which does not connect to Neo4j. To keep the password out of the task manager pods, list the Secret under `infrahub.infrahubServer.infrahubServer.envFromExistingSecrets` and `infrahub.infrahubTaskWorker.infrahubTaskWorker.envFromExistingSecrets` instead.
 
 The connection settings and their defaults:
 
@@ -132,19 +77,19 @@ The connection settings and their defaults:
 | `INFRAHUB_DB_PORT` | Bolt port of your Neo4j instance | `7687` |
 | `INFRAHUB_DB_PROTOCOL` | `bolt`, or `neo4j` when Neo4j runs as a cluster | `bolt` |
 | `INFRAHUB_DB_USERNAME` | Neo4j user for Infrahub | `neo4j` |
-| `INFRAHUB_DB_PASSWORD` | Password of the Neo4j user, from the Secret in Step 2 | `admin` |
-| `INFRAHUB_DB_DATABASE` | Database that Infrahub writes to | `neo4j` |
+| `INFRAHUB_DB_PASSWORD` | Password of the Neo4j user, from the Secret in Step 1 | `admin` |
+| `INFRAHUB_DB_DATABASE` | Database that Infrahub writes to. If it does not exist, Infrahub creates it, which requires the `CREATE DATABASE` privilege | `neo4j` |
 | `INFRAHUB_DB_TLS_ENABLED` | `true` to encrypt the connection | `false` |
 | `INFRAHUB_DB_TLS_CA_FILE` | CA certificate or bundle that Infrahub trusts for the Neo4j certificate, as a file path or as PEM text | Not set |
 | `INFRAHUB_DB_TLS_INSECURE` | `true` to skip validation of the Neo4j certificate | `false` |
 
 When Neo4j runs as a cluster, set `INFRAHUB_DB_PROTOCOL` to `neo4j`, so that Infrahub discovers the cluster members and routes reads and writes to them. To list the members in `INFRAHUB_DB_ADDRESS`, follow one of the two methods in [Connecting Infrahub to a Neo4j cluster](../production-deployment/high-availability.mdx#connecting-infrahub-to-a-neo4j-cluster).
 
-To encrypt the connection to Neo4j, set `INFRAHUB_DB_TLS_ENABLED` to `true` for the API server and the task workers. Infrahub does not encrypt the connection by default, and setting a CA bundle does not turn encryption on.
+To encrypt the connection to Neo4j, set `INFRAHUB_DB_TLS_ENABLED` to `true`. Infrahub does not encrypt the connection by default, and setting a CA bundle does not turn encryption on.
 
-When `INFRAHUB_DB_TLS_CA_FILE` is not set, Infrahub trusts the CA bundle in `INFRAHUB_TLS_CA_BUNDLE`, or the system trust store of the container if that is not set either. If a private certificate authority signed the Neo4j certificate, mount its CA bundle and set one of the two settings, as described in [Trust a private CA](../production-deployment/private-ca.mdx).
+When `INFRAHUB_DB_TLS_CA_FILE` is not set, Infrahub trusts the CA bundle in `INFRAHUB_TLS_CA_BUNDLE`, or the system trust store of the container if that is not set either. If a private certificate authority signed the Neo4j certificate, mount its CA bundle and set one of the two settings, as described in [Trust a private CA](../production-deployment/private-ca.mdx). Set the path of a mounted file in the `env` of the API server and the task workers, not under `infrahub.global.env`: the task manager reads the same settings, and does not start if the file does not exist in its pods.
 
-## Step 4: Install the chart and check the pods
+## Step 3: Install the chart and check the pods
 
 Install the Infrahub Enterprise chart with your `values.yml` file. Choose the chart version and the sizing preset as described in [Install Infrahub Enterprise](./enterprise.mdx), and add the other values listed there for production deployments, such as persistent storage for the task manager database and S3 storage for the API server:
 

@@ -524,7 +524,7 @@ The procedure is:
 2. Take a `neo4j-admin database dump` of the `neo4j` database and the `system` database.
 3. Provision the Enterprise instance with a valid Neo4j Enterprise license.
 4. Restore the dumps into the Enterprise instance with `neo4j-admin database load`.
-5. Point Infrahub at the new endpoint via `INFRAHUB_DB_ADDRESS`. For the other connection settings and the Helm values, see [Connect Infrahub to your Neo4j](../../install-configure/install/enterprise-own-neo4j.mdx#step-3-connect-infrahub-to-your-neo4j).
+5. Point Infrahub at the new endpoint via `INFRAHUB_DB_ADDRESS`. For the other connection settings and the Helm values, see [Connect Infrahub to your Neo4j](../../install-configure/install/enterprise-own-neo4j.mdx#step-2-connect-infrahub-to-your-neo4j).
 6. Convert the store to the `block` format, as described in [Migrate the Neo4j store to the block format](#migrate-the-neo4j-store-to-the-block-format). A restored store keeps the `aligned` format it had on Community.
 
 You can switch the Neo4j edition before, during, or after the Infrahub edition switch, because Infrahub Enterprise also runs against Neo4j Community. Features that depend on Neo4j Enterprise, such as online backups, clustering, and advanced indexing, are available only after you switch Neo4j to Enterprise edition.
