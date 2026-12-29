@@ -24,7 +24,7 @@ From this release, the Docker Compose file and the Helm chart 5.0.0 run the cach
 :::
 
 :::info
-Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx).
+Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx). Also save your configuration: you need both to [return to the previous version](./return-to-previous-version.mdx).
 :::
 
 :::info
@@ -72,8 +72,13 @@ You can do this with: `docker image prune -a`
 
 If a Helm pre-upgrade hook runs `infrahub upgrade`, skip the manual upgrade command below. After the rollout, [check whether task history cleanup ran](../../../release-notes/deprecation-guides/task-history-retention.mdx#check-the-upgrade-result).
 
+Stop the Infrahub server and the task workers before `helm upgrade`, so that no process of the previous version uses the database while Infrahub migrates it. Keep the task manager running: a Helm pre-upgrade hook needs it, and `helm upgrade` replaces it. The commands below are for a release named `infrahub`.
+
 ```bash
-# Upgrade the Helm release
+# Stop the Infrahub server and the task workers
+kubectl scale deployment infrahub-infrahub-server infrahub-infrahub-task-worker --replicas=0
+
+# Upgrade the Helm release, which also starts the server and the task workers again
 helm upgrade
 
 # Wait until the new task manager runs

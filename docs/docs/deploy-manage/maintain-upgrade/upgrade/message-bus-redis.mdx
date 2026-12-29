@@ -30,7 +30,7 @@ Follow the steps on this page before you upgrade.
 - Infrahub version: Infrahub 1.12 and earlier do not have the Redis driver. With `INFRAHUB_BROKER_DRIVER=redis`, they stop at startup with a validation error such as `Input should be 'rabbitmq'`. Move the message bus during the upgrade to this release, as the steps below do, or after it.
 - Redis version: the Redis driver requires Redis 7.2 or later and does not work correctly on earlier versions. The Docker Compose files and the Helm charts 5.0.0 run Valkey 9.2.2, which reports `redis_version:7.2.4` and meets this requirement. If you run your own Redis, or set `CACHE_DOCKER_IMAGE`, check its version with `redis-cli INFO server | grep redis_version`.
 - Redis topology: the Redis driver works with a single Redis server and with Redis Sentinel. It does not work on a Redis Cluster.
-- Backup: as for every upgrade, create a backup first. See the [backup guide](../database-backup/backup-and-restore.mdx).
+- Backup: as for every upgrade, create a backup first. See the [backup guide](../database-backup/backup-and-restore.mdx). Also save your configuration, because the steps below change it: you need both to [return to the previous version](./return-to-previous-version.mdx).
 
 ## Settings that connect Infrahub to the Redis message bus
 
@@ -155,7 +155,7 @@ In the commands below, replace `<release>` with the name of your Helm release an
 
 3. If you run your own Redis (`valkey.enabled: false`), set `INFRAHUB_BROKER_URL`, or `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`, in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, or in a Secret that both read. Move the `INFRAHUB_CACHE_*` variables of this Redis to `global.env`, so that the task manager also reads them. The Redis must run Redis 7.2 or later. If the Redis requires a password or a user, see [Settings that connect Infrahub to the Redis message bus](#settings-that-connect-infrahub-to-the-redis-message-bus).
 
-4. Upgrade the release to chart 5.0.0 or later, then run the upgrade command and restart the deployments as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show. The Helm upgrade deletes the RabbitMQ StatefulSet and the other objects of the RabbitMQ subchart.
+4. Stop the Infrahub server and the task workers, upgrade the release to chart 5.0.0 or later, then run the upgrade command and restart the deployments as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show. The Helm upgrade deletes the RabbitMQ StatefulSet and the other objects of the RabbitMQ subchart.
 
 5. Check that the task workers read their work items from Redis:
 

@@ -1,0 +1,138 @@
+---
+title: Return to the previous version
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Return to the previous version
+
+If you need to leave a new version of Infrahub after an upgrade, for example from Infrahub 1.13 to 1.12, restore the backup and the configuration that you saved before the upgrade. No Infrahub command reverses an upgrade.
+
+You lose every change made after the backup, such as new objects, branches and tasks.
+
+These steps are for a deployment whose databases run in the Docker Compose project or in the Helm release of Infrahub.
+
+## Before you upgrade, save your data and your configuration
+
+1. Create a backup of the databases and of the object storage, as the [backup guide](../database-backup/backup-and-restore.mdx#create-a-full-backup) describes. Keep both outside the containers and volumes of Infrahub.
+
+2. Save the configuration of the version you run:
+
+   <Tabs groupId="deployment" queryString>
+   <TabItem value="docker" label="Docker" default>
+
+   Copy your Docker Compose file, your `.env` file and, if you have them, your `docker-compose.override.yml` file and the files that they mount, such as `infrahub.toml`:
+
+   ```bash
+   mkdir before-upgrade
+   cp docker-compose.yml .env before-upgrade/
+   ```
+
+   </TabItem>
+   <TabItem value="helm" label="Helm">
+
+   Note the version of the chart in the `CHART` column, and save your values:
+
+   ```bash
+   helm list --namespace <namespace>
+   helm get values <release> --namespace <namespace> --output yaml > values-before-upgrade.yml
+   ```
+
+   Also save the Secrets that you change for the upgrade.
+
+   </TabItem>
+   </Tabs>
+
+   These files can hold passwords and the [storage encryption key](../../../artifact-file-storage/encryption.mdx). Store them as you store your other credentials.
+
+## Restore the previous version
+
+:::danger The first step deletes data
+The first step deletes the databases and, when you store files on a local volume, the object storage. Before you start, check that you have the backup archive, the copy of the object storage and the saved configuration.
+
+Do not skip this step. The previous version cannot start on the data of the new version: Neo4j does not start on a database that a later Neo4j version has upgraded, and Redis and Valkey do not read each other's data files.
+:::
+
+<Tabs groupId="deployment" queryString>
+<TabItem value="docker" label="Docker" default>
+
+Run these steps in the directory that holds your `docker-compose.yml` file. If you name the project with `-p`, add it to each `docker compose` command, and add `--project <name>` to `infrahub-backup`.
+
+1. Stop Infrahub and delete its containers and volumes, with the Docker Compose file of the new version. This also deletes the volumes of the other services in the file, such as the observability stack:
+
+   ```bash
+   docker compose down --volumes --remove-orphans
+   ```
+
+2. Put the saved configuration back:
+
+   ```bash
+   cp -a before-upgrade/. .
+   ```
+
+3. Start the previous version with empty databases, and check that `version` is the version you return to:
+
+   ```bash
+   docker compose up -d --wait
+   curl http://localhost:8000/api/info
+   ```
+
+4. Restore the databases:
+
+   ```bash
+   ./infrahub-backup restore <backup archive>
+   ```
+
+5. If you store files on a local volume, restore the object storage:
+
+   ```bash
+   docker compose cp /backup/object_store/. infrahub-server:/opt/infrahub/storage/
+   ```
+
+</TabItem>
+<TabItem value="helm" label="Helm">
+
+Do not use `helm rollback`: it puts the previous chart and values back, but not the previous data.
+
+1. Uninstall the release, and list the volume claims that Helm leaves. When the chart created the volume of the object storage, this also deletes that volume:
+
+   ```bash
+   helm uninstall <release> --namespace <namespace> --wait
+   kubectl get pvc --namespace <namespace>
+   ```
+
+2. Delete the volume claims of Neo4j and of PostgreSQL that the list shows. With the [persistent volumes of the installation guide](../../install-configure/install/community.mdx#enable-storage-persistence), these are:
+
+   ```bash
+   kubectl delete pvc --namespace <namespace> data-<release>-database-0 data-<release>-postgresql-0
+   ```
+
+   Also delete the claims of the cache and of RabbitMQ, if the list shows them.
+
+3. Install the chart version that you noted, with the saved values. For Infrahub Enterprise, use the `infrahub-enterprise` chart:
+
+   ```bash
+   helm install <release> oci://registry.opsmill.io/opsmill/chart/infrahub --version <chart version> --namespace <namespace> --values values-before-upgrade.yml
+   ```
+
+4. When the pods are ready, restore the databases as the [Kubernetes restore guide](https://docs.infrahub.app/backup/backup/kubernetes-restore) describes.
+
+5. If you store files on a local volume, restore the object storage:
+
+   ```bash
+   kubectl cp --namespace <namespace> /backup/object_store/. <server pod>:/opt/infrahub/storage/
+   ```
+
+</TabItem>
+</Tabs>
+
+If you store files in S3, restore the bucket as the [backup guide](../database-backup/backup-and-restore.mdx#step-3-restore-the-object-storage) describes.
+
+## Check the result
+
+- `/api/info` returns the version that you ran before the upgrade.
+- Objects, branches and artifacts from before the backup are present. A change that you made after the backup is not.
+- `infrahub db showmigrations`, run in the Infrahub server container, shows the same database version and target version.
+
+Before you upgrade again, create a new backup.
