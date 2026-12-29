@@ -423,6 +423,16 @@ mutation ($id: String!) {
     }
 }
 """
+UPDATE_DISPLAY_LABEL = """
+mutation ($id: String!) {
+    InfrahubUpdateDisplayLabel(data: { id: $id, kind: "TestingCascadeNode", value: "set" }) { ok }
+}
+"""
+UPDATE_HFID = """
+mutation ($id: String!) {
+    InfrahubUpdateHFID(data: { id: $id, kind: "TestingCascadeNode", value: ["set"] }) { ok }
+}
+"""
 UPDATE_POOL_RANGES = """
 mutation ($id: String!) {
     CoreNumberPoolUpdate(data: { id: $id, ranges: { peers: [{ start: 1, end: 10 }, { start: 20, end: 30 }] } }) {
@@ -512,6 +522,52 @@ async def test_update_of_a_computed_attribute_uses_the_decision_that_the_change_
     assert result.errors is None
     assert supplying_change_check.asked == [("Testing", "CascadeNode", "update")]
     assert await _computed_code(db=db, branch=default_branch, node=cascade_node) == "set"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [pytest.param(UPDATE_DISPLAY_LABEL, id="display_label"), pytest.param(UPDATE_HFID, id="human_friendly_id")],
+)
+@pytest.mark.parametrize("account", [VIEW_ALL], indirect=True)
+async def test_update_of_a_display_label_or_a_human_friendly_id_uses_the_decision_that_the_change_check_supplies(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    cascade_node: Node,
+    account: Node,
+    supplying_change_check: AllowingChangeCheck,
+    source: str,
+) -> None:
+    """The change check supplies the decision for the kind only. The global permission is still needed."""
+
+    async def _update() -> list[str]:
+        result = await _run_as(
+            db=db,
+            branch=default_branch,
+            account=account,
+            source=source,
+            variables={"id": cascade_node.id},
+            service=await InfrahubServices.new(event=MemoryInfrahubEvent()),
+        )
+        return [error.message for error in result.errors or []]
+
+    [refusal] = await _update()
+    assert "update_object_hfid_display_label" in refusal
+
+    await define_permissions(
+        account=account,
+        db=db,
+        global_permissions=[
+            GlobalPermission(
+                action=GlobalPermissions.UPDATE_OBJECT_HFID_DISPLAY_LABEL.value,
+                decision=PermissionDecision.ALLOW_ALL.value,
+            )
+        ],
+        role_name="label-editor",
+        group_name="label-editors",
+    )
+
+    assert await _update() == []
+    assert supplying_change_check.asked == [("Testing", "CascadeNode", "update")]
 
 
 @dataclass

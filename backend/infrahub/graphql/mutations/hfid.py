@@ -23,6 +23,8 @@ from infrahub.log import get_log_data
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
 
+from .main import run_change_check
+
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
@@ -84,7 +86,8 @@ class UpdateHFID(Mutation):
                     if graphql_context.branch.name == registry.default_branch
                     else PermissionDecision.ALLOW_OTHER.value,
                 ),
-            ]
+            ],
+            change_check_gets_every_write=True,
         )
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
@@ -111,6 +114,16 @@ class UpdateHFID(Mutation):
 
             async with graphql_context.db.start_transaction() as dbt:
                 await target_node.save(db=dbt, fields=["human_friendly_id"], user_id=graphql_context.assigned_user_id)
+                await run_change_check(
+                    db=dbt,
+                    branch=graphql_context.branch,
+                    permissions=graphql_context.permissions,
+                    collect=lambda collector: collector.node_change(
+                        changelog=target_node.node_changelog,
+                        fields={"human_friendly_id"},
+                        action=PermissionAction.UPDATE,
+                    ),
+                )
 
             log_data = get_log_data()
             request_id = log_data.get("request_id", "")
