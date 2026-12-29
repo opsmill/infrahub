@@ -239,7 +239,7 @@ services:
       PREFECT_API_DATABASE_CONNECTION_URL: "postgresql+asyncpg://prefect:<strong-task-manager-db-password>@task-manager-db:5432/prefect"
 ```
 
-The host name is the default of the Enterprise file. Change it if you run PostgreSQL elsewhere.
+The host name is the default of the Enterprise file. Change it if you run PostgreSQL elsewhere. If you created this file for Infrahub 1.12 or earlier, see [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx) for the Redis variables to remove.
 
 The community Docker Compose file defines the task manager as a single `task-manager` service that does not use Redis. With that file, leave out the `task-manager-background-svc` block.
 
