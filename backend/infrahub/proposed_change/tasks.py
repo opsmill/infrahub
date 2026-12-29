@@ -927,7 +927,6 @@ async def validate_artifacts_generation(model: RequestArtifactDefinitionCheck, c
                     context=context,
                     parameters={"model": check_model},
                     expected_return=ValidatorConclusion,
-                    tags=check_model.flow_run_tags,
                 )
             )
 
@@ -1214,7 +1213,6 @@ async def request_generator_definition_check(model: RequestGeneratorDefinitionCh
             parameters={"model": check_generator_run_model},
             expected_return=ValidatorConclusion,
             context=context,
-            tags=check_generator_run_model.flow_run_tags,
         )
         for check_generator_run_model in check_generator_run_models
         if check_generator_run_model.generator_definition.execute_in_proposed_change

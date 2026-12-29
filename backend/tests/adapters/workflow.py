@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import ValidatorConclusion
 from infrahub.services.adapters.workflow import InfrahubWorkflow
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from infrahub.services.adapters.workflow.tags import resolve_tags
 from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
 
 if TYPE_CHECKING:
@@ -52,7 +53,14 @@ class WorkflowRecorder(InfrahubWorkflow):
         tags: list[str] | None = None,
         priority: WorkflowPriority | None = None,
     ) -> Any:
-        self.calls.append({"kind": "execute", "workflow": workflow, "parameters": parameters or {}, "tags": tags or []})
+        self.calls.append(
+            {
+                "kind": "execute",
+                "workflow": workflow,
+                "parameters": parameters or {},
+                "tags": resolve_tags(tags=tags, parameters=parameters or {}),
+            }
+        )
         if workflow.name in self.execute_results:
             return self.execute_results[workflow.name]
         if expected_return is ValidatorConclusion:
@@ -67,7 +75,14 @@ class WorkflowRecorder(InfrahubWorkflow):
         tags: list[str] | None = None,
         priority: WorkflowPriority | None = None,
     ) -> WorkflowInfo:
-        self.calls.append({"kind": "submit", "workflow": workflow, "parameters": parameters or {}, "tags": tags or []})
+        self.calls.append(
+            {
+                "kind": "submit",
+                "workflow": workflow,
+                "parameters": parameters or {},
+                "tags": resolve_tags(tags=tags, parameters=parameters or {}),
+            }
+        )
         return WorkflowInfo(id=uuid.uuid4())
 
     def get_execute_calls_for(self, workflow: WorkflowDefinition) -> list[dict[str, Any]]:

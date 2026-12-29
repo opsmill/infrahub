@@ -1241,7 +1241,6 @@ async def generate_request_artifact_definition(
             workflow=REQUEST_ARTIFACT_GENERATE,
             context=context,
             parameters={"model": request_artifact_generate_model},
-            tags=request_artifact_generate_model.flow_run_tags,
         )
 
     async for _, _ in batch.execute():
@@ -1945,7 +1944,6 @@ async def trigger_repository_user_checks_definitions(model: UserCheckDefinitionD
             context=context,
             parameters={"model": model},
             expected_return=ValidatorConclusion,
-            tags=model.flow_run_tags,
         )
         for model in check_models
     ]
