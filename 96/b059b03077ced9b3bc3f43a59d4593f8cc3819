@@ -1,0 +1,45 @@
+dev/knowledge/backend/schema-change-rebase.md
+  s_41752c6b8734b0::t_fe4e6c97902d37 100-107,141,327-331
+backend/infrahub/core/schema_change/difference_builder.py
+  s_41752c6b8734b0::t_1c033bed8bf9e3 169
+  s_41752c6b8734b0::t_baebd0127718ab 74,77,187,196,198,204-207
+  s_41752c6b8734b0::t_ac64bf7825d300 142,161-162,165-166,168,228-231,333-335
+  s_41752c6b8734b0::t_aebf0545644948 13-14,70-73,75-76,78-80,102,141,150,154-160,163-164,167,170,185-186,190,194-195,201-202
+backend/tests/unit/core/schema_change/test_difference_builder.py
+  s_41752c6b8734b0::t_7e78979a6b7437 347-349,401
+  s_41752c6b8734b0::t_82916a3cdfe48e 345-346,350-400,402-418,470-508,513-515,527,536,539-560,574,580
+backend/tests/unit/core/rebase/test_upgrade_schema_changes.py
+  s_41752c6b8734b0::t_a6aab852ce38cd 331,337
+  s_41752c6b8734b0::t_7abd68fcfb66a7 3-4,6,20,29,285-330,332-336,338-355
+  s_41752c6b8734b0::t_56a4d8f5607638 356-357
+backend/tests/unit/core/rebase/upgrade_changes.py
+  s_41752c6b8734b0::t_518a4465967479 113-116
+  s_41752c6b8734b0::t_b52c7e22ebb42d 123
+  s_41752c6b8734b0::t_7abd68fcfb66a7 278-279
+  s_41752c6b8734b0::t_d971aaf191b4c8 252-253,256
+docs/docs/branches/rebase.mdx
+  s_41752c6b8734b0::t_fe4e6c97902d37 152-157,305-306
+backend/tests/unit/core/rebase/upgrade_change_cases.py
+  s_41752c6b8734b0::t_d971aaf191b4c8 245-271,305-308,317
+changelog/+upgrade-rebase-schema-changes.changed.md
+  s_41752c6b8734b0::t_fe4e6c97902d37 1
+backend/tests/unit/core/rebase/test_upgrade_change_pairs.py
+  s_41752c6b8734b0::t_f9da08c7111843 21,93-104,248-251,253-256
+  s_41752c6b8734b0::t_07501295582ef9 252,257-259,261,266,312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96b059b03077ced9b3bc3f43a59d4593f8cc3819",
+  "prompts": {},
+  "sessions": {
+    "s_41752c6b8734b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baa4b569-b152-4d3c-8996-5d61f60bca68",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
