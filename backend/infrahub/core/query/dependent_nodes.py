@@ -17,7 +17,7 @@ START_FROM_PEERS_MIN_EDGE_RATIO = 2
 # A relationship normally connects two nodes. History can add edges, so this is a cost estimate.
 ESTIMATED_EDGES_PER_RELATIONSHIP = 2
 
-# For small expansions, save the round trip to check the relationship name.
+# We accept scanning up to 10,000 IS_RELATED edges across peers (a few extra ms in local tests) to save a round trip.
 MAX_PEER_EDGES_WITHOUT_NAME_COUNT = 10_000
 
 
@@ -37,6 +37,7 @@ class DependentNodesStartCounts:
     @property
     def name_count_limit(self) -> int:
         """Stop at the first number of matching relationships that makes the peer start worthwhile."""
+        # A native Neo4j relationship type per identifier could let owner lookups skip this count and membership edges.
         if not self.peers_beat_kind or self.peer_edges <= MAX_PEER_EDGES_WITHOUT_NAME_COUNT:
             return 0
         required_edges = self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO
