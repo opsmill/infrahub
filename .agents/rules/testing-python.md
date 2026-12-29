@@ -15,7 +15,7 @@ Full reference: `dev/guidelines/backend/testing.md`
 
 ## No mocking
 
-Do NOT use `unittest.mock`, `pytest-mock`, `MagicMock`, `patch`, or `Mock`.
+Except as listed below, do not use `unittest.mock`, `pytest-mock`, `MagicMock`, `patch`, or `Mock`, and do not replace a production function or method with `monkeypatch.setattr`. When the behavior is what a database read returns (a page size, a limit, a filter), create the rows in a component test instead of faking the read.
 
 Use adapter/protocol patterns instead. The message bus demonstrates this:
 

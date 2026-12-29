@@ -69,6 +69,10 @@ mutate_update()
 
 ## Upsert Flow
 
+An upsert that updates a node calls `_call_mutate_update()`, never `mutate_update()`. In a mutation
+class, put what every update needs, such as a value derived from the input, in an override of
+`_call_mutate_update()`, and check that the `mutate_update()` of the class calls it.
+
 ```
 mutate_upsert()
   -> identify node by (in priority order):

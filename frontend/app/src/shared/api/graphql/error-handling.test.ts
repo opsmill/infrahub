@@ -6,7 +6,11 @@ import { ERROR_CODES } from "@/shared/api/errors";
 import { SHED_USER_MESSAGE } from "@/shared/api/rate-limit/shed-envelope";
 
 import { SHED_BODY } from "../../../../tests/fake/shed-response";
-import { handleGraphQLErrors, hasOnlyThrownCatalogueCode } from "./error-handling";
+import {
+  handleGraphQLErrors,
+  hasOnlyThrownCatalogueCode,
+  isErrorNotToastedByClient,
+} from "./error-handling";
 
 function combinedError(errors: Array<Record<string, unknown>>): CombinedError {
   return { graphQLErrors: errors } as unknown as CombinedError;
@@ -91,5 +95,24 @@ describe("hasOnlyThrownCatalogueCode", () => {
       false
     );
     expect(hasOnlyThrownCatalogueCode("offline", ERROR_CODES.PERMISSION_DENIED)).toBe(false);
+  });
+});
+
+describe("isErrorNotToastedByClient", () => {
+  it.each([
+    { case: "a permission denial", error: thrownByTransport(permissionDenial()), expected: true },
+    { case: "a network error", error: new TypeError("Failed to fetch"), expected: true },
+    {
+      case: "another GraphQL error",
+      error: thrownByTransport(new GraphQLError("Database unavailable")),
+      expected: false,
+    },
+    {
+      case: "a permission denial that comes with another GraphQL error",
+      error: thrownByTransport(permissionDenial(), new GraphQLError("Database unavailable")),
+      expected: false,
+    },
+  ])("returns $expected for $case", ({ error, expected }) => {
+    expect(isErrorNotToastedByClient(error)).toBe(expected);
   });
 });

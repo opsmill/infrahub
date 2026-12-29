@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { toast } from "react-toastify";
 
+import { isErrorNotToastedByClient } from "@/shared/api/graphql/error-handling";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -29,7 +30,6 @@ import {
   type CommitLogStatusContext,
   getRebaseAccess,
   getRepositoryActionAccess,
-  isErrorNotToastedByClient,
 } from "@/entities/repository/ui/repository-commits.view";
 import { BRANCH_REBASE_WORKFLOW, TASK_ONGOING_STATES } from "@/entities/tasks/domain/model/task";
 import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";

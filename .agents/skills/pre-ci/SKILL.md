@@ -55,24 +55,27 @@ that *lost* the file is never flagged.
 Run only the phases for the areas that changed, plus those marked always-run. **When unsure about
 the base, or whether a path counts, include it.** Over-running is cheap; a missed area is a red PR.
 
-Classify the paths using the globs from `.github/file-filters.yml`, so local gating matches the
-`files-changed` outputs CI branches on. Two rows are intentional exceptions — do not "correct"
-them: **python** is narrowed to keep the slow phases off `models/` and root-script changes, and
-**schema** is local-only, since `backend_all` has no `schema/**` entry for it to mirror.
+Use the named filters in `.github/file-filters.yml`. Evaluate exclusions per file. A path
+matches a filter if a positive glob includes it and no negative glob excludes it. Combine the
+matches across all paths. A Markdown edit must never hide a code edit in the same diff.
 
 | Area | Paths | Enables |
 |---|---|---|
-| **frontend** | `frontend/app/**`, `frontend/packages/**`, `frontend/package.json`, `frontend/pnpm-workspace.yaml`, `frontend/pnpm-lock.yaml`, `schema/openapi.json`, `frontend/app/src/shared/api/rest/types.generated.ts`, `development/**`, `tasks/**`, `.github/workflows/ci.yml`, `.github/file-filters.yml` | Phases 1A, 3B |
-| **backend** | `backend/**`, `python_sdk`, `development/**`, `tasks/**`, `**/pyproject.toml`, `**/uv.lock`, `.github/workflows/ci.yml`, `.github/file-filters.yml` | Phases 1B, 2B, 4B, 4C.2, 4D, 5.1 |
-| **python** | any other `**/*.py` — `models/`, `utilities/`, `python_testcontainers/`, `tests/`, root scripts | Phases 1B, 2B, 4C.2 |
-| **testcontainers** | `python_testcontainers/**`, `.github/workflows/*.yml` (any workflow, not just `ci.yml`) | Phase 5.2 |
-| **docs** | `docs/**`, `**/*.{md,mdx}`, `.vale/**`, `.vale.ini`, `package.json`, `package-lock.json`, `development/**`, `tasks/**`, `python_sdk` | Phases 1C, 4C |
+| **frontend lint** | `frontend_lint` | Phases 1A, 3A |
+| **frontend** | `frontend_all` | Phases 3B, 3D |
+| **backend** | `backend_all` | Phases 1B, 2B, 4B, 4D, 5.1 |
+| **backend unit tests** | `backend_unit` | Phase 5.1 |
+| **backend generation** | `backend_generated` | Phase 4B generation check |
+| **python** | `python_all` | Phases 1B, 2B |
+| **backend tests** | `backend/tests/**/*.py` | Phase 4B lint only |
+| **testcontainers** | `testcontainers_unit` | Phase 5.2 |
+| **docs** | `documentation_all`, `.vale/**`, `.vale.ini` | Phases 1C, 4C.1 |
+| **generated docs** | `documentation_generated_all` | Phase 4C.2 |
 | **schema** | `schema/**` | Phase 4D |
 | **release** | `changelog/*.md`, `CHANGELOG.md`, `docs/docs/release-notes/infrahub/*.mdx` | Phase 4E |
 | **yaml** | `**/*.{yml,yaml}`, `**/pyproject.toml`, `**/uv.lock` | Phase 2C |
 
-Three frontend validation jobs gate on their own narrow filters rather than the whole frontend
-area — check these paths separately:
+Check these paths separately for frontend validation jobs.
 
 | Trigger paths | Enables |
 |---|---|
@@ -87,17 +90,13 @@ Sub-step letters are stable per area — **A** frontend, **B** backend or python
 in Phase 2), **D** schema, **E** release — so a phase omits letters where an area has nothing to do. Phase 3 is
 entirely frontend: `3A`–`3E` enumerate its individual CI jobs.
 
-> **Phase 3A always runs, even with no frontend changes.** The `frontend-lint` job has **no path
-> filter** — a backend-only change still fails CI if frontend lint is broken on your branch. Only
-> the frontend *tests* (Phase 3B) are path-gated.
-
 ---
 
 ## Phase 1 — Auto-fix formatting (sequential)
 
 These modify files and must complete before any lint check.
 
-**1A. Frontend** — *if frontend changed*
+**1A. Frontend** — *if the frontend lint filter matched*
 
 ```bash
 pnpm --dir frontend run biome:fix
@@ -158,8 +157,7 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 The **complete** set of frontend checks CI runs. If dependencies are stale, first run
 `pnpm --dir frontend/app install --frozen-lockfile` (CI always does).
 
-**3A. Lint trio — ALWAYS run, regardless of detected areas** (job `frontend-lint`). Send as
-parallel Bash calls:
+**3A. Lint trio** — *if the frontend lint filter matched* (job `frontend-lint`). Run in parallel.
 
 1. `pnpm --dir frontend exec biome ci .` — from the workspace root, so the app and
    `packages/*` are both gated, matching the `frontend-lint` job. `biome ci`, **not**
@@ -183,7 +181,7 @@ parallel Bash calls:
 pnpm --dir frontend/app run codegen:openapi && git diff --exit-code frontend/app/src/shared/api/rest/types.generated.ts
 ```
 
-**3D. GraphQL types** — *if the GraphQL trigger paths changed* (job
+**3D. GraphQL types** — *if the frontend or GraphQL trigger paths changed* (job
 `frontend-validate-graphql-types`). On a non-empty diff, commit both generated files:
 
 ```bash
@@ -204,7 +202,7 @@ pnpm --dir frontend/app run check:error-bindings
 
 **Send all applicable commands in a SINGLE message as parallel Bash calls.**
 
-**4B. Backend** — *if backend changed*
+**4B. Backend** — *run the checks selected in Phase 0*
 
 1. `uv run invoke backend.lint` — call this task directly, not `uv run invoke lint`, which
    bundles `main.lint`, `backend.lint` and `yamllint`. **mypy is what this phase adds** over
@@ -212,7 +210,7 @@ pnpm --dir frontend/app run check:error-bindings
 2. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
    and report the regenerated files.
 
-**4C. Docs** — *if docs changed; step 2 also if any Python changed*
+**4C. Docs** — *run step 1 for docs changes and step 2 for generated docs inputs*
 
 1. `uv run invoke docs.lint` — rumdl and Vale, matching the documentation hooks in `lint`.
    Pre-existing errors in `docs/docs/` may exist; only flag those
@@ -240,7 +238,7 @@ pnpm --dir frontend/app run check:error-bindings
 
 Run after all lint and validation checks pass.
 
-**5.1** — *if backend changed* (job `backend-tests-unit`):
+**5.1** — *if backend or backend unit tests changed* (job `backend-tests-unit`)
 
 ```bash
 uv run invoke backend.test-unit

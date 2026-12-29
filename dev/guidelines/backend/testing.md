@@ -96,21 +96,13 @@ Use the [redundancy review procedure](../../guides/backend/choosing-tests.md#rev
 to compare failure modes before deleting coverage. The rules for third-party behavior above and
 [independent expected values](#assert-exact-expectations) still apply.
 
+### Replaced library methods
+
+When Infrahub replaces a method of a library with its own function, add a unit test that compares the two signatures with `inspect.signature`. An upgrade that changes the parameters then fails in CI, not at runtime with a `TypeError`. `backend/tests/unit/workers/test_infrahub_async.py` compares the names, kinds and defaults of the parameters.
+
 ## Async tests
 
-The project sets `asyncio_mode = "auto"` in `pyproject.toml`, so any `async def test_*` function is automatically driven by `pytest-asyncio`. **Do not** wrap async code in `asyncio.run(...)` inside synchronous tests — declare the test function `async` and `await` directly:
-
-```python
-# Good
-async def test_returns_config() -> None:
-    cfg = await get_config()
-    assert cfg.ldap.enabled is False
-
-# Bad — wraps the event loop unnecessarily
-def test_returns_config() -> None:
-    cfg = asyncio.run(get_config())
-    assert cfg.ldap.enabled is False
-```
+Declare the test function `async` and `await` directly. Never call `asyncio.run(...)` in a synchronous test: `asyncio_mode = "auto"` in `pyproject.toml` already runs every `async def test_*` function.
 
 ## One database session per concurrent path
 
@@ -273,7 +265,7 @@ def test_simple_function(input_value: str, expected: bool) -> None:
 
 ## Caution against mocking
 
-Avoid using `unittest.mock` or `pytest-mock` to patch functions, methods, or modules. Mocking creates a false sense of security: tests pass while the actual integration may be broken. When the real implementation changes, mocked tests continue to pass, hiding regression bugs.
+Except as listed under [Acceptable exceptions](#acceptable-exceptions), do not patch functions, methods, or modules with `unittest.mock` or `pytest-mock`, and do not replace a production function or method with `monkeypatch.setattr`. Mocked tests can keep passing when the real implementation changes and breaks the integration.
 
 ### Prefer adapters and protocols
 
@@ -293,7 +285,7 @@ Two doubles are worth writing for any injected collaborator. A **recording** dou
 If you find yourself wanting to mock:
 
 1. **Refactor for testability** - Extract the dependency behind an interface
-2. **Move up the test pyramid** - A component test requiring extensive mocking to simulate an end-to-end flow is often better written as an integration or functional test
+2. **Move up the test pyramid** - To test what a database read returns (for example, that it returns every row past its page size), write a component test that creates the rows; if a scenario requires mocking an end-to-end flow, rewrite it as an integration or functional test
 3. **Question the test scope** - If testing requires mocking half the system, the unit under test may be too large
 
 ### Don't shape production code to serve its own test

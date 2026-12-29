@@ -1,19 +1,15 @@
 # Review instructions
 
-These rules apply to every reviewer of this repository, human or automated. This file is the
-only place for review rules: what to report and how to rate it. The `AGENTS.md` files point here for
-the changes that need agreement and the changes never to make, and `dev/guidelines/` and
-`dev/knowledge/` explain the reasons.
+These rules apply to every reviewer, human or automated. This file is the only place for review
+rules. `dev/guidelines/` and `dev/knowledge/` explain why.
 
 ## Severity
-
-Use two levels.
 
 - **Important**: the change breaks behavior or data, or breaks a rule under "Never accept" below.
   Examples: incorrect logic, a migration that is not backward compatible, a GraphQL or REST change
   that breaks existing clients, a missing permission check, a query that loses or duplicates rows.
 - **Nit**: style, naming, refactoring, a missing docs update, a language problem. Report at most
-  five Nits. Put any further small points in one list at the end of the summary.
+  five Nits. List further small points at the end of the summary.
 
 A finding about behavior cites `file:line` in the source, not an inference from a name.
 
@@ -21,8 +17,7 @@ A finding about behavior cites `file:line` in the source, not an inference from 
 
 - Report what this pull request introduces or makes reachable. Do not report a defect in code the
   pull request does not change, unless the change makes it reachable or worse.
-- List at most three older defects, in one short list at the end of the summary, marked as older.
-  They are never Important for this pull request.
+- List at most three older defects at the end of the summary, marked as older and never Important.
 
 ## Do not report
 
@@ -47,17 +42,14 @@ Name any change that needs agreement before it merges:
 
 Also name:
 
-- A change to `REVIEW.md` or `cubic.yaml`. Cubic reads `REVIEW.md` from the pull request, so the
-  change applies to the review of the pull request that makes it.
-- A graph migration whose only step is to create an index that `backend/infrahub/core/graph/index.py`
-  declares. The API server creates every declared index when it starts, so neither the migration nor
-  its `GRAPH_VERSION` bump is needed. See
-  [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
+- A change to `cubic.yaml`, or to `REVIEW.md`, which Cubic reads from the pull request
+- A graph migration that only creates a declared index, which the API server does when it starts.
+  See [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
 - A change that adds or alters a database query, or changes per-request work (a loop of database
   calls, batching, caching, or cost that grows with stored data), without a benchmark that covers
-  the changed path. Accept a benchmark in `backend/tests/query_benchmark/` when the description says
-  why it cannot run in CI. A change that only renames, moves or reformats a query needs no
-  benchmark. See [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
+  the changed path, unless it only renames, moves or reformats a query. Accept a benchmark in
+  `backend/tests/query_benchmark/` when the description says why it cannot run in CI. See
+  [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
 
 ## Never accept (Important)
 
@@ -71,12 +63,26 @@ Also name:
 - A secret, API key or credential in the change
 - A submodule pointer to a commit that is not pushed to the submodule's repository
 
+## Upgrades from the previous minor
+
+Review the change as a customer who upgrades from the previous minor and keeps their data, API
+clients and configuration: `.env`, Compose override file, Helm values and `infrahub.toml`. For each
+setting, default, command or Compose value it changes or removes, search the previous minor:
+`git grep <name> origin/stable -- docs docker-compose.yml` for a pull request into `develop`,
+otherwise at its last tag. Customers still use the examples there, also those this change removes.
+Follow each through the new code and report:
+
+- An example that now has another effect, also when it sets only part of a group, such as a username
+  without a host. Important, unless the upgrade guide says what to change first.
+- A setting that stops having an effect without a log message naming its replacement.
+- A matching change that the Helm chart or Enterprise Compose file needs.
+
 ## Backend checks
 
-- **Migrations** (`dev/guidelines/backend/checklist.md`): a new migration in
-  `backend/infrahub/core/migrations/graph/` bumps `GRAPH_VERSION` in
-  `backend/infrahub/core/graph/__init__.py`, sets `minimum_version` to the previous version, and
-  batches any deletion or rewrite of an unbounded number of nodes. Report a gap as Important.
+- **Migrations** (`dev/guidelines/backend/checklist.md`): a new graph migration bumps
+  `GRAPH_VERSION` in `backend/infrahub/core/graph/__init__.py`, sets `minimum_version` to the
+  previous version, and batches any deletion or rewrite of an unbounded number of nodes. A gap is
+  Important.
 - **Indexes** (`dev/knowledge/backend/database-indexes.md`): a new or changed query that selects
   vertices or edges by a property has an index on that property for every label or edge type it
   reads, declared in the same change.
@@ -131,7 +137,7 @@ From `dev/guidelines/backend/testing.md`:
 
 ## Product and user impact
 
-For a change users can see in the UI, the API, the CLI or the documentation, also report:
+For a change users can see in the UI, API, CLI or docs, report:
 
 - Product: the pull request does more than one thing, or leaves out something its linked issue asks
   for.
@@ -149,31 +155,26 @@ For a change users can see in the UI, the API, the CLI or the documentation, als
 
 ## Repeated UI blocks
 
-In a frontend change, look for a UI block that now exists in more than one place:
+In a frontend change, look for a UI block that now exists more than once
+(`dev/guidelines/frontend/component-patterns.md`):
 
-- A new component or block that repeats an existing one with different values, such as another
-  kind, action or tab. Report it as a Nit and name the existing one by `file:line`.
-- A change to a block that also exists in other files. Search for the block's test ID, label or
-  class string, and for any component or hook it uses that few other files import. Rate a copy the
-  change missed like any other behavior finding, and the same edit made by hand in several copies
-  as a Nit.
-
-`dev/guidelines/frontend/component-patterns.md` says when to extract a shared component.
+- A new block that repeats an existing one with different values, such as another kind, action or
+  tab. Report it as a Nit and name the existing one by `file:line`.
+- A change to a block that other files repeat. Search for its test ID, label, class string and
+  rarely imported components or hooks. Rate a missed copy like any other behavior finding, and the
+  same edit made by hand in several copies as a Nit.
 
 ## Docs
 
 For a change to `docs/` or to behavior a user can see, check the docs against the "Never Do" list of
 `docs/AGENTS.md` and, when it is installed, against
 `.agents/skills/opsmill-product-writing-infrahub-docs/rules/_checklist.md` and the rule files it
-links. Skip the checklist items about the writing workflow, such as the checks file, the gates and
-the "Rules read" line. Check factual claims against the code of the branch the pull request
-targets, with this pull request's changes applied.
+links. Skip checklist items about the writing workflow. Check factual claims, also those in
+`dev/knowledge/`, `dev/guides/` and `dev/guidelines/`, against the code of the target branch with
+this pull request's changes applied.
 
-Check the factual claims in `dev/knowledge/`, `dev/guides/` and `dev/guidelines/` in the same way.
-
-Give each docs finding a suggested correction, and give a missing docs update the path of the page
-to change. A missing docs update and a language problem are Nit at most and share the five-Nit cap.
-Rank a docs sentence that the code contradicts first, then a missing docs update, then language.
+Give each docs finding a suggested correction, and a missing docs update the path of its page. Rank
+a docs sentence that the code contradicts first, then a missing docs update, then language.
 Three docs problems are Important:
 
 - A missing `COPY` line in `development/Dockerfile` that breaks the container image build

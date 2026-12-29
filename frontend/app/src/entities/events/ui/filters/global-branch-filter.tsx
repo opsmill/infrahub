@@ -5,8 +5,8 @@ import type { TagProps } from "react-aria-components";
 import { Icon } from "@/shared/components/display/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 
-import { branchesState } from "@/entities/branches/stores";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { GlobalFilterForm } from "@/entities/events/ui/filters/global-filter-form";
 import { FilterTag } from "@/entities/events/ui/filters/global-filter-tag";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
@@ -16,7 +16,7 @@ interface FilterTagProps extends TagProps {}
 const branchFilterName = "branches__value" as const;
 
 export function GlobalBranchFilter({ ...props }: FilterTagProps) {
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
 
   const [filters, setFilters] = useFilters();
   const { currentBranch } = useCurrentBranch();
