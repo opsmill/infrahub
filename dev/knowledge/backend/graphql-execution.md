@@ -76,6 +76,8 @@ The GraphQL app opens one session per request and puts it on `GraphqlContext.db`
 
 Keep per-schema cached data in a `weakref.WeakKeyDictionary` keyed by the `GraphQLSchema`, never in an `lru_cache` or a plain dict that takes the schema as a key, and cache only values that cannot reference the schema. Every schema change gives the branch a new `GraphQLSchema`. A strong reference from a module-level cache keeps earlier versions, with all of their types, in memory until the cache evicts them. A cached value that references its own key keeps that key alive for the life of the process.
 
+Each API server process also excludes the loaded schemas from the garbage collection (`gc.freeze()`, `backend/infrahub/serve/garbage_collection.py`), because a full collection visits more than a million objects and stops the process for several hundred milliseconds. A schedule compares `GraphQLSchemaRegistry.revision` every 10 seconds, and collects and excludes again after a schema was added or removed. Until then, a replaced schema stays in memory. Code that keeps large objects with reference cycles outside of this registry has to change the revision too when it drops them.
+
 ```python
 # ✅ Good - the cache holds only documents, and is dropped with its schema
 _valid_documents_by_schema: weakref.WeakKeyDictionary[GraphQLSchema, LRUCache[DocumentNode, bool]] = (

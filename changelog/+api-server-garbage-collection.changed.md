@@ -1,0 +1,1 @@
+Reduced the pauses of the API server: the regular memory cleanup of each API server process no longer visits the loaded schemas, which stay in memory anyway. A process releases the memory of a replaced schema within about 10 seconds after it has generated the GraphQL schema of the new one.

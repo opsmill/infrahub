@@ -38,6 +38,12 @@ class GraphQLSchemaRegistry:
     _registered_mutation_types: dict[str, type[InfrahubMutation]] = field(default_factory=dict)
 
     _manager_class: type[GraphQLSchemaManager] | None = None
+    _revision: int = 0
+
+    @property
+    def revision(self) -> int:
+        """Number that changes whenever a GraphQL schema is added or removed."""
+        return self._revision
 
     def _add_branch_hash(self, branch_name: str, schema_hash: str) -> None:
         if schema_hash not in self._branch_name_by_hash:
@@ -56,6 +62,7 @@ class GraphQLSchemaRegistry:
 
     def clear_cache(self) -> None:
         """Clear internal cache stored within this registry."""
+        self._revision += 1
         self._branch_details_by_hash = {}
         self._branch_name_by_hash = {}
         self._branch_hash_activation_by_branch_name = {}
@@ -153,11 +160,13 @@ class GraphQLSchemaRegistry:
         )
 
         self._branch_details_by_hash[schema_hash] = branch_details
+        self._revision += 1
 
         return branch_details
 
     def evict_schema_hash(self, schema_hash: str) -> None:
         """Drop a schema hash and every registered type no remaining schema references."""
+        self._revision += 1
         self._branch_details_by_hash.pop(schema_hash, None)
         self._branch_name_by_hash.pop(schema_hash, None)
 

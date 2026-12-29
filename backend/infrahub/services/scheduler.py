@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING
 
 from infrahub import config
 from infrahub.components import ComponentType
+from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.log import get_logger
+from infrahub.serve.garbage_collection import LongLivedObjectFreezer
 from infrahub.tasks.recurring import trigger_branch_refresh, trigger_resource_refresh
 
 if TYPE_CHECKING:
@@ -20,6 +22,9 @@ background_tasks: set[asyncio.Task[None]] = set()
 
 HEARTBEAT_COMPONENT_TYPES = (ComponentType.API_SERVER, ComponentType.GIT_AGENT)
 """Process types that report liveness; a CLI or test process (``NONE``) does not."""
+
+FREEZE_CHECK_INTERVAL_SECONDS = 10
+"""Several schema changes within this time cost one garbage collection."""
 
 
 @dataclass
@@ -59,6 +64,20 @@ class InfrahubScheduler:
             self.schedules.append(
                 Schedule(name="resource_refresh", interval=300, function=trigger_resource_refresh, start_delay=300)
             )
+        self._freezer = LongLivedObjectFreezer(read_revision=lambda: graphql_registry.revision)
+        if component_type == ComponentType.API_SERVER:
+            self.schedules.append(
+                Schedule(
+                    name="freeze_long_lived_objects",
+                    interval=FREEZE_CHECK_INTERVAL_SECONDS,
+                    function=self._freeze_long_lived_objects,
+                    start_delay=0,
+                )
+            )
+
+    async def _freeze_long_lived_objects(self, service: InfrahubServices) -> None:
+        if self._freezer.refresh():
+            service.log.debug("Excluded the long-lived objects from the garbage collection")
 
     async def start_schedule(self) -> None:
         if self.running and self.heartbeat is not None:

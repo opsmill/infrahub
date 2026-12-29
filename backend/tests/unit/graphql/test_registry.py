@@ -175,3 +175,29 @@ def test_purge_inactive_prunes_types_and_activation() -> None:
     assert "hash-a" in registry._branch_details_by_hash
     assert registry.get_mutation_type(reference_hash="mut-only-b", schema_hash="hash-a") is None
     assert "branch2" not in registry._branch_hash_activation_by_branch_name
+
+
+def test_revision_changes_when_a_schema_is_added_or_removed() -> None:
+    registry = make_registry()
+    schema_branch = make_schema_branch(name="main")
+    revisions = [registry.revision]
+
+    registry.get_manager_for_branch(branch=make_branch("main", "hash-a"), schema_branch=schema_branch)
+    revisions.append(registry.revision)
+    registry.get_manager_for_branch(branch=make_branch("main", "hash-b"), schema_branch=schema_branch)
+    revisions.append(registry.revision)
+    registry.purge_inactive(active_branches=[])
+    revisions.append(registry.revision)
+    assert len(set(revisions)) == len(revisions)
+
+
+def test_revision_stays_the_same_when_the_schema_is_reused() -> None:
+    registry = make_registry()
+    schema_branch = make_schema_branch(name="main")
+    registry.get_manager_for_branch(branch=make_branch("main", "hash-a"), schema_branch=schema_branch)
+    revision = registry.revision
+
+    registry.get_manager_for_branch(branch=make_branch("main", "hash-a"), schema_branch=schema_branch)
+    registry.get_manager_for_branch(branch=make_branch("branch2", "hash-a"), schema_branch=schema_branch)
+
+    assert registry.revision == revision
