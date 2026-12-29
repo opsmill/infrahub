@@ -44,8 +44,8 @@ exports[`fix ts error`] = {
     "src/entities/nodes/object/ui/object-template/object-template-form.tsx:1730107658": [
       [86, 44, 5, "tsc: Property \'edges\' does not exist on type \'NodeAttribute<string | NodeRelationshipMany | NodeRelationshipOne | boolean | null> | number | string | string[] | string[]\'.\\n  Property \'edges\' does not exist on type \'string\'.", "165200885"]
     ],
-    "src/entities/nodes/relationships/ui/queries/get-default-parent.query.ts:1805247483": [
-      [18, 34, 2, "tsc: Property \'id\' does not exist on type \'NodeCore | NodeCore[] | undefined; allocatedKind?: string | undefined; }; } | { from_pool: { id: string; prefixLength?: number\'.\\n  Property \'id\' does not exist on type \'NodeCore[]\'.", "5861160"]
+    "src/entities/nodes/relationships/ui/queries/get-default-parent.query.ts:1043333360": [
+      [19, 34, 2, "tsc: Property \'id\' does not exist on type \'NodeCore | NodeCore[] | undefined; allocatedKind?: string | undefined; }; } | { from_pool: { id: string; prefixLength?: number\'.\\n  Property \'id\' does not exist on type \'NodeCore[]\'.", "5861160"]
     ],
     "src/entities/nodes/relationships/ui/relationship-hierarchical-combobox-list.tsx:1394581986": [
       [156, 61, 10, "tsc: No overload matches this call.\\n  Overload 1 of 2, \'(predicate: (value: NodeCore, index: number, array: NodeCore[]) => value is NodeCore, thisArg?: any): NodeCore[]\', gave the following error.\\n    Argument of type \'(relationshipNode: RelationshipNode) => boolean\' is not assignable to parameter of type \'(value: NodeCore, index: number, array: NodeCore[]) => value is NodeCore\'.\\n      Types of parameters \'relationshipNode\' and \'value\' are incompatible.\\n        Type \'NodeCore\' is not assignable to type \'RelationshipNode\'.\\n          Types of property \'display_label\' are incompatible.\\n            Type \'null | string | undefined\' is not assignable to type \'string\'.\\n              Type \'undefined\' is not assignable to type \'string\'.\\n  Overload 2 of 2, \'(predicate: (value: NodeCore, index: number, array: NodeCore[]) => unknown, thisArg?: any): NodeCore[]\', gave the following error.\\n    Argument of type \'(relationshipNode: RelationshipNode) => boolean\' is not assignable to parameter of type \'(value: NodeCore, index: number, array: NodeCore[]) => unknown\'.\\n      Types of parameters \'relationshipNode\' and \'value\' are incompatible.\\n        Type \'NodeCore\' is not assignable to type \'RelationshipNode\'.\\n          Types of property \'display_label\' are incompatible.\\n            Type \'null | string | undefined\' is not assignable to type \'string\'.\\n              Type \'undefined\' is not assignable to type \'string\'.", "2021508816"],
@@ -61,7 +61,7 @@ exports[`fix ts error`] = {
       [70, 59, 5, "tsc: Argument of type \'null | string | undefined\' is not assignable to parameter of type \'string\'.\\n  Type \'undefined\' is not assignable to type \'string\'.", "195031250"],
       [202, 18, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
-    "src/entities/proposed-changes/ui/proposed-change-edit-form.tsx:3956804897": [
+    "src/entities/proposed-changes/ui/proposed-change-edit-form.tsx:246221733": [
       [86, 34, 5, "tsc: Property \'edges\' does not exist on type \'AttributeType\'.\\n  Property \'edges\' does not exist on type \'AnyAttribute\'.", "165200885"],
       [94, 39, 5, "tsc: Property \'edges\' does not exist on type \'AttributeType\'.\\n  Property \'edges\' does not exist on type \'AnyAttribute\'.", "165200885"],
       [94, 52, 4, "tsc: Binding element \'node\' implicitly has an \'any\' type.", "2087865285"]

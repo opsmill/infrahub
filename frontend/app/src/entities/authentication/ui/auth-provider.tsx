@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
+import { flushSync } from "react-dom";
 
 import { parseJwt } from "@/shared/utils/common";
 
@@ -75,10 +76,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (event.key !== null && event.key !== ACCESS_TOKEN_KEY) return;
       const current = getAccessToken() ?? "";
       // A token refreshed in another tab keeps the account, so only an account change drops the cached queries.
-      if (event.key === null || getUserId(event.oldValue) !== getUserId(current)) {
-        restartSessionCache(queryClient);
+      if (event.key !== null && getUserId(event.oldValue) === getUserId(current)) {
+        setAccessTokenState(current);
+        return;
       }
-      setAccessTokenState(current);
+      // What only a signed-in user sees must leave the page first: its queries would fail and open the login page.
+      flushSync(() => setAccessTokenState(current));
+      restartSessionCache(queryClient);
     }
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);

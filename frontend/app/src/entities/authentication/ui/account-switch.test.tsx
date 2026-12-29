@@ -4,7 +4,7 @@ import { cleanup } from "vitest-browser-react";
 import { queryClient } from "@/shared/api/rest/client";
 
 import { ACCESS_TOKEN_KEY } from "@/entities/authentication/api/token-storage";
-import { AuthProvider } from "@/entities/authentication/ui/auth-provider";
+import { AuthProvider, useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getAccountProfile } from "@/entities/user-profile/domain/use-cases/get-account-profile";
 import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-account-profile.query";
 
@@ -24,6 +24,11 @@ const profileOf = (name: string) => ({ label: { value: name } }) as unknown as A
 const tokenOf = (accountId: string) =>
   ["header", btoa(JSON.stringify({ sub: accountId })), "signature"].join(".");
 
+/** Like the date preferences: the server refuses the request of a user who is not signed in. */
+function AccountNameOfSignedInUser() {
+  return useAuth().isAuthenticated ? <AccountName /> : <p>Not signed in</p>;
+}
+
 function AccountName() {
   const { data } = useGetAccountProfile();
   return <p>{data ? `Signed in as ${data.label?.value}` : "Loading account"}</p>;
@@ -35,6 +40,17 @@ const openAccountPage = () =>
       <AccountName />
     </AuthProvider>
   );
+
+const signOutInAnotherTab = () => {
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: ACCESS_TOKEN_KEY,
+      oldValue: tokenOf("alice"),
+      newValue: null,
+    })
+  );
+};
 
 const signInWithAnotherAccountInAnotherTab = () => {
   localStorage.setItem(ACCESS_TOKEN_KEY, tokenOf("bob"));
@@ -107,5 +123,36 @@ describe("an account change in another tab", () => {
     passTime(5);
     const nextPage = await openAccountPage();
     await expect.element(nextPage.getByText("Signed in as Bob")).toBeVisible();
+  });
+});
+
+describe("a sign-out in another tab", () => {
+  beforeEach(() => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, tokenOf("alice"));
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    queryClient.clear();
+    localStorage.clear();
+    vi.resetAllMocks();
+  });
+
+  test("sends no request that needs a signed-in user, which would open the login page", async () => {
+    // GIVEN
+    vi.mocked(getAccountProfile).mockResolvedValue(profileOf("Alice"));
+    const page = await openPage(
+      <AuthProvider>
+        <AccountNameOfSignedInUser />
+      </AuthProvider>
+    );
+    await expect.element(page.getByText("Signed in as Alice")).toBeVisible();
+
+    // WHEN
+    signOutInAnotherTab();
+
+    // THEN
+    await expect.element(page.getByText("Not signed in")).toBeVisible();
+    expect(getAccountProfile).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,6 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import { BeforeMergeResultReplacedError } from "@/entities/schema-changes/domain/model/before-merge-result-replaced-error";
 import { isImpactPending } from "@/entities/schema-changes/domain/rules/impact-calculation";
@@ -45,6 +47,7 @@ export function getBeforeMergeResultQueryOptions({ branchName }: { branchName: s
         dataValidationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
         ...STEP_LIMITS,
       }),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => getPollInterval(state.data),
   });
 }
@@ -104,6 +107,7 @@ export function useGetBeforeMergeResult(
               ...STEP_LIMITS,
             })
         : skipToken,
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: getPollInterval(result),
   });
 
@@ -125,6 +129,7 @@ export function useGetBeforeMergeResult(
               failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,
             })
         : skipToken,
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: getPollInterval(result),
   });
 

@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import {
   type GetRepositoryActivityParams,
@@ -17,6 +19,7 @@ export function getRepositoryActivityQueryOptions(params: GetRepositoryActivityP
     // biome-ignore lint/nursery/useTanstackQueryExhaustiveDependencies: the activity is the same on every branch
     queryKey: repositoriesQueryKeys.activity({ repositoryId: params.id }),
     queryFn: () => getRepositoryActivity(params),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => {
       if (state.status === "error") return REPOSITORY_ERROR_REFETCH_INTERVAL_MS;
       return state.data?.activeRuns.length

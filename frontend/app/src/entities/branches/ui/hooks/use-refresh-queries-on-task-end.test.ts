@@ -39,6 +39,26 @@ describe("useRefreshQueriesOnTaskEnd", () => {
     expect(isTaskFinished).not.toHaveBeenCalled();
   });
 
+  test("marks the cached queries stale when the task ends after the user has left the page that started it", async () => {
+    // GIVEN
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(isTaskFinished).mockResolvedValueOnce(false).mockResolvedValue(true);
+    for (const queryKey of CACHED_QUERY_KEYS) {
+      queryClient.setQueryData(queryKey, "cached");
+    }
+    const page = await renderHook(() => useRefreshQueriesOnTaskEnd("task-left-behind"), {
+      wrapper,
+    });
+    await expect.poll(() => vi.mocked(isTaskFinished).mock.calls.length).toBe(1);
+
+    // WHEN
+    await page.unmount();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    // THEN
+    await expect.poll(() => invalidatedQueryKeys()).toEqual(CACHED_QUERY_KEYS);
+  });
+
   test("marks every cached query stale once when the task ends, then stops checking", async () => {
     // GIVEN cached queries and a task that ends on the second check
     vi.useFakeTimers({ shouldAdvanceTime: true });

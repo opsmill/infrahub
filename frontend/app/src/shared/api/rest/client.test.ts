@@ -1,4 +1,4 @@
-import { type MutationOptions, QueryObserver } from "@tanstack/react-query";
+import { focusManager, type MutationOptions, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PRIORITY_HEADER } from "@/shared/api/priority";
@@ -168,6 +168,108 @@ describe("queryClient — how long fetched data stays fresh", () => {
 
       // THEN
       expect(await openPage()).toEqual({ sentRequest: false });
+    });
+  });
+
+  it("keeps data that has its own limit fresh after a change", async () => {
+    // GIVEN
+    const queryFn = vi.fn(async () => "commits");
+    const openCommitLog = () =>
+      queryClient.query({ queryKey: ["commit-log"], queryFn, staleTime: 60_000 });
+    await openCommitLog();
+
+    // WHEN
+    await save({ mutationFn: () => Promise.resolve(null) });
+    await openCommitLog();
+
+    // THEN
+    expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when the user returns to the tab", () => {
+    const leaveFor = (seconds: number) => {
+      focusManager.setFocused(false);
+      vi.advanceTimersByTime(seconds * 1000);
+      focusManager.setFocused(true);
+    };
+
+    const showPage = (options: { staleTime?: number } = {}) => {
+      const queryFn = vi.fn(async () => "data");
+      const page = new QueryObserver(queryClient, { queryKey: PAGE_KEY, queryFn, ...options });
+      const closePage = page.subscribe(() => undefined);
+      return { queryFn, closePage };
+    };
+
+    beforeEach(() => {
+      queryClient.mount();
+    });
+
+    afterEach(() => {
+      queryClient.unmount();
+      focusManager.setFocused(undefined);
+    });
+
+    it.each([
+      { seconds: 1, requests: 1 },
+      { seconds: 5, requests: 2 },
+    ])(
+      "has sent $requests requests for the page on screen after $seconds seconds away",
+      async ({ seconds, requests }) => {
+        // GIVEN
+        const { queryFn, closePage } = showPage();
+        await vi.advanceTimersByTimeAsync(0);
+
+        // WHEN
+        leaveFor(seconds);
+        await vi.advanceTimersByTimeAsync(0);
+
+        // THEN
+        expect(queryFn).toHaveBeenCalledTimes(requests);
+        closePage();
+      }
+    );
+
+    it("does not load data again that never becomes too old", async () => {
+      // GIVEN
+      const { queryFn, closePage } = showPage({ staleTime: Number.POSITIVE_INFINITY });
+      await vi.advanceTimersByTimeAsync(0);
+
+      // WHEN
+      leaveFor(300);
+      await vi.advanceTimersByTimeAsync(0);
+
+      // THEN
+      expect(queryFn).toHaveBeenCalledTimes(1);
+      closePage();
+    });
+  });
+
+  describe("after a schema download", () => {
+    const download = (schemaHash: string, branchName = "main") =>
+      openPage(schemaQueryKeys.load({ branchName, atDate: null, schemaHash }));
+
+    it("loads the menu again when the branch has another schema", async () => {
+      // GIVEN
+      await download("hash-1");
+      await openPage(["main", null, "menu"]);
+
+      // WHEN
+      await download("hash-2");
+
+      // THEN
+      expect(await openPage(["main", null, "menu"])).toEqual({ sentRequest: true });
+    });
+
+    it("reuses the menu when the user opens another branch for the first time", async () => {
+      // GIVEN
+      await download("hash-1");
+      await openPage(["main", null, "menu"]);
+
+      // WHEN
+      await download("hash-1", "add-serial");
+
+      // THEN
+      expect(await openPage(["main", null, "menu"])).toEqual({ sentRequest: false });
     });
   });
 

@@ -14,6 +14,10 @@ import { DiffComments } from "@/entities/diff/ui/node-diff/comments";
 import { useGetDiffThread } from "@/entities/diff/ui/queries/get-diff-thread.query";
 import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
 
+import {
+  passTime,
+  useMovableClock,
+} from "../../../../../tests/components/application-query-client";
 import { render } from "../../../../../tests/components/render";
 
 vi.mock("react-router", async (importOriginal) => ({
@@ -91,5 +95,28 @@ describe("DiffComments", () => {
     await expect.poll(() => vi.mocked(createObject).mock.calls.length).toBe(2);
     await expect.poll(() => vi.mocked(getDiffComments).mock.calls.length).toBe(2);
     expect(getDiffThread).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows the thread that another user has started, instead of the form for a new one, when the comments are opened again", async () => {
+    // GIVEN
+    useMovableClock();
+    vi.mocked(getDiffThread).mockResolvedValue({ thread: null } as Awaited<
+      ReturnType<typeof getDiffThread>
+    >);
+    vi.mocked(getDiffComments).mockResolvedValueOnce({ thread: null });
+    const firstVisit = await renderComments();
+    await expect.element(firstVisit.getByRole("textbox")).toBeVisible();
+    await firstVisit.unmount();
+    vi.mocked(getDiffComments).mockResolvedValue({ thread: emptyThread });
+    passTime(5);
+
+    // WHEN
+    const secondVisit = await renderComments();
+
+    // THEN
+    await expect
+      .element(secondVisit.getByRole("button", { name: "Comment", exact: true }))
+      .not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

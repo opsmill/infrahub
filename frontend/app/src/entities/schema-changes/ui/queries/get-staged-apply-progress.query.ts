@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import { getStagedApplyProgress } from "@/entities/schema-changes/domain/use-cases/get-staged-apply-progress";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -34,6 +36,7 @@ export function useGetStagedApplyProgress({
         stepOffset,
         limit: SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT,
       }),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: () => getSchemaChangePollInterval(updatedAt),
   });
 }

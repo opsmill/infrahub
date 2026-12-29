@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+
 import { isRepositoryAccessDenied } from "@/entities/repository/domain/rules/branch-repositories-error";
 import { isAnyRepositorySyncing } from "@/entities/repository/domain/rules/repository-syncing";
 import {
@@ -25,6 +27,7 @@ export function getBranchRepositoryHealthQueryOptions(
   return queryOptions({
     queryKey: repositoryQueryKeys.branchHealth(params),
     queryFn: () => getBranchRepositoryHealth(params),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => {
       if (isRepositoryAccessDenied(state.error)) return false;
       if (state.status === "error") return REPOSITORY_ERROR_REFETCH_INTERVAL_MS;

@@ -165,9 +165,19 @@ Keep the key outside the root when the page already refreshes the query itself, 
 `shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
 
 - `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`.
-- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) is for a query whose old data misleads the user even while nothing changes in this browser: the events, the tasks and whether one runs, the validators and the available actions of a proposed change, the schema hash, the preferences, and the values that a form starts from use it.
+- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) is for a query whose old data misleads the user even while nothing changes in this browser. Set it on:
+  - what decides whether an action is possible: the status of a branch, the state and the available actions of a proposed change, a running task
+  - what a form starts from: the values of an object, the next available IP address, a comment thread
+  - what polls only while something runs, because a page that starts from old data never sees that something runs
+  - the events, the tasks, the validators, the schema hash and the preferences
 
-After each mutation, the `queryClient` in `shared/api/rest/client.ts` marks every cached query as stale, except the schema download, and refetches none. A page that the user opens after the change therefore loads its data again. A response that was requested before the change and arrives after it is marked as stale too. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
+The `queryClient` in `shared/api/rest/client.ts` also applies these rules:
+
+- After each mutation, it marks every query that uses the default as stale, and refetches none. A page that the user opens after the change therefore loads its data again. A response that was requested before the change and arrives after it is marked as stale too.
+- When the user returns to the tab, the queries on screen use the 2-second limit, because the user can have changed data elsewhere, such as in a terminal.
+- When a branch gets another schema, it marks the queries as stale, because the menu and the permissions depend on the schema.
+
+A query with a stale time of its own keeps it in all three cases. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
 
 **A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The editor of a proposed change and the metadata editor of a field do this.
 

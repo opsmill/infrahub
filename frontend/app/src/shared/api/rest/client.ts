@@ -1,8 +1,11 @@
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, type Query, QueryCache, QueryClient } from "@tanstack/react-query";
 import createClient, { type Middleware } from "openapi-fetch";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
-import { DEFAULT_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import {
+  DEFAULT_QUERY_STALE_TIME_MS,
+  LIVE_QUERY_STALE_TIME_MS,
+} from "@/shared/api/query-stale-time";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
 import { withShedWording } from "@/shared/api/rate-limit/shed-envelope";
 import type { paths } from "@/shared/api/rest/types.generated";
@@ -13,25 +16,36 @@ import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redi
 import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/queries/refresh-access-token.query";
 import {
   invalidateResponseFromBeforeChange,
-  markQueriesStaleExceptSchemaLoad,
+  markQueriesStale,
+  markQueriesStaleAfterSchemaChange,
+  usesDefaultStaleTime,
 } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 
-const markQueriesStale = () => markQueriesStaleExceptSchemaLoad(queryClient);
+const markStaleAfterMutation = () => markQueriesStale(queryClient);
+
+/** A user who returns can have changed data elsewhere, such as in a terminal, so the pages on screen use the shorter limit. */
+const refetchOnReturn = (query: Query) =>
+  usesDefaultStaleTime(query) && query.isStaleByTime(LIVE_QUERY_STALE_TIME_MS) ? "always" : true;
 
 export const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({
-    onSuccess: (_data, query) => invalidateResponseFromBeforeChange(queryClient, query),
+    onSuccess: (_data, query) => {
+      markQueriesStaleAfterSchemaChange(queryClient, query);
+      invalidateResponseFromBeforeChange(queryClient, query);
+    },
   }),
   mutationCache: new MutationCache({
     // Runs before the callbacks of the mutation itself, so that a query they refetch stays fresh.
-    onSuccess: markQueriesStale,
+    onSuccess: markStaleAfterMutation,
     // A request that fails or times out can still have changed data on the server.
-    onError: markQueriesStale,
+    onError: markStaleAfterMutation,
   }),
   defaultOptions: {
     queries: {
       retry: false,
       staleTime: DEFAULT_QUERY_STALE_TIME_MS,
+      refetchOnWindowFocus: refetchOnReturn,
+      refetchOnReconnect: refetchOnReturn,
     },
   },
 });

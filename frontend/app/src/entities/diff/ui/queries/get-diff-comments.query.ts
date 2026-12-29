@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 
 import {
@@ -12,6 +13,7 @@ export function getDiffCommentsQueryOptions(params: GetDiffCommentsParams) {
   return queryOptions({
     queryKey: diffCommentsKeys.detail(params),
     queryFn: () => getDiffComments(params),
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

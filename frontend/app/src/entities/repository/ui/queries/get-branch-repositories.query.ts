@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { keepPreviousDataWithin } from "@/shared/api/keep-previous-data-within";
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { getOffset } from "@/shared/utils/table-pagination";
 
 import type { BranchRepositoryPage } from "@/entities/repository/domain/model/branch-repository";
@@ -28,6 +29,7 @@ export function getBranchRepositoriesQueryOptions({
     queryKey: repositoryQueryKeys.branchRepositories(params),
     queryFn: () => getBranchRepositories(params),
     // Rows still showing a sync are fetched again after the health says it ended, so they catch up.
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => {
       if (isRepositoryAccessDenied(state.error)) return false;
       if (state.status === "error") return REPOSITORY_ERROR_REFETCH_INTERVAL_MS;

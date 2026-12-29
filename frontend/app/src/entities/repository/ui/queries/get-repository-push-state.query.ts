@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { BranchContextParams } from "@/shared/api/types";
 
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
@@ -19,6 +20,7 @@ export function getRepositoryPushStateQueryOptions(params: GetRepositoryPushStat
     queryKey: repositoriesQueryKeys.pushState({ repositoryId: params.repositoryId }),
     queryFn: () => getRepositoryPushState(params),
     // No run reports the end of a push or of an abandon, so the state polls while pushes are pending.
+    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => {
       if (state.status === "error") return REPOSITORY_ERROR_REFETCH_INTERVAL_MS;
       return state.data && state.data.status !== "none"
