@@ -238,6 +238,16 @@ The update path builds its preview by reading the node and applying the payload 
 come from the peers the payload sets. The node itself is still read, because the uniqueness
 constraint hashes cover attributes the payload may not carry.
 
+An update of a kind with a uniqueness constraint always takes the lock of the node
+(`object_update.<node ID>`), so two updates of one node run one after the other. It takes the lock of the
+uniqueness constraint only when it can change an element of the constraint: the payload names the element,
+the element is an optional attribute (a profile can set it), or the element is a computed attribute
+(`get_lock_names_on_object_update()`). Without this rule, updates of the description of `Ethernet1` on two
+devices would wait for each other, because the name of the uniqueness lock does not contain the device.
+
+While a lock is held, a request asks Redis for it again after at most 10 ms at first, and after at most 50 ms later
+(`lock_poll_delays()`). No order is guaranteed between the requests that wait.
+
 IP prefix and IP address mutations (`graphql/mutations/ipam.py`) take an IPAM lock before the
 object locks, because the IPAM reconciliation that follows rewrites parent relationships:
 

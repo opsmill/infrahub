@@ -3,6 +3,7 @@ import time
 from asyncio import Event, create_task, gather, sleep, wait, wait_for
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 
 import pytest
 from redis.exceptions import RedisError
@@ -23,6 +24,7 @@ from infrahub.lock import (
     get_requested_at_from_lock_token,
     get_worker_id_from_lock_token,
     initialize_lock,
+    lock_poll_delays,
 )
 from tests.helpers.log import find_logged_events
 from tests.helpers.metrics import bucket_bounds
@@ -74,6 +76,14 @@ LOCK_REQUESTED_AT_CASES = [
 @pytest.mark.parametrize("case", LOCK_REQUESTED_AT_CASES, ids=[c.name for c in LOCK_REQUESTED_AT_CASES])
 def test_get_requested_at_from_lock_token(case: LockRequestedAtCase) -> None:
     assert get_requested_at_from_lock_token(case.token) == case.expected
+
+
+def test_pauses_between_the_attempts_to_take_a_lock_grow_up_to_a_limit() -> None:
+    delays = list(islice(lock_poll_delays(), 8))
+
+    longest = [0.01, 0.015, 0.0225, 0.03375, 0.05, 0.05, 0.05, 0.05]
+    for delay, limit in zip(delays, longest, strict=True):
+        assert limit / 2 <= delay <= limit * 1.0001
 
 
 def test_the_request_time_of_a_token_written_by_a_lock_is_read_back() -> None:

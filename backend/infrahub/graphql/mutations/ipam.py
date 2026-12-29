@@ -25,6 +25,7 @@ from ...core.node.lock_utils import (
     apply_payload_for_lock_names,
     build_object_lock_name,
     get_lock_names_on_object_mutation,
+    get_lock_names_on_object_update,
 )
 from .main import DeleteResult, InfrahubMutationMixin, InfrahubMutationOptions, UpsertResult, build_graphql_response
 from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
@@ -248,7 +249,9 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         await apply_payload_for_lock_names(db=db, node=preview_obj, data=data)
 
         schema_branch = db.schema.get_schema_branch(name=branch.name)
-        lock_names = get_lock_names_on_object_mutation(node=preview_obj, schema_branch=schema_branch)
+        lock_names = get_lock_names_on_object_update(
+            node=preview_obj, schema_branch=schema_branch, field_names=list(data)
+        )
 
         locked_addresses = get_locked_addresses_on_ip_address_update(
             stored_namespace_id=namespace.id,
@@ -258,7 +261,6 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         )
         address_lock_names = cls._get_lock_names(branch=branch, addresses=locked_addresses)
         async with InfrahubMultiLock(lock_registry=lock.registry, locks=address_lock_names, metrics=False):
-            # FIXME: do not lock when data does not contain uniqueness constraint fields or resource pool allocations
             async with InfrahubMultiLock(lock_registry=lock.registry, locks=lock_names, metrics=False):
                 async with db.start_transaction() as dbt:
                     reconciled_address = await cls._mutate_update_object_and_reconcile(
@@ -417,7 +419,9 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         await apply_payload_for_lock_names(db=db, node=preview_obj, data=data)
 
         schema_branch = db.schema.get_schema_branch(name=branch.name)
-        lock_names = get_lock_names_on_object_mutation(node=preview_obj, schema_branch=schema_branch)
+        lock_names = get_lock_names_on_object_update(
+            node=preview_obj, schema_branch=schema_branch, field_names=list(data)
+        )
 
         namespace_lock_names = cls._get_lock_names(namespace_id)
         async with InfrahubMultiLock(lock_registry=lock.registry, locks=namespace_lock_names):

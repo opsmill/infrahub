@@ -11,13 +11,17 @@ from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.node_applier import NodeProfilesApplier
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from infrahub.core.node import Node
+    from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 
 NUMBER_POOL_TARGET_LOCK_NAMESPACE = "number_pool_target"
 RELATIONSHIP_COUNT_LOCK_NAMESPACE = "relationship_count"
+OBJECT_UPDATE_LOCK_NAMESPACE = "object_update"
 
 
 async def apply_payload_for_lock_names(db: InfrahubDatabase, node: Node, data: dict[str, Any]) -> None:
@@ -125,9 +129,57 @@ def get_lock_names_on_object_mutation(node: Node, schema_branch: SchemaBranch) -
     Lock names include kind, some generic kinds, resource pool ids, peer ids for cardinality one relationships,
     and values of attributes of corresponding uniqueness constraints.
     """
-    lock_names = get_pool_lock_names(node=node)
+    return sorted(
+        get_pool_lock_names(node=node)
+        | _get_relationship_count_lock_names(node=node, schema_branch=schema_branch)
+        | _get_uniqueness_lock_names(node=node, schema_branch=schema_branch)
+    )
 
-    # Check if relationships have cardinality one constraint
+
+def get_lock_names_on_object_update(node: Node, schema_branch: SchemaBranch, field_names: Collection[str]) -> list[str]:
+    """Return the lock names for an update that sets `field_names` on a stored node.
+
+    An update that changes no element of a uniqueness constraint cannot make two nodes equal, so it does not wait for
+    the mutations of other nodes with the same values. Two updates of the same node always exclude each other.
+    """
+    lock_names = get_pool_lock_names(node=node) | _get_relationship_count_lock_names(
+        node=node, schema_branch=schema_branch
+    )
+    constrained_schemas = _get_schemas_with_uniqueness_lock(kind=node.get_kind(), schema_branch=schema_branch)
+    if constrained_schemas:
+        lock_names.add(f"{OBJECT_UPDATE_LOCK_NAMESPACE}.{node.id}")
+    constraints = [constraint for schema in constrained_schemas for constraint in schema.uniqueness_constraints or []]
+    if _may_change_uniqueness_values(schema=node.get_schema(), constraints=constraints, field_names=field_names):
+        lock_names |= _get_uniqueness_lock_names(node=node, schema_branch=schema_branch)
+    return sorted(lock_names)
+
+
+def _get_schemas_with_uniqueness_lock(kind: str, schema_branch: SchemaBranch) -> list[MainSchemaTypes]:
+    return [
+        schema_branch.get(name=locked_kind, duplicate=False)
+        for locked_kind in _get_kinds_to_lock_on_object_mutation(kind=kind, schema_branch=schema_branch)
+    ]
+
+
+def _may_change_uniqueness_values(
+    schema: MainSchemaTypes, constraints: list[list[str]], field_names: Collection[str]
+) -> bool:
+    """Whether an update that sets `field_names` on a node of `schema` can change an element of `constraints`."""
+    for path in {path for constraint in constraints for path in constraint}:
+        field_name = path.split("__", maxsplit=1)[0]
+        if field_name in field_names:
+            return True
+        if field_name in schema.relationship_names:
+            continue
+        attribute = schema.get_attribute_or_none(name=field_name)
+        # A profile can set an optional attribute, and a computed one follows other attributes.
+        if attribute is None or attribute.optional or attribute.computed_attribute:
+            return True
+    return False
+
+
+def _get_relationship_count_lock_names(node: Node, schema_branch: SchemaBranch) -> set[str]:
+    lock_names: set[str] = set()
     for rel_name in node._relationships:
         rel_manager = node.get_relationship(rel_name)
         for rel in rel_manager._relationships:
@@ -161,9 +213,12 @@ def get_lock_names_on_object_mutation(node: Node, schema_branch: SchemaBranch) -
                 # may over-lock when the actual peer's concrete kind has no constraint.
                 lock_names.add(f"{RELATIONSHIP_COUNT_LOCK_NAMESPACE}.{rel.schema.identifier}.{peer_id}")
 
-    lock_kinds = _get_kinds_to_lock_on_object_mutation(node.get_kind(), schema_branch)
-    for kind in lock_kinds:
-        schema = schema_branch.get(name=kind, duplicate=False)
+    return lock_names
+
+
+def _get_uniqueness_lock_names(node: Node, schema_branch: SchemaBranch) -> set[str]:
+    lock_names: set[str] = set()
+    for schema in _get_schemas_with_uniqueness_lock(kind=node.get_kind(), schema_branch=schema_branch):
         ucs = schema.uniqueness_constraints
         if ucs is None:
             continue
@@ -202,10 +257,10 @@ def get_lock_names_on_object_mutation(node: Node, schema_branch: SchemaBranch) -
         if not ucs_lock_names:
             continue
 
-        partial_lock_name = kind + "." + ".".join(ucs_lock_names)
+        partial_lock_name = schema.kind + "." + ".".join(ucs_lock_names)
         lock_names.add(build_object_lock_name(partial_lock_name))
 
-    return sorted(lock_names)
+    return lock_names
 
 
 def build_object_lock_name(name: str) -> str:

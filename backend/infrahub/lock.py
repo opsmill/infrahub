@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import time
 import uuid
 import weakref
@@ -26,7 +27,7 @@ from infrahub.redis_connection import build_cache_connection_string, build_redis
 from infrahub.worker import WORKER_IDENTITY
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import AsyncGenerator, Callable, Iterator
     from types import TracebackType
 
     import redis.asyncio as redis
@@ -74,10 +75,27 @@ _LOCK_TOKEN_SEPARATOR = "::"
 # answering.
 LOCK_COMMAND_ATTEMPTS = 3
 
+FIRST_LOCK_POLL_SECONDS = 0.01
+MAX_LOCK_POLL_SECONDS = 0.05
+"""A longer pause would let requests that came later overtake one that already waits for a long time."""
+LOCK_POLL_GROWTH = 1.5
+
 # A shared holder renews its record this many times per time-to-live, so the record expires only after that many
 # renewals in a row fail.
 SHARED_LOCK_RENEWALS_PER_TTL = 3
 EXCLUSIVE_LOCK_POLL_SECONDS = 0.1
+
+
+def lock_poll_delays() -> Iterator[float]:
+    """Return the pauses in seconds between the attempts of one request to take a lock that is held.
+
+    The first pauses are short, because most locks are held for the length of one mutation. The random part keeps
+    requests that started to wait together from asking Redis at the same moments.
+    """
+    longest = FIRST_LOCK_POLL_SECONDS
+    while True:
+        yield longest * random.uniform(0.5, 1)
+        longest = min(longest * LOCK_POLL_GROWTH, MAX_LOCK_POLL_SECONDS)
 
 
 def get_worker_id_from_lock_token(token: str | None) -> str | None:
@@ -196,7 +214,8 @@ class RedisLock:
 
         """
         timeouts = 0
-        while True:
+        for delay in lock_poll_delays():
+            pause = delay
             try:
                 # A SET whose reply was lost may still have run, so a key that already holds this token is acquired.
                 if await self._lock.do_acquire(token) or await self._holds(token):
@@ -209,7 +228,9 @@ class RedisLock:
                 if timeouts == LOCK_COMMAND_ATTEMPTS:
                     await self._release_if_held(token)
                     raise
-            await sleep(self._lock.sleep)
+                # Giving up while Redis still does not answer would leave the key of a lost SET held for good.
+                pause = self._lock.sleep
+            await sleep(pause)
 
     async def release(self) -> None:
         """Delete the key if it still holds this acquisition's token.

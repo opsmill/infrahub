@@ -32,7 +32,7 @@ from infrahub.pools.attribute_pool_applier_factory import build_attribute_pool_a
 from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.node_applier import NodeProfilesApplier
 
-from ...core.node.lock_utils import apply_payload_for_lock_names, get_lock_names_on_object_mutation
+from ...core.node.lock_utils import apply_payload_for_lock_names, get_lock_names_on_object_update
 from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 if TYPE_CHECKING:
@@ -299,9 +299,10 @@ class InfrahubMutationMixin:
         await apply_payload_for_lock_names(db=db, node=preview_obj, data=data)
 
         schema_branch = db.schema.get_schema_branch(name=branch.name)
-        lock_names = get_lock_names_on_object_mutation(node=preview_obj, schema_branch=schema_branch)
+        lock_names = get_lock_names_on_object_update(
+            node=preview_obj, schema_branch=schema_branch, field_names=list(data)
+        )
 
-        # FIXME: do not lock when data does not contain uniqueness constraint fields or resource pool allocations
         async with InfrahubMultiLock(lock_registry=lock.registry, locks=lock_names, metrics=False):
             if db.is_transaction:
                 obj = await cls.mutate_update_object(

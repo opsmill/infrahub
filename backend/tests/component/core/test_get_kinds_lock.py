@@ -8,11 +8,14 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants.infrahubkind import GRAPHQLQUERY, GRAPHQLQUERYGROUP
 from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
 from infrahub.core.node.lock_utils import (
+    OBJECT_UPDATE_LOCK_NAMESPACE,
     RELATIONSHIP_COUNT_LOCK_NAMESPACE,
     _get_kinds_to_lock_on_object_mutation,
     _hash,
     get_lock_names_on_object_mutation,
+    get_lock_names_on_object_update,
 )
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -87,6 +90,7 @@ class TestGetKindsLock(TestInfrahubApp):
                 lock_registry=lock.registry,
                 locks=[
                     "global.object.CoreGroup." + _hash("a_gql_group"),
+                    f"{OBJECT_UPDATE_LOCK_NAMESPACE}.{group.id}",
                     "relationship_count.coregraphqlquery__coregraphqlquerygroup." + group.id,
                 ],
                 metrics=False,
@@ -101,33 +105,25 @@ class TestGetKindsLock(TestInfrahubApp):
                 lock_registry=lock.registry,
                 locks=[
                     "global.object.CoreGroup." + _hash("new_group_name"),
+                    f"{OBJECT_UPDATE_LOCK_NAMESPACE}.{group.id}",
                     "relationship_count.coregraphqlquery__coregraphqlquerygroup." + group.id,
                 ],
                 metrics=False,
             )
 
-        # Test updating other field not present in uniqueness constraint
-        # FIXME: not implemented yet
-        # with patch("infrahub.graphql.mutations.main.InfrahubMultiLock") as mock_infrahub_multi_lock:
-        #     query = (
-        #         """mutation {
-        #         CoreGraphQLQueryGroupUpdate(
-        #             data: {
-        #                 id: "%s"
-        #                 label: { value: "new_label"}
-        #             }
-        #         ){
-        #             ok
-        #         }
-        #     }
-        #     """
-        #         % group.id
-        #     )
+        # Test updating a field that is not part of the uniqueness constraint
+        with patch("infrahub.graphql.mutations.main.InfrahubMultiLock") as mock_infrahub_multi_lock:
+            result = await client.execute_graphql(
+                query="""mutation($id: String!) {
+                    CoreGraphQLQueryGroupUpdate(data: { id: $id, label: { value: "new_label" } }) { ok }
+                }""",
+                variables={"id": group.id},
+            )
+            assert result["CoreGraphQLQueryGroupUpdate"]["ok"] is True
 
-        #     result = await client.execute_graphql(query=query)
-        #     assert result["CoreGraphQLQueryGroupUpdate"]["ok"] is True
-
-        #     mock_infrahub_multi_lock.assert_called_once_with(lock_registry=lock.registry, locks=[], metrics=False)
+            mock_infrahub_multi_lock.assert_called_once_with(
+                lock_registry=lock.registry, locks=[f"{OBJECT_UPDATE_LOCK_NAMESPACE}.{group.id}"], metrics=False
+            )
 
         # Test lock on another branch
         other_branch = await create_branch(branch_name="other_branch", db=db)
@@ -197,6 +193,52 @@ class TestGetKindsLock(TestInfrahubApp):
         person = await create_and_save(db=db, schema="TestPerson", name="John")
         assert get_lock_names_on_object_mutation(person, schema_branch=schema_branch) == [
             "global.object.TestPerson." + _hash("") + "." + _hash("John")
+        ]
+
+    async def test_lock_names_of_an_update(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        client: InfrahubClient,
+        car_person_schema_unregistered: SchemaRoot,
+    ) -> None:
+        schema = deepcopy(car_person_schema_unregistered)
+        car_schema = next(node for node in schema.nodes if node.kind == "TestCar")
+        car_schema.uniqueness_constraints = [["owner", "name__value"]]
+        car_schema.get_attribute("name").unique = False
+        registry.schema.register_schema(schema=schema, branch=default_branch.name)
+        schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
+        person = await create_and_save(db=db, schema="TestPerson", name="John")
+        car = await create_and_save(db=db, schema="TestCar", name="mercedes", nbr_seats=4, owner=person)
+        stored_car = await NodeManager.get_one(db=db, id=car.id, branch=default_branch, raise_on_error=True)
+
+        def lock_names(*field_names: str) -> list[str]:
+            return get_lock_names_on_object_update(stored_car, schema_branch=schema_branch, field_names=field_names)
+
+        node_lock = f"{OBJECT_UPDATE_LOCK_NAMESPACE}.{car.id}"
+        uniqueness_lock = "global.object.TestCar." + _hash("mercedes")
+        assert lock_names("id", "nbr_seats") == [node_lock]
+        assert lock_names("id", "name") == [uniqueness_lock, node_lock]
+        assert lock_names("id", "owner", "nbr_seats") == [uniqueness_lock, node_lock]
+
+    async def test_lock_names_of_an_update_when_a_profile_can_change_the_constraint(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        client: InfrahubClient,
+        car_person_schema_unregistered: SchemaRoot,
+    ) -> None:
+        schema = deepcopy(car_person_schema_unregistered)
+        person_schema = next(node for node in schema.nodes if node.kind == "TestPerson")
+        person_schema.uniqueness_constraints = [["height__value"]]
+        registry.schema.register_schema(schema=schema, branch=default_branch.name)
+        schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
+        person = await create_and_save(db=db, schema="TestPerson", name="John")
+
+        assert schema_branch.get_node(name="TestPerson").get_attribute("height").optional
+        assert get_lock_names_on_object_update(person, schema_branch=schema_branch, field_names=["profiles"]) == [
+            "global.object.TestPerson." + _hash("") + "." + _hash("John"),
+            f"{OBJECT_UPDATE_LOCK_NAMESPACE}.{person.id}",
         ]
 
     async def test_lock_names_peer_cardinality_one_relationship(
