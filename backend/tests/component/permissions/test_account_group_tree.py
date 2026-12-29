@@ -14,6 +14,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreAccountGroup
 from infrahub.permissions import PermissionManager
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from tests.helpers.ownership import add_node
 
 if TYPE_CHECKING:
@@ -131,7 +132,11 @@ async def group_tree(
 
 async def _load(db: InfrahubDatabase, tree: GroupTree, session: AccountSession, branch: Branch) -> PermissionManager:
     return await PermissionManager.load_for_account(
-        db=db, branch=branch, default_branch_name=tree.branch.name, account_session=session
+        db=db,
+        branch=branch,
+        default_branch_name=tree.branch.name,
+        account_session=session,
+        change_check=ChangeCheckCommunity(),
     )
 
 

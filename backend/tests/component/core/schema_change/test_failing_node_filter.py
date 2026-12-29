@@ -18,6 +18,7 @@ from infrahub.core.schema_change.failing_node_filter import (
     StoredLabelsReader,
 )
 from infrahub.core.schema_change.history_reader import StoredFailingNodes
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.manager import PermissionManager
 from tests.component.core.schema_change.failing_node_helpers import create_named_node, create_viewer
 from tests.helpers.schema import load_schema
@@ -136,6 +137,7 @@ class TestFailingNodeViewFilter:
             branch=seeded.default_branch,
             default_branch_name=seeded.default_branch.name,
             account_session=seeded.sessions[viewer],
+            change_check=ChangeCheckCommunity(),
         )
         return FailingNodeViewFilter(db=db, node_manager=node_manager, permission_manager=permission_manager)
 

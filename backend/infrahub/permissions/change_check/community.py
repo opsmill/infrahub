@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from infrahub.core.account import ObjectPermission
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
-    from infrahub.permissions.constants import BranchRelativePermissionDecision
+    from infrahub.permissions.constants import BranchRelativePermissionDecision, PermissionDecisionFlag
     from infrahub.permissions.manager import PermissionManager
 
     from .models import ChangeSet, Refusal
@@ -103,6 +103,17 @@ class ChangeCheckCommunity(ChangeCheck):
                 permission for permission in permissions["object_permissions"] if _counts(permission=permission)
             ],
         )
+
+    def decision_before_check(
+        self,
+        branch: Branch,  # noqa: ARG002
+        permissions: PermissionManager,
+        namespace: str,
+        name: str,
+        action: str,
+    ) -> PermissionDecisionFlag:
+        """Return the decision that the permissions of the request give for the kind and the action."""
+        return permissions.report_object_permission(namespace=namespace, name=name, action=action)
 
 
 def _counts(permission: GlobalPermission | ObjectPermission) -> bool:

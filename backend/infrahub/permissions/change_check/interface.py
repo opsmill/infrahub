@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from infrahub.core.account import GlobalPermission, ObjectPermission
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
+    from infrahub.permissions.constants import PermissionDecisionFlag
     from infrahub.permissions.manager import PermissionManager
     from infrahub.permissions.types import AssignedPermissions
 
@@ -88,4 +89,24 @@ class ChangeCheck(ABC):
 
         A permission that the edition does not support must never give a right: drop it when it allows, and keep or
         widen it when it denies. A permission cannot change, so a wider deny is a new permission.
+        """
+
+    @abstractmethod
+    def decision_before_check(
+        self, branch: Branch, permissions: PermissionManager, namespace: str, name: str, action: str
+    ) -> PermissionDecisionFlag:
+        """Return the decision for a kind and an action that a mutation needs before it writes and runs the check.
+
+        The mutation does not know the nodes that it changes yet, so the decision is for the kind. The caller then
+        gives `check` every change that its input asks for, so an implementation can return a wider decision than the
+        permissions of the request give when `check` decides for each node. `check` does not get the values and the
+        nodes that the write derives from these changes.
+
+        Args:
+            branch: The branch of the mutation.
+            permissions: The permissions of the request.
+            namespace: The namespace of the kind.
+            name: The name of the kind.
+            action: The action that the mutation needs on the kind: create, update or delete.
+
         """

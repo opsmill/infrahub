@@ -53,6 +53,7 @@ async def test_report_gives_the_decision_for_the_kind_of_each_node(
         branch=default_branch,
         default_branch_name=registry.default_branch,
         account_session=AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id),
+        change_check=ChangeCheckCommunity(),
     )
     change_check = ChangeCheckCommunity()
     nodes = {"device-1": TestKind.DEVICE, "device-2": TestKind.DEVICE, "account-1": InfrahubKind.ACCOUNT}
