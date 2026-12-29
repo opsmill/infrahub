@@ -3,15 +3,12 @@ from __future__ import annotations
 import asyncio
 import copy
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import (
     TYPE_CHECKING,
     Any,
-    Iterable,
-    Iterator,
     Literal,
-    Mapping,
     TypeVar,
     overload,
 )
@@ -23,6 +20,7 @@ from pydantic import BaseModel, Field
 from infrahub.core import registry
 from infrahub.core.changelog.relationship_mapper import ChangelogRelationshipMapper
 from infrahub.core.constants import (
+    LINK_PROPERTY_PREFIX,
     SYSTEM_USER_ID,
     BranchSupportType,
     InfrahubKind,
@@ -31,7 +29,7 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipKind,
 )
-from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX
+from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX, NodeProperty
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo, MetadataQueryOptions
 from infrahub.core.mutation_context import NodeMutationContext
@@ -51,9 +49,8 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import NodeNotFoundError, ValidationError
 
 if TYPE_CHECKING:
+    from typing import Self
     from uuid import UUID
-
-    from typing_extensions import Self
 
     from infrahub.core.branch import Branch
     from infrahub.core.changelog.models import RelationshipCardinalityManyChangelog, RelationshipCardinalityOneChangelog
@@ -64,7 +61,6 @@ if TYPE_CHECKING:
 
 PeerType = TypeVar("PeerType")
 
-PREFIX_PROPERTY = "_relation__"
 INDEX_DEFAULT_STOP = sys.maxsize
 
 
@@ -82,7 +78,6 @@ class RelationshipCreateData(BaseModel):
     is_protected: bool
     hierarchical: str | None = None
     source_prop: list[NodePropertyData] = Field(default_factory=list)
-    owner_prop: list[NodePropertyData] = Field(default_factory=list)
 
 
 @dataclass
@@ -114,7 +109,6 @@ class PeerWithRelationshipMetadata:
     created_by: str | None = None
     updated_at: Timestamp | None = None
     updated_by: str | None = None
-    owner_id: str | None = None
     source_id: str | None = None
     is_protected: bool | None = None
 
@@ -127,6 +121,8 @@ def _use_global_branch(schema: MainSchemaTypes) -> bool:
 
 class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
     rel_type: str = "IS_RELATED"
+    # A link has no owner: the owners of a relationship belong to the node.
+    _node_properties: list[str] = [NodeProperty.SOURCE.value]
 
     def __init__(
         self,
@@ -178,11 +174,9 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
     def __hash__(self) -> int:
         """Generate a hash based on the Peer and the properties."""
         values = [self.id, self.db_id, self.peer_id]
-        for prop_name in self._flag_properties:
-            values.append(getattr(self, prop_name))
+        values.extend(getattr(self, prop_name) for prop_name in self._flag_properties)
 
-        for prop_name in self._node_properties:
-            values.append(getattr(self, f"{prop_name}_id"))
+        values.extend(getattr(self, f"{prop_name}_id") for prop_name in self._node_properties)
 
         return hash(tuple(values))
 
@@ -275,14 +269,18 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
     def _process_dict_data(self, data: dict) -> None:
         for key, value in data.items():
-            if key in ["peer", "id"]:
+            if key in {"peer", "id"}:
                 self.set_peer(value=value)
             elif key == "hfid" and self.peer_id is None:
                 self.peer_hfid = value
-            elif key.startswith(PREFIX_PROPERTY) and key.replace(PREFIX_PROPERTY, "") in self._flag_properties:
-                setattr(self, key.replace(PREFIX_PROPERTY, ""), value)
-            elif key.startswith(PREFIX_PROPERTY) and key.replace(PREFIX_PROPERTY, "") in self._node_properties:
-                setattr(self, key.replace(PREFIX_PROPERTY, ""), value)
+            elif (
+                key.startswith(LINK_PROPERTY_PREFIX) and key.replace(LINK_PROPERTY_PREFIX, "") in self._flag_properties
+            ):
+                setattr(self, key.replace(LINK_PROPERTY_PREFIX, ""), value)
+            elif (
+                key.startswith(LINK_PROPERTY_PREFIX) and key.replace(LINK_PROPERTY_PREFIX, "") in self._node_properties
+            ):
+                setattr(self, key.replace(LINK_PROPERTY_PREFIX, ""), value)
             elif key == "from_pool":
                 self.from_pool = value
             elif key == "created_at" and value:
@@ -303,8 +301,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         self._set_updated_by(data.updated_by)
         if data.is_protected is not None:
             self.is_protected = data.is_protected
-        if data.owner_id is not None:
-            self.set_owner(value=data.owner_id)
         if data.source_id is not None:
             self.set_source(value=data.source_id)
 
@@ -483,8 +479,8 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         if not result:
             return
 
-        self.db_id = result.get("rl").element_id
-        self.id = result.get("rl").get("uuid")
+        self.db_id = result.get_node("rl").element_id
+        self.id = result.get_node("rl").get("uuid")
 
     async def update(
         self,
@@ -638,7 +634,7 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             if InfrahubKind.IPADDRESSPOOL in pool_labels or InfrahubKind.IPPREFIXPOOL in pool_labels:
                 data_from_pool["peer_kind"] = self.schema.peer
 
-            assigned_peer: Node = await pool.get_resource(  # type: ignore[attr-defined]
+            assigned_peer: Node = await pool.get_resource(
                 db=db, branch=self.branch, at=at, user_id=user_id, **data_from_pool
             )
             self.set_peer(value=assigned_peer)
@@ -663,39 +659,39 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             peer_fields = {
                 key: value
                 for key, value in fields.items()
-                if not key.startswith(PREFIX_PROPERTY) or key != "__typename"
+                if not key.startswith(LINK_PROPERTY_PREFIX) or key != "__typename"
             }
             rel_fields = {
-                key.replace(PREFIX_PROPERTY, ""): value
+                key.replace(LINK_PROPERTY_PREFIX, ""): value
                 for key, value in fields.items()
-                if key.startswith(PREFIX_PROPERTY)
+                if key.startswith(LINK_PROPERTY_PREFIX)
             }
 
         peer = await self.get_peer(db=db)
         response = await peer.to_graphql(fields=peer_fields, db=db, related_node_ids=related_node_ids)
 
-        for field_name in rel_fields.keys():
+        for field_name in rel_fields:
             if field_name in self._node_properties:
                 node_prop_getter = getattr(self, f"get_{field_name}")
                 node_prop = await node_prop_getter(db=db)
                 if not node_prop:
-                    response[f"{PREFIX_PROPERTY}{field_name}"] = None
+                    response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = None
                 else:
-                    response[f"{PREFIX_PROPERTY}{field_name}"] = await node_prop.to_graphql(
+                    response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = await node_prop.to_graphql(
                         db=db, fields=rel_fields[field_name], related_node_ids=related_node_ids
                     )
             if field_name in self._flag_properties:
-                response[f"{PREFIX_PROPERTY}{field_name}"] = getattr(self, field_name)
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = getattr(self, field_name)
             if field_name == "created_at":
                 created_at = self._get_created_at()
-                response[f"{PREFIX_PROPERTY}{field_name}"] = await created_at.to_graphql() if created_at else None
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = await created_at.to_graphql() if created_at else None
             elif field_name == "created_by":
-                response[f"{PREFIX_PROPERTY}{field_name}"] = self._get_created_by()
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = self._get_created_by()
             elif field_name == "updated_at":
                 updated_at = self._get_updated_at()
-                response[f"{PREFIX_PROPERTY}{field_name}"] = await updated_at.to_graphql() if updated_at else None
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = await updated_at.to_graphql() if updated_at else None
             elif field_name == "updated_by":
-                response[f"{PREFIX_PROPERTY}{field_name}"] = self._get_updated_by()
+                response[f"{LINK_PROPERTY_PREFIX}{field_name}"] = self._get_updated_by()
 
         if fields and "__typename" in fields:
             response["__typename"] = f"Related{peer.get_kind()}"
@@ -725,9 +721,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         )
         if hasattr(self, "source_id") and self.source_id:
             data.source_prop.append(NodePropertyData(name="source", peer_id=str(self.source_id)))
-
-        if hasattr(self, "owner_id") and self.owner_id:
-            data.owner_prop.append(NodePropertyData(name="owner", peer_id=str(self.owner_id)))
 
         return data
 
@@ -765,7 +758,13 @@ class RelationshipValidatorList:
         self.max_count: int = max_count
         self.name = name
 
-        self._relationships: list[Relationship] = [rel for rel in relationships if isinstance(rel, Relationship)]
+        self._relationships: list[Relationship] = []
+        # Identity, as the list checks it: the hash of a relationship changes with its peer and its properties.
+        self._relationship_ids: set[int] = set()
+        for rel in relationships:
+            if isinstance(rel, Relationship) and id(rel) not in self._relationship_ids:
+                self._relationships.append(rel)
+                self._relationship_ids.add(id(rel))
         self._relationships_count: int = len(self._relationships)
 
         # Validate the initial relationships count is within the min and max count if relationships were provided
@@ -777,7 +776,7 @@ class RelationshipValidatorList:
                 self._raise_too_few()
 
     def __contains__(self, item: Relationship) -> bool:
-        return item in self._relationships
+        return id(item) in self._relationship_ids
 
     def __hash__(self) -> int:
         return hash(self._relationships)
@@ -789,16 +788,20 @@ class RelationshipValidatorList:
         return self._relationships[index]
 
     def __setitem__(self, index: int, value: Relationship) -> None:
-        if value in self._relationships:
+        if value in self:
             raise ValidationError({value.name: "Relationship already exists in the list"})
         if not isinstance(value, Relationship):
             raise ValidationError("RelationshipValidatorList only accepts Relationship objects")
+        self._relationship_ids.discard(id(self._relationships[index]))
         self._relationships[index] = value
+        self._relationship_ids.add(id(value))
 
     def __delitem__(self, index: int) -> None:
         if self._relationships_count - 1 < self.min_count:
             self._raise_too_few()
+        self._relationship_ids.discard(id(self._relationships[index]))
         del self._relationships[index]
+        self._relationships_count -= 1
 
     def __len__(self) -> int:
         length = len(self._relationships)
@@ -811,7 +814,7 @@ class RelationshipValidatorList:
 
     def append(self, rel: Relationship) -> None:
         # Do not do anything if the relationship is already present
-        if rel in self._relationships:
+        if rel in self:
             return
         if not isinstance(rel, Relationship):
             raise ValidationError("RelationshipValidatorList only accepts Relationship objects")
@@ -821,21 +824,29 @@ class RelationshipValidatorList:
             self._raise_too_many()
 
         self._relationships.append(rel)
+        self._relationship_ids.add(id(rel))
         self._relationships_count += 1
 
     def clear(self) -> None:
         self._relationships.clear()
+        self._relationship_ids.clear()
         self._relationships_count = len(self._relationships)
 
     def extend(self, iterable: Iterable[Relationship]) -> None:
         # Filter down to only Relationship objects and remove duplicates
-        relationships = [rel for rel in iterable if isinstance(rel, Relationship) and rel not in self._relationships]
+        relationships: list[Relationship] = []
+        new_ids: set[int] = set()
+        for rel in iterable:
+            if isinstance(rel, Relationship) and rel not in self and id(rel) not in new_ids:
+                relationships.append(rel)
+                new_ids.add(id(rel))
         rel_len = len(relationships)
         # If the max_count is greater than 0 then validate
         if self.max_count and self._relationships_count + rel_len > self.max_count:
             self._raise_too_many()
 
         self._relationships.extend(relationships)
+        self._relationship_ids.update(new_ids)
         self._relationships_count += rel_len
 
     def get(self, index: int) -> Relationship:
@@ -845,13 +856,14 @@ class RelationshipValidatorList:
         return self._relationships.index(value, start, stop)
 
     def insert(self, index: int, value: Relationship) -> None:
-        if value in self._relationships:
+        if value in self:
             return
         if not isinstance(value, Relationship):
             raise ValidationError("RelationshipValidatorList only accepts Relationship objects")
         if self.max_count and self._relationships_count + 1 > self.max_count:
             self._raise_too_many()
         self._relationships.insert(index, value)
+        self._relationship_ids.add(id(value))
         self._relationships_count += 1
 
     def pop(self, idx: int = -1) -> Relationship:
@@ -859,20 +871,36 @@ class RelationshipValidatorList:
             self._raise_too_few()
 
         result = self._relationships.pop(idx)
+        self._relationship_ids.discard(id(result))
         self._relationships_count -= 1
         return result
 
     def replace(self, rel_to_insert: Relationship, rel_to_remove: Relationship) -> None:
+        # A replace of a relationship by itself must not lower the count.
+        if rel_to_insert is not rel_to_remove and rel_to_insert in self:
+            self.remove(rel_to_remove)
+            return
         self._relationships.remove(rel_to_remove)
+        self._relationship_ids.discard(id(rel_to_remove))
         self._relationships.append(rel_to_insert)
+        self._relationship_ids.add(id(rel_to_insert))
 
     def remove(self, value: Relationship) -> None:
         if self.min_count and self._relationships_count - 1 < self.min_count:
             self._raise_too_few()
         self._relationships.remove(value)
+        self._relationship_ids.discard(id(value))
         self._relationships_count -= 1
 
-    def as_list(self) -> list[Relationship]:
+    def remove_peers(self, peer_ids: Collection[str]) -> None:
+        kept = [rel for rel in self._relationships if rel.get_peer_id() not in peer_ids]
+        if self.min_count and len(kept) < self.min_count:
+            self._raise_too_few()
+        self._relationships[:] = kept
+        self._relationship_ids = {id(rel) for rel in kept}
+        self._relationships_count = len(kept)
+
+    def as_list(self) -> Sequence[Relationship]:
         return self._relationships
 
     def _raise_too_few(self) -> None:
@@ -908,6 +936,8 @@ class RelationshipManager[RelationshipManagerPeerType]:
         self.branch: Branch = branch
         self.at = at
         self.is_from_profile = is_from_profile
+        self.detached_profile_ids: set[str] = set()
+        """The profiles whose peers a user write replaced, so that the sources that they gave can be cleared."""
 
         # TODO Ideally this information should come from the Schema
         self.rel_class = Relationship
@@ -1132,27 +1162,31 @@ class RelationshipManager[RelationshipManagerPeerType]:
             include_metadata=include_metadata,
         )
 
-    async def read_peers_not_in_hand(self, db: InfrahubDatabase, branch_agnostic: bool = False) -> None:
-        """Read, in one query, the peers the relationships hold only the id of, and hand each its node.
+    def relationships_holding_only_a_peer_id(self) -> list[Relationship]:
+        """Return the relationships that name their peer by an id and do not hold it as a node yet.
 
-        A relationship already holding its peer as a node is left as it is: the caller handed the node
-        over, and reading it back is what this avoids. A relationship without a peer id yet, such as one
-        waiting on a resource pool, or naming its peer by a default filter value, is left to
-        `Relationship.resolve()`, which reads it the only way it can be read.
+        A relationship already holding its peer as a node is left out: the caller handed the node over,
+        and reading it back is what the callers of this method avoid. A relationship without a peer id
+        yet, such as one waiting on a resource pool, or naming its peer by a default filter value, is
+        left out too, for `Relationship.resolve()` to read it the only way it can be read.
         """
-        peer_ids = [
-            rel.peer_id
+        return [
+            rel
             for rel in self._relationships
             if rel.peer_id and is_valid_uuid(rel.peer_id) and rel.get_peer_in_hand() is None
         ]
-        if not peer_ids:
+
+    async def read_peers_not_in_hand(self, db: InfrahubDatabase, branch_agnostic: bool = False) -> None:
+        """Read, in one query, the peers the relationships hold only the id of, and hand each its node."""
+        relationships = self.relationships_holding_only_a_peer_id()
+        if not relationships:
             return
 
         peers = await registry.manager.get_many(
-            db=db, ids=peer_ids, branch=self.branch, branch_agnostic=branch_agnostic
+            db=db, ids=[rel.get_peer_id() for rel in relationships], branch=self.branch, branch_agnostic=branch_agnostic
         )
-        for rel in self._relationships:
-            if rel.get_peer_in_hand() is None and rel.peer_id in peers:
+        for rel in relationships:
+            if rel.peer_id in peers:
                 rel.set_peer(value=peers[rel.peer_id])
 
     def get_branch_based_on_support_type(self) -> Branch:
@@ -1287,10 +1321,10 @@ class RelationshipManager[RelationshipManagerPeerType]:
 
         self.has_fetched_relationships = True
 
-        for peer_id in details.peer_ids_present_local_only:
-            await self.remove_locally(peer_id=peer_id, db=db)
+        if details.peer_ids_present_local_only:
+            self._relationships.remove_peers(peer_ids=set(details.peer_ids_present_local_only))
 
-    async def get(self, db: InfrahubDatabase) -> Relationship | list[Relationship] | None:
+    async def get(self, db: InfrahubDatabase) -> Relationship | Sequence[Relationship] | None:
         rels = await self.get_relationships(db=db)
 
         if self.schema.cardinality == RelationshipCardinality.ONE and rels:
@@ -1315,7 +1349,7 @@ class RelationshipManager[RelationshipManagerPeerType]:
 
     async def get_relationships(
         self, db: InfrahubDatabase, branch_agnostic: bool = False, force_refresh: bool = False
-    ) -> list[Relationship]:
+    ) -> Sequence[Relationship]:
         # Use lock to avoid concurrent mutations on this object. This may typically happen while querying two nodes
         # having the same parent, with the parent having another extra relationship. Concurrent coroutines will try to
         # add this relationship to this object, and the second one will fail. See https://github.com/opsmill/infrahub/issues/5474.
@@ -1388,6 +1422,8 @@ class RelationshipManager[RelationshipManagerPeerType]:
     def _detach_profile_source(self, rel: Relationship) -> None:
         """A peer explicitly provided by the user is no longer sourced from a profile."""
         if rel.is_from_profile:
+            if rel.source_id:
+                self.detached_profile_ids.add(str(rel.source_id))
             rel.is_from_profile = False
             rel.clear_source()
 
@@ -1634,13 +1670,13 @@ class RelationshipManager[RelationshipManagerPeerType]:
 
     async def _validate_hierarchy(self) -> None:
         schema = self.node.get_schema()
-        if schema.is_profile_schema or schema.is_template_schema or not schema.hierarchy:  # type: ignore[union-attr]
+        if schema.is_profile_schema or schema.is_template_schema or not schema.hierarchy:
             return
 
-        if self.name == "parent" and not schema.parent:  # type: ignore[union-attr]
+        if self.name == "parent" and not schema.parent:
             raise ValidationError({self.name: f"Not supported to assign a value to parent for {schema.kind}"})
 
-        if self.name == "children" and not schema.children:  # type: ignore[union-attr]
+        if self.name == "children" and not schema.children:
             raise ValidationError({self.name: f"Not supported to assign some children for {schema.kind}"})
 
     async def update_relationships(

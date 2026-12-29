@@ -12,9 +12,10 @@ import { DiffComments } from "./comments";
 
 type tDiffThread = {
   path: string;
+  existingOnly?: boolean;
 };
 
-export const DiffThread = ({ path }: tDiffThread) => {
+export const DiffThread = ({ path, existingOnly }: tDiffThread) => {
   const { proposedChangeId } = useParams();
   const [showThread, setShowThread] = useState(false);
 
@@ -27,7 +28,7 @@ export const DiffThread = ({ path }: tDiffThread) => {
 
   const permission = data && getPermission(data?.permissions?.edges);
 
-  if (!proposedChangeId || isLoading || error) {
+  if (!proposedChangeId || isLoading || error || (existingOnly && !thread?.comments?.count)) {
     return null;
   }
 

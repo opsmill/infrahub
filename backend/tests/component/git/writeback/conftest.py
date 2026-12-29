@@ -16,7 +16,7 @@ from infrahub.git.writeback.store import STATE_LOCK_NAMESPACE, WritebackIntentSt
 from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -90,7 +90,7 @@ class StoreUnderTest:
         return await read_attribute_writes(db=self.db, branch=self.branch, repository_id=self.repository_id)
 
     @asynccontextmanager
-    async def expect_transition(self, *, saved: set[str], user_id: str = SYSTEM_USER_ID) -> AsyncIterator[None]:
+    async def expect_transition(self, *, saved: set[str], user_id: str = SYSTEM_USER_ID) -> AsyncGenerator[None]:
         """Assert that the block takes the state lock once and writes exactly the `saved` attributes, in one save."""
         before = await self.attribute_writes()
         first_event = len(self.timeline.events)

@@ -11,11 +11,7 @@ from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.initialization import prepare_graphql_params
-from infrahub.graphql.mutations.resource_manager.number_pools.pool import (
-    RANGES_NOT_NULLABLE,
-    RESOURCE_POOL_TARGET_REFUSED,
-    SHORTHAND_WITH_RANGES,
-)
+from infrahub.graphql.mutations.resource_manager.number_pools.pool import RESOURCE_POOL_TARGET_REFUSED
 from tests.helpers.graphql import graphql
 from tests.helpers.schema import TICKET
 
@@ -23,6 +19,7 @@ from .helpers import (
     CREATE_NUMBER_POOL,
     CREATE_NUMBER_POOL_WITH_BOUNDS,
     INVALID_RANGES_CASES,
+    NULL_RANGES_REFUSAL,
     RANGES_WITH_BOUNDS_CASES,
     BoundsCase,
     InvalidRangesCase,
@@ -151,7 +148,7 @@ class TestNumberPoolCreate:
             db=db,
             branch=default_branch_scope_class,
             source=CREATE_NUMBER_POOL_WITH_BOUNDS,
-            variables={"data": ticket_pool_input(name="empty-ranges-pool", bounds={"ranges": []})},
+            variables={"data": ticket_pool_input(name="empty-ranges-pool", bounds={"ranges": {"peers": []}})},
         )
 
         assert not result.errors
@@ -175,7 +172,9 @@ class TestNumberPoolCreate:
                 "data": ticket_pool_input(
                     name="several-ranges-pool",
                     bounds={
-                        "ranges": [{"start": 205, "end": 300}, {"start": 100, "end": 200, "allocation_weight": 10}]
+                        "ranges": {
+                            "peers": [{"start": 205, "end": 300}, {"start": 100, "end": 200, "allocation_weight": 10}]
+                        }
                     },
                 )
             },
@@ -202,7 +201,9 @@ class TestNumberPoolCreate:
             branch=default_branch_scope_class,
             source=CREATE_NUMBER_POOL_WITH_BOUNDS,
             variables={
-                "data": ticket_pool_input(name="single-range-pool", bounds={"ranges": [{"start": 5, "end": 9}]})
+                "data": ticket_pool_input(
+                    name="single-range-pool", bounds={"ranges": {"peers": [{"start": 5, "end": 9}]}}
+                )
             },
         )
 
@@ -313,7 +314,7 @@ class TestNumberPoolCreate:
             },
         )
 
-        assert [error.message for error in result.errors or []] == [SHORTHAND_WITH_RANGES]
+        assert [error.message for error in result.errors or []] == [case.expected_error]
         assert (
             await NodeManager.count(db=db, schema=InfrahubKind.NUMBERPOOL, branch=default_branch_scope_class)
             == pools_before
@@ -459,7 +460,7 @@ class TestNumberPoolCreate:
             db=db,
             branch=default_branch_scope_class,
             name="weighted-allocating-pool",
-            bounds={"ranges": [{"start": 1, "end": 1}, {"start": 500, "end": 500, "allocation_weight": 10}]},
+            bounds={"ranges": {"peers": [{"start": 1, "end": 1}, {"start": 500, "end": 500, "allocation_weight": 10}]}},
         )
 
         allocated = []
@@ -515,7 +516,7 @@ class TestNumberPoolCreate:
             variables={"data": ticket_pool_input(name="null-ranges-pool", bounds={"ranges": None})},
         )
 
-        assert [error.message for error in result.errors or []] == [RANGES_NOT_NULLABLE]
+        assert [error.message for error in result.errors or []] == [NULL_RANGES_REFUSAL]
         assert (
             await NodeManager.count(db=db, schema=InfrahubKind.NUMBERPOOL, branch=default_branch_scope_class)
             == pools_before
@@ -532,7 +533,7 @@ class TestNumberPoolCreate:
             branch=default_branch_scope_class,
             name="protected-bounds-pool",
             bounds={
-                "ranges": [{"start": 1, "end": 9}],
+                "ranges": {"peers": [{"start": 1, "end": 9}]},
                 "start_range": {"is_protected": True},
                 "end_range": {"is_protected": True},
             },

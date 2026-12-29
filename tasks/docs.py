@@ -2,13 +2,14 @@ import json
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from invoke import Context, task
-from pydantic_settings import EnvSettingsSource
+from pydantic_settings import BaseSettings, EnvSettingsSource
 
-from .utils import ESCAPED_REPO_PATH, check_if_command_available
+from .utils import ESCAPED_REPO_PATH
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -123,14 +124,8 @@ def serve(context: Context) -> None:
 
 @task
 def vale(context: Context) -> None:
-    """Run vale to validate the documentation."""
-    has_vale = check_if_command_available(context=context, command_name="vale")
-
-    if not has_vale:
-        print("Warning, Vale is not installed")
-        return
-
-    exec_cmd = "vale $(find ./docs -type f \\( -name '*.mdx' -o -name '*.md' \\) -not -path './docs/node_modules/*')"
+    """Run Vale on tracked documentation files."""
+    exec_cmd = "prek run vale --directory docs"
     print(" - [docs] Lint docs with vale")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
@@ -138,32 +133,18 @@ def vale(context: Context) -> None:
 
 @task
 def markdownlint(context: Context) -> None:
-    """Lint markdown files with markdownlint-cli2.
-
-    Uses .markdownlint-cli2.yaml for configuration, globs, and ignore patterns.
-
-    Raises:
-        SystemExit: When the markdownlint-cli2 command is not installed.
-
-    """
-    has_markdownlint = check_if_command_available(context=context, command_name="markdownlint-cli2")
-
-    if not has_markdownlint:
-        raise SystemExit("Error: markdownlint-cli2 is not installed. Run: cd docs && npm install")
-    exec_cmd = "markdownlint-cli2 'docs/docs/**/*.md' 'docs/docs/**/*.mdx'"
-    print(" - [docs] Lint docs with markdownlint-cli2")
+    """Lint documentation Markdown with rumdl."""
+    exec_cmd = "prek run rumdl-check --all-files"
+    print(" - [docs] Lint docs with rumdl")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
 
 @task
 def format_markdownlint(context: Context) -> None:
-    """Run markdownlint-cli2 to format all .md/mdx files.
-
-    Uses .markdownlint-cli2.yaml for configuration and ignore patterns.
-    """
-    print(" - [docs] Format code with markdownlint-cli2")
-    exec_cmd = "markdownlint-cli2 'docs/docs/**/*.md' 'docs/docs/**/*.mdx' --fix"
+    """Format documentation Markdown with rumdl."""
+    print(" - [docs] Format Markdown with rumdl")
+    exec_cmd = "uvx rumdl==0.2.77 check --fix docs/docs"
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
@@ -176,7 +157,7 @@ def format(context: Context) -> None:
 
 @task
 def lint(context: Context) -> None:
-    """Run all documentation linters (markdownlint, vale)."""
+    """Run rumdl and Vale on the documentation."""
     markdownlint(context)
     vale(context)
 
@@ -189,6 +170,7 @@ def _generate_infrahub_cli_documentation(context: Context) -> None:
         ("infrahub.cli.dev", "infrahub dev", "infrahub-dev"),
         ("infrahub.cli.upgrade", "infrahub upgrade", "infrahub-upgrade"),
         ("infrahub.cli.recover", "infrahub recover", "infrahub-recover"),
+        ("infrahub.cli.tasks", "infrahub tasks", "infrahub-tasks"),
     )
 
     print(" - Generate Infrahub CLI documentation")
@@ -312,6 +294,19 @@ def _model_fields_for(definition_name: str | None) -> dict:
     return getattr(getattr(config, definition_name, None), "model_fields", {})
 
 
+def _own_prefix_env_source(definition_name: str | None) -> EnvSettingsSource | None:
+    """The environment source of a nested settings model that declares its own variable prefix, or None."""
+    from infrahub import config
+
+    model = getattr(config, definition_name, None) if definition_name else None
+    if not (isinstance(model, type) and issubclass(model, BaseSettings)):
+        return None
+    env_prefix = model.model_config.get("env_prefix")
+    if not env_prefix:
+        return None
+    return EnvSettingsSource(model, env_prefix=env_prefix)
+
+
 def _scalar_type_from_any_of(schema: dict) -> str | None:
     """Return the JSON type of an optional scalar field, or None when the schema is not one.
 
@@ -319,9 +314,17 @@ def _scalar_type_from_any_of(schema: dict) -> str | None:
     so callers reading ``schema["type"]`` see nothing. Only a single non-null option qualifies; unions
     of several scalar types and object references are left to the caller.
     """
-    types = [option["type"] for option in schema.get("anyOf", []) if option.get("type") not in (None, "null")]
+    types = [option["type"] for option in schema.get("anyOf", []) if option.get("type") not in {None, "null"}]
     if len(types) == 1:
         return types[0]
+    return None
+
+
+def _optional_ref_from_any_of(schema: dict) -> str | None:
+    """Return the reference of an optional field whose only non-null option is a ``$ref``, such as ``Enum | None``."""
+    options = [option for option in schema.get("anyOf", []) if option.get("type") != "null"]
+    if len(options) == 1:
+        return options[0].get("$ref")
     return None
 
 
@@ -329,7 +332,7 @@ def _extract_nested_parameters(
     prop_schema: dict,
     model_fields: dict,
     env_source: EnvSettingsSource,
-    defs: dict[str, object],
+    defs: dict[str, dict],
     parent_default: dict | None = None,
     env_prefix: str | None = None,
     object_model_fields: dict | None = None,
@@ -445,15 +448,17 @@ def _extract_nested_parameters(
 
 
 def _factory_default(field: "FieldInfo") -> str | None:
-    """Render a ``default_factory`` result when it is a plain collection.
+    """Render a ``default_factory`` result for collections and whole-day durations.
 
     The JSON schema carries no default for a factory-built field, so the reference showed ``None``
-    for lists whose shipped default is not empty. Only collections are rendered: a factory such as
-    ``generate_uuid`` yields a fresh value on every call and must not be documented as a default.
+    for lists whose shipped default is not empty. A factory such as ``generate_uuid`` yields a fresh value
+    on every call and must not be documented as a default.
     """
     if field.default_factory is None:
         return None
     value = field.get_default(call_default_factory=True)
+    if isinstance(value, timedelta) and not value.seconds and not value.microseconds:
+        return f"{value.days}d"
     if isinstance(value, (list, tuple, set, frozenset)):
         return ", ".join(str(item) for item in value) if value else "[]"
     return None
@@ -499,7 +504,7 @@ def _process_section_parameters(
         default = param_schema.get("default")
         if default is None and param_name in model_fields:
             default = _factory_default(model_fields[param_name])
-        ref = param_schema.get("$ref")
+        ref = param_schema.get("$ref") or _optional_ref_from_any_of(param_schema)
         definition = None
 
         if "properties" in param_schema or ref:
@@ -510,13 +515,15 @@ def _process_section_parameters(
             if definition and definition.get("type") == "object":
                 param_type = "object"
                 default = "Check nested parameters"
+                definition_name = ref.split("/")[-1] if ref else None
+                own_env_source = _own_prefix_env_source(definition_name)
                 nested_parameters = _extract_nested_parameters(
                     definition,
-                    model_fields,
-                    env_source,
+                    _model_fields_for(definition_name) if own_env_source else model_fields,
+                    own_env_source or env_source,
                     defs,
                     parent_default=definition.get("default"),
-                    object_model_fields=_model_fields_for(ref.split("/")[-1] if ref else None),
+                    object_model_fields=_model_fields_for(definition_name),
                 )
             elif definition:
                 param_type = definition.get("type")
@@ -616,7 +623,7 @@ def _generate_infrahub_config_documentation() -> None:
     print(f"Docs saved to: {output_label}")
 
 
-def _get_env_vars() -> dict[str, str]:
+def _get_env_vars() -> dict[str, list[str]]:
     from infrahub_sdk.config import ConfigBase
 
     env_vars: dict[str, list[str]] = defaultdict(list[str])
@@ -747,9 +754,9 @@ def _generate_infrahub_bus_events_documentation() -> None:
     def group_classes_by_category(
         classes: dict[str, type[InfrahubMessage | InfrahubResponse]],
         priority_map: dict[str, int] | None = None,
-    ) -> dict[str, dict[str, list[dict[str, any]]]]:
+    ) -> dict[str, dict[str, list[dict[str, Any]]]]:
         """Group classes into a nested dictionary by primary and secondary categories, including priority."""
-        grouped = defaultdict(lambda: defaultdict(list))
+        grouped: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
         for event_name, cls in classes.items():
             parts = event_name.split(".")
             primary, secondary = parts[0], ".".join(parts[:2])

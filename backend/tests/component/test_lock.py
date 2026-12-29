@@ -75,7 +75,7 @@ class ReplyDelayingProxy:
 
 
 @pytest.fixture
-async def proxy(redis: dict[int, int] | None) -> AsyncGenerator[ReplyDelayingProxy, None]:
+async def proxy(redis: dict[int, int] | None) -> AsyncGenerator[ReplyDelayingProxy]:
     cache = config.SETTINGS.cache
     proxy = ReplyDelayingProxy(host=cache.address, port=cache.service_port)
     await proxy.start()
@@ -84,7 +84,7 @@ async def proxy(redis: dict[int, int] | None) -> AsyncGenerator[ReplyDelayingPro
 
 
 @pytest.fixture
-async def redis_client(proxy: ReplyDelayingProxy) -> AsyncGenerator[redis.Redis, None]:
+async def redis_client(proxy: ReplyDelayingProxy) -> AsyncGenerator[redis.Redis]:
     cache = config.SETTINGS.cache
     through_proxy = CacheSettings(
         address="127.0.0.1",
@@ -104,7 +104,7 @@ async def redis_client(proxy: ReplyDelayingProxy) -> AsyncGenerator[redis.Redis,
 
 
 @pytest.fixture
-async def direct_client(proxy: ReplyDelayingProxy) -> AsyncGenerator[redis.Redis, None]:
+async def direct_client(proxy: ReplyDelayingProxy) -> AsyncGenerator[redis.Redis]:
     client = build_redis_connection(config.SETTINGS.cache)
     yield client
     await aclose_redis_client(client)

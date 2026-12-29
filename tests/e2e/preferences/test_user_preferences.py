@@ -32,7 +32,7 @@ TIMEZONE = "Asia/Tokyo"
 
 class TestUserPreferences:
     @pytest.fixture(autouse=True)
-    async def reset_admin_preferences(self, infrahub_client: InfrahubClient) -> AsyncGenerator[None, None]:
+    async def reset_admin_preferences(self, infrahub_client: InfrahubClient) -> AsyncGenerator[None]:
         """Clear the admin account's own preference row after each test.
 
         Preferences persist per account on the shared session instance, so an

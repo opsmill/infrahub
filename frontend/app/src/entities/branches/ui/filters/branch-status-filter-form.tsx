@@ -9,8 +9,10 @@ import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
+  ATTRIBUTE_FILTER_CONDITION_OPTIONS,
   FILTER_CONDITION,
   type FilterCondition,
+  FilterConditionSelect,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 
@@ -68,10 +70,14 @@ export function BranchStatusFilterForm({ onSuccess }: BranchStatusFilterFormProp
 
   return (
     <FilterFormLayout
-      filterType="attribute"
       label={fieldSchema.label}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={ATTRIBUTE_FILTER_CONDITION_OPTIONS}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="decision-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData as Record<string, BranchStatus | null>);

@@ -41,7 +41,7 @@ class TestProfiles:
         infrahub_client: InfrahubClient,
         data_profiles_groups: ProfilesGroupsHandle,
         data_org_registry: OrgRegistryHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("profiles")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name
@@ -118,10 +118,10 @@ class TestProfiles:
         await admin_page.get_by_role("link", name="tag with profile").click()
 
         # Verify profile metadata
-        await admin_page.get_by_text("Nametag with profile").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Nametag with profile").get_by_role("button", name="View metadata").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip").get_by_text("Source-")).to_be_visible()
         await admin_page.get_by_test_id("metadata-tooltip").press("Escape")  # to close popover
-        await admin_page.get_by_text("DescriptionA profile for E2E").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("DescriptionA profile for E2E").get_by_role("button", name="View metadata").click()
         await expect(
             admin_page.get_by_test_id("metadata-tooltip").get_by_role("link", name="profile test tag")
         ).to_be_visible()
@@ -138,7 +138,8 @@ class TestProfiles:
 
         # Edit the profile
         await admin_page.get_by_test_id("edit-button").click()
-        await admin_page.get_by_label("Description").fill("A profile for E2E test edited")
+        sheet = admin_page.get_by_label("sheet")
+        await sheet.get_by_label("Description", exact=True).fill("A profile for E2E test edited")
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("DescriptionA profile for E2E test edited")).to_be_visible()
 
@@ -148,11 +149,13 @@ class TestProfiles:
         await expect(admin_page.get_by_role("heading", name="tag with profile")).to_be_visible()
 
         # Refresh profile is an async task
+        # The activity panel shows the same text once the update event of the refresh arrives.
+        details = admin_page.get_by_test_id("object-details")
         deadline = Deadline("the edited profile description to propagate to the tag")
-        while await admin_page.get_by_text("DescriptionA profile for E2E test edited").is_hidden():
+        while await details.get_by_text("DescriptionA profile for E2E test edited").is_hidden():
             await deadline.tick()
             await admin_page.reload()
-            await expect(admin_page.get_by_text("DescriptionA profile for E2E test")).to_be_visible()
+            await expect(details.get_by_text("DescriptionA profile for E2E test")).to_be_visible()
 
     async def test_edit_profile_of_tag_without_touching_other_fields(self, admin_page: Page, branch: str) -> None:
         # got to edit form of tag
@@ -186,5 +189,5 @@ class TestProfiles:
         await admin_page.goto(f"/objects/BuiltinTag?branch={branch}")
         await admin_page.get_by_role("link", name="tag with profile").click()
         await expect(admin_page.get_by_text("Description-", exact=True)).to_be_visible()
-        await admin_page.get_by_text("Description-").get_by_test_id("view-metadata-button").click()
+        await admin_page.get_by_text("Description-").get_by_role("button", name="View metadata").click()
         await expect(admin_page.get_by_test_id("metadata-tooltip").get_by_text("Source-")).to_be_visible()

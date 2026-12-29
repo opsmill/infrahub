@@ -38,6 +38,14 @@ export function RelationshipManyInput({
   ...props
 }: RelationshipManyInputProps) {
   const [open, setOpen] = React.useState(false);
+  if (props.disabled) {
+    return (
+      <button {...props} type="button" ref={ref} className={classNames(inputStyle, className)}>
+        {value?.map(getNodeLabel).join(", ")}
+      </button>
+    );
+  }
+
   const handleSelect = (relationship: NodeCore) => {
     onChange(value ? [...value, relationship] : [relationship]);
   };
@@ -88,7 +96,10 @@ export function RelationshipManyInput({
         </div>
       </PopoverTrigger>
 
-      <ComboboxContent>
+      <ComboboxContent
+        // The list stays open between selections, so Escape must close it without also dismissing the drawer or dialog that holds the form.
+        onEscapeKeyDown={(event) => event.stopPropagation()}
+      >
         <RelationshipComboboxList
           peer={peer}
           onSelect={handleSelect}
@@ -98,7 +109,7 @@ export function RelationshipManyInput({
         />
         <AddRelationshipAction
           peer={peer}
-          initialObject={addNewInitialObject}
+          currentObject={addNewInitialObject}
           onSuccess={handleSelect}
         />
       </ComboboxContent>

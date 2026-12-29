@@ -1,3 +1,4 @@
+from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -19,7 +20,7 @@ class DummyComponentRegistry:
 
 
 @pytest.fixture
-def wrapped_component_registry() -> ComponentDependencyRegistry:
+def wrapped_component_registry() -> Generator[ComponentDependencyRegistry]:
     component_registry = get_component_registry()
     wrapped_component_registry = AsyncMock(wraps=component_registry)
 

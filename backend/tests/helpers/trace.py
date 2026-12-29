@@ -13,7 +13,7 @@ from opentelemetry.sdk.trace.sampling import ALWAYS_OFF, ALWAYS_ON, Sampler, Sam
 from opentelemetry.util._once import Once
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Generator, Sequence
 
     from opentelemetry.context import Context
     from opentelemetry.trace import Link, SpanKind
@@ -57,7 +57,7 @@ _PROVIDER.add_span_processor(SimpleSpanProcessor(_EXPORTER))
 
 
 @contextmanager
-def recorded_spans() -> Iterator[InMemorySpanExporter]:
+def recorded_spans() -> Generator[InMemorySpanExporter]:
     """Record every span started through the global tracer provider in memory, then restore the previous provider.
 
     Every block shares one test provider, because a tracer keeps the first provider it resolves for the rest of

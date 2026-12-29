@@ -1,0 +1,1 @@
+Renamed the "Checks" tab of a proposed change to "CI Pipeline" and its "Retry all" button to "Run all", removed the retry button of each chart, and made the tab list validators under Artifacts, Generators, User-defined checks and System checks and refresh while checks run.

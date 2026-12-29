@@ -1,0 +1,1 @@
+Fixed a merge whose rollback did not complete leaving its branch `MERGING`, which `infrahub recover merge` did not find without `--force`; Infrahub now marks the branch `MERGE_FAILED`, so `infrahub recover merge` recovers it, unless the write of that status fails too, in which case `infrahub recover merge --force` is still needed.

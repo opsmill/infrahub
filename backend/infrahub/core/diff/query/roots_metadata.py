@@ -1,4 +1,5 @@
-from typing import Any, Generator
+from collections.abc import Generator
+from typing import Any
 
 from neo4j.graph import Node as Neo4jNode
 
@@ -64,6 +65,6 @@ class EnrichedDiffRootsMetadataQuery(Query):
         self.return_labels = ["diff_root", "pc.uuid AS proposed_change_id"]
         self.add_to_query(query=query)
 
-    def get_root_nodes_metadata(self) -> Generator[tuple[Neo4jNode, str | None], None, None]:
+    def get_root_nodes_metadata(self) -> Generator[tuple[Neo4jNode, str | None]]:
         for result in self.get_results():
             yield result.get_node("diff_root"), result.get_as_str("proposed_change_id")

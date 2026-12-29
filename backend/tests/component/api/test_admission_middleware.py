@@ -103,6 +103,7 @@ def _build_app() -> FastAPI:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -162,6 +163,7 @@ async def test_all_admitted_when_capacity_available(priority: str) -> None:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -196,6 +198,7 @@ async def test_shed_backstop_returns_rest_envelope() -> None:
         backstop_max_waiters=_backstop(0),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         # Backstop sheds at the top tier; pin level-3 so the wired-through Retry-After is 7.
         retry_policy=RetryAfterPolicy(observers=[], level3_seconds=7),
@@ -250,6 +253,7 @@ async def test_shed_codel_returns_429() -> None:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         # Unstressed CoDel shed lands at tier 0, which floors to level 1; pin it to 3.
         retry_policy=RetryAfterPolicy(observers=[], level1_seconds=3),
@@ -324,6 +328,7 @@ async def test_capacity_and_burst() -> None:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -374,6 +379,7 @@ def _admit_app() -> FastAPI:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -396,6 +402,7 @@ def _backstop_app() -> FastAPI:
         backstop_max_waiters=_backstop(0),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -460,6 +467,7 @@ async def test_metrics() -> None:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -512,8 +520,8 @@ async def test_metrics() -> None:
     for priority in _PRIORITY_LABELS:
         in_flight = metrics.IN_FLIGHT.labels(priority=priority)._value.get()
         waiters = metrics.WAITERS.labels(priority=priority)._value.get()
-        assert in_flight == 0.0
-        assert waiters == 0.0
+        assert in_flight == pytest.approx(0.0)
+        assert waiters == pytest.approx(0.0)
 
     # max_concurrency gauge is exported and equals the derived cap with no magic number.
     assert metrics.MAX_CONCURRENCY._value.get() == derive_max_concurrency(pool_size=40, factor=0.25)
@@ -681,6 +689,7 @@ async def test_handler_exception_releases_slot() -> None:
         backstop_max_waiters=_backstop(1000),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
@@ -700,7 +709,7 @@ async def test_handler_exception_releases_slot() -> None:
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    assert metrics.IN_FLIGHT.labels(priority="medium")._value.get() == 0.0
+    assert metrics.IN_FLIGHT.labels(priority="medium")._value.get() == pytest.approx(0.0)
     assert slot_pool.available == 1
 
 

@@ -65,12 +65,12 @@ Events inherit from `InfrahubEvent` and implement:
 ### Positive
 
 - **Mature infrastructure**: Leverages Prefect's battle-tested event system
-- **Built-in storage**: Events stored in Prefect database with retention policies
+- **Built-in storage**: Events stored in Prefect database with retention policies (amended, see [Amendment: retention](#amendment-retention))
 - **Powerful querying**: Filter events via Prefect Automation rules and APIs
 - **Workflow integration**: Direct integration with existing Prefect-based task execution
 - **Rich metadata**: Support for parent-child relationships, related resources, and flexible attributes
 - **Multiple access methods**: GraphQL, REST API, and Prefect Client for event querying
-- **Audit capabilities**: Complete event history for compliance and debugging
+- **Audit capabilities**: Complete event history for compliance and debugging (amended, see [Amendment: retention](#amendment-retention))
 
 ### Negative
 
@@ -83,6 +83,31 @@ Events inherit from `InfrahubEvent` and implement:
 ### Neutral
 
 - **Event model adoption**: Following Prefect's event model provides consistency but requires adaptation for Infrahub-specific needs
+
+## Amendment: retention
+
+**Date:** 2026-10-04
+
+The consequences above assumed that Prefect's retention keeps the event history. It does not:
+Prefect deletes every event older than its event retention, 7 days by default, and that retention
+applied to Infrahub's events and to Prefect's own events alike, so by default the activity log
+held 7 days of events.
+
+The decision to store events in Prefect stands. Infrahub now sets the retention itself, through the
+`task_manager.retention` settings that the task manager translates into Prefect settings:
+
+- `activity_log` sets the global event retention (7 days by default, at most 365 days). Both
+  editions use the same default unless the deployment overrides it.
+- `prefect_own_events` (2 days by default, at most `activity_log`) sets a shorter retention for
+  the event types listed in `PREFECT_EVENT_TYPES`. Unlisted types follow the global retention.
+- `task_history` (30 days by default) bounds the flow runs stored in the same database.
+
+Explicit Prefect settings take precedence. Deletion requires the corresponding vacuum service.
+Keeping events longer for audit or compliance means exporting them before they are deleted: log
+forwarding does this in the Enterprise Edition, and in the Community Edition, where log forwarding
+is not available, a script reads them with the `InfrahubEvent` GraphQL query. See
+[Task Manager Retention](../knowledge/backend/task-manager-retention.md) for how the settings are
+applied.
 
 ## Implementation Notes
 
@@ -97,4 +122,5 @@ Key implementation locations:
 See also:
 
 - [Events Knowledge](../knowledge/backend/events.md) - How the event system works
+- [Task Manager Retention](../knowledge/backend/task-manager-retention.md) - How long events are kept
 - [Creating Events Guide](../guides/backend/creating-events.md) - How to create a new event

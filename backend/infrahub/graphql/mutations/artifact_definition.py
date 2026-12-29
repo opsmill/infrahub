@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from graphene import InputObjectType, Mutation
-from typing_extensions import Self
 
 from infrahub.core.schema import NodeSchema
 from infrahub.git.models import RequestArtifactDefinitionGenerate
@@ -61,7 +60,7 @@ class InfrahubArtifactDefinitionMutation(InfrahubMutationMixin, Mutation):
             model = RequestArtifactDefinitionGenerate(
                 branch=branch.name,
                 artifact_definition_id=artifact_definition.id,
-                artifact_definition_name=artifact_definition.name.value,  # type: ignore[attr-defined]
+                artifact_definition_name=artifact_definition.name.value,
             )
             await graphql_context.service.workflow.submit_workflow(
                 workflow=REQUEST_ARTIFACT_DEFINITION_GENERATE,
@@ -88,7 +87,7 @@ class InfrahubArtifactDefinitionMutation(InfrahubMutationMixin, Mutation):
             model = RequestArtifactDefinitionGenerate(
                 branch=branch.name,
                 artifact_definition_id=artifact_definition.id,
-                artifact_definition_name=artifact_definition.name.value,  # type: ignore[attr-defined]
+                artifact_definition_name=artifact_definition.name.value,
             )
             await graphql_context.service.workflow.submit_workflow(
                 workflow=REQUEST_ARTIFACT_DEFINITION_GENERATE,

@@ -39,3 +39,16 @@ class StaleLockCleaner:
                 continue
             await self.cache.delete(key=key)
             log.warning("lock.stale.cleared", key=key, worker_id=worker_id)
+
+    async def clear_if_token_unreadable(self, keys: list[str]) -> None:
+        """Delete each lock key whose token names no worker.
+
+        Acquiring a lock always writes a token that names its worker, so such a token was not written by a holder.
+        A missing key and a token that names a worker are left in place.
+        """
+        for key in keys:
+            token = await self.cache.get(key=key)
+            if token is None or get_worker_id_from_lock_token(token) is not None:
+                continue
+            await self.cache.delete(key=key)
+            log.warning("lock.unreadable.cleared", key=key)

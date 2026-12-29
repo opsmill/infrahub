@@ -1,3 +1,4 @@
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -15,7 +16,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
+from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -24,9 +25,12 @@ from infrahub.exceptions import BranchNotFoundError, MergeRefusedError
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_database, build_message_bus
+from infrahub.workers.dependencies import build_cache, build_component, build_database, build_message_bus
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
+from tests.adapters.workflow import WorkflowRecorder
+from tests.component.core.schema_change.staging.helpers import seed_stopped_apply
+from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.graphql import graphql, graphql_mutation
 from tests.helpers.test_app import TestInfrahubApp
@@ -442,16 +446,22 @@ class TestBranchCreate(TestInfrahubApp):
 
 
 @pytest.fixture
-async def local_services(db: InfrahubDatabase, dependency_provider: Provider) -> InfrahubServices:
+async def local_services(db: InfrahubDatabase, dependency_provider: Provider) -> AsyncGenerator[InfrahubServices]:
     message_bus = BusRecorder()
     workflow = WorkflowLocalExecution()
+    cache = MemoryCache()
+    component = await build_worker_component(db=db, cache=cache)
 
     with (
         override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
         override_dependency(build_message_bus, lambda: message_bus, dependency_provider=dependency_provider),
+        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
+        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
         override_workflow(workflow, dependency_provider=dependency_provider),
     ):
-        yield await InfrahubServices.new(message_bus=message_bus, database=db, workflow=workflow, cache=MemoryCache())
+        yield await InfrahubServices.new(
+            message_bus=message_bus, database=db, workflow=workflow, cache=cache, component=component
+        )
 
 
 async def test_branch_delete(
@@ -514,6 +524,68 @@ async def test_branch_delete_merge_failed_rejected(
     # The guard raises before the delete workflow runs, so the branch is left intact for recovery.
     reloaded = await Branch.get_by_name(db=db, name=failed_branch.name)
     assert reloaded.status == BranchStatus.MERGE_FAILED
+
+
+async def test_branch_delete_is_refused_while_an_apply_of_its_staged_schema_change_stopped(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    local_services: InfrahubServices,
+) -> None:
+    seeded = await seed_stopped_apply(db=db, cache=local_services.cache, branch_name="stopped-apply", lock_holder=None)
+
+    result = await graphql_mutation(
+        query='mutation { BranchDelete(data: { name: "stopped-apply" }) { ok } }',
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=local_services,
+    )
+
+    assert result.errors
+    assert [error.message for error in result.errors] == [
+        "An apply of the schema change staged on branch 'stopped-apply' stopped before it ended, and no worker holds "
+        "its lock. Run 'infrahub recover apply stopped-apply --force' to roll it back."
+    ]
+    assert (await Branch.get_by_name(db=db, name=seeded.branch_name)).status == BranchStatus.OPEN
+
+
+@pytest.mark.parametrize("wait_until_completion", [True, False])
+async def test_branch_create_is_refused_during_a_merge_before_any_workflow(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    wait_until_completion: bool,
+) -> None:
+    workflow = WorkflowRecorder()
+    cache = MemoryCache()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=workflow, cache=cache)
+    await MergeWriteBlocker(cache=cache).set(branch="branch-being-merged", state=MergeProtectionState.MERGING)
+
+    result = await graphql_mutation(
+        query="""
+        mutation($wait_until_completion: Boolean) {
+            BranchCreate(
+                data: { name: "created-during-a-merge", sync_with_git: false }
+                wait_until_completion: $wait_until_completion
+            ) { ok }
+        }
+        """,
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=service,
+        variables={"wait_until_completion": wait_until_completion},
+    )
+
+    assert [error.message for error in result.errors or []] == [
+        "A merge is currently in progress; writes are temporarily blocked. Please retry shortly."
+    ]
+    assert workflow.calls == []
+    with pytest.raises(BranchNotFoundError, match=r"^Branch: created-during-a-merge not found\.$"):
+        await Branch.get_by_name(db=db, name="created-during-a-merge")
 
 
 async def test_branch_rebase_wrong_branch(
@@ -685,6 +757,35 @@ async def test_branch_merge_wrong_branch(
     assert result.errors[0].message == "Branch: branch99 not found."
 
 
+@pytest.mark.parametrize("wait_until_completion", [True, False])
+async def test_branch_merge_of_the_default_branch_is_refused_before_any_workflow(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    wait_until_completion: bool,
+) -> None:
+    workflow = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=workflow, cache=MemoryCache())
+
+    result = await graphql_mutation(
+        query="""
+        mutation($wait_until_completion: Boolean) {
+            BranchMerge(data: { name: "main" }, wait_until_completion: $wait_until_completion) { ok }
+        }
+        """,
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=service,
+        variables={"wait_until_completion": wait_until_completion},
+    )
+
+    assert [error.message for error in result.errors or []] == ["Unable to merge the branch 'main' into itself"]
+    assert workflow.calls == []
+    assert (await Branch.get_by_name(db=db, name=default_branch.name)).status is BranchStatus.OPEN
+
+
 async def test_branch_merge_need_upgrade_rebase(
     db: InfrahubDatabase,
     base_dataset_02: dict[str, Any],
@@ -761,6 +862,7 @@ async def test_branch_merge_with_conflict_fails(
         variable_values={},
     )
 
+    assert result.errors is not None
     assert [error.message for error in result.errors] == [
         "Branch branch2 contains conflicts with the default branch. Please create a Proposed Change to resolve the "
         "conflicts or manually update them before merging."

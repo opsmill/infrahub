@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import type { CoreNumberPoolUpdateInput } from "@/shared/api/graphql/generated/types";
+import { getRelationshipManyPayload } from "@/shared/api/graphql/relationship-payload";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
@@ -37,7 +38,7 @@ export function NumberPoolEditForm({ poolId, onSuccess, onCancel }: NumberPoolEd
           id: poolId,
           name: values.name,
           description: values.description,
-          ranges: values.ranges,
+          ranges: getRelationshipManyPayload(values.ranges),
         } satisfies CoreNumberPoolUpdateInput,
         processErrorMessage: (message) => form.setError("root.server", { type: "server", message }),
       },

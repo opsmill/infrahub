@@ -5,7 +5,7 @@ import type { ControllerRenderProps } from "react-hook-form";
 import { Link } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
-import { QuestionMark } from "@/shared/components/display/question-mark";
+import { FormFieldLabelLine } from "@/shared/components/form/form-field-label-line";
 import type {
   FormAttributeValue,
   FormFieldValue,
@@ -14,7 +14,7 @@ import type {
   ProfileSource,
   TemplateSource,
 } from "@/shared/components/form/type";
-import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { formFieldValueFactory } from "@/shared/components/form/utils/form-field-value-factory";
 import { Badge } from "@/shared/components/ui/badge";
 import { FormLabel } from "@/shared/components/ui/form";
 import type { LabelProps } from "@/shared/components/ui/label";
@@ -50,22 +50,27 @@ export const LabelFormField = ({
   return (
     <div className={classNames("flex flex-col gap-0.5", className)}>
       {/* Badges are capped to the default label's line box so gaining or losing a source cannot shift this row's height. */}
-      <div className="flex min-h-4 flex-wrap items-center gap-1">
-        <FormLabel {...props}>
-          {label} {required && "*"}
-        </FormLabel>
-        {description && <QuestionMark message={description} className="ml-1" />}
-
+      <FormFieldLabelLine
+        title={
+          <FormLabel className="min-w-0 text-pretty" {...props}>
+            {label}
+            {required && "\u00a0*"}
+          </FormLabel>
+        }
+        description={description}
+      >
         {fieldData?.source?.type === "profile" && <ProfileSourceBadge source={fieldData.source} />}
         {fieldData?.source?.type === "pool" && <PoolSourceBadge source={fieldData.source} />}
         {fieldData?.source?.type === "template" && (
           <TemplateSourceBadge source={fieldData.source} />
         )}
-      </div>
+      </FormFieldLabelLine>
       {unique && <InputUniqueTips />}
     </div>
   );
 };
+
+const SOURCE_BADGE_STYLE = "ml-auto h-5 max-w-40 shrink-0 whitespace-nowrap py-0";
 
 const ProfileSourceBadge = ({ source }: { source: ProfileSource }) => {
   return (
@@ -84,8 +89,9 @@ const ProfileSourceBadge = ({ source }: { source: ProfileSource }) => {
       }
     >
       <Focusable>
-        <Badge variant="green" className="ml-auto h-5 py-0" data-testid="source-profile-badge">
-          <Icon icon="mdi:shape-plus-outline" className="mr-1" /> {source?.label}
+        <Badge variant="green" className={SOURCE_BADGE_STYLE} data-testid="source-profile-badge">
+          <Icon icon="mdi:shape-plus-outline" className="mr-1 shrink-0" />
+          <span className="min-w-0 truncate">{source?.label}</span>
         </Badge>
       </Focusable>
     </Tooltip>
@@ -113,8 +119,9 @@ const PoolSourceBadge = ({ source }: { source: PoolSource }) => {
       }
     >
       <Focusable>
-        <Badge variant="purple" className="ml-auto h-5 py-0" data-testid="source-pool-badge">
-          <Icon icon="mdi:view-grid-outline" className="mr-1" /> {source?.label}
+        <Badge variant="purple" className={SOURCE_BADGE_STYLE} data-testid="source-pool-badge">
+          <Icon icon="mdi:view-grid-outline" className="mr-1 shrink-0" />
+          <span className="min-w-0 truncate">{source?.label}</span>
         </Badge>
       </Focusable>
     </Tooltip>
@@ -138,8 +145,9 @@ const TemplateSourceBadge = ({ source }: { source: TemplateSource }) => {
       }
     >
       <Focusable>
-        <Badge variant="blue" className="ml-auto h-5 py-0" data-testid="source-template-badge">
-          <FileBoxIcon className="mr-1 size-3" /> {source?.label}
+        <Badge variant="blue" className={SOURCE_BADGE_STYLE} data-testid="source-template-badge">
+          <FileBoxIcon className="mr-1 size-3 shrink-0" />
+          <span className="min-w-0 truncate">{source?.label}</span>
         </Badge>
       </Focusable>
     </Tooltip>
@@ -152,15 +160,18 @@ interface ResetActionProps {
 }
 
 export const ResetAction = ({ field, defaultValue }: ResetActionProps) => {
+  const fieldValue = formFieldValueFactory({ currentValue: field.value, defaultValue });
+  const emptiedByUser = formFieldValueFactory({ currentValue: field.value });
+
   return (
     <div className="flex justify-end">
       <Checkbox
         isSelected={field.value?.source?.type === "user" && field.value?.value === null}
         onChange={(isSelected) => {
           if (isSelected) {
-            return field.onChange(updateFormFieldValue(null));
+            return field.onChange(emptiedByUser.fromUser(null));
           }
-          return field.onChange(defaultValue);
+          return field.onChange(fieldValue.fromDefault());
         }}
         className="font-normal text-foreground-muted text-xs"
       >

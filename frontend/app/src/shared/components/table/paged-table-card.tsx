@@ -1,8 +1,8 @@
 import { Button, Card, CardHeader } from "@infrahub/ui";
 import React from "react";
 
-import { Col, Row } from "@/shared/components/container";
-import ErrorScreen from "@/shared/components/errors/error-screen";
+import { Row } from "@/shared/components/container";
+import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
 import { Skeleton } from "@/shared/components/loading/skeleton";
@@ -98,7 +98,7 @@ function PagedTableBody<TPage extends { count: number }>({
 
     // A failed page past the first has no pager to leave it, as the count came with the page.
     return (
-      <PagedTableFailed
+      <LoadFailedScreen
         message={failedMessage}
         action={
           page > 1
@@ -154,29 +154,6 @@ function PagedTableLoading({ label }: { label: string }) {
           <Skeleton className="h-3 w-16" />
         </Row>
       ))}
-    </div>
-  );
-}
-
-interface PagedTableFailedProps {
-  message: string;
-  action: { label: string; onPress: () => void };
-}
-
-function PagedTableFailed({ message, action }: PagedTableFailedProps) {
-  return (
-    <div role="alert">
-      <ErrorScreen
-        className="flex-none gap-2 p-6 text-sm"
-        message={
-          <Col className="items-center">
-            {message}
-            <Button variant="outline" size="xs" onPress={action.onPress}>
-              {action.label}
-            </Button>
-          </Col>
-        }
-      />
     </div>
   );
 }

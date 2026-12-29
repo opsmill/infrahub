@@ -29,7 +29,7 @@ class TestTemplateWithIpPool:
     @pytest.fixture(scope="class")
     async def template_branch(
         self, infrahub_client: InfrahubClient, data_ipam_pools: IpamPoolsHandle
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("template-pool-")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

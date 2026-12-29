@@ -300,6 +300,21 @@
                     "name": "parameters",
                     "kind": "JSON",
                     "optional": true
+                },
+                {
+                    "name": "fingerprint",
+                    "kind": "Text",
+                    "optional": true
+                },
+                {
+                    "name": "dependencies",
+                    "kind": "List",
+                    "optional": true
+                },
+                {
+                    "name": "dependencies_complete",
+                    "kind": "Boolean",
+                    "optional": true
                 }
             ],
             "relationships": [

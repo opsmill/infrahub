@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol, Sequence, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
 
 from infrahub_sdk.template.exceptions import JinjaTemplateError
 from infrahub_sdk.utils import is_valid_uuid
@@ -8,7 +8,7 @@ from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core import registry
-from infrahub.core.changelog.models import NodeChangelog
+from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
@@ -22,12 +22,21 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipKind,
 )
-from infrahub.core.constants.schema import SchemaElementPathType
+from infrahub.core.constants.schema import NodeProperty, SchemaElementPathType
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
+from infrahub.core.ownership.input import PROFILE_SOURCE_RULE, SOURCE_RULE, check_field_owner_kinds
+from infrahub.core.ownership.models import NODE_TARGET_SOURCES_HOLDER
+from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.protocols_base import CoreNode
-from infrahub.core.query.node import NodeCheckIDQuery, NodeCreateAllQuery, NodeDeleteQuery, NodeUpdateMetadataQuery
+from infrahub.core.query.node import (
+    NodeCheckIDQuery,
+    NodeCreateAllQuery,
+    NodeDeleteQuery,
+    NodeListGetAttributeQuery,
+    NodeUpdateMetadataQuery,
+)
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.schema import (
@@ -60,7 +69,8 @@ from .base import BaseNode, BaseNodeMeta, BaseNodeOptions
 from .node_property_attribute import DisplayLabel, HumanFriendlyIdentifier
 
 if TYPE_CHECKING:
-    from typing_extensions import Self
+    from collections.abc import Sequence
+    from typing import Self
 
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreObjectTemplate
@@ -135,6 +145,11 @@ def _resets_a_tracked_number(attribute: BaseAttribute, value: dict[str, Any]) ->
     )
 
 
+def _owner_path(field_name: str) -> str:
+    """Return the path that an error gives for the `owner` property of a field."""
+    return f"{field_name}.{NodeProperty.OWNER.value}"
+
+
 class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
     @classmethod
     def __init_subclass_with_meta__(
@@ -173,6 +188,8 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         self._node_changelog: NodeChangelog | None = None
         self._mutation_context: NodeMutationContext | None = None
         self._object_template: CoreObjectTemplate | None = None
+        self._template_field_names: set[str] = set()
+        """The fields whose value or peers the object template copied, which the template gives its sources to."""
 
     def _set_created_at(self, value: Timestamp | None) -> None:
         self._metadata.created_at = value
@@ -407,7 +424,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         return self._branch
 
     def __repr__(self) -> str:
-        v = f"{self.get_kind()}(ID: {str(self.id)})"
+        v = f"{self.get_kind()}(ID: {self.id!s})"
         return v if self._existing else f"{v}[NEW]"
 
     @property
@@ -536,11 +553,12 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             template=template, target_schema=self._schema, target_id=self.id, user_fields=fields
         )
 
-        # Update fields dict in-place with applied values
-        # Only add new keys, don't overwrite existing ones (user fields take precedence)
         for key, value in applied.fields.items():
-            if key not in fields:
-                fields[key] = value
+            # The applier gives a new value to each field that it fills, and keeps the user value of the others.
+            if value is not fields.get(key):
+                self._template_field_names.add(key)
+        # The applier puts the user fields over the template fields, so its result replaces them.
+        fields.update(applied.fields)
 
         return applied.pools
 
@@ -554,8 +572,8 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         ):
             return set(), set()
 
-        mandatory_attrs_to_check = [a for a in self._schema.mandatory_attribute_names if a not in fields.keys()]
-        mandatory_rels_to_check = [r for r in self._schema.mandatory_relationship_names if r not in fields.keys()]
+        mandatory_attrs_to_check = [a for a in self._schema.mandatory_attribute_names if a not in fields]
+        mandatory_rels_to_check = [r for r in self._schema.mandatory_relationship_names if r not in fields]
         if not mandatory_attrs_to_check and not mandatory_rels_to_check:
             return set(), set()
 
@@ -580,19 +598,20 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         process_pools: bool = True,
         user_id: str = SYSTEM_USER_ID,
     ) -> None:
-        if "_source" in fields.keys():
+        if "_source" in fields:
             self._source = fields["_source"]
-        if "_owner" in fields.keys():
+        if "_owner" in fields:
             self._owner = fields["_owner"]
 
         # -------------------------------------------
         # Validate Input
         # -------------------------------------------
-        if "updated_at" in fields and "updated_at" not in self._schema.valid_input_names:
+        valid_input_names = set(self._schema.valid_input_names)
+        if "updated_at" in fields and "updated_at" not in valid_input_names:
             # FIXME: Allow users to use "updated_at" named attributes until we have proper metadata handling
             fields.pop("updated_at")
-        for field_name in fields.keys():
-            if field_name not in self._schema.valid_input_names:
+        for field_name in fields:
+            if field_name not in valid_input_names:
                 log.error(f"{field_name} is not a valid input for {self.get_kind()}")
 
         errors = []
@@ -666,7 +685,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         errors: list[ValidationError] = []
         for mandatory_attr in self._schema.mandatory_attribute_names:
             if (
-                mandatory_attr not in fields.keys()
+                mandatory_attr not in fields
                 and mandatory_attr not in self._profile_provided_attrs
                 and mandatory_attr not in pool_pending_fields
             ):
@@ -686,14 +705,13 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
 
     def _validate_mandatory_relationships(self, fields: dict, pool_pending_fields: set[str]) -> list[ValidationError]:
         """Validate that all mandatory relationships are provided."""
-        errors: list[ValidationError] = []
-        for mandatory_rel in self._schema.mandatory_relationship_names:
-            if (
-                mandatory_rel not in fields.keys()
-                and mandatory_rel not in self._profile_provided_rels
-                and mandatory_rel not in pool_pending_fields
-            ):
-                errors.append(ValidationError({mandatory_rel: f"{mandatory_rel} is mandatory for {self.get_kind()}"}))
+        errors: list[ValidationError] = [
+            ValidationError({mandatory_rel: f"{mandatory_rel} is mandatory for {self.get_kind()}"})
+            for mandatory_rel in self._schema.mandatory_relationship_names
+            if mandatory_rel not in fields
+            and mandatory_rel not in self._profile_provided_rels
+            and mandatory_rel not in pool_pending_fields
+        ]
         return errors
 
     async def _process_fields_relationships(self, fields: dict, db: InfrahubDatabase) -> list[ValidationError]:
@@ -1104,10 +1122,14 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         profiles_mandatory_field_getter: ProfilesMandatoryFieldGetter,
         process_pools: bool = True,
         user_id: str = SYSTEM_USER_ID,
+        generated_id: str | None = None,
     ) -> Self:
         """Initialize the node from field values keyed by name, where an `id` key, when set, is the node's uuid.
 
         Keeping the field values in a dict lets a schema name a field like any parameter of this method.
+        Without an `id` key the node takes `generated_id`, a uuid the caller generated for it, which is not
+        checked against the database; without either, the node generates its uuid. `generated_id` is a parameter
+        and never a key of `fields`, so that no payload can set a uuid that is not checked.
 
         Raises:
             ValidationError: When the `id` is not a valid UUID or is already in use.
@@ -1122,7 +1144,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if await query.count(db=db):
                 raise ValidationError({"id": f"{node_id} is already in use"})
 
-        self.id = node_id or str(UUIDT())
+        self.id = node_id or generated_id or str(UUIDT())
 
         await self._process_fields(
             db=db,
@@ -1183,6 +1205,37 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
 
             await relm.resolve(db=db, fields=query_filter, user_id=user_id)
 
+    async def read_peers_not_in_hand(self, db: InfrahubDatabase, relationship_names: Sequence[str]) -> None:
+        """Read the peers the named relationships hold only the id of, and hand each its node.
+
+        The constraint checks, the labels computed from a peer and the write of the relationships all need
+        the peer; reading them together is what spares one read of each peer per consumer. A peer is read
+        as of the time its relationship carries, which is the state the relationship would read on its own,
+        so relationships carrying different times are read apart. Branch-agnostic relationships are read
+        apart too, as their peers are read on the global branch.
+        """
+        relationships_by_read: dict[tuple[Timestamp, bool], list[Relationship]] = {}
+        for name in relationship_names:
+            if name not in self._relationships:
+                continue
+            relm: RelationshipManager = getattr(self, name)
+            branch_agnostic = relm.schema.branch is BranchSupportType.AGNOSTIC
+            for rel in relm.relationships_holding_only_a_peer_id():
+                relationships_by_read.setdefault((rel.at, branch_agnostic), []).append(rel)
+
+        for (at, branch_agnostic), relationships in relationships_by_read.items():
+            peers = await registry.manager.get_many(
+                db=db,
+                ids=list({rel.get_peer_id() for rel in relationships}),
+                branch=self._branch,
+                at=at,
+                branch_agnostic=branch_agnostic,
+                include_metadata=MetadataOptions.LINKED_NODES,
+            )
+            for rel in relationships:
+                if rel.peer_id in peers:
+                    rel.set_peer(value=peers[rel.peer_id])
+
     async def load(
         self,
         db: InfrahubDatabase,
@@ -1220,6 +1273,12 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             await self.add_human_friendly_id(db=db)
             await self.add_display_label(db=db)
 
+        await self._check_property_owner_kinds(db=db)
+        # The default branch does not see a new branch-aware node, so only a branch-agnostic one can show its sources.
+        if self.get_branch_based_on_support_type().is_global:
+            await self._check_shared_sources(
+                db=db, attributes=[self.get_attribute(name=name) for name in self._attributes]
+            )
         query = await NodeCreateAllQuery.init(db=db, node=self, at=create_at, user_id=user_id)
         await query.execute(db=db)
 
@@ -1259,6 +1318,92 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         await self._set_changelog_labels(db=db, node_changelog=node_changelog)
         return node_changelog
 
+    async def _check_property_owner_kinds(self, db: InfrahubDatabase) -> None:
+        """Refuse the create when an attribute has an owner that is not an account or an account group.
+
+        Raises:
+            ValidationError: When an owner is not found, or is not an account or an account group.
+
+        """
+        owner_ids = {
+            _owner_path(name): [str(attr.owner_id)]
+            for name in self._attributes
+            if (attr := self.get_attribute(name=name)).owner_id
+        }
+        await check_field_owner_kinds(
+            lookup=OwnershipRepository(db=db, branch=self._branch, at=None), owner_ids=owner_ids
+        )
+
+    async def _check_changed_owners_and_sources(
+        self, db: InfrahubDatabase, at: Timestamp, fields: list[str] | None
+    ) -> None:
+        """Refuse the update before any write when it gives an attribute a refused owner or an inactive source.
+
+        An owner or a source that the database already holds is not checked again, so a node that was deleted later
+        does not stop the update.
+
+        Raises:
+            ValidationError: When a new owner or a new source is not found, or a new owner is not an account or an
+                account group.
+
+        """
+        owner_ids: dict[str, list[str]] = {}
+        source_ids: dict[str, list[str]] = {}
+        changed_source_attributes: list[BaseAttribute] = []
+        attributes = [
+            attr
+            for name in self._attributes
+            if (not fields or name in fields)
+            and (attr := self.get_attribute(name=name)).id
+            and (attr.owner_id or attr.source_id)
+        ]
+        if attributes:
+            query = await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=[self.get_id()],
+                fields={attr.name: True for attr in attributes},
+                branch=self._branch,
+                at=at,
+                include_metadata=MetadataOptions.LINKED_NODES,
+            )
+            await query.execute(db=db)
+            for attr in attributes:
+                stored_attr, _ = query.get_result_by_id_and_name(self.get_id(), attr.name)
+                stored_owner = stored_attr.node_properties.get(NodeProperty.OWNER.value)
+                if attr.owner_id and (stored_owner is None or stored_owner.uuid != str(attr.owner_id)):
+                    owner_ids[_owner_path(attr.name)] = [str(attr.owner_id)]
+                stored_source = stored_attr.node_properties.get(NodeProperty.SOURCE.value)
+                if attr.source_id and (stored_source is None or stored_source.uuid != str(attr.source_id)):
+                    path = f"{attr.name}.{NodeProperty.SOURCE.value}"
+                    source_ids[path] = [str(attr.source_id)]
+                    changed_source_attributes.append(attr)
+        lookup = OwnershipRepository(db=db, branch=self._branch, at=None)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=owner_ids)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE)
+        await self._check_shared_sources(db=db, attributes=changed_source_attributes)
+
+    async def _check_shared_sources(self, db: InfrahubDatabase, attributes: list[BaseAttribute]) -> None:
+        """Refuse a source of a branch-agnostic attribute that the default branch does not hold.
+
+        Raises:
+            ValidationError: When the default branch does not hold the source, or the profile that gives the value.
+
+        """
+        if self._branch.is_default:
+            return
+        source_ids: dict[str, list[str]] = {}
+        profile_ids: dict[str, list[str]] = {}
+        for attr in attributes:
+            if attr.source_id and attr.get_branch_based_on_support_type().is_global:
+                ids = profile_ids if attr.is_from_profile else source_ids
+                ids[f"{attr.name}.{NodeProperty.SOURCE.value}"] = [str(attr.source_id)]
+        # A source on the global branch is visible on all branches, so the default branch must hold it.
+        lookup = OwnershipRepository(db=db, branch=registry.get_branch_from_registry(), at=None)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE.on_default_branch())
+        await check_field_owner_kinds(
+            lookup=lookup, owner_ids=profile_ids, rule=PROFILE_SOURCE_RULE.on_default_branch()
+        )
+
     async def _set_changelog_labels(self, db: InfrahubDatabase, node_changelog: NodeChangelog) -> None:
         """Fill the changelog with this node's display label and the HFID it holds.
 
@@ -1275,6 +1420,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         """Update the node in the database if needed."""
         update_at = Timestamp(at)
         node_changelog = NodeChangelog(node_id=self.get_id(), node_kind=self.get_kind(), display_label="")
+        await self._check_changed_owners_and_sources(db=db, at=update_at, fields=fields)
 
         # Go over the list of Attribute and update them one by one
         for name in self._attributes:
@@ -1333,6 +1479,25 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         relationship_manager = self.get_relationship(name=parent_relationship)
         if parent := await relationship_manager.get_parent(db=db):
             node_changelog.add_parent_from_relationship(parent=parent)
+
+    async def add_changelog_attribute(
+        self, db: InfrahubDatabase, attribute: AttributeChangelog, keep_unchanged: bool = False
+    ) -> None:
+        """Add a change that the last save did not write to the changelog of that save.
+
+        Args:
+            db: The database handle that reads the parent of the node.
+            attribute: The change to add.
+            keep_unchanged: True to add the change also when its value stays the same.
+
+        Raises:
+            InitializationError: When the node has not been saved.
+
+        """
+        node_changelog = self.node_changelog
+        node_changelog.add_attribute(attribute=attribute, keep_unchanged=keep_unchanged)
+        if node_changelog.has_changes and not node_changelog.parent:
+            await self._add_parent_to_changelog(db=db, node_changelog=node_changelog, processed_relationships=[])
 
     async def save(
         self,
@@ -1402,6 +1567,10 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         for relationship_changelog in deleted_relationships_changelogs:
             node_changelog.add_relationship(relationship_changelog=relationship_changelog)
 
+        await OwnershipRepository(db=db, branch=self._branch, at=None).close_node_owner_edges(
+            node_id=self.get_id(), write_branch=branch, at=delete_at, user_id=user_id
+        )
+
         query = await NodeDeleteQuery.init(db=db, node=self, at=delete_at, user_id=user_id)
         await query.execute(db=db)
 
@@ -1444,7 +1613,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         FIELD_NAME_TO_EXCLUDE = ["id"] + self._schema.relationship_names
 
         field_names = (
-            [field_name for field_name in fields.keys() if field_name not in FIELD_NAME_TO_EXCLUDE]
+            [field_name for field_name in fields if field_name not in FIELD_NAME_TO_EXCLUDE]
             if fields and isinstance(fields, dict)
             else self._schema.attribute_names + ["__typename", "display_label"]
         )
@@ -1513,7 +1682,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
 
     async def _build_meta_response(self, field_name: str, fields: dict) -> dict:
         data = {}
-        for meta_field in fields.get(field_name, {}).keys():
+        for meta_field in fields.get(field_name, {}):
             if meta_field == "created_at":
                 created_at = self._get_created_at()
                 data["created_at"] = created_at.to_datetime() if created_at else None
@@ -1531,6 +1700,20 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if meta_field == "updated_at":
                 updated_at = self._get_updated_at()
                 data["updated_at"] = updated_at.to_datetime() if updated_at else None
+
+            if meta_field in {"ownership", "sources"}:
+                data[meta_field] = {"node_id": self.get_id()}
+
+            if meta_field == "permissions":
+                data[meta_field] = {"node_id": self.get_id(), "kind": self.get_kind()}
+
+            if not (self.get_schema().is_profile_schema or self.get_schema().is_template_schema):
+                continue
+            if meta_field in {"target_ownership", "target_field_ownership", "target_field_sources"}:
+                # The nodes of a profile or an object template are of the kind that its schema names.
+                data[meta_field] = {"node_id": self.get_id(), "target_kind": self.get_schema().name}
+            if meta_field == "target_sources":
+                data[meta_field] = {"node_id": self.get_id(), "holder": NODE_TARGET_SOURCES_HOLDER}
         return data
 
     async def from_graphql(
@@ -1606,7 +1789,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
     def get_relationships(
         self, kind: RelationshipKind, exclude: Sequence[str] | None = None
     ) -> list[RelationshipSchema]:
-        """Return relationships of a given kind with the possiblity to exclude some of them by name."""
+        """Return relationships of a given kind with the possibility to exclude some of them by name."""
         if exclude is None:
             exclude = []
 

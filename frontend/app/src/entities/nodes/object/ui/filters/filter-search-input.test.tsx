@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { QSP } from "@/shared/config/qsp";
 
@@ -43,6 +43,7 @@ const getSearchInUrl = (): string | undefined => {
 
 describe("FilterSearchInput", () => {
   afterEach(() => {
+    vi.useRealTimers();
     window.history.replaceState(null, "", window.location.pathname);
   });
 
@@ -107,6 +108,7 @@ describe("FilterSearchInput", () => {
 
   test("stops on the search reached by a quick back then forward navigation", async () => {
     // GIVEN
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     seedSearchInUrl("spine2");
     const component = await render(<FilterSearchInput />);
 
@@ -114,7 +116,7 @@ describe("FilterSearchInput", () => {
     await navigateToSearch("spine1");
     await navigateToSearch("spine2");
     const historyLength = window.history.length;
-    await wait(1000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     // THEN
     expect(window.history.length).toBe(historyLength);

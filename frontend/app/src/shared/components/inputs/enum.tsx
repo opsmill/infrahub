@@ -98,10 +98,7 @@ export const EnumAddAction = ({ schema, field, addOption }: EnumAddActionProps) 
   return (
     <div className="p-2 pt-0">
       {namespace?.user_editable && (
-        <Button
-          className="w-full border border-custom-blue-700/20 bg-custom-blue-700/10 text-custom-blue-700 not-data-disabled:data-hovered:bg-custom-blue-700/20"
-          onPress={() => setOpen(!open)}
-        >
+        <Button variant="primary-outline" className="w-full" onPress={() => setOpen(!open)}>
           + Add option
         </Button>
       )}
@@ -151,6 +148,7 @@ export interface EnumProps {
   fieldSchema?: AttributeSchema;
   schema?: ModelSchema;
   className?: string;
+  isRequired?: boolean;
   onChange: (value: string | number | null) => void;
   defaultOpen?: boolean;
   fitTriggerWidth?: boolean;
@@ -162,6 +160,7 @@ export const Enum = ({
   value,
   fieldSchema,
   schema,
+  isRequired = false,
   onChange,
   defaultOpen = false,
   fitTriggerWidth = false,
@@ -198,7 +197,7 @@ export const Enum = ({
               value={item.toString()}
               selectedValue={value?.toString()}
               onSelect={() => {
-                onChange(item === value ? null : item);
+                onChange(item === value && !isRequired ? null : item);
                 setOpen(false);
               }}
               {...props}

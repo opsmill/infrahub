@@ -5,11 +5,16 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType, RelationshipStatus
-from infrahub.core.query import Query
+from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
+from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
+
+SINGLE_PEER_EDGE_TYPES = (DatabaseEdgeType.HAS_VALUE, DatabaseEdgeType.IS_PROTECTED)
+"""The types of the edges that an attribute holds to one peer at a time on a branch."""
 
 
 class AttributeInfo(BaseModel):
@@ -18,7 +23,7 @@ class AttributeInfo(BaseModel):
     branch_support: str = BranchSupportType.AWARE.value
 
 
-class AttributeRenameQuery(Query):
+class AttributeRenameQuery(MigrationSelectionQuery):
     name = "attribute_rename"
     insert_return: bool = False
 
@@ -34,13 +39,122 @@ class AttributeRenameQuery(Query):
 
     def render_match(self) -> str:
         """Select the nodes to rename the attribute on. Subclasses narrow this to add their own guards."""
+        kind = self.previous_attr.node_kind
         return """
         // --------------
         // Find all possible nodes
         // --------------
-        MATCH (node:%(node_kind)s|Profile%(node_kind)s|Template%(node_kind)s)
-        WHERE exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $prev_attr.name }))
-        """ % {"node_kind": self.previous_attr.node_kind}
+        %(node_match)s
+        """ % {
+            "node_match": self.render_node_match(
+                "node",
+                [kind, f"Profile{kind}", f"Template{kind}"],
+                conditions=["exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $prev_attr.name }))"],
+            )
+        }
+
+    def render_selection(self) -> str:
+        branch_filter, _ = self.branch.get_query_filter_path(at=self.at.to_string())
+        return (
+            self.render_match()
+            + """
+        // --------------
+        // Filter to just the active nodes
+        // --------------
+        CALL (node) {
+            MATCH (root:Root)<-[r:IS_PART_OF]-(node)
+            WHERE %(branch_filter)s
+            RETURN r
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            LIMIT 1
+        }
+        WITH node as active_node
+        WHERE r.status = "active"
+        // --------------
+        // Find all the attributes that need to be updated
+        // --------------
+        CALL (active_node) {
+            MATCH (active_node)-[r:HAS_ATTRIBUTE]-(active_attr:Attribute { name: $prev_attr.name })
+            WHERE %(branch_filter)s
+            RETURN r, active_attr
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            LIMIT 1
+        }
+        WITH active_node, active_attr
+        WHERE r.status = "active"
+        """
+            % {"branch_filter": branch_filter}
+        )
+
+    def _render_edges_to_move(self, branch_filter: str) -> str:
+        """Return the Cypher that keeps one row per active edge of the old attribute, with `is_copied` on the edges to copy."""
+        return """
+        // --------------
+        // Keep the latest edge of each type between the old attribute and each of its peers
+        // --------------
+        MATCH (active_attr)-[r]-(peer_node)
+        WHERE %(branch_filter)s
+        WITH active_node, active_attr, new_attr, type(r) AS edge_type, peer_node, r
+        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+        WITH active_node, active_attr, new_attr, edge_type, peer_node, head(collect(r)) AS r
+        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+        WITH active_node, active_attr, new_attr, edge_type, collect(r) AS latest_edges
+        // --------------
+        // A branch that changes the value or the protected flag writes no deleted edge over the inherited one,
+        // so of these two types only the latest edge across all the peers is copied
+        // --------------
+        UNWIND latest_edges AS r
+        WITH active_node, active_attr, new_attr, edge_type, r,
+            r = head(latest_edges) OR NOT edge_type IN $single_peer_edge_types AS is_copied
+        WHERE r.status = "active"
+        """ % {"branch_filter": branch_filter}
+
+    def _render_edge_copy(self) -> str:
+        return """
+        // --------------
+        // Copy the edges of the old attribute onto the new one, preserving their direction
+        // --------------
+        WITH active_node, active_attr, new_attr, edge_type, r, is_copied, startNode(r) AS source, endNode(r) AS target
+        WITH active_node, active_attr, new_attr, edge_type, r, is_copied, source, target,
+            CASE source WHEN active_attr THEN new_attr ELSE source END AS copy_source,
+            CASE target WHEN active_attr THEN new_attr ELSE target END AS copy_target
+        FOREACH (_ IN CASE WHEN is_copied AND edge_type <> "IS_RESERVED" THEN [1] ELSE [] END |
+            CREATE (copy_source)-[:$(edge_type) $rel_props_create ]->(copy_target)
+        )
+        // IS_RESERVED edges keep every property of the record, including its -global- branch
+        FOREACH (_ IN CASE WHEN is_copied AND edge_type = "IS_RESERVED" THEN [1] ELSE [] END |
+            CREATE (copy_source)-[new_edge:IS_RESERVED]->(copy_target)
+            // start with the properties of the original edge to be sure none are lost
+            SET new_edge = properties(r)
+            // set the new properties for the fresh edge
+            SET new_edge += $rel_props_create
+            // make sure the branch and branch level stay the same as the original
+            SET new_edge.branch = r.branch, new_edge.branch_level = r.branch_level
+            // make sure that the new edge is open
+            REMOVE new_edge.to, new_edge.to_user_id
+        )
+        """
+
+    def _render_old_edge_end(self) -> str:
+        return """
+        // --------------
+        // An edge owned by another branch cannot be modified from here, so on a branch other than the
+        // default one the old attribute is ended by shadowing it with a deleted edge. IS_RESERVED
+        // edges remain global.
+        // --------------
+        FOREACH (_ IN CASE
+            WHEN $shadow_other_branch_edges AND r.branch <> $branch_name AND edge_type <> "IS_RESERVED" THEN [1]
+            ELSE []
+        END |
+            CREATE (source)-[:$(edge_type) $rel_props_delete ]->(target)
+        )
+        // --------------
+        // The edges this branch owns are closed
+        // --------------
+        FOREACH (_ IN CASE WHEN r.branch = $branch_name THEN [1] ELSE [] END |
+            SET r.to = $current_time, r.to_user_id = $user_id
+        )
+        """
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
@@ -48,6 +162,8 @@ class AttributeRenameQuery(Query):
 
         self.params["new_attr"] = self.new_attr.model_dump()
         self.params["prev_attr"] = self.previous_attr.model_dump()
+
+        self.params["single_peer_edge_types"] = [edge_type.value for edge_type in SINGLE_PEER_EDGE_TYPES]
 
         self.params["current_time"] = self.at.to_string()
         self.params["branch_name"] = self.branch.name
@@ -79,119 +195,27 @@ class AttributeRenameQuery(Query):
         self.params["global_branch_name"] = GLOBAL_BRANCH_NAME
         self.params["at"] = self.at.to_string()
 
-        self.add_to_query(self.render_match())
+        self.add_to_query(self.render_selection())
 
         add_uuid = db.render_uuid_generation(node_label="new_attr", node_attr="uuid")
         query = """
-        // --------------
-        // Filter to just the active nodes
-        // --------------
-        CALL (node) {
-            MATCH (root:Root)<-[r:IS_PART_OF]-(node)
-            WHERE %(branch_filter)s
-            RETURN r
-            ORDER BY r.branch_level DESC, r.from DESC
-            LIMIT 1
-        }
-        WITH node as active_node
-        WHERE r.status = "active"
-        // --------------
-        // Find all the attributes that need to be updated
-        // --------------
-        CALL (active_node) {
-            MATCH (active_node)-[r:HAS_ATTRIBUTE]-(active_attr:Attribute { name: $prev_attr.name })
-            WHERE %(branch_filter)s
-            RETURN r, active_attr
-            ORDER BY r.branch_level DESC, r.from DESC
-            LIMIT 1
-        }
-        WITH active_node, active_attr
-        WHERE r.status = "active"
         // --------------
         // Create the new attribute vertexes
         // --------------
         CREATE (new_attr:Attribute { name: $new_attr.name, branch_support: $new_attr.branch_support })
         %(add_uuid)s
         WITH active_node, active_attr, new_attr
-        MATCH (active_attr)-[]-(peer_node)
-        WITH DISTINCT active_node, active_attr, new_attr, peer_node
-        CALL (active_attr, peer_node) {
-            MATCH (active_attr)-[r]-(peer_node)
-            WHERE %(branch_filter)s
-            RETURN r
-            ORDER BY r.branch_level DESC, r.from DESC
-            LIMIT 1
-        }
-        WITH active_node, active_attr, r as r, peer_node, new_attr
-        WHERE r.status = "active"
-        // --------------
-        // Copy every edge of the old attribute onto the new one, preserving its direction
-        // --------------
-        CALL (peer_node, r, new_attr) {
-            WITH peer_node, r, new_attr
-            WHERE startNode(r) = peer_node
-            CREATE (new_attr)<-[new_edge:$(type(r)) $rel_props_create ]-(peer_node)
-            // IS_RESERVED edges keep every property of the record, including its -global- branch
-            WITH new_edge, r
-            WHERE type(r) = "IS_RESERVED"
-            // start with the properties of the original edge to be sure none are lost
-            SET new_edge = properties(r)
-            // set the new properties for the fresh edge
-            SET new_edge += $rel_props_create
-            // make sure the branch and branch level stay the same as the original
-            SET new_edge.branch = r.branch, new_edge.branch_level = r.branch_level
-            // make sure that the new edge is open
-            REMOVE new_edge.to, new_edge.to_user_id
-        }
-        CALL (peer_node, r, new_attr) {
-            WITH peer_node, r, new_attr
-            WHERE endNode(r) = peer_node
-            CREATE (new_attr)-[new_edge:$(type(r)) $rel_props_create ]->(peer_node)
-            // IS_RESERVED edges keep every property of the record, including its -global- branch
-            WITH new_edge, r
-            WHERE type(r) = "IS_RESERVED"
-            // start with the properties of the original edge to be sure none are lost
-            SET new_edge = properties(r)
-            // set the new properties for the fresh edge
-            SET new_edge += $rel_props_create
-            // make sure the branch and branch level stay the same as the original
-            SET new_edge.branch = r.branch, new_edge.branch_level = r.branch_level
-            // make sure that the new edge is open
-            REMOVE new_edge.to, new_edge.to_user_id
-        }
-        """ % {"branch_filter": branch_filter, "add_uuid": add_uuid}
+        """ % {"add_uuid": add_uuid}
         self.add_to_query(query)
+        self.add_to_query(self._render_edges_to_move(branch_filter=branch_filter))
+        self.add_to_query(self._render_edge_copy())
+        self.add_to_query(self._render_old_edge_end())
 
+        stamp_node, stamp_params = stamp_vertex_metadata(
+            "active_node", at=self.at, operation_ats=self.operation_ats, at_param="current_time"
+        )
+        self.params.update(stamp_params)
         query = """
-        // --------------
-        // An edge owned by another branch cannot be modified from here, so on a branch other than the
-        // default one the old attribute is ended by shadowing it with a deleted edge. IS_RESERVED
-        // edges remain global.
-        // --------------
-        CALL (peer_node, r, active_attr) {
-            WITH peer_node, r, active_attr
-            WHERE $shadow_other_branch_edges
-              AND r.branch <> $branch_name
-              AND NOT type(r) = "IS_RESERVED"
-              AND startNode(r) = peer_node
-            CREATE (active_attr)<-[:$(type(r)) $rel_props_delete ]-(peer_node)
-        }
-        CALL (peer_node, r, active_attr) {
-            WITH peer_node, r, active_attr
-            WHERE $shadow_other_branch_edges
-              AND r.branch <> $branch_name
-              AND NOT type(r) = "IS_RESERVED"
-              AND endNode(r) = peer_node
-            CREATE (active_attr)-[:$(type(r)) $rel_props_delete ]->(peer_node)
-        }
-        // --------------
-        // The edges this branch owns are closed
-        // --------------
-        CALL (r) {
-            WITH r
-            WHERE r.branch = $branch_name
-            SET r.to = $current_time, r.to_user_id = $user_id
-        }
         WITH DISTINCT active_attr, new_attr, active_node
         // --------------
         // Set metadata on new Attribute and Node vertices if on default/global branch
@@ -202,15 +226,7 @@ class AttributeRenameQuery(Query):
             // The renamed Attribute vertex is created here, so it has no prior metadata to snapshot
             SET new_attr.created_at = $current_time, new_attr.created_by = $user_id
             SET new_attr.updated_at = $current_time, new_attr.updated_by = $user_id
-            SET active_node.previous_updated_at = CASE
-                    WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $current_time THEN active_node.updated_at
-                    ELSE active_node.previous_updated_at
-                END,
-                active_node.previous_updated_by = CASE
-                    WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $current_time THEN active_node.updated_by
-                    ELSE active_node.previous_updated_by
-                END
-            SET active_node.updated_at = $current_time, active_node.updated_by = $user_id
+            %(stamp_node)s
         }
         // --------------
         // Retire the global edges linked to the old Attribute vertex if it is no longer reachable
@@ -219,5 +235,8 @@ class AttributeRenameQuery(Query):
         WITH collect(active_attr) AS agnostic_candidates, count(new_attr) AS nbr_new_attributes
         %(close_unretained_agnostic_fields)s
         RETURN nbr_new_attributes
-        """ % {"close_unretained_agnostic_fields": CLOSE_UNRETAINED_AGNOSTIC_FIELDS}
+        """ % {
+            "close_unretained_agnostic_fields": CLOSE_UNRETAINED_AGNOSTIC_FIELDS,
+            "stamp_node": stamp_node,
+        }
         self.add_to_query(query)

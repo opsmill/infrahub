@@ -100,7 +100,7 @@ async def data_ipam_pools(  # noqa: PLR0914  (transcribed script section, one lo
         # Creating IP Interconnection Prefix and Pool
         # NB: `kind` is typing-only sugar on allocate_next_ip_prefix (unused at runtime); mirrored from the script.
         interconnection_prefix = await data_client.allocate_next_ip_prefix(
-            kind="IpamIPPrefix",  # type: ignore[call-overload]
+            kind="IpamIPPrefix",
             resource_pool=supernet_pool,
             branch=branch,
         )
@@ -181,7 +181,7 @@ async def data_ipam_pools(  # noqa: PLR0914  (transcribed script section, one lo
         ipv6_internal_networks = [
             await data_client.allocate_next_ip_prefix(
                 resource_pool=ipv6_supernet_pool,
-                kind="IpamIPPrefix",  # type: ignore[call-overload]
+                kind="IpamIPPrefix",
                 branch=branch,
             )
             for _ in range(6)

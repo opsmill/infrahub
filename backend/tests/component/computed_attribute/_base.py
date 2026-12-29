@@ -152,7 +152,7 @@ class ScopedRecomputeTestBase(TestInfrahubAppWithoutLocalWorkflow):
         self,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 
@@ -161,7 +161,9 @@ class ScopedRecomputeTestBase(TestInfrahubAppWithoutLocalWorkflow):
         return app.state.service
 
     @pytest.fixture(autouse=True)
-    def clear_recorder(self, workflow_recorder: WorkflowRecorder) -> None:
+    async def clear_recorder(self, service: InfrahubServices, workflow_recorder: WorkflowRecorder) -> None:
+        # The tests run no heartbeat thread, and a flow that finds no active worker waits for its whole time limit.
+        await service.component.refresh_heartbeat()
         workflow_recorder.reset()
 
     @staticmethod

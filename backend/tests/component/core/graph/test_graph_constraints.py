@@ -54,6 +54,14 @@ def test_item_node_memgraph() -> None:
     assert item.get_query_exist_drop() == "DROP CONSTRAINT ON (n:CoreNode) ASSERT EXISTS (n.uuid)"
 
 
+def test_item_node_memgraph_optional_property_has_no_constraint() -> None:
+    item = ConstraintNodeMemgraph(
+        item_name="attributevalue", item_label="AttributeValue", property="value_key", type="STRING", mandatory=False
+    )
+    assert item.get_add_queries() == []
+    assert item.get_drop_queries() == []
+
+
 @pytest.mark.skipif(
     os.getenv("INFRAHUB_DB_TYPE") != "neo4j",
     reason="Must use Neo4j to run this test",
@@ -121,6 +129,13 @@ def test_constraint_manager_from_graph_schema_neo4j(db: InfrahubDatabase) -> Non
             mandatory=True,
         ),
         ConstraintNodeNeo4j(
+            item_name="attributevalue",
+            item_label="AttributeValue",
+            property="value_key",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeNeo4j(
             item_name="attributeipnetwork",
             item_label="AttributeIPNetwork",
             property="value",
@@ -181,6 +196,34 @@ def test_constraint_manager_from_graph_schema_neo4j(db: InfrahubDatabase) -> Non
             item_label="Boolean",
             property="value",
             type=GraphPropertyType.BOOLEAN,
+            mandatory=True,
+        ),
+        ConstraintNodeNeo4j(
+            item_name="lineageset",
+            item_label="LineageSet",
+            property="attribute",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeNeo4j(
+            item_name="lineageset",
+            item_label="LineageSet",
+            property="identifier",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeNeo4j(
+            item_name="lineageset",
+            item_label="LineageSet",
+            property="direction",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeNeo4j(
+            item_name="noowner",
+            item_label="NoOwner",
+            property="uuid",
+            type=GraphPropertyType.STRING,
             mandatory=True,
         ),
     ]
@@ -430,6 +473,132 @@ def test_constraint_manager_from_graph_schema_neo4j(db: InfrahubDatabase) -> Non
             type=GraphPropertyType.STRING,
             mandatory=False,
         ),
+        ConstraintRelNeo4j(
+            item_name="has_lineage_set",
+            item_label="HAS_LINEAGE_SET",
+            property="branch",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_lineage_set",
+            item_label="HAS_LINEAGE_SET",
+            property="branch_level",
+            type=GraphPropertyType.INTEGER,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_lineage_set",
+            item_label="HAS_LINEAGE_SET",
+            property="from",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_lineage_set",
+            item_label="HAS_LINEAGE_SET",
+            property="to",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_lineage_set",
+            item_label="HAS_LINEAGE_SET",
+            property="status",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_lineage_set",
+            item_label="HAS_LINEAGE_SET",
+            property="hierarchy",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_target_lineage_set",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="branch",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_target_lineage_set",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="branch_level",
+            type=GraphPropertyType.INTEGER,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_target_lineage_set",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="from",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_target_lineage_set",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="to",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_target_lineage_set",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="status",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_target_lineage_set",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="hierarchy",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_owner_source",
+            item_label="HAS_OWNER_SOURCE",
+            property="branch",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_owner_source",
+            item_label="HAS_OWNER_SOURCE",
+            property="branch_level",
+            type=GraphPropertyType.INTEGER,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_owner_source",
+            item_label="HAS_OWNER_SOURCE",
+            property="from",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_owner_source",
+            item_label="HAS_OWNER_SOURCE",
+            property="to",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_owner_source",
+            item_label="HAS_OWNER_SOURCE",
+            property="status",
+            type=GraphPropertyType.STRING,
+            mandatory=True,
+        ),
+        ConstraintRelNeo4j(
+            item_name="has_owner_source",
+            item_label="HAS_OWNER_SOURCE",
+            property="hierarchy",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
     ]
 
 
@@ -500,6 +669,13 @@ def test_constraint_manager_from_graph_schema_memgraph(db: InfrahubDatabase) -> 
             mandatory=True,
         ),
         ConstraintNodeMemgraph(
+            item_name="attributevalue",
+            item_label="AttributeValue",
+            property="value_key",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeMemgraph(
             item_name="attributeipnetwork",
             item_label="AttributeIPNetwork",
             property="value",
@@ -560,6 +736,34 @@ def test_constraint_manager_from_graph_schema_memgraph(db: InfrahubDatabase) -> 
             item_label="Boolean",
             property="value",
             type=GraphPropertyType.BOOLEAN,
+            mandatory=True,
+        ),
+        ConstraintNodeMemgraph(
+            item_name="lineageset",
+            item_label="LineageSet",
+            property="attribute",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeMemgraph(
+            item_name="lineageset",
+            item_label="LineageSet",
+            property="identifier",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeMemgraph(
+            item_name="lineageset",
+            item_label="LineageSet",
+            property="direction",
+            type=GraphPropertyType.STRING,
+            mandatory=False,
+        ),
+        ConstraintNodeMemgraph(
+            item_name="noowner",
+            item_label="NoOwner",
+            property="uuid",
+            type=GraphPropertyType.STRING,
             mandatory=True,
         ),
     ]
@@ -638,8 +842,14 @@ async def test_constraint_manager_database_neo4j(db: InfrahubDatabase, default_b
         ConstraintInfo(
             item_name="node_attributeipnetwork_version_type", item_label="AttributeIPNetwork", property="version"
         ),
+        ConstraintInfo(
+            item_name="node_attributevalue_value_key_type", item_label="AttributeValue", property="value_key"
+        ),
         ConstraintInfo(item_name="node_boolean_value_exist", item_label="Boolean", property="value"),
         ConstraintInfo(item_name="node_boolean_value_type", item_label="Boolean", property="value"),
+        ConstraintInfo(item_name="node_lineageset_attribute_type", item_label="LineageSet", property="attribute"),
+        ConstraintInfo(item_name="node_lineageset_direction_type", item_label="LineageSet", property="direction"),
+        ConstraintInfo(item_name="node_lineageset_identifier_type", item_label="LineageSet", property="identifier"),
         ConstraintInfo(item_name="node_node_branch_support_exist", item_label="Node", property="branch_support"),
         ConstraintInfo(item_name="node_node_branch_support_type", item_label="Node", property="branch_support"),
         ConstraintInfo(item_name="node_node_kind_exist", item_label="Node", property="kind"),
@@ -648,6 +858,8 @@ async def test_constraint_manager_database_neo4j(db: InfrahubDatabase, default_b
         ConstraintInfo(item_name="node_node_namespace_type", item_label="Node", property="namespace"),
         ConstraintInfo(item_name="node_node_uuid_exist", item_label="Node", property="uuid"),
         ConstraintInfo(item_name="node_node_uuid_type", item_label="Node", property="uuid"),
+        ConstraintInfo(item_name="node_noowner_uuid_exist", item_label="NoOwner", property="uuid"),
+        ConstraintInfo(item_name="node_noowner_uuid_type", item_label="NoOwner", property="uuid"),
         ConstraintInfo(
             item_name="node_relationship_branch_support_exist", item_label="Relationship", property="branch_support"
         ),
@@ -672,6 +884,22 @@ async def test_constraint_manager_database_neo4j(db: InfrahubDatabase, default_b
         ConstraintInfo(item_name="rel_has_attribute_status_exist", item_label="HAS_ATTRIBUTE", property="status"),
         ConstraintInfo(item_name="rel_has_attribute_status_type", item_label="HAS_ATTRIBUTE", property="status"),
         ConstraintInfo(item_name="rel_has_attribute_to_type", item_label="HAS_ATTRIBUTE", property="to"),
+        ConstraintInfo(item_name="rel_has_lineage_set_branch_exist", item_label="HAS_LINEAGE_SET", property="branch"),
+        ConstraintInfo(
+            item_name="rel_has_lineage_set_branch_level_exist", item_label="HAS_LINEAGE_SET", property="branch_level"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_lineage_set_branch_level_type", item_label="HAS_LINEAGE_SET", property="branch_level"
+        ),
+        ConstraintInfo(item_name="rel_has_lineage_set_branch_type", item_label="HAS_LINEAGE_SET", property="branch"),
+        ConstraintInfo(item_name="rel_has_lineage_set_from_exist", item_label="HAS_LINEAGE_SET", property="from"),
+        ConstraintInfo(item_name="rel_has_lineage_set_from_type", item_label="HAS_LINEAGE_SET", property="from"),
+        ConstraintInfo(
+            item_name="rel_has_lineage_set_hierarchy_type", item_label="HAS_LINEAGE_SET", property="hierarchy"
+        ),
+        ConstraintInfo(item_name="rel_has_lineage_set_status_exist", item_label="HAS_LINEAGE_SET", property="status"),
+        ConstraintInfo(item_name="rel_has_lineage_set_status_type", item_label="HAS_LINEAGE_SET", property="status"),
+        ConstraintInfo(item_name="rel_has_lineage_set_to_type", item_label="HAS_LINEAGE_SET", property="to"),
         ConstraintInfo(item_name="rel_has_owner_branch_exist", item_label="HAS_OWNER", property="branch"),
         ConstraintInfo(item_name="rel_has_owner_branch_level_exist", item_label="HAS_OWNER", property="branch_level"),
         ConstraintInfo(item_name="rel_has_owner_branch_level_type", item_label="HAS_OWNER", property="branch_level"),
@@ -679,6 +907,22 @@ async def test_constraint_manager_database_neo4j(db: InfrahubDatabase, default_b
         ConstraintInfo(item_name="rel_has_owner_from_exist", item_label="HAS_OWNER", property="from"),
         ConstraintInfo(item_name="rel_has_owner_from_type", item_label="HAS_OWNER", property="from"),
         ConstraintInfo(item_name="rel_has_owner_hierarchy_type", item_label="HAS_OWNER", property="hierarchy"),
+        ConstraintInfo(item_name="rel_has_owner_source_branch_exist", item_label="HAS_OWNER_SOURCE", property="branch"),
+        ConstraintInfo(
+            item_name="rel_has_owner_source_branch_level_exist", item_label="HAS_OWNER_SOURCE", property="branch_level"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_owner_source_branch_level_type", item_label="HAS_OWNER_SOURCE", property="branch_level"
+        ),
+        ConstraintInfo(item_name="rel_has_owner_source_branch_type", item_label="HAS_OWNER_SOURCE", property="branch"),
+        ConstraintInfo(item_name="rel_has_owner_source_from_exist", item_label="HAS_OWNER_SOURCE", property="from"),
+        ConstraintInfo(item_name="rel_has_owner_source_from_type", item_label="HAS_OWNER_SOURCE", property="from"),
+        ConstraintInfo(
+            item_name="rel_has_owner_source_hierarchy_type", item_label="HAS_OWNER_SOURCE", property="hierarchy"
+        ),
+        ConstraintInfo(item_name="rel_has_owner_source_status_exist", item_label="HAS_OWNER_SOURCE", property="status"),
+        ConstraintInfo(item_name="rel_has_owner_source_status_type", item_label="HAS_OWNER_SOURCE", property="status"),
+        ConstraintInfo(item_name="rel_has_owner_source_to_type", item_label="HAS_OWNER_SOURCE", property="to"),
         ConstraintInfo(item_name="rel_has_owner_status_exist", item_label="HAS_OWNER", property="status"),
         ConstraintInfo(item_name="rel_has_owner_status_type", item_label="HAS_OWNER", property="status"),
         ConstraintInfo(item_name="rel_has_owner_to_type", item_label="HAS_OWNER", property="to"),
@@ -692,6 +936,42 @@ async def test_constraint_manager_database_neo4j(db: InfrahubDatabase, default_b
         ConstraintInfo(item_name="rel_has_source_status_exist", item_label="HAS_SOURCE", property="status"),
         ConstraintInfo(item_name="rel_has_source_status_type", item_label="HAS_SOURCE", property="status"),
         ConstraintInfo(item_name="rel_has_source_to_type", item_label="HAS_SOURCE", property="to"),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_branch_exist", item_label="HAS_TARGET_LINEAGE_SET", property="branch"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_branch_level_exist",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="branch_level",
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_branch_level_type",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="branch_level",
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_branch_type", item_label="HAS_TARGET_LINEAGE_SET", property="branch"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_from_exist", item_label="HAS_TARGET_LINEAGE_SET", property="from"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_from_type", item_label="HAS_TARGET_LINEAGE_SET", property="from"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_hierarchy_type",
+            item_label="HAS_TARGET_LINEAGE_SET",
+            property="hierarchy",
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_status_exist", item_label="HAS_TARGET_LINEAGE_SET", property="status"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_status_type", item_label="HAS_TARGET_LINEAGE_SET", property="status"
+        ),
+        ConstraintInfo(
+            item_name="rel_has_target_lineage_set_to_type", item_label="HAS_TARGET_LINEAGE_SET", property="to"
+        ),
         ConstraintInfo(item_name="rel_has_value_branch_exist", item_label="HAS_VALUE", property="branch"),
         ConstraintInfo(item_name="rel_has_value_branch_level_exist", item_label="HAS_VALUE", property="branch_level"),
         ConstraintInfo(item_name="rel_has_value_branch_level_type", item_label="HAS_VALUE", property="branch_level"),
@@ -766,6 +1046,10 @@ async def test_constraint_manager_database_memgraph(db: InfrahubDatabase, defaul
         ConstraintInfo(item_name="n_a", item_label="AttributeIPHost", property="binary_address"),
         ConstraintInfo(item_name="n_a", item_label="AttributeIPHost", property="version"),
         ConstraintInfo(item_name="n_a", item_label="Boolean", property="value"),
+        ConstraintInfo(item_name="n_a", item_label="LineageSet", property="attribute"),
+        ConstraintInfo(item_name="n_a", item_label="LineageSet", property="identifier"),
+        ConstraintInfo(item_name="n_a", item_label="LineageSet", property="direction"),
+        ConstraintInfo(item_name="n_a", item_label="NoOwner", property="uuid"),
     ]
 
     await gm.drop()

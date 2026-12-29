@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from infrahub.core import registry
 from infrahub.core.migrations.query.attribute_remove import AttributeRemoveQuery
+from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 
@@ -109,24 +110,22 @@ class TemplatesAttributeRemoveMigrationQuery(AttributeMigrationQuery, AttributeR
 
 
 class AttributeSupportsGeneratedSchemaMigration(AttributeSchemaMigration):
+    phase: ClassVar[MigrationPhase] = MigrationPhase.PROPERTY_UPDATE
     name: str = "attribute.supports_generated_schema.update"
     queries: Sequence[type[MigrationBaseQuery]] = []
 
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,  # noqa: ARG002
-    ) -> MigrationResult:
+    def get_queries_to_run(self, migration_input: MigrationInput) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries for the profiles and templates whose support of the attribute changed, or none."""
         # the attribute is new, so there cannot be existing profiles/templates to update
-        if self.previous_attribute_schema.id is None:
-            return MigrationResult()
+        previous_attribute_schema = self.previous_version_of_new_attribute_schema
+        if previous_attribute_schema is None or previous_attribute_schema.id is None:
+            return []
 
         all_queries: list[type[AttributeMigrationQuery]] = []
 
         # Check profile support changes
         previous_profile_support_condition = self.previous_schema.check_if_attr_supports_profiles(
-            attribute_schema=self.previous_attribute_schema
+            attribute_schema=previous_attribute_schema
         )
         new_profile_support_condition = self.new_schema.check_if_attr_supports_profiles(
             attribute_schema=self.new_attribute_schema
@@ -142,23 +141,30 @@ class AttributeSupportsGeneratedSchemaMigration(AttributeSchemaMigration):
                 all_queries.append(ProfilesAttributeRemoveMigrationQuery)
 
         # Check template support changes
-        schema_branch = (
-            registry.schema.get_schema_branch(name=branch.name)
-            if registry.schema.has_schema_branch(name=branch.name)
-            else None
-        )
-        is_sub_template = schema_branch is not None and schema_branch.has(name=f"Template{self.new_schema.kind}")
         if (
             isinstance(self.new_schema, NodeSchema)
-            and (self.new_schema.generate_template or is_sub_template)
-            and self.previous_attribute_schema.support_templates != self.new_attribute_schema.support_templates
+            and previous_attribute_schema.support_templates != self.new_attribute_schema.support_templates
+            and (self.new_schema.generate_template or self._is_sub_template(migration_input=migration_input))
         ):
             if self.new_attribute_schema.support_templates:
                 all_queries.append(TemplatesAttributeAddMigrationQuery)
             else:
                 all_queries.append(TemplatesAttributeRemoveMigrationQuery)
 
+        return all_queries
+
+    async def execute(
+        self,
+        migration_input: MigrationInput,
+        branch: Branch,
+        queries: Sequence[type[MigrationBaseQuery]] | None = None,  # noqa: ARG002
+    ) -> MigrationResult:
+        all_queries = self.get_queries_to_run(migration_input=migration_input)
         if not all_queries:
             return MigrationResult()
 
         return await super().execute(migration_input=migration_input, branch=branch, queries=all_queries)
+
+    def _is_sub_template(self, migration_input: MigrationInput) -> bool:
+        """Whether the kind has a template kind without generating one itself, as the peer of a templated kind does."""
+        return migration_input.get_new_schema_branch().has(name=f"Template{self.new_schema.kind}")

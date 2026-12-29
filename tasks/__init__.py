@@ -22,7 +22,7 @@ ns.add_collection(ci)
 @task
 def yamllint(context: Context) -> None:
     """Validate formatting of all YAML files with yamllint."""
-    exec_cmd = "yamllint -s ."
+    exec_cmd = "prek run yamllint --all-files"
     context.run(exec_cmd, pty=True)
 
 
@@ -34,11 +34,10 @@ def format_all(context: Context) -> None:
 
 @task(name="lint")
 def lint_all(context: Context) -> None:
-    """Run yamllint, ruff on every Python file except the python_sdk submodule and the spec-kit scripts, and the type checkers."""
+    """Run yamllint, ruff on every Python file except the python_sdk submodule and the spec-kit scripts, and ty."""
     yamllint(context)
     main.lint(context)
     backend.ty(context)
-    backend.mypy(context)
 
 
 @task

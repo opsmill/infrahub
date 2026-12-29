@@ -7,7 +7,6 @@ export type RelationshipNode = {
 };
 
 export type RelationshipProperties = {
-  is_protected: boolean;
   updated_at: Date;
   source: NodeCore | null;
   owner: NodeCore | null;

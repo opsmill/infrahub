@@ -1,0 +1,20 @@
+# The request that a relationship tab sends for its relationship, the first time the tab is hovered or focused.
+# It asks for the owners and the sources only: no peers and no count. The request is built per kind and
+# relationship, so InfraDevice and interfaces stand for any kind and any relationship shown as a tab.
+
+query GetRelationshipLineageInfraDevice_interfaces($ids: [ID]) {
+  InfraDevice(ids: $ids) {
+    edges {
+      node {
+        interfaces {
+          ownership {
+            origin
+            origin_node { id kind display_label hfid is_deleted }
+            owners { id kind display_label hfid is_deleted }
+          }
+          sources { id kind display_label hfid is_deleted }
+        }
+      }
+    }
+  }
+}

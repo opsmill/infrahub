@@ -39,7 +39,7 @@ function TabProfileContent({ schema }: { schema: ModelSchema }) {
     data: permission,
     error: permissionError,
     isPending: isPermissionPending,
-  } = useGetObjectPermissions(schema.kind!);
+  } = useGetObjectPermissions({ objectKind: schema.kind!, objectId: accountId });
 
   useTitle(objectData ? `${getNodeLabel(objectData)} details` : "Profile");
 
@@ -54,7 +54,7 @@ function TabProfileContent({ schema }: { schema: ModelSchema }) {
   return (
     <DetailsLayout>
       <DetailsLayout.Main>
-        <ObjectDetailsCard objectSchema={schema} objectData={objectData} permission={permission} />
+        <ObjectDetailsCard objectSchema={schema} objectData={objectData} />
         <UserPreferencesCard />
       </DetailsLayout.Main>
 

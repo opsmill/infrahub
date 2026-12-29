@@ -5,8 +5,13 @@ from typing import Any
 
 import pytest
 
+from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
 from infrahub.core.constants import InfrahubKind
-from infrahub.core.regeneration.definitions import parse_artifact_definitions, selects_repository
+from infrahub.core.regeneration.definitions import (
+    parse_artifact_definitions,
+    parse_check_definitions,
+    selects_repository,
+)
 
 QUERY_PAYLOAD = "query { TestingCar { edges { node { name { value } } } } }"
 
@@ -152,3 +157,90 @@ def test_selects_repository(case: RepositoryFilterCase) -> None:
     )
 
     assert selected is case.expected
+
+
+def _check_definition_edge(*, with_query: bool = True, group_id: str | None = "group-1") -> dict[str, Any]:
+    """Build one edge of a check definition query's response."""
+    node: dict[str, Any] = {
+        "id": "check-def-1",
+        "name": _attribute("interface-description"),
+        "file_path": _attribute("checks/interface.py"),
+        "class_name": _attribute("InterfaceCheck"),
+        "timeout": _attribute(10),
+        "parameters": _attribute(None),
+        "fingerprint": _attribute("fp-1"),
+        "dependencies": _attribute(["checks/interface.py"]),
+        "dependencies_complete": _attribute(True),
+        "targets": {"node": {"id": group_id} if group_id else None},
+        "repository": {"node": {"id": "repo-1"}},
+        "query": {
+            "node": {"id": "query-1", "name": _attribute("GetCars"), "query": _attribute(QUERY_PAYLOAD)}
+            if with_query
+            else None
+        },
+    }
+    return {"node": node}
+
+
+def _expected_check_definition(
+    *, fingerprint: str | None, dependencies: list[str] | None, dependencies_complete: bool | None
+) -> CheckDefinitionModel:
+    return CheckDefinitionModel(
+        definition_id="check-def-1",
+        definition_name="interface-description",
+        query_id="query-1",
+        query_name="GetCars",
+        query_payload=QUERY_PAYLOAD,
+        repository_id="repo-1",
+        group_id="group-1",
+        file_path="checks/interface.py",
+        class_name="InterfaceCheck",
+        parameters={},
+        timeout=10,
+        fingerprint=fingerprint,
+        dependencies=dependencies,
+        dependencies_complete=dependencies_complete,
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class CheckDefinitionParseCase:
+    name: str
+    edge: dict[str, Any]
+    expected: CheckDefinitionModel | QuerylessCheckDefinition
+
+
+CHECK_DEFINITION_PARSE_CASES = [
+    CheckDefinitionParseCase(
+        name="definition_with_a_query",
+        edge=_check_definition_edge(),
+        expected=_expected_check_definition(
+            fingerprint="fp-1", dependencies=["checks/interface.py"], dependencies_complete=True
+        ),
+    ),
+    CheckDefinitionParseCase(
+        name="definition_without_a_query",
+        edge=_check_definition_edge(with_query=False),
+        expected=QuerylessCheckDefinition(
+            definition_id="check-def-1",
+            definition_name="interface-description",
+            repository_id="repo-1",
+            group_id="group-1",
+        ),
+    ),
+    CheckDefinitionParseCase(
+        name="global_definition_without_a_query",
+        edge=_check_definition_edge(with_query=False, group_id=None),
+        expected=QuerylessCheckDefinition(
+            definition_id="check-def-1",
+            definition_name="interface-description",
+            repository_id="repo-1",
+            group_id=None,
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CHECK_DEFINITION_PARSE_CASES])
+def test_parse_check_definitions(case: CheckDefinitionParseCase) -> None:
+    assert parse_check_definitions([case.edge]) == [case.expected]

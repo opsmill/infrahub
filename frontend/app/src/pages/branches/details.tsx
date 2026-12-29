@@ -45,9 +45,12 @@ function BranchDetailsContent({ branch }: { branch: BranchListItem }) {
 
       <BranchDetailsHeader branch={branch} />
 
-      <Col className="gap-0 p-1">
+      <Col className="gap-0 p-1 has-data-fills-page:min-h-0 has-data-fills-page:grow">
         {!branch.is_default && <BranchTabs />}
-        <Card variant="panel" className="overflow-auto">
+        <Card
+          variant="panel"
+          className="overflow-auto has-data-fills-page:min-h-0 has-data-fills-page:grow"
+        >
           <Outlet context={{ branch } satisfies BranchDetailsOutletContext} />
         </Card>
       </Col>

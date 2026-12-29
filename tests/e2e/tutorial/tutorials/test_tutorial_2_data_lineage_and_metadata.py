@@ -1,12 +1,13 @@
 """Port of tutorials/tutorial-2_data-lineage-and-metadata.spec.ts.
 
-Explore and update object metadata (make a device's Description protected, owned
-by the Admin account) as a read-write user. Operates on the demo device
+Explore and update object metadata (make a device's Description owned by the
+Admin account) as a read-write user. Operates on the demo device
 atl1-core2, so it needs data_sites; uses the read-write role.
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from helpers import save_screenshot_for_docs
@@ -25,23 +26,24 @@ class TestTutorial2Metadata:
 
         # explore Description attribute metadata
         await expect(read_write_page.get_by_text("Siteatl1")).to_be_visible()
-        await read_write_page.get_by_text("Description-").get_by_test_id("view-metadata-button").click()
-        await expect(read_write_page.get_by_text("Is protectedFalse")).to_be_visible()
+        await read_write_page.get_by_text("Description-").get_by_role("button", name="View metadata").click()
+        await expect(
+            read_write_page.get_by_test_id("metadata-tooltip").get_by_text("Source", exact=True)
+        ).to_be_visible()
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata")
 
-        # update the Description attribute to make it protected
-        await read_write_page.get_by_test_id("edit-metadata-button").click()
-        await read_write_page.get_by_label("Kind").first.click()
-        await read_write_page.get_by_role("option", name="Account").first.click()
-        await read_write_page.get_by_label("Account").click()
-        await read_write_page.get_by_role("option", name="Admin").click()
-        await read_write_page.get_by_role("group", name="is protected").locator("label").filter(has_text="True").click()
+        # update the Description attribute to make the Admin account its owner
+        metadata_tooltip = read_write_page.get_by_test_id("metadata-tooltip")
+        await metadata_tooltip.get_by_role("button", name="Edit metadata").click()
+        await metadata_tooltip.get_by_role("button", name=re.compile(r"Owners")).click()
+        await read_write_page.get_by_role("searchbox", name="Search").fill("Admin")
+        await read_write_page.get_by_role("option", name="Admin", exact=True).click()
+        await read_write_page.get_by_role("searchbox", name="Search").press("Escape")
+        await read_write_page.get_by_role("searchbox", name="Search").press("Escape")
         await save_screenshot_for_docs(read_write_page, "tutorial_4_metadata_edit")
-        await read_write_page.get_by_role("button", name="Save").click()
+        await metadata_tooltip.get_by_role("button", name="Save").click()
 
         await expect(read_write_page.get_by_text("Metadata updated")).to_be_visible()
 
-        # wait for the metadata edit slide-over to close before checking updated data
-        await expect(read_write_page.get_by_label("sheet")).to_be_hidden()
-
-        await expect(read_write_page.get_by_text("Is protectedTrue")).to_be_visible()
+        await expect(metadata_tooltip.get_by_role("button", name="Edit metadata")).to_be_visible()
+        await expect(metadata_tooltip).to_contain_text("Admin")

@@ -2,9 +2,12 @@ from dataclasses import dataclass
 
 import pytest
 
-from infrahub.core.branch.tasks import _rebase_keeps_branch_side
-from infrahub.core.constants import DiffAction
+from infrahub.core.branch.tasks import _rebase_constraint_error_messages, _rebase_keeps_branch_side
+from infrahub.core.constants import DiffAction, SchemaPathType
 from infrahub.core.diff.model.path import ConflictLevel, EnrichedDiffConflict
+from infrahub.core.path import SchemaPath
+from infrahub.core.validators.model import SchemaViolation
+from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 
 
 @dataclass
@@ -60,3 +63,46 @@ def test_rebase_keeps_branch_side(case: RebaseKeepsBranchSideCase) -> None:
     )
 
     assert _rebase_keeps_branch_side(conflict_level=case.conflict_level, conflict=conflict) is case.expected
+
+
+def test_rebase_constraint_error_messages_name_the_constraint_of_each_error_without_its_text_and_the_node_of_each_violation() -> (
+    None
+):
+    responses = [
+        SchemaValidatorPathResponseData(
+            constraint_name="attribute.regex.update",
+            schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestPerson", field_name="name"),
+            error="The checker could not read the nodes",
+        ),
+        SchemaValidatorPathResponseData(
+            constraint_name="attribute.optional.update",
+            schema_path=SchemaPath(
+                path_type=SchemaPathType.ATTRIBUTE,
+                schema_kind="TestCar",
+                field_name="color",
+                property_name="optional",
+            ),
+            violations=[
+                SchemaViolation(
+                    node_id=node_id,
+                    node_kind="TestCar",
+                    display_label=node_id,
+                    full_display_label=node_id,
+                    message="The attribute color has no value",
+                )
+                for node_id in ("car-1", "car-2")
+            ],
+        ),
+        SchemaValidatorPathResponseData(
+            constraint_name="attribute.unique.update",
+            schema_path=SchemaPath(
+                path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="name", property_name="unique"
+            ),
+        ),
+    ]
+
+    assert _rebase_constraint_error_messages(responses=responses) == [
+        "Error validating attribute.regex.update on TestPerson",
+        "The attribute color has no value for constraint attribute.optional.update color optional and node car-1 TestCar",
+        "The attribute color has no value for constraint attribute.optional.update color optional and node car-2 TestCar",
+    ]

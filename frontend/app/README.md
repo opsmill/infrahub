@@ -50,4 +50,5 @@ src/
 - `src/shared/api/graphql/generated/` - GraphQL types
 - `src/shared/api/rest/types.generated.ts` - REST types
 
-Regenerate with `pnpm codegen:graphql` or `pnpm codegen:openapi`.
+Regenerate the GraphQL types with `pnpm codegen` and `pnpm codegen:graphql`, and the REST types with
+`pnpm codegen:openapi`.

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING
 
 from infrahub.core import registry
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
@@ -10,6 +10,8 @@ from .exceptions import MigrationFailureError
 from .shared import MigrationInput, MigrationRequiringRebase
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
@@ -17,7 +19,7 @@ if TYPE_CHECKING:
 
 class MigrationRunner:
     def __init__(self, branch: Branch) -> None:
-        if branch.name in (registry.default_branch, GLOBAL_BRANCH_NAME):
+        if branch.name in {registry.default_branch, GLOBAL_BRANCH_NAME}:
             raise ValueError("MigrationRunner cannot be used to apply migration on default branches")
 
         self.branch = branch

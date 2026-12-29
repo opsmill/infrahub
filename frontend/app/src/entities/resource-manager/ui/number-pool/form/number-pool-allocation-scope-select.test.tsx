@@ -64,7 +64,7 @@ const addButton = (component: Awaited<ReturnType<typeof render>>) =>
   component.getByRole("button", { name: /^Add (a relationship or attribute|another)$/ });
 
 // The field's own border, outside the add button and the picked fields.
-const FIELD_EDGE = { position: { x: 1, y: 1 } };
+const FIELD_EDGE = { position: { x: 1, y: 16 } };
 
 describe("NumberPoolAllocationScopeSelect", () => {
   test("does not open the list when the empty field is clicked outside the add button", async () => {

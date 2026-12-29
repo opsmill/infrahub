@@ -191,7 +191,7 @@ INTERFACE_UPDATE = """
 INTERFACE_CREATE = """
     mutation($device: String!, $intf_name: String!, $description: String!, $speed: BigInt!, $role: String!, $status: String!) {
         InfraInterfaceL3Create(data: {
-            device: { id: $device },
+            device: { peer: { id: $device } },
             name: { value: $intf_name },
             description: { value: $description },
             role: { value: $role },
@@ -247,7 +247,7 @@ class TestUserWorkflow01(TestInfrahubApp):
         assert response.json()["data"] is not None
         result = response.json()["data"]
 
-        assert "InfraDevice" in result.keys()
+        assert "InfraDevice" in result
         assert len(result["InfraDevice"]["edges"]) == 2
 
         for device in result["InfraDevice"]["edges"]:

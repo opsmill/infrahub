@@ -93,7 +93,7 @@ def test_account_logged_in_timestamp_is_utc() -> None:
     )
 
     assert event.timestamp.tzinfo is not None
-    assert event.timestamp.tzinfo == UTC or event.timestamp.utcoffset().total_seconds() == 0  # type: ignore[union-attr]
+    assert event.timestamp.tzinfo == UTC or event.timestamp.utcoffset().total_seconds() == 0
 
 
 def test_account_logged_out_get_resource() -> None:
@@ -148,7 +148,7 @@ def test_account_logged_out_timestamp_is_utc() -> None:
     )
 
     assert event.timestamp.tzinfo is not None
-    assert event.timestamp.tzinfo == UTC or event.timestamp.utcoffset().total_seconds() == 0  # type: ignore[union-attr]
+    assert event.timestamp.tzinfo == UTC or event.timestamp.utcoffset().total_seconds() == 0
 
 
 def test_account_logged_in_custom_timestamp() -> None:

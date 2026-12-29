@@ -1,0 +1,1 @@
+Changed the "Run all" item in the menu of each validator of the "CI Pipeline" tab, other than an artifact definition, to name the checks it runs, such as "Run all repository checks", "Run all user-defined checks" or "Run data integrity check".

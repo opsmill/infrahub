@@ -14,16 +14,14 @@ import { TargetSchemaComboboxList } from "@/entities/nodes/convert/ui/target-sch
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { ObjectDataDisplay } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 export interface ObjectConvertProps {
   objectId: string;
   objectSchema: ModelSchema;
-  permission: Permission;
 }
 
-export function ObjectConvert({ objectSchema, objectId, permission }: ObjectConvertProps) {
+export function ObjectConvert({ objectSchema, objectId }: ObjectConvertProps) {
   const { data: objectDetailsData, isPending, error } = useGetObject({ objectSchema, objectId });
   const [targetSchema, setTargetSchema] = useState<ModelSchema | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -59,12 +57,7 @@ export function ObjectConvert({ objectSchema, objectId, permission }: ObjectConv
             <h4 className="leading-10">{objectSchema.label}</h4>
           </CardHeader>
 
-          <ObjectDataDisplay
-            objectSchema={objectSchema}
-            objectData={objectDetailsData}
-            permission={permission}
-            showExtra
-          />
+          <ObjectDataDisplay objectSchema={objectSchema} objectData={objectDetailsData} showExtra />
         </Card>
 
         <Card className="col-span-1">

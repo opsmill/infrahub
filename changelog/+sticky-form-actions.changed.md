@@ -1,0 +1,1 @@
+Kept the buttons of long forms in view at the bottom of side panels, the bulk edit panel, and the proposed change creation page, with a separator line above them while more of the form is below them, or at all times in older browsers, and gave the object conversion page the same separator line.

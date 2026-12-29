@@ -16,6 +16,7 @@ export const generateMenuItem = (override: Partial<MenuItem> = {}): MenuItem => 
     order_weight: 5000,
     section: "object",
     identifier: `menu-${label}`,
+    collapsed: false,
     ...override,
   };
 };

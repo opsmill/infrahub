@@ -176,6 +176,7 @@ class CoreMenu(CoreNode):
     order_weight: Integer
     required_permissions: ListAttributeOptional
     section: Enum
+    collapsed: Boolean
     parent: RelationshipManager[CoreMenu]
     children: RelationshipManager[CoreMenu]
 
@@ -311,6 +312,7 @@ class CoreArtifact(CoreTaskTarget):
     content_type: Enum
     checksum: StringOptional
     storage_id: StringOptional
+    encryption: Enum
     parameters: JSONAttributeOptional
     object: RelationshipManager[CoreArtifactTarget]
     definition: RelationshipManager[CoreArtifactDefinition]
@@ -362,11 +364,25 @@ class CoreCheckDefinition(CoreTaskTarget):
     class_name: String
     timeout: Integer
     parameters: JSONAttributeOptional
+    fingerprint: StringOptional
+    dependencies: ListAttributeOptional
+    dependencies_complete: BooleanOptional
     repository: RelationshipManager[CoreGenericRepository]
     query: RelationshipManager[CoreGraphQLQuery]
     targets: RelationshipManager[CoreGroup]
     tags: RelationshipManager[BuiltinTag]
+    instances: RelationshipManager[CoreCheckInstance]
     validators: RelationshipManager[CoreUserValidator]
+
+
+class CoreCheckInstance(CoreTaskTarget):
+    name: String
+    conclusion: Enum
+    severity: Enum
+    message: StringOptional
+    last_run_at: DateTimeOptional
+    object: RelationshipManager[CoreNode]
+    definition: RelationshipManager[CoreCheckDefinition]
 
 
 class CoreCustomWebhook(CoreWebhook, CoreTaskTarget):
@@ -540,6 +556,7 @@ class CoreObjectPermission(CoreBasePermission):
     name: String
     action: Enum
     decision: Enum
+    applies_to: Enum
 
 
 class CoreObjectThread(CoreThread):
@@ -605,7 +622,7 @@ class CoreSchemaValidator(CoreValidator):
 
 
 class CoreStandardCheck(CoreCheck):
-    pass
+    check_instance_id: StringOptional
 
 
 class CoreStandardGroup(CoreGroup):

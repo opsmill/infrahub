@@ -1,0 +1,1 @@
+Added hourly cleanup with configurable retention for finished task runs and their logs and artifacts (30 days by default), activity log events (7 days in Community, 30 days in Enterprise) and known internal Prefect event types (2 days).

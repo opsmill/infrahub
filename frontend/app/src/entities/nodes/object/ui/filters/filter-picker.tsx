@@ -4,7 +4,7 @@ import type React from "react";
 import { useRef, useState } from "react";
 import type { Key } from "react-aria-components";
 
-import { CountBadge } from "@/shared/components/buttons/count-badge";
+import { CountBadge } from "@/shared/components/display/count-badge";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
@@ -16,7 +16,7 @@ import {
   getFilterDefinitionName,
 } from "@/entities/nodes/object/domain/rules/filter-definition";
 import { FieldFilterForm } from "@/entities/nodes/object/ui/filters/field-filter-form";
-import type { FilterConditionSelectProps } from "@/entities/nodes/object/ui/filters/filter-condition-select";
+import type { SupportedFilterConditions } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { getFilterDefinitionIcon } from "@/entities/nodes/object/ui/filters/get-filter-definition-icon";
 import { getFilterPickerCount } from "@/entities/nodes/object/ui/filters/get-filter-picker-count";
 import { FieldSchemaIcon } from "@/entities/schema/ui/field-schema-icon";
@@ -24,7 +24,7 @@ import { FieldSchemaIcon } from "@/entities/schema/ui/field-schema-icon";
 interface FilterPickerProps {
   filterDefinitions: FilterDefinition[];
   /** Narrows every field's condition menu to the ones the caller's backend contract can honour. */
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   filters: Filter[];
 }
 

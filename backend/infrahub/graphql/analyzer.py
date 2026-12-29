@@ -281,17 +281,17 @@ class GraphQLQueryNode:
                     mutate_actions=self.mutate_actions,
                 )
             )
-            for used_by in self.infrahub_node_models:
-                models.append(
-                    GraphQLQueryModel(
-                        model=used_by,
-                        root=self.at_root,
-                        arguments=self.arguments,
-                        attributes=self.infrahub_attributes,
-                        relationships=self.infrahub_relationships,
-                        mutate_actions=self.mutate_actions,
-                    )
+            models.extend(
+                GraphQLQueryModel(
+                    model=used_by,
+                    root=self.at_root,
+                    arguments=self.arguments,
+                    attributes=self.infrahub_attributes,
+                    relationships=self.infrahub_relationships,
+                    mutate_actions=self.mutate_actions,
                 )
+                for used_by in self.infrahub_node_models
+            )
 
         for child in self.children:
             models.extend(child.get_models())
@@ -801,6 +801,12 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         ]
 
     @cached_property
+    def _fragment_definition_by_name(self) -> dict[str, FragmentDefinitionNode]:
+        # Resolved from the raw definitions so operation classification works before the named-fragment
+        # tree (`_named_fragments`) is built, which only happens on the `query_report` path.
+        return {definition.name.value: definition for definition in self._fragment_definitions}
+
+    @cached_property
     def _operation_definitions(self) -> list[OperationDefinitionNode]:
         return [
             definition for definition in self.document.definitions if isinstance(definition, OperationDefinitionNode)
@@ -847,9 +853,9 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         for graphql_type_name in graphql_types:
             try:
                 graphql_type = types.get(graphql_type_name)
-                if not hasattr(graphql_type, "_meta") or not hasattr(graphql_type._meta, "schema"):  # type: ignore[union-attr]
+                if not hasattr(graphql_type, "_meta") or not hasattr(graphql_type._meta, "schema"):
                     continue
-                models.add(graphql_type._meta.schema.kind)  # type: ignore[union-attr]
+                models.add(graphql_type._meta.schema.kind)
             except ValueError:
                 continue
 
@@ -865,9 +871,7 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
     def _get_operations(self) -> list[GraphQLQueryNode]:
         operations: list[GraphQLQueryNode] = []
         for operation_definition in self._operation_definitions:
-            selections = self._get_selections(selection_set=operation_definition.selection_set)
-
-            for field_node in selections.field_nodes:
+            for field_node in self._iter_operation_fields(selection_set=operation_definition.selection_set):
                 schema_model: MainSchemaTypes
                 infrahub_node_models: list[MainSchemaTypes] = []
                 model_name = self._get_model_name(node=field_node, operation_definition=operation_definition)
@@ -954,8 +958,7 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         if len(sorted_fragments) != len(self._fragment_dependencies):
             raise ValueError("Circular fragment dependency detected.")
 
-        fragment_name_to_definition = {frag.name.value: frag for frag in self._fragment_definitions}
-        return [fragment_name_to_definition[name] for name in sorted_fragments]
+        return [self._fragment_definition_by_name[name] for name in sorted_fragments]
 
     def _populate_fragment_dependency(self, name: str, selection_set: SelectionSetNode | None) -> None:
         if selection_set:

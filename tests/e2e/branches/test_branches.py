@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 class TestBranchesCreationDeletion:
     @pytest.fixture
-    async def new_branch_name(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def new_branch_name(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         """A unique branch name to create via the UI; removed afterwards."""
         name = generate_random_branch_name("branches-create-")
         yield name
@@ -38,7 +38,7 @@ class TestBranchesCreationDeletion:
             await branch_api.delete(name)
 
     @pytest.fixture
-    async def existing_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def existing_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         """A branch created via the API for the test to view; removed afterwards."""
         name = generate_random_branch_name("branches-view-")
         await branch_api.create(name)
@@ -72,11 +72,9 @@ class TestBranchesCreationDeletion:
         await admin_page.get_by_role("link", name=existing_branch).click()
         await expect(admin_page.get_by_text(f"Name{existing_branch}")).to_be_visible()
 
-        await admin_page.get_by_role("button", name="View node metadata").click()
-        await expect(admin_page.get_by_text("Created at")).to_be_visible()
-        await expect(admin_page.get_by_text("Created by")).to_be_visible()
-        await expect(admin_page.get_by_text("Updated at")).to_be_visible()
-        await expect(admin_page.get_by_text("Updated by")).to_be_visible()
+        await admin_page.get_by_role("button", name="View object metadata").click()
+        await expect(admin_page.get_by_role("dialog").get_by_text("Created", exact=True)).to_be_visible()
+        await expect(admin_page.get_by_role("dialog").get_by_text("Updated", exact=True)).to_be_visible()
 
         assert f"/branches/{existing_branch}" in admin_page.url
 

@@ -15,6 +15,7 @@ from infrahub_sdk.protocols import CoreRepository
 from infrahub import config, lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.checks.models import CheckDefinitionRunSource
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch.tasks import merge_branch, post_process_branch_merge
 from infrahub.core.constants import (
@@ -49,6 +50,7 @@ from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
     TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES,
 )
@@ -332,6 +334,11 @@ def repository_regeneration(*, repository_id: str, python_attribute: str) -> lis
         ),
         (
             "submit",
+            TRIGGER_CHECK_DEFINITION_RUN.name,
+            {"branch": TRUNK, "source": CheckDefinitionRunSource.MERGE, "include_repository_ids": [repository_id]},
+        ),
+        (
+            "submit",
             TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES.name,
             {
                 "branch_name": TRUNK,
@@ -372,7 +379,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
     @pytest.fixture(scope="class", autouse=True)
     async def workflow_recorder(
         self, service: InfrahubServices, dependency_provider: Provider
-    ) -> AsyncGenerator[ObservingWorkflowRecorder, None]:
+    ) -> AsyncGenerator[ObservingWorkflowRecorder]:
         with override_workflow(ObservingWorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 
@@ -390,7 +397,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
         bus_simulator: BusSimulator,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         sdk_client = InfrahubClient(
             config=Config(
                 api_token=api_admin_token,
@@ -408,7 +415,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
             service._client = original_client
 
     @pytest.fixture(autouse=True)
-    def enable_selective(self) -> Generator[None, None, None]:
+    def enable_selective(self) -> Generator[None]:
         original = config.SETTINGS.main.selective_execution_after_merge
         config.SETTINGS.main.selective_execution_after_merge = True
         yield
@@ -722,7 +729,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
         assert [describe(call) for call in harness.recorder.calls] == repository_regeneration(
             repository_id=pending.repository_id, python_attribute="x_summary"
         )
-        assert [call["observed"].commit for call in harness.recorder.calls] == [delivered] * 3
+        assert [call["observed"].commit for call in harness.recorder.calls] == [delivered] * 4
         after = await harness.store.read(repository_id=pending.repository_id)
         assert after.queue.entries == ()
         assert after.held == HeldRegeneration(next_hold_seq=hold_seq + 1)
@@ -760,7 +767,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
         marker = HeldWiden(scope="all", reason=FullRegenerationReason.UNHELD_FOLLOW_UP, hold_seq=hold_seq)
         assert [(call["observed"].commit, call["observed"].held.widen) for call in harness.recorder.calls] == [
             (delivered, marker)
-        ] * 3
+        ] * 4
         after = await harness.store.read(repository_id=pending.repository_id)
         assert after.queue.entries == ()
         assert after.held == HeldRegeneration(next_hold_seq=hold_seq + 1)
@@ -862,6 +869,15 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
                         "exclude_repository_ids": [pending.repository_id],
                     },
                 ),
+                (
+                    "submit",
+                    TRIGGER_CHECK_DEFINITION_RUN.name,
+                    {
+                        "branch": TRUNK,
+                        "source": CheckDefinitionRunSource.MERGE,
+                        "exclude_repository_ids": [pending.repository_id],
+                    },
+                ),
             ]
             assert (await harness.view()).held == HeldRegeneration(
                 next_hold_seq=hold_seq + 1,
@@ -906,6 +922,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
                             repository_id=pending.repository_id,
                         )
                     ],
+                    check_runs=[],
                     releasing=None,
                     renew=None,
                 )

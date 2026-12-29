@@ -30,8 +30,10 @@ mutation CreatePrefixFromPool($name: String!, $pool_id: String!) {
     TestMandatoryPrefixCreate(data: {
         name: { value: $name }
         prefix: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -55,8 +57,10 @@ mutation CreateAddressFromPool($name: String!, $pool_id: String!) {
     TestMandatoryAddressCreate(data: {
         name: { value: $name }
         address: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -80,8 +84,10 @@ mutation UpdatePrefixFromPool($id: String!, $pool_id: String!) {
     TestMandatoryPrefixUpdate(data: {
         id: $id
         prefix: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -95,8 +101,10 @@ mutation UpdateAddressFromPool($id: String!, $pool_id: String!) {
     TestMandatoryAddressUpdate(data: {
         id: $id
         address: {
-            from_pool: {
-                id: $pool_id
+            peer: {
+                from_pool: {
+                    id: $pool_id
+                }
             }
         }
     }) {
@@ -529,7 +537,7 @@ CREATE_TEMPLATE_PREFIX_WITH_POOL = """
 mutation CreateTemplatePrefixWithPool($template_name: String!, $pool_id: String!) {
     TemplateTestMandatoryPrefixCreate(data: {
         template_name: { value: $template_name }
-        prefix_from_resource_pool: { id: $pool_id }
+        prefix_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
         object {
@@ -556,7 +564,7 @@ UPDATE_TEMPLATE_PREFIX_POOL = """
 mutation UpdateTemplatePrefixPool($id: String!, $pool_id: String!) {
     TemplateTestMandatoryPrefixUpdate(data: {
         id: $id
-        prefix_from_resource_pool: { id: $pool_id }
+        prefix_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
     }
@@ -567,7 +575,7 @@ CREATE_TEMPLATE_ADDRESS_WITH_POOL = """
 mutation CreateTemplateAddressWithPool($template_name: String!, $pool_id: String!) {
     TemplateTestMandatoryAddressCreate(data: {
         template_name: { value: $template_name }
-        address_from_resource_pool: { id: $pool_id }
+        address_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
         object {
@@ -594,7 +602,7 @@ UPDATE_TEMPLATE_ADDRESS_POOL = """
 mutation UpdateTemplateAddressPool($id: String!, $pool_id: String!) {
     TemplateTestMandatoryAddressUpdate(data: {
         id: $id
-        address_from_resource_pool: { id: $pool_id }
+        address_from_resource_pool: { peer: { id: $pool_id } }
     }) {
         ok
     }

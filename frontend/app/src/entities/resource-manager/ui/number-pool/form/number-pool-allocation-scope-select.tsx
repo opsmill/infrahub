@@ -119,7 +119,7 @@ function EditableAllocationScope({
           isDisabled={isDisabled}
           isInvalid={isInvalid}
           className={classNames(
-            "flex min-h-8 w-full flex-col rounded-lg border border-border-strong bg-input p-0.5 shadow-input data-disabled:cursor-not-allowed data-invalid:border-danger data-disabled:opacity-60",
+            "flex min-h-8 w-full flex-col rounded-xl border border-input-border bg-input p-0.5 shadow-input data-disabled:cursor-not-allowed data-invalid:border-danger data-disabled:opacity-60",
             isEmpty && "border-dashed"
           )}
         >

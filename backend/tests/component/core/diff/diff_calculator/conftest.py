@@ -8,7 +8,7 @@ from infrahub.database import InfrahubDatabase
 
 
 @pytest.fixture(autouse=True)
-def parallel_runtime(db: InfrahubDatabase) -> Generator[None, None, None]:
+def parallel_runtime(db: InfrahubDatabase) -> Generator[None]:
     original = db.default_neo4j_runtime
     db.default_neo4j_runtime = Neo4jRuntime.PARALLEL
 
@@ -18,7 +18,7 @@ def parallel_runtime(db: InfrahubDatabase) -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True, scope="module")
-def low_query_size_limit() -> Generator[None, None, None]:
+def low_query_size_limit() -> Generator[None]:
     original = config.SETTINGS.database.query_size_limit
     config.SETTINGS.database.query_size_limit = 5
 

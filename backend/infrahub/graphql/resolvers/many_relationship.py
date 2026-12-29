@@ -6,16 +6,19 @@ from infrahub.core.branch.models import Branch
 from infrahub.core.constants import (
     BranchSupportType,
     RelationshipHierarchyDirection,
+    ValidatorConclusion,
 )
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.order import OrderModel
+from infrahub.core.order import AttributeValuePriority, OrderModel
 from infrahub.core.query.node import NodeGetHierarchyQuery
 from infrahub.core.relationship import Relationship
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
+from infrahub.exceptions import ValidationError
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
@@ -31,7 +34,8 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, grouped_attribute_read_policy: GroupedAttributeReadPolicy) -> None:
+        self._grouped_attribute_read_policy = grouped_attribute_read_policy
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
 
     async def get_descendant_ids(
@@ -80,7 +84,7 @@ class ManyRelationshipResolver:
         self, relationship: Relationship, metadata_fields: dict[str, Any]
     ) -> dict[str, Any]:
         data: dict[str, Any] = {}
-        for meta_field in metadata_fields.keys():
+        for meta_field in metadata_fields:
             if meta_field == "created_at":
                 created_at = relationship._get_created_at()
                 data["created_at"] = created_at.to_datetime() if created_at else None
@@ -95,6 +99,22 @@ class ManyRelationshipResolver:
                 data["updated_by"] = {"id": account_id} if account_id else None
         return data
 
+    def _get_order_model(self, order: dict[str, Any] | None, failed_first: bool) -> OrderModel | None:
+        """Resolve explicit ordering or failure priority.
+
+        Raises:
+            ValidationError: When failure priority and explicit ordering are both requested.
+
+        """
+        order_model = deserialize_order_input(input_data=order)
+        if not failed_first:
+            return order_model
+        if order_model:
+            raise ValidationError("failed_first cannot be combined with an explicit order")
+        return OrderModel(
+            priority=AttributeValuePriority(attribute="conclusion", value=ValidatorConclusion.FAILURE.value)
+        )
+
     async def resolve(
         self,
         parent: dict,
@@ -103,6 +123,7 @@ class ManyRelationshipResolver:
         offset: int | None = None,
         limit: int | None = None,
         order: dict[str, Any] | None = None,
+        failed_first: bool = False,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Resolver for relationships of cardinality=one for Edged responses.
@@ -112,14 +133,15 @@ class ManyRelationshipResolver:
         """
         # Extract the Infrahub schema by inspecting the GQL Schema
 
-        node_schema: MainSchemaTypes = info.parent_type.graphene_type._meta.schema  # type: ignore[attr-defined]
+        node_schema: MainSchemaTypes = info.parent_type.graphene_type._meta.schema
 
         graphql_context: GraphqlContext = info.context
 
         # Extract the name of the fields in the GQL query
         fields = extract_graphql_fields(info=info)
         edges = fields.get("edges", {})
-        node_fields = edges.get("node", {})
+        # Without a selection of `node`, the read of the peers asks for no attribute: an empty selection reads them all.
+        node_fields = edges.get("node") or {"id": None}
         property_fields = edges.get("properties", {})
         metadata_fields = {
             "node_metadata": edges.get("node_metadata", {}),
@@ -131,12 +153,31 @@ class ManyRelationshipResolver:
 
         filters = build_peer_filters(field_name=info.field_name, arguments=kwargs)
 
-        response: dict[str, Any] = {"edges": [], "count": None}
+        response: dict[str, Any] = {
+            "edges": [],
+            "count": None,
+            # The edges of descendants hold other keys, so an early read of this key would split their batch.
+            "ownership": graphql_context.ownership_resolver.field_reference(
+                context=graphql_context,
+                schema=node_schema,
+                node_id=parent["id"],
+                field_name=info.field_name,
+                load="ownership" in fields or ("ownership" in edges and not include_descendants),
+            ),
+            "sources": graphql_context.ownership_resolver.field_sources_reference(
+                context=graphql_context,
+                schema=node_schema,
+                node_id=parent["id"],
+                field_name=info.field_name,
+                load="sources" in fields or ("sources" in edges and not include_descendants),
+            ),
+        }
 
         # Extract the schema of the node on the other end of the relationship from the GQL Schema
         node_rel = node_schema.get_relationship(info.field_name)
         source_kind = node_schema.kind
         ids = [parent["id"]]
+        order_model = self._get_order_model(order=order, failed_first=failed_first)
         if isinstance(node_schema, NodeSchema):
             if node_schema.hierarchy:
                 source_kind = node_schema.hierarchy
@@ -163,7 +204,7 @@ class ManyRelationshipResolver:
             )
             response["count"] = peer_count
 
-        if not node_fields:
+        if not edges:
             return response
 
         schema_branch = graphql_context.db.schema.get_schema_branch(name=graphql_context.branch.name)
@@ -176,8 +217,6 @@ class ManyRelationshipResolver:
         )
         # Add relationship properties metadata to relationship_level
         include_metadata |= MetadataQueryOptions(relationship_level=get_metadata_options_from_fields(property_fields))
-
-        order_model = deserialize_order_input(input_data=order)
 
         if offset or limit:
             relationships = await self._get_entities_simple(
@@ -219,7 +258,13 @@ class ManyRelationshipResolver:
                     fields=node_fields,
                     related_node_ids=graphql_context.related_node_ids,
                 )
-                entry: dict[str, dict[str, Any]] = {"node": {}, "properties": {}}
+                # The owners of the field apply to each of its links, and a descendant holds its own links.
+                entry: dict[str, Any] = {
+                    "node": {},
+                    "properties": {},
+                    "ownership": response["ownership"] and {**response["ownership"], "node_id": rel.node_id},
+                    "sources": response["sources"] and {**response["sources"], "node_id": rel.node_id},
+                }
                 for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
                     value = node.pop(key, None)
                     if value:
@@ -273,6 +318,7 @@ class ManyRelationshipResolver:
                 fetch_peers=True,
                 include_metadata=include_metadata,
                 order=order,
+                grouped_attribute_read_policy=self._grouped_attribute_read_policy,
             )
             if not objs:
                 return None
@@ -308,7 +354,9 @@ class ManyRelationshipResolver:
         if query_params in self._data_loader_instances:
             loader = self._data_loader_instances[query_params]
         else:
-            loader = PeerRelationshipsDataLoader(db=db, query_params=query_params)
+            loader = PeerRelationshipsDataLoader(
+                db=db, query_params=query_params, grouped_attribute_read_policy=self._grouped_attribute_read_policy
+            )
             self._data_loader_instances[query_params] = loader
         all_peer_rels = []
         for node_id in ids:

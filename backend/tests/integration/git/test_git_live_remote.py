@@ -6,6 +6,7 @@ import logging
 import re
 import shutil
 import socket
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -26,6 +27,7 @@ from prefect.client.schemas.objects import StateType
 
 from infrahub import config, lock
 from infrahub.auth.session import AnonymousSession
+from infrahub.checks.models import CheckDefinitionRunSource
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import (
     FullRegenerationReason,
@@ -73,6 +75,7 @@ from infrahub.workflows.catalogue import (
     GIT_REPOSITORIES_PULL_READ_ONLY,
     GIT_REPOSITORY_DELIVERY_RETRY,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 from tests.adapters.delivery_state import build_idle_delivery_state
@@ -98,7 +101,7 @@ from tests.integration.git.conftest import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Generator, Iterator
+    from collections.abc import Awaitable, Callable, Generator
 
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
@@ -270,7 +273,7 @@ class _OnLogLine(logging.Handler):
 
 
 @contextmanager
-def _on_log_line(prefix: str, action: Callable[[], object]) -> Iterator[None]:
+def _on_log_line(prefix: str, action: Callable[[], object]) -> Generator[None]:
     """Run the action inside each logging call of the run logger whose line matches, so an exception stops the caller."""
     handler = _OnLogLine(prefix=prefix, action=action)
     logger = logging.getLogger(SYNC_LOGGER)
@@ -508,9 +511,7 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
         return {"repo_name": repo_name, "node_id": node.id}
 
     @pytest.fixture
-    def reject_pushes_to_main(
-        self, gogs_server: GogsServer
-    ) -> Generator[Callable[[str], Callable[[], None]], None, None]:
+    def reject_pushes_to_main(self, gogs_server: GogsServer) -> Generator[Callable[[str], Callable[[], None]]]:
         """Yield a callable that makes a remote reject pushes to main, and returns a callable that lifts the rejection."""
         rejected: list[str] = []
 
@@ -575,7 +576,7 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
         return create
 
     @pytest.fixture
-    def block_commit_worktree(self) -> Generator[Callable[[Path], Callable[[], None]], None, None]:
+    def block_commit_worktree(self) -> Generator[Callable[[Path], Callable[[], None]]]:
         """Yield a callable that occupies a commit worktree directory, returning a callable that releases it."""
         blocked: list[Path] = []
 
@@ -1591,6 +1592,14 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
                     "include_repository_ids": [repository.node_id],
                 },
             ),
+            (
+                TRIGGER_CHECK_DEFINITION_RUN.name,
+                {
+                    "branch": registry.default_branch,
+                    "source": CheckDefinitionRunSource.MERGE,
+                    "include_repository_ids": [repository.node_id],
+                },
+            ),
         ]
         record = abandoned.last_abandonment
         assert record is not None
@@ -2010,7 +2019,7 @@ def _tracked_reconciliation_messages(caplog: pytest.LogCaptureFixture, tracked: 
 
 
 @contextmanager
-def repositories_directory(directory: Path) -> Generator[None, None, None]:
+def repositories_directory(directory: Path) -> Generator[None]:
     """Run the block as a worker whose clones live in ``directory``."""
     original = config.SETTINGS.git.repositories_directory
     config.SETTINGS.git.repositories_directory = str(directory)

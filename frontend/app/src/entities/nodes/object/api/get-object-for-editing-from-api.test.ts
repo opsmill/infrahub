@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { graphqlClient } from "@/shared/api/graphql/client";
 
+import { getEditSelection } from "@/entities/nodes/object/domain/rules/get-edit-selection";
 import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 
 import {
   generateGenericSchema,
   generateNodeSchema,
+  generateProfileSchema,
   generateRelationshipSchema,
 } from "../../../../../tests/fake/schema";
 import { getObjectForEditingFromApi } from "./get-object-for-editing-from-api";
@@ -27,9 +29,66 @@ const profilesRelationship = generateRelationshipSchema({
 const getGeneratedQuery = () =>
   vi.mocked(graphqlClient.query).mock.calls[0]![0].query as unknown as string;
 
+const getSentVariables = () =>
+  vi.mocked(graphqlClient.query).mock.calls[0]![0].variables as Record<string, unknown>;
+
 describe("getObjectForEditingFromApi", () => {
   beforeEach(() => {
+    vi.mocked(graphqlClient.query).mockClear();
     vi.mocked(graphqlClient.query).mockResolvedValue({ data: {} } as any);
+  });
+
+  it("requests node decisions, field permissions and lineage in one selection", async () => {
+    const schema = generateNodeSchema();
+    await getObjectForEditingFromApi({
+      schema,
+      ...getEditSelection({ schema }),
+      objectId: "object-id",
+      branchName: "main",
+      atDate: null,
+    });
+    const query = getGeneratedQuery().replace(/\s+/g, " ");
+    expect(query).toContain(
+      "node_metadata { permissions { hand_over fields { field update } update delete } ownership { origin origin_node"
+    );
+    expect(query).toMatch(/origin_node {[^}]*} owners {[^}]*} } sources {/);
+    expect(query).not.toContain("update_value");
+  });
+
+  it("requests what a profile gives to its objects and to their fields", async () => {
+    // GIVEN
+    const schema = generateProfileSchema();
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      ...getEditSelection({ schema }),
+      objectId: "profile-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).toMatch(
+      /node_metadata\s*{[\s\S]*target_ownership\s*{\s*origin\s+origin_node\s*{[^}]*}\s*owners\s*{[^}]*}\s*}\s*target_sources\s*{[^}]*}\s*target_field_ownership\s*{\s*field\s+ownership\s*{[\s\S]*}\s*target_field_sources\s*{\s*field\s+sources\s*{/
+    );
+  });
+
+  it("requests nothing an object gives, since only profiles and templates give metadata", async () => {
+    // GIVEN
+    const schema = generateNodeSchema();
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      ...getEditSelection({ schema }),
+      objectId: "object-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).not.toContain("target_");
   });
 
   it("requests the profiles field for a node exposing a profiles relationship", async () => {
@@ -42,6 +101,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -62,6 +122,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -88,6 +149,7 @@ describe("getObjectForEditingFromApi", () => {
     // WHEN
     await getObjectForEditingFromApi({
       schema,
+      ...getEditSelection({ schema }),
       objectId: "object-id",
       branchName: "main",
       atDate: null,
@@ -96,5 +158,25 @@ describe("getObjectForEditingFromApi", () => {
     // THEN
     expect(getGeneratedQuery()).toContain("profiles");
     expect(getGeneratedQuery()).toContain("profile_priority");
+  });
+
+  it("declares the object id as a variable instead of inlining it", async () => {
+    // GIVEN
+    const schema = generateNodeSchema({ relationships: [] });
+
+    // WHEN
+    await getObjectForEditingFromApi({
+      schema,
+      ...getEditSelection({ schema }),
+      objectId: "object-id",
+      branchName: "main",
+      atDate: null,
+    });
+
+    // THEN
+    expect(getGeneratedQuery()).toContain("$ids: [ID]");
+    expect(getGeneratedQuery()).toContain("ids: $ids");
+    expect(getGeneratedQuery()).not.toContain('ids: ["object-id"]');
+    expect(getSentVariables()).toEqual({ ids: ["object-id"] });
   });
 });

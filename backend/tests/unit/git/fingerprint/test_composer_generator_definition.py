@@ -29,7 +29,7 @@ def _input(**overrides: object) -> GeneratorDefinitionFingerprintInput:
         "target_group_id": "group-1",
     }
     defaults.update(overrides)
-    return GeneratorDefinitionFingerprintInput(**defaults)  # type: ignore[arg-type]
+    return GeneratorDefinitionFingerprintInput(**defaults)
 
 
 def _digest(

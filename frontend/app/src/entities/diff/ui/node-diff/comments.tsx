@@ -1,5 +1,11 @@
 import { useParams } from "react-router";
 
+import type {
+  CoreObjectThreadCreateInput,
+  CoreThreadCommentCreateInput,
+} from "@/shared/api/graphql/generated/types";
+import { getRelationshipOnePayload } from "@/shared/api/graphql/relationship-payload";
+
 import { getThreadLabel } from "@/entities/diff/ui/diff-utils";
 import { useGetDiffComments } from "@/entities/diff/ui/queries/get-diff-comments.query";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
@@ -44,9 +50,7 @@ export const DiffComments = (props: tDiffComments) => {
     const label = getThreadLabel(path);
 
     const newThread = {
-      change: {
-        id: proposedChangeId,
-      },
+      change: getRelationshipOnePayload({ id: proposedChangeId }),
       label: {
         value: label,
       },
@@ -56,7 +60,7 @@ export const DiffComments = (props: tDiffComments) => {
       resolved: {
         value: false,
       },
-    };
+    } satisfies CoreObjectThreadCreateInput;
 
     await createObject.mutateAsync(
       {
@@ -71,10 +75,8 @@ export const DiffComments = (props: tDiffComments) => {
             text: {
               value: comment,
             },
-            thread: {
-              id: threadId,
-            },
-          };
+            thread: getRelationshipOnePayload({ id: threadId }),
+          } satisfies CoreThreadCommentCreateInput;
 
           await createObject.mutateAsync(
             {

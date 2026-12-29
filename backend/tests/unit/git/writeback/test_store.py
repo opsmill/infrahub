@@ -30,7 +30,7 @@ UNREADABLE_JSON_TEST_CASES: list[UnreadableJsonTestCase] = [
         name="format_of_a_later_release",
         attribute="delivery_held_regeneration",
         model=HeldRegeneration,
-        value={"format": 2},
+        value={"format": 3},
     ),
     UnreadableJsonTestCase(
         name="empty_record", attribute="delivery_last_abandonment", model=AbandonmentRecord, value={}

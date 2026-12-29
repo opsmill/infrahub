@@ -1,27 +1,34 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Iterator, Sequence
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
-from typing_extensions import Self
 
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.migrations.schema.phases import MigrationPhase  # noqa: TC001
 from infrahub.core.path import SchemaPath  # noqa: TC001
 from infrahub.core.query import Query  # noqa: TC001
 from infrahub.core.schema import MainSchemaTypes  # noqa: TC001
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import is_retriable_db_error, retry_db_transaction
+from infrahub.exceptions import SchemaNotFoundError
 
 from .query import MigrationBaseQuery  # noqa: TC001
+from .query.selection import MigrationKindCount
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema import AttributeSchema, RelationshipSchema
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 MIGRATION_LOG_TIME_FORMAT = "[%Y-%m-%d %H:%M:%S]"
@@ -41,7 +48,7 @@ def get_migration_console() -> Console:
 
 
 @contextmanager
-def suppress_internal_logs() -> Iterator[None]:
+def suppress_internal_logs() -> Generator[None]:
     """Temporarily suppress noisy internal logs during migrations and rebase.
 
     Some operations (schema loading, validator determiner) emit error/warning messages that are harmless during upgrade but confuse operators. This
@@ -56,6 +63,21 @@ def suppress_internal_logs() -> Iterator[None]:
     finally:
         for logger, level in zip(loggers, previous_levels, strict=True):
             logger.setLevel(level)
+
+
+def find_previous_attribute_schema(
+    previous_schema: MainSchemaTypes, attribute: AttributeSchema
+) -> AttributeSchema | None:
+    """Return the previous version of an attribute: the one with the same ID, so that a renamed attribute is found.
+
+    Falls back to the attribute with the same name.
+    """
+    attribute_id = attribute.id or attribute.source_attribute_id
+    if attribute_id:
+        for previous_attribute in previous_schema.attributes:
+            if attribute_id in {previous_attribute.id, previous_attribute.source_attribute_id}:
+                return previous_attribute
+    return previous_schema.get_attribute_or_none(name=attribute.name)
 
 
 class MigrationResult(BaseModel):
@@ -108,6 +130,21 @@ class MigrationInput:
     at: Timestamp = field(default_factory=Timestamp)
     user_id: str = SYSTEM_USER_ID
     console: Console = field(default_factory=get_migration_console)
+    operation_ats: list[Timestamp] = field(default_factory=list)
+    node_ids: frozenset[str] | None = None
+    new_schema_branch: SchemaBranch | None = None
+    """The schema of the branch after the change, for a migration that reads another kind than the one it is built with."""
+
+    def get_new_schema_branch(self) -> SchemaBranch:
+        """Return the schema of the branch after the change.
+
+        Raises:
+            ValueError: When the input holds no schema.
+
+        """
+        if self.new_schema_branch is None:
+            raise ValueError("The migration reads the schema of other kinds, and its input holds no schema")
+        return self.new_schema_branch
 
 
 def _should_propagate(db: InfrahubDatabase, exc: BaseException) -> bool:
@@ -130,6 +167,7 @@ class DerivedSchemaPair(BaseModel):
 
 class SchemaMigration(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
+    phase: ClassVar[MigrationPhase]
     name: str = Field(..., description="Name of the migration")
     queries: Sequence[type[MigrationBaseQuery]] = Field(
         ..., description="List of queries to execute for this migration"
@@ -142,6 +180,37 @@ class SchemaMigration(BaseModel):
         description="Profile/Template schemas generated from the node",
     )
     schema_path: SchemaPath
+
+    @classmethod
+    def get_changed_kinds(
+        cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
+    ) -> frozenset[str]:
+        """Return the kinds whose vertices the migration of this schema path can change."""
+        changed_kinds = previous_schema.get_dependent_kinds(
+            name=schema_path.schema_kind
+        ) | new_schema.get_dependent_kinds(name=schema_path.schema_kind)
+        previous_node_schema = cls.get_previous_node_schema(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        if previous_node_schema is None:
+            return changed_kinds
+        return changed_kinds | previous_schema.get_dependent_kinds(name=previous_node_schema.kind)
+
+    @staticmethod
+    def get_previous_node_schema(
+        schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
+    ) -> MainSchemaTypes | None:
+        """Return the previous schema of the path kind, found by ID so that a kind renamed in the same load is found."""
+        if new_schema.has(name=schema_path.schema_kind):
+            new_node_schema = new_schema.get(name=schema_path.schema_kind, duplicate=False)
+            if new_node_schema.id:
+                try:
+                    return previous_schema.get_by_id(id=new_node_schema.id, duplicate=False)
+                except SchemaNotFoundError:
+                    pass
+        if previous_schema.has(name=schema_path.schema_kind):
+            return previous_schema.get(name=schema_path.schema_kind, duplicate=False)
+        return None
 
     async def execute_pre_queries(
         self,
@@ -159,6 +228,59 @@ class SchemaMigration(BaseModel):
     ) -> MigrationResult:
         return result
 
+    async def build_query(
+        self,
+        migration_query: type[MigrationBaseQuery],
+        migration_input: MigrationInput,
+        branch: Branch,
+    ) -> MigrationBaseQuery:
+        """Build one query of the migration; a migration whose query text depends on a read runs that read here."""
+        return await migration_query.init(
+            db=migration_input.db,
+            branch=branch,
+            at=migration_input.at,
+            migration=self,
+            user_id=migration_input.user_id,
+            operation_ats=migration_input.operation_ats,
+            node_ids=migration_input.node_ids,
+        )
+
+    def get_queries_to_run(
+        self,
+        migration_input: MigrationInput,  # noqa: ARG002
+    ) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries that the migration runs for this input, or none when it has nothing to change."""
+        return self.queries
+
+    async def build_queries(self, migration_input: MigrationInput, branch: Branch) -> list[MigrationBaseQuery]:
+        """Build every query that the migration runs for this input, in the order it runs them."""
+        return [
+            await self.build_query(migration_query=migration_query, migration_input=migration_input, branch=branch)
+            for migration_query in self.get_queries_to_run(migration_input=migration_input)
+        ]
+
+    async def count_changes(self, migration_input: MigrationInput, branch: Branch) -> tuple[MigrationKindCount, ...]:
+        """Return, per kind, the nodes that the migration would change and the items it would delete, without a write.
+
+        The deleted items are the nodes for a node removal, else their values or peers. A kind that several queries
+        select gets the highest node count of them, because they select the same nodes, and the sum of their deleted
+        counts, because each query deletes other items. The counts hold for a migration that runs on the data as it
+        is: a migration that selects nodes by a kind or a name that an earlier migration of the same schema change
+        writes is counted before that write. The entries are ordered by kind, and a kind with no node to change has no
+        entry.
+        """
+        node_counts: dict[str, int] = {}
+        deleted_counts: dict[str, int] = {}
+        for query in await self.build_queries(migration_input=migration_input, branch=branch):
+            for kind_count in await query.count_changes(db=migration_input.db):
+                node_counts[kind_count.kind] = max(node_counts.get(kind_count.kind, 0), kind_count.node_count)
+                deleted_counts[kind_count.kind] = deleted_counts.get(kind_count.kind, 0) + kind_count.deleted_count
+        return tuple(
+            MigrationKindCount(kind=kind, node_count=node_counts[kind], deleted_count=deleted_counts[kind])
+            for kind in sorted(node_counts)
+            if node_counts[kind] > 0
+        )
+
     async def execute_queries(
         self,
         migration_input: MigrationInput,
@@ -168,12 +290,8 @@ class SchemaMigration(BaseModel):
     ) -> MigrationResult:
         for migration_query in queries:
             try:
-                query = await migration_query.init(
-                    db=migration_input.db,
-                    branch=branch,
-                    at=migration_input.at,
-                    migration=self,
-                    user_id=migration_input.user_id,
+                query = await self.build_query(
+                    migration_query=migration_query, migration_input=migration_input, branch=branch
                 )
                 await query.execute(db=migration_input.db)
                 result.nbr_migrations_executed += query.get_nbr_migrations_executed()
@@ -195,12 +313,7 @@ class SchemaMigration(BaseModel):
     ) -> MigrationResult:
         async with migration_input.db.start_transaction() as ts:
             result = MigrationResult()
-            txn_migration_input = MigrationInput(
-                db=ts,
-                at=migration_input.at,
-                user_id=migration_input.user_id,
-                console=migration_input.console,
-            )
+            txn_migration_input = dataclasses.replace(migration_input, db=ts)
 
             await self.execute_pre_queries(migration_input=txn_migration_input, result=result, branch=branch)
             queries_to_execute = queries or self.queries
@@ -225,8 +338,6 @@ class SchemaMigration(BaseModel):
 
 
 class AttributeSchemaMigration(SchemaMigration):
-    uuids: list[str] | None = None
-
     @property
     def new_attribute_schema(self) -> AttributeSchema:
         if not self.schema_path.field_name:
@@ -238,6 +349,11 @@ class AttributeSchemaMigration(SchemaMigration):
         if not self.schema_path.field_name:
             raise ValueError("field_name is not defined")
         return self.previous_schema.get_attribute(name=self.schema_path.field_name)
+
+    @property
+    def previous_version_of_new_attribute_schema(self) -> AttributeSchema | None:
+        """Return the previous version of the attribute in the path, found by ID so that a rename in the same load is found."""
+        return find_previous_attribute_schema(previous_schema=self.previous_schema, attribute=self.new_attribute_schema)
 
 
 class RelationshipSchemaMigration(SchemaMigration):

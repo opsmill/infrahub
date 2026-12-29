@@ -141,11 +141,11 @@ class Registry:
         Args:
             branch (Optional[Union[Branch, str]]): Branch object or name of a branch
 
-        Raises:
-            BranchNotFoundError:
-
         Returns:
             Branch: A Branch Object
+
+        Raises:
+            BranchNotFoundError:
 
         """
         if branch and not isinstance(branch, str):
@@ -189,11 +189,11 @@ class Registry:
             branch (Optional[Union[Branch, str]]): Branch object or name of a branch
             session (Optional[AsyncSession], optional): AsyncSession to connect to the database. Defaults to None.
 
-        Raises:
-            BranchNotFoundError:
-
         Returns:
             Branch: A Branch Object
+
+        Raises:
+            BranchNotFoundError:
 
         """
         if branch and not isinstance(branch, str):
@@ -226,7 +226,7 @@ class Registry:
         return [
             name
             for name, branch in self.branch.items()
-            if name not in [registry.default_branch, GLOBAL_BRANCH_NAME]
+            if name not in {registry.default_branch, GLOBAL_BRANCH_NAME}
             and branch.active_schema_hash.main != default_branch.active_schema_hash.main
         ]
 
@@ -234,7 +234,7 @@ class Registry:
         self, db: InfrahubDatabase, active_branches: list[Branch] | None = None
     ) -> set[str]:
         """Return a list of branches that were purged from the registry."""
-        active_branches = active_branches or await self.branch_object.get_list(db=db)
+        active_branches = active_branches or await self.branch_object.get_list(db=db, limit=None)
         active_branch_names = [branch.name for branch in active_branches]
         purged_branches: set[str] = set()
 

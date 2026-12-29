@@ -52,7 +52,7 @@ mutation UpdateTicket($id: String!, $ticket_id: NumberAttributeUpdate) {
 
 UPDATE_TICKET_WITH_PROFILE = """
 mutation UpdateTicketProfile($id: String!, $profile_id: String!) {
-    TestingTicketUpdate(data: { id: $id, sequence: { is_default: true }, profiles: [{ id: $profile_id }] }) {
+    TestingTicketUpdate(data: { id: $id, sequence: { is_default: true }, profiles: { peers: [{ id: $profile_id }] } }) {
         ok
         object { sequence { value is_from_profile } }
     }
@@ -71,6 +71,15 @@ TICKETS_WITH_SOURCE = """
 query TicketsWithSource($ids: [ID]) {
     TestingTicket(ids: $ids) {
         edges { node { ticket_id { value source { id display_label } } } }
+    }
+}
+"""
+
+
+TICKET_ID_SOURCES = """
+query TicketIdSources($ids: [ID]) {
+    TestingTicket(ids: $ids) {
+        edges { node { ticket_id { value sources { id } } } }
     }
 }
 """
@@ -145,6 +154,58 @@ class TestPooledSourceRead:
 
         reads = await pooled_numbers(db=db, branch=main_branch, node_id=ticket["id"])
         assert reads["ticket_id"] == pool_source(4000, pool)
+
+    async def test_the_sources_of_a_number_list_its_pool_ahead_of_the_sources_the_user_set(
+        self, db: InfrahubDatabase, main_branch: Branch
+    ) -> None:
+        pool = await new_pool(db=db, name="read-sources", start_range=4500, end_range=4509)
+        account = await create_account(db=db, name="read-sources", password="read-sources")
+        allocated = await create_ticket(
+            db=db, branch=main_branch, title="read-sources", ticket_id={"from_pool": {"id": pool.id}}
+        )
+        with_user_source = await create_ticket(
+            db=db,
+            branch=main_branch,
+            title="read-sources-2",
+            ticket_id={"value": 4505, "from_pool": {"id": pool.id}, "sources": [{"id": account.id}]},
+        )
+
+        data = await execute(
+            db=db,
+            branch=main_branch,
+            source=TICKET_ID_SOURCES,
+            variables={"ids": [allocated["id"], with_user_source["id"]]},
+        )
+
+        assert data
+        reads = {
+            edge["node"]["ticket_id"]["value"]: edge["node"]["ticket_id"] for edge in data["TestingTicket"]["edges"]
+        }
+        assert reads == {
+            4500: {"value": 4500, "sources": [{"id": pool.id}]},
+            4505: {"value": 4505, "sources": [{"id": pool.id}, {"id": account.id}]},
+        }
+
+    async def test_sources_written_back_as_read_list_the_pool_once(
+        self, db: InfrahubDatabase, main_branch: Branch
+    ) -> None:
+        pool = await new_pool(db=db, name="write-back-sources", start_range=4600, end_range=4609)
+        account = await create_account(db=db, name="write-back-sources", password="write-back-sources")
+        ticket = await create_ticket(
+            db=db, branch=main_branch, title="write-back-sources", ticket_id={"from_pool": {"id": pool.id}}
+        )
+
+        await update_ticket(
+            db=db,
+            branch=main_branch,
+            node_id=ticket["id"],
+            ticket_id={"sources": [{"id": pool.id}, {"id": account.id}]},
+        )
+
+        data = await execute(db=db, branch=main_branch, source=TICKET_ID_SOURCES, variables={"ids": [ticket["id"]]})
+        assert data
+        [edge] = data["TestingTicket"]["edges"]
+        assert edge["node"]["ticket_id"] == {"value": 4600, "sources": [{"id": pool.id}, {"id": account.id}]}
 
     async def test_the_pool_is_reported_ahead_of_a_source_the_user_set(
         self, db: InfrahubDatabase, main_branch: Branch
@@ -462,7 +523,7 @@ class TestPooledSourceRead:
 CREATE_TICKET_WITH_PROFILE = """
 mutation CreateTicketProfile($title: String!, $ticket_id: NumberAttributeCreate!, $profile_id: String!) {
     TestingTicketCreate(
-        data: { title: { value: $title }, ticket_id: $ticket_id, profiles: [{ id: $profile_id }] }
+        data: { title: { value: $title }, ticket_id: $ticket_id, profiles: { peers: [{ id: $profile_id }] } }
     ) {
         ok
         object { id sequence { value is_from_profile } }
@@ -472,7 +533,7 @@ mutation CreateTicketProfile($title: String!, $ticket_id: NumberAttributeCreate!
 
 ASSIGN_PROFILE = """
 mutation AssignProfile($id: String!, $profile_id: String!) {
-    TestingTicketUpdate(data: { id: $id, profiles: [{ id: $profile_id }] }) {
+    TestingTicketUpdate(data: { id: $id, profiles: { peers: [{ id: $profile_id }] } }) {
         ok
     }
 }

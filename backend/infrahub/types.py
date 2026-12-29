@@ -10,6 +10,8 @@ from graphene.types.generic import GenericScalar
 from pydantic import EmailStr, HttpUrl, IPvAnyAddress, Json
 
 from infrahub.core import registry
+from infrahub.core.constants import FlagProperty
+from infrahub.graphql.constants import IS_PROTECTED_FILTER_DEPRECATION_REASON
 
 if TYPE_CHECKING:
     from infrahub.core.attribute import BaseAttribute
@@ -89,7 +91,11 @@ class InfrahubDataType:
             filters[f"{name}__{node_prop}__id"] = graphene.ID()
 
         for flag_prop in attr_class._flag_properties:
-            filters[f"{name}__{flag_prop}"] = graphene.Boolean()
+            filters[f"{name}__{flag_prop}"] = graphene.Boolean(
+                deprecation_reason=IS_PROTECTED_FILTER_DEPRECATION_REASON
+                if flag_prop == FlagProperty.IS_PROTECTED.value
+                else None
+            )
 
         return filters
 
@@ -371,9 +377,9 @@ ATTRIBUTE_PYTHON_TYPES: dict[str, type] = {
     "Number": float,  # Numbers can be floats for general use
     "NumberPool": float,  # Numbers can be floats for general use
     "Bandwidth": float,  # Bandwidth in some units, represented as a float
-    "IPHost": IPvAnyAddress,  # type: ignore[dict-item]
+    "IPHost": IPvAnyAddress,
     "IPNetwork": str,
-    "IPAddress": IPvAnyAddress,  # type: ignore[dict-item]
+    "IPAddress": IPvAnyAddress,
     "Boolean": bool,
     "Checkbox": bool,  # Checkboxes represent boolean values
     "List": list[typing.Any],  # Lists can contain any type of items

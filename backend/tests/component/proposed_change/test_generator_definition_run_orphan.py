@@ -72,7 +72,7 @@ class TestGeneratorDefinitionRunToleratesOrphanInstance(TestInfrahubAppWithoutLo
         self,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 
@@ -89,7 +89,7 @@ class TestGeneratorDefinitionRunToleratesOrphanInstance(TestInfrahubAppWithoutLo
         api_admin_token: str,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         sdk_client = InfrahubClient(
             config=Config(
                 api_token=api_admin_token,

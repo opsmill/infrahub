@@ -46,16 +46,17 @@ async def test_database_query_spans_descend_from_the_request_span(
     car_person_data: dict[str, Node],
 ) -> None:
     # The block starts the application first, so the spans of its startup queries are not recorded.
-    with client:
-        with recorded_spans() as exported:
-            response = client.post("/graphql", json={"query": QUERY}, headers=admin_headers)
-            spans = exported.get_finished_spans()
+    with client, recorded_spans() as exported:
+        response = client.post("/graphql", json={"query": QUERY}, headers=admin_headers)
+        spans = exported.get_finished_spans()
 
     assert response.status_code == 200
     edges = response.json()["data"]["TestPerson"]["edges"]
     assert {edge["node"]["name"]["value"] for edge in edges} == {"John", "Jane"}
 
     (server_span,) = [span for span in spans if span.kind is SpanKind.SERVER]
+    assert server_span.name == "POST /graphql"
+    assert (server_span.attributes or {})["http.route"] == "/graphql"
     query_spans = [span for span in spans if span.name == "execute_db_query_with_metadata"]
     assert query_spans
 

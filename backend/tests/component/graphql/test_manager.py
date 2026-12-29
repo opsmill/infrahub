@@ -9,13 +9,25 @@ from infrahub.core.schema import GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.manager import GraphQLSchemaManager
+from infrahub.graphql.mutations.attribute import BaseAttributeCreate, BaseAttributeUpdate
 from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.graphql.types import InfrahubObject
 from infrahub.graphql.types.node import InfrahubObjectWithoutMeta
 
 
-async def test_input_type_registration() -> None:
-    assert registry.input_type is not {}  # noqa
+async def test_input_type_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(registry, "input_type", {})
+
+    class SampleAttributeCreate(BaseAttributeCreate):
+        pass
+
+    class SampleAttributeUpdate(BaseAttributeUpdate):
+        pass
+
+    assert registry.input_type == {
+        "SampleAttributeCreate": SampleAttributeCreate,
+        "SampleAttributeUpdate": SampleAttributeUpdate,
+    }
 
 
 async def test_generate_interface_object(
@@ -101,7 +113,7 @@ async def test_generate_graphql_mutation_create(
     input_type = gqlm.generate_graphql_mutation_create_input(schema=criticality_schema)
     result = gqlm.generate_graphql_mutation_create(schema=criticality_schema, input_type=input_type)
     assert result._meta.name == "TestCriticalityCreate"
-    assert sorted(result._meta.fields.keys()) == ["object", "ok"]
+    assert sorted(result._meta.fields.keys()) == ["action", "affected_nodes", "object", "ok"]
 
 
 async def test_generate_graphql_mutation_update(
@@ -115,7 +127,7 @@ async def test_generate_graphql_mutation_update(
     input_type = gqlm.generate_graphql_mutation_update_input(schema=criticality_schema)
     result = gqlm.generate_graphql_mutation_update(schema=criticality_schema, input_type=input_type)
     assert result._meta.name == "TestCriticalityUpdate"
-    assert sorted(result._meta.fields.keys()) == ["object", "ok"]
+    assert sorted(result._meta.fields.keys()) == ["action", "affected_nodes", "object", "ok"]
 
 
 async def test_generate_object_types(
@@ -163,8 +175,10 @@ async def test_generate_object_types(
     assert sorted(nested_edged_car._meta.fields.keys()) == [
         "node",
         "node_metadata",
+        "ownership",
         "properties",
         "relationship_metadata",
+        "sources",
     ]
     assert str(nested_edged_car._meta.fields["node"].type) == "TestCar"
     assert str(nested_edged_car._meta.fields["properties"].type) == "RelationshipProperty"
@@ -186,8 +200,10 @@ async def test_generate_object_types(
     assert sorted(nested_edged_person._meta.fields.keys()) == [
         "node",
         "node_metadata",
+        "ownership",
         "properties",
         "relationship_metadata",
+        "sources",
     ]
     assert str(nested_edged_person._meta.fields["node"].type) == "TestPerson"
     assert str(nested_edged_person._meta.fields["properties"].type) == "RelationshipProperty"
@@ -213,6 +229,9 @@ async def test_generate_filters(
         "node_metadata__created_at__before",
         "node_metadata__created_by__id",
         "node_metadata__created_by__ids",
+        "node_metadata__owners__ids",
+        "node_metadata__owners__isnull",
+        "node_metadata__sources__ids",
         "node_metadata__updated_at",
         "node_metadata__updated_at__after",
         "node_metadata__updated_at__before",
@@ -310,7 +329,7 @@ async def test_generate_filters(
 
 
 @pytest.mark.parametrize(
-    "schema_changed_at_null,schema_hash_null", [(False, False), (True, False), (False, True), (True, True)]
+    ("schema_changed_at_null", "schema_hash_null"), [(False, False), (True, False), (False, True), (True, True)]
 )
 async def test_branch_caching_hit(
     db: InfrahubDatabase,
@@ -369,8 +388,8 @@ async def test_branch_purge(
     graphql_registry._add_branch_hash(branch_name=active_branch, schema_hash=default_branch.active_schema_hash.main)
     graphql_registry._add_branch_hash(branch_name=purged_branch, schema_hash=default_branch.active_schema_hash.main)
 
-    assert default_branch.active_schema_hash.main in graphql_registry._branch_details_by_hash.keys()
-    assert default_branch.active_schema_hash.main in graphql_registry._branch_name_by_hash.keys()
+    assert default_branch.active_schema_hash.main in graphql_registry._branch_details_by_hash
+    assert default_branch.active_schema_hash.main in graphql_registry._branch_name_by_hash
 
     assert active_branch in graphql_registry._branch_name_by_hash[default_branch.active_schema_hash.main]
     assert purged_branch in graphql_registry._branch_name_by_hash[default_branch.active_schema_hash.main]

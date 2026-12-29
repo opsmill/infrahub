@@ -25,7 +25,7 @@ import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-
 
 export interface RelationshipInputProps extends Omit<PopoverTriggerProps, "value" | "onChange"> {
   className?: string;
-  onChange: (value: Node | PoolValue | null) => void;
+  onChange: (value: Node | null) => void;
   peer: string;
   value: Node | PoolValue | null;
   options?: Array<Node>;
@@ -138,7 +138,7 @@ export const RelationshipInput = ({
             <div className="pt-2">
               <Button
                 variant={"ghost"}
-                className="w-full border-custom-blue-500/10 font-normal text-custom-blue-700 not-data-disabled:data-hovered:bg-custom-blue-500/10"
+                className="w-full border-accent/10 font-normal text-accent not-data-disabled:data-hovered:bg-accent/5"
                 onPress={() => fetchNextPage()}
                 isDisabled={isFetchingNextPage}
               >
@@ -151,7 +151,7 @@ export const RelationshipInput = ({
         {!options && (
           <AddRelationshipAction
             peer={peer}
-            initialObject={addNewInitialObject}
+            currentObject={addNewInitialObject}
             onSuccess={(value) => {
               onChange(value);
               setOpen(false);

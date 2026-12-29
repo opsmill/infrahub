@@ -5,10 +5,7 @@ import { ObjectDetailsCard } from "@/entities/nodes/object/ui/object-details/obj
 
 import { render } from "../../../../../../tests/components/render";
 import { generateNodeAttributeWithMetadata } from "../../../../../../tests/fake/node";
-import { generatePermission } from "../../../../../../tests/fake/permission";
 import { generateAttributeSchema, generateNodeSchema } from "../../../../../../tests/fake/schema";
-
-const permission = generatePermission();
 
 const schemaWithCommit = generateNodeSchema({
   attributes: [generateAttributeSchema({ name: "commit", label: "Commit", order_weight: 1000 })],
@@ -43,11 +40,7 @@ const objectDataWithExtraField: NodeObjectWithMetadata = {
 describe("ObjectDetailsCard", () => {
   it("names itself 'Details' and carries the shared test id when given neither", async () => {
     const component = await render(
-      <ObjectDetailsCard
-        objectSchema={schemaWithCommit}
-        objectData={objectData}
-        permission={permission}
-      />
+      <ObjectDetailsCard objectSchema={schemaWithCommit} objectData={objectData} />
     );
 
     await expect.element(component.getByRole("region", { name: "Details" })).toBeVisible();
@@ -65,7 +58,6 @@ describe("ObjectDetailsCard", () => {
         }
         objectSchema={schemaWithCommit}
         objectData={objectData}
-        permission={permission}
       />
     );
 
@@ -79,11 +71,7 @@ describe("ObjectDetailsCard", () => {
 
   it("renders the fields of the schema it is given", async () => {
     const component = await render(
-      <ObjectDetailsCard
-        objectSchema={schemaWithCommit}
-        objectData={objectData}
-        permission={permission}
-      />
+      <ObjectDetailsCard objectSchema={schemaWithCommit} objectData={objectData} />
     );
 
     await expect.element(component.getByText("Commit", { exact: true })).toBeVisible();
@@ -92,16 +80,11 @@ describe("ObjectDetailsCard", () => {
   it("gives two cards on the same page distinct accessible names", async () => {
     const component = await render(
       <>
-        <ObjectDetailsCard
-          objectSchema={schemaWithCommit}
-          objectData={objectData}
-          permission={permission}
-        />
+        <ObjectDetailsCard objectSchema={schemaWithCommit} objectData={objectData} />
         <ObjectDetailsCard
           title="On this branch"
           objectSchema={schemaWithCommit}
           objectData={objectData}
-          permission={permission}
         />
       </>
     );
@@ -116,7 +99,6 @@ describe("ObjectDetailsCard", () => {
       <ObjectDetailsCard
         objectSchema={schemaWithExtraField}
         objectData={objectDataWithExtraField}
-        permission={permission}
       />
     );
 
@@ -132,11 +114,7 @@ describe("ObjectDetailsCard", () => {
 
   it("offers no extra toggle for a schema that has no extra field", async () => {
     const component = await render(
-      <ObjectDetailsCard
-        objectSchema={schemaWithCommit}
-        objectData={objectData}
-        permission={permission}
-      />
+      <ObjectDetailsCard objectSchema={schemaWithCommit} objectData={objectData} />
     );
 
     await expect.element(component.getByText("Commit", { exact: true })).toBeVisible();

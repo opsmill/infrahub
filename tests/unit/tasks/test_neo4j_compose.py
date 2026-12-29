@@ -16,9 +16,9 @@ from tasks import shared
     ("neo4j_image", "database_image", "expected_edition"),
     [
         (None, None, "community"),
-        ("neo4j:2026.05.0-enterprise", None, "enterprise"),
-        (None, "neo4j:2026.05.0-enterprise", "enterprise"),
-        ("neo4j:2026.05.0-enterprise", "neo4j:2026.05.0-community", "community"),
+        ("neo4j:2026.10.1-enterprise", None, "enterprise"),
+        (None, "neo4j:2026.10.1-enterprise", "enterprise"),
+        ("neo4j:2026.10.1-enterprise", "neo4j:2026.10.1-community", "community"),
     ],
 )
 def test_neo4j_compose_edition(
@@ -47,7 +47,7 @@ def test_neo4j_compose_edition(
         check=True,
     )
     database = json.loads(result.stdout)["services"]["database"]
-    assert database["image"] == f"neo4j:2026.05.0-{expected_edition}"
+    assert database["image"] == f"neo4j:2026.10.1-{expected_edition}"
     enterprise_settings = {
         key: value
         for key, value in database["environment"].items()

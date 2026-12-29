@@ -118,7 +118,7 @@ export interface PoolComboboxProps {
   disabled?: boolean;
   /** Ties a caller's visible label to the trigger. */
   id?: string;
-  onChange: (value: PoolValue | null) => void;
+  onChange: (pool: PoolValue) => void;
 }
 
 /** Picks the pool an allocation is cut from. Renders no layout of its own. */

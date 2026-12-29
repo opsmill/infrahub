@@ -5,7 +5,15 @@ from typing import Any
 from neo4j.graph import Node, Relationship
 
 from infrahub.cli.db import load_export, selected_export
+from infrahub.core.branch import Branch
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from tests.helpers.ownership import load_owner_dataset, site_template
+
+LINEAGE_SET_KEYS = """
+MATCH (s:LineageSet)
+RETURN s.attribute AS attribute, s.identifier AS identifier, s.direction AS direction
+"""
 
 
 class TestSelectedExportAndLoad:
@@ -75,3 +83,25 @@ class TestSelectedExportAndLoad:
         after_details = await self._get_after_vertex_and_edge_count_data(db=db)
 
         assert before_details == after_details
+
+
+async def _lineage_set_keys(db: InfrahubDatabase) -> list[tuple[str | None, str | None, str | None]]:
+    rows = await db.execute_query(query=LINEAGE_SET_KEYS)
+    return sorted(((row["attribute"], row["identifier"], row["direction"]) for row in rows), key=str)
+
+
+async def test_export_and_load_keep_the_key_of_each_lineage_set(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    """A template gives owners to its nodes, to their name and to their children, so it holds one set of each key."""
+    dataset = await load_owner_dataset(db=db, default_branch=default_branch)
+    await site_template(db=db, default_branch=default_branch, dataset=dataset)
+    keys = [("name", None, None), (None, "parent__child", "inbound"), (None, None, None)]
+    assert await _lineage_set_keys(db=db) == keys
+
+    with TemporaryDirectory() as temp_dir:
+        export_dir = await selected_export(db=db, kinds=[], uuids=[], export_dir=Path(temp_dir), query_limit=20)
+        await db.execute_query("MATCH (n) DETACH DELETE n")
+        await load_export(db=db, export_dir=export_dir, query_limit=10)
+
+    assert await _lineage_set_keys(db=db) == keys

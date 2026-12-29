@@ -12,8 +12,11 @@ from infrahub.tasks.registry import refresh_branches
 
 from .constants import TAG_NAMESPACE, WorkflowTag
 
+WORKFLOW_TYPE_TAG_PREFIX = WorkflowTag.WORKFLOWTYPE.render(identifier="")
+
 if TYPE_CHECKING:
     import logging
+    from collections.abc import Iterable
 
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubComponent
@@ -62,6 +65,10 @@ async def add_tags(
         new_tags.add(WorkflowTag.DATABASE_CHANGE.render())
     async with AsyncClientContext.get_or_create() as client_ctx:
         await client_ctx.client.update_flow_run(flow_run_id=current_flow_run_id, tags=list(new_tags))
+
+
+def workflow_type_tags(run_tags: Iterable[str]) -> list[str]:
+    return [tag for tag in run_tags if tag.startswith(WORKFLOW_TYPE_TAG_PREFIX)]
 
 
 async def add_branch_tag(branch_name: str) -> None:

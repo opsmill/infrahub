@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 class TestProposedChangeThreadEvents(TestInfrahubApp):
     @pytest.fixture(scope="class")
-    async def prefect_client(self, prefect_test_fixture: None) -> AsyncGenerator[PrefectClient, None]:
+    async def prefect_client(self, prefect_test_fixture: None) -> AsyncGenerator[PrefectClient]:
         async with get_client(sync_client=False) as client:
             yield client
 

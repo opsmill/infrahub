@@ -1,6 +1,7 @@
 import importlib
 import inspect
-from typing import Any, Awaitable, TypeVar
+from collections.abc import Awaitable
+from typing import Any, Self, TypeVar
 from uuid import UUID
 
 from prefect import Flow
@@ -9,7 +10,6 @@ from prefect.client.schemas.actions import DeploymentScheduleCreate
 from prefect.client.schemas.objects import ConcurrencyLimitStrategy, FlowRun
 from prefect.client.schemas.schedules import CronSchedule
 from pydantic import BaseModel, Field
-from typing_extensions import Self
 
 from infrahub import __version__
 
@@ -78,11 +78,11 @@ class WorkflowDefinition(BaseModel):
             "tags": self.get_tags(),
             "concurrency_limit": self.concurrency_limit,
             "work_queue_name": self.default_priority.queue_name,
+            # A task worker reuses only the deployments saved by its own version.
+            "version": __version__,
         }
         if self.concurrency_limit_strategy:
             payload["concurrency_options"] = {"collision_strategy": self.concurrency_limit_strategy}
-        if self.type == WorkflowType.CORE:
-            payload["version"] = __version__
         if self.cron:
             payload["schedules"] = [DeploymentScheduleCreate(schedule=CronSchedule(cron=self.cron))]
 

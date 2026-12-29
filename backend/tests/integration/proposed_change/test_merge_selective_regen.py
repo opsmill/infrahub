@@ -31,8 +31,10 @@ from infrahub.dependencies.registry import get_component_registry
 from infrahub.git import InfrahubRepository
 from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 from tests.adapters.workflow import WorkflowRecorder
@@ -68,6 +70,7 @@ UNRELATED_KIND = "TestUnrelated"
 FINGERPRINT = "fingerprint-computed"
 TRANSFORM_DEPENDENCIES = ["templates/device.j2", "queries/device_jinja.gql"]
 GENERATOR_DEPENDENCIES = ["generators/device.py"]
+CHECK_DEPENDENCIES = ["checks/device.py"]
 # A generator records the nodes it writes in a group named "<definition name>-<md5 hex>".
 GENERATOR_TRACKING_GROUP = "device-generator-0123456789abcdef0123456789abcdef"
 
@@ -150,7 +153,7 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         self,
         workflow_local: Any,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         # workflow_local scopes build_workflow to the live local backend; depend on it so it runs
         # first, then re-scope to the recorder as the inner (active) provider for the follow-up.
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
@@ -161,14 +164,14 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         workflow_recorder.reset()
 
     @pytest.fixture(scope="class", autouse=True)
-    def enable_selective(self) -> Generator[None, None, None]:
+    def enable_selective(self) -> Generator[None]:
         original = config.SETTINGS.main.selective_execution_after_merge
         config.SETTINGS.main.selective_execution_after_merge = True
         yield
         config.SETTINGS.main.selective_execution_after_merge = original
 
     @pytest.fixture(scope="class", autouse=True)
-    def disable_diff_update(self) -> Generator[None, None, None]:
+    def disable_diff_update(self) -> Generator[None]:
         # The follow-up short-circuits after dispatch when this is off, so the scenarios never enter
         # the diff-update machinery that is out of scope here.
         original = config.SETTINGS.main.diff_update_after_merge
@@ -205,8 +208,8 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         commit = repo.get_commit_value(branch_name="main")
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transform = await client.get(kind=CoreTransformJinja2, name__value="render-jinja")
         # A trustworthy, complete dependency closure keeps the transform's artifact definition on the
@@ -480,7 +483,7 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
         self,
         workflow_local: Any,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[_GeneratorWritingRecorder, None]:
+    ) -> AsyncGenerator[_GeneratorWritingRecorder]:
         # workflow_local scopes build_workflow to the live local backend; depend on it so it runs
         # first, then re-scope to the recorder as the inner (active) provider for the follow-up.
         with override_workflow(_GeneratorWritingRecorder(), dependency_provider=dependency_provider) as recorder:
@@ -508,10 +511,34 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
         await self._make_generator(
             db, name="device-generator", query_name="GetGenDevice", group=group, repo_node=repo_node
         )
+        check_definition = await Node.init(db=db, schema=InfrahubKind.CHECKDEFINITION)
+        await check_definition.new(
+            db=db,
+            name="device-check",
+            repository=repo_node,
+            query=query.id,
+            targets=group,
+            file_path="checks/device.py",
+            class_name="DeviceCheck",
+            parameters={"name": "name__value"},
+            fingerprint=FINGERPRINT,
+            dependencies=CHECK_DEPENDENCIES,
+            dependencies_complete=True,
+        )
+        await check_definition.save(db=db)
+        for device in (device1, device2):
+            instance = await Node.init(db=db, schema=InfrahubKind.CHECKINSTANCE)
+            await instance.new(
+                db=db, name=f"device-check {device.name.value}", definition=check_definition, object=device
+            )
+            await instance.save(db=db)
+            await self._make_query_group(
+                db, name=f"check-qg-{device.name.value}", query_id=query.id, member=device, subscriber=instance
+            )
         await create_branch(branch_name=SOURCE_BRANCH, db=db)
-        return {"device1_id": device1.id, "device2_id": device2.id}
+        return {"device1_id": device1.id, "device2_id": device2.id, "check_definition_id": check_definition.id}
 
-    async def test_generator_output_regenerates_only_the_artifacts_of_the_members_it_wrote(
+    async def test_generator_output_runs_only_the_artifacts_and_checks_of_the_members_it_wrote(
         self,
         dataset: dict[str, Any],
         db: InfrahubDatabase,
@@ -520,7 +547,7 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
         memory_cache: MemoryCache,
         workflow_recorder: _GeneratorWritingRecorder,
     ) -> None:
-        """The artifact reading what an after-merge generator wrote regenerates for that member alone."""
+        """The artifact and the check reading what an after-merge generator wrote run for that member alone."""
 
         async def generator_writes() -> None:
             written = await NodeManager.get_one(db=db, id=dataset["device1_id"], kind=DEVICE_KIND, raise_on_error=True)
@@ -564,6 +591,11 @@ class TestGeneratorOutputSelection(_MergeSelectiveRegenBase):
             for request in self._artifact_requests(workflow_recorder)
         ] == [("device-artifact", [dataset["device1_id"]])]
         assert workflow_recorder.get_submit_calls_for(TRIGGER_ARTIFACT_DEFINITION_GENERATE) == []
+        assert [
+            (call["parameters"]["model"].check_definition_id, call["parameters"]["model"].target_members)
+            for call in workflow_recorder.get_submit_calls_for(REQUEST_CHECK_DEFINITION_RUN)
+        ] == [(dataset["check_definition_id"], [dataset["device1_id"]])]
+        assert workflow_recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN) == []
         assert await self._stored_diff_ids(db=db, default_branch=default_branch) == stored_before
 
 

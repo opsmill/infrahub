@@ -8,6 +8,7 @@ from prefect import Flow
 
 from infrahub.context import InfrahubContext
 from infrahub.events.models import EventContext
+from infrahub.utils import unwrap_optional
 
 
 def inject_context_parameter(
@@ -49,11 +50,18 @@ def load_flow_function(module_path: str, flow_name: str) -> Flow:
 
 
 def get_parameter_name(func: Flow, types: list[Any]) -> str | None:
+    """Return the name of the first parameter annotated with one of ``types``, optional or not."""
     sig = inspect.signature(func)
     for sig_param in sig.parameters.values():
-        if sig_param.annotation in types:
+        if _without_none(sig_param.annotation) in types:
             return sig_param.name
     return None
+
+
+def _without_none(annotation: object) -> object:
+    if isinstance(annotation, str):
+        return annotation.removesuffix(" | None")
+    return unwrap_optional(annotation)
 
 
 def has_parameter(func: Flow, types: list[Any]) -> bool:

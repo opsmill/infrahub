@@ -33,6 +33,7 @@ def build_permission_manager(granted: list[ObjectPermission]) -> PermissionManag
             permissions=AssignedPermissions(global_permissions=[], object_permissions=granted),
             default_branch_name=DEFAULT_BRANCH,
         ),
+        loaded_permissions=AssignedPermissions(global_permissions=[], object_permissions=granted),
     )
 
 

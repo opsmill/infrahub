@@ -1,21 +1,19 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Self
 
 from infrahub.core.constants import InfrahubKind, MutationAction
 from infrahub.core.manager import NodeManager
 from infrahub.database import retry_db_transaction, within_transaction
 from infrahub.exceptions import ValidationError
+from infrahub.pools.number_pool_locker import NumberPoolLock
 from infrahub.pools.number_pool_range_validation import validate_number_pool_range
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.number_pool_space import attribute_domain
 
-from ...main import InfrahubMutation
+from ...main import InfrahubMutation, check_delete
 from .common import (
     SCHEMA_POOL_RANGES_REFUSED,
-    pool_lock,
     pool_target_attribute,
     pool_target_lock,
     range_bounds,
@@ -27,6 +25,8 @@ from .common import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from graphene import InputObjectType
     from graphql import GraphQLResolveInfo
 
@@ -74,7 +74,9 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
                 kind=str(pool.get_attribute("node").value),
                 attribute_name=str(pool.get_attribute("node_attribute").value),
             ),
-            pool_lock(pool_id=pool_id),
+            NumberPoolLock(db=graphql_context.db).changing(
+                pool_id=pool_id, pool_name=str(pool.get_attribute("name").value)
+            ),
             graphql_context.db.start_transaction() as dbt,
         ):
             range_node, result = await super().mutate_create(
@@ -99,6 +101,7 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         graphql_context: GraphqlContext = info.context
         pool = await cls._get_editable_pool(db=db, range_node=obj)
@@ -109,7 +112,7 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
                 kind=str(pool.get_attribute("node").value),
                 attribute_name=str(pool.get_attribute("node_attribute").value),
             ),
-            pool_lock(pool_id=pool_id),
+            NumberPoolLock(db=db).changing(pool_id=pool_id, pool_name=str(pool.get_attribute("name").value)),
             within_transaction(db=db) as dbt,
         ):
             # Re-read under the lock so the bounds compared below are the ones a concurrent range write stored.
@@ -118,7 +121,13 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
             )
             stored_bounds = (obj.get_attribute("start").value, obj.get_attribute("end").value)
             range_node, result = await super()._call_mutate_update(
-                info=info, data=data, branch=branch, db=dbt, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+                info=info,
+                data=data,
+                branch=branch,
+                db=dbt,
+                obj=obj,
+                skip_uniqueness_check=skip_uniqueness_check,
+                sent_fields=sent_fields,
             )
             if await cls._get_pool_id(db=dbt, range_node=range_node) != pool_id:
                 raise ValidationError(input_value="The field 'pool' can't be changed.")
@@ -139,9 +148,18 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
         pool = await cls._get_editable_pool(db=graphql_context.db, range_node=obj)
         pool_id = pool.get_id()
 
-        async with pool_lock(pool_id=pool_id), graphql_context.db.start_transaction() as dbt:
+        async with (
+            NumberPoolLock(db=graphql_context.db).changing(
+                pool_id=pool_id, pool_name=str(pool.get_attribute("name").value)
+            ),
+            graphql_context.db.start_transaction() as dbt,
+        ):
             deleted = await NodeManager.delete(
-                db=dbt, branch=branch, nodes=[obj], user_id=graphql_context.assigned_user_id
+                db=dbt,
+                branch=branch,
+                nodes=[obj],
+                user_id=graphql_context.assigned_user_id,
+                before_delete=check_delete(branch=branch, permissions=graphql_context.permissions, requested=obj),
             )
             ranges = await NumberPoolRepository(db=dbt).get_ranges(pool_id=pool_id)
             await refuse_ranges_leaving_held_numbers(

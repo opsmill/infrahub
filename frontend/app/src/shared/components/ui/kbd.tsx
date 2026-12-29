@@ -12,6 +12,8 @@ export type KbdKey =
   | "escape"
   | "tab";
 
+export const MODIFIER_KEY: KbdKey = navigator.userAgent.includes("Macintosh") ? "command" : "ctrl";
+
 export const kbdKeysMap: Record<KbdKey, string> = {
   command: "⌘",
   shift: "⇧",

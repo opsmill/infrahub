@@ -22,6 +22,7 @@ from infrahub.proposed_change.branch_diff import set_diff_summary_cache
 from infrahub.proposed_change.models import (
     RequestProposedChangePipeline,
     RequestProposedChangeRefreshArtifacts,
+    RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
 )
 from infrahub.proposed_change.tasks import run_generators, run_proposed_change_pipeline
@@ -32,23 +33,27 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.workflows.catalogue import (
     REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
+    REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-    REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
 )
 from tests.adapters.cache import MemoryCache
 from tests.adapters.delivery_state import build_idle_delivery_state
 from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.repository_record_store import build_in_memory_recorder
+from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.graphql import graphql_mutation, graphql_query
 from tests.helpers.repository_activity import activity_run
 from tests.helpers.test_app import TestInfrahubApp
+from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
     from infrahub.database import InfrahubDatabase
@@ -203,8 +208,7 @@ class TestProposedChange(TestInfrahubApp):
         self,
         prepare_proposed_change: str,
         db: InfrahubDatabase,
-        test_client: InfrahubTestClient,
-        client: InfrahubClient,
+        dependency_provider: Provider,
         context: InfrahubContext,
     ) -> None:
         model = RequestProposedChangePipeline(
@@ -213,56 +217,30 @@ class TestProposedChange(TestInfrahubApp):
             destination_branch="main",
             proposed_change=prepare_proposed_change,
         )
-        with patch(
-            "infrahub.services.adapters.workflow.local.WorkflowLocalExecution.submit_workflow"
-        ) as mock_submit_workflow:
-            await run_proposed_change_pipeline(model=model, context=context)
+        with override_workflow(HoldingWorkflowExecution(), dependency_provider=dependency_provider) as workflow:
+            with workflow.hold() as before:
+                await run_proposed_change_pipeline(model=model, context=context)
 
-            expected_calls_before_data_changes = [
-                call(
-                    workflow=REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-                    parameters=ANY,
-                    context=ANY,
-                ),
-                call(
-                    workflow=REQUEST_PROPOSED_CHANGE_USER_TESTS,
-                    parameters=ANY,
-                    context=ANY,
-                ),
+            assert [request.workflow for request in before] == [
+                REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
+                REQUEST_PROPOSED_CHANGE_USER_TESTS,
+                SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
             ]
-            mock_submit_workflow.assert_has_calls(expected_calls_before_data_changes)
-            mock_submit_workflow.reset_mock()
+            await workflow.run(held=before[2])
 
-            # Add an object to the source_branch to modify the data
             obj = await Node.init(db=db, schema=InfrahubKind.TAG, branch="change1")
             await obj.new(db=db, name="ci-pipeline-01", description="for use within tests")
             await obj.save(db=db)
 
-            await run_proposed_change_pipeline(model=model, context=context)
+            with workflow.hold() as after:
+                await run_proposed_change_pipeline(model=model, context=context)
 
-            expected_calls_after_data_changes = [
-                call(
-                    workflow=REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
-                    parameters=ANY,
-                    context=ANY,
-                ),
-                call(
-                    workflow=REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
-                    parameters=ANY,
-                    context=ANY,
-                ),
-                call(
-                    workflow=REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
-                    parameters=ANY,
-                    context=ANY,
-                ),
-                call(
-                    workflow=REQUEST_PROPOSED_CHANGE_USER_TESTS,
-                    parameters=ANY,
-                    context=ANY,
-                ),
+            assert [request.workflow for request in after] == [
+                REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
+                REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
+                REQUEST_PROPOSED_CHANGE_USER_TESTS,
+                SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
             ]
-            mock_submit_workflow.assert_has_calls(expected_calls_after_data_changes)
 
     async def test_run_generators_validate_requested_jobs(
         self,
@@ -309,6 +287,21 @@ class TestProposedChange(TestInfrahubApp):
                         )
                     },
                     context=ANY,
+                ),
+                call(
+                    workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
+                    context=ANY,
+                    parameters={
+                        "model": RequestProposedChangeRepositoryChecks(
+                            proposed_change=model.proposed_change,
+                            source_branch=model.source_branch,
+                            source_branch_sync_with_git=model.source_branch_sync_with_git,
+                            destination_branch=model.destination_branch,
+                            branch_diff=model.branch_diff,
+                            run_internal_checks=True,
+                            run_user_checks=True,
+                        )
+                    },
                 ),
             ]
             mock_submit_workflow.assert_has_calls(expected_calls)

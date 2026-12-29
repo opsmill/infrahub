@@ -105,7 +105,7 @@ describe("NumberPoolCreateForm", () => {
         node: { value: "InfraSubinterface" },
         node_attribute: { value: "unit_id" },
         allocation_scope: { value: ["device"] },
-        ranges: [{ start: 100, end: 199, allocation_weight: 10 }],
+        ranges: { peers: [{ start: 100, end: 199, allocation_weight: 10 }] },
       },
       processErrorMessage: expect.any(Function),
     });
@@ -145,5 +145,32 @@ describe("NumberPoolCreateForm", () => {
     await expect
       .element(component.getByRole("spinbutton", { name: "End of range 1" }))
       .toHaveValue(199);
+  });
+
+  test("scrolls the backend's refusal into view when the form is scrolled away from it", async () => {
+    // GIVEN
+    mockCreate({ error: "Range 100-199 ends above the attribute's max_value (150)" });
+    const component = await render(
+      <div data-testid="scroll-area" className="h-50 overflow-auto p-3">
+        <NumberPoolCreateForm />
+      </div>
+    );
+    await fillValidPool(component);
+    const scrollArea = component.getByTestId("scroll-area").element();
+    scrollArea.scrollTop = 0;
+
+    // WHEN
+    await component.getByRole("button", { name: "Save" }).click();
+
+    // THEN
+    const getFooterTop = () =>
+      component
+        .getByRole("button", { name: "Save" })
+        .element()
+        .closest("[data-form-actions]")
+        ?.getBoundingClientRect().top ?? Number.NEGATIVE_INFINITY;
+    const getAlertBox = () => component.getByRole("alert").element().getBoundingClientRect();
+    await expect.poll(() => getAlertBox().bottom).toBeLessThanOrEqual(getFooterTop());
+    expect(getAlertBox().top).toBeGreaterThanOrEqual(scrollArea.getBoundingClientRect().top);
   });
 });

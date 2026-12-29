@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -101,7 +101,26 @@ RENDER_CASES = [
 @pytest.mark.parametrize("case", RENDER_CASES, ids=lambda case: case.name)
 def test_should_render_instance_contract(case: RenderCase, generator_selector: GeneratorSelector) -> None:
     rendered = generator_selector._should_render(
-        subscriber_id=case.subscriber_id, regenerate_all_members=case.regenerate_all_members, impacted=case.impacted
+        subscriber_id=case.subscriber_id,
+        subscribed=False,
+        regenerate_all_members=case.regenerate_all_members,
+        impacted=case.impacted,
     )
 
     assert rendered is case.expected
+
+
+async def test_subscribers_are_loaded_without_their_groups(
+    generator_selector: GeneratorSelector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filter_calls: list[dict[str, Any]] = []
+
+    async def record_filters(**kwargs: Any) -> list[Any]:
+        filter_calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(generator_selector.client, "filters", record_filters)
+
+    await generator_selector._map_subscribers_by_member(definition=_generator_definition(), target_branch=TARGET_BRANCH)
+
+    assert [call["include"] for call in filter_calls] == [["object"]]

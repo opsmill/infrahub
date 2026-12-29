@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 class TestEventRulesAndActions:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI, data_topology: TopologyHandle) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI, data_topology: TopologyHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("events-rules-actions")
         await branch_api.create(name)
         yield name

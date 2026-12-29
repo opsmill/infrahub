@@ -8,6 +8,7 @@ import {
 import type { PaginationParams } from "@/shared/api/types";
 
 import { BRANCHES_PER_PAGE } from "@/entities/branches/api/get-branches-from-api";
+import { getActiveMergeStatus } from "@/entities/branches/domain/rules/get-active-merge-status";
 import {
   type GetBranchesParams,
   getAllBranches,
@@ -52,6 +53,14 @@ export function getAllBranchesQueryOptions() {
   });
 }
 
-export function useGetBranches() {
-  return useQuery(getAllBranchesQueryOptions());
+const MERGE_REFRESH_INTERVAL_MS = 10_000;
+
+export function useGetBranches({ watchMerge = false } = {}) {
+  return useQuery({
+    ...getAllBranchesQueryOptions(),
+    refetchInterval: watchMerge
+      ? ({ state }) =>
+          state.data && getActiveMergeStatus(state.data) ? MERGE_REFRESH_INTERVAL_MS : false
+      : false,
+  });
 }

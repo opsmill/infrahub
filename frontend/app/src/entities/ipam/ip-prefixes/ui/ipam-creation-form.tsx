@@ -1,8 +1,13 @@
 import { toast } from "react-toastify";
+import * as R from "remeda";
 
 import { NodeForm, type NodeFormProps } from "@/shared/components/form/node-form";
+import type { FormFieldValue } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
-import { getCreateMutationFromFormData } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
+import {
+  getCreateObjectPayload,
+  getPoolAllocationPayload,
+} from "@/shared/components/form/utils/mutations/object-payload";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
@@ -11,12 +16,16 @@ import { useGetNextIpAddressAvailable } from "@/entities/ipam/ip-addresses/ui/qu
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
 import { useGetNextIpPrefixAvailable } from "@/entities/ipam/ip-prefixes/ui/queries/get-next-ip-prefix-available.query";
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { EMPTY_LINEAGE_METADATA_NODES } from "@/entities/nodes/object/domain/model/node-metadata";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { buildAllocateResourceInput } from "@/entities/resource-manager/domain/build-allocate-resource-input";
 import { getAllocateMutationNameFromSchema } from "@/entities/resource-manager/domain/rules/get-allocate-mutation-name-from-schema";
 import { useAllocateResourceMutation } from "@/entities/resource-manager/ui/queries/allocate-resource.mutation";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
+
+const METADATA_FROM_POOL_REASON =
+  "Owners and sources can't be set when the value comes from a pool";
 
 export interface IpamCreationFormProps extends NodeFormProps {}
 
@@ -52,6 +61,8 @@ function IpamCreationForm(props: IpamCreationFormProps) {
   }
 
   const nextIpValue = isIpPrefixSchema ? nextIpPrefix : nextIpAddress;
+  const metadataDisabledReason = (values: Record<string, FormFieldValue>) =>
+    values[ipFieldName]?.source?.type === "pool" ? METADATA_FROM_POOL_REASON : undefined;
 
   const onSuccess: NodeFormProps["onSuccess"] = (newNode) => {
     const nodeLabel = getNodeLabel(newNode);
@@ -76,6 +87,7 @@ function IpamCreationForm(props: IpamCreationFormProps) {
   return (
     <NodeForm
       {...props}
+      metadataDisabledReason={metadataDisabledReason}
       currentObject={
         nextIpValue
           ? {
@@ -84,19 +96,20 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 value: nextIpValue,
                 is_default: false,
                 is_from_profile: false,
-                is_protected: false,
                 is_visible: true,
                 owner: null,
                 source: null,
                 updated_at: new Date().toISOString(),
+                updated_by: null,
+                ownership: null,
+                sources: EMPTY_LINEAGE_METADATA_NODES,
+                permissions: null,
               } satisfies NodeAttributeWithMetadata,
             }
           : props.currentObject
       }
-      onSubmit={async ({ fields, formData }) => {
-        // Remove the IP field if it's being allocated from a pool
-        const formFieldsWithoutIpField = fields.filter(({ name }) => name !== ipFieldName);
-        const fieldDataForIpField = formData[ipFieldName];
+      onSubmit={async ({ submittedValues, initialValues, objectLineageMetadata }) => {
+        const fieldDataForIpField = submittedValues[ipFieldName];
         const allocateMutationName = getAllocateMutationNameFromSchema(props.schema);
 
         if (fieldDataForIpField?.source?.type === "pool" && allocateMutationName) {
@@ -108,7 +121,11 @@ function IpamCreationForm(props: IpamCreationFormProps) {
                 poolId: fieldDataForIpField.source.id,
                 poolKind: fieldDataForIpField.source.kind,
                 poolFieldValue: fieldDataForIpField.value,
-                nodeData: getCreateMutationFromFormData(formFieldsWithoutIpField, formData),
+                nodeData: getPoolAllocationPayload({
+                  objectSchema: props.schema,
+                  initialValues,
+                  submittedValues: R.omit(submittedValues, [ipFieldName]),
+                }),
               }),
             },
             {
@@ -120,7 +137,12 @@ function IpamCreationForm(props: IpamCreationFormProps) {
           await createObject.mutateAsync(
             {
               objectKind: props.schema.kind as string,
-              data: getCreateMutationFromFormData(fields, formData),
+              data: getCreateObjectPayload({
+                objectSchema: props.schema,
+                initialValues,
+                submittedValues,
+                objectLineageMetadata,
+              }),
             },
             {
               onSuccess,

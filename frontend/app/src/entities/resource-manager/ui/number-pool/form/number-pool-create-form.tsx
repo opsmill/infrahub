@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import type { CoreNumberPoolCreateInput } from "@/shared/api/graphql/generated/types";
+import { getRelationshipManyPayload } from "@/shared/api/graphql/relationship-payload";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
@@ -30,7 +31,10 @@ export function NumberPoolCreateForm({ onSuccess, onCancel }: NumberPoolCreateFo
     await createObject.mutateAsync(
       {
         objectKind: NUMBER_POOL_KIND,
-        data: values satisfies CoreNumberPoolCreateInput,
+        data: {
+          ...values,
+          ranges: getRelationshipManyPayload(values.ranges),
+        } satisfies CoreNumberPoolCreateInput,
         processErrorMessage: (message) => form.setError("root.server", { type: "server", message }),
       },
       {

@@ -50,6 +50,18 @@ SOURCE_SELECTION_CASES = [
         expected=MetadataOptions.SOURCE,
     ),
     SourceSelectionCase(
+        name="sources_on_a_number_attribute_reads_the_tracking_pool_only",
+        node_fields={"ticket_id": {"value": None, "sources": {"id": None}}},
+        schema=TICKET,
+        expected=MetadataOptions.TRACKING_POOL,
+    ),
+    SourceSelectionCase(
+        name="sources_on_a_text_attribute_reads_no_metadata",
+        node_fields={"title": {"value": None, "sources": {"id": None}}},
+        schema=TICKET,
+        expected=MetadataOptions.NONE,
+    ),
+    SourceSelectionCase(
         name="owner_on_a_number_attribute_does_not_read_the_pool",
         node_fields={"ticket_id": {"value": None, "owner": {"id": None}}},
         schema=TICKET,

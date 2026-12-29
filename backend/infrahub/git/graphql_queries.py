@@ -6,17 +6,17 @@ from pydantic import BaseModel
 from infrahub.core.constants import InfrahubKind
 from infrahub.git.models import GitRepoNode
 
-STORED_USER_CHECK_QUERY = """
-query StoredUserCheck($validator_id: ID!, $name: String!) {
-  CoreStandardCheck(validator__ids: [$validator_id], name__value: $name, kind__value: "CheckDefinition") {
+STORED_USER_CHECK_QUERY = """query StoredUserCheck($validator_id: ID!, $check_instance_id: String!) {
+  CoreStandardCheck(
+    validator__ids: [$validator_id], check_instance_id__value: $check_instance_id, kind__value: "CheckDefinition"
+  ) {
     edges {
       node {
         id
       }
     }
   }
-}
-"""
+}"""
 
 
 class GitRepositoryNodeQuery(BaseModel):
@@ -53,20 +53,16 @@ class GitRepositoryNodeQuery(BaseModel):
 
 
 class StoredUserCheckQuery(BaseModel):
-    """Look up the check that a user check stored in its validator under its name.
-
-    The name is a member's display label, so it is bound as a variable: the SDK writes an inline filter value that
-    starts with `$` as a variable reference.
-    """
+    """Look up the check that a user check stored in its validator for its check instance."""
 
     validator_id: str
-    name: str
+    check_instance_id: str
 
     def render_query(self) -> str:
         return STORED_USER_CHECK_QUERY
 
     def variables(self) -> dict[str, str]:
-        return {"validator_id": self.validator_id, "name": self.name}
+        return {"validator_id": self.validator_id, "check_instance_id": self.check_instance_id}
 
     def parse_response(self, response: dict[str, Any]) -> str | None:
         edges = (response.get(InfrahubKind.STANDARDCHECK) or {}).get("edges") or []

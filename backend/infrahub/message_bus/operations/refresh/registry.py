@@ -1,3 +1,4 @@
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.log import get_logger
 from infrahub.message_bus import messages
 from infrahub.tasks.registry import refresh_branches
@@ -32,3 +33,8 @@ async def rebased_branch(message: messages.RefreshRegistryRebasedBranch) -> None
 
     component = await get_component()
     await component.refresh_schema_hash()
+
+
+async def staged_schema(message: messages.RefreshRegistryStagedSchema) -> None:
+    # The sending process acts on its own message too, because dropping an entry sends nothing and so cannot loop.
+    get_staged_schema_cache().clear(branch=message.branch)

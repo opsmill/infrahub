@@ -45,7 +45,7 @@ class TestProfileOnGeneric:
         infrahub_client: InfrahubClient,
         data_sites: SitesHandle,
         data_profiles_groups: ProfilesGroupsHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name()
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name
@@ -66,14 +66,14 @@ class TestProfileOnGeneric:
         await expect(admin_page.get_by_label("Description")).to_be_visible()
         await expect(admin_page.get_by_label("MTU")).to_be_visible()
         await expect(admin_page.get_by_label("Enabled")).to_be_visible()
-        await expect(admin_page.get_by_label("Status")).to_be_visible()
+        await expect(admin_page.get_by_label("Status", exact=True)).to_be_visible()
         await expect(admin_page.get_by_label("Role")).to_be_visible()
 
         # verify Interface L2 mandatory attributes and relationships are not visible
         await expect(admin_page.get_by_label("Layer2 Mode *")).not_to_be_visible()
         await expect(admin_page.get_by_label("Speed *")).not_to_be_visible()
         await expect(admin_page.get_by_label("Untagged VLAN")).not_to_be_visible()
-        await expect(admin_page.get_by_label("sheet").get_by_text("Tagged VLANs")).to_be_visible()
+        await expect(admin_page.get_by_label("sheet").get_by_text("Tagged VLANs", exact=True)).to_be_visible()
         await expect(admin_page.get_by_label("Device *")).not_to_be_visible()
 
     async def test_create_interface_l2_profile(self, admin_page: Page, branch: str) -> None:
@@ -86,10 +86,10 @@ class TestProfileOnGeneric:
 
         # fill and submit form
         await admin_page.get_by_label("Profile Name *").fill(PROFILE_NAME)
-        await admin_page.get_by_label("Profile Priority").fill("2000")
+        await admin_page.get_by_label("Priority", exact=True).fill("2000")
         await admin_page.get_by_label("MTU").fill("256")
         await admin_page.get_by_role("group", name="Enabled").locator("label").filter(has_text="True").click()
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_text("Provisioning").click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("InfraInterfaceL2 created")).to_be_visible()
@@ -104,8 +104,8 @@ class TestProfileOnGeneric:
 
         # fill and submit form
         await admin_page.get_by_label("Profile Name *").fill(GENERIC_PROFILE_NAME)
-        await admin_page.get_by_label("Profile Priority").fill("2000")
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Priority", exact=True).fill("2000")
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_text("Maintenance", exact=True).click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("InfraInterface created")).to_be_visible()
@@ -117,7 +117,11 @@ class TestProfileOnGeneric:
         await expect(admin_page.get_by_text("Profile Priority2000")).to_be_visible()
         await expect(admin_page.get_by_text("MTU256")).to_be_visible()
         await expect(
-            admin_page.locator("div").filter(has_text=re.compile(r"^Enabled$")).locator("svg").first
+            admin_page.get_by_role("term")
+            .filter(has_text=re.compile(r"^Enabled$"))
+            .locator("xpath=following-sibling::dd[1]")
+            .locator("svg")
+            .first
         ).to_be_visible()
         await expect(admin_page.get_by_text("Provisioning", exact=True)).to_be_visible()
 

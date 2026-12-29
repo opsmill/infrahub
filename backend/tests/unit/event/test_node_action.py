@@ -83,7 +83,7 @@ def test_truncation_drops_peer_entries_not_node_scoped_entries() -> None:
     assert [item["infrahub.attribute.name"] for item in attribute_entries] == ["description"]
 
     parent_entries = [item for item in related if item["prefect.resource.role"] == "infrahub.node.parent"]
-    assert [item["infrahub.parent.id"] for item in parent_entries] == [event.changelog.parent.node_id]  # type: ignore[union-attr]
+    assert [item["infrahub.parent.id"] for item in parent_entries] == [event.changelog.parent.node_id]
 
     # Far more peers than remaining slots: the per-peer related-node entries are
     # all dropped (only the node's own remains) and every remaining slot goes to
@@ -120,7 +120,7 @@ def test_small_changelog_keeps_every_peer_entry() -> None:
 
     related = event.get_related()
 
-    peer_ids = [peer.peer_id for peer in event.changelog.relationships["tagged_vlans"].peers]  # type: ignore[union-attr]
+    peer_ids = [peer.peer_id for peer in event.changelog.relationships["tagged_vlans"].peers]
 
     relationship_peer_ids = [
         item["infrahub.relationship.peer_id"]

@@ -134,13 +134,12 @@ ENV PATH="/.venv/bin:${PATH}" \
     INFRAHUB_FRONTEND_DIRECTORY="/opt/infrahub/frontend/app" \
     INFRAHUB_DOCS_DIRECTORY="/opt/infrahub/docs"
 
-ENV PREFECT_WORKER_QUERY_SECONDS="2" \
-    PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES=500 \
-    PREFECT_API_DATABASE_TIMEOUT=60 \
-    PREFECT_FLOWS_HEARTBEAT_FREQUENCY=30 \
-    PREFECT_SERVER_API_MAX_PARAMETER_SIZE=0 \
-    PREFECT_SERVER_DATABASE_SQLALCHEMY_POOL_SIZE=15 \
-    PREFECT_SERVER_DATABASE_SQLALCHEMY_MAX_OVERFLOW=0
+# Prefect runs Infrahub's plugin, which sets Prefect's settings from Infrahub's configuration in every
+# process, and stops a process whose plugin fails.
+# The default UI build directory is inside the virtualenv, which only root can write to.
+ENV PREFECT_PLUGINS_ENABLED=1 \
+    PREFECT_PLUGINS_STRICT=1 \
+    PREFECT_UI_STATIC_DIRECTORY="/opt/infrahub/prefect-ui"
 
 # Runtime-only OS packages: tini (init/entrypoint), git (repository sync), curl (healthcheck),
 # procps (GitPython runs `ps --ppid` to stop a Git command at its time limit).
@@ -156,17 +155,26 @@ RUN apt-get update && \
 # `FROM` this one can install extra Python packages into /.venv when extending Infrahub.
 COPY --from=base /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
 
+# One home for every user, so a uid without a passwd entry does not get HOME=/.
+ENV HOME="/home/infrahub"
+
 RUN mkdir /prom_shared /remote && \
-    mkdir -p /opt/infrahub/git /opt/infrahub/storage /opt/infrahub/source /opt/infrahub/frontend/app/dist /opt/infrahub/workflow
+    mkdir -p /opt/infrahub/git /opt/infrahub/storage /opt/infrahub/source /opt/infrahub/frontend/app/dist /opt/infrahub/workflow /opt/infrahub/prefect-ui && \
+    useradd --uid 1000 --gid 0 --home-dir /home/infrahub --create-home --shell /usr/sbin/nologin infrahub
 
 # --------------------------------------------
 # Configure Git
 # --------------------------------------------
+# In $HOME/.gitconfig, the task worker's default git config file, so a worker that cannot write it keeps the credential helper.
 RUN git config --global user.name "Infrahub" && \
     git config --global user.email "infrahub@opsmill.com" && \
     git config --global --add safe.directory '*' && \
     git config --global credential.usehttppath true && \
     git config --global credential.helper "/usr/bin/env infrahub-git-credential"
+
+# Owned by uid 1000, and group 0 gets the owner's permissions so an arbitrary uid in group 0 can write too.
+RUN chown -R infrahub:0 /prom_shared /remote /opt/infrahub /home/infrahub && \
+    chmod -R g=u /prom_shared /remote /opt/infrahub /home/infrahub
 
 WORKDIR /source
 

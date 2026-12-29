@@ -42,7 +42,7 @@ add_upstream takes the next /29 from the "External prefixes pool"
 (identifier ``ord1-edge1``) and replace_ip_addresses takes the next /31 from
 the "Interconnections pool" (identifier ``jfk1-edge1__jfk1-edge2``). Pool
 next-free computation is branch-AGNOSTIC (``CoreIPPrefixPool.get_next`` uses
-``IPAMResourceAllocator(..., branch_agnostic=True)``, see
+``IPAMResourceAllocator`` with ``on_branch=ANY_BRANCH``, see
 backend/infrahub/core/node/resource_manager/ip_prefix_pool.py), so those
 branch-scoped allocations consume pool space visible from every branch:
 after the monolith load the next free external /29 is 203.111.0.248/29 —
@@ -158,7 +158,7 @@ async def _consume_dropped_scenario_pool_allocations(client: InfrahubClient) -> 
     device1_name, device2_name = DROPPED_REPLACE_IP_DEVICES
     # NB: `kind` is typing-only sugar on allocate_next_ip_prefix (unused at runtime); mirrored from the script.
     await client.allocate_next_ip_prefix(
-        kind="IpamIPPrefix",  # type: ignore[call-overload]
+        kind="IpamIPPrefix",
         resource_pool=interconnection_pool,
         identifier=f"{device1_name}__{device2_name}",
         branch=BRANCH,

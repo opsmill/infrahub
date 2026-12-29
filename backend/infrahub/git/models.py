@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from infrahub.context import InfrahubContext  # noqa: TC001
 from infrahub.core.node import Node  # noqa: TC001
 from infrahub.core.protocols import CoreReadOnlyRepository, CoreRepository  # noqa: TC001
+from infrahub.core.regeneration.models import MemberRunReason  # noqa: TC001
 from infrahub.git.writeback.models import PendingMerge  # noqa: TC001
-from infrahub.message_bus.types import ProposedChangeBranchDiff  # noqa: TC001
 
 
 class PushRejectionReason(StrEnum):
@@ -26,6 +27,26 @@ class GitRepoNode(BaseModel):
     id: str
     name: str
     location: str
+
+
+@dataclass(frozen=True)
+class MemberFilter:
+    member_ids: frozenset[str]
+    limit_ids: frozenset[str]
+
+    def selects(self, *, member_id: str, artifact_id: str | None) -> bool:
+        """Whether the member should have its artifact (re)generated.
+
+        ``member_ids`` filters on the member node id, so a member with no artifact yet is still
+        selected when its id is listed. ``limit_ids`` filters on the existing artifact id, so it can
+        only ever narrow to members that already have an artifact -- a member whose ``artifact_id``
+        is ``None`` is skipped by a non-empty ``limit_ids``. An empty filter imposes no restriction.
+        """
+        if self.member_ids and member_id not in self.member_ids:
+            return False
+        if self.limit_ids and artifact_id not in self.limit_ids:
+            return False
+        return True
 
 
 class RequestArtifactDefinitionGenerate(BaseModel):
@@ -58,19 +79,10 @@ class RequestArtifactDefinitionGenerate(BaseModel):
         """
         return not self.members and not self.limit
 
-    def selects_member(self, *, member_id: str, artifact_id: str | None) -> bool:
-        """Whether the member should have its artifact (re)generated under this request's filters.
-
-        ``members`` filters on the member node id, so a member with no artifact yet is still
-        selected when its id is listed. ``limit`` filters on the existing artifact id, so it can
-        only ever narrow to members that already have an artifact -- a member whose ``artifact_id``
-        is ``None`` is skipped by a non-empty ``limit``. An empty filter imposes no restriction.
-        """
-        if self.members and member_id not in self.members:
-            return False
-        if self.limit and artifact_id not in self.limit:
-            return False
-        return True
+    def get_member_filter(self) -> MemberFilter:
+        """Return the filter that selects the members to (re)generate under this request's filters."""
+        # Built per call and not cached on the model, so a copy with other filters never reads stale sets.
+        return MemberFilter(member_ids=frozenset(self.members), limit_ids=frozenset(self.limit))
 
 
 class RequestArtifactGenerate(BaseModel):
@@ -269,21 +281,13 @@ class GitDiffNamesOnlyResponse(BaseModel):
     files_removed: list[str] = Field(..., description="Files removed")
 
 
-class UserCheckDefinitionData(BaseModel):
-    """Triggers user defined checks to run based on a Check Definition."""
+class UserCheckValidation(BaseModel):
+    """The proposed change that a user check runs in, and the validator that stores its result."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True)
 
-    check_definition_id: str = Field(..., description="The unique ID of the check definition")
-    commit: str = Field(..., description="The commit to target")
-    repository_id: str = Field(..., description="The unique ID of the Repository")
-    repository_name: str = Field(..., description="The name of the Repository")
-    repository_kind: str = Field(..., description="The kind of the repository")
-    branch_name: str = Field(..., description="The branch where the check is run")
-    file_path: str = Field(..., description="The path and filename of the check")
-    class_name: str = Field(..., description="The name of the class containing the check")
-    proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
-    branch_diff: ProposedChangeBranchDiff = Field(..., description="The calculated diff between the two branches")
+    proposed_change_id: str = Field(..., description="The unique ID of the Proposed Change")
+    validator_id: str = Field(..., description="The id of the validator associated with this check")
 
 
 class UserCheckData(BaseModel):
@@ -291,9 +295,6 @@ class UserCheckData(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    validator_id: str = Field(..., description="The id of the validator associated with this check")
-    validator_execution_id: str = Field(..., description="The id of current execution of the associated validator")
-    check_execution_id: str = Field(..., description="The unique ID for the current execution of this check")
     check_definition_id: str = Field(..., description="The unique ID of the check definition")
     commit: str = Field(..., description="The commit to target")
     repository_id: str = Field(..., description="The unique ID of the Repository")
@@ -302,26 +303,14 @@ class UserCheckData(BaseModel):
     branch_name: str = Field(..., description="The branch where the check is run")
     file_path: str = Field(..., description="The path and filename of the check")
     class_name: str = Field(..., description="The name of the class containing the check")
-    proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
+    validation: UserCheckValidation | None = Field(
+        default=None, description="The proposed change and validator that store the result, when it runs in one"
+    )
     variables: dict = Field(default_factory=dict, description="Input variables when running the check")
     name: str = Field(..., description="The name of the check")
-    branch_diff: ProposedChangeBranchDiff = Field(..., description="The calculated diff between the two branches")
     timeout: int = Field(..., description="The timeout for the check")
-
-
-class TriggerRepositoryUserChecks(BaseModel):
-    """Sent to trigger the user defined checks on a repository."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
-    repository_id: str = Field(..., description="The unique ID of the Repository")
-    repository_name: str = Field(..., description="The name of the Repository")
-    repository_kind: str = Field(..., description="The kind of the repository")
-    source_branch: str = Field(..., description="The source branch")
-    source_branch_sync_with_git: bool = Field(..., description="Indicates if the source branch should sync with git")
-    target_branch: str = Field(..., description="The target branch")
-    branch_diff: ProposedChangeBranchDiff = Field(..., description="The calculated diff between the two branches")
+    check_instance_id: str = Field(..., description="The ID of the check instance that stores the outcome")
+    run_reason: MemberRunReason = Field(..., description="Why the check runs, recorded in the task log")
 
 
 class TriggerRepositoryInternalChecks(BaseModel):
@@ -367,6 +356,7 @@ class CheckRepositoryMergeConflicts(BaseModel):
 class RepositoryBranchInfo(BaseModel):
     internal_status: str
     ref: str | None = Field(default=None, description="Ref tracked on that branch, set for read-only repositories only")
+    sync_status: str | None = Field(default=None, description="Synchronization status of the repository on that branch")
 
 
 class RepositoryData(BaseModel):

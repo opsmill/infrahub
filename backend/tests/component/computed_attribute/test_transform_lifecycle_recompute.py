@@ -16,7 +16,7 @@ from infrahub.trigger.models import TriggerType
 from infrahub.trigger.setup import gather_all_automations
 from infrahub.workflows.catalogue import TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES
 from tests.component.computed_attribute._base import CAR_PERSON_PYTHON_SCHEMA, ScopedRecomputeTestBase
-from tests.helpers.schema import load_schema
+from tests.helpers.schema import save_schema
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -84,7 +84,7 @@ class TestTransformLifecycleRecompute(ScopedRecomputeTestBase):
                 ),
             )
         )
-        await load_schema(db=db, schema=schema, update_db=True)
+        await save_schema(db=db, schema=schema)
 
         return {
             "transform01": transform01.id,
@@ -212,25 +212,6 @@ class TestTransformLifecycleRecompute(ScopedRecomputeTestBase):
         )
         automations_before = await self._python_automation_names()
         assert automations_before == automations_full
-
-        # Remove the wiring the way a real delete does: drop the attribute definition and the node,
-        # so the gathered set no longer yields it.
-        schema = CAR_PERSON_PYTHON_SCHEMA.duplicate()
-        car = next(node for node in schema.nodes if node.name == "Car")
-        car.attributes = [attribute for attribute in car.attributes if attribute.name != "computed_desc_python"]
-        car.attributes.append(
-            AttributeSchema(
-                name="computed_by_id",
-                kind="Text",
-                read_only=True,
-                optional=True,
-                computed_attribute=ComputedAttribute(
-                    kind=ComputedAttributeKind.TRANSFORM_PYTHON,
-                    transform=transform_dataset["transform_by_id"],
-                ),
-            )
-        )
-        await load_schema(db=db, schema=schema, update_db=True)
 
         transform_to_delete = await NodeManager.get_one(
             id=transform_dataset["transform01"], db=db, branch=default_branch

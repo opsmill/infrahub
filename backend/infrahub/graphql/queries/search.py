@@ -12,6 +12,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.query.ipam import IPParentPrefixLookupQuery
 from infrahub.core.query.node import NodeGetListByAttributeValueQuery
 from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.resolvers.resolver import validate_offset_and_limit
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -123,9 +124,18 @@ async def search_resolver(
     info: GraphQLResolveInfo,
     q: str,
     limit: int = 10,
+    offset: int | None = None,
     partial_match: bool = True,
     case_sensitive: bool = False,
 ) -> dict[str, Any]:
+    """Find the objects and groups whose attribute values match `q`, best match first.
+
+    Raises:
+        GraphQLError: When `offset` or `limit` is negative.
+
+    """
+    validate_offset_and_limit(offset=offset, limit=limit)
+
     graphql_context: GraphqlContext = info.context
     response: dict[str, Any] = {}
     results: list[dict[str, str]] = []
@@ -135,7 +145,8 @@ async def search_resolver(
     async with graphql_context.db.start_session(read_only=True) as db:
         if is_valid_uuid(q):
             matching = await NodeManager.get_one(db=db, branch=graphql_context.branch, at=graphql_context.at, id=q)
-            if matching:
+            # A UUID matches one object at most, so any offset skips it.
+            if matching and not offset:
                 results.append({"id": matching.id, "kind": matching.get_kind()})
         else:
             with contextlib.suppress(ValueError, ipaddress.AddressValueError):
@@ -154,34 +165,20 @@ async def search_resolver(
                 ]
                 response["parent_prefixes"] = parent_prefix_results
 
-            if case_sensitive:
-                # Case-sensitive search using the dedicated query
-                query = await NodeGetListByAttributeValueQuery.init(
-                    db=db,
-                    branch=graphql_context.branch,
-                    at=graphql_context.at,
-                    search_value=q,
-                    kinds=[InfrahubKind.NODE, InfrahubKind.GENERICGROUP],
-                    limit=limit,
-                    partial_match=partial_match,
-                )
-                await query.execute(db=db)
+            query = await NodeGetListByAttributeValueQuery.init(
+                db=db,
+                branch=graphql_context.branch,
+                at=graphql_context.at,
+                search_value=q,
+                kinds=[InfrahubKind.NODE, InfrahubKind.GENERICGROUP],
+                limit=limit,
+                offset=offset,
+                partial_match=partial_match,
+                case_sensitive=case_sensitive,
+            )
+            await query.execute(db=db)
 
-                for result in query.get_data():
-                    results.append({"id": result.uuid, "kind": result.kind})
-            else:
-                # Default: case-insensitive search using NodeManager.query
-                for kind in [InfrahubKind.NODE, InfrahubKind.GENERICGROUP]:
-                    objs = await NodeManager.query(
-                        db=db,
-                        branch=graphql_context.branch,
-                        schema=kind,
-                        filters={"any__value": q},
-                        limit=limit,
-                        partial_match=partial_match,
-                    )
-                    for obj in objs:
-                        results.append({"id": obj.id, "kind": obj.get_kind()})
+            results.extend({"id": result.uuid, "kind": result.kind} for result in query.get_data())
 
     if "edges" in fields:
         response["edges"] = [{"node": result} for result in results]
@@ -196,6 +193,7 @@ InfrahubSearchAnywhere = Field(
     NodeEdges,
     q=String(required=True),
     limit=Int(required=False),
+    offset=Int(required=False, description="Number of matches to skip, best match first."),
     partial_match=Boolean(required=False),
     case_sensitive=Boolean(required=False),
     resolver=search_resolver,

@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 
 from infrahub.core import registry
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType
+from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.utils import InfrahubStringEnum
 
 if TYPE_CHECKING:
@@ -19,6 +21,8 @@ class GraphCheck(InfrahubStringEnum):
     RELATIONSHIP_EDGE_COUNTS = "relationship_edge_counts"
     DUPLICATE_ATTRIBUTES = "duplicate_attributes"
     ATTRIBUTE_EDGE_BRANCH = "attribute_edge_branch"
+    DUPLICATE_LINEAGE_SETS = "duplicate_lineage_sets"
+    NO_OWNER_VERTEX = "no_owner_vertex"
 
 
 @dataclass(frozen=True)
@@ -48,24 +52,32 @@ def _node_labels(kinds: list[str] | None) -> str:
     return "|".join(kinds)
 
 
-def _near_kind_filter(*variables: str, kinds: list[str] | None) -> str:
-    """Build a Cypher predicate matching vertices carrying, or attached to a Node carrying, a requested label.
+def _edges_near_kinds(kinds: list[str]) -> str:
+    """Build a Cypher clause binding ``p``, ``e`` and ``q`` to every edge touching a vertex in scope of the kinds.
 
-    Attribute, Relationship and value vertices carry no kind label of their own, so restricting a check
-    that anchors on them requires looking one hop out to the Node they hang off.
-
-    ``_near_kind_filter("p", "q", kinds=["TestCar", "TestPerson"])`` returns::
-
-        ((p:TestCar|TestPerson OR EXISTS { MATCH (p)--(:TestCar|TestPerson) })
-         OR (q:TestCar|TestPerson OR EXISTS { MATCH (q)--(:TestCar|TestPerson) }))
-
-    Returns ``true`` when no filter is requested, so it can be interpolated unconditionally.
+    A vertex is in scope when it carries one of the labels or is one hop from a vertex that does, because
+    Attribute, Relationship and value vertices carry no kind label of their own. The clause starts from the
+    kind vertices, so its cost follows their neighborhood rather than the size of the graph.
     """
-    if not kinds:
-        return "true"
-    labels = "|".join(kinds)
-    predicates = [f"({variable}:{labels} OR EXISTS {{ MATCH ({variable})--(:{labels}) }})" for variable in variables]
-    return "(" + " OR ".join(predicates) + ")"
+    return """
+MATCH (kind_vertex:%(labels)s)
+CALL (kind_vertex) {
+    RETURN kind_vertex AS in_scope
+    UNION
+    MATCH (kind_vertex)--(in_scope)
+    RETURN in_scope
+}
+WITH DISTINCT in_scope
+CALL (in_scope) {
+    MATCH (in_scope)-[e]->()
+    RETURN e
+    UNION
+    MATCH ()-[e]->(in_scope)
+    RETURN e
+}
+WITH DISTINCT e
+WITH startNode(e) AS p, e, endNode(e) AS q
+    """ % {"labels": "|".join(kinds)}
 
 
 async def _check_duplicate_relationships(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
@@ -130,6 +142,11 @@ END AS delete_time
 MATCH (n)-[added_e]-(peer)
 WHERE added_e.from > delete_time
 AND type(added_e) <> "IS_PART_OF"
+// a deleted owner or source stays in the list of its holder, so a later write can copy or hide the edge to it
+AND NOT (
+    type(added_e) IN ["HAS_OWNER", "HAS_SOURCE"] AND endNode(added_e) = n AND NOT startNode(added_e):Relationship
+    AND NOT (type(added_e) = "HAS_SOURCE" AND startNode(added_e):Attribute)
+)
 // ------------
 // if the node was deleted on a branch (delete_branch_level > 1), and then updated on main/global (added_e.branch_level = 1), we can ignore it
 // ------------
@@ -186,20 +203,13 @@ RETURN n.uuid AS n_uuid, delete_branch, delete_time, added_e, added_peer
 
 async def _check_duplicate_paths(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
     """Verify that no duplicate paths exist at the database level."""
+    edges = _edges_near_kinds(kinds=kinds) if kinds else "MATCH (p)-[e]->(q)"
     query = """
-MATCH path = (p)-[e]->(q)
-WHERE %(kind_filter)s
-WITH
-    elementId(p) AS node_id1,
-    e.branch AS branch,
-    e.from AS from_time,
-    type(e) AS edge_type,
-    elementId(q) AS node_id2,
-    path
-WITH node_id1, branch, from_time, edge_type, node_id2, size(collect(path)) AS num_paths
+%(edges)s
+WITH p, q, e.branch AS branch, e.from AS from_time, type(e) AS edge_type, count(*) AS num_paths
 WHERE num_paths > 1
-RETURN node_id1, branch, from_time, edge_type, node_id2, num_paths
-    """ % {"kind_filter": _near_kind_filter("p", "q", kinds=kinds)}
+RETURN elementId(p) AS node_id1, branch, from_time, edge_type, elementId(q) AS node_id2, num_paths
+    """ % {"edges": edges}
     records = await db.execute_query(query=query)
     violations = []
     for record in records:
@@ -222,10 +232,11 @@ RETURN node_id1, branch, from_time, edge_type, node_id2, num_paths
 
 
 async def _check_orphaned_active_edges(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
-    """Verify that deleting an attribute or relationship closed the edges hanging off it.
+    """Verify that deleting an attribute, a relationship or a lineage set closed the edges hanging off it.
 
-    When a HAS_ATTRIBUTE or IS_RELATED edge is deleted on a branch, the second-level edges the branch holds
-    for that field (HAS_VALUE, IS_PROTECTED, HAS_OWNER, HAS_SOURCE, far-side IS_RELATED) should be closed at
+    When a HAS_ATTRIBUTE, IS_RELATED, HAS_LINEAGE_SET or HAS_TARGET_LINEAGE_SET edge is deleted on a branch, the
+    second-level edges the branch holds for that field (HAS_VALUE, IS_PROTECTED, HAS_OWNER, HAS_SOURCE, far-side
+    IS_RELATED) should be closed at
     that same moment. An edge left open is orphaned, and one written or closed afterwards is an update to a
     field that is gone.
 
@@ -238,13 +249,13 @@ async def _check_orphaned_active_edges(db: InfrahubDatabase, kinds: list[str] | 
 // Group on the uuid rather than the vertex: a kind update copies the node vertex and both copies point at
 // the same field, so an edge left open on either of them means the field is still in use on that branch.
 // ----------------
-MATCH (n:%(node_labels)s)-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
+MATCH (n:%(node_labels)s)-[r:HAS_ATTRIBUTE|IS_RELATED|%(lineage_set_edges)s]-(field:Attribute|Relationship|LineageSet)
 WHERE r.status = "deleted" OR r.to IS NOT NULL
 WITH DISTINCT n.uuid AS node_id, field, r.branch AS branch
 // ----------------
 // Then every edge the branch holds between that uuid and the field, deciding whether it deleted it
 // ----------------
-MATCH (node_copy:Node {uuid: node_id})-[r:HAS_ATTRIBUTE|IS_RELATED]-(field)
+MATCH (node_copy:Node {uuid: node_id})-[r:HAS_ATTRIBUTE|IS_RELATED|%(lineage_set_edges)s]-(field)
 WHERE r.branch = branch
 WITH node_id, field, branch,
     count(CASE WHEN r.status = "active" AND r.to IS NULL THEN 1 END) AS open_edges,
@@ -256,7 +267,7 @@ WHERE open_edges = 0 AND delete_time IS NOT NULL
 // The delete writes the field's edges at the same instant, so only what is still open, or what carries a
 // later time, is a violation
 // ----------------
-MATCH (field)-[child:HAS_VALUE|IS_PROTECTED|HAS_OWNER|HAS_SOURCE|IS_RELATED]-(peer)
+MATCH (field)-[child:HAS_VALUE|IS_PROTECTED|%(holder_list_edges)s|IS_RELATED]-(peer)
 WHERE coalesce(peer.uuid, "") <> node_id
 // ----------------
 // A branch that forked after the delete inherits it, so writing the field there is an update to something
@@ -279,12 +290,16 @@ AND CASE
     }
 END
 RETURN DISTINCT
-    field.name AS field_name,
+    coalesce(field.name, field.identifier, field.attribute) AS field_name,
     branch AS deleted_on,
     child.branch AS edge_on,
     labels(field)[0] AS field_type,
     type(child) AS child_type
-    """ % {"node_labels": _node_labels(kinds)}
+    """ % {
+        "node_labels": _node_labels(kinds),
+        "holder_list_edges": HOLDER_LIST_EDGES,
+        "lineage_set_edges": LINEAGE_SET_EDGES,
+    }
     records = await db.execute_query(query=query, params={"default_branch": registry.default_branch})
     violations = []
     for record in records:
@@ -460,6 +475,83 @@ RETURN n.uuid AS node_id, branch, field_name, num_fields
     return violations
 
 
+_ATTRIBUTE_PROPERTY_EDGE_TYPES = (
+    DatabaseEdgeType.HAS_VALUE,
+    DatabaseEdgeType.IS_PROTECTED,
+    DatabaseEdgeType.HAS_OWNER,
+    DatabaseEdgeType.HAS_SOURCE,
+)
+
+_EXPECTS_GLOBAL_BRANCH = (
+    "(a.branch_support = $agnostic OR (a.branch_support = $local AND n.branch_support = $agnostic))"
+)
+
+_LIVE_EDGES_OF_OWNED_ATTRIBUTE = """
+CALL (a, owning) {
+    RETURN owning AS e
+    UNION ALL
+    MATCH (a)-[e]->()
+    WHERE e.status = "active" AND e.to IS NULL
+    RETURN e
+}"""
+
+
+def _live_attribute_edges_of_kinds(kinds: list[str]) -> str:
+    """Build a Cypher clause binding ``n``, ``a`` and ``e`` to every live edge of the attributes of the kinds."""
+    return """
+MATCH (n:%(labels)s)-[owning:HAS_ATTRIBUTE]->(a:Attribute)
+WHERE owning.status = "active" AND owning.to IS NULL
+%(live_edges)s
+    """ % {"labels": "|".join(kinds), "live_edges": _LIVE_EDGES_OF_OWNED_ATTRIBUTE}
+
+
+def _live_attribute_edges_off_their_branch() -> str:
+    """Build a Cypher clause binding ``n``, ``a`` and ``e`` to the live attribute edges that may be misplaced.
+
+    Those are every live edge on the global branch, read through the branch index of each edge type, and
+    every live edge elsewhere of an attribute expecting the global branch. Only those attributes have their
+    edges expanded, so the cost follows the global branch rather than the number of attributes.
+    """
+    global_property_edges = "\n        UNION ALL\n".join(
+        """        MATCH (a)-[e:%s {branch: $global_branch}]->()
+        RETURN a, e"""
+        % edge_type.value
+        for edge_type in _ATTRIBUTE_PROPERTY_EDGE_TYPES
+    )
+    return """
+CALL () {
+    CALL () {
+        MATCH (n)-[e:HAS_ATTRIBUTE {branch: $global_branch}]->(a)
+        RETURN n, a, e
+    }
+    WITH n, a, e
+    WHERE n:Node AND a:Attribute AND e.status = "active" AND e.to IS NULL
+    RETURN n, a, e
+    UNION ALL
+    // One MATCH per edge type, because a type union in a single pattern is planned without the branch index
+    CALL () {
+%(global_property_edges)s
+    }
+    WITH a, e
+    WHERE a:Attribute AND e.status = "active" AND e.to IS NULL
+    MATCH (n:Node)-[owning:HAS_ATTRIBUTE]->(a)
+    WHERE owning.status = "active" AND owning.to IS NULL
+    RETURN n, a, e
+    UNION ALL
+    MATCH (n:Node)-[owning:HAS_ATTRIBUTE]->(a:Attribute)
+    WHERE owning.status = "active" AND owning.to IS NULL AND %(expects_global)s
+    %(live_edges)s
+    WITH n, a, e
+    WHERE e.branch <> $global_branch
+    RETURN n, a, e
+}
+    """ % {
+        "global_property_edges": global_property_edges,
+        "expects_global": _EXPECTS_GLOBAL_BRANCH,
+        "live_edges": _LIVE_EDGES_OF_OWNED_ATTRIBUTE,
+    }
+
+
 async def _check_attribute_edge_branch(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
     """Verify that an Attribute's live edges sit on the branch its branch support implies.
 
@@ -468,15 +560,10 @@ async def _check_attribute_edge_branch(db: InfrahubDatabase, kinds: list[str] | 
     Only open, active edges are judged: a deleted branch-agnostic attribute is deliberately tombstoned
     at branch level, and the closed edges of same-uuid node copies are history rather than current state.
     """
+    edges = _live_attribute_edges_of_kinds(kinds=kinds) if kinds else _live_attribute_edges_off_their_branch()
     query = """
-MATCH (n:%(node_labels)s)-[owning:HAS_ATTRIBUTE]->(a:Attribute)
-WHERE owning.status = "active" AND owning.to IS NULL
-WITH n, a, owning,
-    (a.branch_support = $agnostic OR (a.branch_support = $local AND n.branch_support = $agnostic)) AS expects_global
-OPTIONAL MATCH (a)-[prop]->()
-WHERE prop.status = "active" AND prop.to IS NULL
-WITH n, a, owning, expects_global, collect(prop) AS props
-UNWIND [owning] + props AS e
+%(edges)s
+WITH n, a, e, %(expects_global)s AS expects_global
 WITH n, a, expects_global, e,
     CASE WHEN (e.branch = $global_branch) <> expects_global THEN "branch" ELSE "branch_level" END AS reason
 WHERE (e.branch = $global_branch) <> expects_global
@@ -484,7 +571,7 @@ WHERE (e.branch = $global_branch) <> expects_global
 RETURN n.uuid AS node_id, a.name AS field_name, a.branch_support AS branch_support, expects_global,
        e.branch AS branch, e.branch_level AS branch_level, reason,
        collect(DISTINCT type(e)) AS edge_types, count(*) AS num_edges
-    """ % {"node_labels": _node_labels(kinds)}
+    """ % {"edges": edges, "expects_global": _EXPECTS_GLOBAL_BRANCH}
     results = await db.execute_query(
         query=query,
         params={
@@ -520,6 +607,52 @@ RETURN n.uuid AS node_id, a.name AS field_name, a.branch_support AS branch_suppo
     return violations
 
 
+async def _check_duplicate_lineage_sets(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
+    """Verify that a node has one set of owners for each key, on all branches together.
+
+    A read gives the owners of all sets with the same key, so two sets give owners that no write stored.
+    """
+    query = """
+MATCH (n:%(node_labels)s)-[e:%(lineage_set_edges)s]->(s:LineageSet)
+WITH n.uuid AS node_id, type(e) AS edge_type, s.attribute AS attribute, s.identifier AS identifier,
+    s.direction AS direction, count(DISTINCT s) AS num_sets
+WHERE num_sets > 1
+RETURN node_id, edge_type, attribute, identifier, direction, num_sets
+    """ % {"node_labels": _node_labels(kinds), "lineage_set_edges": LINEAGE_SET_EDGES}
+    records = await db.execute_query(query=query)
+    violations = []
+    for record in records:
+        node_id = record.get("node_id")
+        edge_type = record.get("edge_type")
+        attribute = record.get("attribute")
+        identifier = record.get("identifier")
+        direction = record.get("direction")
+        num_sets = record.get("num_sets")
+        violations.append(
+            GraphViolation(
+                check=GraphCheck.DUPLICATE_LINEAGE_SETS,
+                message=(
+                    f"{num_sets} lineage sets ({edge_type=},{attribute=},{identifier=},{direction=}) for node '{node_id}'"
+                ),
+            )
+        )
+    return violations
+
+
+async def _check_no_owner_vertex(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
+    """Verify that the graph has exactly one `NoOwner` vertex, the end of every "no owner" edge.
+
+    A filter on kinds skips the check, because the vertex has no kind.
+    """
+    if kinds:
+        return []
+    records = await db.execute_query(query="MATCH (n:NoOwner) RETURN count(n) AS num_vertices")
+    num_vertices = records[0].get("num_vertices")
+    if num_vertices == 1:
+        return []
+    return [GraphViolation(check=GraphCheck.NO_OWNER_VERTEX, message=f"{num_vertices} NoOwner vertices, expected 1")]
+
+
 async def collect_graph_violations(db: InfrahubDatabase, kinds: list[str] | None = None) -> list[GraphViolation]:
     """Run every graph-integrity check and return all violations found.
 
@@ -536,6 +669,8 @@ async def collect_graph_violations(db: InfrahubDatabase, kinds: list[str] | None
     violations.extend(await _check_orphaned_active_edges(db=db, kinds=kinds))
     violations.extend(await _check_relationship_edge_counts(db=db, kinds=kinds))
     violations.extend(await _check_attribute_edge_branch(db=db, kinds=kinds))
+    violations.extend(await _check_duplicate_lineage_sets(db=db, kinds=kinds))
+    violations.extend(await _check_no_owner_vertex(db=db, kinds=kinds))
     return violations
 
 

@@ -2,11 +2,12 @@
 services:
   database:
     profiles: [demo, dev, debug]
-    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.05.0-community}"
+    image: "${DATABASE_DOCKER_IMAGE:-neo4j:2026.10.1-community}"
     environment:
       - "NEO4J_AUTH=neo4j/admin"
       - "NEO4J_dbms_security_procedures_unrestricted=apoc.*"
       - "NEO4J_dbms_security_auth__minimum__password__length=4"
+      - "NEO4J_db_query_default__language=CYPHER_5"
     volumes:
       - "./plugins:/plugins"
       - "database_data:/data"

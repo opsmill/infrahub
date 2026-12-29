@@ -9,9 +9,7 @@ vi.mock("@/entities/config/ui/queries/get-app-info.query", () => ({
 }));
 
 // Mock the config provider
-vi.mock("@/entities/config/ui/config-provider", () => ({
-  useConfig: vi.fn(),
-}));
+vi.mock("@/entities/config/ui/config-provider");
 
 import { useConfig } from "@/entities/config/ui/config-provider";
 import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
@@ -85,6 +83,22 @@ describe("AppVersion", () => {
 
     // THEN
     await expect.element(component.getByText("N/A")).toBeVisible();
+  });
+
+  test("keeps the version loaded before when a refresh fails", async () => {
+    // GIVEN
+    useGetAppInfoMock.mockReturnValue({
+      data: { version: "1.8.4" },
+      isPending: false,
+      isError: true,
+    } as any);
+
+    // WHEN
+    const component = await render(<AppVersion />);
+
+    // THEN
+    await expect.element(component.getByText("v1.8.4")).toBeVisible();
+    expect(component.getByText("N/A").query()).toBeNull();
   });
 
   test("should display version when loaded successfully", async () => {

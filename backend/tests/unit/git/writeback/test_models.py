@@ -60,6 +60,13 @@ def _hold_artifacts(held: HeldRegeneration, *ids: str) -> HeldRegeneration:
     return updated
 
 
+def _hold_checks(held: HeldRegeneration, *ids: str) -> HeldRegeneration:
+    updated, _ = held.with_hold(
+        held=HeldRegeneration(check_definitions=tuple(HeldItem(id=item_id, hold_seq=0) for item_id in ids))
+    )
+    return updated
+
+
 def _widen(hold_seq: int) -> HeldWiden:
     return HeldWiden(scope="all", reason=FullRegenerationReason.UNHELD_FOLLOW_UP, hold_seq=hold_seq)
 
@@ -352,6 +359,11 @@ HELD_KIND_TEST_CASES: list[HeldKindTestCase] = [
         window=lambda hold_seq: HeldRegeneration(artifact_definitions=_artifacts(("a1", hold_seq))),
     ),
     HeldKindTestCase(
+        name="check_definition",
+        hold=lambda held: _hold_checks(held, "c1"),
+        window=lambda hold_seq: HeldRegeneration(check_definitions=_artifacts(("c1", hold_seq))),
+    ),
+    HeldKindTestCase(
         name="widen_marker",
         hold=_hold_widen,
         window=lambda hold_seq: HeldRegeneration(widen=_widen(hold_seq=hold_seq)),
@@ -436,11 +448,67 @@ def test_widen_marker_stores_the_name_of_its_reason() -> None:
         "next_hold_seq": 1,
         "artifact_definitions": [],
         "generator_definitions": [],
+        "check_definitions": [],
         "python_attributes": [],
         "widen": {"scope": "all", "reason": "UNHELD_FOLLOW_UP", "hold_seq": 3},
         "release_leases": [],
     }
     assert HeldRegeneration.model_validate(stored) == held
+
+
+def test_stored_format_1_reads_as_format_2_with_no_held_check_definitions() -> None:
+    stored = {
+        "format": 1,
+        "next_hold_seq": 3,
+        "artifact_definitions": [{"id": "a1", "hold_seq": 2}],
+        "generator_definitions": [],
+        "python_attributes": [],
+        "widen": None,
+        "release_leases": [],
+    }
+
+    held = HeldRegeneration.model_validate(stored)
+
+    assert held == HeldRegeneration(next_hold_seq=3, artifact_definitions=_artifacts(("a1", 2)))
+    assert held.format == 2
+    assert held.check_definitions == ()
+    assert held.model_dump(mode="json")["format"] == 1
+
+
+@pytest.mark.parametrize(
+    ("check_definitions", "expected_format"),
+    [
+        pytest.param((), 1, id="no_held_check_definition_is_stored_as_format_1"),
+        pytest.param(_artifacts(("c1", 1)), 2, id="a_held_check_definition_is_stored_as_format_2"),
+    ],
+)
+def test_stored_format_depends_on_the_held_check_definitions(
+    check_definitions: tuple[HeldItem, ...], expected_format: int
+) -> None:
+    held = HeldRegeneration(next_hold_seq=2, check_definitions=check_definitions)
+
+    stored = held.model_dump(mode="json")
+
+    assert stored["format"] == expected_format
+    assert held.format == 2
+    assert HeldRegeneration.model_validate(stored) == held
+
+
+def test_held_check_definition_makes_the_regeneration_not_empty() -> None:
+    held = HeldRegeneration(check_definitions=_artifacts(("c1", 1)))
+
+    assert held.is_empty is False
+    assert ReleaseLease(lease_id="L", expires_at=NOW, check_definitions=_artifacts(("c1", 1))).names_nothing is False
+
+
+def test_lease_window_skips_check_definitions_of_a_live_lease() -> None:
+    held = _hold_checks(HeldRegeneration(), "c1")
+    held, lease = _take_lease(held, "L", NOW)
+    held = _hold_checks(held, "c2")
+
+    assert lease.check_definitions == _artifacts(("c1", 1))
+    assert held.lease_window(now=NOW, max_hold_seq=None) == HeldRegeneration(check_definitions=_artifacts(("c2", 2)))
+    assert held.without_window(lease_id="L", now=NOW).check_definitions == _artifacts(("c2", 2))
 
 
 @dataclass

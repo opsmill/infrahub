@@ -95,7 +95,8 @@ async def test_schema_branch_validate_node_deletion_inherit_from(
     parent = candidate_schema.get(name="TestingParent", duplicate=True)
     parent.state = HashableModelState.ABSENT
     candidate_schema.set(name="TestingParent", schema=parent)
-    candidate_schema.process()
+    # Processing with validation refuses the same removal before the deletion check could run.
+    candidate_schema.process(validate_schema=False)
 
     schema_diff = schema_branch.diff(other=candidate_schema)
     assert "TestingParent" in schema_diff.removed

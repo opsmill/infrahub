@@ -1,20 +1,18 @@
-import { Popover as AriaPopover, Button, Menu, MenuItem, MenuTrigger, Sheet } from "@infrahub/ui";
+import { Popover as AriaPopover, Button, Menu, MenuItem, MenuTrigger } from "@infrahub/ui";
 import { EllipsisVerticalIcon, PencilLineIcon } from "lucide-react";
 import { useState } from "react";
 
-import { queryClient } from "@/shared/api/rest/client";
 import { Icon } from "@/shared/components/display/icon";
-import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/components/ui/popover";
 
-import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
+import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import { StickyRightCell } from "@/entities/nodes/object/ui/object-table/cells/style";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
-import { canDissociateRelationship } from "@/entities/nodes/relationships/domain/rules/can-dissociate-relationship";
+import { isDissociableRelationship } from "@/entities/nodes/relationships/domain/rules/is-dissociable-relationship";
 import { DissociateRelationshipsModal } from "@/entities/nodes/relationships/ui/dissociate-relationships-modal";
 import { RelationshipProperties } from "@/entities/nodes/relationships/ui/relationship-properties";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface ActionsCellProps {
@@ -49,7 +47,8 @@ export function RelationshipActionsCell({
   }
 
   const { isAllowed: isEditAllowed, message: editTooltipMessage } = permission.update;
-  const isDissociateAllowed = canDissociateRelationship({
+  const dissociateDecision = getFieldDecision({ permission, fieldName: relationshipName });
+  const isDissociable = isDissociableRelationship({
     parentSchema,
     relationshipName,
     relationshipsCount,
@@ -86,10 +85,10 @@ export function RelationshipActionsCell({
                 <span>Edit</span>
               </MenuItem>
 
-              {isDissociateAllowed && (
+              {isDissociable && (
                 <MenuItem
-                  isDisabled={!isEditAllowed}
-                  tooltip={editTooltipMessage}
+                  isDisabled={!dissociateDecision.isAllowed}
+                  tooltip={dissociateDecision.message}
                   onAction={() => setShowDissociateModal(true)}
                 >
                   <Icon icon="mdi:link-variant-remove" />
@@ -110,22 +109,14 @@ export function RelationshipActionsCell({
         />
       </PopoverContent>
 
-      <Sheet isOpen={showEditForm} onOpenChange={() => setShowEditForm(false)}>
-        <SlideOverTitle
-          schema={parentSchema}
-          currentObjectLabel={relationshipLabel}
-          title={`Edit ${relationshipLabel}`}
-        />
-        <ObjectEdit
-          closeDrawer={() => setShowEditForm(false)}
-          onUpdateComplete={async () => {
-            await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
-            setShowEditForm(false);
-          }}
-          objectId={relationshipId}
-          objectKind={relationshipKind}
-        />
-      </Sheet>
+      <ObjectEditSheet
+        isOpen={showEditForm}
+        onOpenChange={() => setShowEditForm(false)}
+        schema={parentSchema}
+        objectId={relationshipId}
+        objectKind={relationshipKind}
+        objectLabel={relationshipLabel}
+      />
 
       {showDissociateModal && (
         <DissociateRelationshipsModal

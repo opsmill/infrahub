@@ -37,7 +37,6 @@ function IpamDetailsContent({ objectSchema, objectId, permission }: IpamDetailsC
         <ObjectDetailsCard
           objectSchema={objectSchema}
           objectData={data}
-          permission={permission}
           excludeRelationships={IP_PREFIX_SUMMARY_EXCLUDED_RELATIONSHIPS}
         />
       </Col>
@@ -63,7 +62,7 @@ export const Component = () => {
   }
 
   return (
-    <RequireObjectPermissions objectKind={schema.kind!}>
+    <RequireObjectPermissions objectKind={schema.kind!} objectId={objectId}>
       {({ permission }) => (
         <IpamDetailsContent objectSchema={schema} objectId={objectId} permission={permission} />
       )}

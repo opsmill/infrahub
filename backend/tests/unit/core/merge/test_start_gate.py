@@ -11,9 +11,13 @@ from infrahub.core.merge.write_blocker import MERGE_PROTECTED_CACHE_KEY, MergeWr
 from infrahub.exceptions import MergeRepositoryImportError
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
 from tests.adapters.cache import MemoryCache
+from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.unit.core.merge.helpers import LockObservingCache
 
 BRANCH_NAME = "feature"
 MERGING = f"{BRANCH_NAME}::MERGING"
+MERGE_LOCK = "merge_branch_create"
+MERGE_LOCK_EXCLUSIVE = f"{MERGE_LOCK}:exclusive"
 
 
 class SequencedStatusReader(RepositoryBranchSyncStatusReader):
@@ -36,24 +40,27 @@ class SequencedStatusReader(RepositoryBranchSyncStatusReader):
 
 
 def _build_gate(
-    cache: MemoryCache, statuses: list[RepositorySyncStatus]
+    cache: MemoryCache,
+    statuses: list[RepositorySyncStatus],
+    lock_registry: RecordingLockRegistry | None = None,
 ) -> tuple[MergeStartGate, SequencedStatusReader]:
     reader = SequencedStatusReader(cache=cache, statuses=statuses)
     gate = MergeStartGate(
         merge_write_blocker=MergeWriteBlocker(cache=cache),
         repository_import_guard=RepositoryImportGuard(status_reader=reader),
+        lock_registry=lock_registry or RecordingLockRegistry(timeline=LockTimeline()),
     )
     return gate, reader
 
 
-@dataclass
+@dataclass(frozen=True)
 class RefusalCase:
     name: str
     statuses: list[RepositorySyncStatus]
     blocks_seen: list[str | None]
 
 
-REFUSAL_CASES = [
+REFUSAL_CASES: list[RefusalCase] = [
     RefusalCase(
         name="refused_before_the_block",
         statuses=[RepositorySyncStatus.ERROR_IMPORT],
@@ -67,7 +74,7 @@ REFUSAL_CASES = [
 ]
 
 
-@pytest.mark.parametrize("case", REFUSAL_CASES, ids=lambda case: case.name)
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSAL_CASES])
 async def test_refused_merge_leaves_no_write_block(case: RefusalCase) -> None:
     cache = MemoryCache()
     gate, reader = _build_gate(cache=cache, statuses=case.statuses)
@@ -93,3 +100,19 @@ async def test_usable_imports_leave_the_write_block_set() -> None:
 
     assert reader.blocks_seen == [None, MERGING]
     assert cache.storage == {MERGE_PROTECTED_CACHE_KEY: MERGING}
+
+
+async def test_write_block_is_set_under_the_branch_creation_lock() -> None:
+    timeline = LockTimeline()
+    cache = LockObservingCache(timeline=timeline, observed_key=MERGE_PROTECTED_CACHE_KEY)
+    gate, _ = _build_gate(
+        cache=cache,
+        statuses=[RepositorySyncStatus.IN_SYNC, RepositorySyncStatus.IN_SYNC],
+        lock_registry=RecordingLockRegistry(timeline=timeline),
+    )
+
+    await gate.block_writes(branch=Branch(name=BRANCH_NAME, uuid=uuid4()))
+
+    assert cache.storage == {MERGE_PROTECTED_CACHE_KEY: MERGING}
+    assert cache.locks_held_at_each_write == [{MERGE_LOCK, MERGE_LOCK_EXCLUSIVE}]
+    assert timeline.currently_held() == set()

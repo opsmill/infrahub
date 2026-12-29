@@ -11,7 +11,6 @@ import {
   generateNodeAttributeWithMetadata,
   generateRelationshipNodeWithMetadata,
 } from "../../../../tests/fake/node";
-import { generatePermission } from "../../../../tests/fake/permission";
 import { generateRepositoryBranchStatusPayloadBefore } from "../../../../tests/fake/repository";
 import {
   generateAttributeSchema,
@@ -26,8 +25,6 @@ vi.mock("@/entities/repository/ui/repository-push-to-remote-card", () => ({
 }));
 
 const apiMock = vi.mocked(getRepositoryBranchStatusFromApi);
-
-const permission = generatePermission();
 
 const CURRENT_BRANCH_NAME = generateBranch().name;
 
@@ -117,11 +114,7 @@ beforeEach(() => {
 describe("RepositoryObjectDetails", () => {
   it("splits the details into a repository-wide card and a branch-scoped card named after the branch", async () => {
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     const repositoryWideCard = component.getByRole("region", { name: "Details" });
@@ -146,11 +139,7 @@ describe("RepositoryObjectDetails", () => {
 
   it("reads repository-wide details, then the branch-scoped details, then the branches card", async () => {
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     const repositoryWideCard = component.getByRole("region", { name: "Details" }).element();
@@ -198,7 +187,6 @@ describe("RepositoryObjectDetails", () => {
           widget_realm: generateNodeAttributeWithMetadata({ value: "realm-one" }),
           widget_mode: generateNodeAttributeWithMetadata({ value: "mode-two" }),
         }}
-        permission={permission}
       />
     );
 
@@ -218,11 +206,7 @@ describe("RepositoryObjectDetails", () => {
 
   it("renders each relationship label exactly once across the two cards", async () => {
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     await expect.element(component.getByText("Credential", { exact: true })).toBeVisible();
@@ -240,11 +224,7 @@ describe("RepositoryObjectDetails", () => {
     });
 
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={allRepositoryWideSchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={allRepositoryWideSchema} objectData={objectData} />
     );
 
     await expect.element(component.getByRole("region", { name: "Details" })).toBeVisible();
@@ -275,7 +255,6 @@ describe("RepositoryObjectDetails", () => {
       <RepositoryObjectDetails
         objectSchema={readOnlySchema}
         objectData={{ ...objectData, ref: generateNodeAttributeWithMetadata({ value: "v1.2.3" }) }}
-        permission={permission}
       />
     );
 
@@ -293,11 +272,7 @@ describe("RepositoryObjectDetails", () => {
     apiMock.mockRejectedValue(new Error("branch status unavailable"));
 
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     await expect.element(component.getByText(BRANCHES_LOAD_FAILED, { exact: true })).toBeVisible();
@@ -311,11 +286,7 @@ describe("RepositoryObjectDetails", () => {
 
   it("names every value on both cards, with the branch name part of the branch-scoped card's accessible name", async () => {
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     const repositoryWideCard = component.getByRole("region", { name: "Details" });
@@ -339,11 +310,7 @@ describe("RepositoryObjectDetails", () => {
 
   it("shows the push to remote card below the branches card on a repository", async () => {
     const component = await render(
-      <RepositoryObjectDetails
-        objectSchema={repositorySchema}
-        objectData={objectData}
-        permission={permission}
-      />
+      <RepositoryObjectDetails objectSchema={repositorySchema} objectData={objectData} />
     );
 
     const branchesCardLocator = component.getByRole("region", { name: "Branches" });
@@ -366,7 +333,6 @@ describe("RepositoryObjectDetails", () => {
       <RepositoryObjectDetails
         objectSchema={readOnlySchema}
         objectData={{ ...objectData, __typename: "CoreReadOnlyRepository" }}
-        permission={permission}
       />
     );
 
@@ -405,7 +371,6 @@ describe("RepositoryObjectDetails", () => {
           delivery_error: generateNodeAttributeWithMetadata({ value: "stale copy of the branch" }),
           delivery_last_delivered_commit: generateNodeAttributeWithMetadata({ value: "4b825dc" }),
         }}
-        permission={permission}
       />
     );
 

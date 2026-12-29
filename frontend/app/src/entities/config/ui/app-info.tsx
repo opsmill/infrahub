@@ -19,11 +19,12 @@ export function AppInstallationType() {
 }
 
 export function AppVersion() {
-  const { data, isPending, isError } = useGetAppInfo();
+  const { data, isPending } = useGetAppInfo();
 
   if (isPending) return <Skeleton className="h-4 w-14" />;
 
-  if (isError) return "N/A";
+  // A failed refresh keeps the version loaded before, so only a first load that failed shows N/A.
+  if (!data) return "N/A";
 
   return `v${data.version}`;
 }

@@ -1,0 +1,17 @@
+query check_device($name: String!) {
+  InfraDevice(name__value: $name) {
+    edges {
+      node {
+        id
+        name {
+          value
+        }
+        platform {
+          node {
+            id
+          }
+        }
+      }
+    }
+  }
+}

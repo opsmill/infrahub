@@ -213,8 +213,8 @@ async def configure_action_rules(
     service: InfrahubServices,
 ) -> None:
     async with service.database.start_session(read_only=True) as db:
-        await setup_triggers_specific(
-            gatherer=gather_trigger_action_rules,  # type: ignore[arg-type]
+        await setup_triggers_specific(  # ty: ignore[no-matching-overload]
+            gatherer=gather_trigger_action_rules,
             trigger_type=TriggerType.ACTION_TRIGGER_RULE,
             db=db,
         )
@@ -224,9 +224,9 @@ async def _get_targets(
     branch_name: str,
     targets: list[dict[str, Any]],
     client: InfrahubClient,
-) -> dict[str, dict[str, InfrahubNode]]:
+) -> dict[str, dict[str, InfrahubNode | None]]:
     """Get the targets per kind in order to extract the variables."""
-    targets_per_kind: dict[str, dict[str, InfrahubNode]] = defaultdict(dict)
+    targets_per_kind: dict[str, dict[str, InfrahubNode | None]] = defaultdict(dict)
 
     for target in targets:
         targets_per_kind[target["node"]["__typename"]][target["node"]["id"]] = None

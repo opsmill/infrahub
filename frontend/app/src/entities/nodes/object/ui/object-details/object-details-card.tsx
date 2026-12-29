@@ -4,26 +4,31 @@ import React from "react";
 
 import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { hasExtraFields } from "@/entities/nodes/object/domain/rules/has-extra-fields";
-import { ObjectDataDisplay } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
-import type { Permission } from "@/entities/permission/domain/model/permission";
+import {
+  ObjectDataDisplay,
+  type RenderFieldDetails,
+} from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 interface ObjectDetailsCardProps {
   objectSchema: ModelSchema;
   objectData: NodeObjectWithMetadata;
-  permission: Permission;
   className?: string;
   excludeRelationships?: string[];
   title?: React.ReactNode;
+  /** Shown between the title and the fields. */
+  summary?: React.ReactNode;
+  renderFieldDetails?: RenderFieldDetails;
 }
 
 export function ObjectDetailsCard({
   objectSchema,
   objectData,
-  permission,
   className,
   excludeRelationships,
   title = "Details",
+  summary,
+  renderFieldDetails,
 }: ObjectDetailsCardProps) {
   const id = React.useId();
   const titleId = `${id}-title`;
@@ -55,12 +60,14 @@ export function ObjectDetailsCard({
         )}
       </CardHeader>
 
+      {summary}
+
       <ObjectDataDisplay
         objectSchema={objectSchema}
         objectData={objectData}
-        permission={permission}
         showExtra={showExtra}
         excludeRelationships={excludeRelationships}
+        renderFieldDetails={renderFieldDetails}
       />
     </Card>
   );

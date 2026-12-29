@@ -34,7 +34,7 @@ from tests.helpers.utils import find_available_prefect_port
 
 
 @pytest.fixture(scope="class", autouse=True)
-def _collect_cyclic_garbage() -> Generator[None, None, None]:
+def _collect_cyclic_garbage() -> Generator[None]:
     """Collect reference cycles and return freed pages to the OS after each test class.
 
     The async neo4j driver and the query machinery create cyclic garbage faster than the
@@ -67,7 +67,7 @@ async def load_infrastructure_schema(db: InfrahubDatabase) -> None:
     for file_name in base_dir.iterdir():
         file_path = base_dir / file_name
 
-        if file_path.suffix in (".yml", ".yaml"):
+        if file_path.suffix in {".yml", ".yaml"}:
             schema_txt = file_path.read_text(encoding="utf-8")
             loaded_schema = yaml.safe_load(schema_txt)
             tmp_schema.load_schema(schema=SchemaRoot(**loaded_schema))

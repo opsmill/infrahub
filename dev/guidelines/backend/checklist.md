@@ -11,7 +11,7 @@ Key questions to consider when planning and implementing new backend features. U
 Consider whether the feature will:
 
 - Add, remove, or modify node/relationship properties in ways that the schema migrations can't resolve
-- Change indexes or constraints
+- Drop or replace an index, or change a constraint (adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md))
 - Alter the graph structure or schema definitions
 - Modify how data is stored in Neo4j
 
@@ -24,6 +24,21 @@ When adding a new migration:
 - Run `uv run pytest backend/tests/unit/core/graph/test_graph_version.py` to verify consistency between `GRAPH_VERSION` and the migrations
 - Batch any migration that deletes or rewrites an unbounded number of nodes, and collect failures per item instead of aborting on the first one — see [Creating Migrations, Step 3](../../guides/backend/creating-migrations.md#step-3-batching-large-datasets)
 
+### Does this feature add or change a step of schema processing?
+
+A step of `SchemaBranch.process` that writes a value it calculated from another value of the schema
+returns a derivation record for it, so that the migration or validation of that value is linked to
+the operation of the load that caused it (see
+[Schema Change Causes](../../knowledge/backend/schema-change-causes.md#a-step-of-schema-processing-returns-its-derivation-records)):
+
+- Return `list[SchemaDerivation]`, with a record for each value the step changes that has a migration
+  or a validation, or that another step reads to calculate one, and add the result to the list that
+  the phase returns
+- Add a case to `backend/tests/unit/core/schema_change/cause_matrix_cases.py` for the property the
+  step reads
+- Name a step that derives nothing in `STEPS_THAT_DERIVE_NOTHING` of
+  `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py`
+
 ### How will this feature maintain graph integrity?
 
 Design the feature to ensure:
@@ -32,6 +47,7 @@ Design the feature to ensure:
 - **Relationship cardinality** is enforced (e.g., required relationships exist)
 - **Unique constraints** are respected
 - **Data consistency** is maintained across branches
+- **Lock order** - a write statement locks the vertices that another write statement also writes in the same order, so the two cannot deadlock — see [Write Lock Order](../../knowledge/backend/write-lock-order.md)
 
 ## Performance & Scalability
 
@@ -39,14 +55,17 @@ Design the feature to ensure:
 
 Plan for query efficiency and data volume by considering:
 
-- **Database round-trips** - design to use batch queries when operating on multiple nodes
+- **Database round-trips** - design to use batch queries when operating on multiple nodes; when queries cannot be merged, follow the [order of preference](calls-per-item.md#several-queries-of-the-same-shape-one-query-then-parallel-a-loop-last); keep dependent queries and queries in a caller’s transaction sequential
 - **N+1 query patterns** - operate set-based in both directions: load related data in bulk, and update/delete by condition in one query instead of mutating each fetched node individually
 - **Data volume per query** - avoid overquerying by fetching only necessary fields and relationships
 - **Reuse loaded data** - read attributes off a node already loaded for the request instead of querying again
 - **Memory footprint** - consider how much data will be held in memory during processing
 - **Pagination and streaming** - plan to process large result sets incrementally when appropriate
 - **Scalability testing** - consider how the feature behaves with 10, 100, 1000+ nodes
-- **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance
+- **Benchmarks** - when the feature adds or alters a query, or changes how much work a request does, plan for a CodSpeed benchmark that covers it, added in the same change when none does — see [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
+- **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance; when choosing between two texts of a query, compare their elapsed time and not only their database hits — see [Compare two texts of a query](../../guides/backend/writing-benchmarks.md#compare-two-texts-of-a-query)
+- **Conditional writes for each row** - plan to write them with `FOREACH`, not with one `CALL` subquery per condition, and to count the `Eager` operators of the plan — see [What write subqueries and `Eager` operators cost on the pipelined runtime](../../knowledge/backend/cypher-runtimes.md#what-write-subqueries-and-eager-operators-cost-on-the-pipelined-runtime)
+- **Indexes** - when a new or modified query selects vertices or edges by a property, check that an index on that property exists for every label or edge type it reads, and declare the missing index in the same change; adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md)
 
 ## Security & Access Control
 

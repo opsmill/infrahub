@@ -31,7 +31,7 @@ from infrahub.git.models import (
     GitRepositoryMerge,
     GitRepositoryPullReadOnly,
 )
-from infrahub.git.repository import CollectedImports, InfrahubReadOnlyRepository
+from infrahub.git.repository import CollectedImports, InfrahubReadOnlyRepository, RecordedImport
 from infrahub.git.sync import RepositoryAdder
 from infrahub.git.tasks import add_git_repository, add_git_repository_read_only, pull_read_only
 from infrahub.git.writeback.models import PendingMerge
@@ -87,9 +87,10 @@ class AsyncContextManagerMock:
         return self
 
 
+@pytest.mark.usefixtures("memory_cache")
 class TestAddRepository:
     @pytest.fixture
-    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None, None]:
+    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
         self.default_branch_name = "default-branch"
         self.client = AsyncMock(spec=InfrahubClient)
         self.recorder = BusSimulator()
@@ -101,6 +102,7 @@ class TestAddRepository:
             self.mock_repo.infrahub_branch_name = self.default_branch_name
             self.mock_repo.internal_status = "active"
             self.mock_repo.get_commit_value.return_value = "0123456789abcdef0123456789abcdef01234567"
+            self.mock_repo.read_recorded_import.return_value = RecordedImport(commit=None, sync_status=None)
             yield
 
             patch.stopall()
@@ -126,17 +128,20 @@ class TestAddRepository:
         self.mock_repo.collect_pending_imports = AsyncMock(return_value=CollectedImports())
 
         with patch("infrahub.git.sync.InfrahubRepository", spec=InfrahubRepository) as mock_repo_class:
-            mock_repo_class.new.return_value = self.mock_repo
+            mock_repo_class.init.return_value = self.mock_repo
             await add_git_repository(model=model)
 
             assert f"repository.{git_upstream_repo_01['name']}" in recording_lock_timeline.acquire_sequence()
 
-            mock_repo_class.new.assert_awaited_once_with(
+            mock_repo_class.init.assert_awaited_once_with(
                 id=repo_id,
                 name=git_upstream_repo_01["name"],
                 location=str(git_upstream_repo_01["path"]),
                 client=ANY,
                 infrahub_branch_name=self.default_branch_name,
+            )
+            self.mock_repo.record_commit_for_import.assert_awaited_once_with(
+                branch_name=self.default_branch_name, commit="0123456789abcdef0123456789abcdef01234567"
             )
             self.mock_repo.build_import_plan.assert_awaited_once_with(
                 infrahub_branch_name=self.default_branch_name,
@@ -149,6 +154,7 @@ class TestAddRepository:
         assert isinstance(self.recorder.messages[0], RefreshGitFetch)
 
 
+@pytest.mark.usefixtures("memory_cache")
 async def test_git_rpc_merge(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -269,9 +275,10 @@ async def test_git_rpc_diff(
         assert diff.files_changed == ["test_files/sports.yml"]
 
 
+@pytest.mark.usefixtures("memory_cache")
 class TestAddReadOnly:
     @pytest.fixture
-    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None, None]:
+    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
         self.client = AsyncMock(spec=InfrahubClient)
         self.recorder = BusSimulator()
         self.service = await InfrahubServices.new(client=self.client, message_bus=self.recorder)
@@ -330,9 +337,10 @@ class TestAddReadOnly:
         assert broadcast.repository_kind == InfrahubKind.READONLYREPOSITORY
 
 
+@pytest.mark.usefixtures("memory_cache")
 class TestPullReadOnly:
     @pytest.fixture
-    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None, None]:
+    async def setup(self, dependency_provider: Provider) -> AsyncGenerator[None]:
         self.client = AsyncMock(spec=InfrahubClient)
         self.recorder = BusSimulator()
         self.workflow = WorkflowLocalExecution()

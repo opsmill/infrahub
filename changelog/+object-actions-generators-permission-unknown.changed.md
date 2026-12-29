@@ -1,0 +1,1 @@
+Changed the "Generators" section of the "Actions" menu of an object's page to stay shown on the default branch when Infrahub cannot load whether you have the permission to edit the default branch, where the section was hidden before.

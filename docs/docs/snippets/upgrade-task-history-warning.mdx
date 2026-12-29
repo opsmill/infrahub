@@ -1,0 +1,9 @@
+<!-- markdownlint-disable-file MD041 -->
+
+:::warning Check task history retention before upgrading
+
+By default, Infrahub permanently deletes task runs that finished more than 30 days ago, including their logs and artifacts. If you need older runs, [set a longer retention](../deploy-manage/run-observe/tasks.mdx#set-the-retention) before you upgrade.
+
+`--no-task-history-cleanup` skips only the [upgrade cleanup](../release-notes/deprecation-guides/task-history-retention.mdx). The background services still delete expired runs hourly when `flow_runs` cleanup is enabled.
+
+:::

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
-
 import { getColumnCandidates } from "@/entities/nodes/columns/domain/rules/get-column-candidates";
 import { REPOSITORY_COLUMN_SURFACE } from "@/entities/repository/domain/rules/repository-column-surface";
+import { FROM_RESOURCE_POOL_SUFFIX } from "@/entities/resource-manager/domain/model/pool";
 
 import {
   generateAttributeSchema,

@@ -1,6 +1,6 @@
 # Asynchronous Tasks System
 
-> Part of: `dev/knowledge/backend/` | Related: [ADR-0003](../../adr/0003-asynchronous-tasks.md), [Creating Workflows Guide](../../guides/backend/creating-async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [ADR-0003](../../adr/0003-asynchronous-tasks.md), [Creating Workflows Guide](../../guides/backend/creating-async-tasks.md), [Task Manager Retention](task-manager-retention.md)
 
 Infrahub uses Prefect as its asynchronous task orchestration framework for workflow execution, scheduling, and observability.
 
@@ -47,9 +47,13 @@ These workflows are visible to end users in the Infrahub UI.
 
 Internal workflows handle system maintenance tasks that users should not interact with directly:
 
-- Not visible to end users in the Infrahub UI
+- Hidden from the default task list, which requires the `infrahub.app` namespace tag that internal deployments do not carry
+- Listed by `InfrahubTask(workflow_type: [INTERNAL])`, which filters on the `workflow-type` tag instead of the namespace tag, and shown in the UI through the task list's workflow type filter
+- Summarized, when they have a `cron`, by `InfrahubTaskScheduledWorkflows` (`infrahub/task_manager/flow_run/scheduled.py`): one item per scheduled internal workflow with the schedule read from its Prefect deployment, the latest due run, and its failed and cancelled counts over the last 24 hours
 - Used for background operations (telemetry, cleanup, scheduled sync)
 - Have full access to internal services
+
+The summary reads the schedule from the deployment, not from the catalogue, because some catalogue crons pick a random minute at import time, so each process computes a different value than the one registered. It selects runs by expected start time, not start time, because a run that a `CANCEL_NEW` concurrency limit cancels never starts, and those cancelled runs are the sign of a stalled flow.
 
 ## Core Components
 
@@ -201,11 +205,17 @@ Workflows receive metadata tags for organization and filtering:
 
 Tags come from two moments, and the difference matters: tags present at run creation (the deployment's static tags plus any `tags=` passed to `submit_workflow`) survive for the run's lifetime, while tags added mid-run via `add_tags` are rebuilt from the tags known at flow start, so a later in-flow tag update drops anything another in-flow update added before it. A tag that filtering depends on (the branch tag for branch-filtered task queries, for example) must therefore be passed at submission, not added from inside the flow.
 
+`add_tags` adds the namespace tag by default (`namespace=True`). An internal flow that calls it while it runs therefore appears in the default task list from that point on: the proposed-change, generator and diff-refresh flows do. No scheduled flow calls it itself, but a child flow of one can: `git_repositories_sync` starts `sync-git-repo-with-origin` for each repository, and that flow calls `add_tags` when its sync fails. A child flow started from inside another flow has no deployment, so it has no `workflow-type` tag of its own. The worker runs each flow run inside a Prefect `tags()` context that holds the `workflow-type` tag of that run, and Prefect adds the tags of that context to every child flow run it creates. So the workflow type filter returns the child under its parent's type. A child flow started outside a worker, for example by the local workflow adapter, gets no `workflow-type` tag. Its failure is not counted in the scheduled-flow summary either, because `git_repositories_sync` catches the error of each repository and completes.
+
+The branch tag has two readers. The task queries filtered by branch (`InfrahubTask(branch: ...)` and `InfrahubTaskBranchStatus`) return the runs that carry it, and the purge that follows a branch deletion deletes them (see below). The node tag is read by `InfrahubTask(related_node__ids: ...)`.
+
 ### Branch-tagged runs outlive their branch
 
-Deleting a branch does not remove the flow runs tagged with it; they persist in Prefect. Because the branch tag encodes the branch **name**, a new branch created with the same name would otherwise retrieve the deleted branch's runs in the branch-filtered task query. To prevent this, the `branch-deleted-purge-tasks-trigger` automation reacts to `BranchDeletedEvent` and runs the internal `branch-purge-tasks` flow, which deletes the settled (terminal-state) runs tagged with the branch. The purge is best-effort, and because it runs after the deletion, runs that were still in flight at delete time have usually settled and are cleaned up as well; runs still executing (the deletion flow itself, for one) keep the tag and are left in place.
+Deleting a branch does not remove the flow runs tagged with it; they persist in Prefect. Because the branch tag encodes the branch **name**, a new branch created with the same name would otherwise retrieve the deleted branch's runs in the branch-filtered task query. To prevent this, the `branch-deleted-purge-tasks-trigger` automation reacts to `BranchDeletedEvent` and runs the internal `branch-purge-tasks` flow, which deletes the settled (terminal-state) runs tagged with the branch. The purge is best-effort, and because it runs after the deletion, runs that were still in flight at delete time have usually settled and are cleaned up as well; runs still executing keep the tag and are left in place.
 
 Scoping the purge to terminal states, and running it as one reaction to the deletion event, has a limit: `BranchDeletedEvent` also triggers the schema-refresh setup flows (profile refresh, computed attributes, hfid, display labels), which tag themselves with the same branch and can complete after the purge has already run. Those runs linger and can surface on a same-named recreation. Removing the race means scoping the branch-filtered task query by the branch's stable UUID instead of its name, which touches tagging and UUID resolution at every submission site.
+
+The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails or never ends. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
 
 ## Execution Flow
 
@@ -360,7 +370,18 @@ class DisplayLabelNodeIDQuery(NodeIDQuery):
     query_name: ClassVar[str] = "DisplayLabelFetchNodeIDs"
 ```
 
-Existing examples: `DisplayLabelNodeIDQuery`, `HFIDNodeIDQuery`, `ComputedAttributeNodeIDQuery` (all-node fan-out); `GitRepositoryNodeQuery`, `GeneratorInstanceQuery`, `ComputedAttributeTransformQuery` (multi-field reads).
+To read only part of a kind, override `extra_filters()`. The query adds the filters it returns to its `@filters`, and the base returns none. Filter on a field that the flows these ids feed do not write: a write that changes which nodes match moves the later pages in the same way.
+
+```python
+class ProfileNodeIDQuery(NodeIDQuery):
+    query_name: ClassVar[str] = "ProfileFetchNodeIDs"
+    profile_id: str
+
+    def extra_filters(self) -> dict[str, Any]:
+        return {"profiles__ids": [self.profile_id]}
+```
+
+Existing examples: `DisplayLabelNodeIDQuery`, `HFIDNodeIDQuery`, `ComputedAttributeNodeIDQuery` (all-node fan-out); `ProfileNodeIDQuery` (the nodes and templates linked to one profile, read for the profile refresh); `GitRepositoryNodeQuery`, `GeneratorInstanceQuery`, `ComputedAttributeTransformQuery` (multi-field reads).
 
 ## Failure handling
 
@@ -396,7 +417,7 @@ Because the discriminant is intrinsic to every run, historical runs type correct
 
 ## Liveness and zombie detection
 
-A running flow emits a `prefect.flow-run.heartbeat` event on the interval set by `PREFECT_FLOWS_HEARTBEAT_FREQUENCY` (30 seconds in the image). The `crash-zombie-flow-runs` flow (`tasks/zombie_flow_runs.py`), run every 5 minutes, marks a run `CRASHED` when its worker died without recording a final state, which would otherwise leave the run waiting indefinitely. A dead run is therefore crashed up to 5 minutes after it has been silent for longer than the detection window described below.
+A running flow emits a `prefect.flow-run.heartbeat` event on the interval set by `PREFECT_FLOWS_HEARTBEAT_FREQUENCY` (30 seconds, which [Infrahub sets in every process](task-manager-settings.md)). The `crash-zombie-flow-runs` flow (`tasks/zombie_flow_runs.py`), run every 5 minutes, marks a run `CRASHED` when its worker died without recording a final state, which would otherwise leave the run waiting indefinitely. A dead run is therefore crashed up to 5 minutes after it has been silent for longer than the detection window described below.
 
 ### Judge the current state of each run, not the event stream
 

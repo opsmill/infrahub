@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import operator
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Callable, Generator, Iterator, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, TypedDict, TypeVar
 
 import ujson
 from neo4j.graph import Node as Neo4jNode
 from neo4j.graph import Path as Neo4jPath
 from neo4j.graph import Relationship as Neo4jRelationship
+from neo4j.spatial import Point
+from neo4j.time import Date, DateTime, Duration, Time
 from opentelemetry import trace
 from rich import print as rprint
 from rich.console import Console
@@ -23,12 +25,31 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
-    from neo4j import Record
-    from typing_extensions import Self
+    from typing import Self
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
+
+# Every type the Neo4j driver can return in a result column.
+type CypherValue = (
+    Neo4jNode
+    | Neo4jRelationship
+    | Neo4jPath
+    | Date
+    | Time
+    | DateTime
+    | Duration
+    | Point
+    | str
+    | int
+    | float
+    | bool
+    | bytes
+    | list[CypherValue]
+    | dict[str, CypherValue]
+    | None
+)
 
 RETURN_TYPE = TypeVar("RETURN_TYPE")
 
@@ -45,8 +66,9 @@ def sort_results_by_time(results: list[QueryResult], rel_label: str) -> list[Que
     results_dict = {}
 
     for result in results:
-        from_time = result.get(rel_label).get("from")
-        to_time = result.get(rel_label).get("to")
+        rel = result.get_rel(rel_label)
+        from_time = rel.get("from")
+        to_time = rel.get("to")
 
         if not to_time:
             record_id = Timestamp(from_time).to_timestamp() * 1000 + 500
@@ -195,7 +217,7 @@ def cleanup_return_labels(labels: list[str]) -> list[str]:
 
 
 class QueryResult:
-    def __init__(self, data: list[Neo4jNode | Neo4jRelationship | list[Neo4jNode]], labels: list[str]) -> None:
+    def __init__(self, data: tuple[CypherValue, ...] | list[CypherValue], labels: list[str]) -> None:
         self.data = data
         self.labels = labels
         self.branch_score: int = 0
@@ -246,18 +268,21 @@ class QueryResult:
                 self.has_deleted_rels = True
                 return
 
-    def _get(self, label: str) -> Neo4jNode | Neo4jRelationship | list[Neo4jNode]:
+    def get(self, label: str) -> CypherValue:
+        """Return a column's value as the driver returned it, without checking its type.
+
+        Raises:
+            ValueError: when the label is not one of the query's return labels.
+
+        """
         if label not in self.labels:
             raise ValueError(f"{label} is not a valid value for this query, must be one of {self.labels}")
 
         return_id = self.labels.index(label)
         return self.data[return_id]
 
-    def get(self, label: str) -> Neo4jNode | Neo4jRelationship:
-        return self._get(label=label)
-
     def get_as_str(self, label: str) -> str | None:
-        item = self._get(label=label)
+        item = self.get(label=label)
         if item:
             return str(item)
         return None
@@ -268,7 +293,7 @@ class QueryResult:
         For example if an integer is needed the caller would use:
         .get_as_optional_type(label="name_of_label", return_type=int)
         """
-        item = self._get(label=label)
+        item = self.get(label=label)
         if item is not None:
             return return_type(item)
         return None
@@ -279,7 +304,7 @@ class QueryResult:
         For example if an integer is needed the caller would use:
         .get_as_type(label="name_of_label", return_type=int)
         """
-        item = self._get(label=label)
+        item = self.get(label=label)
 
         return return_type(item)
 
@@ -301,26 +326,56 @@ class QueryResult:
             ValueError: when the label's value is not a list.
 
         """
-        entry = self._get(label=label)
-        if not isinstance(entry, list):
-            raise ValueError(f"{label} is not a list")
-        return [return_type(**item) if isinstance(item, Mapping) else return_type(item) for item in entry]
+        return [
+            return_type(**item) if isinstance(item, Mapping) else return_type(item)
+            for item in self.get_list(label=label)
+        ]
+
+    def get_list(self, label: str) -> list[CypherValue]:
+        """Return a list column without checking its elements.
+
+        Raises:
+            ValueError: when the label's value is not a list.
+
+        """
+        entry = self.get(label=label)
+        if isinstance(entry, list):
+            return entry
+        raise ValueError(f"{label} is not a list")
 
     def get_node_collection(self, label: str) -> list[Neo4jNode]:
-        entry = self._get(label=label)
-        if isinstance(entry, list):
-            return entry
-        raise ValueError(f"{label} is not a collection use .get_node() or .get()")
+        entry = self.get_list(label=label)
+        nodes = [item for item in entry if isinstance(item, Neo4jNode)]
+        if len(nodes) != len(entry):
+            raise ValueError(f"{label} holds a value that is not a Node")
+        return nodes
 
-    def get_nested_node_collection(self, label: str) -> list[list[Neo4jNode]]:
-        entry = self._get(label=label)
-        if isinstance(entry, list):
-            return entry
-        raise ValueError(f"{label} is not a collection use .get_node() or .get()")
+    def get_nested_node_collection(self, label: str) -> list[list[Neo4jNode | None]]:
+        """Return a list of node lists, keeping the nulls that optional matches leave in them.
+
+        Raises:
+            ValueError: when the label's value is not a list of lists holding only nodes and nulls.
+
+        """
+        nested: list[list[Neo4jNode | None]] = []
+        for entry in self.get_list(label=label):
+            if not isinstance(entry, list):
+                raise ValueError(f"{label} is not a list of lists")
+            nodes = [item for item in entry if item is None or isinstance(item, Neo4jNode)]
+            if len(nodes) != len(entry):
+                raise ValueError(f"{label} holds a value that is neither a Node nor null")
+            nested.append(nodes)
+        return nested
 
     def get_node(self, label: str) -> Neo4jNode:
         node = self.get(label=label)
         if isinstance(node, Neo4jNode):
+            return node
+        raise ValueError(f"{label} is not a Node")
+
+    def get_optional_node(self, label: str) -> Neo4jNode | None:
+        node = self.get(label=label)
+        if node is None or isinstance(node, Neo4jNode):
             return node
         raise ValueError(f"{label} is not a Node")
 
@@ -330,13 +385,20 @@ class QueryResult:
             return rel
         raise ValueError(f"{label} is not a Relationship")
 
-    def get_rels(self) -> Generator[Neo4jRelationship, None, None]:
+    def get_rel_collection(self, label: str) -> list[Neo4jRelationship]:
+        entry = self.get_list(label=label)
+        rels = [item for item in entry if isinstance(item, Neo4jRelationship)]
+        if len(rels) != len(entry):
+            raise ValueError(f"{label} holds a value that is not a Relationship")
+        return rels
+
+    def get_rels(self) -> Generator[Neo4jRelationship]:
         """Return all relationships."""
         for item in self.data:
             if isinstance(item, Neo4jRelationship):
                 yield item
 
-    def get_nodes(self) -> Generator[Neo4jNode, None, None]:
+    def get_nodes(self) -> Generator[Neo4jNode]:
         """Return all nodes."""
         for item in self.data:
             if isinstance(item, Neo4jNode):
@@ -348,12 +410,12 @@ class QueryResult:
             return path
         raise ValueError(f"{label} is not a Path")
 
-    def get_paths(self, label: str) -> Generator[Neo4jPath, None, None]:
-        for path in self.get(label=label):
+    def get_paths(self, label: str) -> Generator[Neo4jPath]:
+        for path in self.get_list(label=label):
             if isinstance(path, Neo4jPath):
                 yield path
 
-    def __iter__(self) -> Iterator:
+    def __iter__(self) -> Iterator[CypherValue]:
         yield from self.data
 
 
@@ -433,6 +495,7 @@ class Query:
         order_by: list[str] | None = None,
         branch_agnostic: bool = False,
         user_id: str = SYSTEM_USER_ID,
+        operation_ats: Sequence[Timestamp] = (),
     ) -> None:
         if branch:
             self.branch = branch
@@ -449,6 +512,7 @@ class Query:
         self.offset = offset
         self.order_by = order_by
         self.user_id = user_id
+        self.operation_ats: list[Timestamp] = list(operation_ats)
 
         # Initialize internal variables
         self.params: dict = {}
@@ -551,8 +615,7 @@ class Query:
             tmp_query_lines.append("ORDER BY " + ",".join(self.order_by))
 
         # Bound as parameters rather than literals, a zero offset included, so every page of a
-        # paginated query shares one text, and with it one cached plan. A zero limit is no bound,
-        # the same reading `execute()` gives it when choosing how to run.
+        # paginated query shares one text, and with it one cached plan. A zero limit is no bound.
         if offset is not None and self.insert_limit:
             params[PAGINATION_OFFSET_PARAM] = offset
             tmp_query_lines.append(f"SKIP ${PAGINATION_OFFSET_PARAM}")
@@ -635,7 +698,7 @@ class Query:
 
         for key, value in params.items():
             if isinstance(value, int | list):
-                rendered.append(f"{key}: {str(value)}")
+                rendered.append(f"{key}: {value!s}")
             else:
                 rendered.append(f'{key}: "{value}"')
 
@@ -652,17 +715,14 @@ class Query:
         rendered = self.render()
 
         if self.type == QueryType.READ:
-            if self.limit or self.offset:
-                results = await db.execute_query(
-                    query=rendered.text,
-                    params=rendered.params,
-                    name=self.name,
-                    context=self.get_context(),
-                    type=self.type,
-                    timeout_seconds=timeout_seconds,
-                )
-            else:
-                results = await self.query_with_size_limit(db=db, timeout_seconds=timeout_seconds)
+            results = await db.execute_query(
+                query=rendered.text,
+                params=rendered.params,
+                name=self.name,
+                context=self.get_context(),
+                type=self.type,
+                timeout_seconds=timeout_seconds,
+            )
 
         elif self.type == QueryType.WRITE:
             results, metadata = await db.execute_query_with_metadata(
@@ -687,32 +747,7 @@ class Query:
 
         return self
 
-    async def query_with_size_limit(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> list[Record]:
-        query_limit = config.SETTINGS.database.query_size_limit
-        offset = 0
-        results: list[Record] = []
-        remaining = True
-        while remaining:
-            rendered = self.render(limit=query_limit, offset=offset)
-            offset_results, metadata = await db.execute_query_with_metadata(
-                query=rendered.text,
-                params=rendered.params,
-                name=self.name,
-                context=self.get_context(),
-                type=self.type,
-                timeout_seconds=timeout_seconds,
-            )
-            if "stats" in metadata:
-                self.stats.add(metadata.get("stats"))
-            results.extend(offset_results)
-            offset += query_limit
-
-            if len(offset_results) < query_limit:
-                remaining = False
-
-        return results
-
-    async def count(self, db: InfrahubDatabase) -> int:
+    async def count(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> int:
         """Count the number of results matching a READ query.
 
         OFFSET and LIMIT are automatically excluded when counting.
@@ -729,7 +764,11 @@ class Query:
             raise ValueError(f"unknown value for {self.type}")
 
         results = await db.execute_query(
-            query=self.get_count_query(), params=self.params, name=f"{self.name}_count", type=QueryType.READ
+            query=self.get_count_query(),
+            params=self.params,
+            name=f"{self.name}_count",
+            type=QueryType.READ,
+            timeout_seconds=timeout_seconds,
         )
 
         if not results and self.raise_error_if_empty:
@@ -750,7 +789,7 @@ class Query:
         except StopIteration:
             return None
 
-    def get_results(self) -> Generator[QueryResult, None, None]:
+    def get_results(self) -> Generator[QueryResult]:
         """Get all the results sorted by score."""
         score_idx = {}
         for idx, result in enumerate(self.results):
@@ -759,7 +798,7 @@ class Query:
         for idx, _ in sorted(score_idx.items(), key=operator.itemgetter(1), reverse=True):
             yield self.results[idx]
 
-    def get_results_group_by(self, *args: Any) -> Generator[QueryResult, None, None]:
+    def get_results_group_by(self, *args: Any) -> Generator[QueryResult]:
         """Return results group by the labels and attributes provided and filtered by scored.
 
         Examples:
@@ -772,7 +811,7 @@ class Query:
         for idx, result in enumerate(self.results):
             identifier = []
             for label, attribute in args:
-                node = result.get(label)
+                node = result.get_node(label)
                 if hasattr(node, attribute):
                     identifier.append(getattr(node, attribute))
                 else:

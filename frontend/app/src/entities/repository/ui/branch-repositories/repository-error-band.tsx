@@ -1,27 +1,16 @@
-import { AlertCircleIcon, AlertTriangleIcon } from "lucide-react";
 import type React from "react";
 
-import { Row } from "@/shared/components/container";
 import { Link } from "@/shared/components/ui/link";
+import { Notice } from "@/shared/components/ui/notice";
 import { classNames } from "@/shared/utils/common";
 
-const TONES = {
-  danger: {
-    Icon: AlertCircleIcon,
-    band: "border-danger/30 bg-danger-surface",
-    icon: "text-danger",
-    text: "text-danger-strong",
-  },
-  warning: {
-    Icon: AlertTriangleIcon,
-    band: "border-warning-border bg-warning-surface",
-    icon: "text-warning",
-    text: "text-warning-strong",
-  },
-};
+const TEXT_CLASSES = {
+  danger: "text-danger-strong",
+  warning: "text-warning-strong",
+} as const;
 
 interface RepositoryErrorBandProps {
-  tone: keyof typeof TONES;
+  tone: keyof typeof TEXT_CLASSES;
   repositoryName: string;
   problem: React.ReactNode;
   children: React.ReactNode;
@@ -35,14 +24,14 @@ export function RepositoryErrorBand({
   children,
   action,
 }: RepositoryErrorBandProps) {
-  const { Icon, band, icon, text } = TONES[tone];
+  const text = TEXT_CLASSES[tone];
 
   return (
-    <Row
-      className={classNames("items-start gap-2.5 border-t px-4 py-3", band)}
+    <Notice
+      variant={tone}
+      className="gap-2.5 border-t px-4 py-3"
       data-testid="repository-error-band"
     >
-      <Icon className={classNames("mt-0.5 size-4 shrink-0", icon)} aria-hidden />
       {/* The live region leaves out the link, so an update doesn't re-announce a control. */}
       <div className="min-w-0 flex-1" role="status">
         <div className={classNames("font-semibold text-sm", text)}>
@@ -55,6 +44,6 @@ export function RepositoryErrorBand({
           {action.label}
         </Link>
       )}
-    </Row>
+    </Notice>
   );
 }

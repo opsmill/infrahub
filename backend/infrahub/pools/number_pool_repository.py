@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.branch import Branch
+    from infrahub.core.manager import BeforeDelete
     from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
     from infrahub.database import InfrahubDatabase
     from infrahub.pools.number_ranges import EffectiveSpace, PoolRange
@@ -288,8 +289,16 @@ class NumberPoolRepository(NumberPoolRangeStore):
         )
         await query.execute(db=self.db)
 
-    async def delete_pool(self, pool_id: str, at: Timestamp | None = None, user_id: str = SYSTEM_USER_ID) -> list[Node]:
+    async def delete_pool(
+        self,
+        pool_id: str,
+        at: Timestamp | None = None,
+        user_id: str = SYSTEM_USER_ID,
+        before_delete: BeforeDelete | None = None,
+    ) -> list[Node]:
         """Delete the pool with its ranges and end every record it holds, so each number stays on its object.
+
+        `before_delete` gets the pool and the nodes deleted along with it, before the first node is deleted.
 
         Returns:
             The pool and the nodes deleted along with it, empty when no such pool exists.
@@ -302,4 +311,6 @@ class NumberPoolRepository(NumberPoolRangeStore):
                 return []
             release = await NumberPoolReleaseAllReserved.init(db=dbt, pool_id=pool_id, at=delete_at, user_id=user_id)
             await release.execute(db=dbt)
-            return await NodeManager.delete(db=dbt, nodes=[pool], at=delete_at, user_id=user_id)
+            return await NodeManager.delete(
+                db=dbt, nodes=[pool], at=delete_at, user_id=user_id, before_delete=before_delete
+            )

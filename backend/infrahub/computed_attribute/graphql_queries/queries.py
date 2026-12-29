@@ -86,7 +86,6 @@ class ComputedAttributeTransformQuery(BaseModel):
             and node.class_name.value is not None
             and repo
             and repo.id
-            and repo.typename__
             and repo.name
             and repo.name.value is not None
             and query_node

@@ -1,108 +1,105 @@
+import { Button } from "@infrahub/ui";
+import React from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "react-toastify";
-import { mapValues } from "remeda";
 
-import { queryClient } from "@/shared/api/rest/client";
-import DynamicForm from "@/shared/components/form/dynamic-form";
-import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
+import { Row } from "@/shared/components/container";
+import type { FormLineageMetadataValue } from "@/shared/components/form/type";
+import { getLineageMetadataDefaultValue } from "@/shared/components/form/utils/get-lineage-metadata-default-value";
+import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import { Form, FormSubmit } from "@/shared/components/ui/form";
 
-import buildFieldMetadataMutation from "@/entities/nodes/object/ui/metadata/build-field-metadata-mutation";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import type {
+  NodeAttributeWithMetadata,
+  NodeRelationshipWithMetadata,
+} from "@/entities/nodes/object/domain/model/node";
+import { LineageMetadataInputs } from "@/entities/nodes/object/ui/metadata/lineage-metadata-inputs";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
-import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-interface FieldMetadataFormProps {
-  row: any;
-  schema: ModelSchema;
-  type: "attribute" | "relationship";
-  attributeOrRelationshipToEdit: any;
-  attributeOrRelationshipName: string;
-  onSuccess?: () => void;
-  onCancel?: () => void;
+const UNCHANGED_VALUE = { source: null, value: null };
+
+interface FieldMetadataFormValues {
+  metadata: FormLineageMetadataValue;
 }
 
-export default function FieldMetadataForm({
-  row,
-  type,
-  attributeOrRelationshipName,
-  schema,
-  attributeOrRelationshipToEdit,
-  onSuccess,
+interface FieldMetadataFormProps {
+  objectKind: string;
+  objectId: string;
+  fieldName: string;
+  fieldData: NodeAttributeWithMetadata | NodeRelationshipWithMetadata;
+  onCancel: () => void;
+  onSuccess: () => void;
+}
+
+export function FieldMetadataForm({
+  objectKind,
+  objectId,
+  fieldName,
+  fieldData,
   onCancel,
+  onSuccess,
 }: FieldMetadataFormProps) {
-  const { mutateAsync: updateObject } = useUpdateObjectMutation();
-
-  async function onSubmit(data: any) {
-    const updatedObject = buildFieldMetadataMutation(
-      schema,
-      data,
-      row,
-      type,
-      attributeOrRelationshipName,
-      attributeOrRelationshipToEdit
-    );
-
-    if (!Object.keys(updatedObject).length) return;
-
-    try {
-      await updateObject({
-        objectKind: schema.kind!,
-        data: updatedObject,
-      });
-      await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
+  const { mutateAsync: updateObject } = useUpdateObjectMutation({
+    onSuccess: () => {
       toast(<Alert type={ALERT_TYPES.SUCCESS} message="Metadata updated" />);
-      onSuccess?.();
-    } catch (e) {
-      console.error("Something went wrong while updating the metadata", e);
-    }
-  }
+      onSuccess();
+    },
+  });
+
+  const { schema } = useSchema(objectKind, { throwIfNotFound: true });
+  const [initialValues] = React.useState(() => getLineageMetadataDefaultValue(fieldData));
+  const form = useForm<FieldMetadataFormValues>({ defaultValues: { metadata: initialValues } });
+  const metadata = useWatch({ control: form.control, name: "metadata" });
+  const serverError = form.formState.errors.root?.server?.message;
+
+  const onSubmit = async ({ metadata }: FieldMetadataFormValues) => {
+    const payload = getUpdateObjectPayload({
+      objectSchema: schema,
+      initialValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: { own: initialValues } } },
+      submittedValues: { [fieldName]: { ...UNCHANGED_VALUE, metadata: { own: metadata } } },
+    });
+
+    await updateObject({
+      objectKind,
+      data: { id: objectId, ...payload },
+      processErrorMessage: (message) => form.setError("root.server", { type: "server", message }),
+    });
+  };
 
   return (
-    <div className="flex flex-1 bg-content">
-      <DynamicForm
-        fields={[
-          {
-            name: "owner",
-            label: "Owner",
-            type: "relationship",
-            relationship: { cardinality: "one", inherited: true, peer: "LineageOwner" } as any,
-            defaultValue: getRelationshipDefaultValue({
-              objectData: { owner: { node: attributeOrRelationshipToEdit.owner } },
-              relationshipName: "owner",
-            }),
-            parent: attributeOrRelationshipToEdit.owner?.__typename,
-          },
-          {
-            name: "source",
-            label: "Source",
-            type: "relationship",
-            relationship: { cardinality: "one", inherited: true, peer: "LineageSource" } as any,
-            defaultValue: getRelationshipDefaultValue({
-              objectData: { source: { node: attributeOrRelationshipToEdit.source } },
-              relationshipName: "source",
-            }),
-            parent: attributeOrRelationshipToEdit.source?.__typename,
-          },
-          {
-            attribute: undefined,
-            name: "is_protected",
-            label: "is protected",
-            type: "Checkbox",
-            defaultValue: {
-              source: { type: "user" },
-              value: attributeOrRelationshipToEdit.is_protected,
-            },
-            rules: {
-              required: true,
-            },
-          },
-        ]}
-        onCancel={onCancel}
-        onSubmit={async (data) => {
-          await onSubmit(mapValues(data, (fieldData) => fieldData?.value));
-        }}
-        className="w-full p-4"
+    <Form
+      form={form}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onCancel();
+      }}
+      className="space-y-0"
+    >
+      <LineageMetadataInputs
+        value={metadata}
+        onChange={(nextMetadata) => form.setValue("metadata", nextMetadata, { shouldDirty: true })}
+        autoFocus
       />
-    </div>
+
+      {serverError && (
+        <p role="alert" className="border-border-strong border-t p-2 text-danger text-xs">
+          {serverError}
+        </p>
+      )}
+
+      <Row className="justify-end gap-2 border-border-strong border-t p-2">
+        <Button variant="outline" size="xs" onPress={onCancel}>
+          Cancel
+        </Button>
+        <FormSubmit size="xs" isDisabled={!form.formState.isDirty}>
+          Save
+        </FormSubmit>
+      </Row>
+    </Form>
   );
 }

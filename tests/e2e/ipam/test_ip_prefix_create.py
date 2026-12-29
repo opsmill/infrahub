@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 class TestAllocateIpPrefix:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI, data_ipam_pools: IpamPoolsHandle) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI, data_ipam_pools: IpamPoolsHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("ip-prefix-create-")
         await branch_api.create(name)
         yield name

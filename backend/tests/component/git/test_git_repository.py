@@ -12,7 +12,7 @@ import anyio
 import httpx
 import pytest
 from fast_depends import Provider
-from git import Repo  # type: ignore[attr-defined]
+from git import Repo
 from git.exc import GitCommandError
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.branch import BranchData
@@ -46,6 +46,7 @@ from infrahub.git.constants import BRANCHES_DIRECTORY_NAME, COMMITS_DIRECTORY_NA
 from infrahub.git.divergence.suppression import RetargetMarkers
 from infrahub.git.integrator import (
     ArtifactGenerateResult,
+    CheckDefinitionFingerprintState,
     CheckDefinitionInformation,
 )
 from infrahub.git.models import GitRepositoryMerge, RequestArtifactGenerate
@@ -610,6 +611,7 @@ async def test_pull_main(git_repo_05: InfrahubRepository) -> None:
     assert response == str(commit2)
 
 
+@pytest.mark.usefixtures("memory_cache")
 async def test_merge_flow_advances_the_trunk_without_a_trunk_on_the_model(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -1033,6 +1035,33 @@ async def test_execute_python_check_valid(
     assert check.passed is False
 
 
+@pytest.mark.httpx_mock(should_mock=lambda request: "prefect" not in request.headers.get("User-Agent", ""))
+async def test_execute_python_check_registers_the_check_instance_as_subscriber(
+    client: InfrahubClient, prefect_test_fixture: None, git_repo_checks: InfrahubRepository, httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(
+        method="POST",
+        json={"data": {"mock": []}},
+        url="http://mock/api/query/my_query?branch=main&subscribers=instance-1&update_group=true",
+    )
+    repo = git_repo_checks
+    commit_main = repo.get_commit_value(branch_name="main", remote=False)
+
+    check = await repo.execute_python_check(
+        branch_name="main",
+        commit=commit_main,
+        location="check01.py",
+        class_name="Check01",
+        client=client,
+        check_instance_id="instance-1",
+    )
+
+    assert check.check_instance == "instance-1"
+    assert [str(request.url) for request in httpx_mock.get_requests()] == [
+        "http://mock/api/query/my_query?branch=main&update_group=true&subscribers=instance-1"
+    ]
+
+
 async def test_execute_python_check_file_missing(
     client: InfrahubClient, prefect_test_fixture: None, git_repo_checks: InfrahubRepository
 ) -> None:
@@ -1300,7 +1329,7 @@ def main_branch(monkeypatch: pytest.MonkeyPatch) -> Branch:
 
 
 @pytest.fixture
-def event_recorder(dependency_provider: Provider) -> Generator[MemoryInfrahubEvent, None, None]:
+def event_recorder(dependency_provider: Provider) -> Generator[MemoryInfrahubEvent]:
     recorder = MemoryInfrahubEvent()
     with override_dependency(build_event_service, lambda: recorder, dependency_provider=dependency_provider):
         yield recorder
@@ -1389,6 +1418,7 @@ async def test_render_artifact_unchanged_stores_a_bad_stored_file_again_when_che
     mock_gql_query_03: HTTPXMock,
     mock_upload_content: HTTPXMock,
     mock_update_artifact: HTTPXMock,
+    mock_artifact_encryption_check: HTTPXMock,
     main_branch: Branch,
     event_recorder: MemoryInfrahubEvent,
     httpx_mock: HTTPXMock,
@@ -1417,6 +1447,8 @@ async def test_render_artifact_unchanged_stores_a_bad_stored_file_again_when_che
         method="POST", match_headers={"X-Infrahub-Tracker": "mutation-coreartifact-update"}
     )
     assert len(updates) == 1
+    checks = httpx_mock.get_requests(method="POST", match_headers={"X-Infrahub-Tracker": "artifact-encryption-check"})
+    assert [str(check.url.path) for check in checks] == [f"/api/artifact/{artifact_node_02.id}/encryption"]
     assert re.search(
         r'storage_id: \{\s+value: "ee04f134-a68c-4158-a3c8-3ba5e9cc0c9a"\s+\}', json.loads(updates[0].content)["query"]
     )
@@ -1646,6 +1678,11 @@ def test_extract_repo_file_information(tmp_path_module_scope: Path) -> None:
     assert file_info.module_name == "dir2.dir3.myfile"
 
 
+CHECK01_FINGERPRINT_STATE = CheckDefinitionFingerprintState(
+    dependencies=["checks/check01/check.py"], dependencies_complete=True, fingerprint="fingerprint-01"
+)
+
+
 async def test_create_python_check_definition(
     helper: TestHelper,
     git_repo_03_w_client: InfrahubRepository,
@@ -1674,7 +1711,9 @@ async def test_create_python_check_definition(
         query=str(query.id),
         timeout=check_class.timeout,
     )
-    obj = await repo.create_python_check_definition(branch_name="main", check=check)
+    obj = await repo.create_python_check_definition(
+        branch_name="main", check=check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+    )
 
     assert isinstance(obj, InfrahubNode)
 
@@ -1713,7 +1752,12 @@ async def test_compare_python_check(
         timeout=check_class.timeout,
     )
 
-    assert await repo.compare_python_check_definition(existing_check=existing_check, check=check01) is True
+    assert (
+        await repo.compare_python_check_definition(
+            existing_check=existing_check, check=check01, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is True
+    )
 
     check02 = CheckDefinitionInformation(
         name=check_class.__name__,
@@ -1727,8 +1771,7 @@ async def test_compare_python_check(
 
     assert (
         await repo.compare_python_check_definition(
-            existing_check=existing_check,
-            check=check02,
+            existing_check=existing_check, check=check02, fingerprint_state=CHECK01_FINGERPRINT_STATE
         )
         is False
     )
@@ -1743,13 +1786,28 @@ async def test_compare_python_check(
         timeout=check_class.timeout,
     )
 
-    assert await repo.compare_python_check_definition(check=check03, existing_check=existing_check) is False
+    assert (
+        await repo.compare_python_check_definition(
+            check=check03, existing_check=existing_check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is False
+    )
 
     check04 = check01.model_copy(update={"class_name": "OtherCheck"})
-    assert await repo.compare_python_check_definition(check=check04, existing_check=existing_check) is False
+    assert (
+        await repo.compare_python_check_definition(
+            check=check04, existing_check=existing_check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is False
+    )
 
     check05 = check01.model_copy(update={"targets": "c4908d78-7b24-45e2-9252-96d0fb3e2c78"})
-    assert await repo.compare_python_check_definition(check=check05, existing_check=existing_check) is False
+    assert (
+        await repo.compare_python_check_definition(
+            check=check05, existing_check=existing_check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is False
+    )
 
 
 async def test_get_filtered_remote_branches__skips_unsynced_branches_the_filters_match(
@@ -1761,7 +1819,7 @@ async def test_get_filtered_remote_branches__skips_unsynced_branches_the_filters
 
 
 async def test_get_filtered_remote_branches__skips_unsynced_branches_without_filters(
-    git_repo_01: InfrahubRepository, mock_create_branch_git_repo_01: None, no_import_sync_branch_names: None
+    git_repo_01: InfrahubRepository, mock_create_branch_git_repo_01: None, import_every_remote_branch: None
 ) -> None:
     repo = git_repo_01
     filtered_remote_branches = await repo.get_filtered_remote_branches()
@@ -1777,7 +1835,7 @@ async def test_get_filtered_remote_branches__filters_select_the_branches_new_to_
 
 
 async def test_get_filtered_remote_branches__no_import_sync_branch_names(
-    git_repo_01: InfrahubRepository, no_import_sync_branch_names: None
+    git_repo_01: InfrahubRepository, import_every_remote_branch: None
 ) -> None:
     repo = git_repo_01
     filtered_remote_branches = await repo.get_filtered_remote_branches()

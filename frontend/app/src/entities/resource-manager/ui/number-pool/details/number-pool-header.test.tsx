@@ -202,7 +202,7 @@ describe("NumberPoolHeader", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("button", { name: "View node metadata" }))
+      .element(component.getByRole("button", { name: "View object metadata" }))
       .toBeVisible();
     await expect.element(component.getByRole("button", { name: "Refresh data" })).toBeVisible();
     await expect.element(component.getByRole("button", { name: "Actions" })).toBeVisible();

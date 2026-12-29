@@ -6,12 +6,19 @@ from typing import TYPE_CHECKING
 
 from prefect import flow
 
-from infrahub.exceptions import RepositoryConnectionError, RepositoryCredentialsError, RepositoryError
-from infrahub.log import suppress_traceback_in_logs
+from infrahub.exceptions import (
+    RepositoryBrokenLocalCopyError,
+    RepositoryConnectionError,
+    RepositoryCredentialsError,
+    RepositoryError,
+)
+from infrahub.log import get_run_logger, suppress_traceback_in_logs
 
 from .activity.models import RepositoryActivityBranchOutcome, RepositoryActivityPhase
 from .import_errors import RepositoryImportError, log_import_failure
-from .repository import FailedImport, ImportStep, InfrahubRepository, PendingObjectImport
+from .repository import CollectedImports, FailedImport, ImportStep, InfrahubRepository, PendingObjectImport
+
+log = get_run_logger()
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -27,6 +34,10 @@ if TYPE_CHECKING:
     from .integrator import ObjectImportPlan
     from .models import GitRepositoryAdd
     from .writeback.ports import DeliveryStatePort
+
+MAX_STOPPED_IMPORT_REPAIRS = 3
+"""How many times the periodic sync imports again a default branch whose import keeps stopping partway, such as one
+that runs its worker out of memory, before it records the import as failed."""
 
 
 @dataclass(frozen=True)
@@ -145,28 +156,36 @@ async def import_branch(
 
     The run of its own keeps the import's logs and failure on the branch it imports into, rather than on
     the branch of the run that started the import. Any failure is returned, logged once, so a failed
-    branch never stops the import of the other branches.
+    branch never stops the import of the other branches. A failure before the apply starts sets the
+    branch to `ERROR_IMPORT`, because the branch may already read `syncing`. A failure once the apply
+    started leaves the status to the apply and to the caller, which can still record the failure.
 
     Raises:
         RepositoryConnectionError: When the remote repository is unreachable.
         RepositoryCredentialsError: When the credentials for the remote repository are invalid.
 
     """
+    apply_started = False
 
     # Defined here so the collaborators are captured rather than passed, since Prefect stores a flow's parameters.
     @flow(name="import-branch-objects", flow_run_name="Import objects into branch {branch_name}", persist_result=False)
     async def import_branch_flow(branch_name: str) -> None:
+        nonlocal apply_started
         try:
             await activity.set_phase(phase=RepositoryActivityPhase.BUILDING, branch_name=branch_name)
             plan = await importer.build_branch_import(repo, pending_import)
             async with lock_registry.get(name=repo.name, namespace="repository"):
                 await activity.set_phase(phase=RepositoryActivityPhase.APPLYING, branch_name=branch_name)
+                apply_started = True
                 await importer.apply_branch_import(repo, plan)
         except (RepositoryConnectionError, RepositoryCredentialsError, RepositoryImportError):
             raise
         except Exception as exc:
             # A failure the import did not convert is still recorded on its branch, so the other branches import.
-            raise log_import_failure(identifier=repo.name, branch_name=branch_name, exc=exc) from exc
+            import_error = log_import_failure(identifier=repo.name, branch_name=branch_name, exc=exc)
+            if not apply_started:
+                await repo.mark_import_failed(branch_name=branch_name)
+            raise import_error from exc
 
     branch_name = pending_import.infrahub_branch_name
     try:
@@ -176,6 +195,12 @@ async def import_branch(
         return exc
     except (RepositoryConnectionError, RepositoryCredentialsError):
         activity.record_branch(branch_name=branch_name, outcome=RepositoryActivityBranchOutcome.FAILED)
+        raise
+    except Exception:
+        # Raised by the flow run itself, for example when it cannot be created, so the import may never have started.
+        activity.record_branch(branch_name=branch_name, outcome=RepositoryActivityBranchOutcome.FAILED)
+        if not apply_started:
+            await repo.mark_import_failed(branch_name=branch_name)
         raise
     activity.record_branch(branch_name=branch_name, outcome=RepositoryActivityBranchOutcome.IMPORTED)
     return None
@@ -223,22 +248,52 @@ class RepositoryAdder:
         self._client = client
 
     async def add(self, model: GitRepositoryAdd, activity: ActivityRun) -> AddedRepository:
-        """Clone the repository and import its default branch.
+        """Clone the repository, unless this worker holds a usable copy already, and import its default branch.
 
         A failed default-branch import is returned rather than raised, so the caller can still
-        synchronize the other branches.
+        synchronize the other branches. The import is skipped when the graph already holds the cloned
+        commit imported, or is importing it, because the periodic sync can clone and import a new
+        repository before its add flow runs.
         """
         async with self._lock_registry.get(name=model.repository_name, namespace="repository"):
             await activity.set_phase(phase=RepositoryActivityPhase.FETCHING)
-            repo = await InfrahubRepository.new(
-                id=model.repository_id,
-                name=model.repository_name,
-                location=model.location,
-                client=self._client,
-                infrahub_branch_name=model.infrahub_branch_name,
-            )
+            # A copy that another flow on this worker cloned is kept, because that flow's import may still read it.
+            try:
+                repo = await InfrahubRepository.init(
+                    id=model.repository_id,
+                    name=model.repository_name,
+                    location=model.location,
+                    client=self._client,
+                    infrahub_branch_name=model.infrahub_branch_name,
+                )
+            except RepositoryBrokenLocalCopyError as exc:
+                log.warning(
+                    f"Cloning repository {model.repository_name} again, because its local copy cannot be "
+                    f"opened: {exc.message}"
+                )
+                repo = await InfrahubRepository.new(
+                    id=model.repository_id,
+                    name=model.repository_name,
+                    location=model.location,
+                    client=self._client,
+                    infrahub_branch_name=model.infrahub_branch_name,
+                    # Recorded below, once the graph is known not to hold or import the commit already.
+                    update_commit_value=False,
+                )
+            # The repository is new, so its imports send their commit events, unlike those of a re-cloned copy.
+            repo.reinitialized = False
             default_commit = repo.get_commit_value(branch_name=repo.default_branch, remote=False)
             repo.create_commit_worktree(commit=default_commit)
+            recorded = await repo.read_recorded_import(branch_name=model.infrahub_branch_name)
+            if recorded.covers(commit=default_commit):
+                log.info(
+                    f"Skipped the import of the default branch {repo.default_branch} of repository "
+                    f"{repo.name}: commit {default_commit} is already imported or being imported"
+                )
+                # The flow that imports the commit records the outcome of the branch.
+                activity.keep_last_run()
+                return AddedRepository(repository=repo, import_error=None)
+            await repo.record_commit_for_import(branch_name=model.infrahub_branch_name, commit=default_commit)
 
         pending_import = PendingObjectImport(
             infrahub_branch_name=model.infrahub_branch_name,
@@ -285,6 +340,7 @@ class RepositorySyncer:
         activity: ActivityRun,
         staging_branch: str | None = None,
         graph_commits: Mapping[str, str | None] | None = None,
+        reimport_default_branch: bool = False,
     ) -> SyncOutcome:
         """Synchronize the repository and return what the run did, including the branches that failed.
 
@@ -299,13 +355,19 @@ class RepositorySyncer:
         """
         async with self._lock_registry.get(name=repo.name, namespace="repository"):
             await activity.set_phase(phase=RepositoryActivityPhase.FETCHING)
+            # A run that started after the caller decided, such as a reimport, imports the branch itself.
+            if reimport_default_branch and await activity.another_run_is_active():
+                reimport_default_branch = False
             collected = await repo.collect_pending_imports(
                 staging_branch=staging_branch,
                 graph_commits=graph_commits,
                 recorder=self._recorder,
                 retarget_markers=self._retarget_markers,
                 state=self._state,
+                reimport_default_branch=reimport_default_branch,
             )
+            if collected.repairs_default_branch:
+                await self._limit_repairs(repo=repo, collected=collected, activity=activity)
 
         failed_imports = list(collected.failed_imports)
         reconciled: list[ReconciledBranch] = []
@@ -347,3 +409,35 @@ class RepositorySyncer:
             advanced_skipped_branches=tuple(collected.advanced_skipped_branches),
         )
         return SyncOutcome(report=report, reconciled=tuple(reconciled), failed=tuple(failed_imports))
+
+    @staticmethod
+    async def _limit_repairs(repo: InfrahubRepository, collected: CollectedImports, activity: ActivityRun) -> None:
+        """Count the repair of the default branch, and turn it into a failed import once it repeated too often.
+
+        Only a repair whose import was collected counts, so a cycle that leaves the branch alone, for example
+        while pushes wait, never brings a healthy branch closer to the limit.
+        """
+        repair = next((pending for pending in collected.imports if pending.on_default_branch), None)
+        if repair is None:
+            return
+        attempt = await activity.count_repair(commit=repair.commit)
+        if attempt <= MAX_STOPPED_IMPORT_REPAIRS:
+            get_run_logger().info(
+                f"Importing the default branch {repo.default_branch} of repository {repo.name} again, attempt "
+                f"{attempt} of {MAX_STOPPED_IMPORT_REPAIRS}: its import stopped partway, and no other run works "
+                "on the repository"
+            )
+            return
+        collected.imports.remove(repair)
+        collected.failed_imports.append(
+            FailedImport(
+                branch_name=repair.git_branch_name or repo.default_branch,
+                infrahub_branch_name=repair.infrahub_branch_name,
+                step=ImportStep.IMPORT,
+                reason=(
+                    f"the import of commit {repair.commit} stopped partway {MAX_STOPPED_IMPORT_REPAIRS} times, "
+                    "so it is not started again; reimport the commit once the cause is fixed"
+                ),
+                on_default_branch=True,
+            )
+        )

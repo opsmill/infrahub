@@ -97,6 +97,7 @@ file_path
 frontend
 generator_definitions
 GitHub
+glibc
 Grafana
 Graphql
 GraphQL
@@ -200,11 +201,13 @@ performant
 plaintext
 pluggable
 pnpm
+Podman
 post-mortem
 pre
 prebuilt
 precomputed
 prefilled
+prek
 pseudocode
 PVC
 PVCs
@@ -239,6 +242,7 @@ reusability
 ROADM
 ROADMs
 rollout
+rumdl
 Ryuk
 Schema
 schema_mapping
@@ -306,6 +310,7 @@ uv
 validator
 Validator
 validators
+Valkey
 Viptela
 Vitest
 VLANs
@@ -342,3 +347,8 @@ Streamable
 streamable
 syslog
 Syslog
+glibc
+Trivy
+uid
+userland
+Wolfi

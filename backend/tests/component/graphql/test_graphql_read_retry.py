@@ -14,6 +14,7 @@ import asyncio
 from typing import TYPE_CHECKING, AsyncGenerator, Generator
 
 import pytest
+from graphql.execution import ExecutionResult
 from neo4j.exceptions import TransientError
 
 from infrahub import config
@@ -36,8 +37,6 @@ from tests.helpers.graphql import graphql
 from tests.helpers.utils import get_exposed_port, start_neo4j_container
 
 if TYPE_CHECKING:
-    from graphql.execution import ExecutionResult
-
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
 
@@ -68,7 +67,7 @@ query {
 
 
 @pytest.fixture(scope="module")
-def neo4j_small_thread_pool(request: pytest.FixtureRequest) -> int:
+def neo4j_small_thread_pool() -> Generator[int]:
     """Start a dedicated Neo4j container with a minimal Bolt thread pool (size=10)."""
     if not INFRAHUB_USE_TEST_CONTAINERS:
         pytest.skip("Test containers are disabled")
@@ -77,15 +76,17 @@ def neo4j_small_thread_pool(request: pytest.FixtureRequest) -> int:
         neo4j_image=NEO4J_IMAGE,
         extra_env={"NEO4J_server_bolt_thread__pool__max__size": "10"},
     )
-    request.addfinalizer(container.stop)
 
-    return get_exposed_port(container, PORT_BOLT_NEO4J)
+    try:
+        yield get_exposed_port(container, PORT_BOLT_NEO4J)
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="module")
 async def db_small_thread_pool(
     neo4j_small_thread_pool: int,
-) -> AsyncGenerator[InfrahubDatabase, None]:
+) -> AsyncGenerator[InfrahubDatabase]:
     """Create an InfrahubDatabase connected to the small-thread-pool Neo4j."""
     original_address = config.SETTINGS.database.address
     original_port = config.SETTINGS.database.port
@@ -201,7 +202,7 @@ async def test_concurrent_many_relationship_queries_recover_from_pool_exhaustion
 
 
 @pytest.fixture
-def _disable_retries() -> Generator[None, None, None]:
+def _disable_retries() -> Generator[None]:
     """Set retry_limit=1 (no retries) and restore after the test."""
     original = config.SETTINGS.database.retry_limit
     config.SETTINGS.database.retry_limit = 1
@@ -235,10 +236,12 @@ async def test_concurrent_queries_fail_without_retries(
     for r in results:
         if isinstance(r, TransientError):
             transient_failures.append(r)
-        elif hasattr(r, "errors") and r.errors:
-            for err in r.errors:
-                if isinstance(getattr(err, "original_error", None), TransientError):
-                    transient_failures.append(err.original_error)
+        elif isinstance(r, ExecutionResult) and r.errors:
+            transient_failures.extend(
+                err.original_error
+                for err in r.errors
+                if isinstance(getattr(err, "original_error", None), TransientError)
+            )
 
     # With thread_pool_max_size=10 and no retries, we expect at least some TransientError failures
     assert len(transient_failures) > 0, (

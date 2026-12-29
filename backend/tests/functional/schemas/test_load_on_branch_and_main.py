@@ -6,10 +6,19 @@ import pytest
 from infrahub_sdk.exceptions import GraphQLError
 
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import HashableModelState, RelationshipCardinality
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.definitions.core.artifact import core_artifact_target
 from infrahub.core.schema.definitions.core.lineage import lineage_owner, lineage_source
+from tests.functional.schema_change.shared import (
+    MergeApplication,
+    MergeStep,
+    merge_refusal,
+    read_merge_application,
+    stored_branch_status,
+)
 from tests.helpers.schema import CAR_SCHEMA, SNOW_TICKET_SCHEMA, load_schema
 from tests.helpers.schema.car import CAR
 from tests.helpers.test_app import TestInfrahubApp
@@ -21,6 +30,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
+    from infrahub.services import InfrahubServices
 
 
 class TestLoadOnBranchAndMain(TestInfrahubApp):
@@ -51,7 +61,11 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def load_schema_on_branch(
-        self, client: InfrahubClient, load_schema: None, car_schema_updated: NodeSchema, branch: BranchData
+        self,
+        client: InfrahubClient,
+        load_schema: None,
+        car_schema_updated: NodeSchema,
+        branch: BranchData,
     ) -> None:
         schema_root = SchemaRoot(nodes=[car_schema_updated], version="1.0")
         response = await client.schema.load(schemas=[schema_root.model_dump()], branch=branch.name)
@@ -100,7 +114,7 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
             "car_2": car_2,
         }
 
-    async def test_merge_fails_with_duplicates(
+    async def test_rebase_fails_with_duplicates(
         self,
         client: InfrahubClient,
         default_branch: Branch,
@@ -119,25 +133,81 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
         car_relationships_by_name_branch = {rel.name: rel for rel in car_schema_branch.relationships}
         partner_car_rel_branch = car_relationships_by_name_branch["partner_car"]
 
-        for operation in [
-            client.branch.merge(branch_name=branch.name),
-            client.branch.rebase(branch_name=branch.name),
-        ]:
-            with pytest.raises(GraphQLError) as excinfo:
-                await operation
+        with pytest.raises(GraphQLError) as excinfo:
+            await client.branch.rebase(branch_name=branch.name)
 
-            expected_error_messages = [
-                f"(SchemaAttribute: {smell_attr_main.id}) is not compliant. The error relates to field name.value='smell'",
-                f"(SchemaAttribute: {smell_attr_branch.id}) is not compliant. The error relates to field name.value='smell'",
-                f"(SchemaAttribute: {smell_attr_main.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-                f"(SchemaAttribute: {smell_attr_branch.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-                f"(SchemaRelationship: {partner_car_rel_main.id}) is not compliant. The error relates to field name.value='partner_car'",
-                f"(SchemaRelationship: {partner_car_rel_branch.id}) is not compliant. The error relates to field name.value='partner_car'",
-                f"(SchemaRelationship: {partner_car_rel_main.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-                f"(SchemaRelationship: {partner_car_rel_branch.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-            ]
-            for expected_err in expected_error_messages:
-                assert expected_err in excinfo.value.errors[0]["message"]
+        [error] = excinfo.value.errors
+        car_id = car_schema_main.id
+        expected_violations = [
+            (kind, field.id, detail)
+            for kind, fields, name in (
+                ("SchemaAttribute", (smell_attr_main, smell_attr_branch), "smell"),
+                ("SchemaRelationship", (partner_car_rel_main, partner_car_rel_branch), "partner_car"),
+            )
+            for field in fields
+            for detail in (f"name.value='{name}'", f"node.id='{car_id}',node.id={car_id}")
+        ]
+        assert sorted(error["message"].split(",\n")) == sorted(
+            f"Node-level 'uniqueness_constraints' constraint violation on schema '{kind}'. Node ({kind}: {node_id}) is "
+            f"not compliant. The error relates to field {detail}. for constraint node.uniqueness_constraints.update "
+            f"uniqueness_constraints uniqueness_constraints and node {node_id} {kind}"
+            for kind, node_id, detail in expected_violations
+        )
+
+    async def test_merge_is_refused_with_duplicates(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        service: InfrahubServices,
+        default_branch: Branch,
+        load_schema_on_branch: None,
+        load_schema_on_main: None,
+        branch: BranchData,
+    ) -> None:
+        car_schema_before = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
+        field_ids_before = {
+            field.name: field.id
+            for field in [*car_schema_before.attributes, *car_schema_before.relationships]
+            if field.name in {"smell", "partner_car"}
+        }
+        assert len(field_ids_before) == 2
+
+        messages = await merge_refusal(client, branch.name)
+
+        # Each direction refuses its own schema change with the same line, which the refusal lists once.
+        refusal = (
+            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
+            "'TestingCar'. Remove it on the branch, or rename it on the branch."
+        )
+        assert messages == [refusal]
+        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
+            status="REFUSED",
+            steps=[
+                MergeStep(
+                    direction="DEFAULT_ON_BRANCH",
+                    status="NOT_REACHED",
+                    schema_change="main:00002_testingcar_smell_add_and_1_more",
+                    operations=["ELEMENT_ADD TestingCar.smell", "ELEMENT_ADD TestingCar.partner_car"],
+                ),
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="NOT_REACHED",
+                    schema_change="duplicated_schema:00002_testingcar_smell_add_and_1_more",
+                    operations=["ELEMENT_ADD TestingCar.smell", "ELEMENT_ADD TestingCar.partner_car"],
+                ),
+            ],
+            error=refusal,
+        )
+        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
+        assert await MergeWriteBlocker(cache=service.cache).get() is None
+        car_schema_after = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
+        assert [attribute.name for attribute in car_schema_after.attributes].count("smell") == 1
+        assert [relationship.name for relationship in car_schema_after.relationships].count("partner_car") == 1
+        assert {
+            field.name: field.id
+            for field in [*car_schema_after.attributes, *car_schema_after.relationships]
+            if field.name in {"smell", "partner_car"}
+        } == field_ids_before
 
     async def test_merge_succeeds_after_schema_duplicates_are_deleted(
         self, client: InfrahubClient, default_branch: Branch, branch: BranchData, car_schema_updated: NodeSchema

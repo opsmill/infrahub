@@ -214,10 +214,6 @@ def build_chain_schema_with_a_python_attribute(levels: int = 3) -> SchemaRoot:
     return schema
 
 
-async def load_chain_schema(db: InfrahubDatabase, levels: int = 3, branch_name: str | None = None) -> None:
-    await load_schema(db=db, schema=build_chain_schema(levels=levels), branch_name=branch_name, update_db=True)
-
-
 def build_chain_schema_dict(levels: int = 3) -> dict:
     """The chain schema in the user-facing (SDK ``schema.load``) format for full-stack tests.
 

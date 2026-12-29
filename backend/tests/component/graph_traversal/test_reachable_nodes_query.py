@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub_sdk.uuidt import UUIDT
+
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -14,6 +16,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from infrahub.graph_traversal.reachable import ReachableNodeData
+    from tests.helpers.graph_traversal.builders import SharedHubGraph
 
 
 def _build_plan(
@@ -429,6 +432,65 @@ async def test_shortest_mode_returns_all_tied_shortest_paths_to_a_target(
     assert {e.depth for e in person2_entries} == {2}
     # the two tied paths differ only by their intermediate tag
     assert {e.path.hops[0].node.uuid for e in person2_entries} == {red_a.id, red_b.id}
+
+
+async def test_node_reached_through_two_frontier_nodes_takes_one_slot_of_the_target_cap(
+    db: InfrahubDatabase, default_branch: Branch, vertices_behind_a_shared_hub: SharedHubGraph
+) -> None:
+    # With two slots, the hub that both depth-1 vertices reach must leave the second slot to the
+    # other vertex, so the tags behind both are found.
+    graph = vertices_behind_a_shared_hub
+    plan = _build_plan(
+        db=db, branch=default_branch, source=graph.source, target_kinds=frozenset({InfrahubKind.TAG}), max_depth=3
+    )
+
+    results = await _reachable_nodes(
+        db=db,
+        branch=default_branch,
+        default_branch_name=default_branch.name,
+        plan=plan,
+        source_id=graph.source.id,
+        max_targets=2,
+    )
+
+    assert {(r.node.uuid, r.depth) for r in results} == {(graph.hub_tag.id, 3), (graph.other_tag.id, 3)}
+
+
+async def test_target_reached_through_two_paths_takes_one_slot_of_the_target_cap(
+    db: InfrahubDatabase, default_branch: Branch, person_tag_schema: None
+) -> None:
+    # Only depth 2 reaches a person from a person, so no UNION of depths removes the second
+    # path to first_person before the target cap applies.
+    red = await Node.init(db=db, schema=InfrahubKind.TAG, branch=default_branch)
+    await red.new(db=db, name="Red")
+    await red.save(db=db)
+    blue = await Node.init(db=db, schema=InfrahubKind.TAG, branch=default_branch)
+    await blue.new(db=db, name="Blue")
+    await blue.save(db=db)
+
+    first_id, second_id = sorted([str(UUIDT()), str(UUIDT())])
+    first_person = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+    await first_person.new(db=db, id=first_id, firstname="First", lastname="Person", tags=[red, blue])
+    await first_person.save(db=db)
+    second_person = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+    await second_person.new(db=db, id=second_id, firstname="Second", lastname="Person", tags=[red])
+    await second_person.save(db=db)
+    source = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+    await source.new(db=db, firstname="Source", lastname="Person", tags=[red, blue])
+    await source.save(db=db)
+
+    plan = _build_plan(db=db, branch=default_branch, source=source, target_kinds=frozenset({"TestPerson"}), max_depth=2)
+
+    results = await _reachable_nodes(
+        db=db,
+        branch=default_branch,
+        default_branch_name=default_branch.name,
+        plan=plan,
+        source_id=source.id,
+        max_targets=2,
+    )
+
+    assert {r.node.uuid for r in results} == {first_person.id, second_person.id}
 
 
 async def test_kind_filter_accepts_generic_and_admits_every_concrete_implementor(

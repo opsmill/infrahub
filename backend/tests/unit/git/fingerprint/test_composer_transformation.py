@@ -33,7 +33,7 @@ def _python_input(**overrides: object) -> PythonTransformationFingerprintInput:
         "convert_query_response": False,
     }
     defaults.update(overrides)
-    return PythonTransformationFingerprintInput(**defaults)  # type: ignore[arg-type]
+    return PythonTransformationFingerprintInput(**defaults)
 
 
 def _jinja2_input(**overrides: object) -> Jinja2TransformationFingerprintInput:
@@ -46,7 +46,7 @@ def _jinja2_input(**overrides: object) -> Jinja2TransformationFingerprintInput:
         "template_path": "templates/report.j2",
     }
     defaults.update(overrides)
-    return Jinja2TransformationFingerprintInput(**defaults)  # type: ignore[arg-type]
+    return Jinja2TransformationFingerprintInput(**defaults)
 
 
 def _seed_query(registry: FingerprintRegistry, fingerprint: str = "query-fp") -> None:
