@@ -80,7 +80,7 @@ These steps replace the steps of the [Community upgrade guide](./community.mdx) 
    - Redis outside the Docker Compose project, set with `INFRAHUB_CACHE_ADDRESS` or `INFRAHUB_CACHE_URL`: set `INFRAHUB_BROKER_ADDRESS` to the same address, or `INFRAHUB_BROKER_URL` to a URL for the same Redis.
    - Redis over TLS: set `INFRAHUB_BROKER_TLS_ENABLED=true` and the CA settings that the cache uses, or use a `rediss://` URL.
 
-5. Download the new Docker Compose file, run the upgrade command, and start Infrahub. For Infrahub Enterprise, download `https://infrahub.opsmill.io/enterprise` instead:
+5. Download the new Docker Compose file, run the upgrade command, and start Infrahub. For Infrahub Enterprise, first [set the license values](./enterprise.mdx#set-the-license-values), then download `https://infrahub.opsmill.io/enterprise` instead:
 
    ```bash
    curl https://infrahub.opsmill.io > docker-compose.yml
@@ -145,7 +145,7 @@ The `infrahub` and `infrahub-enterprise` charts 5.0.0 no longer install RabbitMQ
 
 In the commands below, replace `<release>` with the name of your Helm release and `<namespace>` with its namespace. With the `infrahub-enterprise` chart, the values below sit under the `infrahub:` key of your values file.
 
-1. Remove the `rabbitmq` section from your values file.
+1. Remove the `rabbitmq` section from your values file. If you use the `infrahub-enterprise` chart, also [set the license values](./enterprise.mdx#set-the-license-values) in it.
 
 2. Remove the `INFRAHUB_BROKER_*` variables that describe RabbitMQ (see step 3 of the [Docker Compose steps](#move-a-docker-compose-deployment-to-the-redis-message-bus)) from these places:
    - `infrahubServer.infrahubServer.env`, which the API server and the upgrade job read

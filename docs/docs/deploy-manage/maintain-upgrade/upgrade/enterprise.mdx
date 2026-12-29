@@ -23,6 +23,10 @@ From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_
 From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The Helm chart reads the values of the cache under `valkey` instead of `redis`, and names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, follow [Move the cache from Redis to Valkey](./cache-valkey.mdx), which also shows how to keep Redis.
 :::
 
+:::danger Breaking change: you accept the Infrahub and Neo4j license terms in your configuration
+From this release, Infrahub Enterprise starts only after you accept the Infrahub license agreement. The Enterprise Docker Compose file and Helm chart also no longer accept the Neo4j license terms for you. Before you upgrade, [set both license values](#set-the-license-values).
+:::
+
 :::info
 Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx).
 :::
@@ -37,6 +41,54 @@ For earlier versions, please refer to the [release notes](/release-notes/infrahu
 If you run [separate background services](../../run-observe/tasks.mdx#background-services-in-their-own-container), choose a compatible image and Compose file or Helm chart. Check that the services start with `infrahub tasks background-services` and that every Infrahub container sets `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true`.
 
 From Infrahub 1.13, you configure the task manager with Infrahub settings. If your deployment sets `PREFECT_*` variables, [move them to Infrahub settings](../../../release-notes/deprecation-guides/task-manager-settings.mdx) before you upgrade. If you deploy with Helm, also update your values file as the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/README.md#upgrading-from-a-chart-version-before-500) describe.
+
+## Set the license values
+
+Read the [Infrahub license agreement](https://opsmill.com/legal) and the [Neo4j license terms](https://neo4j.com/terms/licensing/). Then set one value for each before you upgrade from Infrahub 1.12:
+
+- Infrahub license agreement: `eval` to evaluate Infrahub Enterprise. If your organization has a contract with OpsMill, set the value that OpsMill gave you.
+- Neo4j license terms: `eval` to evaluate Neo4j Enterprise, or `yes` if your organization has a Neo4j Enterprise license.
+
+<Tabs groupId="deployment" queryString>
+<TabItem value="docker" label="Docker" default>
+
+Add both values to the `.env` file next to your `docker-compose.yml` file:
+
+```shell title=".env"
+INFRAHUB_LICENSE_AGREEMENT=eval
+NEO4J_ACCEPT_LICENSE_AGREEMENT=eval
+```
+
+With the Docker Compose file of this release, `docker compose run` and `docker compose up` stop with an error until both values are set. `docker compose down` also stops with an error, unless you name the project with `-p` or `COMPOSE_PROJECT_NAME`. The Docker Compose file of Infrahub 1.12 does not need these values.
+
+After you download the new Docker Compose file, check the Infrahub value before you run `infrahub upgrade`:
+
+```bash
+docker compose run --rm --no-deps infrahub-server infrahub-enterprise license check
+```
+
+The command prints `The Infrahub license agreement is accepted in this configuration.` It does not check the Neo4j value.
+
+</TabItem>
+<TabItem value="helm" label="Helm">
+
+Add both values to your values file:
+
+```yaml title="values.yml"
+infrahub:
+  licenseAgreement: "eval"
+  neo4j:
+    neo4j:
+      acceptLicenseAgreement: "eval"
+```
+
+- `helm upgrade` stops with an error until both values are set.
+- Keep the quotes. YAML reads an unquoted `yes` as a boolean, which the chart refuses for both values.
+- If you run your own Neo4j server (`infrahub.neo4j.enabled: false`), leave out `acceptLicenseAgreement`.
+- If you set `NEO4J_ACCEPT_LICENSE_AGREEMENT` in `infrahub.neo4j.env`, remove it. The chart refuses a value there that differs from `acceptLicenseAgreement`.
+
+</TabItem>
+</Tabs>
 
 ## Upgrading to Infrahub Enterprise 1.2 and after
 

@@ -32,7 +32,7 @@ Otherwise, run these steps in the directory that holds your `docker-compose.yml`
 
 2. Remove `CACHE_DOCKER_IMAGE` from your `.env` file, unless you keep Redis as described in [Keep Redis with Docker Compose](#keep-redis-with-docker-compose). If you mounted a volume on `/data` of the `cache` service in a `docker-compose.override.yml` file, remove it from that file.
 
-3. Download the Docker Compose file of this release, run the upgrade command, and start Infrahub. For Infrahub Enterprise, download `https://infrahub.opsmill.io/enterprise` instead:
+3. Download the Docker Compose file of this release, run the upgrade command, and start Infrahub. For Infrahub Enterprise, first [set the license values](./enterprise.mdx#set-the-license-values), then download `https://infrahub.opsmill.io/enterprise` instead:
 
    ```bash
    curl https://infrahub.opsmill.io > docker-compose.yml
