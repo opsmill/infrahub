@@ -1,0 +1,36 @@
+backend/infrahub/core/merge/schema_plan_builder.py
+  s_41752c6b8734b0::t_8a1a0648915ca4 39-41,74-75
+  s_41752c6b8734b0::t_4dd24c6dd43ac9 166-168
+  s_41752c6b8734b0::t_ee8e6548cf834b 76
+backend/infrahub/core/rebase/refusals.py
+  s_41752c6b8734b0::t_0d69bc2be9086e 6-7,12
+  s_41752c6b8734b0::t_dea42f3b5bcf68 116-127,138,191-192
+backend/infrahub/core/schema_change/constants.py
+  s_41752c6b8734b0::t_0d69bc2be9086e 38
+backend/tests/unit/core/rebase/test_refusals.py
+  s_41752c6b8734b0::t_fb5a765c68a6a2 6-7,13,23,64-73,104-115,150-159,161
+  s_41752c6b8734b0::t_4fe06306157a97 160,162-163
+backend/infrahub/core/rebase/upgrade_schema_changes.py
+  s_41752c6b8734b0::t_8a1a0648915ca4 94
+backend/tests/unit/core/merge/test_schema_plan_builder.py
+  s_41752c6b8734b0::t_8a1a0648915ca4 3,10-11,130-186
+  s_41752c6b8734b0::t_031af8b8e95327 187-189
+backend/tests/unit/core/rebase/test_upgrade_schema_changes.py
+  s_41752c6b8734b0::t_8a1a0648915ca4 157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c51118bc3c9b7a12b2bee111f836b55c5a47d9b2",
+  "prompts": {},
+  "sessions": {
+    "s_41752c6b8734b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baa4b569-b152-4d3c-8996-5d61f60bca68",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
