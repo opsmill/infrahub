@@ -219,7 +219,12 @@ branch and read the steps of the merge.
   part of the node that already has the new form, and migrates what the branch wrote, when the
   default branch's migration kept the vertex that the branch's edges are attached to. It does not
   reach the branch's edges when the migration replaced that vertex, which a rename of an attribute
-  and a rename of a kind do. FR-004 refuses both cases.
+  and a rename of a kind do. FR-004 refuses both cases, for a rename that the default branch made.
+- The branch renamed an attribute, and the default branch changed the value of that attribute on a
+  node that existed at `branched_from`. The diff holds a conflict on the value under the old name of
+  the attribute (run 1), so the rule for data conflicts applies (FR-003). With the branch selected,
+  the rebase is accepted and the branch reads its own value under the new name. Otherwise the rebase
+  is refused with the error for a conflict. A merge refuses this case whatever the selection.
 - The default branch removed an attribute, and the branch changed the value of that attribute on a
   node that existed at `branched_from`. The rebase is refused before any write, whether or not the
   branch is selected for the conflict: the diff holds a conflict on the value in which the default
@@ -294,8 +299,28 @@ schema changes.
   below. The error names the element, both names and the nodes, where the merge's error for the
   same case does.
   - Both sides renamed the same element, as the merge refuses it.
-  - One side renamed an attribute or a relationship, and the other side changed its value or its
-    peers on a node.
+  - The default branch renamed an attribute or a relationship, and the branch changed its value or
+    its peers on a node that the branch did not create. The rebase is refused whatever the
+    selection, because the value of the branch would stay on the old attribute, and the branch would
+    read the value of the default branch (run 2). The error gives these steps: set the value on the
+    branch back to its value when the branch was created, rebase the branch, then set the value
+    again under the new name. The merge refuses the same case with the same text (owner, 2026-12-25).
+  - The opposite direction is not a case of FR-004: the branch renamed an attribute, and the default
+    branch changed its value on a node. The merge refuses it. A rebase follows the conflict rule of
+    FR-003 (owner, 2026-12-25): it is accepted when the conflict on the value is resolved in favour of
+    the branch, and refused otherwise with the error of FR-003. The branch then reads its own value
+    under the new name (run 1), and a merge of the rebased branch gives that value to the default
+    branch.
+  - For a relationship that the branch renamed and whose peer the default branch changed, the rebase
+    gives no refusal for the rename either. A conflict on a relationship refuses the rebase whatever
+    the selection (FR-003, "every other conflict"). When the diff holds no conflict, the rebase is
+    accepted, as the merge is, unless a validation refuses it (FR-013).
+    - Run on 2026-12-25, for a relationship of cardinality one: the diff held no conflict. The rebase
+      and the merge were accepted when only the default branch changed the peer, and the branch then
+      read the peer of the default branch. Both were refused by the validation of the number of peers
+      when both sides changed the peer.
+    - Not verified: a relationship of cardinality many, and a diff that holds a conflict on a
+      relationship that the branch renamed.
   - One side renamed a kind, and the other side changed nodes of that kind in a way that the merge
     refuses.
   - The branch renamed a kind, and the default branch added a reference to that kind.
@@ -346,6 +371,13 @@ schema changes.
     branch's data, on every node of the kind;
   - the constraints that the default branch's steps add MUST be validated on the nodes that the
     branch created or changed, against the final schema.
+
+  After the last step, the difference between the default branch's schema at the earlier
+  `branched_from` and the branch's schema MUST be validated on every node of the branch, as the
+  final check of a merge does on the default branch. A validation that does not pass rolls the
+  rebase back. The validations before any write cannot find a node of the branch that breaks a
+  constraint of a kind, an attribute or a relationship that the default branch renamed, because the
+  node holds the previous name until the steps migrate it.
 
   Verify: SC-001.
 - **FR-014, rename on the default branch.** A rebase after the default branch renamed a kind, an
@@ -421,19 +453,25 @@ when the branch was created (run 1). The tests of SC-004 read such nodes.
     status that it had before, which can be `OPEN`, `NEED_REBASE` or `NEED_UPGRADE_REBASE`.
   - A successful rebase sets `OPEN` only after the stored start times are removed from the
     branch's edges, because a merge copies every property of a branch edge to the default branch.
-  - A second rebase is refused while a rebase of the branch runs. A deletion of the branch is
-    refused while a rebase of the branch runs, and after one stopped, until it is ended.
+  - A second rebase is refused while a rebase of the branch runs. A deletion of the branch, a merge
+    of the branch and a merge of a proposed change from the branch are refused while a rebase of the
+    branch runs, and after one stopped, until it is ended.
+  - A rebase is refused while an apply of a staged schema change of the branch runs, and after one
+    stopped, until it is ended.
   - A rebase that stopped leaves the branch `NEED_REBASE`. What ends it depends on its
-    application: `running` is rolled back, `applied` is finished, and with no application only the
-    status is restored.
+    application: `running` is rolled back, and `applied` is finished. With no application, the rebase is
+    finished when `branched_from` had moved. Otherwise the start times of the edges and the status are
+    restored.
+  - A finished rebase that had stopped sets `NEED_UPGRADE_REBASE`, not `OPEN`, on a branch that had that
+    status before, because the update of the branch's graph version has not run.
   - A stopped rebase is ended by the next rebase of the branch, and by the recurring merge watcher
     when no user rebases the branch again (owner, 2026-12-22).
   - The write block reaches each API worker as `NEED_REBASE` does today: through the refresh of
     the branches. An API worker that has not handled the refresh yet accepts a write on the
     branch, and a write later than the rebase time is not migrated by the default branch's steps.
     A block that every worker reads at once is out of scope (owner, 2026-12-22).
-  - Verify: a data write, a schema load, a rebase and a deletion during a paused rebase are each
-    refused; a rebase after a stopped rebase succeeds; the watcher ends a stopped rebase in each
+  - Verify: a data write, a schema load, a rebase, a deletion and a merge during a paused rebase are
+    each refused; a rebase after a stopped rebase succeeds; the watcher ends a stopped rebase in each
     of the three states.
 
 #### A branch that was open at the upgrade
@@ -465,8 +503,8 @@ when the branch was created (run 1). The tests of SC-004 read such nodes.
 - **Schema change built for the default branch at an upgrade rebase** (FR-010): a new variant of
   the schema change record, owned by one application of a rebase. It is not an applied schema
   change of any branch.
-- **Start time of an edge before the rebase**: new. A value that each edge of the branch holds
-  only during a rebase that has steps, so that a rollback can restore the edge.
+- **Start time of an edge before the rebase**: new. A value that each edge that a rebase moved holds
+  only until the rebase ends, so that a rollback can restore the edge.
 - **Branch status `NEED_REBASE`**: existing. Its new use is to refuse writes to a branch while a
   rebase of the branch runs.
 - **Start of a rebase and status before it**: new. Two values that the branch holds from the start
@@ -503,7 +541,8 @@ The step is the smallest unit that is applied, given a timestamp and rolled back
   This includes a branch with no schema change of its own.
 - **SC-008**: A rebase with no schema change on either side creates no application, leaves no
   stored start time on an edge, and succeeds at 400,000 edges on the branch, where today's rebase
-  fails in the test container (run 4). Its time is measured beside today's at the sizes of run 4.
+  fails in the test container (run 4). Its time is measured beside today's at the sizes of run 4
+  ([plan.md](plan.md), "PR 3").
   This criterion said "takes no longer than today" until the owner decided on 2026-12-22 that
   every rebase moves the edges in batches.
 
@@ -569,10 +608,10 @@ then set the value to `blue`.
 What this changes in the specification:
 
 - The diff holds a conflict on the renamed attribute when the branch renamed it and the default
-  branch changed its value. The merge's rule for this direction reads that conflict, so FR-004 can
-  apply the same rule to the rebase.
-- FR-004 refuses the rename case whatever the selection. Today a selection in favour of the branch
-  lets the rebase complete, so this is a change for the schema owner.
+  branch changed its value. The merge's rule for this direction reads that conflict and refuses the
+  merge whatever the selection.
+- A rebase does not apply that rule of the merge. It applies the conflict rule of FR-003, so a
+  selection in favour of the branch lets the rebase complete, as it does today (FR-004).
 - The kind change is an ordinary data conflict, as the brief expected (see "Edge Cases").
 
 Two observations of defects of a schema load on a branch, which FR-015 and FR-016 now cover. Both
@@ -816,7 +855,8 @@ uniqueness constraint), where run 2 also left the branch's edge open.
 - Keeping the application of each successful rebase (FR-007).
 - More than two built schema changes for one side of an upgrade rebase.
 - A time limit for a rebase that has steps.
-- Front end, SDK and CLI.
+- Front end and SDK. In the CLI, only the rebase of the branches by `infrahub upgrade` changes: the
+  command writes a heartbeat, so that a running worker keeps its locks.
 
 ## Points that the plan must settle
 
@@ -824,7 +864,7 @@ uniqueness constraint), where run 2 also left the branch's edge open.
 order.
 
 - After the graph rebase, every edge of the branch starts at the rebase time. The rollback must
-  restore the start times before it deletes any edge by timestamp.
+  restore the start times, and its deletion by timestamp must delete none of these edges.
 - How a running rebase is told apart from a stopped one is not decided. The rebase workflow has no
   concurrency limit today.
 - How a step limits the schema differences that it writes to those that its own operations cause

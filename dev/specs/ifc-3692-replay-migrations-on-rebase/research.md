@@ -23,7 +23,7 @@ goes to the rebased branch or to the global branch.
 - The default branch's steps run first (specification, "Assumptions").
 
 **Rationale**: the graph rebase keeps the branch's schema edges and moves their start time
-(FR-005, `core/query/branch.py::RebaseBranchQuery`). The stored schema of the branch after the
+(FR-005, `core/rebase/graph_rebaser.py::BranchGraphRebaser`). The stored schema of the branch after the
 move is therefore the default branch's schema at the rebase time with the branch's own schema
 edges on top. Only the data is in an older form: the branch's nodes hold the default branch's old
 form, and the default branch's new nodes hold no change of the branch.
@@ -46,7 +46,6 @@ Used with no change:
 - `core/schema_change/before_merge/step_validator.py::BeforeMergeStepValidator`,
   `core/schema_change/replay/validation_runner.py::StepValidationRunner` and
   `core/merge/constraints.py::MergeConstraintValidator` for FR-013.
-- `core/schema_change/replay/renamed_field_detector.py::RenamedFieldChangeDetector`.
 - `core/migrations/schema/node_scope.py::BranchDiffNodesScope`, `CreatedNodesScope` and
   `MigrationScopeSelector`.
 - `core/rollback.py::GraphRollbacker`, `core/merge/application_closer.py::MergeApplicationCloser`
@@ -57,6 +56,8 @@ Used with no change:
 Used with a new value. The merge passes the value that keeps today's behaviour, except for the
 time of a reading, which every caller now gives (R15):
 
+- `core/schema_change/replay/renamed_field_detector.py::RenamedFieldChangeDetector`, with the sides
+  whose rename refuses the operation (R4).
 - `core/schema_change/before_merge/reader.py::BeforeMergeReader.read` and
   `core/merge/schema_plan_builder.py::MergeSchemaPlanBuilder.build`: the time of the reading, as
   a required argument (R15). The reader's staged schema change reader and scope resolver are
@@ -195,8 +196,8 @@ this under "Decisions that the sources do not state".
 
 **Decision**:
 
-- The rule of FR-003 moves from `core/branch/tasks.py::_rebase_keeps_branch_side` and
-  `_build_unrebasable_conflicts_message` into `core/rebase/conflict_gate.py`, as an
+- The rule of FR-003 moves from `core/rebase/conflict_checker.py::RebaseConflictChecker`
+  (`_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message`) into `core/rebase/conflict_gate.py`, as an
   implementation of `DataConflictGate`. The texts do not change.
 - The planner gets the selections of the branch's conflicts, as in a merge. A conflict that
   reaches the planner is resolved for the branch, because the conflict gate refuses every other
@@ -204,10 +205,10 @@ this under "Decisions that the sources do not state".
   (decision 8 of the owner).
 - FR-004, "the default branch renamed a kind, and the branch changed the peers of a node of that
   kind": `core/schema_change/kind_node_change_repository.py::KindNodeChangeRepository` gets a
-  read of the nodes of a kind, on the default branch at `branched_from`, for which the branch
-  holds a relationship edge. `RenamedKindNodeChangeDetector` takes the changes of the branch
-  that count for such a kind, as a set of change types. The merge passes the added attribute,
-  which is its rule today. The rebase passes the added attribute and the changed peer.
+  read of the nodes of a kind, on the default branch at `branched_from`, whose vertex has an open
+  edge of the branch. `RenamedKindNodeChangeDetector` takes the edge types and statuses that count
+  for such a kind. The merge passes the added attribute, which is its rule today. The rebase passes
+  every edge type that a node vertex can hold.
 
 **Rationale**: run 2 of the specification shows that the read that the merge's rule uses
 (`get_nodes_given_an_attribute_on_branch`) returns no node for a changed peer.
@@ -233,41 +234,65 @@ kind is refused when nothing carries it to the new vertex of the node. What is c
 Carrying the branch's edges to the new vertex in a rebase would make the two accept the same
 cases. The specification lists it as out of scope (owner, 2026-12-22).
 
-**Not verified**: the default branch renamed a kind, and the branch deleted a node of that kind.
-By the same rule nothing carries the deletion to the new vertex in a rebase. Run 2 did not hold
-this case. PR 4 starts with a test of it, and the set of the rebase gains the deletion if the
-branch reads the node after the rebase.
+**The default branch renamed a kind, and the branch deleted a node of that kind**: nothing carries
+the deletion to the new vertex in a rebase, so the set of changes of the rebase also holds the
+deletion. The merge does not count it, because the graph merge applies the deletion to the node.
 
-**Order of the two checks**: a rename refusal comes before the conflict gate, as in a merge. Run
-1 shows that a renamed attribute with a changed value is also a conflict of the diff; the user
-gets the rename refusal, which names the element and both names.
+- Local component tests show that the branch reads the node again after today's rebase, under the
+  new name of the kind, with an empty name and no peer. The diff holds no conflict, so the conflict
+  rule does not refuse the rebase. A merge after that rebase deletes the node on the default branch.
+- A change of the namespace of the kind gives the same result.
+- When the default branch changed `inherit_from` of the kind instead, the diff holds a conflict on the
+  node, and the conflict rule refuses the rebase and the merge.
+- `KindNodeChangesQuery` finds the node when it reads the `IS_PART_OF` edges of the branch whose status is
+  deleted. A deleted node that had a peer also holds `IS_RELATED` edges of the branch, so the read of the
+  changed peers returns it too. The refusal must count such a node once.
+
+**An attribute that one side renamed while the other side changed its value** (owner, 2026-12-25):
+
+- The default branch renamed it: the rebase refuses the branch whatever the selection, with the text
+  of the merge. The text gives steps that work: set the value on the branch back to its value when the
+  branch was created, rebase the branch, then set the value again under the new name. A local
+  component test shows that setting the value back clears the refusal of `RenamedFieldChangeDetector`
+  in a merge. The same steps in a rebase with steps are not verified (T125).
+- The branch renamed it: `RenamedFieldChangeDetector` gives no refusal in a rebase, and the conflict
+  rule decides. The merge keeps its refusal. The detector takes the sides whose rename refuses the
+  operation, as a set of `ConflictSide`: the merge passes both, and the rebase passes the default
+  branch only (T117).
+
+**Order of the two checks**: a rename refusal comes before the conflict gate, as in a merge. An
+attribute that the default branch renamed and the branch changed gives the rename refusal, which
+names the element and both names. An attribute that the branch renamed and the default branch changed
+is a conflict of the diff (run 1), and the conflict gate accepts or refuses it.
 
 ## R5. The node sets and the timestamps of the steps
 
 **Decision**:
 
-- Both node sets are resolved before the graph rebase (FR-006):
+- Both node sets are described with the `branched_from` from before the graph rebase (FR-006):
   - `BranchDiffNodesScope(diff_branch=<branch>)` for the default branch's steps;
   - `CreatedNodesScope` for the default branch and the global branch, from the old
     `branched_from` to the rebase time, for the branch's steps.
 - `BeforeMergeReader.read` returns both scopes (`default_on_branch_scope` and
   `branch_on_default_scope`) from its scope resolver. The rebase gives it a resolver that returns
   the two scopes above. `MergeSchemaStepApplier` asks its scope resolver for the scopes when it
-  runs the steps, which is after the move. The resolver of the rebase is built before the move,
-  resolves both sets to node IDs then, and returns the resolved sets.
+  runs the steps, which is after the move. `RebaseScopeResolver` holds the `branched_from` from
+  before the move, so both descriptions are the same before and after it, and each one gives the
+  same node IDs (T093).
 - Each step has a timestamp later than the rebase time and than the step before it. The
   `operation_ats` of a step are the rebase time and the timestamps of the steps before it, as in
   a merge.
-- A relationship removal and a migration of branch-local or branch-agnostic data run on every
-  node, as `MigrationScopeSelector` decides for a merge.
+- In a step of the branch, a relationship removal and a migration of branch-local or branch-agnostic
+  data run on every node, as `MigrationScopeSelector` decides for a merge. In a step of the default
+  branch, every migration runs on the nodes of the diff only. The owner decided one rule for both
+  directions, but it is not in the code: it makes a loss of values worse
+  ([IFC-3814](https://opsmill.atlassian.net/browse/IFC-3814)).
 
-**Rationale**: after the move every edge of the branch starts at the rebase time, so a set
-resolved later cannot tell the branch's nodes from the others (FR-006). The local test of run 2
-used a resolver with fixed node IDs for the same reason.
+**Rationale**: the move changes `branched_from`, from which `MigrationNodeScopeResolver.merge_scopes`
+builds the window of the created nodes. A set built from the new value holds no node.
 
-**Not verified**: whether `MigrationNodeScopeResolver.merge_scopes` already returns these two
-scopes for a rebase, in which case the rebase needs no resolver of its own. PR 4 starts with a
-test of the two sets for the five node rows of FR-006.
+**Verified**: `backend/tests/component/core/rebase/test_scope_resolver.py` reads both sets before the
+move, after it, and after an update of the diff.
 
 ## R6. The application of a rebase
 
@@ -302,13 +327,14 @@ Each part can run again after a stop.
 
 The graph revert of the rebase, in order:
 
-1. Restore the start time of each edge of the branch from the stored property, and remove the
+1. `GraphRollbacker` at the timestamp of each step that started, with the scope
+   `RollbackScope.AT_TIMESTAMP`, on the branch and the global branch.
+2. Restore the start time of each edge of the branch from the stored property, and remove the
    property, in batches. The pass selects the edges that hold the property, so it also restores
    a branch whose move stopped part way.
-2. `GraphRollbacker` at the timestamp of each step that started, with the scope
-   `RollbackScope.AT_TIMESTAMP`, on the branch and the global branch.
 3. `GraphRollbacker` at the rebase time on the global branch only. The retirement of agnostic
-   fields (`core/branch/tasks.py::_retire_agnostic_fields_of_base_changes`) ends edges of the
+   fields (`BranchedFromMover._retire_agnostic_fields_of_base_changes`, in
+   `core/rebase/branched_from_mover.py`) ends edges of the
    global branch at the rebase time.
 
 The restore of the state of the rebase: `branched_from`, then the status from
@@ -333,6 +359,13 @@ default branch with the global branch beside it. `core/query/rollback.py` covers
 branch and the global branch", and the staged apply uses it for a branch
 (`core/schema_change/staging/apply_recoverer.py::StagedApplyRecoverer`).
 
+**Not known**: where the end of a stopped rebase reads the `schema_changed_at` of the branch from
+before the rebase, which the handler needs to realign the stored schema hash
+(`PreMergeState.target_schema_changed_at`). The orchestrator of PR 3 holds it in memory. A merge
+stores it on the source branch (`pre_merge_destination_schema_changed_at`), and a rebase stores
+only `rebase_started_at` and `status_before_rebase`. PR 4 tests whether a step changes
+`schema_changed_at` of the rebased branch in the database, then the owner decides.
+
 ## R8. A rebase that runs, a rebase that stopped, and what ends it
 
 **Decision**:
@@ -352,20 +385,32 @@ branch and the global branch", and the staged apply uses it for a branch
 - The next rebase and the watcher end a rebase in either stopped state.
 - A request that no worker has started has written nothing. It reads neither running nor
   stopped.
+- The upgrade command rebases branches in its own process. It reads the active workers from their
+  heartbeats in the cache, with a grace period of 0, because a rebase holds its start time only while
+  it holds the rebase lock. The command writes a heartbeat too, so that a running worker does not read
+  its rebases as stopped.
 - What ends a stopped rebase depends on the application of that rebase:
   - `running` or `failed`: the rollback of R7;
   - `applied`: the deletion of the closed edges and the removal of the stored start times, then
-    the second closing transaction;
-  - no application, and the `branched_from` of the branch is not later than
+    the second closing transaction. A branch whose status before the rebase was
+    `NEED_UPGRADE_REBASE` keeps that status, because the end of a stopped rebase runs no graph
+    migration (FR-009);
+  - no application, and the `branched_from` of the branch is earlier than
     `rebase_started_at`: the stored start times are restored, the status is restored and the two
     properties are cleared. The rebase stopped before its gate, or it had no step and stopped
     during its move;
-  - no application, and the `branched_from` of the branch is later than `rebase_started_at`: the
+  - no application, and the `branched_from` of the branch is at or after `rebase_started_at`: the
     rebase had no step and stopped after its move. It is finished as an `applied` one is, with
-    `branched_from` as the rebase time. The rebase time is the end time of the diff, which the
-    worker updates after it wrote `rebase_started_at`, so it is always the later of the two.
+    `branched_from` as the rebase time.
+- Two rules make the comparison of the two times correct:
+  - A rebase is refused when its start time is not later than the `branched_from` of the branch.
+  - The rebase time is the end time of the diff, and is never earlier than `rebase_started_at`. The
+    worker requests the diff after it wrote `rebase_started_at`. When an update of the diff was
+    already in progress, that request can return a diff that ends before the rebase started. The
+    worker then requests the diff once more, and refuses the rebase when the second diff also ends
+    before the rebase started.
 - A stopped rebase is ended by the next rebase of the branch, and by the merge watcher
-  (decision 2). `tasks/merge_watcher.py` runs each minute and at server start. It also reads the
+  (decision 2). `tasks/merge_watcher.py` runs each minute. It also reads the
   branches whose `rebase_started_at` is set and submits one task for each stopped rebase.
 
 **Rationale**: `StagedApplyStateReader.read` holds this rule already, with the lock namespace
@@ -392,7 +437,13 @@ watcher would roll back a rebase that still writes.
 ## R9. The write block during a rebase
 
 **Decision**: the status `NEED_REBASE` and the refresh of the branches (FR-009). No cache key
-(decision 3).
+(decision 3). A write is refused with the error type of `NEED_REBASE` and a text that names the
+rebase, because the text of `NEED_REBASE` tells the user to rebase the branch. A merge of the branch
+is refused too, because a merge copies the stored start times (Point 7).
+
+**A branch object that was read before the rebase**: a save of the whole object would replace the
+status and the two properties of the rebase. `Branch.update` therefore never writes the two properties,
+and does not write the status while the database holds `rebase_started_at`.
 
 **What the refresh does on another worker**: `tasks/registry.py::update_branch_registry` reloads
 the schema of a branch only when its stored schema hash changed. With an unchanged hash it
@@ -464,6 +515,12 @@ the others.
 
 **Not verified**: how the planner takes steps that come from four lists instead of two. The
 first task of PR 5 reads `SchemaReplayPlanner.plan_direction` for this.
+
+**Not known**: what the upgrade rebase builds for a branch that keeps `NEED_UPGRADE_REBASE` after
+the end of a stopped rebase finished it (R8). The `branched_from` of that branch is later than the
+upgrade, its schema changes with the source `upgrade` can already be stored, and the next rebase
+removes the application that owns the schema changes built for the default branch. The first task
+of PR 5 records it.
 
 ## R13. Test levels
 
@@ -585,16 +642,26 @@ second version of the plan had this, and only the rebase gave a time.
   A commit of its own in PR 2 makes the time required, and those tests must pass with no
   change to their assertions.
 
-## Point 1. The rollback restores the start times before it deletes an edge by timestamp
+## Point 1. The rollback deletes the writes of the steps before it restores the start times
 
-**Decision**: the graph revert of R7 restores the start times (pass 1) before it deletes by
-timestamp (pass 2), and the rebase time is never a timestamp of the branch for
+**Decision**: the graph revert of R7 deletes by timestamp what the steps wrote (pass 1) before it
+restores the start times (pass 2), and the rebase time is never a timestamp of the branch for
 `GraphRollbacker`.
 
-**Rationale**: after the graph rebase every moved edge of the branch starts at the rebase time. A
-deletion of the edges that start at the rebase time would delete the data of the branch. The
-steps write at their own timestamps, which are later than the rebase time, so pass 2 deletes only
-what the steps wrote.
+**Rationale**:
+
+- After the graph rebase every moved edge of the branch starts at the rebase time. A deletion of
+  the edges that start at the rebase time would delete the data of the branch. The steps write at
+  their own timestamps, which are later than the rebase time, so pass 1 deletes only what the
+  steps wrote.
+- A migration can create an edge with a copy of the properties of an edge that the rebase moved,
+  `rebase_previous_from` included. `AttributeKindUpdateMigration`
+  (`core/migrations/schema/attribute_kind_update.py`) and `core/migrations/query/attribute_rename.py`
+  do this. The new edge starts at the timestamp of its step and holds the start time of the other
+  edge. If the start times were restored first, the new edge would get that earlier time, and the
+  deletion by timestamp would not find it.
+
+**Not verified**: no test runs a rollback after a migration that copies these properties (T094).
 
 ## Point 2. How a running rebase is told apart from a stopped one
 
@@ -650,8 +717,8 @@ five properties of run 3. The first task of PR 4 tests it on the branches of run
 
 **Decision**: the rebase does not close them, because the accepted cases do not leave one.
 
-- Attribute rename with a changed value, and kind rename with a changed peer: refused by FR-004
-  (R4).
+- A rename by the default branch of an attribute whose value the branch changed, and of a kind whose
+  peer the branch changed: refused by FR-004 (R4).
 - Kind removed: refused by the conflict rule (Point 6).
 - Attribute removed with a changed value: refused by the conflict rule. Run 5 of the
   specification, made for this plan on 2026-12-22, shows that the diff holds a conflict in which
@@ -702,8 +769,8 @@ writable sooner, and a merge can copy the property.
 the branch, whether it has steps or not. Each pass runs in batches of 10,000 edges, and each
 batch commits on its own, so none has a limit from the memory of one transaction.
 
-- The move: for each edge of the branch that is open at the rebase time and holds no stored start
-  time, store the start time and set it to the rebase time.
+- The move: for each edge of the branch that is open at the rebase time, starts before it and holds
+  no stored start time, store the start time and set it to the rebase time.
 - The restore, in a rollback: for each edge that holds a stored start time, set the start time
   back and remove the property.
 - The deletion, after the last write that can be undone: delete each edge that the branch closed
@@ -712,6 +779,11 @@ batch commits on its own, so none has a limit from the memory of one transaction
 
 `branched_from` moves in one transaction after the last batch of the move, with the retirement of
 the agnostic fields. `core/query/branch.py::RebaseBranchQuery` is no longer used.
+
+**The form of a batch**: one statement with `CALL … IN TRANSACTIONS OF $batch_size ROWS` in an
+auto-commit transaction, as `MergeApplicationDeleteUnappliedQuery` has it. At 2,000,000 edges, a
+statement with `LIMIT` that the caller runs until it changes no edge took about four times as long.
+[plan.md](plan.md), "PR 3", gives the times of the passes at the sizes of run 4.
 
 **Rationale**:
 
@@ -754,15 +826,10 @@ changed.
 
 **Not verified**:
 
-- The four passes in batches at the sizes of run 4, with today's rebase beside them. PR 3
-  starts with the test of run 4.
 - That the steps run correctly while the branch holds closed edges whose start time is earlier
   than the new `branched_from`. A schema load on a branch runs the same migrations on a branch
   that holds closed edges, but there their start time is later than `branched_from`. PR 4
   starts with a test of a branch that changed one value twice.
-- The form of a batch. `MergeApplicationDeleteUnappliedQuery` commits each batch with
-  `CALL … IN TRANSACTIONS OF $batch_size ROWS` in an auto-commit transaction; the test of run 4
-  decides whether the four passes use the same form.
 
 ## Point 9. Whether FR-015 also changes the choice of the edge between the node and the attribute
 
@@ -786,18 +853,31 @@ still returns the same rows.
 - Code read on 2026-12-22, on `develop` at the commit of
   [IFC-3693](https://opsmill.atlassian.net/browse/IFC-3693): the modules named in R2, R3, R7, R8,
   R9, R10, R11 and R14.
+- The four passes in batches at the sizes of run 4, with the graph rebase in one transaction beside
+  them (2026-12-23, Point 8).
+- Which migrations write schema vertices, and what they do on the stored schema of a rebased branch
+  (T091, 2026-12-25, code of PR 3 and T090, testcontainers Neo4j):
+  - Of the six modules, a step reaches only `node_kind_update.py`, through `node_duplicate.py`.
+    Graph migrations of an upgrade use the others: `schema_attribute_update.py` and
+    `relationship_duplicate.py` (m012), `delete_element_in_schema.py` (m012, m013),
+    `bulk_rewrite_schema_attribute.py` (m073). `node_duplicate.py` selects the vertices of the
+    changed kind only, and a user cannot change a kind of the namespace `Schema`.
+  - A step whose schema change changes kinds of the user leaves the stored schema of the branch as it
+    was: `test_steps_with_closed_edges.py` compares its hash before and after 12 migration types.
+  - A step of the core schema update can hold a migration of the kinds `SchemaNode`, `SchemaGeneric`,
+    `SchemaAttribute` or `SchemaRelationship`, for example `node.attribute.add` for a property that a
+    version adds to them. None of the six modules names this case. Run on every node, as today's rebase
+    does, the migration adds the attribute to the schema vertices that the branch created. With
+    `BranchDiffNodesScope` (R5) it does not, because that scope leaves out the schema kinds. A later
+    load on the branch that sets the property of such a kind then raises nothing, and the stored
+    schema does not hold the value.
+  - The local file `backend/tests/component/core/rebase/test_local_ifc3692_schema_vertices.py`
+    holds these runs, with a run of today's whole rebase after a core schema update.
 
 Runs that the plan listed and that were not made. Each is the first task of a pull request:
 
 - The stored schema read without processing (Point 4, PR 4).
-- Which migrations write schema vertices, and what they do on the stored schema of a rebased
-  branch (PR 4). `core/migrations/schema/node_kind_update.py` and
-  `core/migrations/query/` (`schema_attribute_update.py`, `bulk_rewrite_schema_attribute.py`,
-  `delete_element_in_schema.py`, `node_duplicate.py`, `relationship_duplicate.py`) name schema
-  vertex labels.
 - The texts that the gate can raise (R3, PR 4).
 - A rebase with steps followed by a merge (R11, PR 4).
-- The four passes in batches at the sizes of run 4, with today's rebase beside them (Point 8,
-  PR 3).
 - The steps on a branch that still holds the edges that it closed before the rebase (Point 8,
   PR 4).
