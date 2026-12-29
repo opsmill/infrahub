@@ -10,7 +10,7 @@ You need to be signed in. Open the history in one of these places:
 
 - **Schema > Schema Migrations** shows the history of the branch that you selected.
 - The **Schema Migrations** tab of a branch shows the history of that branch. You can also select **View Schema Migrations** on its **Details** tab.
-- The **Schema Migrations** tab of a Proposed Change shows the history of its source branch.
+- The **Schema Migrations** tab of a Proposed Change shows the revisions of its source branch. It does not list failed attempts.
 
 The most recent schema change is first, and it is already open. Each applied schema change is a revision with a five-digit version, such as `00005`. A load that failed shows **Failed attempt** instead of a version. Use **Newer** and **Older** to move from one revision to the next; they skip failed attempts.
 
@@ -21,8 +21,8 @@ A schema that is staged but not applied is not in the history. To review it, ope
 Select a revision to view its details, from top to bottom:
 
 - **The summary** gives the branch and the time of the change, its source, and the revision that it follows.
-- **The operations** are the differences between the previous schema and the new one. Those that deleted data come first, then those that changed data. Expand an operation to view its schema diff and the migrations that it caused.
-- **The runs** list each time Infrahub ran the change: a load, an apply or a merge. Open a run to view its migrations, with the kind or attribute that each one updated, its status and its errors.
+- **The operations** are the differences between the previous schema and the new one. Those that failed come first, then those that deleted data, then those that changed data. Expand an operation to view its schema diff and the migrations that it caused.
+- **The runs** list each time Infrahub ran the change: a load, an apply or a merge. Each run lists its migrations, with the kind or attribute that each one updated, its status and its errors.
 
 For example, a revision that adds `asset_tag` to `InfraDevice` has one operation. Its migration is **Add attribute**, and its status is **Applied** once every existing device has the attribute.
 
@@ -46,17 +46,17 @@ For a schema that you staged, open **Schema > Staged Schema** instead. It lists 
 
 ### After a merge
 
-Open the history of the default branch. A merge adds a copy of each schema change of the merged branch, and the run of each copy is named after the merge, such as **Merge of add-serial into main**. Its migrations are those that ran on the objects of the default branch.
+Open the history of the default branch. A merge adds a copy of each schema change that it applied from the merged branch, and the run of each copy is named after the merge, such as **Merge of add-serial into main**. Its migrations are those that ran on the objects of the default branch.
 
 A copy has a new version number. The versions on the default branch continue from its own last revision, so revision `00005` of your branch can become `00008` on `main`. Compare the titles of two revisions, not their numbers, to find the same change on both branches.
 
 If the default branch also changed its schema while you worked on the branch, the merge ran those changes on the objects of your branch. Open one of these revisions on the default branch: it lists the merge as another run.
 
-When a merge was refused or failed, open the **Schema Migrations** tab of its branch. The line about the last merge gives the reason, and **Details** shows how far the merge went and the objects that failed. [When a merge fails after its first write](../branches/merge.mdx#when-the-merge-fails-after-its-first-write) describes what Infrahub restores.
+When a merge was refused or failed, open the **Schema Migrations** tab of its branch. The line about the last merge gives the reason, and **Details** shows how far the merge went. For a refused merge, the details do not name the objects that failed: [run the pre-merge schema checks](../proposed-changes/review-schema-changes.mdx#find-where-the-merge-would-stop) to find them. [When a merge fails after its first write](../branches/merge.mdx#when-the-merge-fails-after-its-first-write) describes what Infrahub restores.
 
 ### After a rebase
 
-A rebase adds no revision and no run to the history. To find out whether its migrations succeeded, open the task `Rebase branch <name>` in the **Tasks** tab of the branch.
+A rebase adds no revision and no run to the history, except the [first rebase after an upgrade](../branches/rebase.mdx#how-rebase-works) of a branch whose schema changes Infrahub did not store. To find out whether its migrations succeeded, open the task `Rebase branch <name>` in the **Tasks** tab of the branch.
 
 After a rebase, a revision of your branch can have the same number as a revision of the default branch. They are two different schema changes. If the default branch renamed a kind, an attribute or a relationship, the operations of your branch show the new name.
 

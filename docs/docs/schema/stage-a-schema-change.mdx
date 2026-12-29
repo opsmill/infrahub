@@ -143,6 +143,8 @@ Select the branch and open **Schema > Staged Schema**. The first row of the page
 | **The impact is out of date** | The schema of the branch changed after the calculation | Select **Recalculate impact** |
 | **The staged schema is invalid** | An operation no longer fits the schema of the branch | Select **View affected operations**, then stage the file again |
 | **The impact could not be calculated** | The calculation stopped on an error | Select **View the task log**, then **Recalculate impact** |
+| **Impact not calculated** | The staged schema has no impact | Select **Recalculate impact** |
+| **Apply was refused**, or **Apply failed** | The last attempt to apply the staged schema did not change the branch | Correct the cause, then select **Recalculate impact** |
 
 Review the rest of the page in this order:
 
@@ -321,7 +323,7 @@ When you apply a staged schema, Infrahub calculates the impact again. If every v
 2. Check the name of the branch, and confirm with **Apply**.
 3. Follow the number of completed migrations on the page, or select **View task**.
 
-**Apply to the branch** is available when the impact is up to date and every validation passed.
+**Apply to the branch** is available when the impact is up to date and every validation passed. After a refused or failed apply, select **Recalculate impact** to make it available again.
 
   </TabItem>
   <TabItem value="graphql" label="GraphQL">
@@ -349,8 +351,8 @@ The apply ends in one of these ways:
 | Result | The branch | What to do |
 | --- | --- | --- |
 | Applied | Has the new schema, and no staged schema | [View the revision and its migrations](./view-schema-migrations.mdx) |
-| Refused, because a validation did not pass or an operation no longer fits | Has not changed. The schema stays staged, with its new impact | Correct the objects or the file, then apply again |
-| Failed, because a migration or the schema update stopped on an error | Has not changed: Infrahub restored its schema and its data. The schema stays staged | Read the error in the task log, correct its cause, then apply again |
+| Refused, because a validation did not pass or an operation no longer fits | Has not changed. The schema stays staged, with its new impact | Correct the objects or the file, [recalculate the impact](#recalculate-the-impact), then apply again |
+| Failed, because a migration or the schema update stopped on an error | Has not changed: Infrahub restored its schema and its data. The schema stays staged | Read the error in the task log, correct its cause, [recalculate the impact](#recalculate-the-impact), then apply again |
 
 **Schema > Staged Schema** lists the attempts that were refused or failed, with their errors. If an apply neither ends nor makes progress, its worker may have stopped: an administrator can [recover the apply](./recover-a-stopped-apply.mdx).
 

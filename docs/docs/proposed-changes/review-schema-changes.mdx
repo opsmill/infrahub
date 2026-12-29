@@ -18,7 +18,8 @@ You need to be signed in. Infrahub runs the checks when it runs the pipeline of 
 | --- | --- | --- |
 | **Merging into main passes** | Every validation passed | [Review the data that the merge would delete](#find-the-data-that-the-merge-would-delete) |
 | **Merging into main would fail** | At least one validation failed | [Find the objects that fail](#find-where-the-merge-would-stop) |
-| **Merge into main is blocked** | Infrahub would refuse the merge, for example because both branches renamed the same attribute, or because the branch has a staged schema | Read the reason under the title. For a staged schema, [apply it or discard it](../schema/stage-a-schema-change.mdx) |
+| **Merge into main is blocked** | Infrahub would refuse the merge, for example because both branches renamed the same attribute, or because the branch has a staged schema | Read the reason under the title. If it names a revision, select its version to read why Infrahub cannot apply it. For a staged schema, [apply it or discard it](../schema/stage-a-schema-change.mdx) |
+| **The last merge check for main passed**, or **failed** | The result is out of date | [Check again](#check-again-after-a-change) |
 | **The pre-merge schema checks for main could not finish** | The checks stopped on an error | Select **View the task log**, then **Check again** |
 
 Below the title, two panels show the two parts of the merge, in the order in which they run:
@@ -28,11 +29,11 @@ Below the title, two panels show the two parts of the merge, in the order in whi
 
 Each panel gives the number of revisions, operations and migrations, then the number of operations by effect. Select one of these numbers to open the first operation that it counts.
 
-The same tab is available on the page of a branch, so you can run the checks before you open a Proposed Change.
+The page of a branch also has a **Schema Migrations** tab, so you can run the checks before you open a Proposed Change.
 
 ## Find where the merge would stop
 
-When the merge would fail, the line under the title names the revision where it would stop, such as **Stops at 00006 (2 of 3)**. The revisions after it are not checked.
+When the merge would fail, the line under the title names the revision where it would stop, such as **Stops at 00006 (2 of 3)**. When an object fails a validation, Infrahub still checks the later revisions, so look for failures in them too. When a revision cannot be applied, for example because both branches renamed the same attribute, the later revisions are not checked.
 
 1. Select the version of this revision.
 2. Expand the operation that would fail. It lists each failed validation with the objects that fail it. In the example, it lists the three devices without a serial.
@@ -96,9 +97,9 @@ mutation RunPreMergeSchemaChecks {
 }
 ```
 
-`started` is `false` when a calculation is already waiting or running, or when the branch is merging.
+`started` is `false` when a recent calculation is already waiting or running, or when the branch is merging.
 
-Then repeat this query until `status` is `DONE` or `FAILED`:
+Then repeat this query until `status` is `DONE` or `FAILED`. If `status` is still `WAITING` after 180 seconds, no worker started the calculation: send the mutation again to replace it. You set this time with [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main).
 
 ```graphql title="Read the result of the pre-merge schema checks"
 query PreMergeChecks {
@@ -150,7 +151,7 @@ fragment ValidationResults on InfrahubSchemaChangeValidations {
 
 Read every page of `steps`, `validations` and `data_validations` before you conclude that the merge would succeed: compare the number of entries that you received with `count`, and use `offset` to read the next ones.
 
-Infrahub stores one result for each branch. If you start the pipeline with **Run all** instead of the mutation, note the `id` of the result first, and wait for a result with another `id`. A calculation that was already waiting or running keeps its `id`. If no new result appears, look for an error in the **Tasks** tab of the Proposed Change, or for a Git merge conflict in its repository checks.
+Infrahub stores one result for each branch. If you start the pipeline with **Run all** instead of the mutation, note the `id` of the result first, and wait for a result with another `id`. A recent calculation that was already waiting or running keeps its `id`. If no new result appears, look for an error in the **Tasks** tab of the Proposed Change, or for a Git merge conflict in its repository checks.
 
 [Result of the pre-merge schema checks](../reference/schema-changes.mdx#result-of-the-pre-merge-schema-checks) describes the fields and their limits.
 

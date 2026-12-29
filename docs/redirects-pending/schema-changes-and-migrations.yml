@@ -1,6 +1,6 @@
 ---
 feature: Schema changes and migrations
-pr: TBD
+pr: https://github.com/opsmill/infrahub/pull/12316
 description: |
   The page about staged schema changes is merged into the page about staging and applying a schema.
   Its field lists and statuses move to a reference page. The pages stage-a-schema-change and migration

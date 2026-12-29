@@ -86,7 +86,7 @@ The `direction` of a step is `DIRECT` for a load or an apply. In a merge, it is 
 | `SKIPPED` | Has no operation to apply |
 | `PASSES`, `WOULD_FAIL` | In an impact or in the pre-merge schema checks: every validation passed, or at least one did not |
 | `CONFLICT` | In the pre-merge schema checks: cannot be applied to the schema of the other branch |
-| `NOT_CHECKED` | In the pre-merge schema checks: follows a step where the merge would stop |
+| `NOT_CHECKED` | In the pre-merge schema checks: follows a step with the status `CONFLICT` |
 
 ### Migrations
 
@@ -154,7 +154,7 @@ These statuses apply to the impact of a staged schema and to the pre-merge schem
 | Status | Meaning | What to do |
 | --- | --- | --- |
 | `WAITING` | No worker has started the calculation | Query again. If it stays `WAITING`, request the calculation again |
-| `RUNNING` | A worker is calculating | Query again. A calculation can take more than 30 minutes. If its worker stopped, it stays `RUNNING`: request it again |
+| `RUNNING` | A worker is calculating | Query again. A calculation can take more than 30 minutes. If the worker of a staged impact stopped, the impact stays `RUNNING`: request it again. For the pre-merge schema checks, the status becomes `FAILED` |
 | `DONE` | The calculation finished | Read the result. `DONE` does not mean that the validations passed |
 | `FAILED` | The calculation stopped on an error | Read `error` and the log of the task, then request it again |
 
@@ -177,7 +177,7 @@ Each entry of `invalid_operations` has the `position` of the operation, the `rea
 | --- | --- | --- |
 | `ELEMENT_REMOVED` | The kind, attribute, relationship or property that the operation changes is no longer on the branch, or was renamed | `null` |
 | `VALUE_CHANGED` | The property that the operation changes has another value than when you staged the file | Value on the branch |
-| `ELEMENT_EXISTS` | The kind, attribute or relationship that the operation adds is already on the branch | Definition on the branch |
+| `ELEMENT_EXISTS` | The kind, attribute or relationship that the operation adds, or the new name of a kind that it renames, is already on the branch | Definition on the branch |
 
 For example, you staged `Serial number` as the label of `serial`, and a colleague then loaded the label `S/N` on the branch:
 
@@ -335,10 +335,16 @@ The impact describes the schema that the branch had when Infrahub calculated it.
 | `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd` and `SchemaEnumRemove` | `force: true` |
 | Add or remove a dropdown choice or an enum value in the web interface | You cannot force it in the web interface. Use the API |
 
-The error names the branch, and says nothing about the content of the staged schema:
+The error names the branch, and says nothing about the content of the staged schema. A schema load, or a change to a dropdown or an enum, returns:
 
 ```text
 A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to true.
+```
+
+A merge of the branch returns:
+
+```text
+A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the branch.
 ```
 
 On a Proposed Change, **Merge** is unavailable, and its tooltip asks you to apply or discard the staged schema. If someone stages a schema after you request the merge, the merge fails when it starts, and the branch and the Proposed Change stay open.

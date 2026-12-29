@@ -28,7 +28,7 @@ infrahub recover apply add-serial
 
 The command shows the branch and the time of the apply, and asks you to confirm. Add `--yes` to skip the question. Without a branch name, it recovers the stopped applies of every branch.
 
-After the recovery, the branch has its previous schema and data, and the schema is still staged. Tell the user that they can review it and apply it again. If you run the command a second time, it prints `No stopped apply to recover.`
+After the recovery, the branch has its previous schema and data, and the schema is still staged. Tell the user to [recalculate the impact](./stage-a-schema-change.mdx#recalculate-the-impact), review it, and apply the schema again. If you run the command a second time, it prints `No stopped apply to recover.`
 
 If the command fails, it names the step that failed and the error. Read its log, then run it again. When the error tells you to, add `--force`.
 
@@ -63,7 +63,7 @@ You also need `--force` in two other cases:
 
 ## Next
 
-- [Stage and apply a schema](./stage-a-schema-change.mdx#apply-the-staged-schema) — Review the staged schema and apply it again
+- [Stage and apply a schema](./stage-a-schema-change.mdx#apply-the-staged-schema) — Recalculate the impact of the staged schema, then apply it again
 - [View schema migrations](./view-schema-migrations.mdx) — Check which revisions the branch has
 
 ## Related

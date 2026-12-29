@@ -124,9 +124,12 @@ When the rollback does not complete, Infrahub marks the branch `MERGE_FAILED`, a
 
 ### View what a merge ran
 
-After a successful merge, select the default branch and open **Schema > Schema Migrations**. The merge added a revision for each schema change of the branch, and each revision lists the migrations that ran. The revisions have new version numbers; [View what a rebase or a merge ran](../schema/view-schema-migrations.mdx#view-what-a-rebase-or-a-merge-ran) explains how to find yours.
+After a successful merge, select the default branch and open **Schema > Schema Migrations**. The merge added a revision for each schema change that it applied from the branch, and each revision lists the migrations that ran. The revisions have new version numbers; [View what a rebase or a merge ran](../schema/view-schema-migrations.mdx#view-what-a-rebase-or-a-merge-ran) explains how to find yours.
 
-If the merge was refused or failed, open the **Schema Migrations** tab of the branch. Select **Details** next to the last merge to view the error, the schema changes that ran before it, and the objects that failed.
+If the merge was refused or failed, open the **Schema Migrations** tab of the branch, and select **Details** next to the last merge:
+
+- After a refused merge, the details show the error with the number of objects that failed, but not their names. To find these objects, [run the pre-merge schema checks](../proposed-changes/review-schema-changes.mdx#find-where-the-merge-would-stop).
+- After a merge that Infrahub rolled back, the details show the error, the schema changes that ran before it, and the objects that failed the final check.
 
 To read the same information through the API, query the merge application of the branch with `InfrahubSchemaChangeMergeApplication`. A merge application records the status of a merge attempt, its planned schema steps and the results of any final validations. The query needs an authenticated account, and it returns the merge application of a merged branch after the branch is deleted:
 

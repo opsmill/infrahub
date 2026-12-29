@@ -39,7 +39,7 @@ In the example, you found out about the 12 devices because Infrahub refused the 
 | --- | --- | --- | --- |
 | Command | `infrahubctl schema check` | `infrahubctl schema load --stage` | `infrahubctl schema load` |
 | What changes on the branch | Nothing | Infrahub stores the staged schema. The current schema and the objects stay the same | The schema, and the objects that the migrations update |
-| What you can view before the schema changes | The differences between the file and the schema, and the objects that fail a validation | The operations, the objects that would fail a validation, and the number of objects that each migration would change or delete | The objects that fail a validation, when Infrahub refuses the load |
+| What you can view before the schema changes | The objects that fail a validation or, when none fails, the differences between the file and the schema | The operations, the objects that would fail a validation, and the number of objects that each migration would change or delete | The objects that fail a validation, when Infrahub refuses the load |
 | When the migrations run | Never | When you apply the staged schema | During the load |
 | What you can view afterwards | Nothing: Infrahub does not store the result | The revision, once you apply the staged schema | The revision, or the failed attempt |
 | What Infrahub refuses in the meantime | Nothing | Merging the branch, and any other schema change on it that is not forced | Nothing |
@@ -60,7 +60,7 @@ If the schema of the default branch also changed since you created or last rebas
 
 An object on the default branch can break a constraint that every object on your branch meets, such as a new device without a serial. Infrahub then refuses the merge. The [pre-merge schema checks](../proposed-changes/review-schema-changes.mdx) find these objects before you merge. Run them from the branch or from its Proposed Change.
 
-After the merge, the history of the default branch contains a copy of each schema change of your branch, with a new version number.
+After the merge, the history of the default branch contains a copy of each schema change that the merge applied from your branch, with a new version number.
 
 ## In this section
 
