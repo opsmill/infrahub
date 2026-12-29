@@ -16,13 +16,17 @@ import {
 } from "@/entities/branches/api/get-branches-from-api";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
-import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
+import { branchesState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
 import {
   useGetBranches,
   useGetBranchesPaginated,
 } from "@/entities/branches/ui/queries/get-branches.query";
+import {
+  deletingBranchIdsState,
+  listedBranchesState,
+} from "@/entities/branches/ui/stores/listed-branches.atom";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";
@@ -60,7 +64,7 @@ const branchesResponse = (branches: BranchListItem[]) =>
   }) as unknown as Awaited<ReturnType<typeof getBranchesFromApi>>;
 
 const initialBranches = store.get(branchesState);
-const listedNames = () => store.get(branchesState).map(({ name }) => name);
+const listedNames = () => store.get(listedBranchesState).map(({ name }) => name);
 const toastedMessages = () =>
   vi
     .mocked(toast)

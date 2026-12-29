@@ -15,8 +15,8 @@ import {
   getAllBranches,
   getBranches,
 } from "@/entities/branches/domain/use-cases/get-branches";
-import { deletingBranchIdsState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
 const DELETING_BRANCH_RELOAD_INTERVAL_MS = 5000;
 

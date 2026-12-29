@@ -16,9 +16,10 @@ import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
 import { getBranchDetails } from "@/entities/branches/domain/use-cases/get-branch-details";
 import { getAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
-import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
+import { branchesState } from "@/entities/branches/stores";
 import { BranchDetails } from "@/entities/branches/ui/branch-details";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
@@ -175,6 +176,20 @@ describe("Branch details page", () => {
     // THEN
     await expect.element(component.getByText(/feature not found/)).toBeVisible();
     await expect.poll(currentUrl).toBe("/");
+    router.dispose();
+  });
+
+  test("opens the branch list instead of the page of a branch that is being deleted", async () => {
+    // GIVEN
+    store.set(deletingBranchIdsState, [feature.id]);
+    window.history.replaceState(null, "", "/branches/feature");
+
+    // WHEN
+    const { component, router } = await renderBranchDetailsPage();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: "Branch list" })).toBeVisible();
+    expect(currentUrl()).toBe("/branches");
     router.dispose();
   });
 

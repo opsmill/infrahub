@@ -36,7 +36,8 @@ parameter; there is no separate client-side store to keep in step.
 A deletion runs as a background task. The server keeps listing the branch until that task sets its
 status to `DELETING`, so the frontend leaves it out itself: `deletingBranchIdsState` holds the ids of
 the branches the server accepted to delete, and `useGetBranches`, `useGetBranchesPaginated` and
-`branchesState` exclude them on read. Read the branch lists through these, not from the query cache.
+`listedBranchesState` exclude them on read. Read the branch lists through these, not from the query
+cache or `branchesState`, which both still hold the branches being deleted.
 `useGetBranchesCount` asks the server, in one request, how many branches the filters match and how
 many of those are being deleted, and subtracts the second number from the first.
 

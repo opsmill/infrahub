@@ -6,7 +6,7 @@ import { Row } from "@/shared/components/container";
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
 import { Form, type FormProps, type FormRef, FormSubmit } from "@/shared/components/ui/form";
 
-import { branchesState } from "@/entities/branches/stores";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import { getObjectFromFilters } from "@/entities/nodes/filters/domain/rules/getObjectFromFilters";
 import { TASK_STATES } from "@/entities/tasks/domain/model/task";
@@ -25,7 +25,7 @@ export const TasksFilterForm = ({
   onCancel,
   ...props
 }: FilterFormProps) => {
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
 
   const currentFilters = getObjectFromFilters(null, filters);
 

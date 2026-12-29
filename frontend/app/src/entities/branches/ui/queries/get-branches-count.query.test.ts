@@ -9,8 +9,8 @@ import { queryClient } from "@/shared/api/rest/client";
 import { store } from "@/shared/stores";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { deletingBranchIdsState } from "@/entities/branches/stores";
 import { useGetBranchesCount } from "@/entities/branches/ui/queries/get-branches-count.query";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
 

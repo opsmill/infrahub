@@ -6,7 +6,7 @@ Location: `frontend/app/src/entities/`
 
 Each entity is organized into three layers with strict import rules. Dependencies flow in one direction: ui/ -> domain/ -> api/.
 
-`domain/` is **always** organized as `model/` (types + vocabulary), `rules/` (pure functions), and `use-cases/` (orchestration) — every entity, regardless of size; there is no file-count threshold below which `domain/` stays flat. Use-cases always live in `domain/use-cases/` — even a single one; types always in `domain/model/`. Never add **entity-root catch-all files** (`types.ts`, `constants.ts`, `stores.ts`) or an **entity-root `utils/` folder**: types/vocabulary → `domain/model`, pure helpers → `domain/rules`, view-model/table helpers and hooks → `ui/`, and generated↔domain **mappers live in `api/`**. A few entities still violate this — see [Known exceptions (migration debt)](#known-exceptions-migration-debt).
+`domain/` is **always** organized as `model/` (types + vocabulary), `rules/` (pure functions), and `use-cases/` (orchestration) — every entity, regardless of size; there is no file-count threshold below which `domain/` stays flat. Use-cases always live in `domain/use-cases/` — even a single one; types always in `domain/model/`. Never add **entity-root catch-all files** (`types.ts`, `constants.ts`, `stores.ts`) or an **entity-root `utils/` folder**: types/vocabulary → `domain/model`, pure helpers → `domain/rules`, view-model/table helpers and hooks → `ui/`, Jotai atoms → `ui/stores/`, and generated↔domain **mappers live in `api/`**. A few entities still violate this — see [Known exceptions (migration debt)](#known-exceptions-migration-debt).
 
 ```text
 entities/{name}/
@@ -29,6 +29,8 @@ entities/{name}/
     │   └── create-{noun}.mutation.ts # useMutation hook + cache invalidation
     ├── hooks/
     │   └── use-{noun}-{thing}.ts     # Entity-specific React hooks
+    ├── stores/
+    │   └── {thing}.atom.ts           # Jotai atoms for state that several pages read
     ├── routing/                      # Route helpers: {noun}-urls.ts builders, use-{noun}-outlet.ts hooks
     └── {noun}-table.tsx              # React components
 ```
@@ -141,7 +143,7 @@ What this means in practice:
 The rules above are the target. These violations still exist in the codebase — do not copy them,
 and remove them when touching the code:
 
-- Entity-root state and files: `branches/stores.ts` (Jotai `branchesState`, `deletingBranchIdsState`), `schema/stores/`,
+- Entity-root state and files: `branches/stores.ts` (Jotai `branchesState`), `schema/stores/`,
   `proposed-changes/stores/`, and the stray root component
   `nodes/getObjectItemDisplayValue.tsx`.
 - Global state in a use-case: `branches/domain/use-cases/get-branches.ts` imports `store` from
@@ -477,7 +479,7 @@ entities/branches/
 │       ├── get-branches.ts           # calls api fetcher + api mapper; extracts filters via rules
 │       ├── create-branch.ts
 │       └── … (delete/merge/rebase/validate/count/details/action-state)
-├── stores.ts                         # branchesState, deletingBranchIdsState — migration debt, do not copy
+├── stores.ts                         # branchesState — migration debt, do not copy
 └── ui/
     ├── queries/
     │   ├── branch.query-keys.ts      # branchesQueryKeys factory
@@ -485,6 +487,8 @@ entities/branches/
     │   └── … (create/delete/merge/rebase/validate mutations, count/details/action-state queries)
     ├── hooks/
     │   └── use-branch-exists.ts, use-navigate-after-branch-removal.ts
+    ├── stores/
+    │   └── listed-branches.atom.ts   # deletingBranchIdsState, listedBranchesState
     ├── routing/
     │   ├── branch-urls.ts
     │   └── use-branch-details-outlet.ts
