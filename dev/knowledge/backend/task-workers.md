@@ -86,9 +86,7 @@ The window holds eight runs, half of the client's connections, so a poll or a st
 waits behind submissions. A slot is freed as soon as its flow has started, and the next candidate
 of the latest poll is taken right away instead of waiting for the next poll. A new poll replaces the
 candidates of the previous one, leaving out the runs the worker took since then: a poll read before
-those claims landed still lists them as `SCHEDULED`, and claiming one again wastes a claim or, once the
-run has finished, can run it a second time (see
-[Reservations between workers](#reservations-between-workers)). Under
+those claims landed still lists them as `SCHEDULED`, and claiming one again wastes a claim. Under
 the same backlog, bounding the claim made branch creation about ten times faster while the backlog
 drained at least as fast as with the unbounded claim.
 
@@ -121,15 +119,21 @@ its run on its own.
 ## Reservations between workers
 
 Every worker polls the same backlog, so two workers can take the same run from the head of their
-polls. The server rejects a second `Pending` proposal only while the run is pending, running,
-cancelling or cancelled, or completed with a persisted result. A run that has failed or crashed, or
-completed without a persisted result, accepts it, and the second worker runs the flow again. A poll's
-candidates stay in use until the next poll, long enough for a short run that another worker claimed
-to finish in the meantime.
+polls. A poll's candidates stay in use until the next poll, long enough for a short run that another
+worker claimed to finish in the meantime. The task manager refuses the second claim, so the flow runs
+once:
 
-While the run has not finished, the losing worker wastes one claim; the window bounds how many such
-claims can be in flight at once. Without a reservation, two workers working through the same poll
-lose a claim on most runs.
+- Prefect 3.9.8 refuses a `Pending` proposal for a run that is pending, running, cancelling, cancelled
+  or completed, whether or not the completed run persisted its result;
+- Prefect accepts it for a run that has failed or crashed, so Infrahub adds a rule that refuses it to
+  the task manager (`prefect_server/flow_policy.py`). To run a failed run again, move it to `Scheduled`
+  first, as `prefect flow-run retry` does.
+
+`backend/tests/component/task_manager/test_flow_run_claim.py` claims a completed, a failed and a
+crashed run, so it fails when a Prefect upgrade accepts one of these claims.
+
+The losing worker wastes one claim; the window bounds how many such claims can be in flight at once.
+Without a reservation, two workers working through the same poll lose a claim on most runs.
 
 So a worker reserves each run in the cache before claiming it, for 15 seconds and owned by its
 `WORKER_IDENTITY`, and concurrent workers claim different runs: a worker may reserve a run it already
