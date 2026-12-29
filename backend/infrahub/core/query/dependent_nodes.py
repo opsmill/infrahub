@@ -21,10 +21,7 @@ MAX_PEER_EDGES_WITHOUT_NAME_COUNT = 10_000
 """How many edges across all changed peers we are willing to scan to save a database round trip.
 
 Ownership and membership both use IS_RELATED. To find a group's owner starting from the group, Neo4j
-has to follow every membership edge to check Relationship.name. In a local test with 10,000 members,
-the owner lookup took about 9 ms from the group and 4 ms from the name index, excluding the queries
-to choose a starting point. For a membership lookup at the same scale, counting by name added about
-3 ms without changing the starting point.
+has to follow every membership edge to check Relationship.name.
 
 The cutoff is a rule of thumb. Up to 10,000 edges in the requested direction, we skip the extra round
 trip. Above that, if the peers have at most half as many edges as the target kind, we check whether
