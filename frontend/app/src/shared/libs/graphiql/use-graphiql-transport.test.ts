@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
 import { PRIORITY_HEADER } from "@/shared/api/priority";
-import { getDefaultQueryStaleTime } from "@/shared/api/query-stale-time";
 import { queryClient } from "@/shared/api/rest/client";
 
 import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redirect-to-login";
@@ -255,19 +254,6 @@ describe("GraphiQL sandbox transport", () => {
 
     // THEN
     expect(queryClient.getQueryState(hashKey)?.isInvalidated).toBe(false);
-  });
-
-  it("shortens how long the pages keep their data after a mutation, while tasks write its results", async () => {
-    // GIVEN
-    vi.useFakeTimers({ now: Date.now() + 600_000, toFake: ["Date"] });
-    const { result } = await renderHook(() => useGraphiqlTransport());
-
-    // WHEN
-    await result.current.send({ query: "mutation { __typename }" });
-
-    // THEN
-    expect(getDefaultQueryStaleTime()).toBe(2000);
-    vi.useRealTimers();
   });
 
   it("marks the cached queries stale after the mutation selected by its operation name", async () => {

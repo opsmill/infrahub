@@ -9,7 +9,6 @@ import { getOperationAST, parse } from "graphql";
 import { useAtomValue } from "jotai";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
-import { markServerDataAsChanging } from "@/shared/api/query-stale-time";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
 import { queryClient } from "@/shared/api/rest/client";
 import { CONFIG } from "@/shared/config/config";
@@ -83,7 +82,6 @@ export function useGraphiqlTransport(): Transport {
   // The sandbox writes outside the query cache, so no mutation hook marks the pages that display the changed data as stale.
   const sendMutation = (request: TransportRequest) =>
     sendOnce(request).finally(() => {
-      markServerDataAsChanging();
       // A changed schema hash replaces the page while the schema loads, which would remove the response from the sandbox.
       invalidateQueriesExceptSchemaLoad(queryClient, (query) =>
         partialMatchKey(query.queryKey, schemaQueryKeys.hashes())

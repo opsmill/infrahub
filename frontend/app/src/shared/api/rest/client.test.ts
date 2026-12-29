@@ -1,28 +1,33 @@
+import { type MutationOptions, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PRIORITY_HEADER } from "@/shared/api/priority";
 import { MAX_RETRIES } from "@/shared/api/rate-limit/policy";
 import { SHED_USER_MESSAGE } from "@/shared/api/rate-limit/shed-envelope";
 
+import { schemaQueryKeys } from "@/entities/schema/ui/queries/schema.query-keys";
+
 import { shedResponse } from "../../../../tests/fake/shed-response";
 import { apiClient, authMiddleware, queryClient } from "./client";
 
 describe("queryClient — how long fetched data stays fresh", () => {
-  // Each test starts long after the changes that the tests before it marked.
-  let now = Date.now();
+  const PAGE_KEY = ["some-query"];
 
-  const isStaleAfter3Seconds = async () => {
-    const queryKey = ["some-query"];
-    await queryClient.query({ queryKey, queryFn: () => "data" });
-    vi.advanceTimersByTime(3000);
-    const refetch = vi.fn(() => "data");
-    await queryClient.query({ queryKey, queryFn: refetch });
-    return refetch.mock.calls.length === 1;
+  const openPage = async (queryKey: readonly unknown[] = PAGE_KEY) => {
+    const queryFn = vi.fn(() => "data");
+    await queryClient.query({ queryKey, queryFn });
+    return { sentRequest: queryFn.mock.calls.length === 1 };
   };
 
+  const save = (options: MutationOptions) =>
+    queryClient
+      .getMutationCache()
+      .build(queryClient, options)
+      .execute(undefined)
+      .catch(() => null);
+
   beforeEach(() => {
-    now += 600_000;
-    vi.useFakeTimers({ now });
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
@@ -30,26 +35,89 @@ describe("queryClient — how long fetched data stays fresh", () => {
     vi.useRealTimers();
   });
 
-  it("reuses data loaded 3 seconds ago while the user only browses", async () => {
-    expect(await isStaleAfter3Seconds()).toBe(false);
-  });
+  it.each([
+    { seconds: 29, sentRequest: false },
+    { seconds: 30, sentRequest: true },
+  ])(
+    "sends a request again after $seconds seconds: $sentRequest",
+    async ({ seconds, sentRequest }) => {
+      // GIVEN
+      await openPage();
+
+      // WHEN
+      vi.advanceTimersByTime(seconds * 1000);
+
+      // THEN
+      expect(await openPage()).toEqual({ sentRequest });
+    }
+  );
 
   it.each([
     ["succeeded", () => Promise.resolve(null)],
     ["failed", () => Promise.reject(new Error("refused"))],
-  ])("loads data again after 3 seconds once a mutation has %s", async (_, mutationFn) => {
+  ])("loads a page again when it is opened after a change has %s", async (_, mutationFn) => {
     // GIVEN
-    await queryClient
-      .getMutationCache()
-      .build(queryClient, { mutationFn })
-      .execute(undefined)
-      .catch(() => null);
+    await openPage();
 
     // WHEN
-    const isStale = await isStaleAfter3Seconds();
+    await save({ mutationFn });
 
     // THEN
-    expect(isStale).toBe(true);
+    expect(await openPage()).toEqual({ sentRequest: true });
+  });
+
+  it("reuses the data that a page loaded after the change", async () => {
+    // GIVEN
+    await save({ mutationFn: () => Promise.resolve(null) });
+    await openPage();
+
+    // WHEN
+    vi.advanceTimersByTime(3000);
+
+    // THEN
+    expect(await openPage()).toEqual({ sentRequest: false });
+  });
+
+  it("does not load the page on screen again after a change", async () => {
+    // GIVEN
+    const queryFn = vi.fn(() => "data");
+    const page = new QueryObserver(queryClient, { queryKey: PAGE_KEY, queryFn });
+    const closePage = page.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // WHEN
+    await save({ mutationFn: () => Promise.resolve(null) });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // THEN
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    closePage();
+  });
+
+  it("keeps fresh the data that the change itself has loaded again", async () => {
+    // GIVEN
+    await openPage();
+
+    // WHEN
+    await save({
+      mutationFn: () => Promise.resolve(null),
+      onSuccess: () => queryClient.fetchQuery({ queryKey: PAGE_KEY, queryFn: () => "new data" }),
+    });
+
+    // THEN
+    expect(await openPage()).toEqual({ sentRequest: false });
+  });
+
+  it("does not download the schema again after a change", async () => {
+    // GIVEN
+    const schemaKey = schemaQueryKeys.load({ branchName: "main", atDate: null, schemaHash: "1" });
+    await openPage(schemaKey);
+
+    // WHEN
+    await save({ mutationFn: () => Promise.resolve(null) });
+
+    // THEN
+    expect(await openPage(schemaKey)).toEqual({ sentRequest: false });
   });
 });
 

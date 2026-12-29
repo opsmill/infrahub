@@ -60,7 +60,7 @@ describe("validatorsPollInterval", () => {
 });
 
 describe("getValidatorsQueryOptions", () => {
-  test("keeps the checks for 2 seconds only, also while nothing changes in this browser", () => {
+  test("keeps the checks for 2 seconds only", () => {
     // WHEN
     const options = getValidatorsQueryOptions({ proposedChangeId: "pc-1" });
 

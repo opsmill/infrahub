@@ -42,7 +42,7 @@ describe("getEventsQueryOptions", () => {
     getEventsMock.mockResolvedValue([]);
   });
 
-  it("keeps the events for 2 seconds only, also while nothing changes in this browser", () => {
+  it("keeps the events for 2 seconds only", () => {
     // WHEN
     const options = getEventsQueryOptions({});
 

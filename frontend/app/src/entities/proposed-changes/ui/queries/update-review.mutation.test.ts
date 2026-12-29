@@ -1,14 +1,14 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
-
-import { queryClient } from "@/shared/api/rest/client";
 
 import { updateProposedChangeReview } from "@/entities/proposed-changes/domain/use-cases/update-proposed-change-review";
 import { useUpdateProposedChangeReview } from "@/entities/proposed-changes/ui/queries/update-review.mutation";
 
 vi.mock("@/entities/proposed-changes/domain/use-cases/update-proposed-change-review");
+
+const queryClient = new QueryClient();
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(QueryClientProvider, { client: queryClient }, children);

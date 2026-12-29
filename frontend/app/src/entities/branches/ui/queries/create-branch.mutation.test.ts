@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
@@ -15,7 +15,7 @@ import { generateBranch } from "../../../../../tests/fake/branch";
 vi.mock("@/entities/branches/domain/use-cases/create-branch");
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
-  React.createElement(QueryClientProvider, { client: queryClient }, children);
+  React.createElement(QueryClientProvider, { client: new QueryClient() }, children);
 
 const branchInput = { name: "feature-1" };
 

@@ -9,9 +9,9 @@ import {
   type DiffThread,
   getDiffComments,
 } from "@/entities/diff/domain/use-cases/get-diff-comments";
-import type { getDiffThread } from "@/entities/diff/domain/use-cases/get-diff-thread";
+import { getDiffThread } from "@/entities/diff/domain/use-cases/get-diff-thread";
 import { DiffComments } from "@/entities/diff/ui/node-diff/comments";
-import { getDiffThreadQueryOptions } from "@/entities/diff/ui/queries/get-diff-thread.query";
+import { useGetDiffThread } from "@/entities/diff/ui/queries/get-diff-thread.query";
 import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
 
 import { render } from "../../../../../tests/components/render";
@@ -28,11 +28,20 @@ const emptyThread: DiffThread = { id: "thread-1", comments: { count: 0, edges: [
 
 const createdObject = (id: string) => ({ id }) as Awaited<ReturnType<typeof createObject>>;
 
+function ThreadOfOtherNode() {
+  const { isSuccess } = useGetDiffThread({
+    proposedChangeId: "pc-1",
+    objectPath: "data/device-2",
+  });
+  return <p>{isSuccess ? "Other thread loaded" : "Loading other thread"}</p>;
+}
+
 const renderComments = () =>
   render(
     <QueryClientProvider client={queryClient}>
       <AuthContext value={{ isAuthenticated: true } as React.ContextType<typeof AuthContext>}>
         <DiffComments path="data/device-1" />
+        <ThreadOfOtherNode />
       </AuthContext>
     </QueryClientProvider>
   );
@@ -66,16 +75,13 @@ describe("DiffComments", () => {
 
   test("does not load the threads of the other nodes again after a comment", async () => {
     // GIVEN
-    vi.mocked(getDiffComments).mockResolvedValue({ thread: null });
-    vi.mocked(createObject).mockResolvedValue(createdObject("thread-1"));
-    const otherThread = getDiffThreadQueryOptions({
-      proposedChangeId: "pc-1",
-      objectPath: "data/device-2",
-    });
-    queryClient.setQueryData(otherThread.queryKey, { thread: null } as Awaited<
+    vi.mocked(getDiffThread).mockResolvedValue({ thread: null } as Awaited<
       ReturnType<typeof getDiffThread>
     >);
+    vi.mocked(getDiffComments).mockResolvedValue({ thread: null });
+    vi.mocked(createObject).mockResolvedValue(createdObject("thread-1"));
     const component = await renderComments();
+    await expect.element(component.getByText("Other thread loaded")).toBeVisible();
     await component.getByRole("textbox").fill("Is this VLAN still in use?");
 
     // WHEN
@@ -84,6 +90,6 @@ describe("DiffComments", () => {
     // THEN
     await expect.poll(() => vi.mocked(createObject).mock.calls.length).toBe(2);
     await expect.poll(() => vi.mocked(getDiffComments).mock.calls.length).toBe(2);
-    expect(queryClient.getQueryState(otherThread.queryKey)?.isInvalidated).toBe(false);
+    expect(getDiffThread).toHaveBeenCalledTimes(1);
   });
 });

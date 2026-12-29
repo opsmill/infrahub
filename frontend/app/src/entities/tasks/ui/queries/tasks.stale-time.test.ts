@@ -13,10 +13,7 @@ describe("task queries", () => {
     { name: "details", options: getTaskDetailsQueryOptions({ ids: ["task-1"] }) },
     { name: "title", options: getTaskDetailsTitleQueryOptions({ ids: ["task-1"] }) },
     { name: "homepage", options: getTasksHomepageQueryOptions({ branchName: "main" }) },
-  ])(
-    "the $name keeps a task state for 2 seconds only, also while nothing changes in this browser",
-    ({ options }) => {
-      expect(options.staleTime).toBe(2000);
-    }
-  );
+  ])("the $name keeps a task state for 2 seconds only", ({ options }) => {
+    expect(options.staleTime).toBe(2000);
+  });
 });

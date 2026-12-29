@@ -150,12 +150,12 @@ Keep the key outside the root when the page already refreshes the query itself, 
 
 `shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
 
-- `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`, while nothing is changing.
-- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) replaces the default for one minute after the last change. Set it on a query only when old data misleads the user even while nothing changes in this browser: the events, the tasks, the validators of a proposed change, the schema hash, the preferences and the values of an edit form use it.
+- `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`.
+- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) is for a query whose old data misleads the user even while nothing changes in this browser: the events, the tasks, the validators of a proposed change, the schema hash, the preferences and the values of an edit form use it.
 
-A background task writes its result after the mutation has answered, so invalidating a query in `onSuccess` is too early for a diff, a computed attribute, a profile value or the nodes that a generator creates. The one-minute window covers a result written within that minute. A mutation starts it, and the header check starts it again each time it finds a task tagged `database-change` on the current branch. A diff update has no such tag, so a diff written later than that is not covered.
+After each mutation, the `queryClient` in `shared/api/rest/client.ts` marks every cached query as stale, except the schema download, and refetches none. A page that the user opens after the change therefore loads its data again. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
 
-A write that does not go through `useMutation`, such as the GraphQL sandbox, must call `markServerDataAsChanging()`.
+A background task writes its result after the mutation has answered: a diff, a computed attribute, a profile value or the nodes that a generator creates. A page that loads its data before the task ends can display the earlier result for up to 30 seconds. When that misleads the user, refresh the queries at the end of the task, as `useRefreshQueriesOnTaskEnd` does for a merge and a rebase.
 
 ## Mutation Invalidation
 

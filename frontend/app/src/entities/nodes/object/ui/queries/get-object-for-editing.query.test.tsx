@@ -37,7 +37,7 @@ const objectForEditing = (displayLabel: string): ObjectForEditing => ({
 });
 
 describe("getObjectForEditingQueryOptions", () => {
-  test("keeps the values of an edit form for 2 seconds only, also while nothing changes in this browser", () => {
+  test("keeps the values of an edit form for 2 seconds only", () => {
     // WHEN
     const options = getObjectForEditingQueryOptions({
       schema: generateNodeSchema(),
