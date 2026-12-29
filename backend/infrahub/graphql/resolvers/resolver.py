@@ -21,6 +21,7 @@ from infrahub.graphql.metadata import build_metadata_query_options
 from ..order import deserialize_order_input
 from ..parser import extract_selection
 from ..permissions import get_permissions
+from .node_page_reader import NodeIdentityLoader, NodeLoader, NodePageReader, NodePageRequest
 from .peer_filters import build_peer_filters
 
 if TYPE_CHECKING:
@@ -279,53 +280,52 @@ async def default_paginated_list_resolver(
                 if edge["node"]["kind"] == schema.kind:
                     permission_set = edge["node"]
 
-        objs = []
+        request = NodePageRequest(
+            schema=schema,
+            branch=graphql_context.branch,
+            at=graphql_context.at,
+            filters=filters,
+            fields=node_fields,
+            include_metadata=include_metadata,
+            offset=offset,
+            limit=limit,
+            order=order_model,
+            partial_match=partial_match,
+        )
+        page_reader = NodePageReader(
+            db=db,
+            node_manager=NodeManager,
+            loader=NodeLoader(
+                node_manager=NodeManager,
+                grouped_attribute_read_policy=graphql_context.grouped_attribute_read_policy,
+            ),
+        )
+        objs: list[Node] = []
+        reads_nodes = bool(edges) or "hfid" in filters
         if _selects_only_identity(edges=edges) and "hfid" not in filters:
-            identities = await NodeManager.query_identities(
-                db=db,
-                schema=schema,
-                filters=filters or None,
-                at=graphql_context.at,
-                branch=graphql_context.branch,
-                limit=limit,
-                offset=offset,
-                partial_match=partial_match,
-                order=order_model,
+            identity_reader = NodePageReader(
+                db=db, node_manager=NodeManager, loader=NodeIdentityLoader(node_manager=NodeManager)
             )
+            if "count" in fields:
+                counted_identities = await identity_reader.read_with_total(request=request)
+                identities = counted_identities.nodes
+                response["count"] = counted_identities.total
+            else:
+                identities = await identity_reader.read(request=request)
             response["edges"] = [
                 {"node": {"id": identity.uuid, KIND_GRAPHQL_FIELD_NAME: identity.kind}, "node_metadata": {}}
                 for identity in identities
             ]
             if graphql_context.related_node_ids is not None:
                 graphql_context.related_node_ids.update(identity.uuid for identity in identities)
-        elif edges or "hfid" in filters:
-            objs = await NodeManager.query(
-                db=db,
-                schema=schema,
-                filters=filters or None,
-                fields=node_fields,
-                include_metadata=include_metadata,
-                at=graphql_context.at,
-                branch=graphql_context.branch,
-                limit=limit,
-                offset=offset,
-                partial_match=partial_match,
-                order=order_model,
-                grouped_attribute_read_policy=graphql_context.grouped_attribute_read_policy,
-            )
-
-        if "count" in fields:
-            if filters.get("hfid"):
-                response["count"] = len(objs)
-            else:
-                response["count"] = await NodeManager.count(
-                    db=db,
-                    schema=schema,
-                    filters=filters,
-                    at=graphql_context.at,
-                    branch=graphql_context.branch,
-                    partial_match=partial_match,
-                )
+        elif reads_nodes and "count" in fields:
+            counted_page = await page_reader.read_with_total(request=request)
+            objs = counted_page.nodes
+            response["count"] = counted_page.total
+        elif reads_nodes:
+            objs = await page_reader.read(request=request)
+        elif "count" in fields:
+            response["count"] = await page_reader.count(request=request)
 
         # get peer IDs for relationships
         if objs:

@@ -99,6 +99,24 @@ def test_list_filtered_on_attribute(run_graphql: Callable[..., Any], fleet: Flee
     run_graphql(source=query, check=check, variables=LIMIT)
 
 
+def test_list_filtered_on_attribute_with_every_match(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
+    """A filtered read that returns every match, so that the page shows the total."""
+    query = """
+    query ($name: String, $limit: Int) {
+        TestCar(name__value: $name, offset: 0, limit: $limit) {
+            count
+            edges { node { id name { value } } }
+        }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        assert data["TestCar"]["count"] == 1
+        assert [edge["node"]["id"] for edge in data["TestCar"]["edges"]] == [fleet.car_ids[0]]
+
+    run_graphql(source=query, check=check, variables={"name": fleet.car_names[0], **LIMIT})
+
+
 def test_list_filtered_on_relationship(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     query = """
     query ($owner: String) {

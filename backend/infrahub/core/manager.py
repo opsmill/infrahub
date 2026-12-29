@@ -16,6 +16,7 @@ from infrahub.core.constants import (
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.node.delete_validator import NodeDeleteValidator
+from infrahub.core.node.page import NodePage
 from infrahub.core.order import OrderModel
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.node import (
@@ -166,6 +167,43 @@ class NodeManager:
             list[Node]: List of Node object
 
         """
+        page = await cls.query_page(
+            db=db,
+            schema=schema,
+            filters=filters,
+            fields=fields,
+            offset=offset,
+            limit=limit,
+            at=at,
+            branch=branch,
+            include_metadata=include_metadata,
+            prefetch_relationships=prefetch_relationships,
+            partial_match=partial_match,
+            branch_agnostic=branch_agnostic,
+            order=order,
+            grouped_attribute_read_policy=grouped_attribute_read_policy,
+        )
+        return page.nodes
+
+    @classmethod
+    async def query_page(
+        cls,
+        db: InfrahubDatabase,
+        schema: type[SchemaProtocol] | MainSchemaTypes | str,
+        filters: dict | None = None,
+        fields: dict | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+        at: Timestamp | str | None = None,
+        branch: Branch | str | None = None,
+        include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
+        prefetch_relationships: bool = False,
+        partial_match: bool = False,
+        branch_agnostic: bool = False,
+        order: OrderModel | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+    ) -> NodePage[Node]:
+        """Query the nodes of a kind, and keep the number of rows that the list query returned for them."""
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
 
@@ -183,7 +221,8 @@ class NodeManager:
                 prefetch_relationships=prefetch_relationships,
                 branch_agnostic=branch_agnostic,
             )
-            return [node] if node else []
+            nodes = [node] if node else []
+            return NodePage(nodes=nodes, row_count=len(nodes))
 
         # Query the list of nodes matching this Query
         query = await NodeGetListQueryBuilder(db=db).build(
@@ -212,7 +251,7 @@ class NodeManager:
             grouped_attribute_read_policy=grouped_attribute_read_policy,
         )
 
-        return list(response.values()) if node_ids else []
+        return NodePage(nodes=list(response.values()), row_count=len(node_ids))
 
     @classmethod
     async def query_identities(

@@ -1,0 +1,1 @@
+Reading a page of nodes together with the `count` field takes less time. Infrahub no longer counts the matching nodes when the first page of a filtered list shows the total, for example because all of them fit in the page. For a page of a list without a filter, and for the later pages of a filtered list, it counts the nodes while it reads the page.

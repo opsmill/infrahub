@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 LIST_QUERY = "node_get_list"
 NODE_QUERY = "node_list_get_info"
+COUNT_QUERY = "node_get_list_count"
 
 
 @dataclass(frozen=True)
@@ -132,3 +133,41 @@ async def test_a_list_of_identifiers_follows_the_deletions_of_the_branch(
     assert result.errors is None
     assert result.data
     assert [edge["node"]["id"] for edge in result.data["TestDog"]["edges"]] == [animals["Fido"].id]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected_nodes", "expected_total", "expected_count_queries"),
+    [
+        pytest.param("", 3, 3, 0, id="every_node"),
+        pytest.param("(offset: 0, limit: 2)", 2, 3, 1, id="first_page"),
+        pytest.param('(name__value: "Rex", limit: 2)', 1, 1, 0, id="filter_with_fewer_matches_than_the_limit"),
+        pytest.param("(offset: 5, limit: 2)", 0, 3, 1, id="page_past_the_end"),
+    ],
+)
+async def test_a_list_of_identifiers_reports_the_total(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    animals: dict[str, Node],
+    arguments: str,
+    expected_nodes: int,
+    expected_total: int,
+    expected_count_queries: int,
+) -> None:
+    default_branch.update_schema_hash()
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+    gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=f"query {{ TestAnimal{arguments} {{ count edges {{ node {{ id }} }} }} }}",
+        context_value=gql_params.context,
+    )
+
+    assert result.errors is None
+    assert result.data
+    assert result.data["TestAnimal"]["count"] == expected_total
+    ids = {edge["node"]["id"] for edge in result.data["TestAnimal"]["edges"]}
+    assert len(ids) == expected_nodes
+    assert ids <= {node.id for node in animals.values()}
+    assert counting_db.count_for(COUNT_QUERY) == expected_count_queries
+    assert counting_db.count_for(NODE_QUERY) == 0
