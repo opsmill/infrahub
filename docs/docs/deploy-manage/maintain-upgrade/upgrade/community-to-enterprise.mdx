@@ -65,7 +65,7 @@ No separate Neo4j license key is required when using the bundled deployment, but
 
 Before starting, confirm the following:
 
-1. **Your target Enterprise version matches your current Community version.** Check the running version via `curl -H "X-INFRAHUB-KEY: <api-token>" https://<your-infrahub-host>/api/info | jq .version` — the `/api/info` endpoint requires authentication — or by inspecting the running image tag. Do not combine an edition switch with a version upgrade in a single step.
+1. **Your target Enterprise version matches your current Community version.** Check the running version via `curl -H "X-INFRAHUB-KEY: <api-token>" https://<your-infrahub-host>/api/info | jq .version` — the endpoint requires the API token only when anonymous access is disabled — or by inspecting the running image tag. Do not combine an edition switch with a version upgrade in a single step.
 2. **A database backup exists and you have verified that it can be restored.** Take a recent `neo4j-admin database dump` or an equivalent volume snapshot with the database stopped or paused. The Enterprise edition rewrites license metadata in the store on first boot, and a rollback past that point requires the dump. See [Backup and restore](../database-backup/backup-and-restore.mdx).
 3. **The name that binds your deployment to its data is recorded and does not change.** For Helm this is the release name; for Docker Compose it is the project name. Reusing it is what guarantees the existing volumes, service DNS entries, and credentials are picked up by the Enterprise deployment. The tabs below cover each case.
 4. **The existing configuration is in source control.** You will be replacing the Compose file or restructuring the values file; keep the original so you can revert to it.
@@ -367,7 +367,7 @@ Helm replaces the chart on the existing release. Expected behavior during the ro
 - The `infrahub-task-manager-background-services` Deployment starts for the first time.
 - The first Enterprise server pod may crash once or twice with `ServiceUnavailable` against Neo4j if Neo4j is restarting. The Kubernetes restart policy resolves any transient connection failure shortly after Neo4j accepts connections again.
 
-Run `infrahub upgrade` only after both rollouts finish. Earlier, `kubectl exec` can select a Community pod. Step 5/7 is the task manager step, which applies the work pool configuration for the `infrahub-worker` pool. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
+Run `infrahub upgrade` only after both `kubectl rollout status` commands succeed. Earlier, `kubectl exec` can select a Community pod. Step 5/7 is the task manager step, which applies the work pool configuration for the `infrahub-worker` pool. See [what the upgrade does](./overview.mdx#what-the-upgrade-does) for the output to expect.
 
 **Watch the rollout:**
 

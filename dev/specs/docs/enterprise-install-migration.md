@@ -14,19 +14,19 @@ The migration guide sits in Deployment & Management > Maintain & upgrade > Upgra
 
 ## Sources
 
-- Enterprise Compose file served at infrahub.opsmill.io/enterprise: `NEO4J_ACCEPT_LICENSE_AGREEMENT: ${NEO4J_ACCEPT_LICENSE_AGREEMENT:-yes}` (line 296; the author of the guide states the default is `no`, so the person must set it to `yes`), `INFRAHUB_DOCKER_IMAGE`, `NEO4J_DOCKER_IMAGE`, `VERSION` variables, shared `database_data` volume.
+- Enterprise Compose file: up to 1.12.7, `NEO4J_ACCEPT_LICENSE_AGREEMENT` defaults to `yes`. From 1.13, the file requires `INFRAHUB_LICENSE_AGREEMENT` and `NEO4J_ACCEPT_LICENSE_AGREEMENT` and sets no default for either. It also has the `INFRAHUB_DOCKER_IMAGE`, `NEO4J_DOCKER_IMAGE`, `VERSION` variables, shared `database_data` volume.
 - opsmill.com/legal: lists the End User License Agreement and the Master Services Agreement. It does not say which applies to Enterprise.
 - Neo4j Docker documentation: setting `NEO4J_ACCEPT_LICENSE_AGREEMENT=yes` accepts the Enterprise license agreement.
 - Neo4j upgrade guide, Community to Enterprise: dump and load of the `neo4j` and `system` databases.
 - `overview/community-vs-enterprise.mdx`: the list of Enterprise-only capabilities used in the migration guide's opening.
-- The author of the page (2026-11-11): Infrahub Enterprise requires the person to accept the Infrahub license agreement with `INFRAHUB_ACCEPT_LICENSE_AGREEMENT`. The backend team is implementing the check; the Compose file and the Helm chart were not checked.
+- infrahub-private (`develop`): from 1.13, the API server and the task workers start only when `INFRAHUB_LICENSE_AGREEMENT` holds an accepted value: `eval`, or the value OpsMill provides for a contract. `infrahub-enterprise license check` checks the setting.
 - infrahub-helm `charts/infrahub/values.yaml` (`stable`): the API server and the task workers each take an `env` map, under `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`.
 
 ## Open questions (carried to the pull request)
 
 1. Neo4j data in the migration guide: the page reuses the volume or persistent volume claim and covers the block store format conversion. It has not been tested here against the dump and load route in the Neo4j upgrade guide.
 2. Which OpsMill agreement applies to Enterprise, and who accepts it. The new section says to confirm with OpsMill.
-3. Whether the Helm chart also sets the Neo4j acceptance to yes. The board says it does (infrahub-helm values); not verified here, so the new section mentions only the Compose file.
-4. Whether pulling `registry.opsmill.io/opsmill/infrahub-enterprise` needs credentials. Neither page says so.
+3. Answered: Enterprise charts before 5.0.0 set the Neo4j acceptance to `yes`. Chart 5.0.0 sets no accepted value, so the person sets `infrahub.neo4j.neo4j.acceptLicenseAgreement`.
+4. Answered: `registry.opsmill.io/opsmill/infrahub-enterprise` needs no credentials (image manifests of 1.12.1 and 1.12.7 read without an account on 2026-12-29). The migration guide says so.
 5. `overview/community-vs-enterprise.mdx` still says Enterprise features "can be assessed through trials" and that organizations can "seamlessly migrate". Both conflict with the board and with the revised migration section. Not changed here.
-6. `install/enterprise.mdx` now documents `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` before the backend check ships. Not known yet: the accepted value (the page uses `yes`, like the Neo4j variable), which Infrahub components read it (the page sets it on the API server and the task workers), and what happens when it is missing. The migration guide also documents it, with the same assumptions, and its Docker Compose pre-flight check assumes the Enterprise Compose file sets it on the `infrahub-server` and `task-worker` services.
+6. Answered: the setting is `INFRAHUB_LICENSE_AGREEMENT`, or `infrahub.licenseAgreement` with Helm. The Enterprise Compose file and chart 5.0.0 pass it to the API server and the task workers, which do not start without it.
