@@ -480,8 +480,8 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             "Bob": MemberRunReason.NO_CHECK_INSTANCE.value,
             "John": MemberRunReason.NO_SUBSCRIPTION.value,
         }
-        assert f"1 member of {TARGETED_DEFINITION} have no check instance on this branch" in messages
-        assert f"1 member of {TARGETED_DEFINITION} have a check instance without a subscription" in messages
+        assert f"1 member of {TARGETED_DEFINITION} has no check instance on this branch" in messages
+        assert f"1 member of {TARGETED_DEFINITION} has a check instance without a subscription" in messages
         summaries = [message for message in messages if message.startswith("2 members ran: ")]
         assert len(summaries) == 1
         ran, not_run = summaries[0].removeprefix("2 members ran: ").split(". ")
