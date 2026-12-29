@@ -35,7 +35,7 @@ function ChangeDate({ change }: { change: SchemaChangeSummary }) {
   return (
     <time
       dateTime={getSchemaChangeDate(change)}
-      className="whitespace-nowrap text-foreground-muted text-xs tabular-nums"
+      className="text-xs whitespace-nowrap text-foreground-muted tabular-nums"
     >
       {formatDate(getSchemaChangeDate(change), "datetime")}
     </time>
@@ -65,11 +65,11 @@ function FailedAttemptLink({
         <Icon icon={getStatusLook(change.status).icon} aria-hidden="true" className="size-4" />
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="wrap-anywhere line-clamp-3 text-danger">
+        <span className="line-clamp-3 wrap-anywhere text-danger">
           <span className="font-medium">Failed attempt</span> · {getSchemaChangeTitle(change)}
         </span>
         {change.load_error && (
-          <span className="wrap-anywhere line-clamp-3 text-xs">
+          <span className="line-clamp-3 text-xs wrap-anywhere">
             {getErrorPreview(change.load_error)}
           </span>
         )}
@@ -120,7 +120,7 @@ export function SchemaChangeHistoryList({
                   <span className="line-clamp-2">{getSchemaChangeTitle(change)}</span>
                   <ChangeDate change={change} />
                   {mergeCount !== undefined && (
-                    <span className="text-foreground-muted text-xs tabular-nums">
+                    <span className="text-xs text-foreground-muted tabular-nums">
                       {mergeCount - index} of {mergeCount} in the merge
                     </span>
                   )}

@@ -19,7 +19,7 @@ export function ProfileBadge({ node }: BadgeProps) {
     <Link
       to={getObjectDetailsUrl(node.__typename, node.id)}
       title={label}
-      className="min-w-0 max-w-full"
+      className="max-w-full min-w-0"
     >
       <Badge variant="green" className="max-w-full font-normal hover:underline">
         <Icon icon="mdi:shape-plus-outline" className="mr-1 shrink-0" />
@@ -36,7 +36,7 @@ export function TemplateBadge({ node }: BadgeProps) {
     <Link
       to={getObjectDetailsUrl(node.__typename, node.id)}
       title={label}
-      className="min-w-0 max-w-full"
+      className="max-w-full min-w-0"
     >
       <Badge variant="blue" className="max-w-full font-normal hover:underline">
         <FileBoxIcon className="mr-1 size-3 shrink-0" />

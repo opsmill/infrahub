@@ -22,7 +22,7 @@ export function getQueryStateOverlay({
   if (error) {
     return (
       <div className="max-w-md rounded-md border border-danger/25 bg-danger-surface p-4 shadow-sm">
-        <p className="text-danger text-sm">{error.message}</p>
+        <p className="text-sm text-danger">{error.message}</p>
       </div>
     );
   }

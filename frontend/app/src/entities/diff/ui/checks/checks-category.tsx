@@ -53,13 +53,13 @@ export function ChecksCategory({
     <section aria-labelledby={headingId}>
       <Col className="gap-1">
         <Row className="min-h-8 pr-1 pl-2">
-          <h3 id={headingId} className="min-w-0 flex-1 truncate font-semibold text-xs">
+          <h3 id={headingId} className="min-w-0 flex-1 truncate text-xs font-semibold">
             {category.label}
           </h3>
           <ActionsMenu actions={actions} label={`Actions for ${category.label}`} />
         </Row>
         {validators.length === 0 && (
-          <p className="px-2 pb-2 text-foreground-muted text-xs">Not run yet.</p>
+          <p className="px-2 pb-2 text-xs text-foreground-muted">Not run yet.</p>
         )}
         {validators.length > 0 && (
           <ul id={listId} className="flex flex-col">

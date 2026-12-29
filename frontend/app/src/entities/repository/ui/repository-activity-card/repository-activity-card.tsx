@@ -16,7 +16,7 @@ export const ACTIVITY_LOAD_FAILED =
   "Could not load the repository activity. Reload the page to try again.";
 
 function Message({ children }: { children: React.ReactNode }) {
-  return <div className="px-3 py-6 text-center text-foreground-muted text-sm">{children}</div>;
+  return <div className="px-3 py-6 text-center text-sm text-foreground-muted">{children}</div>;
 }
 
 function ActivitySkeleton() {

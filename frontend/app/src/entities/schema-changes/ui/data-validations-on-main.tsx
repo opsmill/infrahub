@@ -127,7 +127,7 @@ export function DataValidationsOnMain({
           {failed.map((validation) => (
             <li key={validation.id} className="flex flex-col gap-1.5">
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
+                <span className="font-mono text-xs wrap-anywhere">{validation.path}</span>
                 <span className="text-foreground-muted">
                   {getMigrationLabel(validation.constraint_name)}
                 </span>
@@ -137,7 +137,7 @@ export function DataValidationsOnMain({
                   </span>
                 )}
               </p>
-              {validation.error && <p className="text-danger text-sm">{validation.error}</p>}
+              {validation.error && <p className="text-sm text-danger">{validation.error}</p>}
               {validation.failing_nodes.total > 0 && (
                 <PagedFailingObjects
                   source={{ kind: "data" }}

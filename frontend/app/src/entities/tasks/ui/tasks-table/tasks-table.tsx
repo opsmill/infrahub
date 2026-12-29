@@ -74,7 +74,7 @@ function TaskRow({ task, relatedNames, emptyRelatedLabel }: TaskRowProps) {
         {getWorkflowLabel(task.workflow)}
       </td>
       <RelatedCell task={task} relatedNames={relatedNames} emptyRelatedLabel={emptyRelatedLabel} />
-      <td className="px-3 text-foreground-muted text-xs">
+      <td className="px-3 text-xs text-foreground-muted">
         <DateDisplay date={task.updatedAt} />
       </td>
     </tr>
@@ -104,7 +104,7 @@ interface HeaderCellProps {
 
 function HeaderCell({ children, className }: HeaderCellProps) {
   return (
-    <th scope="col" className={classNames("h-10 px-3 font-medium text-xs", className)}>
+    <th scope="col" className={classNames("h-10 px-3 text-xs font-medium", className)}>
       {children}
     </th>
   );

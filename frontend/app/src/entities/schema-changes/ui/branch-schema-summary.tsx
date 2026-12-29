@@ -81,7 +81,7 @@ function StagedSchemaLine({ branchName }: { branchName: string }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="min-w-0">
-        Staged schema: <span className="wrap-anywhere font-mono text-xs">{staged.name}</span> ·{" "}
+        Staged schema: <span className="font-mono text-xs wrap-anywhere">{staged.name}</span> ·{" "}
         <span className={classNames("font-medium", STATUS_TONE_TEXT[tone])}>
           {getStagedStateTitle(state, staged.applies.at(-1)?.status ?? null, staged.impact?.status)}
         </span>

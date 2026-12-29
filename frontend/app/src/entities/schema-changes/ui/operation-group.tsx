@@ -27,7 +27,7 @@ export function OperationGroup({
       <h3
         id={titleId}
         tabIndex={-1}
-        className="flex scroll-mt-4 items-center gap-2 font-medium text-sm outline-none"
+        className="flex scroll-mt-4 items-center gap-2 text-sm font-medium outline-none"
       >
         <span aria-hidden="true" className={classNames("size-2 rounded-full", dot)} />
         {title}

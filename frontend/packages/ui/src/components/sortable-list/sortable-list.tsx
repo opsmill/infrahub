@@ -81,7 +81,7 @@ export function SortableList<T extends object>({
 
 const sortableItemStyles = tv({
   base: [
-    "flex cursor-grab select-none items-center gap-1.5 rounded-lg border border-transparent p-0.5 text-sm text-subtle outline-hidden",
+    "flex cursor-grab items-center gap-1.5 rounded-lg border border-transparent p-0.5 text-sm text-subtle outline-hidden select-none",
     "data-focus-visible:bg-highlight data-focus-visible:text-foreground",
     "data-selected:bg-selected data-selected:text-foreground",
     "data-dragging:cursor-grabbing",

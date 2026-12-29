@@ -75,16 +75,16 @@ export function CheckCard({ check, isRunning, runState, action, artifactName }: 
         <span className="mt-1.5 flex shrink-0">
           <StateIcon tone={state === "queued" ? "running" : state} />
         </span>
-        <span className="wrap-anywhere line-clamp-2 min-w-0 flex-1 py-1" title={name}>
+        <span className="line-clamp-2 min-w-0 flex-1 py-1 wrap-anywhere" title={name}>
           {target}
         </span>
         {(state === "running" || state === "queued") && (
-          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">
+          <span className="shrink-0 py-1.5 text-xs text-foreground-muted">
             {state === "queued" ? "Queued" : "Running…"}
           </span>
         )}
         {createdAt && (
-          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">
+          <span className="shrink-0 py-1.5 text-xs text-foreground-muted">
             <DateDisplay date={createdAt} />
           </span>
         )}

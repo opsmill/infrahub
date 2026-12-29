@@ -69,7 +69,7 @@ export const DiffThread = ({ path, existingOnly }: tDiffThread) => {
       </div>
 
       <Sheet isOpen={showThread} onOpenChange={setShowThread}>
-        <div className="mb-2 font-semibold text-lg">Conversation</div>
+        <div className="mb-2 text-lg font-semibold">Conversation</div>
         {getThreadTitle(thread, getThreadLabel(path))}
         <DiffComments path={path} refetch={refetch} />
       </Sheet>

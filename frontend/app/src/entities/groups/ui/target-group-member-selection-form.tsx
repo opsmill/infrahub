@@ -40,12 +40,12 @@ export function TargetGroupMemberSelectionForm({
   return (
     <Col className="gap-1">
       <Row className="mb-1 justify-between">
-        <h3 className="font-medium text-sm">Select target nodes</h3>
+        <h3 className="text-sm font-medium">Select target nodes</h3>
         <Button
           variant="ghost"
           size="xs"
           onPress={onCancel}
-          className="h-5 p-1 text-subtle-muted text-xs data-hovered:text-subtle"
+          className="h-5 p-1 text-xs text-subtle-muted data-hovered:text-subtle"
         >
           Back
         </Button>

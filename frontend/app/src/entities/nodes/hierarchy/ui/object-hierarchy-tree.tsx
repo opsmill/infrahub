@@ -49,7 +49,7 @@ export function ObjectHierarchyTree({
     return (
       <Col className="items-center justify-center py-8">
         <ListTreeIcon className="size-4 text-subtle-muted" />
-        <p className="font-medium text-lg">No {treeSchema.label} found</p>
+        <p className="text-lg font-medium">No {treeSchema.label} found</p>
         <p className="text-center text-sm text-subtle-muted">
           Create objects and establish parent-child relationships to build your hierarchy
         </p>

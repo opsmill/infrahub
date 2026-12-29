@@ -38,7 +38,7 @@ export const SlideOverTitle = ({
       </div>
 
       <div className="flex justify-between">
-        <div className="flex w-full items-center gap-2 whitespace-nowrap text-sm">
+        <div className="flex w-full items-center gap-2 text-sm whitespace-nowrap">
           {schema.label}
 
           {currentObjectLabel && (
@@ -52,7 +52,7 @@ export const SlideOverTitle = ({
       </div>
 
       <div>
-        {title && <h3 className="font-semibold text-lg">{title}</h3>}
+        {title && <h3 className="text-lg font-semibold">{title}</h3>}
         {subtitle && <p className="text-sm">{subtitle}</p>}
       </div>
     </div>

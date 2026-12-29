@@ -66,7 +66,7 @@ export function TargetGroupRunButton({
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent className="min-w-50 max-w-sm p-1" align="end">
+      <PopoverContent className="max-w-sm min-w-50 p-1" align="end">
         {showTargetForm ? (
           <TargetGroupMemberSelectionForm
             groupId={groupId}
@@ -84,7 +84,7 @@ export function TargetGroupRunButton({
               <Text slot="label" className="font-semibold">
                 All targets
               </Text>
-              <Text slot="description" className="text-foreground-muted text-xs">
+              <Text slot="description" className="text-xs text-foreground-muted">
                 {copy.allTargetsDescription}
               </Text>
             </MenuItem>
@@ -96,7 +96,7 @@ export function TargetGroupRunButton({
               <Text slot="label" className="font-semibold">
                 Selected targets
               </Text>
-              <Text slot="description" className="text-foreground-muted text-xs">
+              <Text slot="description" className="text-xs text-foreground-muted">
                 {copy.selectedTargetsDescription}
               </Text>
             </MenuItem>

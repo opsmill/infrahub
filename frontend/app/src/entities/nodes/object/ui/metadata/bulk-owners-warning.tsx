@@ -57,7 +57,7 @@ export function BulkOwnersWarning({
   return (
     <div role="status">
       {labels.length > 0 && (
-        <Row className="items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-warning-strong text-xs">
+        <Row className="items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-strong">
           <TriangleAlertIcon aria-hidden className="mt-px size-3.5 shrink-0 text-warning" />
           <p>Saving stops the selected objects from inheriting owners for: {labels.join(", ")}.</p>
         </Row>

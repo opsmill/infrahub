@@ -29,7 +29,7 @@ export const ComboboxTrigger = ({ children, className, ref, ...props }: Combobox
         role="combobox"
         className={classNames(
           inputStyle,
-          "focus:border-ring focus:outline-hidden focus:ring-2 focus:ring-ring-halo",
+          "focus:border-ring focus:ring-2 focus:ring-ring-halo focus:outline-hidden",
           className
         )}
       >

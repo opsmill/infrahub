@@ -19,7 +19,7 @@ export function FilterTag({ label, value, condition, ref, ...props }: FilterTagP
       ref={ref}
       className={classNames(
         focusVisibleStyle,
-        "inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong bg-background pr-1 pl-2 text-foreground text-sm",
+        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-background pr-1 pl-2 text-sm whitespace-nowrap text-foreground",
         "data-hovered:border-ring data-hovered:bg-highlight",
         "data-selected:border-ring data-selected:bg-selected data-selected:text-selected-foreground data-selected:shadow-selected"
       )}

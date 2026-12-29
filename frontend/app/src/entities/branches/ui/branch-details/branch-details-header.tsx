@@ -22,7 +22,7 @@ export function BranchDetailsHeader({ branch }: BranchDetailsHeaderProps) {
   return (
     <header>
       <HeaderContainer data-testid="branch-details-header">
-        <h1 className="truncate font-bold text-xl" title={branch.name}>
+        <h1 className="truncate text-xl font-bold" title={branch.name}>
           {branch.name}
         </h1>
         <CopyToClipboardButton data={branch.name} aria-label="Copy branch name" />
@@ -38,7 +38,7 @@ export function BranchDetailsHeader({ branch }: BranchDetailsHeaderProps) {
         />
       </HeaderContainer>
       {branch.description && (
-        <p className="-mt-1 max-w-prose text-pretty px-3 pb-1 text-sm">{branch.description}</p>
+        <p className="-mt-1 max-w-prose px-3 pb-1 text-sm text-pretty">{branch.description}</p>
       )}
     </header>
   );

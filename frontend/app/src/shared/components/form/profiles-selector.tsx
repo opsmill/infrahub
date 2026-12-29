@@ -68,7 +68,7 @@ export const ProfilesSelector = ({
         {defaultValue?.map((profile) => (
           <Badge key={profile.id}>{getNodeLabel(profile)}</Badge>
         ))}
-        <p className="text-foreground-muted text-xs">
+        <p className="text-xs text-foreground-muted">
           You cannot change profiles. {profilesDecision.message}
         </p>
       </div>
@@ -90,7 +90,7 @@ export const ProfilesSelector = ({
   return (
     <div className="bg-surface/70 p-4">
       <Label htmlFor={id}>
-        Select profiles <span className="ml-1 text-foreground-muted text-xs italic">optional</span>
+        Select profiles <span className="ml-1 text-xs text-foreground-muted italic">optional</span>
       </Label>
 
       <Combobox>
@@ -98,7 +98,7 @@ export const ProfilesSelector = ({
           <div
             className={classNames(
               inputStyle,
-              "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
+              "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo has-[>:last-child:focus]:outline-hidden",
               "cursor-pointer"
             )}
           >

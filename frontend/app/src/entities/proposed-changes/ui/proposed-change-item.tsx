@@ -93,7 +93,7 @@ const ProposedChangesInfo = ({
           <Link
             to={constructPath(`/proposed-changes/${id}`)}
             className={classNames(
-              "font-semibold text-lg transition-all hover:text-foreground-muted"
+              "text-lg font-semibold transition-all hover:text-foreground-muted"
             )}
           >
             <Icon

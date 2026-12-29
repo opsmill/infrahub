@@ -74,7 +74,7 @@ export function MergeVerdict({ tone, icon, isBusy, title, badge, reason, aside }
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p
               className={classNames(
-                "wrap-anywhere text-balance font-semibold text-base tabular-nums leading-6",
+                "text-base leading-6 font-semibold text-balance wrap-anywhere tabular-nums",
                 STATUS_TONE_TEXT[tone]
               )}
             >
@@ -82,7 +82,7 @@ export function MergeVerdict({ tone, icon, isBusy, title, badge, reason, aside }
             </p>
             {badge}
           </div>
-          {reason && <div className="text-pretty text-foreground-muted text-sm">{reason}</div>}
+          {reason && <div className="text-sm text-pretty text-foreground-muted">{reason}</div>}
         </div>
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">{aside}</div>
@@ -112,7 +112,7 @@ function MergeBandNotice({ tone, icon, text, role }: Omit<MergeNotice, "key">) {
         aria-hidden="true"
         className={classNames("mt-0.5 size-4 shrink-0", STATUS_TONE_TEXT[tone])}
       />
-      <span className="wrap-anywhere min-w-0 text-pretty">{text}</span>
+      <span className="min-w-0 text-pretty wrap-anywhere">{text}</span>
     </li>
   );
 }

@@ -4,7 +4,7 @@ import type React from "react";
 import { classNames } from "@/shared/utils/common";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-1.5 py-0.5 font-semibold text-xs",
+  "inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-semibold",
   {
     variants: {
       variant: {
@@ -16,7 +16,7 @@ const badgeVariants = cva(
         red: "border-transparent bg-danger-surface text-danger",
         // The surface is thinned because text-xs on the full warning surface falls under 4.5:1 in light mode.
         warning: "border-warning-border bg-warning-surface/60 text-warning",
-        blue: "border-transparent bg-custom-blue-700/10 text-custom-blue-700 dark:bg-custom-blue-500/30 dark:text-custom-blue-300",
+        blue: "bg-custom-blue-700/10 text-custom-blue-700 dark:bg-custom-blue-500/30 dark:text-custom-blue-300 border-transparent",
         indigo: "border-transparent bg-active-surface text-active",
         yellow:
           "border-transparent bg-yellow-100 text-yellow-900 dark:bg-yellow-400/20 dark:text-yellow-300",
@@ -25,7 +25,7 @@ const badgeVariants = cva(
         "gray-outline": "border-border-strong bg-content text-foreground-muted dark:bg-transparent",
         "lightgray-outline": "bg-content text-subtle-muted dark:bg-transparent",
         "blue-outline":
-          "border-custom-blue-700 bg-content text-custom-blue-700 dark:border-custom-blue-500 dark:bg-transparent dark:text-custom-blue-300",
+          "border-custom-blue-700 text-custom-blue-700 dark:border-custom-blue-500 dark:text-custom-blue-300 bg-content dark:bg-transparent",
         "yellow-outline":
           "border-yellow-100 bg-content text-yellow-900 dark:border-yellow-400/30 dark:bg-transparent dark:text-yellow-300",
         "green-outline": "border-2 border-green-500 text-green-700 dark:text-green-400",

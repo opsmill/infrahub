@@ -18,7 +18,7 @@ export function PendingMergeList({ merges }: PendingMergeListProps) {
           >
             {merge.source_branch}
           </span>
-          <code className="text-foreground-muted text-xs">{merge.source_commit.slice(0, 7)}</code>
+          <code className="text-xs text-foreground-muted">{merge.source_commit.slice(0, 7)}</code>
           <DateDisplay date={merge.merged_at} className="text-foreground-muted" />
         </Row>
       ))}

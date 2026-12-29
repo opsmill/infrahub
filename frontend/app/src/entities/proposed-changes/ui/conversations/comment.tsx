@@ -19,12 +19,12 @@ export const Comment: React.FC<CommentProps> = ({ author, createdAt, content, cl
     >
       <div className="mb-2 flex items-center justify-between text-xs">
         <div className="flex w-full items-center">
-          <div className="mr-3 inline-flex flex-1 items-center text-foreground text-sm">
+          <div className="mr-3 inline-flex flex-1 items-center text-sm text-foreground">
             <Avatar name={author} size={"sm"} className="mr-4" />
             {author}
           </div>
 
-          <div className="text-foreground-muted text-sm">
+          <div className="text-sm text-foreground-muted">
             <DateDisplay date={createdAt} />
           </div>
         </div>

@@ -27,8 +27,8 @@ interface RowStatusProps {
 }
 
 function RowStatus({ running, isStarting, failed, passed }: RowStatusProps) {
-  if (running) return <span className="shrink-0 text-foreground-muted text-xs">Running</span>;
-  if (isStarting) return <span className="shrink-0 text-foreground-muted text-xs">Starting…</span>;
+  if (running) return <span className="shrink-0 text-xs text-foreground-muted">Running</span>;
+  if (isStarting) return <span className="shrink-0 text-xs text-foreground-muted">Starting…</span>;
   // Only the icon shows these states, so a screen reader announces them in text.
   if (failed === 0) return <span className="sr-only">{passed ? " Passed" : " Failed to run"}</span>;
   return (

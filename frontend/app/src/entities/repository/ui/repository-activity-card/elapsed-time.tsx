@@ -30,7 +30,7 @@ export function ElapsedTime({ since }: { since: string }) {
   const now = useNow();
 
   return (
-    <span className="ml-auto shrink-0 pl-4 text-foreground-muted text-sm tabular-nums">
+    <span className="ml-auto shrink-0 pl-4 text-sm text-foreground-muted tabular-nums">
       <span className="sr-only">Running for </span>
       {formatElapsed(now - new Date(since).getTime())}
     </span>

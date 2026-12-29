@@ -46,7 +46,7 @@ function MainChangeRow({
         {change?.version != null && formatSchemaChangeVersion(change.version)}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="wrap-anywhere line-clamp-2">{step.summary}</span>
+        <span className="line-clamp-2 wrap-anywhere">{step.summary}</span>
         <span className="flex flex-wrap items-center gap-x-2 text-xs">
           <span className={classNames("inline-flex items-center gap-1", STATUS_TONE_TEXT[tone])}>
             <Icon icon={icon} aria-hidden="true" />
@@ -151,7 +151,7 @@ export function FromMainHistoryGroup({
           />
           <span className="flex min-w-0 grow flex-col">
             <span className="font-medium">From {mainBranchName}</span>
-            <span className="text-foreground-muted text-xs">
+            <span className="text-xs text-foreground-muted">
               {historical ? "At last check" : `Not in ${here} yet`}
             </span>
           </span>
@@ -167,7 +167,7 @@ export function FromMainHistoryGroup({
       </h3>
       {isOpen && (
         <div id={listId} className="flex flex-col gap-1 px-2 pb-2">
-          <p className="px-2 text-foreground-muted text-xs">
+          <p className="px-2 text-xs text-foreground-muted">
             {historical ? (
               "Check again to see which revisions still apply."
             ) : (

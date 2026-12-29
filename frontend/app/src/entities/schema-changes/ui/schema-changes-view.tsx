@@ -211,7 +211,7 @@ function SchemaChangesHistory({
               />
             )}
             {isMergeScope && resultOnMain && mainSteps.length === 0 && (
-              <p className="px-4 py-2 text-foreground-muted text-sm">
+              <p className="px-4 py-2 text-sm text-foreground-muted">
                 {getMainHistoryMessage(
                   resultOnMain,
                   mergeQuery.isLoadingSteps,
@@ -264,7 +264,7 @@ function SchemaChangesHistory({
           <NoDataFound
             title="No schema revisions on this branch"
             message={
-              <span className="flex max-w-prose flex-col items-center gap-1 text-pretty text-center">
+              <span className="flex max-w-prose flex-col items-center gap-1 text-center text-pretty">
                 <span>Changes to the schema of {branchName} appear here.</span>
                 {isMergeScope && (
                   <span>
@@ -338,7 +338,7 @@ export function SchemaChangesView({
   const { isAuthenticated } = useAuth();
   const location = useSchemaChangesLocation(branchName);
 
-  const description = intro && <p className="px-4 py-2.5 text-foreground-muted text-sm">{intro}</p>;
+  const description = intro && <p className="px-4 py-2.5 text-sm text-foreground-muted">{intro}</p>;
 
   if (!isAuthenticated) {
     return (

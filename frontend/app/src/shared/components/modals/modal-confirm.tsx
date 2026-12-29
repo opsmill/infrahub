@@ -39,7 +39,7 @@ export function ModalConfirm({
           {title}
         </Heading>
 
-        {description && <p className="px-8 text-foreground-muted text-sm">{description}</p>}
+        {description && <p className="px-8 text-sm text-foreground-muted">{description}</p>}
       </Col>
 
       <Row className="justify-end bg-content-muted p-3">

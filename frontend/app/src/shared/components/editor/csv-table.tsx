@@ -78,7 +78,7 @@ export function CsvTable({ content }: CsvTableProps) {
   const rows = parseCSV(content);
 
   if (!rows[0]) {
-    return <div className="text-neutral-400 text-sm">This CSV file is empty.</div>;
+    return <div className="text-sm text-neutral-400">This CSV file is empty.</div>;
   }
 
   const headers = rows[0];
@@ -91,7 +91,7 @@ export function CsvTable({ content }: CsvTableProps) {
           {headers.map((header, index) => (
             <th
               key={index}
-              className={classNames(cellStyle, "font-semibold text-xs uppercase tracking-wider")}
+              className={classNames(cellStyle, "text-xs font-semibold tracking-wider uppercase")}
             >
               {header}
             </th>

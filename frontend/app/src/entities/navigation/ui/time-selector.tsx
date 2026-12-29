@@ -67,9 +67,9 @@ export const TimeFrameSelector = () => {
         enterFrom="w-0 opacity-0"
         enterTo="w-39.5 opacity-100"
         leave="linear duration-300"
-        leaveFrom="w-39.5 h-full w-full opacity-100"
+        leaveFrom="h-full w-39.5 w-full opacity-100"
         leaveTo="w-0 opacity-0"
-        className="inline-flex items-center text-white text-xxs"
+        className="inline-flex items-center text-xxs text-white"
       >
         <Icon icon="mdi:history" className="m-1.5 text-xl" />
 

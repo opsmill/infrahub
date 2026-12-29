@@ -51,7 +51,7 @@ type ProposedChangesInfoProps = {
 
 const ProposedChangesInfo = ({ id, name, isDraft, isApproved }: ProposedChangesInfoProps) => {
   return (
-    <span className="flex min-w-0 max-w-full items-center gap-4 whitespace-nowrap">
+    <span className="flex max-w-full min-w-0 items-center gap-4 whitespace-nowrap">
       <Link
         to={constructPath(`/proposed-changes/${id}`)}
         className={classNames("truncate font-semibold transition-all hover:text-foreground-muted")}
@@ -94,7 +94,7 @@ const ProposedChangesData = ({
 
       <ProposedChangesChecks validations={validations} />
 
-      <DateDisplay date={updatedAt} containerClassName={"col-span-2 text-right justify-end"} />
+      <DateDisplay date={updatedAt} containerClassName={"col-span-2 justify-end text-right"} />
     </div>
   );
 };

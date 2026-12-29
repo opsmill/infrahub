@@ -95,11 +95,11 @@ function ValidatorHeader({ validator, isStarting, actions }: ValidatorHeaderProp
     <Row className="min-h-12 flex-wrap gap-x-2 gap-y-1 border-b p-2">
       <h2 className="flex min-w-0 flex-1 basis-64 items-center gap-2 font-semibold">
         <ValidatorStateIcon validator={validator} isStarting={isStarting} />
-        <span className="wrap-anywhere min-w-0">{name}</span>
+        <span className="min-w-0 wrap-anywhere">{name}</span>
         {running && <span className="sr-only">(running)</span>}
       </h2>
       <Row className="ml-auto min-w-0 flex-wrap justify-end gap-x-2 gap-y-1">
-        <span className="min-w-0 truncate text-foreground-muted text-xs tabular-nums">
+        <span className="min-w-0 truncate text-xs text-foreground-muted tabular-nums">
           {isKnownKind(validator.__typename)
             ? `${KIND_LABELS[validator.__typename]} check`
             : "Check"}

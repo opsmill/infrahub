@@ -84,13 +84,13 @@ export const ContentCardTitle = ({
     <header className={classNames("flex items-center border-b p-5", className)} {...props}>
       <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
         {title && (
-          <div className="flex items-center gap-2 font-bold text-xl">
+          <div className="flex items-center gap-2 text-xl font-bold">
             <h1 className="truncate">{title}</h1>
             {!!badgeContent && <Badge className="text-sm">{badgeContent}</Badge>}
             {reload && <Retry isLoading={isReloadLoading} onClick={reload} />}
           </div>
         )}
-        {description && <div className="truncate text-foreground-muted text-sm">{description}</div>}
+        {description && <div className="truncate text-sm text-foreground-muted">{description}</div>}
       </div>
       {end}
     </header>

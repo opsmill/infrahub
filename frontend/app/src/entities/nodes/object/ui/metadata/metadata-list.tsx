@@ -17,7 +17,7 @@ interface MetadataRowProps {
 export function MetadataRow({ label, children }: MetadataRowProps) {
   return (
     <Disclosure className="group flex flex-wrap">
-      <dt className="whitespace-nowrap p-2 text-foreground-muted">{label}</dt>
+      <dt className="p-2 whitespace-nowrap text-foreground-muted">{label}</dt>
       {children}
     </Disclosure>
   );
@@ -41,7 +41,7 @@ export function MetadataRowTrigger({ children }: { children: React.ReactNode }) 
       <Button
         slot="trigger"
         className={classNames(
-          "-mr-1 flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 transition-colors aria-expanded:bg-border data-hovered:bg-border",
+          "-mr-1 flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1 transition-colors aria-expanded:bg-border data-hovered:bg-border",
           focusVisibleStyle
         )}
       >

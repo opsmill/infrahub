@@ -44,7 +44,7 @@ export function ModalDanger({
           {title}
         </Heading>
 
-        {description && <div className="px-8 text-foreground-muted text-sm">{description}</div>}
+        {description && <div className="px-8 text-sm text-foreground-muted">{description}</div>}
       </Col>
 
       <Row className="justify-end bg-content-muted p-3">

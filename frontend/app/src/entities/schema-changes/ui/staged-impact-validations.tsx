@@ -25,7 +25,7 @@ export function StagedImpactValidations({ impact, branchName }: StagedImpactVali
       className="flex scroll-mt-4 flex-col gap-4 outline-none"
     >
       <div className="flex items-center gap-2">
-        <h2 id="schema-change-impact-validations-title" className="font-semibold text-base">
+        <h2 id="schema-change-impact-validations-title" className="text-base font-semibold">
           Validation results
         </h2>
         <CountBadge

@@ -29,7 +29,7 @@ const BadgeUnchanged = ({
       {...props}
     >
       <Icon icon={icon ?? "mdi:dot-outline"} className="text-xs" />
-      {(children || children === 0) && <span className="font-medium text-xs">{children}</span>}
+      {(children || children === 0) && <span className="text-xs font-medium">{children}</span>}
       {hasConflicts && <BadgeConflict />}
     </Badge>
   );
@@ -148,7 +148,7 @@ const DiffDisplay = ({
     >
       {hasConflicts && <div className="absolute top-0 bottom-0 left-0 w-0.5 bg-yellow-400" />}
 
-      <div className={classNames("group grid grid-cols-3 pl-8 font-normal text-xs", className)}>
+      <div className={classNames("group grid grid-cols-3 pl-8 text-xs font-normal", className)}>
         {title}
 
         <div className="bg-content">

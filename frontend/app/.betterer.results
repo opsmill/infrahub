@@ -17,7 +17,7 @@ exports[`fix ts error`] = {
     "src/entities/branches/ui/branch-create-form.tsx:4075623856": [
       [34, 33, 13, "tsc: Argument of type \'BranchListItem\' is not assignable to parameter of type \'Branch\'.\\n  Type \'BranchListItem\' is missing 4 properties from type \'Branch\'", "2717214769"]
     ],
-    "src/entities/diff/ui/node-diff/index.tsx:745722171": [
+    "src/entities/diff/ui/node-diff/index.tsx:1738485531": [
       [90, 8, 15, "tsc: Type \'unknown\' is not assignable to type \'Date\'.", "140489382"],
       [135, 31, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
@@ -41,13 +41,13 @@ exports[`fix ts error`] = {
     "src/entities/nodes/object/ui/object-relationship-list.tsx:566652400": [
       [40, 54, 5, "tsc: Property \'items\' does not exist on type \'NodeObject[]\'.", "179721187"]
     ],
-    "src/entities/nodes/object/ui/object-template/object-template-form.tsx:2992493322": [
+    "src/entities/nodes/object/ui/object-template/object-template-form.tsx:1730107658": [
       [86, 44, 5, "tsc: Property \'edges\' does not exist on type \'NodeAttribute<string | NodeRelationshipMany | NodeRelationshipOne | boolean | null> | number | string | string[] | string[]\'.\\n  Property \'edges\' does not exist on type \'string\'.", "165200885"]
     ],
     "src/entities/nodes/relationships/ui/queries/get-default-parent.query.ts:1805247483": [
       [18, 34, 2, "tsc: Property \'id\' does not exist on type \'NodeCore | NodeCore[] | undefined; allocatedKind?: string | undefined; }; } | { from_pool: { id: string; prefixLength?: number\'.\\n  Property \'id\' does not exist on type \'NodeCore[]\'.", "5861160"]
     ],
-    "src/entities/nodes/relationships/ui/relationship-hierarchical-combobox-list.tsx:3487091554": [
+    "src/entities/nodes/relationships/ui/relationship-hierarchical-combobox-list.tsx:1394581986": [
       [156, 61, 10, "tsc: No overload matches this call.\\n  Overload 1 of 2, \'(predicate: (value: NodeCore, index: number, array: NodeCore[]) => value is NodeCore, thisArg?: any): NodeCore[]\', gave the following error.\\n    Argument of type \'(relationshipNode: RelationshipNode) => boolean\' is not assignable to parameter of type \'(value: NodeCore, index: number, array: NodeCore[]) => value is NodeCore\'.\\n      Types of parameters \'relationshipNode\' and \'value\' are incompatible.\\n        Type \'NodeCore\' is not assignable to type \'RelationshipNode\'.\\n          Types of property \'display_label\' are incompatible.\\n            Type \'null | string | undefined\' is not assignable to type \'string\'.\\n              Type \'undefined\' is not assignable to type \'string\'.\\n  Overload 2 of 2, \'(predicate: (value: NodeCore, index: number, array: NodeCore[]) => unknown, thisArg?: any): NodeCore[]\', gave the following error.\\n    Argument of type \'(relationshipNode: RelationshipNode) => boolean\' is not assignable to parameter of type \'(value: NodeCore, index: number, array: NodeCore[]) => unknown\'.\\n      Types of parameters \'relationshipNode\' and \'value\' are incompatible.\\n        Type \'NodeCore\' is not assignable to type \'RelationshipNode\'.\\n          Types of property \'display_label\' are incompatible.\\n            Type \'null | string | undefined\' is not assignable to type \'string\'.\\n              Type \'undefined\' is not assignable to type \'string\'.", "2021508816"],
       [165, 49, 4, "tsc: Argument of type \'NodeCore\' is not assignable to parameter of type \'RelationshipNode\'.\\n  Types of property \'display_label\' are incompatible.\\n    Type \'null | string | undefined\' is not assignable to type \'string\'.\\n      Type \'undefined\' is not assignable to type \'string\'.", "2087865285"]
     ],
@@ -57,7 +57,7 @@ exports[`fix ts error`] = {
     "src/entities/proposed-changes/ui/action-button/pc-review-button.tsx:302945235": [
       [65, 22, 5, "tsc: Type \'ProposedChangeAvailableActions | undefined\' is not assignable to type \'PcActionsContextType\'.\\n  Type \'undefined\' is not assignable to type \'PcActionsContextType\'.", "189936718"]
     ],
-    "src/entities/proposed-changes/ui/proposed-change-details.tsx:1285861626": [
+    "src/entities/proposed-changes/ui/proposed-change-details.tsx:1204275834": [
       [70, 59, 5, "tsc: Argument of type \'null | string | undefined\' is not assignable to parameter of type \'string\'.\\n  Type \'undefined\' is not assignable to type \'string\'.", "195031250"],
       [202, 18, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
@@ -86,13 +86,13 @@ exports[`fix ts error`] = {
       [131, 8, 5, "tsc: Type \'null | null | null | undefined; color?: string | undefined; label?: string | undefined; }[] | { value: string; name: string; description?: string\' is not assignable to type \'DropdownOption[]\'.\\n  Type \'null; color?: string | null; label?: string | null; } | { value: string; name: string; description?: string\' is not assignable to type \'DropdownOption\'.\\n    Types of property \'label\' are incompatible.\\n      Type \'null | string | undefined\' is not assignable to type \'string\'.\\n        Type \'undefined\' is not assignable to type \'string\'.", "179721187"],
       [148, 8, 12, "tsc: Type \'{ name: string; peer: string; cardinality: \\"many\\"; }\' is missing 10 properties from type \'\\"Attribute\\" | \\"Component\\" | \\"Group\\" | \\"Hierarchy\\" | \\"Parent\\" | \\"Profile\\" | \\"Template\\"; label?: string | \\"absent\\"; on_delete?: \\"no-action\\" | \\"agnostic\\" | \\"any\\"; read_only: boolean; deprecation?: string | \\"aware\\" | \\"cascade\\" | \\"extra\\"; migrate?: { name: string; }[] | \\"inbound\\"; hierarchical?: string | \\"many\\"; min_count: number; max_count: number; common_parent?: string | \\"outbound\\" | null | null | null | null | null | null | null | null | null | null | null | null | undefined; allow_override: \\"none\\" | undefined; cardinality: \\"one\\" | undefined; common_relatives?: string[] | undefined; description?: string | undefined; display: \\"default\\" | undefined; identifier?: string | undefined; inherited: boolean; direction: \\"bidirectional\\" | undefined; name: string; peer: string; kind: \\"Generic\\" | undefined; optional: boolean; branch?: \\"local\\" | undefined; order_weight?: number | undefined; state: \\"present\\" | undefined; } | { id?: string\'", "2930100897"]
     ],
-    "src/entities/role-manager/ui/permission-combobox.tsx:3955898484": [
+    "src/entities/role-manager/ui/permission-combobox.tsx:3801550836": [
       [96, 64, 9, "tsc: Type \'(relationship: PermissionNode) => void\' is not assignable to type \'(newObject: NodeCore) => void\'.\\n  Types of parameters \'relationship\' and \'newObject\' are incompatible.\\n    Property \'identifier\' is missing in type \'NodeCore\' but required in type \'PermissionNode\'.", "3172999"]
     ],
     "src/entities/schema/ui/computed-attribute-display.tsx:4204959992": [
       [38, 14, 8, "tsc: Type \'{ title: string; fileName: string; data: string; }\' is not assignable to type \'IntrinsicAttributes & DataViewerProps\'.\\n  Property \'fileName\' does not exist on type \'IntrinsicAttributes & DataViewerProps\'.", "3193632964"]
     ],
-    "src/entities/tasks/ui/task-display.tsx:4156427209": [
+    "src/entities/tasks/ui/task-display.tsx:3449986057": [
       [46, 16, 4, "tsc: Binding element \'task\' implicitly has an \'any\' type.", "2087951912"],
       [53, 10, 22, "tsc: Element implicitly has an \'any\' type because expression of type \'any\' can\'t be used to index type \'{ SCHEDULED: string; PENDING: string; RUNNING: string; PAUSED: string; CANCELLING: string; COMPLETED: string; CANCELLED: string; FAILED: string; CRASHED: string; }\'.", "1950518905"],
       [68, 39, 4, "tsc: Parameter \'edge\' implicitly has an \'any\' type.", "2087414470"],
@@ -118,7 +118,7 @@ exports[`fix ts error`] = {
     "src/pages/ipam/ipam-layout.tsx:380745861": [
       [38, 71, 5, "tsc: \'error\' is of type \'unknown\'.", "165548477"]
     ],
-    "src/shared/components/editor/json/json-editor.tsx:3842784607": [
+    "src/shared/components/editor/json/json-editor.tsx:2779518111": [
       [46, 49, 20, "tsc: Argument of type \'Grammar | undefined\' is not assignable to parameter of type \'Grammar\'.\\n  Type \'undefined\' is not assignable to type \'Grammar\'.", "2776531305"]
     ],
     "src/shared/components/errors/error-boundary-app.tsx:3236611445": [
@@ -173,19 +173,19 @@ exports[`fix ts error`] = {
     "src/shared/components/inputs/list.test.tsx:186972491": [
       [112, 7, 7, "tsc: Property \'locator\' does not exist on type \'Locator\'. Did you mean \'asLocator\'?", "3986352749"]
     ],
-    "src/shared/components/inputs/peer.tsx:2120575200": [
+    "src/shared/components/inputs/peer.tsx:2318161120": [
       [66, 23, 5, "tsc: Argument of type \'NodeCore\' is not assignable to parameter of type \'Node\'.\\n  Types of property \'display_label\' are incompatible.\\n    Type \'null | string | undefined\' is not assignable to type \'string\'.\\n      Type \'undefined\' is not assignable to type \'string\'.", "189936718"]
     ],
-    "src/shared/components/inputs/relationship-one.tsx:4219006617": [
+    "src/shared/components/inputs/relationship-one.tsx:902233753": [
       [105, 38, 2, "tsc: Property \'id\' does not exist on type \'Node | PoolValue\'.\\n  Property \'id\' does not exist on type \'PoolValue\'.", "5861160"],
       [107, 54, 2, "tsc: Property \'id\' does not exist on type \'Node | PoolValue\'.\\n  Property \'id\' does not exist on type \'PoolValue\'.", "5861160"],
       [155, 23, 5, "tsc: Argument of type \'NodeCore\' is not assignable to parameter of type \'Node\'.\\n  Types of property \'display_label\' are incompatible.\\n    Type \'null | string | undefined\' is not assignable to type \'string\'.\\n      Type \'undefined\' is not assignable to type \'string\'.", "189936718"]
     ],
-    "src/shared/components/table/table.tsx:2429793615": [
+    "src/shared/components/table/table.tsx:2159422415": [
       [70, 40, 23, "tsc: Argument of type \'number | string | tRowValue | undefined\' is not assignable to parameter of type \'number | string | tRowValue\'.\\n  Type \'undefined\' is not assignable to type \'number | string | tRowValue\'.", "1426455104"],
       [76, 40, 23, "tsc: Argument of type \'number | string | tRowValue | undefined\' is not assignable to parameter of type \'number | string | tRowValue\'.\\n  Type \'undefined\' is not assignable to type \'number | string | tRowValue\'.", "1426455104"]
     ],
-    "src/shared/components/ui/alert.tsx:1540020858": [
+    "src/shared/components/ui/alert.tsx:1157597178": [
       [15, 12, 11, "tsc: This syntax is not allowed when \'erasableSyntaxOnly\' is enabled.", "2602525471"]
     ]
   }`

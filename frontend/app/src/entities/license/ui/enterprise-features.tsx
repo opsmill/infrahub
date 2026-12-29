@@ -60,10 +60,10 @@ export function EnterpriseFeatures({ note }: { note?: string }) {
     <section aria-labelledby="enterprise-features" className="flex flex-col gap-3">
       <Row className="flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="enterprise-features" className="font-semibold text-base">
+          <h2 id="enterprise-features" className="text-base font-semibold">
             Included in Infrahub Enterprise
           </h2>
-          {note && <p className="text-foreground-muted text-sm">{note}</p>}
+          {note && <p className="text-sm text-foreground-muted">{note}</p>}
         </div>
         <ExternalLink href={EDITIONS_COMPARISON_URL}>Compare the editions</ExternalLink>
       </Row>
@@ -76,8 +76,8 @@ export function EnterpriseFeatures({ note }: { note?: string }) {
                 <FeatureIcon className="size-4" aria-hidden="true" />
               </span>
               <div>
-                <h3 className="font-medium text-sm">{title}</h3>
-                <p className="text-foreground-muted text-sm">{description}</p>
+                <h3 className="text-sm font-medium">{title}</h3>
+                <p className="text-sm text-foreground-muted">{description}</p>
               </div>
             </Card>
           </li>

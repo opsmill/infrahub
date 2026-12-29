@@ -61,7 +61,7 @@ const STEPS_SHOWN = 8;
 
 function EndedAt({ date }: { date: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
+    <span className="inline-flex items-center gap-1 text-xs text-foreground-muted">
       Ended
       <DateDisplay
         date={date}
@@ -79,17 +79,17 @@ function FinalValidation({ validation }: { validation: SchemaChangeValidation })
       <span className="flex min-w-0 flex-wrap items-center gap-x-2">
         <AttemptStatusText status={validation.result} />
         <span className="font-mono text-xs">{validation.constraint_name}</span>
-        <span className="text-foreground-muted text-xs">on</span>
-        <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
+        <span className="text-xs text-foreground-muted">on</span>
+        <span className="font-mono text-xs wrap-anywhere">{validation.path}</span>
         {validation.failing_nodes.total > 0 && (
-          <span className="text-foreground-muted text-xs tabular-nums">
+          <span className="text-xs text-foreground-muted tabular-nums">
             {pluralize(validation.failing_nodes.total, "failing object")}
           </span>
         )}
       </span>
-      {validation.error && <span className="text-danger text-xs">{validation.error}</span>}
+      {validation.error && <span className="text-xs text-danger">{validation.error}</span>}
       {validation.cause_positions.length === 0 && (
-        <span className="text-foreground-muted text-xs">No cause recorded.</span>
+        <span className="text-xs text-foreground-muted">No cause recorded.</span>
       )}
       {validation.failing_nodes.total > 0 && (
         <FailingNodeList
@@ -158,7 +158,7 @@ function MergeAttemptDetails({
           <AttemptError key={error}>{error}</AttemptError>
         ))}
         {getMergeAttemptPlace(application) === "BEFORE_FIRST_WRITE" && (
-          <span className="text-foreground-muted text-xs">
+          <span className="text-xs text-foreground-muted">
             The merge stopped before it wrote anything, so it keeps the number of failing objects in
             its error, not the objects.
           </span>
@@ -288,7 +288,7 @@ export function BandMergeAttempt({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <AttemptStatusText
             status={application.status}
-            className="min-w-0 grow basis-72 font-medium text-sm"
+            className="min-w-0 grow basis-72 text-sm font-medium"
           >
             {getMergeAttemptSentence(application, mainBranchName)}
           </AttemptStatusText>
@@ -326,7 +326,7 @@ function FailedMigrationLines({ migrations }: { migrations: SchemaChangeMigratio
     <span key={migration.id} className="flex flex-col gap-0.5">
       <span>
         <span className="text-danger">{migration.migration_name} failed</span>{" "}
-        <span className="wrap-anywhere font-mono text-foreground-muted text-xs">
+        <span className="font-mono text-xs wrap-anywhere text-foreground-muted">
           {migration.path}
         </span>
       </span>

@@ -50,19 +50,19 @@ function getImportErrorAction(
 
 function ImportErrorDetails({ importError }: { importError: RepositoryImportError | undefined }) {
   if (!importError) {
-    return <p className="text-foreground-muted text-xs">Loading the import log…</p>;
+    return <p className="text-xs text-foreground-muted">Loading the import log…</p>;
   }
 
   if (importError.status === "not-found") {
     return (
-      <p className="text-danger-strong text-xs">
+      <p className="text-xs text-danger-strong">
         The error details couldn't be found for this import.
       </p>
     );
   }
 
   return (
-    <p className="whitespace-pre-wrap break-words font-mono text-danger-strong text-xs leading-relaxed">
+    <p className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-danger-strong">
       {importError.message}
     </p>
   );

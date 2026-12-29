@@ -16,7 +16,7 @@ export function CommunityLicense() {
         edition="Infrahub Community"
         badge={<Badge variant="green">Open source</Badge>}
       >
-        <p className="text-foreground-muted text-sm">
+        <p className="text-sm text-foreground-muted">
           Infrahub Community is available under the{" "}
           <Link to={APACHE_LICENSE_URL} target="_blank" rel="noopener noreferrer">
             Apache License 2.0

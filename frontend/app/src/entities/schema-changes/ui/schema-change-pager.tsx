@@ -186,7 +186,7 @@ export function SchemaChangePager({
     >
       <SideButton side="newer" target={newerTarget} isBusy={false} onMove={() => move("newer")} />
       <span
-        className="px-1 text-center text-foreground-muted text-xs tabular-nums"
+        className="px-1 text-center text-xs text-foreground-muted tabular-nums"
         // As wide as the largest position, so the position never moves the buttons.
         style={{ minWidth: `${2 * countText.length + POSITION_SEPARATOR.length}ch` }}
       >

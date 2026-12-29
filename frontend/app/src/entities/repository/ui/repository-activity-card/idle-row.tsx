@@ -11,7 +11,7 @@ export function IdleRow({ latestRun }: { latestRun: RepositoryLastRun | undefine
       <DotMarker tone="neutral" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm">No activity</span>
-        <span className="min-w-0 text-foreground-muted text-xs">
+        <span className="min-w-0 text-xs text-foreground-muted">
           {latestRun ? (
             <>
               Idle since the {getOperationLabel(latestRun.operation).toLowerCase()} finished{" "}

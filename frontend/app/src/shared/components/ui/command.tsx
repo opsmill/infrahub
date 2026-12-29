@@ -30,7 +30,7 @@ export function CommandInput({ className, ref, ...props }: CommandInputProps) {
       <CommandPrimitive.Input
         ref={ref}
         // biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: shadow-none is not equivalent here, it sets --tw-shadow and recomposes the ring chain
-        className="grow border-none bg-transparent pl-0 text-sm outline-hidden placeholder:text-subtle-muted disabled:cursor-not-allowed disabled:opacity-50 focus:[box-shadow:none]"
+        className="grow border-none bg-transparent pl-0 text-sm outline-hidden placeholder:text-subtle-muted focus:[box-shadow:none] disabled:cursor-not-allowed disabled:opacity-50"
         {...props}
       />
     </div>
@@ -44,7 +44,7 @@ export function CommandList({ className, ref, ...props }: CommandListProps) {
     <CommandPrimitive.List
       ref={ref}
       className={classNames(
-        "max-h-70 grow overflow-y-auto overflow-x-hidden rounded-md p-2 text-subtle",
+        "max-h-70 grow overflow-x-hidden overflow-y-auto rounded-md p-2 text-subtle",
         className
       )}
       asChild
@@ -64,7 +64,7 @@ export function CommandItem({ className, ref, ...props }: CommandItemProps) {
       ref={ref}
       className={classNames(
         commandItemStyle,
-        "data-[disabled=true]:pointer-events-none data-[selected=true]:bg-highlight data-[selected=true]:text-highlight-foreground data-[disabled=true]:opacity-50",
+        "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-highlight data-[selected=true]:text-highlight-foreground",
         className
       )}
       {...props}

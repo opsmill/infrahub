@@ -50,7 +50,7 @@ function UtilizationFiguresTooltip({ usage, children }: UtilizationFiguresToolti
         </Col>
       }
     >
-      <span className="min-w-11 shrink-0 whitespace-nowrap text-right font-medium text-foreground text-xs tabular-nums">
+      <span className="min-w-11 shrink-0 text-right text-xs font-medium whitespace-nowrap text-foreground tabular-nums">
         {children}
       </span>
     </Tooltip>

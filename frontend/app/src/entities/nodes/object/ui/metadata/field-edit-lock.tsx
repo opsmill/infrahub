@@ -152,7 +152,7 @@ interface AllPermissionsProps {
 
 function AllPermissions({ decision }: AllPermissionsProps) {
   return (
-    <AriaDisclosure className="group border-border-strong border-t">
+    <AriaDisclosure className="group border-t border-border-strong">
       <div className="p-1">
         <AriaButton
           slot="trigger"
@@ -169,7 +169,7 @@ function AllPermissions({ decision }: AllPermissionsProps) {
         </AriaButton>
       </div>
 
-      <AriaDisclosurePanel className="border-border-strong border-t">
+      <AriaDisclosurePanel className="border-t border-border-strong">
         <dl className="flex flex-col gap-2 p-3">
           <PermissionRow label="Read" isAllowed />
           <PermissionRow

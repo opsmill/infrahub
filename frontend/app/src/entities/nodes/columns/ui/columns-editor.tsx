@@ -161,7 +161,7 @@ export function ColumnsChecklist({
       </Autocomplete>
 
       {hasColumnParamsInUrl && (
-        <Row className="border-border border-t p-1">
+        <Row className="border-t border-border p-1">
           <Button variant="ghost" size="xxs" className="text-subtle" onPress={reset}>
             <RotateCcwIcon />
             Reset columns

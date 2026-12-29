@@ -128,7 +128,7 @@ export function SchemaSelector({ className }: SchemaSelectorProps) {
                   >
                     {schema.icon && (
                       <div className="absolute left-2">
-                        <Icon icon={schema.icon} className="text-accent text-xl" />
+                        <Icon icon={schema.icon} className="text-xl text-accent" />
                       </div>
                     )}
                     <div className="grow">
@@ -144,7 +144,7 @@ export function SchemaSelector({ className }: SchemaSelectorProps) {
                         </Badge>
                       </h2>
 
-                      <p className="mt-1 pl-1 text-foreground-muted text-xs">
+                      <p className="mt-1 pl-1 text-xs text-foreground-muted">
                         {schema.description}
                       </p>
                     </div>

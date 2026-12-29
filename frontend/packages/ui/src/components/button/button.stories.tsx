@@ -31,7 +31,7 @@ type Story = StoryObj<typeof meta>;
 
 function ColumnLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="font-medium text-[10px] text-subtle-muted uppercase tracking-wider">
+    <div className="text-[10px] font-medium tracking-wider text-subtle-muted uppercase">
       {children}
     </div>
   );
@@ -55,7 +55,7 @@ export const AllVariants: Story = {
       rowProps: Partial<ButtonProps> = {}
     ) => (
       <div key={label} className="contents">
-        <div className="font-medium text-sm text-subtle">{label}</div>
+        <div className="text-sm font-medium text-subtle">{label}</div>
 
         <div className="flex flex-wrap items-center gap-2">
           {SIZES.map((size) => (

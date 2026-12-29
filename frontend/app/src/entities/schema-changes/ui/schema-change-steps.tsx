@@ -60,7 +60,7 @@ function StepMigrations({
 
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="flex items-center gap-2 font-medium text-sm">
+      <h4 className="flex items-center gap-2 text-sm font-medium">
         Migrations
         <CountBadge count={step.migrations.count} variant="pill" />
       </h4>
@@ -105,7 +105,7 @@ function StepCard({
     >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="font-medium text-sm">
+          <h3 className="text-sm font-medium">
             {getApplicationTitle(application)}{" "}
             <Explanation label="Where this ran">
               {getDirectionLabel(step.direction, mainBranchName)}
@@ -115,21 +115,21 @@ function StepCard({
           <DateDisplay
             date={step.at ?? application.at}
             fullTimestamp
-            className="text-foreground-muted text-sm tabular-nums"
+            className="text-sm text-foreground-muted tabular-nums"
           />
-          <span className="text-foreground-muted text-sm">
+          <span className="text-sm text-foreground-muted">
             {step.migrations.count > 0
               ? pluralize(step.migrations.count, "migration")
               : "No migration"}
           </span>
         </div>
         {getUnrepeatedErrors([step.error], migrationErrors).map((error) => (
-          <p key={error} className="text-danger text-sm">
+          <p key={error} className="text-sm text-danger">
             {error}
           </p>
         ))}
         {getUnrepeatedErrors([application.error], [step.error, ...migrationErrors]).map((error) => (
-          <p key={error} className="text-danger text-sm">
+          <p key={error} className="text-sm text-danger">
             {formatEnumValue(application.status)}: {error}
           </p>
         ))}
@@ -172,7 +172,7 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
 
   return (
     <section aria-labelledby="schema-change-steps-title" className="flex flex-col gap-4">
-      <h2 id="schema-change-steps-title" className="font-semibold text-base">
+      <h2 id="schema-change-steps-title" className="text-base font-semibold">
         {pluralize(steps.count, "run")}{" "}
         <Explanation label="About runs">
           Each run shows what happened when Infrahub tried to apply this schema change during a
@@ -180,7 +180,7 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
         </Explanation>
       </h2>
       {steps.count === 0 ? (
-        <p className="text-foreground-muted text-sm">This schema change has not run yet.</p>
+        <p className="text-sm text-foreground-muted">This schema change has not run yet.</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {steps.items.map((step, index) => (
@@ -195,7 +195,7 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
         </ol>
       )}
       {notShown > 0 && (
-        <p className="text-foreground-muted text-xs">{pluralize(notShown, "more run")} not shown</p>
+        <p className="text-xs text-foreground-muted">{pluralize(notShown, "more run")} not shown</p>
       )}
     </section>
   );

@@ -13,7 +13,7 @@ export function FilterSuggestionTag({ label, className, ...props }: FilterSugges
     <Tag
       className={classNames(
         focusVisibleStyle,
-        "inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong pr-1.5 pl-2 text-foreground text-sm",
+        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-strong pr-1.5 pl-2 text-sm whitespace-nowrap text-foreground",
         "group border-dashed text-subtle-muted",
         "hover:border-subtle hover:bg-highlight hover:text-foreground-muted",
         className
@@ -22,7 +22,7 @@ export function FilterSuggestionTag({ label, className, ...props }: FilterSugges
       {...props}
     >
       <span>{label}</span>
-      <div className="h-6 border-border-strong border-r border-dashed group-hover:border-subtle" />
+      <div className="h-6 border-r border-dashed border-border-strong group-hover:border-subtle" />
       <PlusIcon className="size-4" />
     </Tag>
   );

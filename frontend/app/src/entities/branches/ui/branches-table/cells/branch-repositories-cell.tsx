@@ -118,7 +118,7 @@ function BranchRepositoriesCellContent({ branch }: BranchRepositoriesCellProps) 
           <Link
             to={getBranchDetailsUrl(branch.name)}
             aria-label={moreLabel}
-            className="shrink-0 whitespace-nowrap text-foreground-muted text-sm hover:underline"
+            className="shrink-0 text-sm whitespace-nowrap text-foreground-muted hover:underline"
           >
             +{others.length} more
           </Link>

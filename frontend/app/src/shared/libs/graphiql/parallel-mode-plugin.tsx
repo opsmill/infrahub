@@ -33,7 +33,7 @@ function NumberSetting({ label, description, value, ...inputProps }: NumberSetti
         value={Number.isNaN(value) ? "" : value}
         {...inputProps}
       />
-      <p className="text-foreground-muted text-xs">{description}</p>
+      <p className="text-xs text-foreground-muted">{description}</p>
     </Col>
   );
 }
@@ -63,10 +63,10 @@ function ParallelModePlugin() {
   return (
     <div className="h-full overflow-y-auto p-4">
       <Badge variant="warning">Alpha</Badge>
-      <div className="mb-4 flex items-center gap-2 font-semibold text-lg">
+      <div className="mb-4 flex items-center gap-2 text-lg font-semibold">
         Parallel Mode Settings
       </div>
-      <p className="mb-4 text-foreground-muted text-sm">
+      <p className="mb-4 text-sm text-foreground-muted">
         When enabled, queries without <code>offset</code> or <code>limit</code> arguments will be
         automatically paginated and executed in parallel for better performance on large datasets.
       </p>
@@ -142,8 +142,8 @@ function ParallelModePlugin() {
       </div>
 
       <div className="border-t pt-4">
-        <div className="font-medium text-sm text-subtle">How it works:</div>
-        <ol className="mt-2 list-inside list-decimal space-y-1 text-foreground-muted text-xs">
+        <div className="text-sm font-medium text-subtle">How it works:</div>
+        <ol className="mt-2 list-inside list-decimal space-y-1 text-xs text-foreground-muted">
           <li>Executes a count query to determine total items</li>
           <li>Splits into multiple paginated queries</li>
           <li>Executes queries in parallel batches</li>

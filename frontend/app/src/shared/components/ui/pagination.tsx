@@ -81,7 +81,7 @@ export const Pagination = (props: tPaginationType) => {
     >
       <div className="flex flex-1 flex-wrap justify-between gap-2">
         <div className="flex items-center gap-4">
-          <div className="text-foreground-muted text-sm">{paginationText}</div>
+          <div className="text-sm text-foreground-muted">{paginationText}</div>
 
           <div>
             <Combobox>
@@ -123,18 +123,18 @@ export const Pagination = (props: tPaginationType) => {
             marginPagesDisplayed={2}
             pageCount={pagesCount}
             previousLabel="Previous"
-            pageClassName="cursor-pointer relative inline-flex items-center border border-border-strong text-sm font-medium text-foreground-muted hover:bg-highlight"
+            pageClassName="relative inline-flex cursor-pointer items-center border border-border-strong text-sm font-medium text-foreground-muted hover:bg-highlight"
             pageLinkClassName="cursor-pointer px-4 py-2"
-            previousClassName="cursor-pointer relative inline-flex items-center rounded-l-md border border-border-strong text-sm font-medium text-foreground-muted hover:bg-highlight"
+            previousClassName="relative inline-flex cursor-pointer items-center rounded-l-md border border-border-strong text-sm font-medium text-foreground-muted hover:bg-highlight"
             previousLinkClassName="cursor-pointer px-4 py-2"
             nextLabel="Next"
-            nextClassName="cursor-pointer relative inline-flex items-center rounded-r-md border border-border-strong text-sm font-medium text-foreground-muted hover:bg-highlight"
+            nextClassName="relative inline-flex cursor-pointer items-center rounded-r-md border border-border-strong text-sm font-medium text-foreground-muted hover:bg-highlight"
             nextLinkClassName="cursor-pointer px-4 py-2"
             breakLabel="..."
-            breakClassName="cursor-pointer relative inline-flex items-center text-sm font-semibold text-foreground ring-1 ring-inset ring-ring hover:bg-highlight focus:z-20 focus:outline-offset-0"
+            breakClassName="relative inline-flex cursor-pointer items-center text-sm font-semibold text-foreground ring-1 ring-ring ring-inset hover:bg-highlight focus:z-20 focus:outline-offset-0"
             breakLinkClassName="cursor-pointer px-4 py-2"
             containerClassName="flex"
-            activeClassName="bg-custom-blue-100 text-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:bg-custom-blue-100"
+            activeClassName="bg-custom-blue-100 hover:bg-custom-blue-100 text-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             activeLinkClassName="cursor-pointer px-4 py-2 text-stone-800"
           />
         </div>

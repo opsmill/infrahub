@@ -30,7 +30,7 @@ export function SchemaChangePageNav({
   return (
     <nav
       aria-label={label}
-      className="flex items-center justify-between gap-2 rounded-md border bg-content px-3 py-1.5 text-foreground-muted text-xs"
+      className="flex items-center justify-between gap-2 rounded-md border bg-content px-3 py-1.5 text-xs text-foreground-muted"
     >
       <span className="tabular-nums">
         {formatNumberDisplay(firstRow)}–{formatNumberDisplay(lastRow)} of {pluralize(count, unit)}

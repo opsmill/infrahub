@@ -16,12 +16,12 @@ export function BranchesEmpty() {
       <Icon icon="mdi:source-branch" className="mb-2 text-3xl" />
       {filters.length === 0 ? (
         <>
-          <div className="font-medium text-lg">No branches yet</div>
+          <div className="text-lg font-medium">No branches yet</div>
           <div className="text-sm">Create your first branch to get started</div>
         </>
       ) : (
         <>
-          <div className="font-medium text-lg">No matching branches</div>
+          <div className="text-lg font-medium">No matching branches</div>
           <div className="text-sm">Try adjusting or clearing your filters</div>
 
           <Button size="sm" variant="outline" className="mt-4" onPress={handleClearFilters}>

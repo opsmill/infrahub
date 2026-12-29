@@ -53,7 +53,7 @@ export function IpamDetailsHeader({
 
   return (
     <Row className={classNames("relative", className)} {...props}>
-      <h2 className="whitespace-nowrap font-semibold text-lg">{getNodeLabel(ipPrefixNode)}</h2>
+      <h2 className="text-lg font-semibold whitespace-nowrap">{getNodeLabel(ipPrefixNode)}</h2>
 
       <NodeMetadataPopover objectId={ipPrefixNode.id} objectKind={ipPrefixNode.__typename} />
 
@@ -119,13 +119,13 @@ export function IpamDetailsHeader({
 const Divider = () => <div className="h-5 w-px shrink-0 bg-border" />;
 
 const Group = ({ className, children, ...props }: React.HTMLProps<HTMLDivElement>) => (
-  <div className={classNames("not-last:max-w-50 text-xs", className)} {...props}>
+  <div className={classNames("text-xs not-last:max-w-50", className)} {...props}>
     {children}
   </div>
 );
 
 const Title = ({ className, children, ...props }: React.HTMLProps<HTMLDivElement>) => (
-  <div className={classNames("truncate text-custom-blue-800", className)} {...props}>
+  <div className={classNames("text-custom-blue-800 truncate", className)} {...props}>
     {children}
   </div>
 );

@@ -60,7 +60,7 @@ export function ListValueCell({ values, attributeLabel }: ListValueProps) {
 
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <span className="fade-r-on-overflow flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1 fade-r-on-overflow">
         {getListElements(values.slice(0, LIST_CELL_MAX_BADGES), isKnownKind).map((element) => (
           <ListElementBadge
             key={element.position}

@@ -71,12 +71,12 @@ export function PagedFailingObjects({ label, validation, ...params }: PagedFaili
         />
       )}
       {total > kept && (
-        <p className="text-foreground-muted text-xs">
+        <p className="text-xs text-foreground-muted">
           The check kept {kept} of the {pluralize(total, "object")} that would fail.
         </p>
       )}
       {hiddenCount > 0 && (
-        <p className="text-foreground-muted text-xs">{getHiddenFailingObjectsText(hiddenCount)}</p>
+        <p className="text-xs text-foreground-muted">{getHiddenFailingObjectsText(hiddenCount)}</p>
       )}
     </div>
   );

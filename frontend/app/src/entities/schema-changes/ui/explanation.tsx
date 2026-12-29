@@ -14,13 +14,13 @@ export function Explanation({ label, children }: { label: string; children: Reac
         aria-label={label}
         className={classNames(
           focusVisibleStyle,
-          "relative inline-flex size-4 cursor-pointer items-center justify-center rounded-full align-middle text-foreground-muted transition-colors duration-150 ease-out before:absolute before:-inset-3 pointer-coarse:before:-inset-3.5 hover:text-foreground motion-reduce:transition-none"
+          "relative inline-flex size-4 cursor-pointer items-center justify-center rounded-full align-middle text-foreground-muted transition-colors duration-150 ease-out before:absolute before:-inset-3 hover:text-foreground motion-reduce:transition-none pointer-coarse:before:-inset-3.5"
         )}
       >
         <Icon icon="mdi:help-circle-outline" aria-hidden="true" />
       </AriaButton>
       <Popover placement="bottom start" className="max-w-xs">
-        <PopoverDialog aria-label={label} className="text-pretty p-3 text-foreground text-sm">
+        <PopoverDialog aria-label={label} className="p-3 text-sm text-pretty text-foreground">
           {children}
         </PopoverDialog>
       </Popover>

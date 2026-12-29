@@ -91,7 +91,7 @@ export const NodeEvents = ({
             to={constructPath("/activities", [
               { name: QSP.FILTER, value: JSON.stringify([filter]) },
             ])}
-            className="p-1 text-center text-foreground-muted text-sm"
+            className="p-1 text-center text-sm text-foreground-muted"
           >
             View all activities
           </Link>

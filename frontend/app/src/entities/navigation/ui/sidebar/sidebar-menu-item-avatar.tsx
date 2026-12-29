@@ -29,7 +29,7 @@ export function SidebarMenuItemAvatar({ name }: { name: string }) {
         STYLES[styleIndex]
       )}
     >
-      <span className="font-semibold text-xs leading-none">{firstLetter.toUpperCase()}</span>
+      <span className="text-xs leading-none font-semibold">{firstLetter.toUpperCase()}</span>
     </div>
   );
 }

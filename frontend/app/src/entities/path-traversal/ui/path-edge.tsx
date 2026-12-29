@@ -60,7 +60,7 @@ export function PathEdge({
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               pointerEvents: "all",
             }}
-            className="rounded border border-blue-200 bg-input px-1.5 py-0.5 text-blue-700 text-xs shadow-sm dark:border-blue-400/30 dark:text-blue-300"
+            className="rounded border border-blue-200 bg-input px-1.5 py-0.5 text-xs text-blue-700 shadow-sm dark:border-blue-400/30 dark:text-blue-300"
           >
             {edgeData.label}
           </div>

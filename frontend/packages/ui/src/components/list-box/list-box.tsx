@@ -78,7 +78,7 @@ export function ListBox<T extends object>({
 
 const listBoxItemStyles = tv({
   base: [
-    "flex min-w-40 cursor-pointer select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-sm text-subtle outline-hidden",
+    "flex min-w-40 cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-sm text-subtle outline-hidden select-none",
     "data-disabled:pointer-events-none data-disabled:opacity-50",
   ],
   variants: {

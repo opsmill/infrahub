@@ -13,8 +13,8 @@ const labelVariants = cva(
   {
     variants: {
       variant: {
-        default: "font-medium text-foreground text-sm",
-        small: "font-normal text-xs",
+        default: "text-sm font-medium text-foreground",
+        small: "text-xs font-normal",
       },
     },
     defaultVariants: {

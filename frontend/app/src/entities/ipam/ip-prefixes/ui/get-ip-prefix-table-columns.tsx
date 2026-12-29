@@ -77,7 +77,7 @@ export const getIpPrefixTableColumns = (schema: ModelSchema): Array<ColumnDef<No
               // mid-character, and the markers keep their size in a capped column.
               <Row className="min-w-0 gap-2.5">
                 {[...Array(ipPrefixNode.ancestors.count)].map((_, i) => (
-                  <div className="size-1 shrink-0 rounded-full bg-custom-blue-600/40" key={i} />
+                  <div className="bg-custom-blue-600/40 size-1 shrink-0 rounded-full" key={i} />
                 ))}
                 <span className="truncate">{value}</span>
               </Row>

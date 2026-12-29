@@ -103,7 +103,7 @@ export function LastRunRow({ run }: { run: RepositoryLastRun }) {
               slot="trigger"
               className={classNames(
                 ROW,
-                "hover:bg-content-strong/60 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+                "hover:bg-content-strong/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               )}
             >
               <RunSummary run={run} isExpanded={isExpanded} />

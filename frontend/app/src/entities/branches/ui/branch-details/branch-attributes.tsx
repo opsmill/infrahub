@@ -93,7 +93,7 @@ export function BranchAttributeLabel({
   return (
     <div
       className={classNames(
-        "flex items-center gap-1.5 truncate text-foreground-muted text-sm",
+        "flex items-center gap-1.5 truncate text-sm text-foreground-muted",
         className
       )}
       {...props}
@@ -105,5 +105,5 @@ export function BranchAttributeValue({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={classNames("text-foreground text-sm", className)} {...props} />;
+  return <div className={classNames("text-sm text-foreground", className)} {...props} />;
 }

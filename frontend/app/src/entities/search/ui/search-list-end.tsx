@@ -33,7 +33,7 @@ function SearchListEndMessage({
 }: SearchListEndProps) {
   if (isLoadingMore) {
     return (
-      <Row className="h-10 justify-center gap-2 text-foreground-muted text-xs">
+      <Row className="h-10 justify-center gap-2 text-xs text-foreground-muted">
         {/* Hidden, so that its own status region does not announce "Loading..." a second time. */}
         <Spinner aria-hidden="true" />
         Loading more objects…
@@ -43,7 +43,7 @@ function SearchListEndMessage({
 
   if (hasFailed) {
     return (
-      <Row className="h-10 justify-center text-foreground-muted text-xs">
+      <Row className="h-10 justify-center text-xs text-foreground-muted">
         Could not load more objects.
         {onRetry && (
           <Button variant="outline" size="xs" onPress={onRetry}>
@@ -57,7 +57,7 @@ function SearchListEndMessage({
   if (hasMore || loadedCount <= batchSize) return null;
 
   return (
-    <Row className="h-10 justify-center text-foreground-muted text-xs">
+    <Row className="h-10 justify-center text-xs text-foreground-muted">
       End of results · {formatNumberDisplay(loadedCount)} objects
     </Row>
   );

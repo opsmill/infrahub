@@ -84,7 +84,7 @@ export function MainChangeOnBranch({
         header={
           <>
             {change?.version != null && (
-              <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono font-semibold text-content text-xs tabular-nums">
+              <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono text-xs font-semibold text-content tabular-nums">
                 <span className="sr-only">Revision </span>
                 {formatSchemaChangeVersion(change.version)}
               </span>
@@ -92,14 +92,14 @@ export function MainChangeOnBranch({
             <h2
               id="schema-change-title"
               title={step.summary}
-              className="@2xl:order-2 order-4 line-clamp-2 min-w-0 grow @2xl:basis-0 basis-full text-pretty break-words font-semibold text-lg leading-7 outline-none"
+              className="order-4 line-clamp-2 min-w-0 grow basis-full text-lg leading-7 font-semibold text-pretty break-words outline-none @2xl:order-2 @2xl:basis-0"
             >
               {step.summary}
             </h2>
             {detail.data && badgeLook && (
               <Badge
                 variant={STATUS_TONE_BADGE[badgeLook.tone]}
-                className="@2xl:order-3 order-2 mt-0.5 shrink-0 gap-1"
+                className="order-2 mt-0.5 shrink-0 gap-1 @2xl:order-3"
               >
                 <Icon icon={badgeLook.icon} aria-hidden="true" />
                 {formatEnumValue(detail.data.status)}
@@ -110,8 +110,8 @@ export function MainChangeOnBranch({
         meta={
           <>
             {detail.data && (
-              <div className="flex min-w-0 items-center gap-0.5 text-foreground-muted text-xs">
-                <span className="wrap-anywhere font-mono">{detail.data.name}</span>
+              <div className="flex min-w-0 items-center gap-0.5 text-xs text-foreground-muted">
+                <span className="font-mono wrap-anywhere">{detail.data.name}</span>
                 <CopyToClipboardButton
                   data={detail.data.name}
                   aria-label="Copy the schema change name"
@@ -125,7 +125,7 @@ export function MainChangeOnBranch({
                 onRetry={detail.refetch}
               />
             )}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-muted text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground-muted">
               {detail.data && (
                 <span className="inline-flex items-center gap-1">
                   Created
@@ -215,7 +215,7 @@ export function MainChangeOnBranch({
 
       {isChecked && (notRead > 0 || unassigned.length > 0) && (
         <section aria-labelledby="main-change-migrations-title" className="flex flex-col gap-2">
-          <h2 id="main-change-migrations-title" className="font-semibold text-base">
+          <h2 id="main-change-migrations-title" className="text-base font-semibold">
             Other migrations on {here}'s objects
           </h2>
           <LoadedMigrationList
@@ -223,7 +223,7 @@ export function MainChangeOnBranch({
             items={unassigned.map(({ migration }) => ({ migration }))}
           />
           {notRead > 0 && (
-            <p className="text-foreground-muted text-xs">
+            <p className="text-xs text-foreground-muted">
               {pluralize(notRead, "more migration")} not shown
             </p>
           )}

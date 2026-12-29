@@ -66,7 +66,7 @@ function FieldMetadataHeader({ fieldSchema, action }: FieldMetadataHeaderProps) 
   if (!fieldSchema && !action) return null;
 
   return (
-    <Row className="h-8 justify-between border-border-strong border-b pr-1 pl-2 text-xs">
+    <Row className="h-8 justify-between border-b border-border-strong pr-1 pl-2 text-xs">
       {fieldSchema && <FieldMetadataTitle fieldSchema={fieldSchema} />}
       {action}
     </Row>

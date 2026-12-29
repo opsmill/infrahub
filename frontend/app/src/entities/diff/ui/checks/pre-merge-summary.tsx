@@ -60,7 +60,7 @@ export function useSchemaCheck({
   if (!enabled) return null;
   const details = (
     <Link
-      className="whitespace-nowrap font-medium text-sm"
+      className="text-sm font-medium whitespace-nowrap"
       to={getProposedChangeDetailsUrl(proposedChangeId, "schema-migrations")}
     >
       Schema Migrations
@@ -172,7 +172,7 @@ export function useSchemaCheck({
         aria-label="Pre-merge schema checks"
         className="min-w-0 flex-1 rounded-md bg-content p-4"
       >
-        <h2 className="mb-2 font-medium text-foreground-muted text-xs">Pre-merge schema checks</h2>
+        <h2 className="mb-2 text-xs font-medium text-foreground-muted">Pre-merge schema checks</h2>
         <MergeVerdict
           {...view}
           aside={

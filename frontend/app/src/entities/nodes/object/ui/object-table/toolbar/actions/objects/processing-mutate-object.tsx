@@ -47,7 +47,7 @@ export function ProcessingMutateObject({ node, payload, onSuccess }: ProcessingM
   if (error) {
     return (
       <NodeCard node={node}>
-        <Row className="cursor-pointer text-danger text-xs">
+        <Row className="cursor-pointer text-xs text-danger">
           <span>{error.message}</span>
           <div className="rounded-full border border-danger/25 bg-danger-surface p-1 hover:border-current">
             <RefreshCwIcon className="size-2.5" onClick={() => handleProcessing()} />
@@ -76,7 +76,7 @@ export function NodeCard({ node, children }: { node: NodeCore; children?: React.
     <Card className="w-100 text-sm">
       <CardContent>
         <Col className="gap-1">
-          <Row className="justify-between text-foreground-muted text-xs">
+          <Row className="justify-between text-xs text-foreground-muted">
             <Row className="gap-1">
               <Icon icon={getSchemaIcon(schema)} />
               <span>{schema?.label}</span>

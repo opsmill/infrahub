@@ -101,7 +101,7 @@ interface TargetPropertyColumnProps extends TargetPropertyCountProps {
 function TargetPropertyColumn({ property, value, inheritedText }: TargetPropertyColumnProps) {
   return (
     <div className="flex min-w-0 flex-col gap-1 p-3">
-      <dt className="text-foreground-muted text-xs">{getPropertyName(property, value)}</dt>
+      <dt className="text-xs text-foreground-muted">{getPropertyName(property, value)}</dt>
       <dd className="min-w-0">
         <TargetPropertyColumnValue
           property={property}

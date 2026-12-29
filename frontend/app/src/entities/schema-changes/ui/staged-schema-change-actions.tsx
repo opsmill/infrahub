@@ -66,7 +66,7 @@ function WithReason({ reason, children }: { reason: string | null; children: Rea
 function Words({ full, short }: { full: string; short: string }) {
   return (
     <>
-      <span className="@xl:inline hidden">{full}</span>
+      <span className="hidden @xl:inline">{full}</span>
       <span className="@max-[8rem]:sr-only @xl:hidden">{short}</span>
     </>
   );
@@ -101,7 +101,7 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
         {change.steps.count > 0 && <li>the history of failed or refused attempts to apply it.</li>}
       </ul>
       <p>
-        The schema and data of <span className="wrap-anywhere font-mono">{change.branch}</span> do
+        The schema and data of <span className="font-mono wrap-anywhere">{change.branch}</span> do
         not change. To stage it again, use{" "}
         <code className="font-mono">infrahubctl schema load --stage</code> with the schema file and
         the same branch.

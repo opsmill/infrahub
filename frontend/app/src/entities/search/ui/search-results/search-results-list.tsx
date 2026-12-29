@@ -100,7 +100,7 @@ export function SearchResultsList({
       {isRefetchError && (
         <Row
           role="alert"
-          className="shrink-0 justify-center border-b px-4 py-2 text-foreground-muted text-xs"
+          className="shrink-0 justify-center border-b px-4 py-2 text-xs text-foreground-muted"
         >
           <span className="wrap-anywhere">Could not refresh the results: {error?.message}</span>
           <Button variant="outline" size="xs" onPress={() => refetch()}>
@@ -212,7 +212,7 @@ function SearchResultsCard({ title, count, hasMore, children }: SearchResultsCar
 }
 
 const EmptyMessage = ({ children }: { children: React.ReactNode }) => (
-  <p className="wrap-anywhere px-2 py-3 text-foreground-muted text-sm">{children}</p>
+  <p className="px-2 py-3 text-sm wrap-anywhere text-foreground-muted">{children}</p>
 );
 
 const SearchResultsLinks = ({ nodes }: { nodes: ObjectResult[] }) => (

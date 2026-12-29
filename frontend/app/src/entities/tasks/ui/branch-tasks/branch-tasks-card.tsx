@@ -44,7 +44,7 @@ export function BranchTasksCard({ branchName }: BranchTasksCardProps) {
                 ])}
                 variant="ghost"
                 size="xs"
-                className="font-normal text-danger text-xs tabular-nums"
+                className="text-xs font-normal text-danger tabular-nums"
               >
                 {failedCount} failed
               </LinkButton>

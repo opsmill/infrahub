@@ -102,7 +102,7 @@ const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
 };
 
 const AppInfoFooter = () => (
-  <div className="border-border-strong border-t px-2.5 py-1">
+  <div className="border-t border-border-strong px-2.5 py-1">
     <AppInfo />
   </div>
 );
@@ -124,8 +124,8 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
         </div>
 
         <div className="overflow-hidden group-data-[state=collapsed]:hidden">
-          <div className="truncate font-medium leading-4">Log in</div>
-          <div className="truncate text-subtle-muted text-xs">anonymous</div>
+          <div className="truncate leading-4 font-medium">Log in</div>
+          <div className="truncate text-xs text-subtle-muted">anonymous</div>
         </div>
       </LinkButton>
 
@@ -193,7 +193,7 @@ const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }
         <Avatar name={profile?.name?.value} className="size-6" />
 
         <div className="overflow-hidden group-data-[state=collapsed]:hidden">
-          <div className="truncate font-medium text-sm">{profile?.label?.value}</div>
+          <div className="truncate text-sm font-medium">{profile?.label?.value}</div>
         </div>
 
         <EllipsisVerticalIcon className="ml-auto group-data-[state=collapsed]:hidden" />

@@ -15,7 +15,7 @@ export function LicenseEditionCard({ edition, badge, action, children }: License
   return (
     <Card variant="panel" className="gap-3 px-4 py-3">
       <Row className="flex-wrap">
-        <h2 className="font-semibold text-base">{edition}</h2>
+        <h2 className="text-base font-semibold">{edition}</h2>
         {badge}
         {action && <div className="ml-auto">{action}</div>}
       </Row>

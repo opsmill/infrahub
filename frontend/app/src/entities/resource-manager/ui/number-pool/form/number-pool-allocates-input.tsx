@@ -69,7 +69,7 @@ export function NumberPoolAllocatesInput({ isReadOnly }: NumberPoolAllocatesInpu
               />
               <FormMessage />
               {!field.value && (
-                <p className="text-foreground-muted text-xs">
+                <p className="text-xs text-foreground-muted">
                   Pick a node to choose its attribute and scope.
                 </p>
               )}
@@ -135,7 +135,7 @@ export function NumberPoolAllocatesInput({ isReadOnly }: NumberPoolAllocatesInpu
 function AllocatesCard({ children }: { children: React.ReactNode }) {
   return (
     <Col>
-      <span className="font-medium text-sm">What it allocates</span>
+      <span className="text-sm font-medium">What it allocates</span>
       <Card className="gap-2 p-2.5 text-sm">{children}</Card>
     </Col>
   );

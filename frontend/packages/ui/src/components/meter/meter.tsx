@@ -24,7 +24,7 @@ export function Meter({ label, className, ...props }: MeterProps) {
           <div
             className={cn(
               "h-2.5 overflow-hidden rounded-full bg-border",
-              "inset-shadow-[0_1px_2px_rgba(0,0,0,0.15)] ring-1 ring-border-strong ring-inset",
+              "ring-1 inset-shadow-[0_1px_2px_rgba(0,0,0,0.15)] ring-border-strong ring-inset",
               label ? "col-span-2 w-full" : "grow"
             )}
           >
@@ -44,7 +44,7 @@ export function Meter({ label, className, ...props }: MeterProps) {
         if (label) {
           return (
             <>
-              <span className="font-medium text-sm">{label}</span>
+              <span className="text-sm font-medium">{label}</span>
               {value}
               {track}
             </>

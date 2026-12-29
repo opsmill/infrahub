@@ -54,7 +54,7 @@ export const GroupAutoCreateEventTitle = (props: GroupAutoCreateEvent) => {
     default: {
       warnUnexpectedType(props);
       return (
-        <span className="text-foreground-muted text-sm">
+        <span className="text-sm text-foreground-muted">
           {(props as GroupAutoCreateEvent).event}
         </span>
       );

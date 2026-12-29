@@ -34,13 +34,13 @@ export function RepositoryErrorBand({
     >
       {/* The live region leaves out the link, so an update doesn't re-announce a control. */}
       <div className="min-w-0 flex-1" role="status">
-        <div className={classNames("font-semibold text-sm", text)}>
+        <div className={classNames("text-sm font-semibold", text)}>
           <span className="break-all">{repositoryName}</span> — {problem}
         </div>
         {children}
       </div>
       {action && (
-        <Link to={action.to} className={classNames("shrink-0 px-2 py-1 font-medium text-xs", text)}>
+        <Link to={action.to} className={classNames("shrink-0 px-2 py-1 text-xs font-medium", text)}>
           {action.label}
         </Link>
       )}

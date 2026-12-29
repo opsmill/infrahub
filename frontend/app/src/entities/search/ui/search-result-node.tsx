@@ -113,7 +113,7 @@ function SearchResultNodeError({ schema, error }: SearchResultNodeErrorProps) {
       <SearchResultNodeIcon schema={schema} />
 
       <Row className="min-w-0 grow items-start justify-between text-sm">
-        <span className="wrap-anywhere min-w-0 text-foreground-muted">
+        <span className="min-w-0 wrap-anywhere text-foreground-muted">
           Could not load this {schema.label ?? schema.kind}:{" "}
           {(error?.message ?? "no data returned").replace(/\.$/, "")}. Select the row to open it.
         </span>
@@ -127,17 +127,17 @@ function SearchResultNodeError({ schema, error }: SearchResultNodeErrorProps) {
 const SearchResultNodeIcon = ({ schema }: { schema: ModelSchema }) => (
   <Icon
     icon={schema.icon || "mdi:code-braces-box"}
-    className="shrink-0 px-2 py-0.5 text-accent text-lg"
+    className="shrink-0 px-2 py-0.5 text-lg text-accent"
   />
 );
 
 // The kind keeps its width up to half of the row, so a long node name is cut short before the kind disappears.
 const SearchResultNodeKind = ({ schema }: { schema: ModelSchema }) => (
-  <Row className="min-w-0 max-w-1/2 shrink-0 gap-1">
+  <Row className="max-w-1/2 min-w-0 shrink-0 gap-1">
     <Badge variant="blue" className="shrink-0 py-0 text-xxs">
       {schema.namespace}
     </Badge>
-    <span title={schema.label ?? undefined} className="mr-2 truncate font-medium text-xxs">
+    <span title={schema.label ?? undefined} className="mr-2 truncate text-xxs font-medium">
       {schema.label}
     </span>
   </Row>
@@ -235,7 +235,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       : undefined;
 
   return (
-    <Col className="min-w-0 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
+    <Col className="min-w-0 gap-0 overflow-hidden text-xxs leading-3 whitespace-nowrap">
       <span title={title} className="truncate">
         {title}
       </span>

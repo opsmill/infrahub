@@ -58,7 +58,7 @@ export function RadioCardField({
                   <span className="flex flex-col gap-0.5">
                     {item.label}
                     {item.description && (
-                      <span className="text-foreground-muted text-xs">{item.description}</span>
+                      <span className="text-xs text-foreground-muted">{item.description}</span>
                     )}
                   </span>
                 </RadioCard>

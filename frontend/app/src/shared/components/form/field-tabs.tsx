@@ -22,7 +22,7 @@ export const FieldTabsTrigger = ({ className, ...props }: TabsTriggerProps) => (
 export const FieldTabsContent = ({ className, ...props }: TabsContentProps) => (
   <TabsContent
     className={classNames(
-      "space-y-2 rounded-b-md border-border border-x border-b px-3 pt-3 pb-3",
+      "space-y-2 rounded-b-md border-x border-b border-border px-3 pt-3 pb-3",
       className
     )}
     {...props}

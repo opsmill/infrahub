@@ -22,7 +22,7 @@ export function SelectedGroupsPanel({
 }: SelectedGroupsPanelProps) {
   return (
     <div
-      className="flex max-h-48 min-w-60 max-w-sm flex-col border-l"
+      className="flex max-h-48 max-w-sm min-w-60 flex-col border-l"
       data-testid="selected-groups-panel"
     >
       <GroupPanelHeader>Selected groups</GroupPanelHeader>
