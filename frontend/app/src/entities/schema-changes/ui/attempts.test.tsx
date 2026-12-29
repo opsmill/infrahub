@@ -34,12 +34,14 @@ import {
   generateApplyFailedWire,
   generateApplyRefusedWire,
   generateDetailWire,
+  generateImpactStepWire,
   generateImpactWire,
   generateOperationsApiResult,
   generateOperationWire,
   generateSchemaChangeApiResult,
   generateSchemaChangeOperation,
   generateSummaryWire,
+  generateValidationWire,
 } from "../../../../tests/fake/schema-change";
 import { StagedSchemaPage } from "./staged-schema-page";
 
@@ -410,6 +412,7 @@ describe("the attempts that did not change the schema", () => {
       .element(screen.getByText("1 apply attempt that did not change the branch"))
       .toBeVisible();
     await expect.element(screen.getByText("Apply refused")).toBeVisible();
+    await expect.element(screen.getByRole("link", { name: "View the refused run" })).toBeVisible();
     await expect
       .element(screen.getByText("The current impact lists the objects that failed."))
       .toBeVisible();
@@ -417,6 +420,36 @@ describe("the attempts that did not change the schema", () => {
       .element(screen.getByRole("link", { name: "View the failing objects" }))
       .toBeVisible();
     expect(screen.getByRole("region", { name: "Merge into main" }).elements()).toHaveLength(0);
+  });
+
+  test("links to validation results when the current impact hides all failing objects", async () => {
+    // GIVEN
+    const validation = generateValidationWire({
+      result: "FAILED",
+      failing_nodes: { count: 0, hidden_count: 3, total: 3, edges: [] },
+    });
+    const step = generateImpactStepWire({
+      status: "WOULD_FAIL",
+      validations: { count: 1, edges: [{ node: validation }] },
+    });
+    mockBranch({
+      branchName: "branch-1",
+      staged: {
+        ...generateApplyRefusedWire(),
+        impact: generateImpactWire({ steps: { count: 1, edges: [{ node: step }] } }),
+      },
+    });
+
+    // WHEN
+    const screen = await renderStagedPage();
+
+    // THEN
+    await expect
+      .element(screen.getByRole("link", { name: "View validation results" }))
+      .toBeVisible();
+    expect(
+      screen.getByText("The current impact lists the objects that failed.").query()
+    ).toBeNull();
   });
 
   test("links to the staged schema once and preserves unrelated merge blockers", async () => {
@@ -507,7 +540,7 @@ describe("the attempts that did not change the schema", () => {
     mockMergeAttempt(
       generateMergeApplicationWire({ status: "ROLLED_BACK" }, [
         generateMergeStepWire({
-          status: "ROLLED_BACK",
+          status: "SKIPPED",
           left_out_operations: [
             {
               reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
@@ -529,6 +562,9 @@ describe("the attempts that did not change the schema", () => {
     await band.getByRole("button", { name: "Details", exact: true }).click();
 
     // THEN
+    await expect
+      .element(band.getByRole("heading", { name: /1 schema revision in the merge: 1 left out/ }))
+      .toBeVisible();
     await expect.element(band.getByRole("heading", { name: /^Operations left out/ })).toBeVisible();
     await expect
       .element(band.getByRole("listitem").filter({ hasText: /^Add the attribute asset_tag/ }))

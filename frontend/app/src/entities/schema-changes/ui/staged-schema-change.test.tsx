@@ -354,7 +354,9 @@ describe("the staged schema change", () => {
   test("explains staging when the branch has no staged schema", async () => {
     const component = await render(<StagedSchemaPage />);
     await expect.element(component.getByText("No staged schema")).toBeVisible();
-    await expect.element(component.getByText("infrahubctl schema load --stage")).toBeVisible();
+    await expect
+      .element(component.getByText("infrahubctl schema load --stage --branch BRANCH FILE"))
+      .toBeVisible();
     expect(detailApiMock).not.toHaveBeenCalled();
   });
 
@@ -830,15 +832,24 @@ describe("the staged schema change", () => {
       .toBeVisible();
   });
 
-  test.each([true, false])(
-    "links to a failed task and offers recovery only if the apply still appears to be running (%s)",
-    async (stillRunning) => {
+  test.each([
+    { stillRunning: true, impactTask: "task-1", recovery: true },
+    { stillRunning: true, impactTask: "other-task", recovery: false },
+    { stillRunning: true, impactTask: null, recovery: false },
+    { stillRunning: false, impactTask: "task-1", recovery: false },
+  ])(
+    "offers recovery only for a running apply owned by the failed task ($stillRunning, $impactTask)",
+    async ({ stillRunning, impactTask, recovery }) => {
       mockStaged(stagedDetail());
       applyApiMock.mockImplementation(async () => {
-        if (stillRunning)
-          mockStaged(
-            stagedDetail({ steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } })
-          );
+        mockStaged(
+          stagedDetail({
+            impact: impactWith({ task_id: impactTask }),
+            steps: stillRunning
+              ? { count: 1, edges: [{ node: applyStep("RUNNING") }] }
+              : { count: 0, edges: [] },
+          })
+        );
         return { data: { SchemaChangeStagedApply: { ok: true, task: { id: "task-1" } } } };
       });
       vi.mocked(isTaskFinished).mockResolvedValue(true);
@@ -855,8 +866,8 @@ describe("the staged schema change", () => {
       await expect
         .element(component.getByRole("link", { name: "View task" }).last())
         .toHaveAttribute("href", "/tasks/task-1?branch=test-branch");
-      const command = component.getByText(`infrahub recover apply ${BRANCH}`);
-      if (stillRunning) await expect.element(command).toBeVisible();
+      const command = component.getByText("infrahub recover apply -- BRANCH");
+      if (recovery) await expect.element(command).toBeVisible();
       else expect(command.query()).toBeNull();
     }
   );
@@ -1050,7 +1061,7 @@ describe("the staged schema change", () => {
     await expect
       .element(dialog)
       .toMatchTextContent(
-        `The schema and data on ${BRANCH} stay unchanged. To stage the schema again, use infrahubctl schema load --stage with the same files and branch.`
+        `The schema and data on ${BRANCH} stay unchanged. Keep your schema files if you want to stage them again.`
       );
   });
 

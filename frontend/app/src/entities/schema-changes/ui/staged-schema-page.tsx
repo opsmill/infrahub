@@ -72,8 +72,12 @@ function StagedSchema() {
         title="No staged schema"
         message={
           <p className="max-w-prose text-center text-pretty">
-            Stage schema files on this branch with <code>infrahubctl schema load --stage</code> to
-            see which objects would change before you apply the schema.
+            To preview the migrations and validation results, run{" "}
+            <code className="wrap-anywhere">
+              infrahubctl schema load --stage --branch BRANCH FILE
+            </code>
+            . Replace BRANCH with <strong className="wrap-anywhere">{branchName}</strong> and FILE
+            with the path to your schema file.
           </p>
         }
       />

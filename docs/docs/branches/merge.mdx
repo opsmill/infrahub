@@ -25,7 +25,7 @@ A merge changes the default branch only when all of the following conditions hol
 
 A refused merge leaves the branch open and the schema and data of both branches unchanged. A staged schema stops the merge before Infrahub creates a [merge application](#view-what-a-merge-ran).
 
-Infrahub checks data constraints even if a step validation fails. When validation finishes and blocks the merge, Infrahub counts the planned migrations and saves a complete [results of the pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. If Infrahub cannot save the details, the refusal tells you to run the checks again. A merge that passes validation or stops before validation leaves the result from the checks unchanged.
+Infrahub checks data constraints even if a step validation fails. When validation finishes and blocks the merge, Infrahub counts the planned migrations and saves the complete [results of the pre-merge schema checks](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. If Infrahub cannot save the details, the refusal tells you to run the checks again. A merge that passes validation or stops before validation leaves the result from the checks unchanged.
 
 While an apply of a staged schema runs, on any branch, the merge waits before it takes the global graph lock, and writes to the branch and to the default branch stay blocked while it waits. See [Apply the staged schema](../schema/stage-a-schema-change.mdx#apply-the-staged-schema-change).
 

@@ -13,10 +13,7 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
-import {
-  getApplySteps,
-  getStagedProgressMark,
-} from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { getStagedProgressMark } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
 import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
 import { useApplyStagedSchemaChange } from "@/entities/schema-changes/ui/queries/apply-staged-schema-change.mutation";
@@ -108,9 +105,7 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
       </ul>
       <p>
         The schema and data on <span className="font-mono wrap-anywhere">{change.branch}</span> stay
-        unchanged. To stage the schema again, use{" "}
-        <code className="font-mono">infrahubctl schema load --stage</code> with the same files and
-        branch.
+        unchanged. Keep your schema files if you want to stage them again.
       </p>
     </div>
   );
@@ -136,7 +131,7 @@ interface StagedSchemaChangeActionsProps {
 
 /** Apply, Recalculate impact and Discard on one line; an unavailable one says why in its tooltip. */
 export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeActionsProps) {
-  const [stoppedRunId, setStoppedRunId] = React.useState<string>();
+  const [failedTaskId, setFailedTaskId] = React.useState<string>();
   const [confirm, setConfirm] = React.useState<{
     action: "apply" | "discard";
     mark: string;
@@ -158,8 +153,8 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
         </>
       );
     },
-    (taskId, failed, stoppedId) => {
-      setStoppedRunId(stoppedId);
+    (taskId, failed) => {
+      setFailedTaskId(failed ? taskId : undefined);
       notify(
         ALERT_TYPES.ERROR,
         <>
@@ -236,14 +231,13 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
 
   return (
     <div className="@container flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-5">
-      {stoppedRunId &&
-        state === "APPLYING" &&
-        getApplySteps(change).at(-1)?.id === stoppedRunId && (
-          <p role="alert" className="w-full text-sm text-warning">
-            This apply may have stopped. Ask an administrator to confirm it has stopped before
-            running <code className="wrap-anywhere">infrahub recover apply {change.branch}</code>.
-          </p>
-        )}
+      {failedTaskId && state === "APPLYING" && change.impact?.task_id === failedTaskId && (
+        <p role="alert" className="w-full text-sm text-warning">
+          This apply may have stopped. Ask an administrator to confirm it has stopped before running{" "}
+          <code className="wrap-anywhere">infrahub recover apply -- BRANCH</code>. Replace BRANCH
+          with <strong className="wrap-anywhere">{change.branch}</strong>.
+        </p>
+      )}
       <WithReason reason={applyReason}>
         <Button
           size="sm"

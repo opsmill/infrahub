@@ -4,7 +4,6 @@ import {
   SchemaChangeSource,
   SchemaChangeStatus,
   SchemaChangeStepDirection,
-  type SchemaChangeStepStatus,
   SchemaChangeValidationResult,
 } from "@/shared/api/graphql/generated/types";
 import type { BadgeProps } from "@/shared/components/ui/badge";
@@ -84,6 +83,8 @@ export function getStatusLook(status: string): StatusLook {
 
 /** Turns an API enum value such as ROLLED_BACK into words such as "Rolled back". */
 export function formatEnumValue(value: string): string {
+  if (value === "SKIPPED") return "Left out";
+  if (value === "CONFLICT") return "Blocked";
   const words = value.toLowerCase().replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -107,12 +108,6 @@ export function getDirectionLabel(direction: SchemaChangeStepDirection, main: st
     case SchemaChangeStepDirection.DEFAULT_ON_BRANCH:
       return `A schema revision from ${main} ran on objects from the branch.`;
   }
-}
-
-export function getPreMergeRevisionLabel(status: SchemaChangeStepStatus): string {
-  if (status === "CONFLICT") return "Blocked";
-  if (status === "SKIPPED") return "Left out";
-  return formatEnumValue(status);
 }
 
 export function getLeftOutReason(reason: SchemaChangeLeftOutReason, main: string): string {

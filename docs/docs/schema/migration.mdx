@@ -38,7 +38,7 @@ To bring the default branch's changes into your branch, select **Rebase** beside
 
 A failure count tells you how many validations failed. Expand a schema operation to see which objects failed its validations. Several validations can identify the same object. **Details** on the data validations row shows constraints such as uniqueness checked on data changed outside any schema revision. Objects in the check have no links because the result does not identify which branch holds each object.
 
-**Would fail** means the checks found a problem that would cause the merge to fail. Select the schema revision by its version to see where the merge would stop. **Blocked** means Infrahub would refuse the merge. Review the reasons shown in the merge panel. A staged schema must be applied or discarded before merging. If the pre-merge schema checks cannot finish, select **View the task log** when a log is available.
+**Would fail** means the checks found a problem that would cause the merge to fail. If a version appears, select it to see where the merge would stop. For a failure outside a schema revision, open **Details** on the data validations row. **Blocked** means Infrahub would refuse the merge. Review the reasons shown in the merge panel. A staged schema must be applied or discarded before merging. If the pre-merge schema checks cannot finish, select **View the task log** when a log is available.
 
 ## Follow the merge through history
 

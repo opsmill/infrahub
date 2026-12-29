@@ -21,7 +21,6 @@ import { getSchemaChangeQueryOptions } from "@/entities/schema-changes/ui/querie
 import { getDataEffectText } from "@/entities/schema-changes/ui/result-on-main.view";
 import {
   formatEnumValue,
-  getPreMergeRevisionLabel,
   getStatusLook,
   STATUS_TONE_BADGE,
   STATUS_TONE_SURFACE,
@@ -168,7 +167,7 @@ export function MainChangeOnBranch({
               <span>
                 <span className={classNames("font-semibold", STATUS_TONE_TEXT[look.tone])}>
                   {historical && "Last check: "}
-                  {getPreMergeRevisionLabel(step.status)}
+                  {formatEnumValue(step.status)}
                 </span>{" "}
                 on {here}'s objects
                 {isChecked && (

@@ -12,7 +12,7 @@ import { isStepChecked } from "@/entities/schema-changes/domain/rules/before-mer
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import {
-  getPreMergeRevisionLabel,
+  formatEnumValue,
   getStatusLook,
   plural,
   STATUS_TONE_TEXT,
@@ -50,7 +50,7 @@ function MainChangeRow({
         <span className="flex flex-wrap items-center gap-x-2 text-xs">
           <span className={classNames("inline-flex items-center gap-1", STATUS_TONE_TEXT[tone])}>
             <Icon icon={icon} aria-hidden="true" />
-            {getPreMergeRevisionLabel(step.status)}
+            {formatEnumValue(step.status)}
           </span>
           {isStepChecked(step) && (
             <span className="text-foreground-muted tabular-nums">

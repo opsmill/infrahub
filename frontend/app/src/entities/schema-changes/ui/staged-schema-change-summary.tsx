@@ -152,7 +152,7 @@ function useStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
           : "Rolled back. The schema stays staged.",
         action: lastApply && (
           <JumpLink targetId={getStepCardId(lastApply.id)} className={JUMP_BUTTON}>
-            View the failed run
+            {isRefused ? "View the refused run" : "View the failed run"}
           </JumpLink>
         ),
       };

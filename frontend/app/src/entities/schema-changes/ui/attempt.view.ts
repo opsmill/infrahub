@@ -56,7 +56,7 @@ export function getMergeStepRowText(
     case "FAILED":
       return { title: `Failed in the last merge into ${main}`, reason: null };
     case "SKIPPED":
-      return { title: `Left out of the last merge into ${main}`, reason: null };
+      return { title: `${formatEnumValue(status)} of the last merge into ${main}`, reason: null };
     default:
       return { title: `${formatEnumValue(status)} in the last merge into ${main}`, reason: null };
   }

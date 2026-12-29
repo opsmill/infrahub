@@ -1597,7 +1597,7 @@ describe("pre-merge schema checks", () => {
     givenValidators([repo]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline />);
-    await component.getByRole("button", { name: /Pre-merge schema checks.*Passes/ }).click();
+    await component.getByRole("button", { name: "Pre-merge schema checks Passes" }).click();
     await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     await component.getByRole("button", { name: "Run all checks again" }).click();
     await expect.element(component.getByText("Waiting for pre-merge schema checks…")).toBeVisible();
