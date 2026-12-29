@@ -96,21 +96,13 @@ Use the [redundancy review procedure](../../guides/backend/choosing-tests.md#rev
 to compare failure modes before deleting coverage. The rules for third-party behavior above and
 [independent expected values](#assert-exact-expectations) still apply.
 
+### Replaced library methods
+
+When Infrahub replaces a method of a library with its own function, add a unit test that compares the two signatures with `inspect.signature`. An upgrade that changes the parameters then fails in CI, not at runtime with a `TypeError`. `backend/tests/unit/workers/test_infrahub_async.py` compares the names, kinds and defaults of the parameters.
+
 ## Async tests
 
-The project sets `asyncio_mode = "auto"` in `pyproject.toml`, so any `async def test_*` function is automatically driven by `pytest-asyncio`. **Do not** wrap async code in `asyncio.run(...)` inside synchronous tests — declare the test function `async` and `await` directly:
-
-```python
-# Good
-async def test_returns_config() -> None:
-    cfg = await get_config()
-    assert cfg.ldap.enabled is False
-
-# Bad — wraps the event loop unnecessarily
-def test_returns_config() -> None:
-    cfg = asyncio.run(get_config())
-    assert cfg.ldap.enabled is False
-```
+Declare the test function `async` and `await` directly. Never call `asyncio.run(...)` in a synchronous test: `asyncio_mode = "auto"` in `pyproject.toml` already runs every `async def test_*` function.
 
 ## One database session per concurrent path
 

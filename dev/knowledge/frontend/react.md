@@ -61,12 +61,25 @@ Anything a user might bookmark, share, or refresh-and-resume (filters, current s
 
 The page component reads URL params and passes them down. Children should not read `searchParams` for state the page already owns. See `dev/guidelines/frontend/page-architecture.md` for the full state-ownership rules.
 
-## A failed refetch keeps the previous data — resolve one state, with `error` first
+## A failed refetch keeps the previous data
 
 TanStack Query retains the last successful `data` when a background refetch fails, so `data` and
-`error` are set at once. A component that derives display booleans from `data` alone then shows a
-stale verdict next to its own error treatment. Resolve a single state value in which pending and
-error outrank the retained data, and drive every rendered detail from it:
+`error` are set at once. What the component shows decides which of the two it renders.
+
+**Loaded content** (a list, a menu, a popover, a page) stays on screen. Return the error screen only
+when nothing was loaded:
+
+```tsx
+// ❌ One failed refetch replaces the owners that the user is reading
+if (error) return <ErrorScreen message={error.message} />;
+
+// ✅
+if (error && data === undefined) return <ErrorScreen message={error.message} />;
+```
+
+**A verdict that the user acts on** (whether a check passes) must not outlive a failed check. Resolve
+a single state value in which pending and error outrank the retained data, and drive every rendered
+detail from it:
 
 ```ts
 const state = isPending ? "pending" : error || (data === undefined) ? "check-failed" : data;
