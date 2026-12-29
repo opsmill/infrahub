@@ -1,0 +1,1 @@
+Fixed rows covering each other in the branch selector, in the lists that open from the breadcrumbs, and in the list of timezones, when users set a font size in their browser that is larger than the default.

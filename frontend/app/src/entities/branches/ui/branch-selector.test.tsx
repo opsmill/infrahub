@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
+import { AuthContext } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchSelector } from "@/entities/branches/ui/branch-selector";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
@@ -15,13 +16,13 @@ vi.mock("@/entities/branches/ui/queries/get-branches.query");
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 
-const mockBranches = (branches: Array<BranchListItem>) => {
-  vi.mocked(useGetBranchesPaginated).mockReturnValue({
-    data: { pages: [branches] },
+const mockBranches = (branches: Array<BranchListItem>, { isFetchingNextPage = false } = {}) => {
+  vi.mocked(useGetBranchesPaginated, { partial: true }).mockReturnValue({
+    data: { pages: [branches], pageParams: [0] },
     fetchNextPage: vi.fn(),
-    isFetchingNextPage: false,
+    isFetchingNextPage,
     isPending: false,
-  } as unknown as ReturnType<typeof useGetBranchesPaginated>);
+  });
 };
 
 const branchesToRebase = ["first", "second"].map((prefix) =>
@@ -36,31 +37,64 @@ const branchesToRebase = ["first", "second"].map((prefix) =>
 describe("BranchSelector", () => {
   afterEach(async () => {
     vi.resetAllMocks();
+    document.documentElement.style.removeProperty("font-size");
     await page.viewport(DEFAULT_VIEWPORT.width, DEFAULT_VIEWPORT.height);
   });
 
-  test("keeps each status badge inside its own row", async () => {
-    // GIVEN
-    mockBranches(branchesToRebase);
-    await render(<BranchSelector />);
+  test.each([16, 20])(
+    "keeps each status badge inside its own row at a root font size of %i px",
+    async (rootFontSize) => {
+      // GIVEN
+      document.documentElement.style.fontSize = `${rootFontSize}px`;
+      mockBranches(branchesToRebase);
+      await render(<BranchSelector />);
 
-    // WHEN
+      // WHEN
+      await page.getByTestId("branch-selector-trigger").click();
+
+      // THEN
+      const firstRow = page.getByRole("option", { name: "first-branch" });
+      const secondRow = page.getByRole("option", { name: "second-branch" });
+      await expect
+        .poll(
+          () =>
+            secondRow.element().getBoundingClientRect().top -
+            firstRow.element().getBoundingClientRect().bottom
+        )
+        .toBeGreaterThanOrEqual(0);
+      const badge = firstRow.getByText("Rebase needed (upgrade)");
+      expect(badge.element().getBoundingClientRect().height).toBeLessThan(
+        firstRow.element().getBoundingClientRect().height
+      );
+    }
+  );
+
+  test("keeps the loading row above the row that creates a branch at a root font size of 20 px", async () => {
+    // GIVEN
+    document.documentElement.style.fontSize = "20px";
+    mockBranches(branchesToRebase, { isFetchingNextPage: true });
+    await render(
+      <AuthContext
+        value={{ accessToken: "token", isAuthenticated: true, setToken: () => {}, user: null }}
+      >
+        <BranchSelector />
+      </AuthContext>
+    );
     await page.getByTestId("branch-selector-trigger").click();
 
+    // WHEN
+    await page.getByRole("searchbox").fill("branch");
+
     // THEN
-    const firstRow = page.getByRole("option", { name: "first-branch" });
-    const secondRow = page.getByRole("option", { name: "second-branch" });
+    const loadingRow = page.getByRole("option", { name: "loading..." });
+    const createRow = page.getByRole("option", { name: "Create branch" });
     await expect
       .poll(
         () =>
-          secondRow.element().getBoundingClientRect().top -
-          firstRow.element().getBoundingClientRect().bottom
+          createRow.element().getBoundingClientRect().top -
+          loadingRow.element().getBoundingClientRect().bottom
       )
       .toBeGreaterThanOrEqual(0);
-    const badge = firstRow.getByText("Rebase needed (upgrade)");
-    expect(badge.element().getBoundingClientRect().height).toBeLessThan(
-      firstRow.element().getBoundingClientRect().height
-    );
   });
 
   test("gives a long branch name more room than its status badge", async () => {
