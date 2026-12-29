@@ -240,10 +240,10 @@ def validate_component_shards(context: Context) -> None:
 
 @task(help={"coverage": "Measure code coverage; pass --no-coverage for a faster run that reports none."})
 def test_unit(context: Context, coverage: bool = True) -> Result | None:
-    """Run backend unit tests."""
+    """Run backend and Invoke task unit tests."""
     with context.cd(ESCAPED_REPO_PATH):
         coverage_option = " --cov=infrahub" if coverage else ""
-        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit"
+        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit tests/unit/tasks"
         print(f"{exec_cmd}")
         return execute_command(context=context, command=f"{exec_cmd}")
 
