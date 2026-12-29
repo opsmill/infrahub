@@ -82,28 +82,41 @@ describe("useDeleteBranchesMutation", () => {
     store.set(branchesState, initialBranches);
   });
 
-  test("reloads branches and branch Git status once the deletion task ends", async () => {
-    // GIVEN
-    vi.mocked(deleteBranches).mockResolvedValue({
-      accepted: [{ id: "id-of-feature-1", name: "feature-1", taskId: "task-1" }],
-      refused: [],
-    });
-    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+  test.each([
+    { outcome: "completes", hasFailed: false },
+    { outcome: "fails", hasFailed: true },
+  ])(
+    "reloads branches and branch Git status when the deletion task $outcome",
+    async ({ hasFailed }) => {
+      // GIVEN
+      let endTask = () => {};
+      vi.mocked(isTaskFinished).mockImplementation(
+        () => new Promise((resolve) => (endTask = () => resolve(true)))
+      );
+      vi.mocked(hasTaskFailed).mockResolvedValue(hasFailed);
+      vi.mocked(deleteBranches).mockResolvedValue({
+        accepted: [{ id: "id-of-feature-1", name: "feature-1", taskId: "task-1" }],
+        refused: [],
+      });
+      const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+      await result.current.mutateAsync({
+        branches: [listedBranch("feature-1")],
+        deleteFromGit: false,
+      });
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
-    // WHEN
-    await result.current.mutateAsync({
-      branches: [listedBranch("feature-1")],
-      deleteFromGit: false,
-    });
+      // WHEN
+      endTask();
 
-    // THEN
-    await expect
-      .poll(() => invalidateSpy)
-      .toHaveBeenCalledWith({ queryKey: branchGitStatusQueryKeys.all });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: branchesQueryKeys.all });
-    expect(toastedMessages()).toEqual([]);
-  });
+      // THEN
+      await expect
+        .poll(() => invalidateSpy)
+        .toHaveBeenCalledWith({ queryKey: branchGitStatusQueryKeys.all });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: branchesQueryKeys.all, exact: true });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: branchesQueryKeys.lists() });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: branchesQueryKeys.counts() });
+    }
+  );
 
   test("reloads the branches at once, and leaves out the branch the server still lists", async () => {
     // GIVEN
@@ -273,6 +286,38 @@ describe("useDeleteBranchesMutation", () => {
     expect(toastedMessages()).toEqual([]);
   });
 
+  test.each([
+    { answer: "the server says that the task failed", settle: () => Promise.resolve(true) },
+    {
+      answer: "the request for the task result fails",
+      settle: () => Promise.reject(new Error("Server unreachable")),
+    },
+  ])(
+    "shows no result to the next user when the session ends before $answer",
+    async ({ settle }) => {
+      // GIVEN
+      let answer = () => {};
+      vi.mocked(hasTaskFailed).mockImplementation(
+        () => new Promise((resolve) => (answer = () => resolve(settle())))
+      );
+      vi.mocked(deleteBranches).mockResolvedValue({
+        accepted: [{ id: "id-of-feature-1", name: "feature-1", taskId: "task-1" }],
+        refused: [],
+      });
+      const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+      await result.current.mutateAsync({ branches: [listedBranch("feature-1")] });
+      await expect.poll(() => vi.mocked(hasTaskFailed).mock.calls.length).toBe(1);
+      clearSessionCache(queryClient);
+
+      // WHEN
+      answer();
+
+      // THEN
+      await expect.poll(listedNames).toEqual(["feature-1", "feature-2"]);
+      expect(toastedMessages()).toEqual([]);
+    }
+  );
+
   test("leaves only the accepted branches, before removing them from the branch list", async () => {
     // GIVEN
     vi.mocked(deleteBranches).mockResolvedValue({
@@ -386,19 +431,22 @@ describe("useDeleteBranchesMutation", () => {
     await result.current.mutateAsync({ branches: [listedBranch("feature-1")] });
 
     // THEN
-    expect(invalidateSpy).toHaveBeenCalledExactlyOnceWith({ queryKey: branchesQueryKeys.all });
+    expect(invalidateSpy.mock.calls).toEqual([
+      [{ queryKey: branchesQueryKeys.all, exact: true }],
+      [{ queryKey: branchesQueryKeys.lists() }],
+      [{ queryKey: branchesQueryKeys.counts() }],
+    ]);
     expect(leaveDeletedBranch).not.toHaveBeenCalled();
     expect(listedNames()).toEqual(["feature-1", "feature-2"]);
   });
 
-  test("reports a deletion whose task fails, and reloads the branches", async () => {
+  test("reports a deletion whose task fails", async () => {
     // GIVEN
     vi.mocked(hasTaskFailed).mockResolvedValue(true);
     vi.mocked(deleteBranches).mockResolvedValue({
       accepted: [{ id: "id-of-feature-1", name: "feature-1", taskId: "task-1" }],
       refused: [],
     });
-    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
     const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
 
     // WHEN
@@ -410,8 +458,5 @@ describe("useDeleteBranchesMutation", () => {
       .toEqual([
         "Failed to delete branch: feature-1. The deletion started but did not finish. Open the task list for details.",
       ]);
-    await expect
-      .poll(() => invalidateSpy)
-      .toHaveBeenCalledWith({ queryKey: branchesQueryKeys.all });
   });
 });

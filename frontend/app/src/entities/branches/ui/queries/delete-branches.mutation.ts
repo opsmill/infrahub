@@ -13,18 +13,29 @@ import { toastDeletionFailures } from "@/entities/branches/ui/toast-deletion-fai
 import { toastDeletionResultUnknown } from "@/entities/branches/ui/toast-deletion-result-unknown";
 import { toastDeletionStarted } from "@/entities/branches/ui/toast-deletion-started";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
+import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";
 import { waitForTaskEnd } from "@/entities/tasks/ui/queries/wait-for-task-end";
 
 const DELETION_TASK_FAILED =
   "The deletion started but did not finish. Open the task list for details.";
 
-const reloadBranches = () => queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
+// Leaves out the details of a branch, because a failed reload would replace them with an error.
+const reloadBranchLists = () =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all, exact: true }),
+    queryClient.invalidateQueries({ queryKey: branchesQueryKeys.lists() }),
+    queryClient.invalidateQueries({ queryKey: branchesQueryKeys.counts() }),
+  ]);
 
 async function getDeletionResult(taskId: string) {
   const waitResult = await waitForTaskEnd(queryClient, taskId);
   if (waitResult !== "ended") return waitResult;
 
   const hasFailed = await hasTaskFailed({ taskId }).catch(() => null);
+  // The end of the session clears the cache, and the next user must not view this result.
+  const { queryKey } = isTaskFinishedQueryOptions({ taskId });
+  if (!queryClient.getQueryState(queryKey)) return "interrupted";
+
   if (hasFailed === null) return "unknown";
   return hasFailed ? "failed" : "completed";
 }
@@ -36,7 +47,7 @@ async function followDeletion({ id, name, taskId }: AcceptedBranchDeletion) {
   if (result === "failed") toastDeletionFailures([{ name, reason: DELETION_TASK_FAILED }]);
   if (result === "unknown") toastDeletionResultUnknown(name);
 
-  await reloadBranches();
+  await reloadBranchLists();
   store.set(deletingBranchIdsState, (ids) => ids.filter((deletingId) => deletingId !== id));
 }
 
@@ -45,7 +56,7 @@ async function followDeletions(accepted: AcceptedBranchDeletion[]) {
 
   await Promise.all(accepted.map(followDeletion));
 
-  reloadBranches();
+  reloadBranchLists();
   queryClient.invalidateQueries({ queryKey: branchGitStatusQueryKeys.all });
 }
 
@@ -66,7 +77,7 @@ export function useDeleteBranchesMutation() {
         followDeletions(accepted);
       }
 
-      reloadBranches();
+      reloadBranchLists();
     },
   });
 }

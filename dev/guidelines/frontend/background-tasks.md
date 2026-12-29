@@ -39,8 +39,9 @@ sequenceDiagram
 - **Say "started", not "done".** `toastTaskStarted` shows the message with a link to the task.
 - **Follow the task from the `onSuccess` of `useMutation`.** It runs after the user leaves the page. A
   callback passed to `mutate`, or an effect of the component, does not.
-- **Handle the three answers of `waitForTaskEnd`.** `ended`: ask `hasTaskFailed`. `unknown`: say that
-  the result is not known. `interrupted`: show nothing, because the session ended.
+- **Handle the three answers of `waitForTaskEnd`.** `ended`: ask `hasTaskFailed`, and show nothing if
+  the session ended before the answer. `unknown`: say that the result is not known. `interrupted`:
+  show nothing, because the session ended.
 - **Reload the data when the task ends.** At the start, the server still returns the old data.
 
 ```ts

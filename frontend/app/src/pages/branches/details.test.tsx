@@ -1,4 +1,4 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
 import type React from "react";
@@ -14,11 +14,11 @@ import { store } from "@/shared/stores";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
+import { getBranchDetails } from "@/entities/branches/domain/use-cases/get-branch-details";
 import { getAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
 import { branchesState, deletingBranchIdsState } from "@/entities/branches/stores";
-import { BranchDeleteButton } from "@/entities/branches/ui/branch-delete-button";
+import { BranchDetails } from "@/entities/branches/ui/branch-details";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
-import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
@@ -28,14 +28,29 @@ import { generateBranch } from "../../../tests/fake/branch";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/domain/use-cases/delete-branches");
+vi.mock("@/entities/branches/domain/use-cases/get-branch-details");
 vi.mock("@/entities/branches/domain/use-cases/get-branches");
 vi.mock("@/entities/branches/ui/branch-details/branch-details-header", () => ({
   BranchDetailsHeader: () => null,
 }));
+vi.mock("@/entities/branches/ui/branch-merge-button", () => ({ BranchMergeButton: () => null }));
+vi.mock("@/entities/branches/ui/branch-propose-change-button", () => ({
+  BranchProposeChangeButton: () => null,
+}));
+vi.mock("@/entities/branches/ui/branch-rebase-button", () => ({ BranchRebaseButton: () => null }));
 vi.mock("@/entities/branches/ui/branch-tabs", () => ({ BranchTabs: () => null }));
+vi.mock("@/entities/branches/ui/branch-validate-button", () => ({
+  BranchValidateButton: () => null,
+}));
 vi.mock("@/entities/nodes/object/ui/queries/get-objects-count.query");
+vi.mock("@/entities/repository/ui/branch-repositories/branch-repositories-card", () => ({
+  BranchRepositoriesCard: () => null,
+}));
 vi.mock("@/entities/tasks/domain/use-cases/has-task-failed");
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
+vi.mock("@/entities/tasks/ui/branch-tasks/branch-tasks-card", () => ({
+  BranchTasksCard: () => null,
+}));
 
 const main = generateBranch({ id: "main", name: "main", is_default: true });
 const feature = generateBranch({ id: "feature", name: "feature" });
@@ -46,19 +61,6 @@ const currentUrl = () => window.location.pathname + window.location.search;
 // A server that answers at once would beat React to rendering the new URL.
 const SERVER_DELAY_MS = 20;
 const wait = (duration: number) => new Promise((resolve) => setTimeout(resolve, duration));
-
-// Answers later than the branch list, like the other branch queries of the details page.
-function DetailsTab() {
-  useQuery({
-    queryKey: [...branchesQueryKeys.all, "slow"],
-    queryFn: async () => {
-      await wait(200);
-      return null;
-    },
-  });
-
-  return <BranchDeleteButton branch={feature} />;
-}
 
 const renderBranchDetailsPage = async () => {
   const router = createBrowserRouter([
@@ -76,7 +78,7 @@ const renderBranchDetailsPage = async () => {
         {
           path: "/branches/:branchName",
           element: <BranchDetailsPage />,
-          children: [{ index: true, element: <DetailsTab /> }],
+          children: [{ index: true, element: <BranchDetails branchName="feature" /> }],
         },
         {
           path: "/branches",
@@ -119,6 +121,7 @@ describe("Branch details page", () => {
       store.set(branchesState, serverBranches);
       return serverBranches;
     });
+    vi.mocked(getBranchDetails).mockResolvedValue(feature);
     vi.mocked(isTaskFinished).mockResolvedValue(true);
     vi.mocked(hasTaskFailed).mockResolvedValue(false);
     window.history.replaceState(null, "", "/branches/feature?branch=feature");
@@ -230,10 +233,11 @@ describe("Branch details page", () => {
     router.dispose();
   });
 
-  test("keeps the page when neither the deletion nor the branch list can reach the server", async () => {
+  test("keeps the details of the branch when neither the deletion nor a reload can reach the server", async () => {
     // GIVEN
     vi.mocked(deleteBranches).mockImplementation(async () => {
       vi.mocked(getAllBranches).mockRejectedValue(new TypeError("Failed to fetch"));
+      vi.mocked(getBranchDetails).mockRejectedValue(new TypeError("Failed to fetch"));
       return { accepted: [], refused: [{ name: "feature", reason: "Failed to fetch" }] };
     });
     const { component, router } = await renderBranchDetailsPage();

@@ -37,6 +37,8 @@ A deletion runs as a background task. The server keeps listing the branch until 
 status to `DELETING`, so the frontend leaves it out itself: `deletingBranchIdsState` holds the ids of
 the branches the server accepted to delete, and `useGetBranches`, `useGetBranchesPaginated` and
 `branchesState` exclude them on read. Read the branch lists through these, not from the query cache.
+`useGetBranchesCount` asks the server, in one request, how many branches the filters match and how
+many of those are being deleted, and subtracts the second number from the first.
 
 The ids matter because a new branch can take the name of a deleted one. The exclusion is on read
 because a cached page with one branch less than the page size passes for the last page.
