@@ -21,7 +21,7 @@
     "@easyops-cn/docusaurus-search-local": "^0.55.3",
     "@mdx-js/react": "^3.0.1",
     "clsx": "^2.1.1",
-    "image-size": "^2.2.0",
+    "image-size": "^2.3.0",
     "prism-react-renderer": "^2.4.0",
     "raw-loader": "^4.0.2",
     "react": "^19.3.1",
@@ -35,10 +35,10 @@
     "@docusaurus/types": "^3.10.0",
     "@eslint/eslintrc": "^3.3.7",
     "@eslint/js": "^10.0.1",
-    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.58.0",
-    "baseline-browser-mapping": "^2.11.42",
-    "eslint": "^10.16.0",
+    "baseline-browser-mapping": "^2.11.46",
+    "eslint": "^10.17.0",
     "typescript": "^6.0.3"
   },
   "browserslist": {
@@ -69,7 +69,8 @@
     "sockjs": {
       "uuid": "^14.0.3"
     },
-    "websocket-driver@<0.8.2": "^0.8.2"
+    "websocket-driver@<0.8.2": "^0.8.2",
+    "parse5": "^8.1.1"
   },
   "engines": {
     "node": ">=24.0"

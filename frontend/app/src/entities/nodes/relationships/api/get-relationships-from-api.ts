@@ -71,10 +71,10 @@ export type getRelationshipsFromApiParams = ContextParams & GenerateRelationship
 
 export const getRelationshipsFromApi = async ({
   peer,
-  // Omitted bounds are sent as explicit zeroes and an empty search rather than null.
+  // Omitted bounds are sent as explicit zeroes rather than null.
   limit = 0,
   offset = 0,
-  search = "",
+  search,
   branchName,
   atDate,
   filterQuery,
@@ -88,7 +88,12 @@ export const getRelationshipsFromApi = async ({
 
   return graphqlClient.query({
     query,
-    variables: { limit, offset, search, ...idFilterVariables },
+    variables: {
+      limit,
+      offset,
+      ...(search ? { search } : {}),
+      ...idFilterVariables,
+    },
     context: {
       branch: branchName,
       date: atDate,

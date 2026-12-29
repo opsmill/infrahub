@@ -122,13 +122,14 @@ The Python SDK is in `python_sdk/` (Git submodule).
 
 ### How will this feature be tested?
 
-Plan for comprehensive test coverage:
+List the ways the change can break, and plan a test for each one that no existing test detects:
 
-- **Unit tests** - plan to test individual functions/classes in isolation
-- **Component tests** - plan database access tests for queries/repositories
-- **Integration tests** - plan end-to-end flow tests with Neo4j
-- **Edge cases** - plan tests for error conditions, empty data, large datasets
-- **Branch scenarios** - plan tests for both default and feature branches
+- **Tier** - use the smallest tier that detects the failure; do not repeat the test at each tier
+- **Edge cases** - plan error conditions, empty data and large datasets that the changed code handles
+- **Branch scenarios** - plan the default branch and a user branch when the changed code reads or
+  writes data per branch
+
+See [Redundant coverage](./testing.md#redundant-coverage).
 
 ### How will naming align with existing code patterns?
 

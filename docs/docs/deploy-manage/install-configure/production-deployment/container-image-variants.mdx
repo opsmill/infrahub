@@ -114,12 +114,15 @@ RUN uv pip install --python /.venv/bin/python confluent-kafka
 USER infrahub
 ```
 
-To compile a Python package against a system library, install the Python headers that match the interpreter in the image:
+To compile a Python package against a system library, install the compiler (`build-base`), the headers of that library, and the Python headers that match the interpreter in the image. Remove them in the same `RUN` step, so that the final image does not contain a compiler. For example, `psycopg2` needs the PostgreSQL headers to compile and `libpq` to run:
 
 ```dockerfile
 USER root
 RUN pyapk="$(apk info -e -v python-3.14 | sed 's/^python-3.14-//')" && \
-    apk add --no-cache "python-3.14-dev=${pyapk}"
+    apk add --no-cache libpq && \
+    apk add --no-cache --virtual .build-deps build-base postgresql-dev "python-3.14-dev=${pyapk}" && \
+    uv pip install --python /.venv/bin/python psycopg2 && \
+    apk del .build-deps
 USER infrahub
 ```
 
@@ -150,8 +153,6 @@ The hardened image trusts fewer public root certificate authorities than the Deb
 Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx).
 
 `update-ca-certificates` works on both images.
-
-Do not point a client at the `/etc/ssl/certs` directory: the hardened image has the `ca-certificates.crt` bundle there but no hashed certificate links, so a client that reads the directory fails verification.
 
 ### Python hashes
 
