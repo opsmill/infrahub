@@ -74,6 +74,19 @@ On the Infrahub branch, check that the schema has the `Label` node. To change th
 
 Objects that you create on the Infrahub branch also merge into `main` with the Proposed Change. Delete test objects before you merge.
 
+#### Review a schema change that Git imports
+
+Infrahub never stages a schema that it imports from Git: it applies the change to the Infrahub branch at once. To view what the import changed, open the **Schema Migrations** tab of the branch. The most recent revision lists the changes to the schema and the migrations that ran on the objects of the branch.
+
+To view the impact before Infrahub imports the file, create a second Infrahub branch from `main` with **Sync with Git** turned off, and [stage the file](../schema/stage-a-schema-change.mdx) on it:
+
+```shell
+infrahubctl branch create review-label
+infrahubctl schema load --stage --branch review-label schemas/labels.yml
+```
+
+Delete this branch after your review.
+
 ### Step 3: Merge the change into `main`
 
 1. Open a Proposed Change from `feature/add-label` to `main` and review it.
@@ -123,7 +136,7 @@ infrahubctl schema load schemas/labels.yml --branch add-label
 
 Commit the final version to Git, because only the Git import makes the change promotable to other instances.
 
-While a schema change is staged on the Infrahub branch, Infrahub refuses a load that changes its schema unless you add `--force`; see [Actions refused while a schema change is staged](../schema/stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
+If the Infrahub branch has a [staged schema](../schema/stage-a-schema-change.mdx#what-keeps-or-deletes-a-staged-schema), Infrahub refuses a load that changes its schema unless you add `--force`.
 
 :::
 

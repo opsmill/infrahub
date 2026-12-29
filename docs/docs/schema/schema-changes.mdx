@@ -1,0 +1,77 @@
+---
+title: Schema changes and migrations
+---
+
+When you change the schema of a branch that already contains objects, Infrahub checks those objects against the new schema and updates them to match it. You can view which objects a change would affect before you apply it, and what it did to them afterwards.
+
+The example on this page is a branch, `add-serial`, with 12 `InfraDevice` objects. None of them has a serial. You want every device to have one, so you prepare a schema file that makes the `serial` attribute mandatory and adds an optional `asset_tag` attribute:
+
+```yaml title="device.yml"
+---
+version: "1.0"
+nodes:
+  - name: Device
+    namespace: Infra
+    attributes:
+      - name: serial
+        kind: Text
+        optional: false
+      - name: asset_tag
+        kind: Text
+        optional: true
+```
+
+## What happens to your objects
+
+When you load this file on the branch, Infrahub compares it with the schema of the branch. It finds two differences: `serial` becomes mandatory, and `asset_tag` is new. Each difference is an **operation**, and the operations of one load form a **schema change**.
+
+Infrahub then runs **validations**. A validation checks whether the objects on the branch meet a constraint of the new schema. Here, the 12 devices have no serial, so the validation of `serial` fails. Infrahub refuses the load, and changes neither the schema nor the devices.
+
+You enter a serial for each device and load the file again. The validations pass, so Infrahub updates the schema and runs the **migrations**. A migration updates the objects that already exist. In this example, a migration adds `asset_tag` to the 12 devices. If your file removed an attribute instead, a migration would delete the values of that attribute. Some operations, such as a new label, need no migration.
+
+Infrahub records the applied schema change in the history of the branch as a **revision**, with a version number such as `00005`. When you add or remove a dropdown choice or an enum value, Infrahub records a revision too. If a migration fails, Infrahub restores the previous schema and data, and the history shows a failed attempt with its error.
+
+## Compare checking, staging and loading a schema file
+
+In the example, you found out about the 12 devices because Infrahub refused the load. You can also find them before you load the file, by checking it or by staging it. A **staged schema** is a schema change that Infrahub stores on the branch without applying it. Infrahub calculates its **impact**: the objects that would fail a validation, the migrations that would run, and the number of objects that each migration would change.
+
+| | Check | Stage | Load |
+| --- | --- | --- | --- |
+| Command | `infrahubctl schema check` | `infrahubctl schema load --stage` | `infrahubctl schema load` |
+| What changes on the branch | Nothing | Infrahub stores the staged schema. The current schema and the objects stay the same | The schema, and the objects that the migrations update |
+| What you can view before the schema changes | The differences between the file and the schema, and the objects that fail a validation | The operations, the objects that would fail a validation, and the number of objects that each migration would change or delete | The objects that fail a validation, when Infrahub refuses the load |
+| When the migrations run | Never | When you apply the staged schema | During the load |
+| What you can view afterwards | Nothing: Infrahub does not store the result | The revision, once you apply the staged schema | The revision, or the failed attempt |
+| What Infrahub refuses in the meantime | Nothing | Merging the branch, and any other schema change on it that is not forced | Nothing |
+
+A branch can have one staged schema at a time. To review several files together, stage them in one command.
+
+## What happens when you rebase the branch
+
+Suppose a colleague creates three devices without a serial on `main` while you work on `add-serial`. A rebase brings these devices into your branch, where `serial` is now mandatory.
+
+Before Infrahub rebases the branch, it checks the objects that the branch would contain afterwards against the schema changes of the branch. The three devices have no serial, so Infrahub refuses the rebase and leaves the branch as it is. Once each device has a serial on `main`, you can rebase. Infrahub then runs the migrations that these objects need. [Rebase a branch](../branches/rebase.mdx#how-rebase-works) lists each step.
+
+## What happens when you merge the branch
+
+A merge applies the schema changes of your branch to the default branch one at a time, in the order of their versions. In the example, `main` gets the mandatory `serial` and the new `asset_tag`, and a migration adds `asset_tag` to the devices that a colleague created on `main` in the meantime.
+
+If the schema of the default branch also changed since you created or last rebased your branch, the merge first runs the migrations of those schema changes on the objects that you created or changed.
+
+An object on the default branch can break a constraint that every object on your branch meets, such as a new device without a serial. Infrahub then refuses the merge. The [pre-merge schema checks](../proposed-changes/review-schema-changes.mdx) find these objects before you merge. Run them from the branch or from its Proposed Change.
+
+After the merge, the history of the default branch contains a copy of each schema change of your branch, with a new version number.
+
+## In this section
+
+- [Stage and apply a schema](./stage-a-schema-change.mdx) — Store a schema file on a branch, review its impact on your objects, then apply or discard it
+- [View schema migrations](./view-schema-migrations.mdx) — Find what a schema change did to your objects, and why a load failed
+- [Recover a stopped apply](./recover-a-stopped-apply.mdx) — Restore a branch after the worker that applied its staged schema stopped
+
+## Related
+
+- [Create and load schema](./create-and-load.mdx) — Write a schema file, check it and load it
+- [Rename, clear or remove schema elements](./migration.mdx) — Write a schema file that keeps the data of a renamed element, or that removes one
+- [Review the schema changes of a Proposed Change](../proposed-changes/review-schema-changes.mdx) — Find the objects on the default branch that a merge would fail on or delete
+- [Schema change fields and statuses](../reference/schema-changes.mdx) — The API name of each term on this page, with its fields and statuses
+- [Validators and migrations](../reference/schema/validator-migration.mdx) — Whether a change to a schema property needs a validation or a migration

@@ -1,0 +1,23 @@
+---
+feature: Schema changes and migrations
+pr: TBD
+description: |
+  The page about staged schema changes is merged into the page about staging and applying a schema.
+  Its field lists and statuses move to a reference page. The pages stage-a-schema-change and migration
+  have new titles and keep their URLs.
+
+redirects:
+  - from: /docs/schema/staged-schema-changes
+    to: /docs/schema/stage-a-schema-change
+
+new_pages:
+  - path: /docs/schema/schema-changes
+    title: Schema changes and migrations (hub)
+  - path: /docs/schema/view-schema-migrations
+    title: View schema migrations
+  - path: /docs/schema/recover-a-stopped-apply
+    title: Recover a stopped apply
+  - path: /docs/proposed-changes/review-schema-changes
+    title: Review the schema changes of a Proposed Change
+  - path: /docs/reference/schema-changes
+    title: Schema change fields and statuses

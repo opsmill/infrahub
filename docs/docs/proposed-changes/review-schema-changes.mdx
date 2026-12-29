@@ -1,0 +1,172 @@
+---
+title: Review the schema changes of a Proposed Change
+---
+
+A schema change that worked on a branch can still fail on the default branch, or delete data there, because the default branch contains other objects. The pre-merge schema checks tell you what the merge would do to these objects before you approve it.
+
+For example, the branch `add-serial` makes the `serial` attribute of `InfraDevice` mandatory, and each of its 12 devices has a serial. Meanwhile, a colleague created three devices without a serial on `main`. The **Data** tab of the Proposed Change does not list these three devices, because the branch did not change them. The pre-merge schema checks do, and tell you that the merge would fail.
+
+## Open the results
+
+You need to be signed in. Infrahub runs the checks when it runs the pipeline of the Proposed Change. To view the result:
+
+1. Open the Proposed Change, and select the **Schema Migrations** tab.
+2. If the branch was never checked, select **Run pre-merge schema checks**.
+3. Read the title of the result. It tells you whether the merge would succeed:
+
+| Result | What it means | What to do |
+| --- | --- | --- |
+| **Merging into main passes** | Every validation passed | [Review the data that the merge would delete](#find-the-data-that-the-merge-would-delete) |
+| **Merging into main would fail** | At least one validation failed | [Find the objects that fail](#find-where-the-merge-would-stop) |
+| **Merge into main is blocked** | Infrahub would refuse the merge, for example because both branches renamed the same attribute, or because the branch has a staged schema | Read the reason under the title. For a staged schema, [apply it or discard it](../schema/stage-a-schema-change.mdx) |
+| **The pre-merge schema checks for main could not finish** | The checks stopped on an error | Select **View the task log**, then **Check again** |
+
+Below the title, two panels show the two parts of the merge, in the order in which they run:
+
+- **Changes from main** shows the schema changes made on `main` since the branch was created or last rebased, and their effect on the objects that the branch created or changed.
+- **Merge from the branch** shows the schema changes of the branch, and their effect on the objects of `main`.
+
+Each panel gives the number of revisions, operations and migrations, then the number of operations by effect. Select one of these numbers to open the first operation that it counts.
+
+The same tab is available on the page of a branch, so you can run the checks before you open a Proposed Change.
+
+## Find where the merge would stop
+
+When the merge would fail, the line under the title names the revision where it would stop, such as **Stops at 00006 (2 of 3)**. The revisions after it are not checked.
+
+1. Select the version of this revision.
+2. Expand the operation that would fail. It lists each failed validation with the objects that fail it. In the example, it lists the three devices without a serial.
+3. Correct these objects on `main`, or change the schema on the branch.
+4. [Check again](#check-again-after-a-change).
+
+The result does not say on which branch an object is, so the objects have no link. Search for them by name. If you cannot view the kind of an object on both branches, the page counts the object but does not name it.
+
+A merge can also fail because of a data change, without any schema change. For example, two branches each create a device named `edge-01`, and the name must be unique. The row about data validations shows this failure: select **Details** to view the constraint and the objects.
+
+## Find the data that the merge would delete
+
+A merge can succeed and still delete data. For example, if the branch removes the `asset_tag` attribute, the merge deletes the asset tags of every device on `main`, including those that a colleague entered after you created the branch. The checks pass, because no constraint prevents the deletion.
+
+In **Merge from the branch**, look for operations that **would delete data**. Select their number, then expand each operation to view how many objects, values or relationships its migrations would delete. Look at **Changes from main** as well, because a removal on `main` deletes data from the objects of the branch.
+
+If you still need the data, reject the Proposed Change, and ask its author to copy the values to another attribute first.
+
+Two other effects need your attention:
+
+- **not counted**: Infrahub cannot count the changes in advance. [Migrations that Infrahub does not count](../reference/schema-changes.mdx#migrations-that-infrahub-does-not-count) lists the reasons.
+- **left out**: the merge would skip the operation, for example because both branches removed the same attribute. Expand the operation to read the reason.
+
+In the list of revisions, open **From main** to view the revisions of `main` that are not in the branch yet.
+
+## Check again after a change
+
+The result describes both branches at the time of the checks. Select **Check again** in these cases:
+
+- The result shows **Out of date**. This happens when the schema of either branch changed, the branch was rebased, a schema was staged or discarded on it, or someone chose another side for a schema conflict.
+- The **Checked** time is highlighted. An object changed on one of the branches after the checks.
+- You corrected the objects that failed.
+
+To include the changes of `main` in the branch first, select **Rebase**. Infrahub then runs the checks again if the rebase made the result out of date, unless a schema is staged on the branch.
+
+If the result still says that it waits for a worker after a few minutes, select **Check again**.
+
+Infrahub does not use this result to decide whether to merge. It checks the current schema and objects of both branches again [when the merge starts](../branches/merge.mdx#what-happens-at-merge), so a merge can still fail after the checks passed.
+
+## Read the result in the CI Pipeline tab
+
+The **CI Pipeline** tab lists **Pre-merge schema checks** under **System checks**. It counts as one check, even when several validations fail. A result that is out of date does not count as passed. Select it to view a summary, and open **Schema Migrations** for the details.
+
+The checks run on every full run of the pipeline, even when the branch has no changes. If a repository of the branch has Git merge conflicts, the pipeline runs only the repository checks: resolve the conflicts, then select **Run all**.
+
+These checks do not cover data conflicts. Review **Data Integrity** separately, and [resolve each conflict](./resolve-conflict.mdx).
+
+## Read the result through the API
+
+Use the API to read the result in a script, for example to stop a deployment when a merge would fail. Send both requests to the GraphQL endpoint of the source branch, such as `/graphql/add-serial`. You need to be signed in.
+
+First, request the checks:
+
+```graphql title="Run the pre-merge schema checks"
+mutation RunPreMergeSchemaChecks {
+  SchemaChangeBeforeMergeResultCalculate {
+    ok
+    started
+    task { id }
+  }
+}
+```
+
+`started` is `false` when a calculation is already waiting or running, or when the branch is merging.
+
+Then repeat this query until `status` is `DONE` or `FAILED`:
+
+```graphql title="Read the result of the pre-merge schema checks"
+query PreMergeChecks {
+  InfrahubSchemaChangeBeforeMergeResult {
+    id
+    status
+    error
+    calculated_at
+    out_of_date
+    data_changed
+    refusals
+    steps {
+      count
+      edges {
+        node {
+          summary
+          status
+          error
+          validations { ...ValidationResults }
+        }
+      }
+    }
+    data_validations { ...ValidationResults }
+  }
+}
+
+fragment ValidationResults on InfrahubSchemaChangeValidations {
+  count
+  edges {
+    node {
+      constraint_name
+      path
+      result
+      failing_nodes {
+        total
+        hidden_count
+        edges { node { id display_label } }
+      }
+    }
+  }
+}
+```
+
+`DONE` means that the calculation finished, not that the merge would succeed. The merge would fail in any of these cases:
+
+- `refusals` has an entry. Each entry is a reason to refuse the whole merge, such as a staged schema.
+- A step has the status `CONFLICT` or `WOULD_FAIL`. The `error` of a conflict explains why Infrahub cannot apply the schema change. The `validations` of a step that would fail list the objects.
+- A validation in `data_validations` has a `result` other than `PASSED`.
+
+Read every page of `steps`, `validations` and `data_validations` before you conclude that the merge would succeed: compare the number of entries that you received with `count`, and use `offset` to read the next ones.
+
+Infrahub stores one result for each branch. If you start the pipeline with **Run all** instead of the mutation, note the `id` of the result first, and wait for a result with another `id`. A calculation that was already waiting or running keeps its `id`. If no new result appears, look for an error in the **Tasks** tab of the Proposed Change, or for a Git merge conflict in its repository checks.
+
+[Result of the pre-merge schema checks](../reference/schema-changes.mdx#result-of-the-pre-merge-schema-checks) describes the fields and their limits.
+
+:::warning Queries that read the previous schema validator
+
+The upgrade to Infrahub 1.13 deletes the records of the previous schema validator from every Proposed Change, including merged and closed ones. The kinds `CoreSchemaValidator` and `CoreSchemaCheck` are deprecated, and a later release removes them. Update your queries to read `InfrahubSchemaChangeBeforeMergeResult` on the source branch.
+
+:::
+
+## Next
+
+- [Review and stamp](./review-and-stamp.mdx) — Approve or reject the Proposed Change
+- [Resolve a conflict](./resolve-conflict.mdx) — Choose which value to keep when both branches changed the same data
+
+## Related
+
+- [Schema changes and migrations](../schema/schema-changes.mdx) — What an operation, a validation and a migration are
+- [View schema migrations](../schema/view-schema-migrations.mdx#view-what-a-rebase-or-a-merge-ran) — What the merge did, once it is complete
+- [Merge a branch](../branches/merge.mdx#schema-changes-that-a-merge-refuses) — The schema changes that cannot be merged together, and how to correct them

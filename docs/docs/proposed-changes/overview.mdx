@@ -40,9 +40,9 @@ Infrahub runs checks when you open a proposed change. The **CI Pipeline** tab li
 
 All validators except **Data Integrity** must succeed before the merge. Infrahub blocks the merge for a data conflict if it still needs a decision or involves a deletion on one branch and a modification on the other. The merge also [checks the schema and data again](../branches/merge.mdx#what-happens-at-merge). If another branch merged in the meantime, the merge can fail even though all checks passed. The proposed change then returns to open, and the merge task reports the reason.
 
-A [staged schema change](../schema/stage-a-schema-change.mdx#merges-of-the-branch) on the source branch blocks the merge until you apply or discard it.
+A [staged schema](../schema/stage-a-schema-change.mdx#what-keeps-or-deletes-a-staged-schema) on the source branch blocks the merge until you apply or discard it.
 
-While you view the **Overview** tab of an open proposed change that is ready for review, Infrahub refreshes **Merge** automatically as validators run or you stage, apply or discard a schema change. Hover over the disabled button or focus it with the keyboard to see the reason. The button does not use the saved pre-merge schema result. Infrahub checks the current schema and data when you merge.
+While you view the **Overview** tab of an open proposed change that is ready for review, Infrahub refreshes **Merge** automatically as validators run or you stage, apply or discard a schema. Hover over the disabled button or focus it with the keyboard to see the reason. The button does not use the saved pre-merge schema result. Infrahub checks the current schema and data when you merge.
 
 ### Built-in checks
 
@@ -53,93 +53,9 @@ While you view the **Overview** tab of an open proposed change that is ready for
 
 ### Pre-merge schema checks
 
-A full pipeline run requests the pre-merge schema checks even when the branch has no changes. The checks continue after finding a reason to refuse the merge so that you can review all available results. If a source branch syncs with Git and a repository has merge conflicts, the pipeline runs only repository checks. Resolve the Git conflicts and run the pipeline again.
+The pre-merge schema checks tell you what the merge would do to the objects on the default branch: which objects would fail a validation, and how many objects each migration would change or delete. Infrahub runs them on each full run of the pipeline and stores one result for each source branch.
 
-Infrahub keeps one result per source branch. To read it through the API, sign in and send the following query to the [GraphQL endpoint](../development-resources/graphql/overview) of the source branch, for example `/graphql/add-locations`.
-
-On an open proposed change, open **CI Pipeline** and select **Pre-merge schema checks** under **System checks**. Sign in to see the result. The pipeline counts the result as one check, even when several validations fail. An **Out of date** result does not count as a pass. A calculation can finish even when the merge would fail. Select **Schema Migrations** to review the [operations, migrations and failing validations](../schema/migration.mdx). **Check again** in that tab requests the checks without running the rest of the pipeline.
-
-After you select **Run all**, the tab waits for a new result or follows a calculation already in progress. If no new result appears, check **Tasks** and the repository checks. The **Tasks** tab lists the pre-merge calculation on each proposed change open on the source branch when the checks start.
-
-When polling through the API, before selecting **Run all**, note the result's `id` and `status`. If the result was `DONE` or `FAILED`, wait for a different `id`. The pipeline can reuse a calculation that was already `WAITING` or `RUNNING`. A calculation is `WAITING` until a worker starts it. Repeat the query until the `status` is `DONE` or `FAILED`. If no new result appears, check the pipeline for errors or Git conflicts.
-
-```graphql
-query PreMergeChecks {
-  InfrahubSchemaChangeBeforeMergeResult {
-    id
-    status
-    stage
-    error
-    calculated_at
-    out_of_date
-    data_changed
-    refusals
-    steps {
-      count
-      edges {
-        node {
-          summary
-          status
-          error
-          validations { ...ValidationResults }
-        }
-      }
-    }
-    data_validations { ...ValidationResults }
-  }
-}
-
-fragment ValidationResults on InfrahubSchemaChangeValidations {
-  count
-  edges {
-    node {
-      constraint_name
-      result
-      failing_nodes {
-        total
-        hidden_count
-        edges { node { id display_label } }
-      }
-    }
-  }
-}
-```
-
-The query returns `null` on the default branch or when the source branch has no stored result. While the calculation runs, `stage` describes its progress. If `status` is `FAILED`, read `error` to see why the calculation failed.
-
-`DONE` means the calculation finished. A validation with the result `ERROR` could not run and blocks the merge. A merge can still fail if `refusals` contains an entry, a step has a conflict, or a validation did not pass. Check every page of `steps`, `validations`, and `data_validations`. Each `count` covers all pages. Use `limit` and `offset` to retrieve more entries.
-
-- `refusals` lists reasons that apply to the whole merge, such as a staged schema change.
-- `steps` lists the planned schema changes. A `CONFLICT` step explains in `error` why Infrahub cannot apply it. Later steps can be `NOT_CHECKED`. For a `WOULD_FAIL` step, inspect its `validations` to find the objects that would violate the change.
-- `data_validations` lists constraints that the data changes require Infrahub to check. For example, if each branch creates a device with the same unique name, the uniqueness check returns `FAILED` even though neither branch changed the schema.
-
-To see an object in `failing_nodes`, you need permission to view its kind on both branches. The total includes objects you cannot view.
-
-A passing result does not cover [data conflicts](#conflict-management). Check **Data Integrity** separately.
-
-`data_changed` is `true` when an object was created, changed, or deleted on the source branch or on the default branch after `calculated_at`. For example, a result lists no failing object for the uniqueness of device names. A device whose name the default branch already uses is then created on the source branch. `data_changed` becomes `true`, and the result still lists no failing object until the checks run again. A change to data alone leaves `out_of_date` unchanged.
-
-`data_changed` does not read a change to [branch-agnostic or branch-local data](../schema/branch-awareness.mdx), which a merge does not copy. A schema change sets `data_changed` together with `out_of_date`, because Infrahub stores the schema as objects.
-
-Infrahub reads at most 200,000 of the changes stored after `calculated_at`, on all branches. When more than 200,000 changes were stored and none that Infrahub read is such a change, `data_changed` is `null`: Infrahub cannot tell whether the data changed.
-
-Run the checks again when `out_of_date` is `true`, or when `data_changed` is `true` or `null`. Send the following mutation to the source branch's GraphQL endpoint, for example `/graphql/add-locations`, to request the checks without running the rest of the pipeline.
-
-```graphql
-mutation RecheckBranch {
-  SchemaChangeBeforeMergeResultCalculate {
-    ok
-    started
-    task { id }
-  }
-}
-```
-
-The mutation requires a signed-in account. If a calculation is running or the branch is merging, `started` is false. A queued calculation also returns `started: false` until the grace period expires. A later request replaces the queued calculation. Read the result on the source branch with the query above.
-
-:::warning
-The upgrade removes the legacy schema validator and deletes its records from every proposed change, including merged and closed ones. The `CoreSchemaValidator` and `CoreSchemaCheck` kinds are deprecated. Their GraphQL queries and mutations remain available until a later release removes the kinds. Update your queries to read `InfrahubSchemaChangeBeforeMergeResult` on the source branch.
-:::
+To review the result, open the **Schema Migrations** tab of the Proposed Change. [Review the schema changes of a Proposed Change](./review-schema-changes.mdx) explains how to find the objects that would fail, when to run the checks again, and how to read the result through the API. The checks do not cover [data conflicts](#conflict-management), which **Data Integrity** lists.
 
 ### Custom checks
 
@@ -251,7 +167,7 @@ For each conflict, [choose which branch's version to keep](./resolve-conflict.md
 
 You cannot clear a delete-versus-modify conflict by choosing a side. Change the data so that both branches agree.
 
-A duplicate value in a unique attribute is a constraint violation, so it has no side to choose. The [pre-merge schema checks](#pre-merge-schema-checks) report the violation. Change the value on one branch and run the checks again. When several branches are open at once, see [Parallel branches](../branches/parallel-branches.mdx).
+A duplicate value in a unique attribute is a constraint violation, so it has no side to choose. The [pre-merge schema checks](./review-schema-changes.mdx#find-where-the-merge-would-stop) report the violation. Change the value on one branch and run the checks again. When several branches are open at once, see [Parallel branches](../branches/parallel-branches.mdx).
 
 ## Lifecycle and collaborative review
 

@@ -1,0 +1,73 @@
+---
+title: Recover a stopped apply
+---
+
+When the task worker that applies a [staged schema](./stage-a-schema-change.mdx) stops before the end, for example because its container restarts, the branch stays blocked. As an administrator, you recover the branch with `infrahub recover apply`. The command restores the schema and the data that the branch had before the apply, and keeps the schema staged, so that your colleague can apply it again.
+
+## Recognize a stopped apply
+
+A user tells you that they can no longer stage, apply, recalculate or discard a schema on a branch, or delete the branch. The error that they get tells you what to do:
+
+| The error says | What it means | What to do |
+| --- | --- | --- |
+| `An apply of the schema change staged on branch 'add-serial' is running. Wait until the apply task ends, then retry.` | The apply is running, or its worker stopped less than a few minutes ago | Wait, then ask the user to retry. Infrahub reports an apply as running for at least 180 seconds after it started |
+| `An apply of the schema change staged on branch 'add-serial' stopped before it ended. Run 'infrahub recover apply add-serial' to roll it back.` | The worker stopped | [Recover the apply](#recover-the-apply) |
+| An error that names `infrahub recover apply add-serial --force` | Infrahub cannot tell whether the apply is still running | Follow [Recover an apply with `--force`](#recover-an-apply-with---force) |
+
+You set the 180 seconds with [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main).
+
+A stopped apply also makes schema loads, rebases and merges wait on every branch, until about 15 minutes after the apply started. They then continue, but the branch of the apply still contains the incomplete changes, so recover it even when the other branches work again.
+
+## Recover the apply
+
+Run the command on the Infrahub server:
+
+```shell
+infrahub recover apply add-serial
+```
+
+The command shows the branch and the time of the apply, and asks you to confirm. Add `--yes` to skip the question. Without a branch name, it recovers the stopped applies of every branch.
+
+After the recovery, the branch has its previous schema and data, and the schema is still staged. Tell the user that they can review it and apply it again. If you run the command a second time, it prints `No stopped apply to recover.`
+
+If the command fails, it names the step that failed and the error. Read its log, then run it again. When the error tells you to, add `--force`.
+
+## Recover an apply with `--force`
+
+Without `--force`, the command refuses to act while the apply, or one of its migrations, may still be running. Before you add `--force`, make sure that nothing from this apply is running. Otherwise, a migration could write to the branch after the recovery.
+
+The migrations run in a separate task, `Apply schema migrations`, which another worker can run. If this task had not finished, the command prints:
+
+```text
+The stopped apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force. A task that stays SCHEDULED or PENDING waits for a task worker: start a task worker, or cancel the task with 'prefect flow-run cancel <task ID>' on the Infrahub server.
+```
+
+1. In the [task list](../deploy-manage/run-observe/tasks.mdx), find the task that applies the schema and each `Apply schema migrations` task of the branch.
+2. Wait until each of them is `COMPLETED`, `FAILED`, `CANCELLED` or `CRASHED`. When a worker stops, Infrahub sets its task to `CRASHED` a few minutes later.
+3. If a task stays `SCHEDULED` or `PENDING`, start a task worker to run it, or cancel it from a container of the Infrahub server:
+
+   ```shell
+   prefect flow-run cancel <task ID>
+   ```
+
+4. Recover the apply:
+
+   ```shell
+   infrahub recover apply add-serial --force
+   ```
+
+You also need `--force` in two other cases:
+
+- More than 15 minutes have passed since the apply started. The `Clean up deadlocks` task has then deleted the lock that identifies the worker of the apply. You set this time with [`INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS`](../reference/configuration.mdx#cache).
+- An earlier recovery failed, and its error tells you to run it again with `--force`.
+
+## Next
+
+- [Stage and apply a schema](./stage-a-schema-change.mdx#apply-the-staged-schema) — Review the staged schema and apply it again
+- [View schema migrations](./view-schema-migrations.mdx) — Check which revisions the branch has
+
+## Related
+
+- [`infrahub recover`](../reference/infrahub-cli/infrahub-recover.mdx) — Arguments and options of the command
+- [Recovering the failed merge](../branches/merge.mdx#recovering-the-failed-merge) — The command to use when a merge stopped, not an apply
+- [Schema changes and migrations](./schema-changes.mdx) — What a staged schema and a migration are

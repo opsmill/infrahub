@@ -74,7 +74,9 @@ infrahubctl schema check <path to schema file or a directory> [--branch <branch_
 
 The `check` command returns a summary of the changes that would be applied if the schema were loaded. No changes are made to the database.
 
-To store a schema change on a branch without applying it, and to view the number of objects each migration would change, [stage the schema change](./stage-a-schema-change.mdx) with `infrahubctl schema load --stage`, and [apply it](./stage-a-schema-change.mdx#apply-the-staged-schema-change) once you have reviewed it. While a schema change is staged on a branch, Infrahub refuses a schema load that changes the schema of that branch unless the load is forced; see [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
+### Compare checking, staging and loading
+
+A check lists the differences and the objects that fail a validation, and a load applies the file at once. To also view how many objects each migration would change, and to choose when the migrations run, [stage the file](./stage-a-schema-change.mdx); [this table compares the three](./schema-changes.mdx#compare-checking-staging-and-loading-a-schema-file).
 
 ### Find the change that caused a failed validation
 
@@ -130,7 +132,7 @@ The `infrahubctl schema load` command can be used to both upload a new schema an
 
 :::
 
-While a schema change is staged on the branch, Infrahub refuses a load that changes the schema of the branch. Add `--force` to load the files anyway; the schema change stays staged. See [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
+If the branch has a [staged schema](./stage-a-schema-change.mdx), Infrahub refuses a load that changes the schema of the branch. Add `--force` to load the files anyway. The staged schema stays on the branch, but its impact is out of date: [recalculate it](./stage-a-schema-change.mdx#recalculate-the-impact).
 
 ```shell
 infrahubctl schema load <path to schema file or a directory> --branch <branch_name> --force
@@ -150,10 +152,14 @@ schemas:
   - schemas/demo_edge_fabric.yml
 ```
 
-The import of these schemas is forced: a [staged schema change](./stage-a-schema-change.mdx) on the branch does not block it, and the schema change stays staged.
+Infrahub imports these schemas even when the branch has a [staged schema](./stage-a-schema-change.mdx). The staged schema stays on the branch.
 
   </TabItem>
 </Tabs>
+
+## View what the load changed
+
+To check what a load did to your objects, open **Schema > Schema Migrations** on the branch. The most recent revision lists each change to the schema and the migrations that it ran. If the load stopped on an error, the history shows a failed attempt instead; [Find out why a schema load failed](./view-schema-migrations.mdx#find-out-why-a-schema-load-failed) tells you where to read the cause.
 
 ## Inspect the loaded schema
 
@@ -220,6 +226,7 @@ This issue commonly appears in:
 ## Related concepts
 
 - [Schema extensions](./extensions) — Add attributes and relationships to existing nodes
-- [Schema migration](./migration) — How Infrahub handles schema updates and data migrations
+- [Schema changes and migrations](./schema-changes.mdx) — What happens to your objects when you load a new version of a schema
+- [Rename, clear or remove schema elements](./migration) — What to write in a schema file to rename or remove an element
 - [Schema validation](../reference/schema-validation) — Editor validation for schema YAML files
 - [Build your first schema](../learn/tutorials/build-your-first-schema) — Step-by-step tutorial for creating a schema from scratch

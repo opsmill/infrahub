@@ -78,6 +78,7 @@ See [Docs Revamp — URL Migration & Redirects](https://opsmill.atlassian.net/wi
 | `branches-and-change-control.yml` | Branches & Change Control | TBD |
 | `menu.yml` | Menu Customization | TBD |
 | `schema.yml` | Schema & Data | TBD |
+| `schema-changes-and-migrations.yml` | Schema changes and migrations | TBD |
 | `artifact-file-storage.yml` | Artifact & File Storage | TBD |
 | `transformations.yml` | Transformations | TBD |
 | `artifacts.yml` | Artifacts | TBD |

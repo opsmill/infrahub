@@ -12,6 +12,8 @@ Because the schema is stored in the database like any other object, Infrahub sup
 
 You write the schema as YAML files and keep them in your own Git repository. Those files are not the schema itself — loading a file is what creates or updates the schema Infrahub stores. For how to write and load them, see [Create and load schema](./create-and-load).
 
+When you change the schema of a branch that already contains objects, Infrahub validates these objects and updates them; [Schema changes and migrations](./schema-changes.mdx) explains how, and how to review a change before you apply it.
+
 ## Building blocks
 
 A schema is composed of four primary types:
