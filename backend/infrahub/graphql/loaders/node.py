@@ -4,6 +4,7 @@ from typing import Any
 from aiodataloader import DataLoader
 
 from infrahub.core.branch.models import Branch
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
@@ -42,10 +43,18 @@ class GetManyParams:
 
 
 class NodeDataLoader(DataLoader[str, Node | None]):
-    def __init__(self, db: InfrahubDatabase, query_params: GetManyParams, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        db: InfrahubDatabase,
+        query_params: GetManyParams,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.query_params = query_params
         self.db = db
+        self.grouped_attribute_read_policy = grouped_attribute_read_policy
 
     async def batch_load_fn(self, keys: list[Any]) -> list[Node | None]:
         async with self.db.start_session(read_only=True) as db:
@@ -58,6 +67,7 @@ class NodeDataLoader(DataLoader[str, Node | None]):
                 include_metadata=self.query_params.include_metadata,
                 prefetch_relationships=self.query_params.prefetch_relationships,
                 branch_agnostic=self.query_params.branch_agnostic,
+                grouped_attribute_read_policy=self.grouped_attribute_read_policy,
             )
         results = []
         for node_id in keys:

@@ -35,6 +35,37 @@ def test_paginated_list(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     run_graphql(source=query, check=check, variables=LIMIT)
 
 
+def test_list_with_labels_of_nodes_and_peers(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
+    """The page that the SDK reads by default: every attribute value, and the labels of the nodes and of their peers."""
+    query = """
+    query ($limit: Int) {
+        TestCar(limit: $limit, offset: 0) {
+            count
+            edges {
+                node {
+                    id
+                    hfid
+                    display_label
+                    __typename
+                    name { value }
+                    color { value }
+                    nbr_seats { value }
+                    owner { node { id hfid display_label __typename } }
+                }
+            }
+        }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        nodes = [edge["node"] for edge in data["TestCar"]["edges"]]
+        assert len(nodes) == PAGE_SIZE
+        assert all(node["hfid"] == [node["name"]["value"]] for node in nodes)
+        assert all(node["owner"]["node"]["hfid"][0] in fleet.owner_names for node in nodes)
+
+    run_graphql(source=query, check=check, variables=LIMIT)
+
+
 def test_list_of_identifiers(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     """A client that needs only the ids, for example to read the nodes later or to delete them."""
     query = """

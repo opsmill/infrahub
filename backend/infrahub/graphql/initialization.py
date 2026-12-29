@@ -146,13 +146,15 @@ async def prepare_graphql_params(
         context=GraphqlContext(
             db=db,
             branch=branch,
-            single_relationship_resolver=SingleRelationshipResolver(),
+            single_relationship_resolver=SingleRelationshipResolver(
+                grouped_attribute_read_policy=grouped_attribute_read_policy
+            ),
             many_relationship_resolver=ManyRelationshipResolver(
                 grouped_attribute_read_policy=grouped_attribute_read_policy
             ),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(grouped_attribute_read_policy=grouped_attribute_read_policy),
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),

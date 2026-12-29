@@ -5,6 +5,7 @@ from graphql.type.definition import GraphQLNonNull
 
 from infrahub.core.branch.models import Branch
 from infrahub.core.constants import BranchSupportType, MetadataOptions
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy, get_attribute_selections
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
@@ -28,7 +29,8 @@ if TYPE_CHECKING:
 
 
 class SingleRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, grouped_attribute_read_policy: GroupedAttributeReadPolicy) -> None:
+        self._grouped_attribute_read_policy = grouped_attribute_read_policy
         self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
 
     def _build_id_only_node(
@@ -174,6 +176,9 @@ class SingleRelationshipResolver:
                 schema=peer_schema,
                 schema_branch=schema_branch,
             )
+            if get_attribute_selections(fields=node_fields, schema=peer_schema):
+                # The profile that provides a value is the source of the attribute, and is recorded as a related node.
+                include_metadata |= MetadataQueryOptions(attribute_level=MetadataOptions.LINKED_NODES)
             peer_node = await self._get_entities_with_data_loader(
                 db=graphql_context.db,
                 branch=graphql_context.branch,
@@ -265,7 +270,6 @@ class SingleRelationshipResolver:
         if node_fields and "hfid" in node_fields:
             node_fields["human_friendly_id"] = None
 
-        include_metadata |= MetadataQueryOptions(attribute_level=MetadataOptions.LINKED_NODES)
         query_params = GetManyParams(
             fields=node_fields,
             at=at,
@@ -277,7 +281,9 @@ class SingleRelationshipResolver:
         if query_params in self._data_loader_instances:
             loader = self._data_loader_instances[query_params]
         else:
-            loader = NodeDataLoader(db=db, query_params=query_params)
+            loader = NodeDataLoader(
+                db=db, query_params=query_params, grouped_attribute_read_policy=self._grouped_attribute_read_policy
+            )
             self._data_loader_instances[query_params] = loader
         node = await loader.load(key=peer_id)
         if not node:

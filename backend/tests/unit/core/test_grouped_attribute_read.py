@@ -100,6 +100,24 @@ SELECTION_CASES = [
         expected=True,
     ),
     SelectionCase(
+        name="labels_next_to_an_attribute",
+        fields={"name": {"value": None}, "display_label": None, "hfid": None, "human_friendly_id": None},
+        schemas=(TAG,),
+        expected=True,
+    ),
+    SelectionCase(
+        name="labels_without_an_attribute",
+        fields={"id": None, "display_label": None, "hfid": None, "human_friendly_id": None},
+        schemas=(TAG, CAR),
+        expected=True,
+    ),
+    SelectionCase(
+        name="a_relationship_next_to_an_attribute",
+        fields={"name": {"value": None}, "owner": {"node": {"id": None}}},
+        schemas=(CAR,),
+        expected=True,
+    ),
+    SelectionCase(
         name="not_when_no_field_is_requested",
         fields=None,
         schemas=(TAG,),
@@ -118,8 +136,8 @@ SELECTION_CASES = [
         expected=False,
     ),
     SelectionCase(
-        name="not_when_a_field_is_a_node_level_scalar",
-        fields={"name": {"value": None}, "display_label": None},
+        name="not_when_an_attribute_next_to_a_label_selects_its_source",
+        fields={"name": {"value": None, "source": {"id": None}}, "display_label": None},
         schemas=(TAG,),
         expected=False,
     ),
@@ -136,9 +154,9 @@ SELECTION_CASES = [
         expected=False,
     ),
     SelectionCase(
-        name="not_when_a_relationship_is_requested",
+        name="not_when_one_schema_lacks_a_requested_relationship",
         fields={"name": {"value": None}, "owner": {"node": {"id": None}}},
-        schemas=(CAR,),
+        schemas=(CAR, TAG),
         expected=False,
     ),
     SelectionCase(

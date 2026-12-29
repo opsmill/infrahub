@@ -117,7 +117,9 @@ class TestDefaultBranchPermission:
             many_relationship_resolver=MagicMock(),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(
+                grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J)
+            ),
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
@@ -173,7 +175,9 @@ class TestDefaultBranchPermission:
             many_relationship_resolver=MagicMock(),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(
+                grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J)
+            ),
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
@@ -234,7 +238,9 @@ class TestDefaultBranchPermission:
             many_relationship_resolver=MagicMock(),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(
+                grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J)
+            ),
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
@@ -283,7 +289,9 @@ class TestDefaultBranchPermission:
             many_relationship_resolver=MagicMock(),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(
+                grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J)
+            ),
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
@@ -332,7 +340,9 @@ class TestDefaultBranchPermission:
             many_relationship_resolver=MagicMock(),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(
+                grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J)
+            ),
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),

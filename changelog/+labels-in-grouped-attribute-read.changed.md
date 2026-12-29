@@ -1,0 +1,1 @@
+Reading a page of nodes with their display label, human-friendly ID and relationships takes less CPU time on the API server, because Infrahub now reads the attributes of each node as one database record. The default page query of the Python SDK selects these fields.

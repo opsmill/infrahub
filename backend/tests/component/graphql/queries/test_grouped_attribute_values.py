@@ -5,12 +5,17 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.timestamp import Timestamp
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.graphql.resolvers.many_relationship import ManyRelationshipResolver
+from infrahub.graphql.resolvers.single_relationship import SingleRelationshipResolver
+from infrahub.profiles.data_reader import ProfileDataReader
+from infrahub.profiles.node_applier import NodeProfilesApplier
 from tests.helpers.graphql import graphql
 
 if TYPE_CHECKING:
@@ -21,6 +26,9 @@ if TYPE_CHECKING:
     from infrahub.core.schema import NodeSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+
+CANONICAL_READ_POLICY = GroupedAttributeReadPolicy(database_type=DatabaseType.MEMGRAPH)
+"""Never applies, because a grouped read is made only on Neo4j."""
 
 ATTRIBUTE_FIELDS: dict[str, Any] = {
     "id": None,
@@ -97,6 +105,39 @@ query {
 }
 """
 
+ANIMAL_QUERY = """
+query {
+    TestAnimal(order: {node_metadata: {created_at: ASC}}) {
+        count
+        edges {
+            node {
+                id
+                hfid
+                display_label
+                __typename
+                name { value }
+                weight { value is_default }
+                owner { node { id hfid display_label __typename } }
+                best_friend { node { id hfid display_label __typename } }
+            }
+        }
+    }
+}
+"""
+
+PEER_VALUE_QUERY = """
+query {
+    TestDog {
+        edges {
+            node {
+                hfid
+                owner { node { display_label height { value is_from_profile } } }
+            }
+        }
+    }
+}
+"""
+
 
 async def _execute_graphql(
     *,
@@ -109,6 +150,20 @@ async def _execute_graphql(
     gql_params = await prepare_graphql_params(db=db, branch=branch, account_session=account_session)
     result = await graphql(schema=gql_params.schema, source=query, context_value=gql_params.context)
     return result.formatted
+
+
+async def _execute_with_policy(
+    *, db: InfrahubDatabase, branch: Branch, query: str, policy: GroupedAttributeReadPolicy
+) -> tuple[FormattedExecutionResult, set[str] | None]:
+    """Return the response and the related node ids of a query whose resolvers decide with this policy."""
+    branch.update_schema_hash()
+    gql_params = await prepare_graphql_params(db=db, branch=branch)
+    context = gql_params.context
+    context.grouped_attribute_read_policy = policy
+    context.single_relationship_resolver = SingleRelationshipResolver(grouped_attribute_read_policy=policy)
+    context.many_relationship_resolver = ManyRelationshipResolver(grouped_attribute_read_policy=policy)
+    result = await graphql(schema=gql_params.schema, source=query, context_value=context)
+    return result.formatted, context.related_node_ids
 
 
 async def _load_criticalities(
@@ -220,6 +275,113 @@ class TestGroupedReadMatchesCanonicalRead:
 
         assert len(grouped) == 3
         assert grouped == canonical
+
+
+@dataclass(frozen=True)
+class AnimalBranchCase:
+    name: str
+    read_on_feature_branch: bool
+    expected_hfids: list[list[str]]
+    expected_best_friends: list[str | None]
+
+
+ANIMAL_BRANCH_CASES = [
+    AnimalBranchCase(
+        name="default_branch",
+        read_on_feature_branch=False,
+        expected_hfids=[["Ada", "Rex"], ["Bea", "Tom"]],
+        expected_best_friends=["Bea", None],
+    ),
+    AnimalBranchCase(
+        name="feature_branch",
+        read_on_feature_branch=True,
+        expected_hfids=[["Ada", "Bolt"], ["Bea", "Tom"]],
+        expected_best_friends=[None, None],
+    ),
+]
+
+
+class TestGroupedReadOfLabelsAndPeers:
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in ANIMAL_BRANCH_CASES])
+    async def test_labels_and_peers_match_the_canonical_read_on_every_branch(
+        self, db: InfrahubDatabase, default_branch: Branch, animal_person_schema: SchemaBranch, case: AnimalBranchCase
+    ) -> None:
+        ada = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+        await ada.new(db=db, name="Ada", height=170)
+        await ada.save(db=db)
+        bea = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+        await bea.new(db=db, name="Bea")
+        await bea.save(db=db)
+        dog = await Node.init(db=db, schema="TestDog", branch=default_branch)
+        await dog.new(db=db, name="Rex", breed="Labrador", weight=30, owner=ada, best_friend=bea)
+        await dog.save(db=db)
+        cat = await Node.init(db=db, schema="TestCat", branch=default_branch)
+        await cat.new(db=db, name="Tom", breed="Persian", owner=bea)
+        await cat.save(db=db)
+        feature_branch = await create_branch(branch_name="grouped-labels", db=db)
+        branch_dog = await NodeManager.get_one(db=db, id=dog.id, branch=feature_branch, raise_on_error=True)
+        branch_dog.get_attribute("name").value = "Bolt"
+        await branch_dog.get_relationship("best_friend").update(db=db, data=None)
+        await branch_dog.save(db=db)
+        branch = feature_branch if case.read_on_feature_branch else default_branch
+
+        grouped, grouped_related_ids = await _execute_with_policy(
+            db=db, branch=branch, query=ANIMAL_QUERY, policy=GroupedAttributeReadPolicy(database_type=db.db_type)
+        )
+        canonical, canonical_related_ids = await _execute_with_policy(
+            db=db, branch=branch, query=ANIMAL_QUERY, policy=CANONICAL_READ_POLICY
+        )
+
+        assert grouped.get("errors") is None
+        assert grouped == canonical
+        assert grouped_related_ids == canonical_related_ids
+        assert grouped["data"]
+        nodes = [edge["node"] for edge in grouped["data"]["TestAnimal"]["edges"]]
+        assert [node["hfid"] for node in nodes] == case.expected_hfids
+        best_friends = [node["best_friend"]["node"] for node in nodes]
+        assert [peer["display_label"] if peer else None for peer in best_friends] == case.expected_best_friends
+
+    async def test_the_profile_of_a_peer_value_stays_a_related_node(
+        self, db: InfrahubDatabase, default_branch: Branch, animal_person_schema: SchemaBranch
+    ) -> None:
+        profile = await Node.init(db=db, schema="ProfileTestPerson", branch=default_branch)
+        await profile.new(db=db, profile_name="tall", height=190)
+        await profile.save(db=db)
+        owner = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+        await owner.new(db=db, name="Ada", profiles=[profile])
+        await owner.save(db=db)
+        profiles_applier = NodeProfilesApplier(
+            db=db, branch=default_branch, profile_data_reader=ProfileDataReader(db=db, branch=default_branch)
+        )
+        await profiles_applier.apply_profiles(node=owner)
+        await owner.save(db=db)
+        dog = await Node.init(db=db, schema="TestDog", branch=default_branch)
+        await dog.new(db=db, name="Rex", breed="Labrador", owner=owner)
+        await dog.save(db=db)
+
+        response, related_ids = await _execute_with_policy(
+            db=db,
+            branch=default_branch,
+            query=PEER_VALUE_QUERY,
+            policy=GroupedAttributeReadPolicy(database_type=db.db_type),
+        )
+
+        assert response.get("errors") is None
+        assert response["data"] == {
+            "TestDog": {
+                "edges": [
+                    {
+                        "node": {
+                            "hfid": ["Ada", "Rex"],
+                            "owner": {
+                                "node": {"display_label": "Ada", "height": {"value": 190, "is_from_profile": True}}
+                            },
+                        }
+                    }
+                ]
+            }
+        }
+        assert related_ids == {dog.id, owner.id, profile.id}
 
 
 async def test_value_only_graphql_read_returns_attribute_values_and_flags(
