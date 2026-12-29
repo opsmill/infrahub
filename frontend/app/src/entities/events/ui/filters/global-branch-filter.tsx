@@ -2,8 +2,8 @@ import { useAtomValue } from "jotai";
 import { useEffect } from "react";
 import type { TagProps } from "react-aria-components";
 
-import { branchesState } from "@/entities/branches/stores";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { EventFilterTag } from "@/entities/events/ui/filters/event-filter-tag";
 import { GlobalFilterForm } from "@/entities/events/ui/filters/global-filter-form";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
@@ -13,7 +13,7 @@ interface FilterTagProps extends TagProps {}
 const branchFilterName = "branches__value" as const;
 
 export function GlobalBranchFilter({ ...props }: FilterTagProps) {
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
 
   const [filters, setFilters] = useFilters();
   const { currentBranch } = useCurrentBranch();

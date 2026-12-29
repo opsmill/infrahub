@@ -2,7 +2,7 @@
 ---
 version: "1.0"
 nodes:
-  - name: Manufacturer
+  - name: DeviceManufacturer
     namespace: Testing
     description: "A device manufacturer"
     icon: "mdi:factory"
@@ -65,7 +65,7 @@ nodes:
         optional: false
     relationships:
       - name: manufacturer
-        peer: TestingManufacturer
+        peer: TestingDeviceManufacturer
         kind: Attribute
         cardinality: one
         optional: false

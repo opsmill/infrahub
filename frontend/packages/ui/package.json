@@ -15,7 +15,7 @@
     "storybook": "storybook dev -p 6006"
   },
   "dependencies": {
-    "@radix-ui/react-scroll-area": "^1.4.2",
+    "@radix-ui/react-scroll-area": "^1.4.5",
     "lucide-react": "catalog:",
     "react-aria-components": "catalog:",
     "react-resizable-panels": "^4.18.1",
@@ -33,7 +33,7 @@
     "@vitejs/plugin-react": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
     "chromatic": "^18.15.6",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "storybook": "^10.6.10",
