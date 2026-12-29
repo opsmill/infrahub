@@ -9,7 +9,7 @@
 | `.tsx` | React component | ui/ or shared/components/ | `user-profile.tsx` |
 | `.ts` | TypeScript module | any | `format-date.ts` |
 | `.field.tsx` | Form field component | shared/components/form/fields/ | `input.field.tsx` |
-| `.atom.ts` | Jotai atom | shared/stores/ | `time.atom.ts` |
+| `.atom.ts` | Jotai atom | shared/stores/ or ui/stores/ | `time.atom.ts` |
 | `.mappers.ts` | Wire → domain mappers (optional) | api/ | `branch.mappers.ts` |
 | `.query.ts` | queryOptions + useQuery hook | ui/queries/ | `get-branches.query.ts` |
 | `.mutation.ts` | useMutation hook | ui/queries/ | `create-branch.mutation.ts` |
@@ -35,6 +35,7 @@
 | `entities/{name}/ui/queries/` | `verb-noun.mutation.ts` | `create-branch.mutation.ts` |
 | `entities/{name}/ui/queries/` | `{noun}.query-keys.ts` (singular file, plural export — `branchesQueryKeys`) | `branch.query-keys.ts` |
 | `entities/{name}/ui/hooks/` | `use-kebab-case.ts` | `use-branch-exists.ts` |
+| `entities/{name}/ui/stores/` | `kebab-case.atom.ts` | `listed-branches.atom.ts` |
 | `entities/{name}/ui/routing/` | `{noun}-urls.ts`, `use-{noun}-outlet.ts` | `branch-urls.ts` |
 | `entities/{name}/ui/` | `kebab-case.tsx` | `branches-table.tsx` |
 | `pages/` | `kebab-case.tsx` | `login.tsx` |

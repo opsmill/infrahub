@@ -9,15 +9,15 @@ import { useRequiredParams } from "@/shared/hooks/use-required-params";
 import { useTitle } from "@/shared/hooks/useTitle";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { branchesState } from "@/entities/branches/stores";
 import { BranchDetailsHeader } from "@/entities/branches/ui/branch-details/branch-details-header";
 import { BranchTabs } from "@/entities/branches/ui/branch-tabs";
 import { BranchWorkingNotice } from "@/entities/branches/ui/branch-working-notice";
 import type { BranchDetailsOutletContext } from "@/entities/branches/ui/routing/use-branch-details-outlet";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
 function BranchDetailsLayout() {
   const { branchName } = useRequiredParams("branchName");
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
 
   if (branches.length === 0) {
     return (
@@ -30,7 +30,7 @@ function BranchDetailsLayout() {
   const branch = branches.find((b) => b.name === branchName);
 
   if (!branch) {
-    return <Navigate to={constructPath("/branches")} />;
+    return <Navigate to={constructPath("/branches")} replace />;
   }
 
   return <BranchDetailsContent branch={branch} />;

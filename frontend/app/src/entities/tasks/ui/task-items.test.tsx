@@ -2,11 +2,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup } from "vitest-browser-react";
 
 import { QSP } from "@/shared/config/qsp";
+import { store } from "@/shared/stores";
 
+import { branchesState } from "@/entities/branches/stores";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { useGetTaskList } from "@/entities/tasks/ui/queries/get-task-list.query";
 import { TaskItems } from "@/entities/tasks/ui/task-items";
 
 import { render } from "../../../../tests/components/render";
+import { generateBranch } from "../../../../tests/fake/branch";
 import { generateTaskListRow } from "../../../../tests/fake/task";
 
 vi.mock("@/entities/tasks/ui/queries/get-task-list.query", async (importOriginal) => ({
@@ -50,6 +54,8 @@ describe("TaskItems", () => {
   afterEach(async () => {
     await cleanup();
     vi.resetAllMocks();
+    store.set(branchesState, []);
+    store.set(deletingBranchIdsState, []);
     window.history.replaceState(null, "", window.location.pathname);
   });
 
@@ -125,6 +131,30 @@ describe("TaskItems", () => {
         afterFilter,
         beforeFilter,
       ]);
+  });
+
+  test("does not offer a branch that is being deleted in the branch filter", async () => {
+    // GIVEN
+    store.set(branchesState, [
+      generateBranch({ id: "id-1", name: "feature-1" }),
+      generateBranch({ id: "id-2", name: "feature-2" }),
+    ]);
+    store.set(deletingBranchIdsState, ["id-1"]);
+    setUrlFilters([{ name: "branch__value", value: "feature-2" }]);
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
+    const component = await render(<TaskItems />);
+
+    // WHEN
+    await component
+      .getByRole("grid", { name: "Active filters" })
+      .getByRole("row", { name: /^Branch is feature-2/ })
+      .click();
+
+    // THEN
+    await expect.element(component.getByRole("option", { name: "feature-2" })).toBeVisible();
+    await expect
+      .element(component.getByRole("option", { name: "feature-1" }))
+      .not.toBeInTheDocument();
   });
 
   test("shows a task that two pages return once", async () => {

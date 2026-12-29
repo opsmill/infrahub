@@ -61,7 +61,7 @@ exports[`fix ts error`] = {
       [70, 59, 5, "tsc: Argument of type \'null | string | undefined\' is not assignable to parameter of type \'string\'.\\n  Type \'undefined\' is not assignable to type \'string\'.", "195031250"],
       [202, 18, 4, "tsc: Type \'unknown\' is not assignable to type \'Date | null | number | string | undefined\'.", "2087377937"]
     ],
-    "src/entities/proposed-changes/ui/proposed-change-edit-form.tsx:246221733": [
+    "src/entities/proposed-changes/ui/proposed-change-edit-form.tsx:3936881804": [
       [86, 34, 5, "tsc: Property \'edges\' does not exist on type \'AttributeType\'.\\n  Property \'edges\' does not exist on type \'AnyAttribute\'.", "165200885"],
       [94, 39, 5, "tsc: Property \'edges\' does not exist on type \'AttributeType\'.\\n  Property \'edges\' does not exist on type \'AnyAttribute\'.", "165200885"],
       [94, 52, 4, "tsc: Binding element \'node\' implicitly has an \'any\' type.", "2087865285"]

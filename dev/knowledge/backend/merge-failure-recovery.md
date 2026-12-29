@@ -7,13 +7,10 @@ running it dies mid-flight, the default branch is left partially merged and the 
 `MERGING`. Recovery detects that dead merge, reverses the partial write, and returns the system to a
 writable state.
 
-The load-bearing idea — and the reason this note exists — is that **recovery does not record what a
-merge wrote**. It keeps no per-node undo log and enumerates no affected ids. Instead it reverses the
-merge by reversing *every* default-branch write in a time window, trusting a set of invariants that
-the merge architecture currently guarantees. Those invariants are what make a blind range revert
-correct. If a future change to the merge path breaks one of them, recovery breaks silently — the
-rollback would under- or over-revert with no error. **Re-evaluate this design whenever the merge
-window's locking, write scoping, timestamping, or metadata handling changes.**
+**Recovery does not record what a merge wrote.** It reverses every default-branch edge change at or
+after the merge start. If an unrelated write reaches the default branch during that window, recovery
+can silently undo it too. Number pool synchronization can make such a write. Re-evaluate recovery
+whenever the merge window's locking, write scoping, timestamping, or metadata handling changes.
 
 ## The shape of recovery
 
@@ -64,19 +61,23 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    lock is deliberately treated as ambiguous (a cache flush during a healthy merge looks the same)
    and is only recovered under `--force`.
 
-2. **The default branch is write-blocked for the whole window.** From the `OPEN→MERGING` transition
-   until recovery, every worker reads a shared `merge:protected` cache key
-   (`core/merge/write_blocker.py`, `MergeWriteBlocker`) and rejects default-branch and source-branch
-   writes. The key is set before the first graph write and is immediately consistent (one shared
-   key), so no unrelated write interleaves into the window. This is the invariant that makes "revert
-   everything at/after the merge start" correct: within that window, every default-branch write
-   belongs to this merge. The recurring scan reconciles the volatile key against the durable branch
-   status, which is reloaded at startup — so protection survives a restart or cache flush. It does not
+2. **Recovery assumes the merge has exclusive write access to the default branch.** Before the first
+   graph write, `MergeWriteBlocker` (`core/merge/write_blocker.py`) sets the shared `merge:protected`
+   cache key. Writers that check it reject writes to the default and source branches. The recurring
+   scan reconciles the key with the durable branch status, which workers reload at startup. It does not
    delete a key while a live worker holds the merge lock, because a merge sets the key before it saves
-   its branch as `MERGING`, and waits for the graph lock in between.
+   its branch as `MERGING`, and waits for the graph lock in between. API schema loads and dropdown or
+   enum changes check the branch again under the global schema lock. If the merge set the key while
+   they waited for the lock, they refuse the write. A write already holding the lock commits before the
+   merge captures the destination schema.
 
-3. **Every merge-window write is stamped with one of the merge's timestamps, and lands on the
-   target branch or the global branch.** The graph merge stamps its writes with the merge timestamp
+   **Known gap.** `SchemaNumberPoolSynchronizer._process_all_branches` scans every registered branch,
+   including the default branch. When it fills in a missing `number_pool_id`, it saves the schema
+   without taking the global schema lock or checking merge status. If it saves the default branch's
+   schema during a merge that later fails, the range rollback can undo that update.
+
+3. **The merge stamps its writes with its own timestamps, on the target branch or the global
+   branch.** The graph merge stamps its writes with the merge timestamp
    `$at`, persisted on the branch as `merge_started_at` at the `MERGING` transition. Each step of the
    schema changes stamps its schema save and its migrations with a timestamp of its own, later than
    the merge timestamp and than the step before it
@@ -90,8 +91,8 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    of that step. After the bulk owner merge, `DiffMerger._apply_owner_diff_resolutions` writes the
    owner state that each conflict resolution selects, through `OwnershipRepository.write`, on the
    target branch and at the merge `$at`. The rollback receives the merge timestamp and the timestamp
-   of each step that started: a range from `merge_started_at` over the target branch, plus an
-   exact-timestamp query for each of them over the global branch, reverses exactly the merge's edges.
+   of each step that started. It uses `merge_started_at` as the start of the range on the target branch
+   and an exact match on each of these timestamps on the global branch.
 
    The in-process rollback takes the step timestamps from `MergeSchemaStepFailedError` or
    `MergeFinalCheckFailedError`, and otherwise from the stored steps of the application. When it
@@ -103,8 +104,8 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    when no application of the branch has the merge's `merge_started_at`, it rolls back at the
    merge timestamp alone.
 
-4. **Only the graph merge and the steps of the schema changes write to the default branch during
-   the window.** A step saves the schema or runs migrations, at its own timestamp. The merge also
+4. **Only the graph merge and the steps of the schema changes should write to the default branch
+   during the window.** A step saves the schema or runs migrations, at its own timestamp. The merge also
    writes the records of the schema changes and the metadata copy of invariant 5, which the range
    rollback does not reverse: the records carry no `branch` property, and the copy writes no edge.
    The copies of the schema changes that a completed merge writes on the default branch are deleted
@@ -204,6 +205,8 @@ never writes during the merge window.
 
 ## Re-evaluate recovery if any of these change
 
+- A schema writer bypasses the global schema lock or the branch check under that lock. Either change
+  can let an unrelated write reach the default branch during a merge.
 - The merge lock stops being held for the whole window, or its token stops identifying the worker —
   detection's liveness signal breaks.
 - A merge-window writer starts writing to the default branch at a timestamp other than the merge

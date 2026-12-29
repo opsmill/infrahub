@@ -698,7 +698,10 @@ async def _validate_permissions(info: GraphQLResolveInfo, source_node: Node, pee
                     )
                 )
 
-        graphql_context.active_permissions.raise_for_permissions(permissions=required_permissions)
+        # The mutation calls the change check for the links that it adds or removes.
+        graphql_context.active_permissions.raise_for_permissions(
+            permissions=required_permissions, change_check_gets_every_write=True
+        )
 
 
 async def _validate_peer_types(

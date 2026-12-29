@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
@@ -9,7 +10,10 @@ import { useGetIpPoolUtilization } from "@/entities/resource-manager/ui/queries/
 import { genericSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../tests/components/render";
-import { generateIpPoolUtilization } from "../../../../../tests/fake/ip-pool";
+import {
+  generateIpPoolResource,
+  generateIpPoolUtilization,
+} from "../../../../../tests/fake/ip-pool";
 import { generateGenericSchema } from "../../../../../tests/fake/schema";
 import { BreadcrumbResourceManager } from "./breadcrumb-resource-manager";
 
@@ -43,6 +47,7 @@ const renderBreadcrumb = (path: string) => {
 describe("BreadcrumbResourceManager", () => {
   afterEach(async () => {
     await cleanup();
+    document.documentElement.style.removeProperty("font-size");
     window.history.replaceState(null, "", initialPath);
     vi.resetAllMocks();
     store.set(genericSchemasAtom, initialGenericSchemas);
@@ -88,4 +93,40 @@ describe("BreadcrumbResourceManager", () => {
       .element(component.getByRole("link", { name: secondResource?.display_label }))
       .toHaveAttribute("href", `/resource-manager/pool-id/resources/${secondResource?.id}`);
   });
+
+  it.each([16, 20])(
+    "keeps the rows of resources with a long display label apart at a root font size of %i px",
+    async (rootFontSize) => {
+      // GIVEN
+      document.documentElement.style.fontSize = `${rootFontSize}px`;
+      store.set(genericSchemasAtom, [generateGenericSchema({ kind: RESOURCE_GENERIC_KIND })]);
+      vi.mocked(useGetIpPoolUtilization, { partial: true }).mockReturnValue({
+        data: generateIpPoolUtilization({
+          resources: ["first", "second"].map((prefix) =>
+            generateIpPoolResource({
+              id: prefix,
+              display_label: `${prefix} prefix with a display label that is much longer than one row of the list`,
+            })
+          ),
+        }),
+        error: null,
+        isPending: false,
+      });
+      const component = await renderBreadcrumb("/resource-manager/pool-id/resources/first");
+
+      // WHEN
+      await component.getByRole("button", { name: "Select a different resource" }).click();
+
+      // THEN
+      const firstRow = page.getByRole("option", { name: "first prefix" });
+      const secondRow = page.getByRole("option", { name: "second prefix" });
+      await expect
+        .poll(
+          () =>
+            secondRow.element().getBoundingClientRect().top -
+            firstRow.element().getBoundingClientRect().bottom
+        )
+        .toBeGreaterThanOrEqual(0);
+    }
+  );
 });

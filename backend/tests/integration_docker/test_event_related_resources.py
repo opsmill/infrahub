@@ -22,14 +22,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 import yaml
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
+
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
 CURRENT_DIRECTORY = Path(__file__).parent.resolve()
-
-pytestmark = pytest.mark.shard_b
 
 # Each peer adds two related resources to the node-created event, so 300 peers
 # put the event above the 500 maximum while the single-VLAN control interface
@@ -85,11 +84,7 @@ async def member_added_event_recorded(client: InfrahubClient, group_id: str) -> 
     return False
 
 
-class TestEventRelatedResources(TestInfrahubDockerClient):
-    @pytest.fixture(scope="class")
-    def infrahub_version(self) -> str:
-        return "local"
-
+class TestEventRelatedResources(TestInfrahubSharedStack):
     @pytest.fixture(scope="class")
     def schema_vlan_trunk_interface(self) -> dict:
         return yaml.safe_load(

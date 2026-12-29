@@ -1,7 +1,11 @@
 import { TagGroup, TagList } from "react-aria-components";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { store } from "@/shared/stores";
+
+import { branchesState } from "@/entities/branches/stores";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 
@@ -24,6 +28,11 @@ const renderInTagGroup = () =>
 describe("GlobalBranchFilter", () => {
   const useCurrentBranchMock = vi.mocked(useCurrentBranch);
   const useFiltersMock = vi.mocked(useFilters);
+
+  beforeEach(() => {
+    store.set(branchesState, []);
+    store.set(deletingBranchIdsState, []);
+  });
 
   afterEach(() => {
     vi.resetAllMocks();
@@ -61,5 +70,29 @@ describe("GlobalBranchFilter", () => {
     // THEN
     await expect.element(component.getByText("Branch", { exact: true })).toBeVisible();
     expect(setFilters).toHaveBeenCalledWith([{ name: "branches__value", value: "main" }]);
+  });
+
+  test("does not offer a branch that is being deleted", async () => {
+    // GIVEN
+    store.set(branchesState, [
+      generateBranch({ id: "id-1", name: "feature-1" }),
+      generateBranch({ id: "id-2", name: "feature-2" }),
+    ]);
+    store.set(deletingBranchIdsState, ["id-1"]);
+    useFiltersMock.mockReturnValue([[], vi.fn()]);
+    useCurrentBranchMock.mockReturnValue({
+      currentBranch: generateBranch({ name: "main", is_default: true }),
+      setCurrentBranch: () => {},
+    });
+    const component = await renderInTagGroup();
+
+    // WHEN
+    await component.getByText("Branch", { exact: true }).click();
+
+    // THEN
+    await expect.element(component.getByRole("option", { name: "feature-2" })).toBeVisible();
+    await expect
+      .element(component.getByRole("option", { name: "feature-1" }))
+      .not.toBeInTheDocument();
   });
 });
