@@ -47,7 +47,7 @@ From Infrahub 1.13, you configure the task manager with Infrahub settings. If yo
 
 For upgrades to Infrahub Enterprise 1.13 or later, keep the current instance running while you check the new version. Review [the two license settings](../../install-configure/install/enterprise.mdx#start-an-infrahub-enterprise-environment) and keep the values you accepted. An older Compose file may omit the Infrahub setting even if you set it in `.env`.
 
-Run the following commands in your deployment directory. Replace `1.13.0` with the target version and `infrahub` with your existing Compose project name. If you use override files, include each one with `-f` after the target file in every target command. Use the same environment file and mounted settings you plan to deploy.
+Run the following commands in your deployment directory. Replace `1.13.0` with the target version and `infrahub` with your existing Compose project name. If you use override files, include each one with `-f` after the target file in every target command. If you start Infrahub with `--env-file`, add the same option to every `docker compose` command in this section and in [Apply the upgrade](#apply-the-upgrade). Use the same mounted settings you plan to deploy.
 
 ```bash
 export VERSION=1.13.0

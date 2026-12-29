@@ -96,6 +96,8 @@ You can append a sizing preset — `?size=small`, `?size=medium`, `?size=large` 
 
 Environment variable names are identical between editions, so an existing `.env` file or Compose override file applies unchanged, apart from the two license lines you add above. If your `.env` file sets `NEO4J_DOCKER_IMAGE` or `INFRAHUB_DOCKER_IMAGE`, change those values to the Enterprise images.
 
+If you start Infrahub with `--env-file`, set the two agreement values in that file, and add the same option to every `docker compose` command on this page.
+
 The Enterprise Compose file adds an `x-infrahub-config-enterprise` block with six variables:
 
 - `INFRAHUB_LICENSE_AGREEMENT`, which has no default. You set it in `.env`.
@@ -181,14 +183,14 @@ Set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx
 
 **Accept the Neo4j license agreement:**
 
-For bundled Neo4j, review the [Neo4j terms](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) and set `infrahub.neo4j.neo4j.acceptLicenseAgreement` in `values-enterprise.yaml`. Use `"yes"` for a licensed deployment or `"eval"` for evaluation. Quote the value so YAML reads it as a string.
+For bundled Neo4j, review the [Neo4j terms](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) and set `infrahub.neo4j.neo4j.acceptLicenseAgreement` in `values-enterprise.yaml`. Use `"eval"` for an evaluation or `"yes"` if you have a Neo4j Enterprise license. Quote the value so YAML reads it as a string.
 
 ```yaml
 infrahub:
   neo4j:
     neo4j:
       edition: "enterprise"
-      acceptLicenseAgreement: "yes"
+      acceptLicenseAgreement: "eval"
 ```
 
 **Pin the Infrahub version:**
