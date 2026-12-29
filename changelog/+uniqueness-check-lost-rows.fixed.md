@@ -1,1 +1,1 @@
-Fixed uniqueness checks that could accept a duplicate object on Neo4j Enterprise 2026.05, when the constraint combines several fields and many objects share the value of its first field.
+Fixed uniqueness checks that could accept a duplicate object on Neo4j Enterprise 2025.10.1 and 2026.05.0, when a check compared more than 128 objects.

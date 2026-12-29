@@ -15,6 +15,8 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.core.validators.node.attribute import NodeAttributeAddChecker, NodeAttributeValueMissingValidatorQuery
 from infrahub.database import InfrahubDatabase
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.node_creation import create_and_save
 
 SCHEMA_PATH = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestPerson", field_name="nickname")
 
@@ -48,6 +50,20 @@ async def test_query_finds_every_node_before_the_attribute_exists(
     assert {path.node_id: path for path in paths} == {
         person.id: _node_path(branch=default_branch, node=person) for person in (person_john_main, person_jane_main)
     }
+
+
+async def test_query_finds_the_one_node_without_a_value_among_many(
+    db: InfrahubDatabase, default_branch: Branch, person_john_main: Node
+) -> None:
+    registry.schema.set(name="TestPerson", schema=_with_nickname(optional=True), branch=default_branch.name)
+    # Neo4j reads the nodes in batches of 128, and these fill more than one.
+    for index in range(140):
+        await create_and_save(db=db, schema="TestPerson", name=f"person-{index}", nickname=f"nick-{index}")
+    await refresh_planner_statistics(db=db)
+
+    paths = await _missing_value_paths(db=db, branch=default_branch, node_schema=_with_nickname(), is_isolated=True)
+
+    assert paths == [_node_path(branch=default_branch, node=person_john_main)]
 
 
 async def test_query_on_branch_skips_nodes_with_a_value_and_deleted_nodes(

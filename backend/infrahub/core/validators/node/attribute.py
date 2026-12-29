@@ -53,9 +53,10 @@ class NodeAttributeValueMissingValidatorQuery(AttributeSchemaValidatorQuery):
                 r in relationships(path)
                 WHERE %(branch_filter)s
             )
-            RETURN ra.status AS attribute_status, rv.status AS value_status, av.value AS attribute_value
+            WITH ra, rv, av
             ORDER BY rv.branch_level DESC, ra.branch_level DESC, rv.from DESC, ra.from DESC, rv.status ASC, ra.status ASC
-            LIMIT 1
+            WITH head(collect([ra.status, rv.status, av.value])) AS latest
+            RETURN latest[0] AS attribute_status, latest[1] AS value_status, latest[2] AS attribute_value
         }
         WITH n, root_branch, attribute_status, value_status, attribute_value
         WHERE attribute_status IS NULL
