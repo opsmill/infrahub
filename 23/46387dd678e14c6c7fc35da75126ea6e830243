@@ -1,0 +1,31 @@
+backend/tests/component/core/migrations/schema/test_migration_count_changes.py
+  s_9197b5bb24a0dd::t_9b4f0262771cf3 338,340
+  s_9197b5bb24a0dd::t_7783dedbde0862 337,339,341
+backend/tests/component/core/migrations/schema/test_migration_node_scope.py
+  s_9197b5bb24a0dd::t_7783dedbde0862 281,285,293,297
+changelog/+kind-removal-profiles-and-templates.fixed.md
+  s_9197b5bb24a0dd::t_5dd54e495cb302 1
+backend/tests/component/core/migrations/schema/test_node_remove.py
+  s_9197b5bb24a0dd::t_c70d3185c8f500 195
+  s_9197b5bb24a0dd::t_db22bdb2ac7bd5 182-184
+  s_9197b5bb24a0dd::t_6ee89f72cb4d8e 155-157,194
+  s_9197b5bb24a0dd::t_517c21a8d966cb 179
+backend/infrahub/core/migrations/schema/node_remove.py
+  s_9197b5bb24a0dd::t_7eeb407bc8d105 10,59,72-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2346387dd678e14c6c7fc35da75126ea6e830243",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
