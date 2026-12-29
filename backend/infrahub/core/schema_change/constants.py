@@ -35,7 +35,7 @@ SCHEMA_VERTEX_METADATA_COPY_BATCH_SIZE = 500
 """How many schema vertices one transaction of the metadata copy of a merge writes."""
 
 SCHEMA_CHANGE_RECORDS_GRAPH_VERSION = 85
-"""The graph version below which the rebase of a branch replaces the stored schema changes of the branch."""
+"""The graph version from which a branch has a stored schema change for each change of its schema."""
 
 SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE = "schema-change-staged-impact"
 """The namespace of the lock that lets one impact calculation run on a branch at a time."""

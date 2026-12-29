@@ -3,10 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from pydantic import ValidationError as PydanticValidationError
+
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.schema_change.replay.refusals import CURRENT_SCHEMA_ADVICE
 from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.exceptions import (
+    Error,
     MergeFinalCheckFailedError,
     MergeRefusedError,
     MergeSchemaStepFailedError,
@@ -110,6 +113,18 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
     )
 
 
+def _describe_error_on_one_line(*, error: Exception) -> str:
+    """Return the text of an error on one line, without the input and the URL that a validation error of a model holds."""
+    if isinstance(error, PydanticValidationError):
+        details = "; ".join(
+            f"{'.'.join(str(part) for part in detail['loc'])}: {detail['msg']}"
+            for detail in error.errors(include_url=False, include_input=False)
+        )
+        return f"{error.title}: {details}"
+    text = error.message if isinstance(error, Error) and error.message else str(error)
+    return " ".join(text.split())
+
+
 def _describe_schema_difference_error(*, branch_name: str, error: Exception) -> str:
     """Return why the difference between two schemas of a branch cannot be stated as schema changes, with the names that were reused."""
     if isinstance(error, SchemaAttributeRenameChainError):
@@ -120,7 +135,7 @@ def _describe_schema_difference_error(*, branch_name: str, error: Exception) -> 
         )
     if isinstance(error, SchemaNameReusedError):
         return f"The branch '{branch_name}' freed the kind name '{error.kind}' and gave it to another kind."
-    return str(error)
+    return _describe_error_on_one_line(error=error)
 
 
 def _advise_on_schema_difference_error(*, error: Exception) -> str:
@@ -173,7 +188,8 @@ def refuse_rebase_for_unreadable_start_schema(
     """
     return MergeRefusedError(
         f"This version of Infrahub does not accept the schema that the branch '{default_branch_name}' had when the "
-        f"branch '{rebased_branch_name}' was created or last rebased. {str(error).removesuffix('.')}. "
+        f"branch '{rebased_branch_name}' was created or last rebased. "
+        f"{_describe_error_on_one_line(error=error).removesuffix('.')}. "
         f"{_advise_new_branch(rebased_branch_name=rebased_branch_name)}"
     )
 

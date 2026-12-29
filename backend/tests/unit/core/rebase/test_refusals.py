@@ -3,11 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import pytest
+from pydantic import BaseModel
+from pydantic import ValidationError as PydanticValidationError
 
 from infrahub.core.rebase.refusals import (
     REUSED_KIND_NAME_REBASE_ADVICE,
     REUSED_NAME_REBASE_ADVICE,
     describe_failed_rebase,
+    refuse_rebase_for_unreadable_start_schema,
     refuse_rebase_for_unstated_schema_changes,
 )
 from infrahub.core.schema_change.replay.refusals import CURRENT_SCHEMA_ADVICE
@@ -17,6 +20,7 @@ from infrahub.exceptions import (
     RebaseSchemaChangeRecordsError,
     SchemaAttributeRenameChainError,
     SchemaNameReusedError,
+    SchemaNotFoundError,
 )
 from tests.unit.core.merge.helpers import SERIAL_OPTIONAL_PATH, SERIAL_UNIQUE_PATH, errored_outcome, failed_outcome
 
@@ -57,6 +61,16 @@ def test_failure_whose_cause_is_not_known_to_be_safe_to_show_leaves_out_the_text
     )
 
 
+class Gauge(BaseModel):
+    count: int
+
+
+def _error_of_a_model() -> PydanticValidationError:
+    with pytest.raises(PydanticValidationError) as raised:
+        Gauge.model_validate({"count": "many"})
+    return raised.value
+
+
 @dataclass(frozen=True)
 class UnstatedSchemaChangesCase:
     name: str
@@ -85,6 +99,18 @@ UNSTATED_SCHEMA_CHANGES_CASES = [
         name="schema_that_cannot_be_processed",
         error=ValueError("TestCar: the peer TestPerson does not exist."),
         reason="TestCar: the peer TestPerson does not exist.",
+        advice=CURRENT_SCHEMA_ADVICE,
+    ),
+    UnstatedSchemaChangesCase(
+        name="kind_that_the_schema_does_not_hold",
+        error=SchemaNotFoundError(branch_name="atlanta", identifier="TestCar"),
+        reason="Unable to find the schema TestCar in the database.",
+        advice=CURRENT_SCHEMA_ADVICE,
+    ),
+    UnstatedSchemaChangesCase(
+        name="value_that_a_model_of_the_schema_refuses",
+        error=_error_of_a_model(),
+        reason="Gauge: count: Input should be a valid integer, unable to parse string as an integer.",
         advice=CURRENT_SCHEMA_ADVICE,
     ),
 ]
@@ -117,6 +143,20 @@ def test_refusal_for_schema_changes_of_the_default_branch_tells_the_user_to_make
         "Infrahub did not store the schema changes that the branch 'main' made before the upgrade of Infrahub, and "
         "cannot calculate them from the schema of the branch. The branch 'main' renamed the attributes 'color', "
         "'finish' of 'TestCar' so that one of them took the name that another one had. Make the changes of the branch "
+        "'atlanta' again on a new branch, which starts with the current schema of the default branch."
+    )
+
+
+def test_refusal_for_a_start_schema_that_is_not_accepted_gives_the_message_of_the_error_on_one_line() -> None:
+    refusal = refuse_rebase_for_unreadable_start_schema(
+        default_branch_name="main",
+        rebased_branch_name="atlanta",
+        error=SchemaNotFoundError(branch_name="main", identifier="TestCar"),
+    )
+
+    assert refusal.message == (
+        "This version of Infrahub does not accept the schema that the branch 'main' had when the branch 'atlanta' was "
+        "created or last rebased. Unable to find the schema TestCar in the database. Make the changes of the branch "
         "'atlanta' again on a new branch, which starts with the current schema of the default branch."
     )
 

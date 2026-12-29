@@ -91,6 +91,7 @@ class UpgradeSchemaChangesReader(SchemaChangesReader):
                 branched_from=branched_from,
                 at=at,
             ),
+            ancestor_schema=ancestor_schema,
         )
 
     async def _with_missing_schema_changes(

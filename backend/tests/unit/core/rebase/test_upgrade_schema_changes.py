@@ -154,6 +154,7 @@ async def test_changes_from_before_the_upgrade_are_built_for_both_branches_and_c
     ]
     assert read.default_branch.highest_version == 3
     assert read.branch.highest_version == 2
+    assert read.ancestor_schema is default_branch.schema_at(BRANCHED_FROM)
 
 
 @pytest.mark.parametrize("graph_version", [OLDER_GRAPH_VERSION, None])

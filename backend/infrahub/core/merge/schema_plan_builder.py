@@ -36,6 +36,9 @@ class SchemaChangesOfBothBranches:
     default_branch: AppliedSchemaChanges
     """Those that the default branch applied after the `branched_from` of the branch."""
 
+    ancestor_schema: SchemaBranch | None
+    """The schema of the default branch at the `branched_from` of the branch; `None` when the read did not load it."""
+
 
 class SchemaChangesReader(Protocol):
     """Reads the schema changes that an operation on a branch plans its steps from; it writes nothing."""
@@ -68,7 +71,9 @@ class StoredSchemaChangesReader(SchemaChangesReader):
                 ),
             ]
         )
-        return SchemaChangesOfBothBranches(branch=applied[branch.name], default_branch=applied[default_branch.name])
+        return SchemaChangesOfBothBranches(
+            branch=applied[branch.name], default_branch=applied[default_branch.name], ancestor_schema=None
+        )
 
 
 class MergeSchemaSource(Protocol):
@@ -158,7 +163,9 @@ class MergeSchemaPlanBuilder:
         selections = await self.selection_reader.read(branch=branch)
 
         if branch_changes.schema_changes or default_branch_changes.schema_changes:
-            ancestor_schema = await self.schema_reader.load_schema(branch=default_branch, at=Timestamp(branched_from))
+            ancestor_schema = schema_changes.ancestor_schema or await self.schema_reader.load_schema(
+                branch=default_branch, at=Timestamp(branched_from)
+            )
             resolutions = selections.resolve(ancestor_schema=ancestor_schema)
             plan = self.planner.plan(
                 ancestor_schema=ancestor_schema,
