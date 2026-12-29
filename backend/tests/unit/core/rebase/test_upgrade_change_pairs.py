@@ -18,6 +18,7 @@ from tests.unit.core.rebase.upgrade_change_cases import (
     DROPDOWN_CASES,
     INHERITANCE_CASES,
     KIND_CASES,
+    NAME_BETWEEN_SECTIONS_CASES,
     NO_CHANGE,
     RELATIONSHIP_CASES,
     RENAME_FINISH_TO_COATING,
@@ -86,6 +87,18 @@ REUSED_NAME_CASES = [
     ReusedNameCase(
         name="attribute_exchange_two_names",
         names=["TestingDevice", "color", "finish"],
+        advice=REUSED_NAME_REBASE_ADVICE,
+        is_refused_when_stored=False,
+    ),
+    ReusedNameCase(
+        name="inheritance_rename_attribute_of_the_generic_then_rename_another_to_the_freed_name",
+        names=["TestingDevice", "color", "serial"],
+        advice=REUSED_NAME_REBASE_ADVICE,
+        is_refused_when_stored=False,
+    ),
+    ReusedNameCase(
+        name="inheritance_rename_then_rename_attribute_of_the_generic_to_the_freed_name",
+        names=["TestingDevice", "color", "serial"],
         advice=REUSED_NAME_REBASE_ADVICE,
         is_refused_when_stored=False,
     ),
@@ -232,14 +245,25 @@ PAIRS_CASES = [
         nbr_pairs=182,
         differences=DIFFERENCES_OF_A_KIND_RENAMED_THEN_REMOVED,
     ),
-    PairsCase(name="inheritance", earlier=INHERITANCE_CASES, later=[NO_CHANGE, *INHERITANCE_CASES], nbr_pairs=101),
+    PairsCase(
+        name="inheritance",
+        earlier=_without_reused_names(INHERITANCE_CASES),
+        later=[NO_CHANGE, *INHERITANCE_CASES],
+        nbr_pairs=132,
+    ),
+    PairsCase(
+        name="names_between_sections",
+        earlier=NAME_BETWEEN_SECTIONS_CASES,
+        later=[NO_CHANGE],
+        nbr_pairs=3,
+    ),
     PairsCase(name="dropdown_choices", earlier=DROPDOWN_CASES, later=[NO_CHANGE, *DROPDOWN_CASES], nbr_pairs=18),
-    PairsCase(name="no_change_before_the_upgrade", earlier=[NO_CHANGE], later=SCHEMA_CHANGE_CASES, nbr_pairs=66),
+    PairsCase(name="no_change_before_the_upgrade", earlier=[NO_CHANGE], later=SCHEMA_CHANGE_CASES, nbr_pairs=72),
     PairsCase(
         name="any_change_then_a_rename_of_the_device",
         earlier=_without_reused_names(SCHEMA_CHANGE_CASES),
         later=[RENAME_THE_DEVICE],
-        nbr_pairs=59,
+        nbr_pairs=63,
     ),
 ]
 
@@ -285,7 +309,7 @@ async def test_change_before_the_upgrade_gives_the_plan_of_a_stored_one_when_bot
             differences[pair] = difference
 
     assert differences == {}
-    assert len(pairs) == 119
+    assert len(pairs) == 127
 
 
 @pytest.mark.parametrize("changed_branch", [FEATURE, MAIN])

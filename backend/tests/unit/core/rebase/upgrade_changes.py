@@ -110,14 +110,17 @@ class BranchState:
 
 
 def _as_stored(*, schema: SchemaBranch, id_prefix: str) -> SchemaBranch:
-    """Return the schema as the database gives it back: without the removed kinds, and with an ID on each kind and element."""
+    """Return the schema as the database gives it back: without the removed kinds, and with an ID on each kind and defined element.
+
+    An attribute or a relationship that a kind inherits has no ID.
+    """
     stored = schema.duplicate()
     SavedSchemaProcessor().process(schema=stored, default_branch_schema=stored)
     for kind in stored.node_and_generic_names:
         node = stored.get(name=kind)
         for item, name in [
             (node, ""),
-            *((element, element.name) for element in (*node.attributes, *node.relationships)),
+            *((element, element.name) for element in (*node.attributes, *node.relationships) if not element.inherited),
         ]:
             if item.id is None:
                 item.id = str(uuid5(NAMESPACE_OID, f"{id_prefix}.{kind}.{name}"))
@@ -246,9 +249,11 @@ BASE_SCHEMA_FILE: SchemaFile = {
             "namespace": "Testing",
             **WITHOUT_PROFILE,
             "inherit_from": ["TestingAsset"],
+            "human_friendly_id": ["name__value", "color__value"],
+            "order_by": ["color__value"],
             "attributes": [
                 {"name": "name", "kind": "Text"},
-                {"name": "color", **TEXT},
+                {"name": "color", **TEXT, "unique": True},
                 {"name": "finish", **TEXT},
                 {"name": "status", "kind": "Dropdown", "optional": True, "choices": CHOICES},
             ],
@@ -270,8 +275,8 @@ BASE_SCHEMA_FILE: SchemaFile = {
 }
 
 
-def build_base_schema() -> SchemaBranch:
-    schema = build_processed_schema([SchemaRoot.model_validate(BASE_SCHEMA_FILE)])
+def build_base_schema(schema_file: SchemaFile = BASE_SCHEMA_FILE) -> SchemaBranch:
+    schema = build_processed_schema([SchemaRoot.model_validate(schema_file)])
     return _as_stored(schema=schema, id_prefix="base")
 
 

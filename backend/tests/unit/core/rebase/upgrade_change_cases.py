@@ -242,6 +242,33 @@ _INHERITANCE_LOADS: dict[str, tuple[Load, ...]] = {
     ),
     "change_label_of_the_inherited_attribute": (change_element(ATTRIBUTES, "serial", "TestingAsset", label="Number"),),
     "define_an_inherited_attribute_on_the_kind": (state_element(ATTRIBUTES, "serial", {**TEXT, "label": "Own"}),),
+    "rename_attribute_of_the_generic_then_rename_another_to_the_freed_name": (
+        change_element(ATTRIBUTES, "serial", "TestingAsset", name="serial_number"),
+        change_element(ATTRIBUTES, "color", name="serial"),
+    ),
+    "rename_then_rename_attribute_of_the_generic_to_the_freed_name": (
+        change_element(ATTRIBUTES, "color", name="paint"),
+        change_element(ATTRIBUTES, "serial", "TestingAsset", name="color"),
+    ),
+    "remove_then_rename_attribute_of_the_generic_to_the_freed_name": (
+        change_element(ATTRIBUTES, "color", state="absent"),
+        change_element(ATTRIBUTES, "serial", "TestingAsset", name="color"),
+    ),
+}
+
+_NAME_BETWEEN_SECTIONS_LOADS: dict[str, tuple[Load, ...]] = {
+    "remove_attribute_then_rename_relationship_to_the_freed_name": (
+        change_element(ATTRIBUTES, "finish", state="absent"),
+        change_element(RELATIONSHIPS, "spares", name="finish"),
+    ),
+    "remove_relationship_then_rename_attribute_to_the_freed_name": (
+        change_element(RELATIONSHIPS, "spares", state="absent"),
+        change_element(ATTRIBUTES, "finish", name="spares"),
+    ),
+    "rename_attribute_then_rename_relationship_to_the_freed_name": (
+        change_element(ATTRIBUTES, "finish", name="coating"),
+        change_element(RELATIONSHIPS, "spares", name="finish"),
+    ),
 }
 
 _DROPDOWN_LOADS: dict[str, tuple[Load, ...]] = {
@@ -275,6 +302,10 @@ INHERITANCE_CASES = [
     SchemaChangeCase(name=f"inheritance_{name}", loads=loads) for name, loads in _INHERITANCE_LOADS.items()
 ]
 DROPDOWN_CASES = [SchemaChangeCase(name=f"dropdown_{name}", loads=loads) for name, loads in _DROPDOWN_LOADS.items()]
+NAME_BETWEEN_SECTIONS_CASES = [
+    SchemaChangeCase(name=f"name_between_sections_{name}", loads=loads)
+    for name, loads in _NAME_BETWEEN_SECTIONS_LOADS.items()
+]
 
 SCHEMA_CHANGE_CASES = [
     NO_CHANGE,
@@ -283,4 +314,5 @@ SCHEMA_CHANGE_CASES = [
     *KIND_CASES,
     *INHERITANCE_CASES,
     *DROPDOWN_CASES,
+    *NAME_BETWEEN_SECTIONS_CASES,
 ]

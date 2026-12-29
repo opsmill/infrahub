@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
+from copy import deepcopy
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -15,6 +17,7 @@ from tests.unit.core.rebase.upgrade_change_cases import (
     state_element,
 )
 from tests.unit.core.rebase.upgrade_changes import (
+    BASE_SCHEMA_FILE,
     BRANCHED_FROM,
     DEVICE,
     FEATURE,
@@ -23,6 +26,7 @@ from tests.unit.core.rebase.upgrade_changes import (
     RECORDS_GRAPH_VERSION,
     TEXT,
     UPGRADED_AT,
+    WITHOUT_PROFILE,
     branch_state,
     build_base_schema,
     build_changes_reader,
@@ -276,6 +280,79 @@ async def test_schema_that_this_version_does_not_accept_refuses_the_rebase_with_
     assert raised.value.message.startswith(test_case.reason)
     assert str(error) in raised.value.message
     assert raised.value.message.endswith(NEW_BRANCH_ADVICE)
+
+
+SUMMARY: dict[str, Any] = {"name": "summary", "kind": "Text", "read_only": True, "optional": False}
+
+
+def _computed_from(template: str) -> dict[str, Any]:
+    return {**SUMMARY, "computed_attribute": {"kind": "Jinja2", "jinja2_template": template}}
+
+
+def _base_file_with_device(*, attributes: Sequence[dict[str, Any]] = (), **fields: Any) -> dict[str, Any]:
+    """Return the base schema file with these attributes and fields added to the device."""
+    schema_file = deepcopy(BASE_SCHEMA_FILE)
+    [device] = [node for node in schema_file["nodes"] if node["name"] == "Device"]
+    device["attributes"].extend(attributes)
+    device.update(fields)
+    return schema_file
+
+
+def _rename_finish_to_coating(*, summary_template: str | None = None, **fields: Any) -> Load:
+    """Return a load that renames `finish`, and states these fields of the device and this template of `summary`."""
+
+    def load(schema: SchemaBranch) -> dict[str, Any]:
+        device = schema.get(name=DEVICE, duplicate=False)
+        attributes: list[dict[str, Any]] = [{"id": device.get_attribute("finish").id, "name": "coating", **TEXT}]
+        if summary_template is not None:
+            attributes.append({"id": device.get_attribute("summary").id, **_computed_from(summary_template)})
+        definition = {"id": device.id, "name": "Device", "namespace": "Testing", **WITHOUT_PROFILE, **fields}
+        return {"nodes": [{**definition, "inherit_from": ["TestingAsset"], "attributes": attributes}]}
+
+    return load
+
+
+@dataclass(frozen=True)
+class RenameNamedByTemplateCase:
+    name: str
+    base_file: dict[str, Any]
+    load: Load
+    """One load that renames `finish` to `coating` and states the template with the new name."""
+
+    error: str
+    """What processing raises for the schema that holds the rename and the template of the start schema."""
+
+
+RENAME_NAMED_BY_TEMPLATE_CASES = [
+    RenameNamedByTemplateCase(
+        name="template_of_a_computed_attribute",
+        base_file=_base_file_with_device(attributes=[_computed_from("{{ finish__value }}")]),
+        load=_rename_finish_to_coating(summary_template="{{ coating__value }}"),
+        error="TestingDevice: Attribute 'summary' the 'finish__value' variable is not found within the schema path",
+    ),
+    RenameNamedByTemplateCase(
+        name="template_of_the_display_label",
+        base_file=_base_file_with_device(display_label="{{ name__value }} {{ finish__value }}"),
+        load=_rename_finish_to_coating(display_label="{{ name__value }} {{ coating__value }}"),
+        error="TestingDevice.display_label: finish__value is invalid on schema TestingDevice",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RENAME_NAMED_BY_TEMPLATE_CASES])
+async def test_rename_of_an_attribute_that_a_template_names_refuses_the_rebase_with_an_advice(
+    test_case: RenameNamedByTemplateCase,
+) -> None:
+    base_schema = build_base_schema(schema_file=test_case.base_file)
+    branch = branch_state(name=FEATURE, schema=base_schema).load(test_case.load, at=FIRST_LOAD_AT)
+    message = (
+        f"Infrahub did not store the schema changes that the branch '{FEATURE}' made before the upgrade of Infrahub, "
+        f"and cannot calculate them from the schema of the branch. {test_case.error}. Make the branch's changes "
+        "again on a new branch, which starts with the current schema of the default branch."
+    )
+
+    with pytest.raises(MergeRefusedError, match=f"^{re.escape(message)}$"):
+        await _read(default_branch=branch_state(name=MAIN, schema=base_schema), branch=branch)
 
 
 def _describe_steps(steps: Sequence[PlannedStep]) -> list[tuple[SchemaChangeSource, list[str]]]:

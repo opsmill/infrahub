@@ -97,8 +97,14 @@ the ones that are not stored, each from the difference between two stored schema
 | Rebased branch | The schema of the default branch at `branched_from` | Its schema one microsecond before its first stored schema change, or at the rebase time when it has none |
 
 - A difference gives at most two schema changes. The first holds the renames, with the removal of
-  each attribute or relationship whose name another one of its kind takes. The second holds every
-  other operation. Two equal schemas give none.
+  each attribute or relationship whose name another attribute or relationship of its kind takes,
+  whether the kind defines that one or inherits it. The second holds every other operation. Two
+  equal schemas give none.
+- The first one states no path property of a kind (`SCHEMA_PATH_PROPERTIES`). Applying a rename or a
+  removal rewrites the path properties that a schema change does not state, as in a schema load.
+- A built schema change states no ID for an attribute or a relationship that the kind inherited in
+  the start schema. A stored schema holds no ID for an inherited one, so a stated ID becomes an
+  operation on the property `id`, and the schema save of a later merge fails on it.
 - A built schema change has the source `upgrade`, no version, and the time of the end of the
   difference as `applied_at`. The built ones come before the stored ones of the same branch, so the
   steps are: built and stored of the default branch, then built and stored of the rebased branch. The
@@ -132,7 +138,7 @@ branch again on a new branch. When the rebased branch made them:
 
 | What the branch did before the upgrade | What the refusal tells the user to do |
 | --- | --- |
-| It renamed attributes of a kind so that one took the name that another one had, as in an exchange of two names | Make the branch's changes again on a new branch, and make each change that reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`) |
+| It renamed attributes of a kind so that one took the name that another one had, as in an exchange of two names. The attributes that the kind inherits count, because the rename on a generic also runs on the nodes of each kind that inherits it | Make the branch's changes again on a new branch, and make each change that reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`) |
 | It gave the name of a kind that it renamed or removed to another kind, by a rename or by an addition | The same, with the three loads that reuse the name of a removed kind (`REUSED_KIND_NAME_REBASE_ADVICE`, [Known limits](#known-limits)) |
 | Any other difference that the builder refuses, or a schema that this version does not accept | Make the branch's changes again on a new branch (`CURRENT_SCHEMA_ADVICE`) |
 
@@ -318,6 +324,11 @@ After the completion, the step of a schema change that lost all its operations h
   branch holds both changes, a rebase and a merge refuse each branch that was open before the removal.
   Three loads are accepted, in this order: rename the kind, remove it, then give its earlier name to
   the other kind. The refusal of a step does not state them.
+- **Attribute that a Jinja2 template names, renamed before the upgrade.** A schema load accepts the
+  rename only with the new template of the computed attribute or of `display_label` in the same
+  load. The difference between the two schemas puts the rename in the first schema change and the
+  template in the second, so the first one is not valid and the rebase is refused, although the
+  same load is accepted when it is stored.
 - **Kind renamed, then removed, before the upgrade.** The difference between the two schemas removes
   the kind under its first name. When the branch gives that name to another kind after the upgrade, its
   rebase is refused, although the same loads are accepted when all of them are stored.
