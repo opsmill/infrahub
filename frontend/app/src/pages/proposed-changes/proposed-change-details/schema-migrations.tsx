@@ -10,7 +10,7 @@ export function Component() {
     <>
       {run && !run.stopped && !run.wasRunning && (
         <p role="status" className="bg-info-surface px-4 py-2 text-sm">
-          Waiting for pre-merge checks. Any result below is from the previous check.
+          Waiting for pre-merge schema checks. Any results below are from the previous calculation.
         </p>
       )}
       <SchemaMigrationsTabContent branchName={sourceBranch} scope="MERGE" />

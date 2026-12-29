@@ -1,6 +1,5 @@
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
-import { pluralize } from "@/shared/utils/string";
 
 import {
   findListedRevision,
@@ -38,10 +37,6 @@ interface StopsLineProps {
   isUncheckedCounted: boolean;
 }
 
-/**
- * "Stops at main's 00026 (2 of 3) and this branch's 00029 (5 of 6).", each version selecting its
- * schema change in the history when the history lists it.
- */
 export function MergeStopsLine({
   stops,
   branchName,
@@ -53,8 +48,9 @@ export function MergeStopsLine({
   const changes = useLoadedSchemaChanges();
   const { query } = useSchemaChangeHistory();
   const hasMainStop = stops.some(({ side }) => side === "MAIN");
-  const notChecked = stops.length === 1 && stops[0] ? getNotCheckedAfterText(stops[0]) : null;
-  const unchecked = stops.reduce((total, stop) => total + stop.notCheckedAfter, 0);
+  const notChecked = getNotCheckedAfterText(
+    stops.reduce((total, stop) => total + stop.notCheckedAfter, 0)
+  );
 
   return (
     <>
@@ -68,8 +64,8 @@ export function MergeStopsLine({
           stop.side === "MAIN" ? `${mainBranchName}'s ` : hasMainStop ? `${here}'s ` : "";
         return (
           <span key={stop.side}>
-            {index === 0 ? "Stops at " : " and "}
-            {whose}
+            {index === 0 ? "The merge would stop at " : " and at "}
+            {whose}schema revision{" "}
             {version &&
               (selectableId ? (
                 <button
@@ -94,15 +90,7 @@ export function MergeStopsLine({
           </span>
         );
       })}
-      .
-      {isUncheckedCounted && unchecked > 0 && (
-        <span className="tabular-nums">
-          {" "}
-          {notChecked
-            ? `${notChecked.charAt(0).toUpperCase()}${notChecked.slice(1)}.`
-            : `${pluralize(unchecked, "schema revision")} after them ${unchecked === 1 ? "isn't" : "aren't"} checked.`}
-        </span>
-      )}
+      .{isUncheckedCounted && notChecked && <span className="tabular-nums"> {notChecked}.</span>}
     </>
   );
 }

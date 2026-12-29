@@ -9,6 +9,8 @@ import {
 } from "@/entities/schema-changes/domain/rules/merge-application";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 
+import { formatEnumValue } from "./schema-change.view";
+
 /** How a merge that did not change the default branch ended: "was refused", "was rolled back" or "failed". */
 export function getMergeAttemptEnding(status: string): string {
   if (status === SchemaChangeApplicationStatus.FAILED) return "failed";
@@ -28,7 +30,7 @@ export function getMergeAttemptSentence(application: MergeApplication, main: str
       const version = getFailedStep(application)?.schema_change?.version;
       return version == null
         ? `${head} in a migration`
-        : `${head} in a migration of ${formatSchemaChangeVersion(version)}`;
+        : `${head} in a migration of schema revision ${formatSchemaChangeVersion(version)}`;
     }
     default:
       return head;
@@ -44,16 +46,18 @@ export function getMergeStepRowText(
     case "NOT_REACHED":
       return {
         title: `Not reached in the last merge into ${main}`,
-        reason: "The merge stopped before this schema change, so it did not run it.",
+        reason: "The merge stopped before it reached this schema revision.",
       };
     case "ROLLED_BACK":
       return {
         title: `Rolled back in the last merge into ${main}`,
-        reason: `The merge ran this schema change, then undid it: ${main} is unchanged.`,
+        reason: `The merge applied this schema revision, then rolled it back. ${main} is unchanged.`,
       };
     case "FAILED":
       return { title: `Failed in the last merge into ${main}`, reason: null };
+    case "SKIPPED":
+      return { title: `Left out of the last merge into ${main}`, reason: null };
     default:
-      return { title: `In the last merge into ${main}`, reason: null };
+      return { title: `${formatEnumValue(status)} in the last merge into ${main}`, reason: null };
   }
 }

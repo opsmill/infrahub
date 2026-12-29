@@ -37,6 +37,7 @@ import { useGetStagedApplyProgress } from "@/entities/schema-changes/ui/queries/
 import {
   getMissingRequiredAttribute,
   getStepCardId,
+  INVALID_STAGED_SCHEMA_ADVICE,
   STAGED_STATE_LOOK,
   STATUS_TONE_SURFACE,
   STATUS_TONE_TEXT,
@@ -75,7 +76,7 @@ function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: Sch
         elements={[{ value: (data.done / data.total) * 100, color: "var(--info)" }]}
       />
       <span className="text-xs text-foreground-muted tabular-nums">
-        {formatNumberDisplay(data.done)} of {pluralize(data.total, "migration")} done
+        {formatNumberDisplay(data.done)} of {pluralize(data.total, "migration")} completed
       </span>
     </span>
   );
@@ -100,7 +101,7 @@ export function getStagedStateTitle(
 ): string {
   switch (state) {
     case "APPLYING":
-      return "Applying schema…";
+      return "Applying the staged schema…";
     case "APPLY_FAILED":
       return lastApplyStatus === SchemaChangeApplicationStatus.REFUSED
         ? "Apply was refused"
@@ -118,7 +119,7 @@ export function getStagedStateTitle(
     case "OUT_OF_DATE":
       return "The impact is out of date";
     case "WOULD_FAIL":
-      return "Applying would fail";
+      return "Applying the staged schema would fail";
     case "READY":
       return "Ready to apply";
   }
@@ -186,10 +187,12 @@ function useStatusContent(change: SchemaChangeDetail, state: StagedState): Statu
           invalidCount > 0 ? (
             <>
               {pluralize(invalidCount, "operation")} no longer {invalidCount === 1 ? "fits" : "fit"}{" "}
-              the schema on {branch}. Stage a corrected schema or discard this one.
+              the schema on {branch}. {INVALID_STAGED_SCHEMA_ADVICE}
             </>
           ) : (
-            impact?.schema_error
+            <>
+              {impact?.schema_error} <span className="block">{INVALID_STAGED_SCHEMA_ADVICE}</span>
+            </>
           ),
         action: firstInvalid && (
           <Button
@@ -269,16 +272,7 @@ export function StagedStatusRow({ change, state }: StagedRowProps) {
       <div className="flex min-w-0 grow basis-72 flex-col gap-0.5">
         <span className={`font-semibold ${STATUS_TONE_TEXT[tone]}`}>{title}</span>
         {sentence && <span className="break-words text-foreground">{sentence}</span>}
-        {runningApply && (
-          <>
-            <ApplyProgress change={change} step={runningApply} />
-            <span className="text-xs text-foreground-muted">
-              If the worker stopped, ask an administrator to confirm that the apply is no longer
-              running, then use <code className="wrap-anywhere">infrahub recover apply BRANCH</code>{" "}
-              with this branch’s name.
-            </span>
-          </>
-        )}
+        {runningApply && <ApplyProgress change={change} step={runningApply} />}
       </div>
       {action}
     </SummaryRow>
@@ -366,7 +360,9 @@ export function ChangedSinceRow() {
     >
       <span className="text-warning">
         Data changed since the calculation{" "}
-        <Explanation label="Which objects">Objects of the kinds that the impact reads.</Explanation>
+        <Explanation label="Which objects does Infrahub check?">
+          Infrahub checks only objects of the kinds that this impact covers.
+        </Explanation>
       </span>
     </SummaryRow>
   );
@@ -381,8 +377,8 @@ export function DataNotCheckedRow() {
       className={STATUS_TONE_SURFACE.warning}
     >
       <span className="min-w-0 grow basis-72 text-warning">
-        Infrahub couldn't check whether data changed since the calculation. Recalculate the impact
-        to be sure.
+        Infrahub could not confirm whether data changed since the calculation. Recalculate the
+        impact to refresh the results.
       </span>
     </SummaryRow>
   );

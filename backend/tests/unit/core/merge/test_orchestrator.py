@@ -20,12 +20,12 @@ from infrahub.exceptions import (
 
 RECORD_AT = "2026-12-09T10:00:00.000000Z"
 SCHEMA_CHANGE_REFUSAL_TEXT = (
-    "Schema change 'testcar_color_add' (version 2): The default branch removed the attribute 'color' of 'TestCar', "
+    "Schema revision 'testcar_color_add' (version 2): The default branch removed the attribute 'color' of 'TestCar', "
     "which the branch changed. Remove it on the branch as well."
 )
 CONSTRAINT_REFUSAL_TEXT = (
     "Cannot merge because data constraints failed. "
-    "See the pre-merge results on the source branch for details you have permission to view."
+    "Review the pre-merge schema checks on the source branch for details you have permission to view."
 )
 CONFLICT_TEXT = "Unable to merge the branch 'feature', conflict resolution missing: data/car-1/color"
 ROLLED_BACK_TEXT = (

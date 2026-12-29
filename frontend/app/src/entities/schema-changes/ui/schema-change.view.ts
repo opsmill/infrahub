@@ -1,8 +1,10 @@
 import {
   SchemaChangeApplicationType,
+  type SchemaChangeLeftOutReason,
   SchemaChangeSource,
   SchemaChangeStatus,
   SchemaChangeStepDirection,
+  type SchemaChangeStepStatus,
   SchemaChangeValidationResult,
 } from "@/shared/api/graphql/generated/types";
 import type { BadgeProps } from "@/shared/components/ui/badge";
@@ -24,6 +26,11 @@ export interface StatusLook {
 
 export const WARNING_LOOK: StatusLook = { icon: "mdi:alert-outline", tone: "warning" };
 
+export const INVALID_STAGED_SCHEMA_ADVICE =
+  "Stage the schema files again or discard the staged schema.";
+
+const STAGED_ICON = "mdi:file-document-edit-outline";
+
 const STATUS_LOOK: Record<string, StatusLook> = {
   APPLIED: { icon: "mdi:check-circle-outline", tone: "success" },
   PASSED: { icon: "mdi:check-circle-outline", tone: "success" },
@@ -32,7 +39,7 @@ const STATUS_LOOK: Record<string, StatusLook> = {
   REFUSED: { icon: "mdi:close-circle-outline", tone: "danger" },
   ROLLED_BACK: { icon: "mdi:undo-variant", tone: "warning" },
   RUNNING: { icon: "mdi:progress-clock", tone: "info" },
-  STAGED: { icon: "mdi:tray-arrow-down", tone: "info" },
+  STAGED: { icon: STAGED_ICON, tone: "info" },
   WAITING: { icon: "mdi:clock-outline", tone: "muted" },
   PLANNED: { icon: "mdi:circle-outline", tone: "muted" },
   NOT_REACHED: { icon: "mdi:minus-circle-outline", tone: "muted" },
@@ -94,11 +101,44 @@ export function getSourceLabel(source: SchemaChangeSource): string {
 export function getDirectionLabel(direction: SchemaChangeStepDirection, main: string): string {
   switch (direction) {
     case SchemaChangeStepDirection.DIRECT:
-      return "Ran on the branch that stores it";
+      return "This schema change ran on its own branch.";
     case SchemaChangeStepDirection.BRANCH_ON_DEFAULT:
       return `A schema revision from the branch ran on objects from ${main}.`;
     case SchemaChangeStepDirection.DEFAULT_ON_BRANCH:
       return `A schema revision from ${main} ran on objects from the branch.`;
+  }
+}
+
+export function getPreMergeRevisionLabel(status: SchemaChangeStepStatus): string {
+  if (status === "CONFLICT") return "Blocked";
+  if (status === "SKIPPED") return "Left out";
+  return formatEnumValue(status);
+}
+
+export function getLeftOutReason(reason: SchemaChangeLeftOutReason, main: string): string {
+  switch (reason) {
+    case "ALREADY_REMOVED_ON_DEFAULT_BRANCH":
+      return `This element was already removed on ${main}.`;
+    case "ALREADY_REMOVED_ON_BRANCH":
+      return "This element was already removed on the branch.";
+    case "REMOVED_ON_DEFAULT_BRANCH":
+      return `The element this operation changes was removed on ${main}.`;
+    case "REMOVED_ON_BRANCH":
+      return "The element this operation changes was removed on the branch.";
+    case "ALREADY_EXISTS_ON_DEFAULT_BRANCH":
+      return `This element already exists on ${main}.`;
+    case "ALREADY_EXISTS_ON_BRANCH":
+      return "This element already exists on the branch.";
+    case "ADDED_AND_REMOVED_ON_BRANCH":
+      return "The branch adds this element, then removes it in a later schema revision.";
+    case "ADDED_AND_REMOVED_ON_DEFAULT_BRANCH":
+      return `The element was added on ${main}, then removed in a later schema revision.`;
+    case "INCLUDED_IN_ADDITION":
+      return "The element is added with its new name, so the rename is unnecessary.";
+    case "CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH":
+      return `The conflict was resolved in favor of ${main}.`;
+    case "CONFLICT_RESOLVED_FOR_BRANCH":
+      return "The conflict was resolved in favor of the branch.";
   }
 }
 
@@ -205,7 +245,7 @@ const RUNNING_LOOK: StatusLook = { icon: "mdi:progress-clock", tone: "info" };
 export const STAGED_STATE_LOOK: Record<StagedState, StatusLook> = {
   APPLYING: RUNNING_LOOK,
   APPLY_FAILED: FAILED_LOOK,
-  NOT_CALCULATED: { icon: "mdi:tray-arrow-down", tone: "muted" },
+  NOT_CALCULATED: { icon: STAGED_ICON, tone: "muted" },
   CALCULATING: RUNNING_LOOK,
   IMPACT_FAILED: FAILED_LOOK,
   INVALID: FAILED_LOOK,

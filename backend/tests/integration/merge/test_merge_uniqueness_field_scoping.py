@@ -127,7 +127,7 @@ class TestMergeUniquenessFieldScoping(TestInfrahubApp):
 
         assert [error["message"] for error in exc.value.errors] == [
             "Cannot merge because data constraints failed. "
-            "See the pre-merge results on the source branch for details you have permission to view."
+            "Review the pre-merge schema checks on the source branch for details you have permission to view."
         ]
         validations = await read_data_validations(db=db, branch=BLOCKED_BRANCH)
         (failed,) = [item for item in validations if item.result is SchemaChangeValidationResult.FAILED]

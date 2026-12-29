@@ -76,7 +76,7 @@ NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 LEFT_WAITING_ERROR = (
-    f"Could not submit the impact calculation of the schema change staged on the branch '{BRANCH_NAME}'. The impact "
+    f"Could not start the impact calculation for the staged schema on branch '{BRANCH_NAME}'. The impact "
     "still shows as waiting, although no calculation was submitted for it. Recalculate the impact to replace it."
 )
 NO_OPERATION_ERROR = (
@@ -84,11 +84,10 @@ NO_OPERATION_ERROR = (
     "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
 )
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
-APPLY_RUNNING_ERROR = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. Wait until the apply task ends, then retry."
-APPLY_ENDED_ERROR = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
-    "since. Retry the request."
+APPLY_RUNNING_ERROR = (
+    f"Infrahub is applying the staged schema on branch '{BRANCH_NAME}'. Wait until the apply task ends, then retry."
 )
+APPLY_ENDED_ERROR = f"The apply on branch '{BRANCH_NAME}' ended during this request. Retry the request."
 INVALID_FILES_ERROR = "The attribute manufacturer of TestingDevice has an invalid label"
 CANDIDATE_WARNING = SchemaWarning(type=SchemaWarningType.KEPT_VALUE, message="The label of manufacturer is kept")
 NO_FIELD_CLEARS = SchemaFieldClears()

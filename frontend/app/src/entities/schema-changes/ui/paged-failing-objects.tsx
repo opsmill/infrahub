@@ -72,7 +72,8 @@ export function PagedFailingObjects({ label, validation, ...params }: PagedFaili
       )}
       {total > kept && (
         <p className="text-xs text-foreground-muted">
-          The check kept {kept} of the {pluralize(total, "object")} that would fail.
+          The pre-merge schema checks recorded {kept} of the {pluralize(total, "object")} that would
+          fail.
         </p>
       )}
       {hiddenCount > 0 && (

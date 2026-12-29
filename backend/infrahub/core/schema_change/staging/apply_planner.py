@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR
 from infrahub.core.schema_change.enums import SchemaChangeInvalidOperationReason, SchemaChangeValidationResult
+from infrahub.exceptions import STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -16,9 +17,8 @@ if TYPE_CHECKING:
 
 APPLY_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
 APPLY_REFUSED_BY_VALIDATION_ERRORS_ADVICE = (
-    "Apply again; when a validation still cannot run, read its error in the task log of the apply."
+    "Apply again. If a validation still cannot run, check the apply task log for the error."
 )
-APPLY_REFUSED_AS_INVALID_ADVICE = "Stage the schema change again."
 
 
 def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: StagedImpactOutcome) -> str | None:
@@ -31,16 +31,16 @@ def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: Staged
     could not run, or both. The text holds no value of a node and no error of a validation.
     """
     invalid_lines = [
-        f"The operation at position {problem.position} of the staged schema change no longer fits the schema of the "
+        f"The operation at position {problem.position} of the staged schema no longer fits the schema of the "
         f"branch: {_describe_invalid_operation_reason(reason=problem.reason)}."
         for problem in outcome.invalid_operations
     ]
     if outcome.schema_error is not None:
-        invalid_lines.append(f"The schema that the staged schema change produces is not valid: {outcome.schema_error}")
+        invalid_lines.append(f"The staged schema is invalid: {outcome.schema_error}")
     if outcome.step is not None and outcome.step.refusal is not None:
         invalid_lines.append(outcome.step.refusal)
     if invalid_lines:
-        return "\n".join(dict.fromkeys([*invalid_lines, APPLY_REFUSED_AS_INVALID_ADVICE]))
+        return "\n".join(dict.fromkeys([*invalid_lines, STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP]))
 
     not_passed = [
         validation for validation in outcome.validations if validation.result != SchemaChangeValidationResult.PASSED

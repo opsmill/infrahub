@@ -1,6 +1,11 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { invalidateSchemaQueries } from "@/entities/schema/ui/queries/invalidate-schema-queries";
+import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
+import {
+  getApplySteps,
+  getStagedStateOf,
+} from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { applyStagedSchemaChange } from "@/entities/schema-changes/domain/use-cases/apply-staged-schema-change";
 import { TASK_FINAL_STATES, TASK_STATE_COMPLETED } from "@/entities/tasks/domain/model/task";
 import { getTaskDetailsTitleQueryOptions } from "@/entities/tasks/ui/queries/get-task-details-title.query";
@@ -12,7 +17,7 @@ import { schemaChangesQueryKeys } from "./schema-change.query-keys";
 export function useApplyStagedSchemaChange(
   location: SchemaChangeQueryParams,
   onSubmitted: (taskId: string | null) => void,
-  onUnsuccessful: (taskId: string, failed: boolean) => void
+  onUnsuccessful: (taskId: string, failed: boolean, stoppedRunId?: string) => void
 ) {
   const mutationKey = [...schemaChangesQueryKeys.schemaChange(location), "apply"];
   const isApplying = useIsMutating({ mutationKey }) > 0;
@@ -39,10 +44,18 @@ export function useApplyStagedSchemaChange(
         })
         .catch(() => null);
       if (task?.state !== TASK_STATE_COMPLETED) {
-        onUnsuccessful(
-          taskId,
-          !!task?.state && TASK_FINAL_STATES.some((state) => state === task.state)
+        const failed = !!task?.state && TASK_FINAL_STATES.some((state) => state === task.state);
+        const detail = queryClient.getQueryState<SchemaChangeDetail>(
+          schemaChangesQueryKeys.detail(submitted)
         );
+        const stoppedRunId =
+          failed &&
+          detail?.status === "success" &&
+          detail.data &&
+          getStagedStateOf(detail.data) === "APPLYING"
+            ? getApplySteps(detail.data).at(-1)?.id
+            : undefined;
+        onUnsuccessful(taskId, failed, stoppedRunId);
       }
     },
     onError: (_, location) =>

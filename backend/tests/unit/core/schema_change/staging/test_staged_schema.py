@@ -76,14 +76,13 @@ SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 REPLACEMENT_SCHEMA_CHANGE_ID = "2a6c9e14-3333-4b7d-8f20-5c1e3a7b9d42"
 APPLY_STARTED_AT = Timestamp("2026-03-03T10:00:00.000000Z")
 APPLY_RUNNING = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. Wait until the apply task ends, "
-    "then retry."
+    f"Infrahub is applying the staged schema on branch '{BRANCH_NAME}'. Wait until the apply task ends, then retry."
 )
 NOT_FOUND = (
-    f"No schema change is staged on branch '{BRANCH_NAME}'. Stage schema files on the branch with POST "
+    f"Branch '{BRANCH_NAME}' has no staged schema. Stage schema files on the branch with POST "
     "/api/schema/stage, or read the schema without staged=true."
 )
-NEXT_STEP = "Stage the file again against the current schema of the branch, or discard the staged schema change."
+NEXT_STEP = "Stage the schema files again or discard the staged schema."
 
 
 def add_device_attribute(name: str) -> SchemaOperation:
@@ -587,7 +586,7 @@ async def test_operation_that_no_longer_fits_is_refused_with_the_operation_and_s
         await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert raised.value.message == (
-        f"The operation at position 1 of the schema change staged on branch '{BRANCH_NAME}' no longer fits the "
+        f"The operation at position 1 of the staged schema on branch '{BRANCH_NAME}' no longer fits the "
         f"schema of the branch (element_removed). {NEXT_STEP}"
     )
     assert raised.value.invalid_operations == (
@@ -665,8 +664,7 @@ async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_wi
         await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert raised.value.message == (
-        f"The schema change staged on branch '{BRANCH_NAME}' would produce a schema that is not valid: "
-        f"{case.schema_error}. {NEXT_STEP}"
+        f"The staged schema on branch '{BRANCH_NAME}' is invalid: {case.schema_error}. {NEXT_STEP}"
     )
     assert (raised.value.invalid_operations, raised.value.schema_error) == ((), case.schema_error)
     assert staged_branch.cache.get(branch=BRANCH_NAME) == StagedSchemaRefusal(

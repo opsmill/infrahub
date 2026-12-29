@@ -142,7 +142,7 @@ class MergeChecksPassed(Check):
         try:
             await self.staged_change_guard.refuse_proposed_change_merge(branch=proposed_change.source_branch.value)
         except StagedSchemaChangeRefusedError as exc:
-            raise ValidationError("Apply or discard the staged schema change before merging.") from exc
+            raise ValidationError("Apply or discard the staged schema on the source branch before merging.") from exc
 
         validators = await proposed_change.validations.get_peers(db=db, peer_type=CoreValidator)
         for validator in validators.values():

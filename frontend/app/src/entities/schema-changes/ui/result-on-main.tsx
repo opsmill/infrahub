@@ -28,7 +28,7 @@ const ResultOnMainContext = React.createContext<MergeCheckContextValue | null>(n
 
 export function useMergeCheck() {
   const value = React.use(ResultOnMainContext);
-  if (!value) throw new Error("Merge check requires ResultOnMainProvider");
+  if (!value) throw new Error("Pre-merge schema checks require ResultOnMainProvider");
   return value;
 }
 

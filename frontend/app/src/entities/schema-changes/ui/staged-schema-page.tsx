@@ -23,6 +23,8 @@ import {
   useSchemaChangesBranchName,
 } from "@/entities/schema-changes/ui/schema-changes-branch";
 
+import { getStatusLook } from "./schema-change.view";
+
 function StagedSchema() {
   const branchName = useSchemaChangesBranchName();
   // The detail already polls while a calculation or apply runs.
@@ -47,7 +49,7 @@ function StagedSchema() {
   }, [staleId, refreshStaged]);
 
   if (staleId && staged.isFetching)
-    return <LoadingIndicator message="Refreshing the staged schema..." />;
+    return <LoadingIndicator message="Refreshing the staged schema…" />;
   const error = staged.error ?? detail.error;
   if (error) {
     return (
@@ -61,17 +63,17 @@ function StagedSchema() {
     );
   }
   if (staged.isPending || (staged.data && detail.isPending)) {
-    return <LoadingIndicator message="Loading the staged schema..." />;
+    return <LoadingIndicator message="Loading the staged schema…" />;
   }
   if (detail.data?.status !== SchemaChangeStatus.STAGED) {
     return (
       <NoDataFound
-        icon={<Icon icon="mdi:file-document-edit-outline" className="mb-2 text-3xl" />}
+        icon={<Icon icon={getStatusLook("STAGED").icon} className="mb-2 text-3xl" />}
         title="No staged schema"
         message={
           <p className="max-w-prose text-center text-pretty">
-            Staging lets you review schema changes and see which objects they would affect before
-            applying them to this branch.
+            Stage schema files on this branch with <code>infrahubctl schema load --stage</code> to
+            see which objects would change before you apply the schema.
           </p>
         }
       />
@@ -96,9 +98,9 @@ export function StagedSchemaPage() {
         title="Staged Schema"
         description={
           <>
-            Review the changes staged for{" "}
+            Review the impact of the staged schema on{" "}
             <span className="font-mono text-xs text-foreground">{branchName}</span> before applying
-            them.
+            it.
           </>
         }
         reload={
@@ -116,7 +118,7 @@ export function StagedSchemaPage() {
             <StagedSchema />
           </SchemaChangesBranchProvider>
         ) : (
-          <UnauthorizedScreen message="Log in to view the staged schema of a branch." defaultOpen />
+          <UnauthorizedScreen message="Sign in to view this branch’s staged schema." defaultOpen />
         )}
       </article>
     </Content.Card>

@@ -566,7 +566,7 @@ class TestMigrateChangedOnBothBranchesMerge(PetsSchemaLoaded):
             Holder.ATTRIBUTE: frozenset({ElementMigrateEntry(name="stock")}),
         }
         assert [error["message"] for error in exc.value.errors] == [
-            "Schema change 'testingdog_migrate_update_and_1_more' (version 3): The conflict on the property"
+            "Schema revision 'testingdog_migrate_update_and_1_more' (version 3): The conflict on the property"
             " 'migrate' of the kind 'TestingDog' is not resolved. Select the branch to keep for this conflict"
             " in a proposed change, and merge the proposed change."
         ]

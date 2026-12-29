@@ -97,7 +97,7 @@ async function readApplicationStep(
       current.application?.id !== app.id ||
       current.application.updated_at !== app.updated_at
     ) {
-      throw new Error("The application changed while its history was loading. Try again.");
+      throw new Error("The run changed while its history was loading. Try again.");
     }
     return { migrations: current.migrations, validations: current.application.final_validations };
   };
@@ -147,7 +147,7 @@ async function readCompleteImpact(
     });
     const current = getSchemaChangeNode(page.data, params).impact;
     if (!current || current.id !== impact.id || current.calculated_at !== impact.calculated_at) {
-      throw new Error("The impact changed while loading its steps.");
+      throw new Error("The impact changed while the results were loading. Try again.");
     }
     return current.steps;
   };
@@ -160,7 +160,7 @@ async function readCompleteImpact(
         const page = await readSteps(i, 1, migrationOffset, validationOffset);
         const current = page.edges[0]?.node;
         if (current?.id !== step.id)
-          throw new Error("The impact step changed while loading its results.");
+          throw new Error("The impact changed while the results were loading. Try again.");
         return current;
       };
       const [migrations, validations] = await Promise.all([

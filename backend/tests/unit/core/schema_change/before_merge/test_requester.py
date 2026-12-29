@@ -97,7 +97,7 @@ async def test_refuses_to_replace_a_result_on_an_unavailable_branch(status: Bran
     requester = build_requester(branch=Branch(name="feature", status=status), recorder=recorder, workflow=workflow)
 
     with pytest.raises(
-        ValidationError, match=rf"^Cannot run pre-merge checks on a branch with status {status.value}\.$"
+        ValidationError, match=rf"^Cannot run pre-merge schema checks on a branch with status {status.value}\.$"
     ):
         await requester.request(branch_name="feature", user_id="reviewer")
 

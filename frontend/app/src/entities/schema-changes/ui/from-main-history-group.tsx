@@ -12,7 +12,7 @@ import { isStepChecked } from "@/entities/schema-changes/domain/rules/before-mer
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { Explanation } from "@/entities/schema-changes/ui/explanation";
 import {
-  formatEnumValue,
+  getPreMergeRevisionLabel,
   getStatusLook,
   plural,
   STATUS_TONE_TEXT,
@@ -20,7 +20,7 @@ import {
 
 /** "The merge runs it on the objects that this branch created or changed, …", for a schema change of the default branch or for several. */
 export function getMainChangeRunText(here: string, isSeveral: boolean): string {
-  return `The merge runs ${isSeveral ? "them" : "it"} on the objects that ${here} created or changed, before ${here}'s own schema changes.`;
+  return `The merge runs ${isSeveral ? "them" : "it"} on the objects that ${here} created or changed, before ${here}'s own schema revisions.`;
 }
 
 function MainChangeRow({
@@ -50,7 +50,7 @@ function MainChangeRow({
         <span className="flex flex-wrap items-center gap-x-2 text-xs">
           <span className={classNames("inline-flex items-center gap-1", STATUS_TONE_TEXT[tone])}>
             <Icon icon={icon} aria-hidden="true" />
-            {formatEnumValue(step.status)}
+            {getPreMergeRevisionLabel(step.status)}
           </span>
           {isStepChecked(step) && (
             <span className="text-foreground-muted tabular-nums">
@@ -125,7 +125,7 @@ export function FromMainHistoryGroup({
     <section
       aria-label={
         historical
-          ? `From ${mainBranchName} at last check`
+          ? `From ${mainBranchName} at the last check`
           : `From ${mainBranchName}, not in ${here} yet`
       }
       className="mx-2 mt-2 rounded-md border bg-info-surface/30"
@@ -152,13 +152,13 @@ export function FromMainHistoryGroup({
           <span className="flex min-w-0 grow flex-col">
             <span className="font-medium">From {mainBranchName}</span>
             <span className="text-xs text-foreground-muted">
-              {historical ? "At last check" : `Not in ${here} yet`}
+              {historical ? "At the last check" : `Not in ${here} yet`}
             </span>
           </span>
           {isRefused && (
             <Icon
               icon="mdi:close-circle-outline"
-              aria-label="One of them is in conflict"
+              aria-label="A schema revision is in conflict"
               className="size-4 shrink-0 text-danger"
             />
           )}
@@ -169,7 +169,7 @@ export function FromMainHistoryGroup({
         <div id={listId} className="flex flex-col gap-1 px-2 pb-2">
           <p className="px-2 text-xs text-foreground-muted">
             {historical ? (
-              "Check again to see which revisions still apply."
+              "Check again to see which schema revisions still apply."
             ) : (
               <>
                 Run first, on {here}'s objects{" "}

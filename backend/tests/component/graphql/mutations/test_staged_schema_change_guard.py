@@ -33,17 +33,12 @@ if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
     from infrahub.database import InfrahubDatabase
 
-REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard, or retry with force set to true."
-)
+REFUSAL = "Branch '{branch}' has a staged schema. Apply or discard the staged schema, or retry with force set to true."
 BRANCH_MERGE_REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard before you merge the branch."
+    "Branch '{branch}' has a staged schema. Apply or discard the staged schema before you merge the branch."
 )
 PROPOSED_CHANGE_MERGE_REFUSAL = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard before you merge the proposed change."
+    "Branch '{branch}' has a staged schema. Apply or discard the staged schema before you merge the proposed change."
 )
 KIND = "TestChoice"
 STORED_KINDS = ["BaseChoice", KIND]

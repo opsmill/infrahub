@@ -7,22 +7,15 @@ import TabItem from '@theme/TabItem';
 
 # Schema migration
 
-Unlike most databases that support a single schema at a time, in Infrahub it is possible to have a different schema per branch.
-This is possible because the schema itself is stored in the database like any other object.
+Each branch has its own schema. A **schema change** is a set of operations on that schema, such as adding an attribute or renaming a kind. Once Infrahub applies a schema change, it becomes a numbered **schema revision** on that branch.
 
-For every update to the schema, Infrahub will automatically execute some data validations and/or migrations to ensure that the data currently in the branch is compliant with the new schema.
+A **validation** checks whether stored objects meet a schema constraint. For example, making a serial number mandatory requires checking that every device has one. A **migration** changes stored data to match the new schema. Removing an attribute deletes its values from stored objects. Changing a label needs no migration.
 
-The validations and the migrations will also be applied:
-
-- As part of a Proposed Change
-- During a branch rebase
-- During a branch merge
-
-To view the migrations that each schema change ran on a branch, open **Schema > Schema Migrations**.
+Open **Schema > Schema Migrations** to review the branch history. A **run** records one attempt to apply a schema change. Each run can have different migrations because the schema and objects can differ between branches. **Pre-merge schema checks** show what a merge would do without changing either branch.
 
 ## Review a failed load
 
-If a schema load fails during execution, **Failed attempt** appears in the branch history at the time the load started. Select the attempt to inspect the error and its migrations. A successful retry creates a revision above the failed attempt.
+If a schema load fails during execution, **Failed attempt** appears in the branch history at the time the load started. Select the attempt to inspect the error and its migrations. A successful retry creates a schema revision above the failed attempt.
 
 Only applied revisions have numbers and count toward the revision total. **Newer** and **Older** skip attempts. If Infrahub rejects a file or a data validation before execution starts, the load response contains the error and no attempt appears in the history.
 
@@ -45,11 +38,11 @@ To bring the default branch's changes into your branch, select **Rebase** beside
 
 A failure count tells you how many validations failed. Expand a schema operation to see which objects failed its validations. Several validations can identify the same object. **Details** on the data validations row shows constraints such as uniqueness checked on data changed outside any schema revision. Objects in the check have no links because the result does not identify which branch holds each object.
 
-For a failed or refused revision, select its version to see where the merge stopped. A refusal of the whole merge lists the reasons returned by the API. A staged schema must be applied or discarded before merging. If the check itself fails, select **View the task log** when a log is available.
+**Would fail** means the checks found a problem that would cause the merge to fail. Select the schema revision by its version to see where the merge would stop. **Blocked** means Infrahub would refuse the merge. Review the reasons shown in the merge panel. A staged schema must be applied or discarded before merging. If the pre-merge schema checks cannot finish, select **View the task log** when a log is available.
 
 ## Follow the merge through history
 
-The merge first runs outstanding default-branch schema changes on objects created or changed by the branch. These are the changes made since the branch was created or last rebased. It then applies the branch's schema changes to the default branch. Each panel shows the totals for schema revisions, operations, and migrations, followed by the expected effect of the operations. A schema change can pass its checks and still delete data.
+The merge first applies the default branch’s schema revisions to objects created or changed on your branch. It includes revisions made since you created or last rebased your branch. It then applies your branch’s schema revisions to the default branch. Each panel shows the totals for schema revisions, operations, and migrations, followed by the expected effect of the operations. A schema change can pass its checks and still delete data.
 
 In the history, expand **From main**. This group uses the name of the default branch and lists its revisions, statuses and migration counts. Select a revision to see errors, planned migrations and their effect on branch objects. Expand an operation to see its schema diff and migrations. An operation left out of the merge shows the reason. **Open on main** opens the original revision.
 
@@ -57,7 +50,7 @@ In a proposed change, each eligible branch revision shows its place in merge ord
 
 Open **Schema > Staged Schema** to review the [staged schema](./stage-a-schema-change.mdx) for the current branch, its impact on objects and any unsuccessful attempts to apply it. Select **?** beside **Validation results** to learn how Infrahub checks objects against the staged schema.
 
-For a refused, failed or rolled-back merge, **Details** on the last attempt shows when it ended, the recorded error, the steps it ran and any objects that failed the final check.
+For a refused, failed or rolled-back merge, **Details** on the last attempt shows when it ended, the recorded error, its runs and any objects that failed the final check.
 
 :::info
 

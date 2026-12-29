@@ -40,7 +40,7 @@ function getValidationSummary(
   const historical = !!getCalculationWarning(result);
   const total = pluralize(count, "data validation");
   if (failures) {
-    const outcome = historical ? "failed at last check" : `would fail on ${main}`;
+    const outcome = historical ? "would have failed at the last check" : `would fail on ${main}`;
     return {
       ...getStatusLook("FAILED"),
       text: `${partial ? "At least " : ""}${failures} of ${total} ${outcome}`,
@@ -53,7 +53,11 @@ function getValidationSummary(
     };
   }
   if (historical) {
-    return { ...getStatusLook("PASSED"), tone: "muted", text: `${total} passed at last check` };
+    return {
+      ...getStatusLook("PASSED"),
+      tone: "muted",
+      text: `${total} would have passed at the last check`,
+    };
   }
   return {
     ...getStatusLook("PASSED"),
@@ -115,7 +119,7 @@ export function DataValidationsOnMain({
       </div>
       {nextPagesError && (
         <RetryNotice
-          message={`Could not load every data validation of the check: ${nextPagesError.error.message}`}
+          message={`Could not load all data validations: ${nextPagesError.error.message}`}
           isRetrying={nextPagesError.isRetrying}
           onRetry={nextPagesError.retry}
           label="Try again"

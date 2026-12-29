@@ -61,17 +61,17 @@ export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
         {step?.error && <span className="break-words">{step.error}</span>}
         {isRefusedEarlier && (
           <span className="text-foreground-muted">
-            The merge stops at an earlier schema change.
+            The merge would stop at an earlier schema revision.
           </span>
         )}
         {result?.status === SchemaChangeImpactStatus.FAILED && (
           <span className="break-words text-foreground-muted">
-            The last check could not finish{result.error ? `: ${result.error}` : "."}
+            The pre-merge schema checks could not finish{result.error ? `: ${result.error}` : "."}
           </span>
         )}
         {step?.target_version != null && (
           <span className="text-xs text-foreground-muted">
-            Would become{" "}
+            Would become schema revision{" "}
             <span className="font-mono">{formatSchemaChangeVersion(step.target_version)}</span> on{" "}
             {mainBranchName}
           </span>

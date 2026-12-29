@@ -15,16 +15,14 @@ from tests.unit.core.schema_change.staging.helpers import (
 
 OTHER_BRANCH_NAME = "site-codes"
 REFUSAL = (
-    "A schema change is staged on branch 'device-serials'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard, or retry with force set to true."
+    "Branch 'device-serials' has a staged schema. Apply or discard the staged schema, or retry with force set to true."
 )
 BRANCH_MERGE_REFUSAL = (
-    "A schema change is staged on branch 'device-serials'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard before you merge the branch."
+    "Branch 'device-serials' has a staged schema. Apply or discard the staged schema before you merge the branch."
 )
 PROPOSED_CHANGE_MERGE_REFUSAL = (
-    "A schema change is staged on branch 'device-serials'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard before you merge the proposed change."
+    "Branch 'device-serials' has a staged schema. "
+    "Apply or discard the staged schema before you merge the proposed change."
 )
 
 STAGED = build_staged()

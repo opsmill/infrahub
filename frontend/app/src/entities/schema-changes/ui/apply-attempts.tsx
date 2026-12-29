@@ -1,3 +1,4 @@
+import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { pluralize } from "@/shared/utils/string";
 
@@ -56,7 +57,7 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
               )}
               {attempt.failing_objects === "CURRENT_IMPACT" && hasValidations && (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
-                  <span>The impact that refused it is the current one and lists its objects.</span>
+                  <span>The current impact lists the objects that failed.</span>
                   <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
                     View the failing objects
                   </JumpLink>
@@ -65,12 +66,18 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
               {attempt.failing_objects === "NO_LONGER_STORED" && change.impact && (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
                   <span>
-                    Its failing objects are no longer stored: the impact was calculated again on{" "}
-                    <DateDisplay
-                      date={change.impact.calculated_at}
-                      fullTimestamp
-                      containerClassName="inline"
-                    />
+                    The failing objects for this run are no longer available
+                    {change.impact.status === SchemaChangeImpactStatus.DONE && (
+                      <>
+                        {" "}
+                        because the impact was recalculated on{" "}
+                        <DateDisplay
+                          date={change.impact.calculated_at}
+                          fullTimestamp
+                          containerClassName="inline"
+                        />
+                      </>
+                    )}
                     .
                   </span>
                   <JumpLink targetId={IMPACT_DATA_ROW_ID} className={JUMP_BUTTON}>

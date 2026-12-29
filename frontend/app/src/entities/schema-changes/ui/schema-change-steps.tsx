@@ -136,7 +136,7 @@ function StepCard({
       </div>
 
       {step.left_out_operations.length > 0 && (
-        <LeftOutOperations leftOut={step.left_out_operations} />
+        <LeftOutOperations mainBranchName={mainBranchName} leftOut={step.left_out_operations} />
       )}
 
       {step.migrations.count > 0 && (
@@ -175,8 +175,9 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
       <h2 id="schema-change-steps-title" className="text-base font-semibold">
         {pluralize(steps.count, "run")}{" "}
         <Explanation label="About runs">
-          Each run shows what happened when Infrahub tried to apply this schema change during a
-          load, merge or rebase, including its migrations and validations.
+          Each run records one attempt to apply this schema change when a user loaded schema files,
+          applied a staged schema, merged a branch or rebased a branch. A run lists its migrations
+          and validations.
         </Explanation>
       </h2>
       {steps.count === 0 ? (
