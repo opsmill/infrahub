@@ -1,7 +1,7 @@
 # Review instructions
 
 These rules apply to every reviewer, human or automated. This file is the only place for review
-rules. `dev/guidelines/` and `dev/knowledge/` explain the reasons.
+rules. `dev/guidelines/` and `dev/knowledge/` explain why.
 
 ## Severity
 
@@ -67,16 +67,15 @@ Also name:
 
 Review the change as a customer who upgrades from the previous minor and keeps their data, API
 clients and configuration: `.env`, Compose override file, Helm values and `infrahub.toml`. For each
-setting, default, command or Compose value it removes, renames or moves, search the previous
-minor's docs: `git grep <name> origin/stable -- docs` for a pull request into `develop`, otherwise
-at its last tag. Customers still use the examples there, also those this change removes. Follow
-each one through the new code and report:
+setting, default, command or Compose value it changes or removes, search the previous minor:
+`git grep <name> origin/stable -- docs docker-compose.yml` for a pull request into `develop`,
+otherwise at its last tag. Customers still use the examples there, also those this change removes.
+Follow each through the new code and report:
 
-- An example that now has another effect, also when it sets only part of a group, such as a Redis
-  username whose host was in the old Compose file. Important, unless the upgrade guide says what to
-  change first.
-- A setting that stops having an effect without a log message that names its replacement.
-- A matching change that the Helm chart or the Enterprise Compose file needs.
+- An example that now has another effect, also when it sets only part of a group, such as a username
+  without a host. Important, unless the upgrade guide says what to change first.
+- A setting that stops having an effect without a log message naming its replacement.
+- A matching change that the Helm chart or Enterprise Compose file needs.
 
 ## Backend checks
 
@@ -138,7 +137,7 @@ From `dev/guidelines/backend/testing.md`:
 
 ## Product and user impact
 
-For a change users can see, also report:
+For a change users can see in the UI, API, CLI or docs, report:
 
 - Product: the pull request does more than one thing, or leaves out something its linked issue asks
   for.
@@ -156,7 +155,7 @@ For a change users can see, also report:
 
 ## Repeated UI blocks
 
-In a frontend change, look for a UI block that now exists in more than one place
+In a frontend change, look for a UI block that now exists more than once
 (`dev/guidelines/frontend/component-patterns.md`):
 
 - A new block that repeats an existing one with different values, such as another kind, action or
@@ -170,12 +169,13 @@ In a frontend change, look for a UI block that now exists in more than one place
 For a change to `docs/` or to behavior a user can see, check the docs against the "Never Do" list of
 `docs/AGENTS.md` and, when it is installed, against
 `.agents/skills/opsmill-product-writing-infrahub-docs/rules/_checklist.md` and the rule files it
-links. Skip the checklist items about the writing workflow. Check factual claims, also those in
-`dev/`, against the code of the target branch with this pull request's changes applied.
+links. Skip checklist items about the writing workflow. Check factual claims, also those in
+`dev/knowledge/`, `dev/guides/` and `dev/guidelines/`, against the code of the target branch with
+this pull request's changes applied.
 
 Give each docs finding a suggested correction, and a missing docs update the path of its page. Rank
-a docs sentence that the code contradicts first, then a missing docs update, then language. Only
-three docs problems are Important:
+a docs sentence that the code contradicts first, then a missing docs update, then language.
+Three docs problems are Important:
 
 - A missing `COPY` line in `development/Dockerfile` that breaks the container image build
 - Customer or personal data in the docs
