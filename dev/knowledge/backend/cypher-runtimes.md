@@ -50,16 +50,20 @@ WITH n, head(collect(r)) AS latest_edge
 
 ## What the parallel runtime keeps in memory
 
-Do not group by a variable that has many values for each row inside a `CALL` subquery. The parallel runtime keeps the groups of every row in memory until the query ends, where the pipelined and slotted runtimes release them after each row. The memory then grows with the number of rows times the number of groups in each, and the query can fail with `MemoryPoolOutOfMemoryError`.
+In a `CALL` subquery that runs for many rows, keep one row with `ORDER BY` and `LIMIT 1`, and do not group by a variable that has several values for each row. The parallel runtime keeps the groups of every row in memory until the query ends. The memory then grows with the number of rows times the number of groups in each, and the query can fail with `MemoryPoolOutOfMemoryError`.
 
-Measured on Neo4j 2026.05 Enterprise, with 50,000 nodes that have 10 attributes each, as the memory compared with the same query without the grouping:
+Measured on Neo4j 2026.05 Enterprise, with 30,000 nodes that have 10 attributes each, as the memory on the parallel runtime compared with `ORDER BY` and `LIMIT 1` in the same subquery:
 
-| Query shape in the subquery | Pipelined | Parallel |
+| Rows of the outer query | Shape in the subquery | Memory |
 |---|---|---|
-| `WITH attr, head(collect(...))`, one group for each attribute | Same | About 10 times |
-| `WITH collect(...)`, one list for each node | Same | Same |
+| One for each node | `WITH head(collect(...))`, no group | About 4 times |
+| One for each node | `WITH n, head(collect(...))`, one group for each node | About 6 times |
+| One for each node | `WITH attr, head(collect(...))`, one group for each attribute | About 30 times |
+| One for each attribute | `WITH attr, head(collect(...))`, one group for each attribute | About 40 times |
 
-Collect the ordered rows of the node in one list, and take what you need from the list:
+On the pipelined runtime, a group for each attribute of a node needs the same memory as no group, so a memory limit in a benchmark does not fail in CI. A check of the query plan does: [Limit the memory of Neo4j](../../guides/backend/writing-benchmarks.md#limit-the-memory-of-neo4j).
+
+`LIMIT 1` cannot find the first active row that is the newest of its attribute. Collect the ordered rows of the node in one list for that, and read the row from the list:
 
 ```cypher
 // ❌ one group for each attribute of each node
@@ -123,7 +127,7 @@ CALL (n, rel, peer) {
 - A second sort key has no measurable cost: the query ran in 0.86 to 1.11 times the time of the one-key order. In a profile on Neo4j 2026.05.0, the index read returns one row to a `LIMIT 1` that follows a one-key order, and every row when the order has a second key.
 - A second sort key protects the read only while no index gives the order of both keys. With a composite index on `(from, status)`, `ORDER BY r.from DESC, r.status DESC LIMIT 1` fails again. A single-property index on the second key does not have this effect, and neither does that composite index when the two keys sort in opposite directions. Before you rely on a second key, look for a composite index on the two keys in `node_indexes` and `rel_indexes` (`backend/infrahub/core/graph/index.py`), and read the plan with `EXPLAIN` and an index hint on the sorted read: `PartialTop` or `Top` above the index read means that Neo4j reads every row, and `Limit` means that the query can fail.
 - An order whose first key has no index is not affected either, such as the election `ORDER BY r.branch_level DESC, r.from DESC, r.status ASC` of [Query Pattern](query-pattern.md#branch-aware-edge-resolution).
-- `head(collect())` after the `ORDER BY` also reads every row, and ran 1.03 to 1.34 times as long as `LIMIT 1` in a read of the relationships of 500 to 20,000 nodes. Keep a grouping key in its `WITH`, such as `n, rel, peer`: without one, it returns one row with `NULL` when no row matches, where `LIMIT 1` returns no row.
+- `head(collect())` after the `ORDER BY` also reads every row, and ran 1.03 to 1.34 times as long as `LIMIT 1` in a read of the relationships of 500 to 20,000 nodes. Keep a grouping key in its `WITH`, such as `n, rel, peer`: without one, it returns one row with `NULL` when no row matches, where `LIMIT 1` returns no row. Use only keys that have one value for each row of the outer query, such as the variables that the subquery imports: [What the parallel runtime keeps in memory](#what-the-parallel-runtime-keeps-in-memory).
 - A passing test does not show that a query is safe. The planner reads an index only with some statistics, and Neo4j samples index statistics in the background: the query fails when they describe an earlier state of the database, such as the empty database that a test starts from.
 - The slotted runtime runs the same query without the error. Neo4j Community does not have the pipelined runtime.
 
