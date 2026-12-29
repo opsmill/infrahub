@@ -104,16 +104,38 @@ def test_merge_queries_of_a_branch(
     branch = exec_async(create_changed_branch, db=db, fleet=fleet, branch_name="merged")
 
     async def merge() -> None:
-        kwargs = {"db": db, "branch": branch, "at": Timestamp(), "target_branch": fleet.branch}
-        kwargs["excluded_node_uuids"] = []
-        for query in (
-            await BulkMergeNodeExistenceQuery.init(**kwargs),
-            await BulkMergeRelationshipEdgesQuery.init(**kwargs, excluded_relationship_paths=[]),
-            await BulkMergeAttributePropertyEdgesQuery.init(**kwargs, excluded_attribute_property_paths=[]),
-            await BulkMergeRelationshipPropertyEdgesQuery.init(
-                **kwargs, excluded_relationship_paths=[], excluded_relationship_property_paths=[]
+        at = Timestamp()
+        queries = [
+            await BulkMergeNodeExistenceQuery.init(
+                db=db, branch=branch, at=at, target_branch=fleet.branch, excluded_node_uuids=[]
             ),
-        ):
+            await BulkMergeRelationshipEdgesQuery.init(
+                db=db,
+                branch=branch,
+                at=at,
+                target_branch=fleet.branch,
+                excluded_node_uuids=[],
+                excluded_relationship_paths=[],
+            ),
+            await BulkMergeAttributePropertyEdgesQuery.init(
+                db=db,
+                branch=branch,
+                at=at,
+                target_branch=fleet.branch,
+                excluded_node_uuids=[],
+                excluded_attribute_property_paths=[],
+            ),
+            await BulkMergeRelationshipPropertyEdgesQuery.init(
+                db=db,
+                branch=branch,
+                at=at,
+                target_branch=fleet.branch,
+                excluded_node_uuids=[],
+                excluded_relationship_paths=[],
+                excluded_relationship_property_paths=[],
+            ),
+        ]
+        for query in queries:
             await query.execute(db=db)
 
     exec_async(merge)
