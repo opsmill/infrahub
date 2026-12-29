@@ -1,0 +1,51 @@
+"""The values that a migration reads on a branch to compute display labels and human-friendly ids."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from infrahub.core import registry
+from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
+from infrahub.core.migrations.query.path_details import GetPathDetailsBranchQuery
+from infrahub.core.schema.basenode_schema import SchemaAttributePath
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.node_creation import create_and_save
+
+if TYPE_CHECKING:
+    from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database import InfrahubDatabase
+
+CAR_COUNT = 70
+"""Neo4j reads the attributes in batches of 128, and two attributes of each car fill more than one."""
+
+
+async def test_every_attribute_has_its_value_on_the_branch(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
+) -> None:
+    owner = await create_and_save(db=db, schema="TestPerson", name="John", height=180)
+    car_ids = [
+        (await create_and_save(db=db, schema="TestCar", name=f"car-{index}", color="#111111", owner=owner)).get_id()
+        for index in range(CAR_COUNT)
+    ]
+    branch = await create_branch(branch_name="renamed", db=db)
+    unchanged_car_id, *changed_car_ids = car_ids
+    cars = await NodeManager.get_many(db=db, ids=changed_car_ids, branch=branch)
+    for index, car_id in enumerate(changed_car_ids):
+        cars[car_id].get_attribute("name").value = f"renamed-{index}"
+        cars[car_id].get_attribute("color").value = "#222222"
+        await cars[car_id].save(db=db)
+    await refresh_planner_statistics(db=db)
+
+    car_schema = registry.schema.get("TestCar", branch=branch)
+    schema_paths = [SchemaAttributePath(attribute_schema=car_schema.get_attribute(name)) for name in ("name", "color")]
+    query = await GetPathDetailsBranchQuery.init(
+        db=db, branch=branch, schema_kind="TestCar", schema_paths=schema_paths, updates_only=False, offset=0, limit=1000
+    )
+    await query.execute(db=db)
+
+    assert query.get_result_map(schema_paths) == {
+        unchanged_car_id: ["car-0", "#111111"],
+        **{car_id: [f"renamed-{index}", "#222222"] for index, car_id in enumerate(changed_car_ids)},
+    }

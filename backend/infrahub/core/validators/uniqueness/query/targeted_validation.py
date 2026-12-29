@@ -91,7 +91,6 @@ CALL (%(source_var)s) {
     WHERE %(branch_filter)s
     WITH r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH is_active
     LIMIT 1
     WITH is_active
     WHERE is_active = TRUE
@@ -134,7 +133,6 @@ CALL (%(source_var)s) {
     WHERE %(branch_filter)s
     WITH attr, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH attr, is_active
     LIMIT 1
     WITH attr, is_active
     WHERE is_active = TRUE
@@ -142,7 +140,6 @@ CALL (%(source_var)s) {
     WHERE %(branch_filter)s
     WITH av, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH av, is_active
     LIMIT 1
     WITH av, is_active
     WHERE is_active = TRUE
@@ -165,7 +162,6 @@ CALL (%(source_var)s) {
     WHERE %(branch_filter)s
     WITH rel, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH rel, is_active
     LIMIT 1
     WITH rel, is_active
     WHERE is_active = TRUE
@@ -173,7 +169,6 @@ CALL (%(source_var)s) {
     WHERE %(branch_filter)s AND peer.uuid <> %(source_var)s.uuid
     WITH peer, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH peer, is_active
     LIMIT 1
     WITH peer, is_active
     WHERE is_active = TRUE

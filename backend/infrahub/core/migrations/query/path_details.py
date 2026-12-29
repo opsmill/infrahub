@@ -224,9 +224,10 @@ WITH DISTINCT n, attr
 CALL (n, attr) {
     OPTIONAL MATCH (n)-[r1:HAS_ATTRIBUTE]->(attr)-[r2:HAS_VALUE]->(attr_val)
     WHERE all(r in [r1, r2] WHERE %(branch_filter)s)
-    RETURN attr_val.value AS attr_value, r1.status = "active" AND r2.status = "active" AS is_active
+    WITH attr_val, r1, r2
     ORDER BY r2.branch_level DESC, r2.from DESC, r2.status ASC, r1.branch_level DESC, r1.from DESC, r1.status ASC
-    LIMIT 1
+    WITH head(collect([attr_val.value, r1.status = "active" AND r2.status = "active"])) AS latest
+    RETURN latest[0] AS attr_value, latest[1] AS is_active
 }
 WITH n, attr, attr_value
 WHERE is_active = TRUE
@@ -247,16 +248,18 @@ CALL (n, rel) {
         OR (startNode(r1) = rel AND startNode(r2) = peer AND rel.name IN $inbound_rel_ids)
         OR (startNode(r1) = n AND startNode(r2) = peer AND rel.name IN $bidirectional_rel_ids)
     )
-    RETURN
+    WITH n, rel, peer, r1, r2
+    ORDER BY r2.branch_level DESC, r2.from DESC, r2.status ASC, r1.branch_level DESC, r1.from DESC, r1.status ASC
+    WITH head(collect([
         peer,
-        r1.status = "active" AND r2.status = "active" AS is_active,
+        r1.status = "active" AND r2.status = "active",
         CASE
             WHEN startNode(r1) = n AND startNode(r2) = rel AND rel.name IN $outbound_rel_ids THEN "outbound"
             WHEN startNode(r1) = rel AND startNode(r2) = peer AND rel.name IN $inbound_rel_ids THEN "inbound"
             ELSE "bidir"
-        END AS direction
-    ORDER BY r2.branch_level DESC, r2.from DESC, r2.status ASC, r1.branch_level DESC, r1.from DESC, r1.status ASC
-    LIMIT 1
+        END
+    ])) AS latest
+    RETURN latest[0] AS peer, latest[1] AS is_active, latest[2] AS direction
 }
 // ------------
 // get the attribute values that we care about for each relationship
@@ -273,9 +276,10 @@ CALL (rel_name, direction, peer, peer_attr_name){
     OPTIONAL MATCH (peer)-[r1:HAS_ATTRIBUTE]->(attr:Attribute)-[r2:HAS_VALUE]->(attr_val)
     WHERE attr.name = peer_attr_name
     AND all(r in [r1, r2] WHERE %(branch_filter)s)
-    RETURN attr_val.value AS peer_attr_value, r1.status = "active" AND r2.status = "active" AS is_active
+    WITH attr_val, r1, r2
     ORDER BY r2.branch_level DESC, r2.from DESC, r2.status ASC, r1.branch_level DESC, r1.from DESC, r1.status ASC
-    LIMIT 1
+    WITH head(collect([attr_val.value, r1.status = "active" AND r2.status = "active"])) AS latest
+    RETURN latest[0] AS peer_attr_value, latest[1] AS is_active
 }
 // ------------
 // collect everything to return a pair of lists with each node UUID

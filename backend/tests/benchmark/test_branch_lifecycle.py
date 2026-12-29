@@ -8,7 +8,14 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.query.bulk_merge import (
+    BulkMergeAttributePropertyEdgesQuery,
+    BulkMergeNodeExistenceQuery,
+    BulkMergeRelationshipEdgesQuery,
+    BulkMergeRelationshipPropertyEdgesQuery,
+)
 from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import build_component_registry, get_component_registry
@@ -81,3 +88,39 @@ def test_diff_of_a_branch(
         exec_async(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)
 
     aio_benchmark(coordinator.calculate_arbitrary_timeframe_diff, **kwargs)
+
+
+def test_merge_queries_of_a_branch(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+) -> None:
+    """Merge the edges of a branch that changed 30 nodes.
+
+    It runs last, because it changes the default branch. The first run writes the changes; the measured runs read the
+    same edges of the branch, and find them on the default branch.
+    """
+    branch = exec_async(create_changed_branch, db=db, fleet=fleet, branch_name="merged")
+
+    async def merge() -> None:
+        kwargs = {"db": db, "branch": branch, "at": Timestamp(), "target_branch": fleet.branch}
+        kwargs["excluded_node_uuids"] = []
+        for query in (
+            await BulkMergeNodeExistenceQuery.init(**kwargs),
+            await BulkMergeRelationshipEdgesQuery.init(**kwargs, excluded_relationship_paths=[]),
+            await BulkMergeAttributePropertyEdgesQuery.init(**kwargs, excluded_attribute_property_paths=[]),
+            await BulkMergeRelationshipPropertyEdgesQuery.init(
+                **kwargs, excluded_relationship_paths=[], excluded_relationship_property_paths=[]
+            ),
+        ):
+            await query.execute(db=db)
+
+    exec_async(merge)
+    cars = exec_async(NodeManager.query, db=db, schema="TestCar", branch=fleet.branch)
+    assert len(cars) == fleet.car_count + NEW_CARS
+
+    for _ in range(NBR_WARMUP):
+        exec_async(merge)
+
+    aio_benchmark(merge)

@@ -121,10 +121,7 @@ WITH n, root, src
 CALL (n) {
     OPTIONAL MATCH (tgt_candidate:Node {uuid: n.uuid})-[tgt_ipo:IS_PART_OF {branch: $target_branch, status: "active"}]->(:Root)
     WHERE tgt_ipo.to IS NULL
-    WITH tgt_candidate, tgt_ipo
-    ORDER BY tgt_ipo.from DESC
-    LIMIT 1
-    RETURN tgt_candidate
+    RETURN max([tgt_ipo.from, tgt_candidate])[1] AS tgt_candidate
 }
 WITH n, COALESCE(tgt_candidate, n) AS tgt_n, root, src
 // -------------------------
@@ -392,10 +389,7 @@ WITH n, rel, src,
 CALL (n) {
     OPTIONAL MATCH (tgt_candidate:Node {uuid: n.uuid})-[tgt_ipo:IS_PART_OF {branch: $target_branch, status: "active"}]->(:Root)
     WHERE tgt_ipo.to IS NULL
-    WITH tgt_candidate, tgt_ipo
-    ORDER BY tgt_ipo.from DESC
-    LIMIT 1
-    RETURN tgt_candidate
+    RETURN max([tgt_ipo.from, tgt_candidate])[1] AS tgt_candidate
 }
 WITH n, rel, dir, hierarchy, from_user_id, status, COALESCE(tgt_candidate, n) AS tgt_n
 // -------------------------
@@ -440,9 +434,7 @@ CALL (n, rel) {
     WHERE p_ipo.branch IN [$target_branch, $global_branch]
     AND p_ipo.status = "active"
     AND p_ipo.to IS NULL
-    RETURN p_ipo IS NOT NULL AS has_alive_peer
-    ORDER BY has_alive_peer DESC
-    LIMIT 1
+    RETURN count(p_ipo) > 0 AS has_alive_peer
 }
 WITH n, rel, dir, hierarchy, from_user_id, status, tgt_n, has_alive_peer
 WHERE has_alive_peer = TRUE
@@ -803,9 +795,7 @@ CALL (child) {
     OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
     WHERE c_ipo.branch IN [$target_branch, $global_branch]
     AND child:Node
-    RETURN (c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)) AS child_is_alive
-    ORDER BY c_ipo.from DESC
-    LIMIT 1
+    RETURN max([c_ipo.from, c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)])[1] AS child_is_alive
 }
 WITH field, child, src, edge_type, prop_from_user_id, child_is_alive
 WHERE child_is_alive = TRUE
@@ -965,9 +955,9 @@ CALL (n, field) {
     AND peer_ir.to IS NULL
     AND NOT peer.uuid IN $excluded_node_uuids
     AND p_ipo.branch IN [$target_branch, $global_branch]
-    RETURN (p_ipo IS NOT NULL AND p_ipo.status = "active" AND p_ipo.to IS NULL) AS has_alive_peer
-    ORDER BY p_ipo.from DESC
-    LIMIT 1
+    RETURN max([
+        p_ipo.from, p_ipo IS NOT NULL AND p_ipo.status = "active" AND p_ipo.to IS NULL
+    ])[1] AS has_alive_peer
 }
 WITH n, field, child, src, edge_type, prop_from_user_id, has_alive_peer
 WHERE has_alive_peer = TRUE
@@ -978,9 +968,7 @@ CALL (child) {
     OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
     WHERE c_ipo.branch IN [$target_branch, $global_branch]
     AND child:Node
-    RETURN (c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)) AS child_is_alive
-    ORDER BY c_ipo.from DESC
-    LIMIT 1
+    RETURN max([c_ipo.from, c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)])[1] AS child_is_alive
 }
 WITH field, child, src, edge_type, prop_from_user_id, child_is_alive
 WHERE child_is_alive = TRUE

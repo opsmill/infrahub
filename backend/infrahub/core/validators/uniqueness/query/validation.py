@@ -318,7 +318,6 @@ CALL (node) {
     WHERE %(branch_filter)s
     WITH attr, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH attr, is_active
     LIMIT 1
     WITH attr, is_active
     WHERE is_active = TRUE
@@ -372,7 +371,6 @@ CALL (node) {
     WHERE %(branch_filter)s
     WITH attr, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH attr, is_active
     LIMIT 1
     WITH attr, is_active
     WHERE is_active = TRUE
@@ -439,7 +437,6 @@ CALL (node) {
     WHERE %(branch_filter)s
     WITH rel, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH rel, is_active
     LIMIT 1
     WITH rel, is_active
     WHERE is_active = TRUE
@@ -447,7 +444,6 @@ CALL (node) {
     %(peer_where)s
     WITH peer, r.status = "active" AS is_active
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH peer, is_active
     LIMIT 1
     WITH peer, is_active
     WHERE is_active = TRUE
