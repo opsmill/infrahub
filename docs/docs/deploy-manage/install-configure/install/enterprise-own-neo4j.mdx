@@ -57,7 +57,7 @@ CREATE USER infrahub IF NOT EXISTS SET PLAINTEXT PASSWORD '<password>' CHANGE NO
 GRANT ROLE infrahub TO infrahub;
 ```
 
-To store Infrahub data in a database that already exists, such as `neo4j`, leave out the `CREATE DATABASE` statement, and replace `infrahub` after `ON DATABASE` and `ON GRAPH` with the name of that database.
+To store Infrahub data in a database that already exists, such as `neo4j`, leave out the `CREATE DATABASE` statement, and replace `infrahub` after `ON DATABASE` and `ON GRAPH` with the name of that database. Enclose names containing `-` or `.` in backticks in those clauses.
 
 You use the password in Step 2, and the user name and the database name in Step 3.
 
