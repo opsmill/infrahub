@@ -15,6 +15,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import NodeNotFoundError
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
 
 async def test_missing_value_raises_error(
@@ -80,6 +81,56 @@ async def test_ipprefix_reconciler_no_change(
     prefix_146_children_rels = await updated_prefix_146.children.get_relationships(db=db)
     assert len(prefix_146_children_rels) == 1
     assert prefix_146_children_rels[0].peer_id == updated_prefix_140.id
+
+
+@pytest.mark.parametrize("node_name", ["net140", "net146", "address10"])
+async def test_reconcile_of_an_up_to_date_ip_node_only_reads(
+    db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node], node_name: str
+) -> None:
+    """The first run fills the top level flag that the dataset leaves empty, so the second one finds nothing to write."""
+    node = ip_dataset_01[node_name]
+    namespace = ip_dataset_01["ns1"]
+    ip_value = (
+        ipaddress.ip_interface(node.address.value)
+        if node_name == "address10"
+        else ipaddress.ip_network(node.prefix.value)
+    )
+    await IpamReconciler(db=db, branch=default_branch).reconcile(ip_value=ip_value, namespace=namespace)
+
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+    reconciled_node = await IpamReconciler(db=counting_db, branch=default_branch).reconcile(
+        ip_value=ip_value, namespace=namespace
+    )
+
+    assert reconciled_node is not None
+    assert reconciled_node.id == node.id
+    assert counting_db.query_counts == {
+        "ip_prefix_reconcile": 1,
+        "node_list_get_info": 1,
+        "node_list_get_attribute": 1,
+    }
+
+
+async def test_reconcile_of_a_new_address_saves_only_its_parent(
+    db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node]
+) -> None:
+    namespace = ip_dataset_01["ns1"]
+    address_schema = registry.schema.get_node_schema(name="IpamIPAddress", branch=default_branch)
+    new_address = await Node.init(db=db, schema=address_schema)
+    await new_address.new(db=db, address="10.10.3.1", ip_namespace=namespace)
+    await new_address.save(db=db)
+
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+    reconciled_address = await IpamReconciler(db=counting_db, branch=default_branch).reconcile(
+        ip_value=ipaddress.ip_interface(new_address.address.value), namespace=namespace
+    )
+
+    assert reconciled_address is not None
+    assert reconciled_address.node_changelog.updated_fields == ["ip_prefix"]
+    prefix_rels = await reconciled_address.ip_prefix.get_relationships(db=db)
+    assert [rel.peer_id for rel in prefix_rels] == [ip_dataset_01["net145"].id]
+    assert counting_db.count_for("node_list_get_attribute") == 1
+    assert counting_db.count_for("relationship_get_peer") == 1
 
 
 async def test_ipprefix_reconciler_new_prefix_update(

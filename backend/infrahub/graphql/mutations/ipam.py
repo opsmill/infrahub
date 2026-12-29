@@ -9,7 +9,7 @@ from graphql import GraphQLResolveInfo
 from infrahub import lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import InfrahubKind, MetadataOptions
+from infrahub.core.constants import InfrahubKind, MetadataOptions, RelationshipCardinality
 from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
@@ -17,6 +17,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError, ValidationError
+from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.lock import InfrahubMultiLock
 from infrahub.log import get_logger
 
@@ -67,6 +68,17 @@ async def validate_namespace(
             "A valid ip_namespace must be provided or ip_namespace should be left empty in order to use the default value."
         )
     return namespace_id
+
+
+async def read_selected_peers(info: GraphQLResolveInfo, db: InfrahubDatabase, node: Node) -> None:
+    """Read the peers of cardinality one that the response selects.
+
+    The response takes such a peer from the relationships that the node holds in memory, and leaves it out otherwise.
+    """
+    selected_fields = extract_graphql_fields(info=info).get("object") or {}
+    for relationship in node.get_schema().relationships:
+        if relationship.name in selected_fields and relationship.cardinality is RelationshipCardinality.ONE:
+            await node.get_relationship(name=relationship.name).get_relationships(db=db)
 
 
 def get_ip_address_lock_names(addresses: Iterable[tuple[str, IPv4Interface | IPv6Interface]]) -> list[str]:
@@ -197,6 +209,7 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
                     reconciled_address = await cls._mutate_create_object_and_reconcile(
                         data=data, branch=branch, db=dbt, ip_address=ip_address, namespace_id=namespace_id
                     )
+                    await read_selected_peers(info=info, db=dbt, node=reconciled_address)
                     graphql_response = await build_graphql_response(info=info, db=dbt, obj=reconciled_address)
 
         return reconciled_address, cls(**graphql_response)
@@ -266,6 +279,7 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
                     reconciled_address = await cls._mutate_update_object_and_reconcile(
                         info=info, data=data, branch=branch, address=address, namespace_id=namespace_id, db=dbt
                     )
+                    await read_selected_peers(info=info, db=dbt, node=reconciled_address)
 
                     result = await cls.mutate_update_to_graphql(db=dbt, info=info, obj=reconciled_address)
 
@@ -366,6 +380,7 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
                 reconciled_prefix = await cls._mutate_create_object_and_reconcile(
                     data=data, branch=branch, db=dbt, namespace_id=namespace_id
                 )
+                await read_selected_peers(info=info, db=dbt, node=reconciled_prefix)
 
             graphql_response = await build_graphql_response(info=info, db=dbt, obj=reconciled_prefix)
 
@@ -430,6 +445,7 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
                     reconciled_prefix = await cls._mutate_update_object_and_reconcile(
                         info=info, data=data, prefix=prefix, db=dbt, namespace_id=namespace_id, branch=branch
                     )
+                    await read_selected_peers(info=info, db=dbt, node=reconciled_prefix)
                     result = await cls.mutate_update_to_graphql(db=dbt, info=info, obj=reconciled_prefix)
 
         return prefix, result
