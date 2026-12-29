@@ -67,7 +67,7 @@ Schema change 'infrainterface_description_update' (version 4): Both branches ren
 | One added a `NumberPool` attribute to a kind that the other renamed, or to a generic that such a kind inherits from | When the default branch renamed the kind, make the branch's changes again on a new branch created after the rename. When the branch renamed it, make the branch's changes again on a new branch without the rename |
 | Both changed the same property of the same schema element, and no branch is selected for this conflict | Select the branch to keep for this conflict in a Proposed Change, and merge the Proposed Change |
 
-A schema change that cannot be applied to the schema of the other branch for another reason also refuses the merge, for example when the branch set a `human_friendly_id` that names an attribute that the default branch removed. The message holds the error of that schema change, then tells you to make the branch's changes again on a new branch, which starts with the current schema of the default branch.
+A schema change that cannot be applied to the schema of the other branch for another reason also refuses the merge, for example when the branch set a `human_friendly_id` that names an attribute that the default branch removed. The message holds the error of that schema change, then tells you to make the branch's changes again on a new branch, which starts with the current schema of the default branch. When the schema change updates a property that Infrahub cannot update, the message names that property and does not say what to do.
 
 ### Values changed on a renamed attribute or relationship
 
@@ -106,6 +106,8 @@ The message has one line for each validation that fails. The line names the sche
 Schema change 'infrainterface_speed_update' (version 3): The validation attribute.enum.update of the attribute 'speed' of 'InfraInterface' failed for 2 objects. Cause: the change of 'enum' on the attribute 'speed' of 'InfraInterface'.
 Fix the objects that fail these validations, and merge again.
 ```
+
+For a validation that could not run because it raised an error, the line ends with `could not run.` and names no object, and the message ends with `Merge again to run the validations that could not run.` If the validation fails to run again, read the error in the log of the `Validate schema migrations` task, under **Tasks** on the details page of the source branch.
 
 The merge message omits the objects and their values. If the message says that Infrahub could not save the details, run the pre-merge checks again. To find the objects, read `failing_nodes` for the failed validation in the [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. Change or delete the objects that do not comply, or change the schema on the branch, then merge again.
 

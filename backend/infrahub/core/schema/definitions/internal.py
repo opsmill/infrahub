@@ -321,6 +321,11 @@ class SchemaNode(BaseModel):
     uniqueness_constraints: list[list[str]] | None = None
     human_friendly_id: list[str] | None = None
 
+    @property
+    def database_defaults_of_empty_fields(self) -> dict[str, Any]:
+        """The fields that processing leaves empty but the database stores with a default, with that default."""
+        return {field.name: field.default_value for field in self.attributes if field.default_to_none}
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,

@@ -66,7 +66,10 @@ from infrahub.core.rebase.factory import (
 )
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.refresh_announcer import MessageBusBranchRefreshAnnouncer, SilentBranchRefreshAnnouncer
-from infrahub.core.rebase.refusals import describe_validations_that_could_not_run
+from infrahub.core.rebase.refusals import (
+    describe_validations_that_could_not_run,
+    describe_work_left_out_of_finished_rebase,
+)
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
@@ -282,7 +285,9 @@ async def rebase_branch_during_upgrade(branch: str, context: InfrahubContext) ->
     Raises:
         ValidationError: When an active worker runs a rebase of the branch, for each other refusal of a rebase, when
             the validations of the rebase could not run, and when the rebase failed and could not be ended.
-        MigrationFailureError: When the rebase failed after its first write to the graph and was undone.
+        RebaseRolledBackError: When the rebase failed after its first write to the graph and was undone.
+        RebaseEndedByAnotherWorkerError: When another worker ended the rebase while it still ran.
+        MigrationFailureError: When a graph migration of the branch failed after the rebase, which is not undone.
 
     """
     workflow = get_workflow()
@@ -357,6 +362,8 @@ async def end_stopped_rebase(branch: str) -> None:
             f"Ended the stopped rebase of branch '{branch}': {outcome.value}. "
             f"The branch has the status '{stopped_branch.status.value}'"
         )
+        if outcome is StoppedRebaseOutcome.FINISHED:
+            log.warning(describe_work_left_out_of_finished_rebase(branch_name=branch))
 
 
 async def _refuse_rebase_during_merge(*, cache: InfrahubCache) -> None:
@@ -398,6 +405,7 @@ async def _rebase_branch(
         RebaseRefusedError: When a schema change, a conflict or the data refuses the rebase.
         ValidationError: For each other refusal of the rebase, and when its validations could not run.
         RebaseRolledBackError: When the rebase failed after its first write to the graph and was undone.
+        RebaseEndedByAnotherWorkerError: When another worker ended this rebase before it was complete.
         RebaseNotEndedError: When the rebase, or an earlier one of the branch that stopped, could not be ended.
 
     """

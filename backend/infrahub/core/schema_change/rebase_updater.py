@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Protocol
 from infrahub.core.schema_change.difference_builder import SCHEMA_DIFFERENCE_ERRORS
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.core.schema_change.repository import RebasedSchemaChange
+from infrahub.database import is_retriable_db_error
 from infrahub.exceptions import (
     RebaseSchemaChangeRecordsError,
     SchemaAttributeRenameChainError,
@@ -95,6 +96,8 @@ class RebaseSchemaChangeUpdater:
         Raises:
             RebaseSchemaChangeRecordsError: When the difference between the two schemas cannot be stated as schema
                 changes, before any write, or when a write of the records fails.
+            Neo4jError: When a write of the records fails with an error that a new transaction can clear, so that the
+                owner of the transaction can run it again.
 
         """
         if self._is_older_than_records(branch=branch):
@@ -144,6 +147,8 @@ class RebaseSchemaChangeUpdater:
                 at=rebase_at,
             )
         except RECORD_WRITE_ERRORS as exc:
+            if is_retriable_db_error(exc):
+                raise
             # The text of a database error can hold the query and its parameters, so only the log holds it.
             log.exception(
                 "Could not write the schema change records of the branch during its rebase", branch=branch.name
@@ -162,6 +167,8 @@ class RebaseSchemaChangeUpdater:
                 parent_id=version.parent_id,
             )
         except RECORD_WRITE_ERRORS as exc:
+            if is_retriable_db_error(exc):
+                raise
             # The text of a database error can hold the query and its parameters, so only the log holds it.
             log.exception(
                 "Could not write the schema change records of the branch during its rebase", branch=branch.name

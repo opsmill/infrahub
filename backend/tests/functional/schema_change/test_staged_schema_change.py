@@ -35,7 +35,7 @@ from .shared import (
     SERIAL_ATTRIBUTE,
     SERIAL_LABEL,
     SLOT_KIND,
-    AttributeAddFailure,
+    MigrationFailure,
     SchemaChangeDataset,
     TestSchemaChangeBase,
     attribute_names,
@@ -524,11 +524,9 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         workflow_local: HoldingWorkflowExecution,
         events: ForwardingInfrahubEvent,
         serial_to_apply: dict[str, Any],
-        fail_attribute_add_migration: Callable[[AttributeAddFailure], None],
+        fail_attribute_add_migration: Callable[[MigrationFailure], None],
     ) -> None:
-        fail_attribute_add_migration(
-            AttributeAddFailure(kind=CARD_KIND, error=APPLY_MIGRATION_FAILURE, after_writes=True)
-        )
+        fail_attribute_add_migration(MigrationFailure(kind=CARD_KIND, error=APPLY_MIGRATION_FAILURE, after_writes=True))
         branch = await registry.get_branch(db=db, branch=APPLY_BRANCH)
         schema_summary_before = await read_schema_summary(
             test_client=test_client, token=api_admin_token, branch_name=APPLY_BRANCH

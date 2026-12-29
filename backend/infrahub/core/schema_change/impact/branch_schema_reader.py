@@ -67,7 +67,7 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, Br
         A reload replaces the schema, the cached branch and the GraphQL schema of the branch together, under the
         schema lock of this worker, so that no reader pairs the new schema with the older hash. The schema returned is
         a copy, because a later reload changes the schema of the registry in place. The copy shares the node cache of
-        the registry, so a schema built from it and installed in the registry is purged with the other branches.
+        the registry, so a purge of the registry can delete the node schemas that only the copy uses.
 
         The lock of this worker does not stop another worker from loading a schema during a reload, so the branch is
         read again after each reload, and its schema hash must be the hash of the schema the registry then holds.

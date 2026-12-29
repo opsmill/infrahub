@@ -25,7 +25,7 @@ from tests.component.core.rebase.helpers import (
     replace_collaborators,
 )
 from tests.helpers.branch_state import read_branch_state
-from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file
+from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file, without_menu_value
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -50,7 +50,10 @@ CHANGED_LABEL = "Changed on the default branch"
 
 @dataclass(frozen=True)
 class SameKindCase:
-    """A branch that added a node kind and a generic with the definition that the default branch gave them."""
+    """A branch that added a generic, and a node kind that inherits from it, with the definitions of the default branch.
+
+    The definitions set no menu value, so the database stores another value than the one submitted.
+    """
 
     name: str
     is_default_branch_first: bool
@@ -140,8 +143,12 @@ class TestRebaseOfABranchThatAddedTheKindsOfTheDefaultBranch:
                 await self._load(
                     db=db,
                     branch=changed_branch,
-                    nodes=[kind_definition(f"Rack{case.suffix}", attributes=[NAME])],
-                    generics=[kind_definition(f"Asset{case.suffix}", attributes=[SERIAL])],
+                    nodes=[
+                        without_menu_value(
+                            kind_definition(f"Rack{case.suffix}", attributes=[NAME], inherit_from=[case.generic])
+                        )
+                    ],
+                    generics=[without_menu_value(kind_definition(f"Asset{case.suffix}", attributes=[SERIAL]))],
                 )
             await _create_rack(db=db, branch=main, case=case, name=RACK_OF_THE_DEFAULT_BRANCH)
             rack = await _create_rack(db=db, branch=branch, case=case, name=RACK_OF_THE_BRANCH)
@@ -241,8 +248,12 @@ class TestRebaseOfABranchThatAddedTheKindsOfTheDefaultBranch:
         await self._load(
             db=db,
             branch=default_branch_scope_class,
-            nodes=[kind_definition(f"Rack{case.suffix}", label=CHANGED_LABEL)],
-            generics=[kind_definition(f"Asset{case.suffix}", label=CHANGED_LABEL)],
+            nodes=[
+                without_menu_value(
+                    kind_definition(f"Rack{case.suffix}", label=CHANGED_LABEL, inherit_from=[case.generic])
+                )
+            ],
+            generics=[without_menu_value(kind_definition(f"Asset{case.suffix}", label=CHANGED_LABEL))],
         )
         branch = await Branch.get_by_name(db=db, name=case.name)
         assert CHANGED_LABEL not in _labels(branch=branch, case=case)

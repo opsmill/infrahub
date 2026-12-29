@@ -1,12 +1,15 @@
 # Schema Changes at Merge
 
-> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-staging.md](schema-change-staging.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-staging.md](schema-change-staging.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md), [schema-change-rebase.md](schema-change-rebase.md)
 
 After merging the data, Infrahub applies the stored schema changes of both branches in version
 order. The default branch gets a copy of each schema change it applies from the source branch.
 A [pre-merge result](#the-before-merge-result) describes what a merge would do. A merge application
 records what the merge did, including a refusal by the schema gate. An accepted merge without
 schema steps has no application. See [Schema Changes](schema-changes.md) for the records and reads.
+
+A rebase uses the same planner, gate, step applier and rollback handler with collaborators of its
+own: read [Schema Changes at Rebase](schema-change-rebase.md) before changing one of them.
 
 The code is in `core/merge/` (`operation_branches.py`, `schema_gate.py`,
 `gate_validation_recorder.py`, `schema_plan_builder.py`, `before_merge_check.py`,
@@ -78,9 +81,20 @@ Otherwise the branch applied a schema change after the time, and the builder loa
 branch at that time from the database. The versions and the schema hashes of the plan are those of
 that time.
 
-The builder gives each schema that it loads from the database a node cache of its own. A refresh of the
-registry deletes from the shared cache the node schemas that no current branch uses, and the schema of a
-branch at a past time can hold such node schemas.
+In a merge and in a rebase, a schema that is not registered has a node cache of its own, and a
+registered schema uses the node cache that the registry shares between its branches. A refresh of the
+registry can run in the same process at any `await` of a merge or a rebase, and
+`SchemaManager.purge_inactive_branches` then deletes from the shared cache each node schema that no
+registered schema uses. With this rule, no step needs the schema lock for its schemas:
+
+- `SchemaManager.load_schema_from_db` reads a new schema into a node cache of its own.
+- `SchemaManager.set_schema_branch` moves the schema that it registers to the shared node cache, so the
+  next purge deletes the node schemas that the schema stops using.
+- The builder, the step applier and the save of a step copy a registered schema that they keep with
+  `SchemaBranch.duplicate_with_own_cache`. The copy holds references to the node schemas, not copies of
+  them. The candidates of one direction share one node cache, so a plan makes at most two such copies,
+  whatever its number of steps. The step applier makes one more. A merge makes two more for each of its
+  steps that saves the schema, and keeps them only until the step ends.
 
 The builder reads conflict selections once, as they are when it runs. It resolves selections on elements
 of the ancestor schema for replay. For freshness, it hashes the selections on elements of the schema of
@@ -114,8 +128,9 @@ step's validations count only the paths that the operation changed.
 `SchemaReplayStepBuilder` builds the candidate of each step with
 `SchemaCandidateBuilder.from_operations`, so its migrations and validations get causes at the stored
 positions (see [Schema Change Causes](schema-change-causes.md)). An error of the applier or of
-processing becomes the refusal text of the step. The steps after a refused step are not checked, and
-the plan then has no final schema.
+processing becomes the refusal text of the step, followed by the advice to make the branch's changes
+again on a new branch, which starts with the current schema of the default branch. The steps after a
+refused step are not checked, and the plan then has no final schema.
 
 The refusals each end with what the user does. Examples from the deciders:
 
@@ -131,6 +146,8 @@ The refusals each end with what the user does. Examples from the deciders:
 - A rename of an attribute or a relationship of a kind that the other side renamed, or of a generic
   that such a kind inherits, ends with `Make the branch's changes again on a new branch without the
   rename.`
+- A change of the branch that names a kind that the default branch renamed ends with `Make the
+  branch's changes again on a new branch created after the rename.`
 
 ## The checks before the first write
 
@@ -141,25 +158,26 @@ at the first check that refuses the merge.
 1. The gate reports all refused steps and rename refusals together in one
    `MergeSchemaChangesRefusedError`. `RenamedFieldChangeDetector.detect` checks whether one side
    renamed an attribute or relationship and the other changed its value, using the diff with no
-   query on the nodes. The text lists the first `SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES`
-   node IDs and the total. For each side that renamed a kind, `RenamedKindNodeChangeDetector.detect`
-   uses `KindNodeChangesQuery` to find nodes present on the default branch at `branched_from` that
-   the other side changed. One refusal counts the nodes of the renamed kind, its inheriting kinds,
-   and their profile and template kinds together. The rename moves all of them. The lookup uses
-   `SchemaBranch.get_dependent_kinds` on the default branch schema at `branched_from`. When the source
-   branch renamed the kind, every `IS_PART_OF` and `IS_RELATED` edge and every active `HAS_ATTRIBUTE`
-   edge the default branch wrote after `branched_from` counts. The merge moves the node to a new
-   vertex and leaves those edges on the old one. A deleted `HAS_ATTRIBUTE` edge does not count.
-   Only a schema change removes an attribute, and the merge applies that change to the new vertex.
-   When the default branch renamed the kind, only an active `HAS_ATTRIBUTE` edge of the
-   branch counts, because the merge applies the branch's other changes to the node. A new value of an
-   attribute changes only the attribute's vertex, which both node vertices share, so it never counts.
-   An active edge that has an end never counts either: the same side removed the peer or the attribute
-   that the edge added, so a peer or an attribute that one side added and then removed refuses nothing.
-   The diff cannot answer this: its default branch side covers only the fields that the branch
-   changed. The query starts from the nodes of the renamed kinds through the `Node(kind)` index, so
-   its cost follows the size of those kinds, which the migration of the rename reads anyway, and not
-   the number of edges that any branch wrote since `branched_from`.
+   query on the nodes. The text lists the first
+   `SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES` node IDs and the total. For each side that
+   renamed a kind, `RenamedKindNodeChangeDetector.detect` uses `KindNodeChangesQuery` to find nodes
+   present on the default branch at `branched_from` that the other side changed. One refusal counts
+   the nodes of the renamed kind, its inheriting kinds, and their profile and template kinds
+   together. The rename moves all of them. The lookup uses `SchemaBranch.get_dependent_kinds` on the
+   default branch schema at `branched_from`. When the source branch renamed the kind, every
+   `IS_PART_OF` and `IS_RELATED` edge and every active `HAS_ATTRIBUTE` edge the default branch wrote
+   after `branched_from` counts. The merge moves the node to a new vertex and leaves those edges on
+   the old one. A deleted `HAS_ATTRIBUTE` edge does not count. Only a schema change removes an
+   attribute, and the merge applies that change to the new vertex. When the default branch renamed
+   the kind, only an active `HAS_ATTRIBUTE` edge of the branch counts, because the merge applies the
+   branch's other changes to the node. A new value of an attribute changes only the attribute's
+   vertex, which both node vertices share, so it never counts. An edge that has an end never counts
+   either: the same side then undid what the edge wrote, so a peer or an attribute that one side
+   added and then removed refuses nothing. The diff cannot answer this: its default branch side
+   covers only the fields that the branch changed. The query starts from the nodes of the renamed
+   kinds through the `Node(kind)` index, so its cost follows the size of those kinds, which the
+   migration of the rename reads anyway, and not the number of edges that any branch wrote since
+   `branched_from`.
 2. `RefuseEveryConflictGate` refuses a direct merge for any diff conflict with `MergeRefusedError`.
    For a proposed change, `RefuseUnresolvedConflictGate` raises `MergeConflictsUnresolvedError` with
    the paths of conflicts that lack a selection or cannot be resolved.
@@ -172,9 +190,13 @@ A step refusal names the schema change by summary and version: each line for a s
 `Schema change '<summary>' (version <n>):`. Rename refusals belong to no step. For a failed step
 validation the
 message names the constraint, the element, the number of failing nodes, and any causes. For a checker
-error it says the validation could not run. A refusal for failed step validations ends with
-`Fix the objects that fail these validations, and merge again.`
-Neither message includes node values or raw errors.
+error it says the validation could not run. A refusal for step validations ends with
+`Fix the objects that fail these validations, and merge again.` when a node fails one, with
+`Merge again to run the validations that could not run.` when a checker raised an error, and with both
+lines when both happened. `ValidationsAdvice` chooses the lines for a merge, a rebase and an apply.
+Neither message includes node values or raw errors. `schema_path_validate` logs the error of a checker
+with its traceback. The log line belongs to the flow run `Validate schema migrations`, which is a
+subflow with its own task in Infrahub, and not to the flow run of the merge, the rebase or the apply.
 
 For every refusal above, the gate creates a merge application with the planned steps, even when
 there are none, and closes it as `refused` with the message of the error it raises. For a refusal by
@@ -351,6 +373,17 @@ again.`, or, when the rollback did not complete,
 
 An error raised before `GraphMerger.merge` returns, other than the failure of the graph merge itself,
 and a cancellation keep their own text: a refusal reaches the user as it is.
+
+## Known limits
+
+- **A name that the default branch used again.** The default branch removes or renames an attribute
+  after the branch was created, then adds another one with the same name. The migrations of the
+  first schema change run on the nodes that the branch changed, which already hold the later
+  attribute, so these nodes lose its value. When the first schema change renamed the attribute, the
+  renamed attribute of these nodes can hold the value of the later one.
+- **Node of a branch-agnostic kind created on the branch.** It does not get an attribute that the
+  default branch added to its kind after the branch was created, because the diff of the branch does
+  not list it.
 
 ## The before-merge result
 

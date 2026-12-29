@@ -40,7 +40,6 @@ if TYPE_CHECKING:
     from infrahub_sdk.schema.generated.write import AttributeSchemaWrite
     from pydantic import BaseModel
 
-    from infrahub.core.schema.definitions.internal import SchemaNode as SchemaDefinition
 
 log = get_logger()
 
@@ -177,18 +176,14 @@ def convert_deprecated_attribute_fields(attribute: Mapping[str, Any]) -> dict[st
     return converted
 
 
-def _database_defaults_of_empty_fields(definition: SchemaDefinition) -> dict[str, Any]:
-    return {field.name: field.default_value for field in definition.attributes if field.default_to_none}
-
-
 ELEMENT_DATABASE_DEFAULTS: dict[type[NodeSchemaWrite | GenericSchemaWrite], dict[str, Any]] = {
-    NodeSchemaWrite: _database_defaults_of_empty_fields(node_schema),
-    GenericSchemaWrite: _database_defaults_of_empty_fields(generic_schema),
+    NodeSchemaWrite: node_schema.database_defaults_of_empty_fields,
+    GenericSchemaWrite: generic_schema.database_defaults_of_empty_fields,
 }
 """Fields that processing leaves empty but the database stores with a default, with that default."""
 
-ATTRIBUTE_DATABASE_DEFAULTS = _database_defaults_of_empty_fields(attribute_schema)
-RELATIONSHIP_DATABASE_DEFAULTS = _database_defaults_of_empty_fields(relationship_schema)
+ATTRIBUTE_DATABASE_DEFAULTS = attribute_schema.database_defaults_of_empty_fields
+RELATIONSHIP_DATABASE_DEFAULTS = relationship_schema.database_defaults_of_empty_fields
 
 
 def _fill_database_defaults(item: dict[str, Any], defaults: Mapping[str, Any]) -> None:

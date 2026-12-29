@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -208,8 +208,28 @@ WEIGHT_REMOVED_ON_BRANCH_REFUSAL = (
 TAG_REMOVED_ON_DEFAULT_BRANCH_REFUSAL = (
     "The default branch removed the kind 'TestingTag', which the branch changed. Remove it on the branch as well."
 )
+IDENTIFY_DEVICES_BY_NAME_AND_WEIGHT = set_kind_property(
+    kind=DEVICE, property_name="human_friendly_id", value=["name__value", "weight__value"]
+)
+HUMAN_FRIENDLY_ID_THAT_NAMES_A_REMOVED_ATTRIBUTE_REFUSAL = (
+    "TestingDevice.human_friendly_id: weight__value is invalid on schema TestingDevice. Make the branch's changes "
+    "again on a new branch, which starts with the current schema of the default branch."
+)
 
 REMOVAL_CASES: list[PlanCase] = [
+    PlanCase(
+        name="attribute_removed_on_the_default_branch_that_the_human_friendly_id_of_the_branch_names",
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[IDENTIFY_DEVICES_BY_NAME_AND_WEIGHT]],
+        default_on_branch=[applied(REMOVE_WEIGHT)],
+        branch_on_default=[
+            StepSummary(
+                operations=[IDENTIFY_DEVICES_BY_NAME_AND_WEIGHT],
+                operation_positions=[0],
+                refusal=HUMAN_FRIENDLY_ID_THAT_NAMES_A_REMOVED_ATTRIBUTE_REFUSAL,
+            )
+        ],
+    ),
     PlanCase(
         name="attribute_removed_on_both_sides",
         default_branch_changes=[[REMOVE_WEIGHT]],
@@ -2558,6 +2578,156 @@ def test_kind_added_on_both_sides_is_compared_with_the_parameters_of_the_last_ki
         left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
         left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
     ]
+
+
+PLACE = "TestingPlace"
+ROOM = "TestingRoom"
+BIN = "TestingBin"
+SHOWN_IN_MENU_BY_DEFAULT = True
+"""The value that the database stores for a kind whose definition does not say whether the menu shows it."""
+
+
+def rack_in_menu(include_in_menu: bool) -> SchemaOperation:
+    return add_kind(
+        kind=RACK,
+        definition={
+            "name": "Rack",
+            "namespace": "Testing",
+            "include_in_menu": include_in_menu,
+            "attributes": [{"name": "name", "kind": "Text"}],
+        },
+    )
+
+
+ADD_PLACE = add_kind(
+    kind=PLACE,
+    node_type=SchemaOperationNodeType.GENERIC,
+    definition={
+        "name": "Place",
+        "namespace": "Testing",
+        "hierarchical": True,
+        "attributes": [{"name": "name", "kind": "Text"}, {"name": "code", "kind": "Text", "optional": True}],
+        "relationships": [RACK_TAGS],
+    },
+)
+ADD_ROOM = add_kind(
+    kind=ROOM,
+    definition={"name": "Room", "namespace": "Testing", "inherit_from": [PLACE], "parent": "", "children": BIN},
+)
+ADD_BIN = add_kind(
+    kind=BIN,
+    definition={"name": "Bin", "namespace": "Testing", "inherit_from": [PLACE], "parent": ROOM, "children": ""},
+)
+ADD_BIN_WITH_ITS_OWN_CODE = add_kind(
+    kind=BIN,
+    definition={
+        "name": "Bin",
+        "namespace": "Testing",
+        "inherit_from": [PLACE],
+        "parent": ROOM,
+        "children": "",
+        "attributes": [{"name": "code", "kind": "Text", "optional": True, "label": "Shelf code"}],
+    },
+)
+RACK_ADDED_WITH_ANOTHER_MENU_VALUE_REFUSAL = (
+    "Both branches added the kind 'TestingRack' with different values of: include_in_menu. Set the same values on the "
+    "branch, or rename the kind on the branch."
+)
+BIN_ADDED_WITH_ANOTHER_ATTRIBUTE_REFUSAL = (
+    "Both branches added the kind 'TestingBin' with different values of: attributes. Set the same values on the "
+    "branch, or rename the kind on the branch."
+)
+
+
+@dataclass(frozen=True)
+class StoredKindsCase:
+    """Kinds that both sides added, whose schemas are the ones that a side reads from the database."""
+
+    name: str
+    default_branch_changes: list[list[SchemaOperation]]
+    branch_changes: list[list[SchemaOperation]]
+    refusals: frozenset[str] = frozenset()
+    """The refusals of both directions; without one, each step leaves out all of its operations."""
+
+
+STORED_KINDS_CASES: list[StoredKindsCase] = [
+    StoredKindsCase(
+        name="kind_that_does_not_set_the_menu", default_branch_changes=[[ADD_RACK]], branch_changes=[[ADD_RACK]]
+    ),
+    StoredKindsCase(
+        name="kind_whose_menu_value_only_one_side_sets_to_the_default",
+        default_branch_changes=[[rack_in_menu(include_in_menu=True)]],
+        branch_changes=[[ADD_RACK]],
+    ),
+    StoredKindsCase(
+        name="kind_left_out_of_the_menu_on_the_default_branch",
+        default_branch_changes=[[rack_in_menu(include_in_menu=False)]],
+        branch_changes=[[ADD_RACK]],
+        refusals=frozenset({RACK_ADDED_WITH_ANOTHER_MENU_VALUE_REFUSAL}),
+    ),
+    StoredKindsCase(
+        name="kind_left_out_of_the_menu_on_the_branch",
+        default_branch_changes=[[ADD_RACK]],
+        branch_changes=[[rack_in_menu(include_in_menu=False)]],
+        refusals=frozenset({RACK_ADDED_WITH_ANOTHER_MENU_VALUE_REFUSAL}),
+    ),
+    StoredKindsCase(
+        name="generic_and_the_kinds_that_inherit_from_it",
+        default_branch_changes=[[ADD_PLACE, ADD_BIN, ADD_ROOM]],
+        branch_changes=[[ADD_PLACE, ADD_BIN, ADD_ROOM]],
+    ),
+    StoredKindsCase(
+        name="generic_and_the_kinds_that_inherit_from_it_added_by_two_loads_on_the_branch",
+        default_branch_changes=[[ADD_PLACE, ADD_BIN, ADD_ROOM]],
+        branch_changes=[[ADD_PLACE], [ADD_BIN, ADD_ROOM]],
+    ),
+    StoredKindsCase(
+        name="attribute_of_the_generic_that_the_kind_of_the_branch_defines_again",
+        default_branch_changes=[[ADD_PLACE, ADD_BIN, ADD_ROOM]],
+        branch_changes=[[ADD_PLACE, ADD_BIN_WITH_ITS_OWN_CODE, ADD_ROOM]],
+        refusals=frozenset({BIN_ADDED_WITH_ANOTHER_ATTRIBUTE_REFUSAL}),
+    ),
+]
+
+
+def _as_read_from_the_database(schema: SchemaBranch) -> SchemaBranch:
+    """Return a copy of a schema whose added kinds hold the default of the menu, and their attributes and relationships in another order."""
+    copy = schema.duplicate_with_own_cache(name=schema.name)
+    for kind in (RACK, PLACE, ROOM, BIN):
+        if not copy.has(name=kind):
+            continue
+        node = copy.get(name=kind, duplicate=True)
+        if node.include_in_menu is None:
+            node.include_in_menu = SHOWN_IN_MENU_BY_DEFAULT
+        node.attributes.reverse()
+        node.relationships.reverse()
+        copy.set(name=kind, schema=node)
+    return copy
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in STORED_KINDS_CASES])
+def test_kinds_added_on_both_sides_are_compared_with_the_values_that_the_database_stores(
+    test_case: StoredKindsCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=test_case.default_branch_changes,
+        branch_changes=test_case.branch_changes,
+    )
+
+    plan = plan_sides(
+        replace(
+            sides,
+            default_branch_schema=_as_read_from_the_database(schema=sides.default_branch_schema),
+            branch_schema=_as_read_from_the_database(schema=sides.branch_schema),
+        )
+    )
+
+    assert {step.refusal for step in plan.refusals} == test_case.refusals
+    if not test_case.refusals:
+        assert [step.operations for step in (*plan.default_on_branch, *plan.branch_on_default)] == [()] * (
+            len(test_case.default_branch_changes) + len(test_case.branch_changes)
+        )
 
 
 def _with_number_pool_id(*, schema: SchemaBranch, kind: str, number_pool_id: str) -> SchemaBranch:

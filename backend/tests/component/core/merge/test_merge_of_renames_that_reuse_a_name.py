@@ -1,4 +1,4 @@
-"""The merge of a branch that gives an attribute a name that another attribute of the kind had before."""
+"""The merge of schema changes that give an attribute a name that another attribute of the kind had before."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.core.constants import NULL_VALUE
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
@@ -14,6 +15,17 @@ from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.database.validation import verify_graph
 from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.default_branch_changes import (
+    CABLE_KIND,
+    DOCUMENTATION,
+    GADGET_KIND,
+    LATER_ATTRIBUTE_CASES,
+    SITE_KIND,
+    VALUES_MESSAGE,
+    LaterAttributeCase,
+    change_the_schema_of_the_nodes_of_a_branch,
+    read_attribute_values,
+)
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.node_creation import create_and_save
 
@@ -41,6 +53,7 @@ MAKER: dict[str, Any] = {**VENDOR, "name": "maker"}
 MODEL: dict[str, Any] = {"name": "model", "kind": "Text", "optional": True}
 VENDOR_BRANCH = "vendor-renamed-then-added"
 MODEL_BRANCH = "model-removed-then-added"
+UNCHANGED_SCHEMA_BRANCH = "nodes-of-a-changed-schema"
 
 
 @dataclass(frozen=True)
@@ -300,3 +313,95 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
                 result=SchemaChangeValidationResult.PASSED,
             )
         ]
+
+
+@dataclass(frozen=True)
+class MergedNodes:
+    """The default branch after the merge, and the ID of the node of each kind."""
+
+    default_branch: Branch
+    node_ids: dict[str, str]
+
+
+class TestMergeAfterTheDefaultBranchGaveANameToAnotherAttribute:
+    """The default branch changed the schema of the nodes that the branch changed, and set the attributes that it added."""
+
+    @pytest.fixture(scope="class")
+    async def merged_nodes(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        dependency_provider_scope_class: Provider,
+    ) -> MergedNodes:
+        nodes = await change_the_schema_of_the_nodes_of_a_branch(
+            db=db, default_branch=default_branch_scope_class, branch_name=UNCHANGED_SCHEMA_BRANCH
+        )
+        await merge_with_the_components_of_a_merge(
+            db=db,
+            branch=nodes.branch,
+            default_branch=default_branch_scope_class,
+            dependency_provider=dependency_provider_scope_class,
+            user_id=USER_ID,
+        )
+        return MergedNodes(default_branch=default_branch_scope_class, node_ids=nodes.node_ids)
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            pytest.param(
+                case,
+                id=case.name,
+                marks=pytest.mark.xfail(
+                    strict=True,
+                    raises=pytest.RaisesExc(AssertionError, match=rf"^{VALUES_MESSAGE}\n"),
+                    reason=case.actual_behavior,
+                ),
+            )
+            for case in LATER_ATTRIBUTE_CASES
+        ],
+    )
+    async def test_node_that_the_branch_changed_keeps_the_values_of_the_default_branch(
+        self, db: InfrahubDatabase, merged_nodes: MergedNodes, case: LaterAttributeCase
+    ) -> None:
+        values = await read_attribute_values(
+            db=db,
+            branch=merged_nodes.default_branch,
+            node_id=merged_nodes.node_ids[case.kind],
+            attribute_name=case.attribute_name,
+        )
+
+        assert values == case.values, VALUES_MESSAGE
+
+    @pytest.mark.xfail(
+        strict=True,
+        raises=pytest.RaisesExc(AssertionError, match=rf"^{VALUES_MESSAGE}\n"),
+        reason=(
+            "the merge migrates the nodes that the diff of the branch lists, and the diff lists no node of a "
+            "branch-agnostic kind"
+        ),
+    )
+    async def test_branch_agnostic_node_of_the_branch_gets_the_attribute_that_the_default_branch_added(
+        self, db: InfrahubDatabase, merged_nodes: MergedNodes
+    ) -> None:
+        values = await read_attribute_values(
+            db=db,
+            branch=merged_nodes.default_branch,
+            node_id=merged_nodes.node_ids[SITE_KIND],
+            attribute_name="size",
+        )
+
+        assert values == [3], VALUES_MESSAGE
+
+    async def test_kind_added_on_the_branch_gets_the_property_that_the_default_branch_added_to_every_kind(
+        self, db: InfrahubDatabase, merged_nodes: MergedNodes
+    ) -> None:
+        default_branch = merged_nodes.default_branch
+        kind_id = registry.schema.get_schema_branch(name=default_branch.name).get_node(name=GADGET_KIND).get_id()
+
+        assert await read_attribute_values(
+            db=db, branch=default_branch, node_id=kind_id, attribute_name=DOCUMENTATION
+        ) == [NULL_VALUE]
+
+    async def test_graph_is_valid(self, db: InfrahubDatabase, merged_nodes: MergedNodes) -> None:
+        await verify_graph(db=db, kinds=[CABLE_KIND, SITE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

@@ -1,4 +1,4 @@
-"""The rebase of a branch that has schema changes of its own."""
+"""The rebase of a branch that has schema changes, with and without schema changes on the default branch."""
 
 from __future__ import annotations
 

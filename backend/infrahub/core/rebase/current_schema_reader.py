@@ -35,6 +35,4 @@ class StoredHashSchemaReader(CurrentSchemaReader):
         registry_schema = self.schema_manager.get_schema_branch(name=branch_name)
         if stored_branch.schema_hash is None or registry_schema.get_hash() == stored_branch.schema_hash.main:
             return registry_schema
-        stored_schema = await self.schema_reader.load_schema(branch=stored_branch)
-        # A refresh of the registry deletes from its shared cache the node schemas that no current branch uses.
-        return stored_schema.duplicate_with_own_cache(name=branch_name)
+        return await self.schema_reader.load_schema(branch=stored_branch)

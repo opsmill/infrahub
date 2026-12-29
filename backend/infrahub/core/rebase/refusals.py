@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.exceptions import (
     MergeFinalCheckFailedError,
     MergeRefusedError,
@@ -16,8 +17,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 
-REBASE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and rebase the branch again."
-"""What a user does about the failed validations of a rebase, before its first write or after its last step."""
+REBASE_REFUSED_BY_VALIDATIONS_ADVICE = ValidationsAdvice(
+    failed="Fix the objects that fail these validations, and rebase the branch again.",
+    could_not_run="Rebase the branch again to run the validations that could not run.",
+)
+"""What a user does about the validations of a rebase that did not pass, before its first write or after its last step."""
 
 REBASE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Rebase the branch again to save them."
 """What a user does when Infrahub refused a rebase and could not store what its validations found."""
@@ -83,10 +87,10 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
         )
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         failed = f"{failed}: {error.message}"
-    has_failed_validations = isinstance(error, MergeFinalCheckFailedError) and bool(error.outcomes)
+    outcomes = error.outcomes if isinstance(error, MergeFinalCheckFailedError) else ()
     return RebaseFailure(
         reason=f"{failed.removesuffix('.')}.",
-        advice=REBASE_REFUSED_BY_VALIDATIONS_ADVICE if has_failed_validations else REBASE_AGAIN_ADVICE,
+        advice=" ".join(REBASE_REFUSED_BY_VALIDATIONS_ADVICE.lines(outcomes=outcomes)) or REBASE_AGAIN_ADVICE,
     )
 
 
@@ -94,14 +98,11 @@ def refuse_rebase_for_data_constraints(
     *, validations: Sequence[ValidationOutcome], has_stored_details: bool
 ) -> MergeRefusedError:
     """Refuse a rebase, and name each validation of the data that did not pass, its element and its number of failing nodes."""
+    not_passed = [outcome for outcome in validations if outcome.result is not SchemaChangeValidationResult.PASSED]
     lines = [
         "Cannot rebase because data constraints failed.",
-        *(
-            outcome.describe(operations=())
-            for outcome in validations
-            if outcome.result is not SchemaChangeValidationResult.PASSED
-        ),
-        REBASE_REFUSED_BY_VALIDATIONS_ADVICE,
+        *(outcome.describe(operations=()) for outcome in not_passed),
+        *REBASE_REFUSED_BY_VALIDATIONS_ADVICE.lines(outcomes=not_passed),
     ]
     if not has_stored_details:
         lines.append(REBASE_DETAILS_NOT_SAVED_ADVICE)
@@ -138,6 +139,16 @@ def describe_rebase_that_has_not_ended(*, branch_name: str) -> str:
 def describe_write_refused_until_rebase_ends(*, branch_name: str) -> str:
     """Return the refusal of a write to a branch that holds the start time of a rebase."""
     return f"{_describe_rebase_that_runs_or_stopped(branch_name)} Send the request again once the rebase has ended."
+
+
+def describe_work_left_out_of_finished_rebase(*, branch_name: str) -> str:
+    """Return what the branch can lack once a process other than the one that ran the rebase finished it."""
+    return (
+        f"Infrahub finished the rebase of branch '{branch_name}' that had stopped, but the work that follows a rebase "
+        "did not run. The values that Infrahub calculates from the changes of the default branch (display labels, "
+        "human-friendly IDs and computed attributes) can be out of date on the branch. Another rebase of the branch "
+        "recomputes only the values that the branch's own changes affect."
+    )
 
 
 def describe_status_that_refuses_a_rebase(*, branch_name: str, status: str) -> str:

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
-from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason, SchemaOperationType
+from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operation_builder import ORDER_WEIGHT_KEY
 from infrahub.core.schema_change.operations import (
     ADD_OPERATION_TYPES,
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
+    from infrahub.core.schema_change.applier import SchemaChangeApplier
     from infrahub.core.schema_change.operations import KindName
     from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
     from infrahub.core.schema_change.replay.side_replay import Replay, SideOperation
@@ -59,11 +60,11 @@ class AdditionDecider(Decider):
 
     def __init__(
         self,
-        candidate_builder: SchemaCandidateBuilder,
+        applier: SchemaChangeApplier,
         target_namer: SchemaReplayTargetNamer,
         refusal_writer: ReplayRefusalWriter,
     ) -> None:
-        self.candidate_builder = candidate_builder
+        self.applier = applier
         self.target_namer = target_namer
         self.refusal_writer = refusal_writer
 
@@ -273,8 +274,10 @@ class AdditionDecider(Decider):
     ) -> str | None:
         """Return why an addition cannot stand for the kind that the target side added, if it cannot.
 
-        The addition and the later operations on it are applied in place of the kind of the target side, so both
-        definitions are processed alike before they are compared.
+        The addition and the later operations on it are applied in place of the kind of the target side, then both
+        definitions are compared as the database stores them. The attributes and relationships of a kind are compared
+        by name, and the values of one only when the source side defined it on the kind: the others come from its
+        generics and from processing, and their values depend on which loads added the kind and its generics.
 
         Args:
             compared: The addition, then the later operations of the same side on what it adds, without its renames.
@@ -293,10 +296,16 @@ class AdditionDecider(Decider):
         ]
         schema = replay.target_schema.duplicate()
         schema.delete(name=target.kind)
+        application = self.applier.start(target_schema=schema)
         try:
-            candidate = self.candidate_builder.from_operations(
-                branch_schema=schema, operations=operations, default_branch_schema=schema
-            )
+            for position, operation in enumerate(operations):
+                self.applier.apply_operation(application=application, position=position, operation=operation)
+            added = application.schema.get_node_or_generic_schema(name=target.kind)
+            defined_names = {
+                SchemaOperationSection.ATTRIBUTES: frozenset(added.attribute_names),
+                SchemaOperationSection.RELATIONSHIPS: frozenset(added.relationship_names),
+            }
+            applied = self.applier.finish(application=application, default_branch_schema=schema)
         except UNAPPLICABLE_OPERATIONS_ERRORS as exc:
             # The definition of the target side is processed in this schema, so one that cannot be processed differs from it.
             log.debug(
@@ -304,12 +313,9 @@ class AdditionDecider(Decider):
             )
             return f"Both branches added {target.description} with different values. {DIFFERENT_VALUES_ADVICE}"
         differing_properties = self._differing_properties(
-            definition=replay.target_schema.get_node_or_generic_definition(
-                name=target.kind, section=target.section, field_name=target.name
-            ),
-            other=candidate.schema.get_node_or_generic_definition(
-                name=target.kind, section=target.section, field_name=target.name
-            ),
+            definition=replay.target_schema.get_node_or_generic_definition(name=target.kind),
+            other=applied.schema.get_node_or_generic_definition(name=target.kind),
+            defined_names=defined_names,
         )
         if not differing_properties:
             return None
@@ -318,15 +324,48 @@ class AdditionDecider(Decider):
             f"{DIFFERENT_VALUES_ADVICE}"
         )
 
-    def _differing_properties(self, *, definition: dict[str, JsonValue], other: dict[str, JsonValue]) -> list[str]:
-        """Return the properties whose values differ between two definitions, without the values that only one side sets."""
-        comparable = self._without_values_of_one_side(value=definition)
-        other_comparable = self._without_values_of_one_side(value=other)
-        if not isinstance(comparable, dict) or not isinstance(other_comparable, dict):
-            return []
+    def _differing_properties(
+        self,
+        *,
+        definition: dict[str, JsonValue],
+        other: dict[str, JsonValue],
+        defined_names: Mapping[SchemaOperationSection, frozenset[str]],
+    ) -> list[str]:
+        """Return the properties whose values differ between two definitions of a kind.
+
+        Args:
+            defined_names: The names of the attributes and of the relationships whose values are compared. For any
+                other one, the definitions differ only when one of them does not hold it.
+
+        """
+        comparable = self._comparable_definition(definition=definition, defined_names=defined_names)
+        other_comparable = self._comparable_definition(definition=other, defined_names=defined_names)
         return sorted(
             name for name in {*comparable, *other_comparable} if comparable.get(name) != other_comparable.get(name)
         )
+
+    def _comparable_definition(
+        self, *, definition: dict[str, JsonValue], defined_names: Mapping[SchemaOperationSection, frozenset[str]]
+    ) -> dict[str, JsonValue]:
+        """Return a definition without the values that only one side sets, with its attributes and relationships by name.
+
+        The database returns the attributes and the relationships of a kind in no fixed order.
+        """
+        comparable = {
+            name: self._without_values_of_one_side(value=value)
+            for name, value in definition.items()
+            if name not in DEFINITION_KEYS_OF_ONE_SIDE
+        }
+        for section, names in defined_names.items():
+            elements = comparable[section.value]
+            if not isinstance(elements, list):
+                continue
+            comparable[section.value] = {
+                name: element if name in names else None
+                for element in elements
+                if isinstance(element, dict) and isinstance(name := element[SCHEMA_ELEMENT_NAME_PROPERTY], str)
+            }
+        return comparable
 
     def _without_values_of_one_side(self, *, value: JsonValue) -> JsonValue:
         if isinstance(value, dict):

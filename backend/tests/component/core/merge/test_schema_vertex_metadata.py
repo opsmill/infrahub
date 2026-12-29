@@ -202,7 +202,6 @@ class TestSchemaVertexMetadataCopy:
         await coordinator.execute(
             branch=default_branch,
             origin_schema=origin_schema,
-            rollback_schema=origin_schema,
             candidate_schema=candidate.schema,
             at=save_at,
             diff=candidate.validation.diff,
@@ -291,7 +290,6 @@ class TestSchemaVertexMetadataCopy:
         await build_direct_coordinator(db=db).execute(
             branch=branch,
             origin_schema=origin_schema,
-            rollback_schema=origin_schema,
             candidate_schema=candidate.schema,
             at=save_at,
             diff=candidate.validation.diff,

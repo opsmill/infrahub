@@ -77,7 +77,7 @@ nodes:
         default_value: null
 ```
 
-The schema diff in the load response lists each cleared field as a change. A load on a branch clears the value on that branch, and merging the branch clears it on the destination branch. A rebase of the branch and the checks of a proposed change also use the cleared value. One of these fields that only the destination branch cleared or changed after the branch was created keeps the destination's value. When the destination branch also changed the same field after the branch was created, the diff reports a conflict, and Infrahub refuses the merge until you resolve it. Infrahub compares `parameters` as one field, so a branch that clears `regex` conflicts with a destination branch that changed `max_length`.
+The schema diff in the load response lists each cleared field as a change. A load on a branch clears the value on that branch, and merging the branch clears it on the destination branch. A rebase of the branch and the checks of a proposed change also use the cleared value. One of these fields that only the destination branch cleared or changed after the branch was created keeps the destination's value. When the destination branch also changed the same field after the branch was created, the diff reports a conflict, and Infrahub refuses the merge or the rebase until you resolve it; a rebase accepts only a resolution in favor of the branch. Infrahub compares `parameters` as one field, so a branch that clears `regex` conflicts with a destination branch that changed `max_length`.
 
 A Git repository sync loads the files with their `null` values, so the next sync of a linked repository clears the fields that its schema files set to `null`.
 
@@ -303,7 +303,7 @@ The '<pool>' pool cannot share numbers with another pool on the unique attribute
 
 To make the change, first separate the ranges of the pools, as described in [Separate pools that overlap on a unique attribute](../release-notes/deprecation-guides/number-pool-ranges.mdx#separate-pools-that-overlap-on-a-unique-attribute).
 
-Infrahub checks these rules when it loads a schema and when it validates a proposed change. A merge or a rebase started directly with `BranchMerge` or `BranchRebase` does not check them, so a branch that made one of these changes before the pool existed can still be merged that way.
+Infrahub checks these rules when it loads a schema, when it validates a proposed change, and before a merge or a rebase changes data. When a branch renamed a kind or an attribute before the pool existed, Infrahub therefore refuses the merge and the rebase of that branch while the pool exists.
 
 ## Restrictions
 

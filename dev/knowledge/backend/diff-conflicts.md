@@ -18,16 +18,23 @@ agree. A removed attribute leaves the branch's value edge hanging from nothing, 
 resolution in favor of the branch cannot save it. A conflict on an owner list or a source list is
 attribute-level in the diff, so the same rule applies to it. These lists are the owners of a node
 (`node_metadata__owners`), of an attribute (the `HAS_OWNER` property of the attribute) and of a
-relationship field, the owners and the sources that a profile or an object template gives, and
-the sources of a node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the
-attribute) and of a relationship (`<relationship>__sources`). Each list is a set of edges, so after the rebase the
-branch would also read the owners or the sources that the default branch added. So, before it moves
-the edges of the branch, the rebase reads the list that the branch stores for each of these
-conflicts, with the mark of a copy from an object template. In the transaction that moves the
-`branched_from` of the branch, it writes that list again on the branch, which hides the other owners
-on the branch (`BranchedFromMover` in `backend/infrahub/core/rebase/branched_from_mover.py`). The
-gate is the explicit check of `RebaseConflictChecker`
-(`backend/infrahub/core/rebase/conflict_checker.py`) — do not reuse `resolvable` as "rebasable".
+relationship field, the owners and the sources that a profile or an object template gives, and the
+sources of a node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the
+attribute) and of a relationship (`<relationship>__sources`). Each list is a set of edges, so after
+the rebase the branch would also read the owners or the sources that the default branch added. So,
+before it moves the edges of the branch, the rebase reads the list that the branch stores for each
+of these conflicts, with the mark of a copy from an object template. That read counts every
+conflict of the diff as resolved in favor of the branch, whatever selection the diff stores then
+(`DiffOwnerListResolutionReader` in `backend/infrahub/core/rebase/owner_list_resolution_reader.py`):
+the gate accepted each conflict with that selection, and a selection that a user saves after the
+gate read it must not change the lists that the rebase keeps. In the transaction that moves
+the `branched_from` of the branch, it writes that list again on the branch, which hides the other
+owners on the branch (`BranchedFromMover` in `backend/infrahub/core/rebase/branched_from_mover.py`).
+The gate is the explicit check of `RebaseConflictGate`
+(`backend/infrahub/core/rebase/conflict_gate.py`) — do not reuse `resolvable` as "rebasable". It
+runs after the plan of the schema changes, so a conflict on a schema property that has no selection
+is refused first, by the planner ([The checks before the first
+write](schema-change-rebase.md#the-checks-before-the-first-write)).
 
 A merge can apply either side of a conflict on a list of owners or of sources, for each holder: a
 node, an attribute, or the set of a relationship or of a profile or object template target. In favor of

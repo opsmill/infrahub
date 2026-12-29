@@ -132,7 +132,6 @@ def _execute_call(run_input: RunInput, step_id: str | None = RECORDED_STEP_ID) -
         arguments={
             "branch": run_input.branch,
             "origin_schema": run_input.origin_schema,
-            "rollback_schema": run_input.origin_schema,
             "candidate_schema": run_input.candidate.schema,
             "at": run_input.at,
             "context": run_input.context,

@@ -285,7 +285,8 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
 
         assert built.nbr_applied_list_queries == 1
         assert (built.plan.plan.default_on_branch, built.plan.plan.branch_on_default) == ((), ())
-        assert built.plan.plan.final_schema is registry.schema.get_schema_branch(name=default_branch.name)
+        assert built.plan.plan.final_schema is not None
+        assert built.plan.plan.final_schema.get_hash() == _schema_hash(branch=default_branch)
         assert built.plan.ancestor_schema is None
         assert built.plan.resolutions == SchemaConflictResolutions()
         assert (built.plan.branch_version, built.plan.default_branch_version) == (None, 2)

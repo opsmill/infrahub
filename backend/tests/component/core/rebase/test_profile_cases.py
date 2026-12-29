@@ -12,16 +12,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.model.path import ConflictSelection
-from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.database.validation import verify_graph
-from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import ValidationError
 from tests.component.core.agnostic_retirement.support import rebase_branch
+from tests.component.core.rebase.refused_rebase import select_conflicts
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
@@ -58,25 +56,6 @@ class ChangedProfile:
 
     branch: Branch
     profile_id: str
-
-
-async def _select_the_branch_for_each_conflict(
-    db: InfrahubDatabase, default_branch: Branch, branch: Branch
-) -> list[str]:
-    """Update the diff of the branch, select the branch for each of its conflicts, and return the path of each one."""
-    component_registry = get_component_registry()
-    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
-    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=branch)
-    diff = await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
-    conflicts = [
-        (path, conflict)
-        async for path, conflict in diff_repository.get_all_conflicts_for_diff(
-            diff_branch_name=branch.name, diff_id=diff.uuid
-        )
-    ]
-    for _, conflict in conflicts:
-        await diff_repository.update_conflict_by_id(conflict_id=conflict.uuid, selection=ConflictSelection.DIFF_BRANCH)
-    return [path for path, _ in conflicts]
 
 
 class TestChangedProfileValueOfARemovedAttribute:
@@ -137,8 +116,11 @@ class TestChangedProfileValueOfARemovedAttribute:
     ) -> None:
         changed = changed_profiles[case.name]
         conflict_path = f"data/{changed.profile_id}/color/value"
-        conflict_paths = await _select_the_branch_for_each_conflict(
-            db=db, default_branch=default_branch_scope_class, branch=changed.branch
+        conflict_paths = await select_conflicts(
+            db=db,
+            default_branch=default_branch_scope_class,
+            branch=changed.branch,
+            selection=ConflictSelection.DIFF_BRANCH,
         )
         assert conflict_paths == [conflict_path]
         before = await read_branch_state(db=db, branch_name=changed.branch.name)

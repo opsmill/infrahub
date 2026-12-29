@@ -75,6 +75,10 @@ attribute changes, so `ChangelogHfidResolver` (`hfid_resolver.py`) fills them af
 - a node or peer whose kind was dropped by a schema migration stays unresolved, even when the diff
   records its HFID, and never joins the batch, so it cannot fail the load for the others
 
+After a rebase, a changelog names an attribute that either branch renamed as the rebased branch
+does. The rebase passes these names as `attribute_renames` of `build_diff_changelog_collector`,
+because the diff was calculated before the rename reached the branch.
+
 ## Reading labels
 
 `NodeLabelLoader` (`core/changelog/enrichment.py`) is the single entry point for label reads. Its

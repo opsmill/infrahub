@@ -1,6 +1,6 @@
 # Branch Status Enforcement
 
-> Part of: `dev/knowledge/backend/` | Related: [architecture.md](architecture.md), [mutations.md](mutations.md)
+> Part of: `dev/knowledge/backend/` | Related: [architecture.md](architecture.md), [mutations.md](mutations.md), [schema-change-rebase.md](schema-change-rebase.md)
 
 How Infrahub enforces read-only constraints on branches based on their lifecycle status.
 
@@ -53,33 +53,30 @@ refuses a write on the branch with the error of a `NEED_REBASE` branch, and with
   (`STATUSES_THAT_ACCEPT_A_REBASE`), such as a branch whose merge saved `MERGING` after the rebase read the branch.
   It raises a `ValidationError` (`The rebase of branch '<name>' cannot start, because the status of the branch is
   <status>. The branch is unchanged.`) and writes nothing.
-- A refusal by the checks of the rebase, or an error before `branched_from` moves, sets the status back to
-  `status_before_rebase` and clears both properties. An error while the edges of the branch move, or in the
-  transaction that moves `branched_from`, first sets the start times of the edges and `branched_from` back
-  (`MergeRollbackHandler` with `RebaseGraphReverter` and `RebaseStateRestorer`).
-- Before that rollback, the rebase reads the branch again from the database (`RebaseOrchestrator._end_failed_move`),
-  because the database can commit the transaction that moves `branched_from` and the move still raise, for example
-  when the connection drops before the reply to the commit:
-  - The stored `branched_from` is the rebase time: no rollback runs, because it would not revert every write of
-    that transaction. The rebase calls `StoppedRebaseEnder.end`, which finishes the branch as after failed
-    migrations.
-  - The read fails: neither the rollback nor the end runs. The branch keeps `rebase_started_at`, and the next
-    rebase of the branch or the merge watcher ends the rebase ([What ends a stopped rebase](#what-ends-a-stopped-rebase)).
-- Once `branched_from` has moved, a rebase that succeeds sets `OPEN` and clears both properties
-  (`RebaseBranchStateStore.open`). The rebase task then runs the graph migrations of the branch (`migrate_branch`).
-- A rebase whose migrations fail after `branched_from` moved, a rebase whose move raised after the database
-  committed it, and the end of a stopped rebase that had moved the branch, are followed by no graph migration of
-  the branch. They clear both properties with
+- A refusal by the checks of the rebase, or an error or a cancellation before the rebase holds the global graph
+  lock, sets the status back to `status_before_rebase` and clears both properties. An application that is still
+  `running` is closed as `rolled_back` first, so that a worker that stops in between leaves a start time that another
+  end reads.
+- An error or a cancellation under the global graph lock reads the branch again from the database, then calls
+  `StoppedRebaseEnder.end_under_graph_lock` (`RebaseOrchestrator._end_failed_rebase`), because the database can commit
+  a transaction whose reply never arrives. The rebase is rolled back or finished by the rules of [What ends a stopped
+  rebase](#what-ends-a-stopped-rebase). When the read or the end fails, the branch keeps `rebase_started_at`, and the
+  next rebase of the branch or the merge watcher ends the rebase.
+- A rebase that succeeds sets `OPEN` and clears both properties (`RebaseBranchStateStore.open`). The rebase task then
+  runs the graph migrations of the branch (`migrate_branch`).
+- A rebase that `StoppedRebaseEnder` finishes clears both properties with
   `RebaseBranchStateStore.open_unless_upgrade_needed`: the branch becomes `OPEN`, unless its status from before the
-  rebase is `NEED_UPGRADE_REBASE`, which it then keeps until a rebase that succeeds.
+  rebase is `NEED_UPGRADE_REBASE`, which it then keeps until a rebase that succeeds. The ender runs no graph migration
+  of the branch. When the rebase that raised the error is the one that is finished, its task runs them.
 
 Each write of `RebaseBranchStateStore` is one statement on the `Branch` vertex, in `core/query/branch.py`:
 `RebaseStateStartQuery`, `RebaseStateRestoreQuery`, `RebaseStateEndQuery` and `BranchStatusOutsideRebaseSetQuery`.
 
 - The statement takes the write lock of the vertex, then reads the stored status and the two stored properties. It
   does not read them from the branch object of its caller, which a rebase holds for minutes.
-- It sets only the status, the two properties, the schema hash at the end of a rebase that moved the branch, the
-  `branched_from` that the rollback of a rebase sets back, `updated_at` and `updated_by`. A description or a schema
+- It sets only the status, the two properties, the schema hash at the end of a rebase that moved the branch, with
+  `schema_changed_at` when that hash differs from the stored one, the `branched_from` that the rollback of a rebase sets
+  back, `updated_at` and `updated_by`. A description or a schema
   hash that another writer saved during the rebase stays.
 - After the statement, the branch object of the caller holds the stored values of the properties that the statement
   sets.
@@ -111,12 +108,12 @@ replaces it as described above.
 
 A rebase holds the lock of its branch in the namespace `branch-rebase` (`BRANCH_REBASE_LOCK_NAMESPACE`) from
 before it sets `NEED_REBASE` until it ends. It takes the global graph lock after its checks and holds it until the
-branch is `OPEN`, so the migrations of the rebase run under that lock. The deletion task of a branch holds the
+branch is `OPEN`, so the steps of the rebase and its rollback run under that lock. The deletion task of a branch holds the
 same lock while it deletes the branch ([Requests refused while a rebase has not
 ended](#requests-refused-while-a-rebase-has-not-ended)).
 
-Every rebase runs its schema migrations in the process that runs the rebase (`build_rebase_orchestrator` builds
-the runner with `MigrationExecutor.DIRECT`). The migrations are a subflow run of the rebase, not a run that the
+Every rebase runs its schema migrations in the process that runs the rebase (`build_rebase_step_applier` gets
+a runner with `MigrationExecutor.DIRECT`). The migrations are a subflow run of the rebase, not a run that the
 task manager gives to a worker, so they stop when the worker of the rebase stops or when the run of the rebase is
 cancelled. A rebase whose lock a worker that is not active holds therefore has no migration that still writes, and
 the end of that rebase does not open a branch that another worker migrates.
@@ -136,12 +133,14 @@ until its own recovery or the `clean-up-deadlocks` task deletes it: see [The loc
 apply](schema-change-apply.md#the-locks-of-an-apply).
 
 Known limit: the end of a stopped rebase deletes the global locks of any holder that is not an active worker, so it can
-still delete the lock of a worker that misses its heartbeats.
+still delete the lock of a worker that misses its heartbeats. That worker finds out at its next write that needs the
+start time of its rebase ([A rebase that another worker ended](#a-rebase-that-another-worker-ended)).
 
 Before it takes the rebase lock, every rebase deletes the two `diff-update` locks of the branch, the incremental one and
 the full one, when their holder is not an active worker, because a worker that stopped during the diff update of the
-branch holds them and the rebase requests that diff update after it sets `NEED_REBASE`. `DiffLocker` gives the names of
-the two locks.
+branch holds them and the rebase requests that diff update after it sets `NEED_REBASE`. The end of a stopped rebase
+deletes them under the same condition, because a rebase holds the full one from the read of its diff until it ends.
+`DiffLocker.get_cache_keys` gives the keys of the two locks.
 
 Before that deletion, and before it reads the state of a rebase, a rebase refuses a branch whose staged schema
 change has an apply that runs or that stopped (`StagedApplyGate.refuse_unfinished_apply`, which
@@ -212,28 +211,36 @@ The mutations of this list read the branch from the database, not from the branc
 
 `RebaseLocker.lock` deletes a rebase lock whose holder is not an active worker, takes the lock and reads the
 branch again. When the branch still holds `rebase_started_at`, the caller that holds the lock calls
-`StoppedRebaseEnder.end`. A rebase that ends its own branch after a failure holds the global graph lock already, so it
+`StoppedRebaseEnder.end`. A rebase that ends its own branch after an error holds the global graph lock already, so it
 calls `StoppedRebaseEnder.end_under_graph_lock`. Both do the same to the branch:
 
-- `branched_from` is earlier than `rebase_started_at`, so the branch had not moved: the ender sets the start
-  times of the moved edges back and restores the status.
-- `branched_from` is `rebase_started_at` or later, so the branch had moved: the ender deletes the edges of the
-  branch that ended before the rebase time, removes the stored start times and sets `OPEN`, or
-  `NEED_UPGRADE_REBASE` when that is the status from before the rebase. It runs no migration, so a migration that
-  the stopped rebase had not run stays not run, and a migration that was running stays incomplete.
+- The rebase has an application that is `applied`: the ender finishes the rebase. It deletes the edges of the branch that
+  ended at or before the rebase time, removes the stored start times, loads the stored schema of the branch into its
+  process, and saves the hash of that schema with the status `OPEN`, or `NEED_UPGRADE_REBASE` when that is the status
+  from before the rebase.
+- The rebase has an application with another status: the ender rolls the rebase back, also when `branched_from` has
+  moved and steps have run. The branch gets its data, its schema, its `branched_from` and its status from before the
+  rebase. When a part of the rollback fails, the ender raises `RebaseNotEndedError` and the branch keeps
+  `rebase_started_at`, so a later end rolls back what is left.
+- The rebase has no application, because it applied no schema change, and `branched_from` is `rebase_started_at` or
+  later: the ender finishes the rebase, with the schema hash that the branch holds.
+- The rebase has no application, and `branched_from` is earlier than `rebase_started_at`: the ender sets the start times
+  of the moved edges and the status back.
+
+An application is the one of the stopped rebase when its time is not before `rebase_started_at`. The ender runs no
+step. [Schema Changes at Rebase](schema-change-rebase.md#when-a-rebase-fails-or-stops) describes the parts of the
+rollback.
 
 Known limit: `_rebase_branch` submits the IPAM reconciliation, and its callers send the events and submit the
-recomputes, the profile refreshes and the refresh of the diffs, only when `RebaseOrchestrator.rebase` returns. A
-rebase that stops or raises after the branch moved, its last cleanup passes included, is therefore followed by none
-of them.
+recomputes, the profile refreshes and the refresh of the diffs, only when `RebaseOrchestrator.rebase` returns. When a
+worker stops after the application is `applied`, or after a rebase with no application moved the branch, another process
+finishes the rebase and none of this work runs. `end_stopped_rebase` and the next rebase of the branch then log a
+warning (`describe_work_left_out_of_finished_rebase`). That next rebase recomputes what the changes of the branch
+affect, and not what the changes of the default branch that the stopped rebase brought in affect. When the worker stops
+during this work, the branch is already `OPEN` and holds no `rebase_started_at`, so nothing ends the work or logs a warning.
 
-Known limit: when the rebase stopped after the branch moved and before its schema update, the ender saves the
-schema hash that the branch holds, which is the one from before the rebase, although the stored schema of the
-branch then holds the schema changes of the default branch. Each process therefore keeps the schema that it holds
-for the branch until the process restarts or the schema of the branch changes.
-
-The comparison holds because `rebase_started_at` is later than the `branched_from` from before the rebase, and the
-rebase time is never earlier than `rebase_started_at`. Two workers can write `branched_from` and `rebase_started_at`,
+The two comparisons with `rebase_started_at` hold because it is later than the `branched_from` from before the rebase,
+and the rebase time is never earlier than it. Two workers can write `branched_from` and `rebase_started_at`,
 each with its own clock, so `RebaseStateStartQuery` compares the two as times and writes nothing when the start time
 is not later: the start of the rebase is then refused. The rebase time is the end
 time of the diff of the branch, and a diff request that finds an update of that diff in progress returns the diff of
@@ -255,6 +262,22 @@ runs does not write the key again once it is absent. When the cache loses its da
 therefore reads as stopped once the grace period has passed, and the merge watcher ends it while its worker still
 writes the branch. Every lock that the processes of Infrahub share is such a key, the global graph lock included,
 so the same loss also lets a second merge or rebase take the global graph lock while the first one still runs.
+
+### A rebase that another worker ended
+
+A worker that misses its heartbeats can still run its rebase while another worker ends that rebase as a stopped one, and
+a later rebase of the branch can start. `rebase_started_at` tells the first worker that its rebase has ended:
+
+- `BranchedFromMover.move` and the statements that open a branch or set its status back write nothing when the database
+  does not hold the start time of that rebase, and raise a `ValueError`.
+- `MergeApplicationCompleteQuery` sets an application to `applied` only when its status is `running`, so an application
+  that was rolled back stays `rolled_back`.
+- `RebaseOrchestrator._end_failed_rebase` reads the branch. When the branch holds another start time or none, and its
+  `branched_from` is not the rebase time, it ends nothing and raises `RebaseEndedByAnotherWorkerError`.
+- `hold_lock` (`core/rebase/held_lock.py`) logs a warning when a lock of the rebase was lost before its release, so the
+  result or the error of the rebase reaches the caller.
+
+Known limit: the first worker can finish the write that it started before the rollback, and nothing undoes that write.
 
 ### The rebase of an upgrade
 
@@ -284,6 +307,10 @@ its branch.
   branch: it prints a line that says so and that ends with `FAILED`, and raises `typer.Exit(1)`, so the task history
   cleanup of Step 7/7 does not run. Each branch keeps `NEED_UPGRADE_REBASE`, and a second run of the command rebases
   the branches. Without this stop, a worker would read each rebase of the command as stopped.
+- A branch whose rebase is refused or rolled back is printed as `FAILED`, and the command still ends with exit code 0.
+  When a rebase raises another error, could not be ended, or is followed by a graph migration that fails, which does
+  not undo the rebase, the command prints the traceback, rebases the next
+  branches, then raises `typer.Exit(1)`, so Step 7/7 does not run.
 - Each write that fails is logged as `Heartbeat refresh failed` on the `infrahub` logger, which the command shows
   with `--verbose`, and the thread tries again. A worker reads the command as not active once 15 seconds have passed
   since the last write.

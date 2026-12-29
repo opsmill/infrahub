@@ -60,7 +60,7 @@ async def schema_validate_migrations(message: SchemaValidateMigrationData) -> li
             responses.append(result)
         elif isinstance(result, Exception) and isinstance(constraint, SchemaUpdateConstraintInfo):
             log.error(
-                f"The validation of {constraint.constraint_name} on {constraint.path.get_path()} failed",
+                _describe_failed_validation(constraint_name=constraint.constraint_name, schema_path=constraint.path),
                 exc_info=result,
             )
             responses.append(
@@ -71,6 +71,10 @@ async def schema_validate_migrations(message: SchemaValidateMigrationData) -> li
         else:
             raise TypeError(f"A schema validation task returned {result!r}, which is neither a response nor an error")
     return responses
+
+
+def _describe_failed_validation(*, constraint_name: str, schema_path: SchemaPath) -> str:
+    return f"The validation of {constraint_name} on {schema_path.get_path()} failed"
 
 
 @task(
@@ -110,6 +114,9 @@ async def schema_path_validate(
         # A checker can raise any error, and the response reports it so that the validation fails and the task
         # does not, which also means that the task never retries a transient error.
         except Exception as exc:  # noqa: BLE001
+            get_run_logger().exception(
+                _describe_failed_validation(constraint_name=constraint_name, schema_path=schema_path)
+            )
             return SchemaValidatorPathResponseData(
                 error=str(exc), constraint_name=constraint_name, schema_path=schema_path
             )

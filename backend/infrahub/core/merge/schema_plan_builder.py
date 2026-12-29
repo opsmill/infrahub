@@ -107,13 +107,10 @@ class MergeSchemaPlanBuilder:
     async def _read_schema(self, *, branch: Branch, applied: AppliedSchemaChanges, at: Timestamp) -> SchemaBranch:
         """Return the schema of the branch at `at`: the current one unless the branch applied a schema change after `at`."""
         if applied.highest_version == applied.highest_version_at_or_before:
-            return await self.current_schemas.read_schema(branch_name=branch.name)
-        return await self._load_stored_schema(branch=branch, at=at)
-
-    async def _load_stored_schema(self, *, branch: Branch, at: Timestamp) -> SchemaBranch:
-        schema = await self.schema_reader.load_schema(branch=branch, at=at)
-        # A refresh of the registry deletes from its shared cache the node schemas that no current branch uses.
-        return schema.duplicate_with_own_cache(name=branch.name)
+            schema = await self.current_schemas.read_schema(branch_name=branch.name)
+            # A refresh of the registry deletes from its shared cache the node schemas that no registered schema uses.
+            return schema.duplicate_with_own_cache(name=branch.name)
+        return await self.schema_reader.load_schema(branch=branch, at=at)
 
     async def build(self, *, branch: Branch, default_branch: Branch, at: Timestamp) -> MergeSchemaPlan:
         """Plan the steps from the schema changes and the schemas of both branches at `at`, without writing anything.
@@ -130,7 +127,7 @@ class MergeSchemaPlanBuilder:
         selections = await self.selection_reader.read(branch=branch)
 
         if branch_changes.schema_changes or default_branch_changes.schema_changes:
-            ancestor_schema = await self._load_stored_schema(branch=default_branch, at=Timestamp(branched_from))
+            ancestor_schema = await self.schema_reader.load_schema(branch=default_branch, at=Timestamp(branched_from))
             resolutions = selections.resolve(ancestor_schema=ancestor_schema)
             plan = self.planner.plan(
                 ancestor_schema=ancestor_schema,

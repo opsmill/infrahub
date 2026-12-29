@@ -215,8 +215,8 @@ async def _upgrade_execute(
     """Execute the full upgrade sequence with structured step output.
 
     Raises:
-        typer.Exit: If a database migration or the core schema update fails, or if the command cannot write its
-            heartbeat before it rebases the branches.
+        typer.Exit: If a database migration or the core schema update fails, if the command cannot write its
+            heartbeat before it rebases the branches, or if the rebase of a branch raises an unexpected error.
 
     """
     console.log("[bold]Step 1/7: Database migrations[/bold]")

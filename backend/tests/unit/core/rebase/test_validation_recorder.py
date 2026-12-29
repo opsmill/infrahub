@@ -70,6 +70,11 @@ SERIAL_NOT_CHECKED = errored_outcome(constraint_name="attribute.optional.update"
 SERIAL_HAS_DUPLICATES_TEXT = (
     "The validation attribute.unique.update of the attribute 'serial' of 'InfraDevice' failed for 2 objects."
 )
+SERIAL_NOT_CHECKED_TEXT = (
+    "The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' could not run."
+)
+FIX_THE_NODES = "Fix the objects that fail these validations, and rebase the branch again."
+RUN_THE_VALIDATIONS_AGAIN = "Rebase the branch again to run the validations that could not run."
 
 
 @dataclass(frozen=True)
@@ -178,7 +183,60 @@ async def test_rebase_refused_by_a_step_stores_its_outcomes_before_its_applicati
     assert rebase.stored_validations() == ({"step-0": [], "step-1": [SERIAL_HAS_DUPLICATES]}, [SERIAL_HAS_DUPLICATES])
 
 
-async def test_refusal_for_a_data_constraint_names_each_validation_that_did_not_pass(
+async def test_rebase_refused_by_a_step_whose_validation_could_not_run_does_not_tell_the_user_to_fix_nodes(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    rebase = build_gate(
+        equivalence_base_schema,
+        step_outcomes={BRANCH_SCHEMA_CHANGE_ID: [SERIAL_NOT_CHECKED]},
+        data_outcomes=(SERIAL_IS_SET,),
+    )
+
+    with pytest.raises(MergeSchemaChangesRefusedError) as raised:
+        await rebase.check()
+
+    assert raised.value.message == (
+        f"Schema change 'schema_change_101' (version 101): {SERIAL_NOT_CHECKED_TEXT}\n{RUN_THE_VALIDATIONS_AGAIN}"
+    )
+
+
+@dataclass(frozen=True)
+class DataRefusalCase:
+    name: str
+    data_outcomes: tuple[ValidationOutcome, ...]
+    refusal_lines: tuple[str, ...]
+    """The lines after the first one."""
+
+
+DATA_REFUSAL_CASES: list[DataRefusalCase] = [
+    DataRefusalCase(
+        name="failed",
+        data_outcomes=(SERIAL_HAS_DUPLICATES, SERIAL_IS_SET),
+        refusal_lines=(SERIAL_HAS_DUPLICATES_TEXT, FIX_THE_NODES),
+    ),
+    DataRefusalCase(
+        name="could_not_run",
+        data_outcomes=(SERIAL_IS_SET, SERIAL_NOT_CHECKED),
+        refusal_lines=(SERIAL_NOT_CHECKED_TEXT, RUN_THE_VALIDATIONS_AGAIN),
+    ),
+    DataRefusalCase(
+        name="failed_and_could_not_run",
+        data_outcomes=(SERIAL_HAS_DUPLICATES, SERIAL_IS_SET, SERIAL_NOT_CHECKED),
+        refusal_lines=(SERIAL_HAS_DUPLICATES_TEXT, SERIAL_NOT_CHECKED_TEXT, FIX_THE_NODES, RUN_THE_VALIDATIONS_AGAIN),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", DATA_REFUSAL_CASES, ids=lambda case: case.name)
+def test_refusal_for_a_data_constraint_names_each_validation_that_did_not_pass_then_gives_the_advice_for_each_result(
+    case: DataRefusalCase,
+) -> None:
+    refusal = refuse_rebase_for_data_constraints(validations=case.data_outcomes, has_stored_details=True)
+
+    assert refusal.message.split("\n") == ["Cannot rebase because data constraints failed.", *case.refusal_lines]
+
+
+async def test_rebase_refused_by_the_data_stores_its_outcomes_without_the_text_of_an_error(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     rebase = build_gate(
@@ -190,12 +248,6 @@ async def test_refusal_for_a_data_constraint_names_each_validation_that_did_not_
     with pytest.raises(MergeRefusedError) as raised:
         await rebase.check()
 
-    assert raised.value.message == (
-        "Cannot rebase because data constraints failed.\n"
-        f"{SERIAL_HAS_DUPLICATES_TEXT}\n"
-        "The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' could not run.\n"
-        "Fix the objects that fail these validations, and rebase the branch again."
-    )
     assert rebase.stored_validations() == (
         {"step-0": [], "step-1": []},
         [SERIAL_HAS_DUPLICATES, SERIAL_IS_SET, SERIAL_NOT_CHECKED],

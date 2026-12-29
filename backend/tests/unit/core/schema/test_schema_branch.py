@@ -88,6 +88,42 @@ def test_purge_unused_cache_entries_keeps_only_the_node_schemas_of_the_kinds_of_
     }
 
 
+def test_schema_moved_to_another_cache_adds_the_node_schemas_that_its_kinds_use_and_leaves_its_previous_cache(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    other_branch = SchemaBranch(cache={}, name="other")
+    other_branch.load_schema(schema=car_person_schema_root)
+    other_branch.load_schema(
+        schema=SchemaRoot(
+            nodes=[{"name": "Bike", "namespace": "Test", "attributes": [{"name": "name", "kind": "Text"}]}]
+        )
+    )
+    schema_branch = other_branch.duplicate(name="main")
+    schema_branch.delete(name="TestBike")
+    expected = {name: schema_branch.get(name=name).model_dump() for name in schema_branch.all_names}
+    cache: dict[str, MainSchemaTypes] = {}
+
+    schema_branch.move_to_cache(cache=cache)
+
+    assert set(cache) == {*schema_branch.nodes.values(), *schema_branch.generics.values()}
+    assert {name: schema_branch.get(name=name).model_dump() for name in schema_branch.all_names} == expected
+    assert other_branch.get(name="TestBike").name == "Bike"
+
+
+def test_schema_moved_to_another_cache_gives_the_order_of_its_choices_to_the_node_schema_that_the_cache_holds() -> None:
+    cache: dict[str, MainSchemaTypes] = {}
+    other_branch = SchemaBranch(cache=cache, name="other")
+    other_branch.load_schema(schema=_widget_schema(choices=list(reversed(_processed_status_choices()))))
+    schema_branch = SchemaBranch(cache={}, name="main")
+    schema_branch.load_schema(schema=_widget_schema(choices=_processed_status_choices()))
+
+    schema_branch.move_to_cache(cache=cache)
+
+    assert schema_branch.nodes["TestingWidget"] == other_branch.nodes["TestingWidget"]
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == _processed_status_choices()
+
+
 def test_validate_names_rejects_double_underscore_in_attribute_name() -> None:
     schema = SchemaBranch(cache={}, name="test")
     schema.load_schema(

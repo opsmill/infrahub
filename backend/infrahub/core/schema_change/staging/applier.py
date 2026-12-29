@@ -263,7 +263,6 @@ class StagedSchemaChangeApplier:
             await self.update_executor.execute(
                 branch=apply.branch,
                 origin_schema=origin_schema,
-                rollback_schema=origin_schema,
                 candidate_schema=candidate.schema,
                 at=at,
                 context=context,

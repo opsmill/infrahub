@@ -1,1 +1,1 @@
-Changed how Infrahub reports an error from a data constraint check during a rebase so the message reads `Error validating <constraint> on <kind>` and the log retains the original error.
+Changed how Infrahub reports an error from a data constraint check during a rebase so the message names the validation and what it checks, for example `The validation attribute.regex.update of the attribute 'slug' of 'InfraSite' could not run.`, and the log of the `Validate schema migrations` task retains the original error.

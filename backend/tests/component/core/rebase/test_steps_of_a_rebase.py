@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, override
 
 import pytest
 
-from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID, InfrahubKind
@@ -19,32 +17,28 @@ from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier, StepsCompletion, StepsFinalCheck
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
+from infrahub.core.merge.schema_step_applier import StepsCompletion
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
-from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseRolledBackError
+from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError
 from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
-from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaChangesRefusedError, RebaseNotEndedError
 from tests.component.core.rebase.helpers import (
     REBASE_DEADLINE_SECONDS,
     USER_ID,
-    DelegatingGraphRebaser,
-    EnderOfAStoppedWorker,
     build_context,
     build_ender,
     build_orchestrator,
-    build_orchestrator_whose_removal_stops,
     read_hash_of_schema_in_database,
+    read_rebase_application,
     replace_collaborators,
+    replace_in_step_applier,
 )
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.branch_state import read_branch_state
@@ -59,8 +53,7 @@ if TYPE_CHECKING:
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.models import SchemaBranchHash
     from infrahub.core.rebase.orchestrator import RebaseOrchestrator
-    from infrahub.core.rebase.protocols import SchemaGate, StepApplierBuilder
-    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
+    from infrahub.core.rebase.protocols import SchemaGate
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
     from tests.adapters.lock import LockTimeline
@@ -78,27 +71,18 @@ NUMBER = {
     "parameters": {"start_range": 10, "end_range": 99},
 }
 
-ROLLED_BACK_BRANCH = "rolled-back-then-rebased"
-APPLIED_BRANCH = "applied-then-stopped"
 FAILED_COMPLETION_BRANCH = "fails-after-the-completion"
-FAILED_DELETION_BRANCH = "fails-in-the-deletion"
-FAILED_REMOVAL_BRANCH = "fails-in-the-removal"
 FAILED_OPENING_BRANCH = "fails-after-the-opening"
 ENDED_BY_ANOTHER_WORKER_BRANCH = "ended-by-another-worker"
 RECALCULATED_DIFF_BRANCH = "diff-recalculated-during-the-rebase"
 BRANCH_NAMES = (
-    ROLLED_BACK_BRANCH,
-    APPLIED_BRANCH,
     FAILED_COMPLETION_BRANCH,
-    FAILED_DELETION_BRANCH,
-    FAILED_REMOVAL_BRANCH,
     FAILED_OPENING_BRANCH,
     ENDED_BY_ANOTHER_WORKER_BRANCH,
     RECALCULATED_DIFF_BRANCH,
 )
 
 RENAMES_OF_THE_DEFAULT_BRANCH = {WIDGET_KIND: {"color": "shade"}, f"Profile{WIDGET_KIND}": {"color": "shade"}}
-ROLLED_BACK_TEXT = "The rebase was rolled back and the branch is unchanged. Rebase the branch again."
 
 
 @dataclass(frozen=True)
@@ -112,16 +96,6 @@ class ChangedBranch:
 
 class RebaseFailedError(Exception):
     """The error of a part of a rebase that did its work before it raised."""
-
-
-class FailingFinalCheck(StepsFinalCheck):
-    """A final check that always finds a widget schema that is not the planned one."""
-
-    @override
-    async def check(
-        self, *, application_id: str, gate_result: MergeSchemaGateResult, step_timestamps: Sequence[Timestamp]
-    ) -> None:
-        raise MergeFinalCheckFailedError(outcomes=(), differing_kinds=[WIDGET_KIND], step_timestamps=step_timestamps)
 
 
 class FailingCompletion(StepsCompletion):
@@ -221,18 +195,6 @@ class GateBeforeARecalculation:
         return gate_result
 
 
-class FailingDeletionGraphRebaser(DelegatingGraphRebaser):
-    @override
-    async def delete_closed_edges(self, *, branch: Branch, at: Timestamp) -> int:
-        raise RebaseFailedError("The deletion of the closed edges failed")
-
-
-class FailingRemovalGraphRebaser(DelegatingGraphRebaser):
-    @override
-    async def remove_start_times(self, *, branch: Branch) -> int:
-        raise RebaseFailedError("The removal of the start times failed")
-
-
 class FailingOpeningStateStore(RebaseBranchStateStore):
     """A state store that raises once the branch is stored as open."""
 
@@ -245,50 +207,12 @@ class FailingOpeningStateStore(RebaseBranchStateStore):
 def fail_after_the_completion(orchestrator: RebaseOrchestrator, db: InfrahubDatabase) -> RebaseOrchestrator:
     return replace_collaborators(
         orchestrator,
-        build_step_applier=_replace_in_step_applier(orchestrator.build_step_applier, completion=FailingCompletion),
-    )
-
-
-def fail_in_the_deletion(orchestrator: RebaseOrchestrator, db: InfrahubDatabase) -> RebaseOrchestrator:
-    return replace_collaborators(
-        orchestrator, graph_rebaser=FailingDeletionGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser)
-    )
-
-
-def fail_in_the_removal(orchestrator: RebaseOrchestrator, db: InfrahubDatabase) -> RebaseOrchestrator:
-    return replace_collaborators(
-        orchestrator, graph_rebaser=FailingRemovalGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser)
+        build_step_applier=replace_in_step_applier(orchestrator.build_step_applier, completion=FailingCompletion),
     )
 
 
 def fail_after_the_opening(orchestrator: RebaseOrchestrator, db: InfrahubDatabase) -> RebaseOrchestrator:
     return replace_collaborators(orchestrator, state_store=FailingOpeningStateStore(db=db, branch_registry=registry))
-
-
-def _replace_in_step_applier(
-    build_step_applier: StepApplierBuilder,
-    *,
-    final_check: StepsFinalCheck | None = None,
-    completion: Callable[[StepsCompletion], StepsCompletion] | None = None,
-) -> StepApplierBuilder:
-    """Return a builder of the same step applier, with another final check, or with a completion built from its own."""
-
-    def build(*, branched_from: Timestamp) -> MergeSchemaStepApplier:
-        applier = build_step_applier(branched_from=branched_from)
-        assert isinstance(applier, MergeSchemaStepApplier)
-        return MergeSchemaStepApplier(
-            step_runner=applier.step_runner,
-            scope_resolver=applier.scope_resolver,
-            records=applier.records,
-            metadata_store=applier.metadata_store,
-            final_check=final_check or applier.final_check,
-            completion=completion(applier.completion) if completion else applier.completion,
-            schema_manager=applier.schema_manager,
-            branches=applier.branches,
-            clock=applier.clock,
-        )
-
-    return build
 
 
 @dataclass(frozen=True)
@@ -304,12 +228,6 @@ FAILURE_OF_AN_APPLIED_REBASE_CASES = [
         name="after_the_completion_was_committed",
         branch_name=FAILED_COMPLETION_BRANCH,
         fail=fail_after_the_completion,
-    ),
-    FailureOfAnAppliedRebaseCase(
-        name="deletion_of_the_closed_edges", branch_name=FAILED_DELETION_BRANCH, fail=fail_in_the_deletion
-    ),
-    FailureOfAnAppliedRebaseCase(
-        name="removal_of_the_start_times", branch_name=FAILED_REMOVAL_BRANCH, fail=fail_in_the_removal
     ),
     FailureOfAnAppliedRebaseCase(
         name="after_the_branch_was_opened", branch_name=FAILED_OPENING_BRANCH, fail=fail_after_the_opening
@@ -328,24 +246,12 @@ def _widget_schema(*attributes: dict[str, Any], **properties: Any) -> SchemaRoot
     return SchemaRoot(**schema_file(kind_definition("Widget", attributes=attributes, **properties)))
 
 
-async def _read_application(db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
-    application = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=branch_name)
-    assert application is not None
-    return application
-
-
-async def _assert_write_is_accepted(db: InfrahubDatabase, cache: MemoryCache, branch_name: str) -> None:
-    """Run the check that precedes each write on a branch, which raises when the branch does not accept a write."""
-    checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache))
-    await checker.check(branch=await Branch.get_by_name(db=db, name=branch_name))
-
-
 async def _assert_branch_is_rebased(
     db: InfrahubDatabase, changed: ChangedBranch, schema_changed_at_before: str | None
 ) -> None:
     """Assert that the branch is open, that its application is applied, and that each widget has the fields of both schema changes."""
     stored = await Branch.get_by_name(db=db, name=changed.name)
-    application = await _read_application(db=db, branch_name=changed.name)
+    application = await read_rebase_application(db=db, branch_name=changed.name)
     assert application.application.status is SchemaChangeApplicationStatus.APPLIED
     assert [step.status for step in application.steps] == [SchemaChangeStepStatus.APPLIED] * 2
     assert (stored.status, stored.rebase_started_at, stored.branched_from) == (
@@ -385,10 +291,7 @@ async def _assert_branch_is_rebased(
 
 
 class TestStepsOfARebase:
-    """The tests share one database. The tests of the branch `ROLLED_BACK_BRANCH` run in order: only the last one leaves it rebased.
-
-    The last test of the class adds a schema change to the default branch.
-    """
+    """The tests share one database, and each test rebases a branch of its own."""
 
     @pytest.fixture(scope="class")
     async def changed_branches(
@@ -418,185 +321,6 @@ class TestStepsOfARebase:
         shade = renamed_attribute(branch=main, kind=WIDGET_KIND, attribute=COLOR, new_name="shade")
         await load_schema_on_branch(db=db, branch=main, schema=_widget_schema(shade, NUMBER))
         return changed_branches
-
-    async def test_rebase_whose_final_check_fails_raises_that_it_was_rolled_back_and_leaves_the_branch_as_before(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        changed_branches: dict[str, ChangedBranch],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        before = await read_branch_state(db=db, branch_name=ROLLED_BACK_BRANCH)
-        assert before.schema_hash is not None
-        branch = await Branch.get_by_name(db=db, name=ROLLED_BACK_BRANCH)
-        orchestrator = await build_orchestrator(
-            db=db, default_branch=default_branch_scope_class, branch=branch, cache=memory_cache
-        )
-        failing_orchestrator = replace_collaborators(
-            orchestrator,
-            build_step_applier=_replace_in_step_applier(
-                orchestrator.build_step_applier, final_check=FailingFinalCheck()
-            ),
-        )
-
-        expected_text = (
-            f"Failed to rebase branch '{ROLLED_BACK_BRANCH}': the final check failed. The stored schema differs from "
-            f"the planned schema for: '{WIDGET_KIND}'. {ROLLED_BACK_TEXT}"
-        )
-        with pytest.raises(RebaseRolledBackError, match=f"^{re.escape(expected_text)}$") as exc_info:
-            await failing_orchestrator.rebase(
-                context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
-            )
-
-        final_check_error = exc_info.value.__cause__
-        assert isinstance(final_check_error, MergeFinalCheckFailedError)
-        assert len(final_check_error.step_timestamps) == 2
-        assert await read_branch_state(db=db, branch_name=ROLLED_BACK_BRANCH) == before
-        assert await read_hash_of_schema_in_database(db=db, branch_name=ROLLED_BACK_BRANCH) == before.schema_hash.main
-        assert registry.schema.get_schema_branch(name=ROLLED_BACK_BRANCH).get_hash() == before.schema_hash.main
-        assert (branch.active_schema_hash, branch.schema_changed_at, branch.branched_from) == (
-            before.schema_hash,
-            before.schema_changed_at,
-            before.branched_from,
-        )
-        application = (await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)).application
-        assert (application.status, application.error) == (
-            SchemaChangeApplicationStatus.ROLLED_BACK,
-            expected_text,
-        )
-        await _assert_write_is_accepted(db=db, cache=memory_cache, branch_name=branch.name)
-        await verify_graph(db=db)
-
-    @pytest.mark.parametrize(
-        "status",
-        [
-            pytest.param(SchemaChangeApplicationStatus.RUNNING, id="running"),
-            pytest.param(SchemaChangeApplicationStatus.FAILED, id="failed"),
-        ],
-    )
-    async def test_end_rolls_back_a_rebase_that_stopped_after_its_steps_and_before_its_completion(
-        self,
-        status: SchemaChangeApplicationStatus,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        changed_branches: dict[str, ChangedBranch],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        before = await read_branch_state(db=db, branch_name=ROLLED_BACK_BRANCH)
-        assert before.schema_hash is not None
-        orchestrator = await build_orchestrator(
-            db=db,
-            default_branch=default_branch_scope_class,
-            branch=await Branch.get_by_name(db=db, name=ROLLED_BACK_BRANCH),
-            cache=memory_cache,
-        )
-        stopping_orchestrator = replace_collaborators(
-            orchestrator,
-            stopped_rebase_ender=EnderOfAStoppedWorker(ender=orchestrator.stopped_rebase_ender),
-            build_step_applier=_replace_in_step_applier(
-                orchestrator.build_step_applier, final_check=FailingFinalCheck()
-            ),
-        )
-        with pytest.raises(RebaseNotEndedError, match=WIDGET_KIND):
-            await stopping_orchestrator.rebase(
-                context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
-            )
-        stopped = await Branch.get_by_name(db=db, name=ROLLED_BACK_BRANCH)
-        assert stopped.status is BranchStatus.NEED_REBASE
-        assert stopped.branched_from != before.branched_from
-        assert (stopped.schema_hash, stopped.schema_changed_at) == (before.schema_hash, before.schema_changed_at)
-        assert await read_hash_of_schema_in_database(db=db, branch_name=ROLLED_BACK_BRANCH) != before.schema_hash.main
-        assert registry.schema.get_schema_branch(name=ROLLED_BACK_BRANCH).get_hash() == before.schema_hash.main
-        application = (await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)).application
-        assert application.status is SchemaChangeApplicationStatus.RUNNING
-        if status is SchemaChangeApplicationStatus.FAILED:
-            await build_rebase_application_repository(db=db).close_merge_application(
-                application_id=application.uuid, status=status, error="The rollback failed.", user_id=SYSTEM_USER_ID
-            )
-
-        outcome = await build_ender(db=db).end(branch=stopped, user_id=USER_ID)
-
-        assert outcome is StoppedRebaseOutcome.ROLLED_BACK
-        assert await read_branch_state(db=db, branch_name=ROLLED_BACK_BRANCH) == before
-        assert await read_hash_of_schema_in_database(db=db, branch_name=ROLLED_BACK_BRANCH) == before.schema_hash.main
-        assert registry.schema.get_schema_branch(name=ROLLED_BACK_BRANCH).get_hash() == before.schema_hash.main
-        application = (await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)).application
-        assert (application.status, application.error) == (
-            SchemaChangeApplicationStatus.ROLLED_BACK,
-            f"The rebase stopped before it ended. {ROLLED_BACK_TEXT}",
-        )
-        await _assert_write_is_accepted(db=db, cache=memory_cache, branch_name=stopped.name)
-        await verify_graph(db=db)
-
-    async def test_rebase_migrates_the_nodes_of_both_sides_and_replaces_the_application_of_the_earlier_rebase(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        changed_branches: dict[str, ChangedBranch],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        before = await read_branch_state(db=db, branch_name=ROLLED_BACK_BRANCH)
-        earlier_application = await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)
-        orchestrator = await build_orchestrator(
-            db=db,
-            default_branch=default_branch_scope_class,
-            branch=await Branch.get_by_name(db=db, name=ROLLED_BACK_BRANCH),
-            cache=memory_cache,
-        )
-
-        result = await orchestrator.rebase(
-            context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
-        )
-
-        application = await _read_application(db=db, branch_name=ROLLED_BACK_BRANCH)
-        assert application.application.uuid == result.application_id
-        assert (
-            await build_rebase_application_repository(db=db).get_merge_application(
-                branch=ROLLED_BACK_BRANCH, merge_at=Timestamp(earlier_application.application.at)
-            )
-            is None
-        )
-        assert result.attributes_renamed_by_branch == {}
-        assert result.attributes_renamed_by_default_branch == RENAMES_OF_THE_DEFAULT_BRANCH
-        await _assert_branch_is_rebased(
-            db=db, changed=changed_branches[ROLLED_BACK_BRANCH], schema_changed_at_before=before.schema_changed_at
-        )
-
-    async def test_end_finishes_a_rebase_that_stopped_after_its_application_was_applied(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        changed_branches: dict[str, ChangedBranch],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        """The process that ends the rebase holds the schema that the branch had before the rebase."""
-        before = await read_branch_state(db=db, branch_name=APPLIED_BRANCH)
-        assert before.schema_hash is not None
-        schema_before = registry.schema.get_schema_branch(name=APPLIED_BRANCH).duplicate_with_own_cache(
-            name=APPLIED_BRANCH
-        )
-        orchestrator = await build_orchestrator_whose_removal_stops(
-            db=db,
-            default_branch=default_branch_scope_class,
-            branch=await Branch.get_by_name(db=db, name=APPLIED_BRANCH),
-            cache=memory_cache,
-        )
-        with pytest.raises(RebaseNotEndedError, match=APPLIED_BRANCH):
-            await orchestrator.rebase(context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID)
-        registry.schema.set_schema_branch(name=APPLIED_BRANCH, schema=schema_before)
-        stopped = await Branch.get_by_name(db=db, name=APPLIED_BRANCH)
-        assert (stopped.status, stopped.schema_hash) == (BranchStatus.NEED_REBASE, before.schema_hash)
-
-        outcome = await build_ender(db=db).end(branch=stopped, user_id=USER_ID)
-
-        assert outcome is StoppedRebaseOutcome.FINISHED
-        await _assert_branch_is_rebased(
-            db=db, changed=changed_branches[APPLIED_BRANCH], schema_changed_at_before=before.schema_changed_at
-        )
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FAILURE_OF_AN_APPLIED_REBASE_CASES])
     async def test_rebase_that_fails_once_its_application_is_applied_is_finished_and_returns_its_result(
@@ -655,7 +379,7 @@ class TestStepsOfARebase:
         ):
             await replace_collaborators(
                 orchestrator,
-                build_step_applier=_replace_in_step_applier(
+                build_step_applier=replace_in_step_applier(
                     orchestrator.build_step_applier,
                     completion=lambda completion: CompletionAfterTheEndByAnotherWorker(
                         completion=completion, db=db, branch_name=branch_name
@@ -664,7 +388,7 @@ class TestStepsOfARebase:
             ).rebase(context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID)
 
         assert await read_branch_state(db=db, branch_name=branch_name) == before
-        application = (await _read_application(db=db, branch_name=branch_name)).application
+        application = (await read_rebase_application(db=db, branch_name=branch_name)).application
         assert application.status is SchemaChangeApplicationStatus.ROLLED_BACK
         assert registry.schema.get_schema_branch(name=branch_name).get_hash() == before.schema_hash.main
         await verify_graph(db=db)
@@ -724,37 +448,3 @@ class TestStepsOfARebase:
         await _assert_branch_is_rebased(
             db=db, changed=changed_branches[branch_name], schema_changed_at_before=before.schema_changed_at
         )
-
-    async def test_rebase_refused_for_an_attribute_that_both_branches_added_leaves_the_branch_as_before(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        changed_branches: dict[str, ChangedBranch],
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        branch = await create_branch(db=db, branch_name="refused")
-        for changed_branch, label in ((branch, "Weight"), (default_branch_scope_class, "Weight in kg")):
-            await load_schema_on_branch(
-                db=db,
-                branch=changed_branch,
-                schema=_widget_schema({"name": "weight", "kind": "Number", "optional": True, "label": label}),
-            )
-        before = await read_branch_state(db=db, branch_name=branch.name)
-        orchestrator = await build_orchestrator(
-            db=db, default_branch=default_branch_scope_class, branch=branch, cache=memory_cache
-        )
-
-        with pytest.raises(
-            MergeSchemaChangesRefusedError, match=re.escape("Both branches added the attribute 'weight'")
-        ) as exc_info:
-            await orchestrator.rebase(context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID)
-
-        assert await read_branch_state(db=db, branch_name=branch.name) == before
-        application = (await _read_application(db=db, branch_name=branch.name)).application
-        assert (application.status, application.error) == (
-            SchemaChangeApplicationStatus.REFUSED,
-            exc_info.value.message,
-        )
-        await _assert_write_is_accepted(db=db, cache=memory_cache, branch_name=branch.name)
-        await verify_graph(db=db)

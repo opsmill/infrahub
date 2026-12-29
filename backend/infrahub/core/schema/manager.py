@@ -175,7 +175,13 @@ class SchemaManager(NodeManager):
         return self._sdk_branches[schema_hash]
 
     def set_schema_branch(self, name: str, schema: SchemaBranch) -> None:
+        """Register the schema of a branch, and move it to the node cache that the registered schemas share.
+
+        A copy of the schema that was made before keeps the node cache that it had.
+        """
         schema.name = name
+        # A purge deletes from the shared cache only, so it would leave the unused node schemas of another cache in memory.
+        schema.move_to_cache(cache=self._cache)
         self._branches[name] = schema
         self._branch_hash_by_name[name] = schema.get_hash()
 
@@ -1056,6 +1062,9 @@ class SchemaManager(NodeManager):
     ) -> SchemaBranch:
         """Query all the node of type NodeSchema and GenericSchema from the database and convert them to their respective type.
 
+        A new schema has a node cache of its own until it is registered, so a purge of the registry deletes none of its
+        node schemas, while it is read or afterwards.
+
         Args:
             db: Database Driver
             branch: Name of the branch to load the schema from. Defaults to None.
@@ -1069,7 +1078,7 @@ class SchemaManager(NodeManager):
 
         """
         branch = await registry.get_branch(branch=branch, db=db)
-        schema = schema or SchemaBranch(cache=self._cache, name=branch.name)
+        schema = schema or SchemaBranch(cache={}, name=branch.name)
 
         # If schema_diff has been provided, we need to build the proper filters for the queries based on the namespace and the name of the object.
         # the namespace and the name will be extracted from the kind with the function `parse_node_kind`

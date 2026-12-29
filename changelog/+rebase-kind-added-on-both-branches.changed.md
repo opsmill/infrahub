@@ -1,0 +1,1 @@
+When both branches added a kind with the same values, a rebase now keeps only the kind of the default branch, so the ID of the kind changes on the branch and later changes of the kind on the default branch reach the branch at its next rebase; the objects that the branch created stay.

@@ -101,6 +101,11 @@ def kind_definition(
     }
 
 
+def without_menu_value(definition: dict[str, Any]) -> dict[str, Any]:
+    """Return the definition of a kind that does not say whether the menu shows the kind."""
+    return {name: value for name, value in definition.items() if name != "include_in_menu"}
+
+
 def attribute_id(branch: Branch, kind: str, name: str) -> str:
     """Return the ID that the schema of a branch in the registry gives an attribute of a kind."""
     return (

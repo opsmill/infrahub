@@ -174,9 +174,7 @@ NOT_CALCULATED = (
 )
 FAILING_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
 STAGE_AGAIN_ADVICE = "Stage the schema change again."
-VALIDATION_ERRORS_ADVICE = (
-    "Apply again; when a validation still cannot run, read its error in the task log of the apply."
-)
+VALIDATION_ERRORS_ADVICE = "Apply again; when a validation still cannot run, read its error in the log of the task 'Validate schema migrations'."
 CANCELLED_APPLY_FAILURE_EVENT = "The apply of a staged schema change failed after it was cancelled"
 UNRECORDED_END_EVENT = (
     "The end of the apply of a staged schema change was not recorded, because its application is no longer running"
@@ -537,7 +535,7 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
     assert apply.step is not None
     assert apply.step.candidate is not None
     (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
-    assert {key: value for key, value in execution.items() if key not in {"origin_schema", "rollback_schema"}} == {
+    assert {key: value for key, value in execution.items() if key != "origin_schema"} == {
         "branch": apply.branch,
         "candidate_schema": apply.step.candidate.schema,
         "at": UPDATE_AT,
@@ -561,7 +559,7 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
     ]
 
 
-async def test_update_receives_a_copy_of_the_schema_of_the_branch_as_its_origin_and_rollback_schema(
+async def test_update_receives_a_copy_of_the_schema_of_the_branch_as_its_origin_schema(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
@@ -574,7 +572,6 @@ async def test_update_receives_a_copy_of_the_schema_of_the_branch_as_its_origin_
     (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
     origin_schema = execution["origin_schema"]
     assert isinstance(origin_schema, SchemaBranch)
-    assert execution["rollback_schema"] is origin_schema
     assert origin_schema is not apply.step.origin_schema
     assert origin_schema.get_hash() == apply.step.origin_schema.get_hash()
 

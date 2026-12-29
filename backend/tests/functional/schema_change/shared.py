@@ -21,7 +21,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
-from tests.helpers.failing_migration import AttributeAddFailure, failing_attribute_add_migration
+from tests.helpers.failing_migration import MigrationFailure, failing_migration
 from tests.helpers.schema import RACK_SCHEMA
 from tests.helpers.schema.rack import CARD, SLOT
 from tests.helpers.schema_change import ApplicationWithMigrations, read_applications_with_migrations
@@ -401,10 +401,10 @@ class TestSchemaChangeBase(TestInfrahubApp):
     """Loads the rack schema on main, creates two power slots with a card each in a rack, then creates a branch."""
 
     @pytest.fixture
-    def fail_attribute_add_migration(self) -> Iterator[Callable[[AttributeAddFailure], None]]:
+    def fail_attribute_add_migration(self) -> Iterator[Callable[[MigrationFailure], None]]:
         """Replaces the migration that adds an attribute with one that fails as the test asks, until the test ends."""
         with contextlib.ExitStack() as failures:
-            yield lambda failure: failures.enter_context(failing_attribute_add_migration(failure=failure))
+            yield lambda failure: failures.enter_context(failing_migration(failure=failure))
 
     @pytest.fixture(scope="class")
     def schema_base(self) -> dict[str, Any]:

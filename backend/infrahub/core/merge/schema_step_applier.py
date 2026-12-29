@@ -135,7 +135,11 @@ class MergeSchemaStepApplier:
             raise ValueError(
                 "The plan of a merge with steps needs the schema of the default branch at the time the branch was created"
             )
-        schema_before = self.schema_manager.get_schema_branch(name=self.branches.target.name).duplicate()
+        target_name = self.branches.target.name
+        # The steps register other schemas, and a refresh of the registry then deletes the node schemas of this one.
+        schema_before = self.schema_manager.get_schema_branch(name=target_name).duplicate_with_own_cache(
+            name=target_name
+        )
 
         step_timestamps = await self._run_steps(
             gate_result=gate_result, merge_at=merge_at, context=context, user_id=user_id
@@ -143,7 +147,7 @@ class MergeSchemaStepApplier:
         await self.final_check.check(
             application_id=gate_result.application_id, gate_result=gate_result, step_timestamps=step_timestamps
         )
-        schema_after = self.schema_manager.get_schema_branch(name=self.branches.target.name)
+        schema_after = self.schema_manager.get_schema_branch(name=target_name)
         await self.completion.complete(
             application_id=gate_result.application_id,
             gate_result=gate_result,

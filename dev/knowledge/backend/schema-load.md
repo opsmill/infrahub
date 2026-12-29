@@ -3,7 +3,7 @@
 > Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [git-sync.md](git-sync.md)
 
 How a schema load combines the files with the stored schema when a file sets a field to `null`,
-leaves out a key, or leaves out `optional`, and how a merge and a rebase keep a value that the source
+leaves out a key, or leaves out `optional`, and what a merge and a rebase do with a value that a
 branch cleared.
 
 ## Where a `null` is lost
@@ -126,10 +126,9 @@ so the cleared list becomes an operation that sets `None`, which the applier rep
 branch applies.
 
 `migrate` is in `REPLACED_LIST_FIELDS`, not in `CLEARABLE_FIELDS`. A file that leaves out `migrate`
-keeps the stored list with no warning, because `SchemaFieldClearer._kept_field_paths` and the merge's
-`ClearedValueResolver` read only `CLEARABLE_FIELDS`: listing `migrate` there would return a
-`kept_value` warning on every load that leaves out the key, and add a resolver entry for a property
-that has no constraint check. A `migrate:` key with no value is dropped by the SDK like any other
+keeps the stored list with no warning, because `SchemaFieldClearer._kept_field_paths` reads only
+`CLEARABLE_FIELDS`: listing `migrate` there would return a `kept_value` warning on every load that
+leaves out the key. A `migrate:` key with no value is dropped by the SDK like any other
 empty key (see *Where an empty key is dropped*), so it keeps the list too.
 
 ## The `optional` rule
@@ -150,38 +149,14 @@ instance derives again, so only a `FULL` export keeps a required attribute requi
 that already has the attribute as optional. The export writes no `null` in either mode
 (`_export_element` dumps with `exclude_none`), so it never carries a clear to another instance.
 
-## Cleared values in a merge
+## Cleared values in a merge and in a rebase
 
-The [pre-merge checks and the merge](schema-change-merge.md#the-before-merge-result) plan the
-stored schema changes of the branch against the default branch's schema. A load that cleared a
-field records an `element_property` operation that sets the field to `None`. When the default
-branch changed the same field since the branch was created, the diff holds a
-conflict on the property of the `SchemaAttribute` or `SchemaRelationship` vertex, and `ConflictDecider`
-refuses the merge until a proposed change selects a branch for that conflict. A clear written without
-a schema load, which records no schema change, does not reach the default branch.
-
-## Cleared values in a rebase
-
-`SchemaBranch.update` keeps the destination's value wherever the source holds `None`, so a candidate
-built from it loses a value cleared on the source branch.
-`MergeSchemaAnalyzer.get_candidate_schema` builds the candidate with
-`SchemaBranch.update`. When the schema hashes differ and `MergeSchemaAnalyzer.has_schema_changes()`
-finds a schema change on the source branch, it loads the common-ancestor schema (the destination's
-schema at the source branch's `branched_from`) and passes it to
-`core/merge/cleared_value_resolver.py::ClearedValueResolver`.
-
-The resolver gives each allow-listed field of the candidate the value of the only branch that
-changed it since the source branch was created, for each attribute and relationship present in all
-three schemas: the source's value when the destination's value equals the common ancestor's, and the
-destination's value when the source's value does. `SchemaBranch.update` alone loses both: it keeps
-the destination's value where the source cleared one, and puts back the source's old value where
-the destination cleared or changed one. A field that both branches changed keeps the value of
-`SchemaBranch.update`, and the data diff reports the conflict. The resolver compares and copies
-`parameters` as one value, and resolves the deprecated top-level `regex`, `min_length` and
-`max_length` as separate fields, because a `URL` attribute and the other kinds without these fields
-in `parameters` still read them, and processing copies a top-level value back into `parameters`.
-It leaves out `parameters` on a `NumberPool` attribute.
-
-Only a branch that changed its schema can hold a cleared value. Equal hashes skip the diff query.
-When the analyzer needs the source branch's changes or the common-ancestor schema and cannot read
-them, `get_candidate_schema` raises. Continuing the rebase would lose the cleared value.
+The [pre-merge checks and the merge](schema-change-merge.md#the-before-merge-result) plan the stored
+schema changes of the branch against the default branch's schema, and [a
+rebase](schema-change-rebase.md) plans those of both branches. A load that cleared a field records
+an `element_property` operation that sets the field to `None`, so a step applies the clear as it
+applies any other value. When both branches changed the same field since the branch was created, the
+diff holds a conflict on the property of the `SchemaAttribute` or `SchemaRelationship` vertex, and
+`ConflictDecider` refuses the merge or the rebase until a selection exists for that conflict. A
+rebase accepts only a selection in favor of the branch. A clear written without a schema load, which
+records no schema change, does not reach the default branch at a merge.

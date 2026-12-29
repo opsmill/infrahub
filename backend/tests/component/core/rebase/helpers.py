@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
@@ -9,6 +8,7 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
@@ -18,7 +18,9 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
+from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier, StepsCompletion, StepsFinalCheck
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.rebase.branch_changes_reader import NoBranchChangesReader
 from infrahub.core.rebase.factory import build_rebase_orchestrator, build_stopped_rebase_ender
@@ -27,25 +29,40 @@ from infrahub.core.rebase.refresh_announcer import SilentBranchRefreshAnnouncer
 from infrahub.core.rebase.refusals import REBASE_UNRESOLVED_CONFLICT_ADVICE
 from infrahub.core.registry import registry
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema_change.factory import build_merge_schema_plan_builder, build_schema_change_repository
+from infrahub.core.schema_change.enums import SchemaChangeApplicationType, SchemaChangeRecordLabel
+from infrahub.core.schema_change.factory import (
+    build_merge_schema_plan_builder,
+    build_rebase_application_repository,
+    build_schema_change_repository,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import RebaseNotEndedError
+from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaStepFailedError, RebaseNotEndedError
+from infrahub.workers.dependencies import build_cache
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
+from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
 from tests.helpers.component import build_worker_component
+from tests.helpers.dependency_override import override_dependency
+from tests.helpers.failing_migration import MigrationFailure, failing_migration
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA
+from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import load_schema_on_branch
 from tests.helpers.stopped_rebase_move import (
+    stop_move_after_its_first_batch,
     stop_rebase_after_the_first_batch_of_its_move,
     stop_removal_after_its_first_batch,
 )
+from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
+    from fast_depends import Provider
+
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateMigrationInfo
@@ -59,6 +76,7 @@ if TYPE_CHECKING:
     from infrahub.core.rebase.refusals import RebaseFailure
     from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseEnder, StoppedRebaseOutcome
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.database import InfrahubDatabase
     from tests.helpers.branch_state import BranchState
 
@@ -145,6 +163,37 @@ async def read_hash_of_schema_in_database(db: InfrahubDatabase, branch_name: str
     """Return the hash of the schema that the database holds for the branch, at the `branched_from` that it stores."""
     stored = await Branch.get_by_name(db=db, name=branch_name)
     return (await registry.schema.load_schema_from_db(db=db, branch=stored)).get_hash()
+
+
+async def read_statuses_of_rebase_applications(db: InfrahubDatabase, branch_name: str) -> dict[str, str]:
+    """Return the status of each application of a rebase that the database holds for the branch, by the ID of the application."""
+    return {
+        application_id: str(record.properties["status"])
+        for application_id, record in (await read_schema_change_records(db=db)).items()
+        if record.label == SchemaChangeRecordLabel.APPLICATION.value
+        and record.properties["application_type"] == SchemaChangeApplicationType.REBASE.value
+        and record.properties["target_branch"] == branch_name
+    }
+
+
+async def read_rebase_application(db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
+    """Return the latest stored application of a rebase of the branch, with its steps."""
+    application = await build_rebase_application_repository(db=db).get_latest_merge_application(branch=branch_name)
+    assert application is not None
+    return application
+
+
+async def set_value_on_branch(
+    db: InfrahubDatabase, cache: MemoryCache, branch_name: str, node_id: str, attribute_name: str, value: str
+) -> None:
+    """Change the value of a node on a branch once the check that precedes each write of a user has accepted it."""
+    branch = await Branch.get_by_name(db=db, name=branch_name)
+    await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)).check(branch=branch)
+    node = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
+    node.get_attribute(name=attribute_name).value = value
+    await node.save(db=db)
+    stored = await NodeManager.get_one(db=db, id=node_id, branch=branch, raise_on_error=True)
+    assert stored.get_attribute(name=attribute_name).value == value
 
 
 async def assert_branch_is_rebased(
@@ -253,6 +302,20 @@ async def build_orchestrator(
     )
 
 
+async def rebase_branch(
+    *, db: InfrahubDatabase, default_branch: Branch, branch: Branch, dependency_provider: Provider
+) -> Branch:
+    """Rebase a branch on a memory cache, record the workflows that it submits, and return the stored branch."""
+    cache = MemoryCache()
+    with (
+        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
+    ):
+        orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=cache)
+        await orchestrator.rebase(context=build_context(default_branch=default_branch), user_id=USER_ID)
+    return await Branch.get_by_name(db=db, name=branch.name)
+
+
 class WorkerStoppedError(Exception):
     """The error of the end of a rebase whose worker stopped."""
 
@@ -318,10 +381,11 @@ def replace_collaborators(
     )
 
 
-def describe_rebase_that_was_not_ended(branch_name: str) -> str:
+def describe_rebase_that_was_not_ended(branch_name: str, failed_step: str | None = None) -> str:
+    failure = f"Failed to rebase branch '{branch_name}'" + (f": {failed_step}." if failed_step else ".")
     return (
-        f"Failed to rebase branch '{branch_name}'. The rebase could not be ended, so the branch accepts no write. The "
-        "merge watcher task, which runs each minute, ends the rebase, and so does the next rebase of the branch."
+        f"{failure} The rebase could not be ended, so the branch accepts no write. The merge watcher task, which runs "
+        "each minute, ends the rebase, and so does the next rebase of the branch."
     )
 
 
@@ -362,6 +426,63 @@ class StoppingRemovalGraphRebaser(DelegatingGraphRebaser):
         raise RemovalStoppedError(describe_stopped_removal(branch_name=branch.name))
 
 
+class MoveFailedError(Exception):
+    """The error of a move of the edges that failed."""
+
+
+class FailingMoveGraphRebaser(DelegatingGraphRebaser):
+    """A graph rebaser whose move raises once its first batch has committed."""
+
+    nbr_moved_edges = 0
+    """The number of edges that held the rebase time as their start time when the move raised."""
+
+    @override
+    async def move(self, *, branch: Branch, at: Timestamp) -> int:
+        await stop_move_after_its_first_batch(db=self.db, branch=branch, at=at)
+        edges = await read_edges(db=self.db, branch_name=branch.name)
+        self.nbr_moved_edges = len([edge for edge in edges.values() if edge.properties["from"] == at.to_string()])
+        raise MoveFailedError("The move of the edges failed")
+
+
+def replace_in_step_applier(
+    build_step_applier: StepApplierBuilder,
+    *,
+    final_check: StepsFinalCheck | None = None,
+    completion: Callable[[StepsCompletion], StepsCompletion] | None = None,
+) -> StepApplierBuilder:
+    """Return a builder of the same step applier, with another final check, or with a completion built from its own."""
+
+    def build(*, branched_from: Timestamp) -> MergeSchemaStepApplier:
+        applier = build_step_applier(branched_from=branched_from)
+        assert isinstance(applier, MergeSchemaStepApplier)
+        return MergeSchemaStepApplier(
+            step_runner=applier.step_runner,
+            scope_resolver=applier.scope_resolver,
+            records=applier.records,
+            metadata_store=applier.metadata_store,
+            final_check=final_check or applier.final_check,
+            completion=completion(applier.completion) if completion else applier.completion,
+            schema_manager=applier.schema_manager,
+            branches=applier.branches,
+            clock=applier.clock,
+        )
+
+    return build
+
+
+class FailingFinalCheck(StepsFinalCheck):
+    """A final check that always finds a schema of one kind that is not the planned one."""
+
+    def __init__(self, *, kind: str) -> None:
+        self.kind = kind
+
+    @override
+    async def check(
+        self, *, application_id: str, gate_result: MergeSchemaGateResult, step_timestamps: Sequence[Timestamp]
+    ) -> None:
+        raise MergeFinalCheckFailedError(outcomes=(), differing_kinds=[self.kind], step_timestamps=step_timestamps)
+
+
 async def build_orchestrator_whose_removal_stops(
     db: InfrahubDatabase, default_branch: Branch, branch: Branch, cache: MemoryCache
 ) -> RebaseOrchestrator:
@@ -390,16 +511,55 @@ class RebaseStopper:
         """Leave the branch as a rebase that stopped before the branch moved to the rebase time."""
         await stop_rebase_after_the_first_batch_of_its_move(db=self.db, branch=branch)
 
+    async def stop_between_two_batches_of_the_move(self, branch: Branch) -> None:
+        """Rebase the branch until the first batch of the move of its edges has committed.
+
+        The branch has not moved to the rebase time. The application of a rebase that has steps is running.
+        """
+        orchestrator = await self._build_orchestrator(branch=branch)
+        await self._rebase_until_it_stops(
+            orchestrator=replace_collaborators(
+                orchestrator,
+                graph_rebaser=FailingMoveGraphRebaser(db=self.db, graph_rebaser=orchestrator.graph_rebaser),
+            ),
+            cause=MoveFailedError,
+        )
+
+    async def stop_during_a_step(self, branch: Branch, failure: MigrationFailure) -> None:
+        """Rebase the branch until the migration of the failure has written the nodes of its step."""
+        with failing_migration(failure=failure):
+            await self._rebase_until_it_stops(
+                orchestrator=await self._build_orchestrator(branch=branch), cause=MergeSchemaStepFailedError
+            )
+
     async def stop_during_the_removal(self, branch: Branch) -> None:
         """Rebase the branch until the first batch of the removal of the stored start times has committed.
 
         The branch has moved to the rebase time, and its closed edges are deleted.
         """
-        orchestrator = await build_orchestrator_whose_removal_stops(
+        await self._rebase_until_it_stops(
+            orchestrator=await build_orchestrator_whose_removal_stops(
+                db=self.db, default_branch=self.default_branch, branch=branch, cache=self.cache
+            ),
+            cause=RemovalStoppedError,
+        )
+
+    async def _build_orchestrator(self, *, branch: Branch) -> RebaseOrchestrator:
+        """Build the orchestrator of a rebase whose failure is not handled, as when its worker stopped."""
+        orchestrator = await build_orchestrator(
             db=self.db, default_branch=self.default_branch, branch=branch, cache=self.cache
         )
-        with pytest.raises(
-            RebaseNotEndedError, match=f"^{re.escape(describe_rebase_that_was_not_ended(branch_name=branch.name))}$"
-        ) as exc_info:
+        return replace_collaborators(
+            orchestrator, stopped_rebase_ender=EnderOfAStoppedWorker(ender=orchestrator.stopped_rebase_ender)
+        )
+
+    async def _rebase_until_it_stops(self, *, orchestrator: RebaseOrchestrator, cause: type[Exception]) -> None:
+        branch_name = orchestrator.branch.name
+        with pytest.raises(RebaseNotEndedError, match=rf"^Failed to rebase branch '{branch_name}'") as exc_info:
             await orchestrator.rebase(context=build_context(default_branch=self.default_branch), user_id=USER_ID)
-        assert isinstance(exc_info.value.__cause__, RemovalStoppedError)
+        error = exc_info.value.__cause__
+        assert isinstance(error, cause)
+        failed_step = error.message if isinstance(error, MergeSchemaStepFailedError) else None
+        assert exc_info.value.message == describe_rebase_that_was_not_ended(
+            branch_name=branch_name, failed_step=failed_step
+        )

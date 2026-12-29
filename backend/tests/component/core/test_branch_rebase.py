@@ -1,6 +1,6 @@
 import asyncio
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -21,7 +21,6 @@ from infrahub.core.diff.model.path import ConflictSelection
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.node import Node
 from infrahub.core.query import Query
 from infrahub.core.query.branch import (
@@ -42,17 +41,13 @@ from infrahub.workers.dependencies import build_database, get_cache
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.branch_rebase import rebase_branch_graph
-from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.failing_migration import AttributeAddFailure, failing_attribute_add_migration
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_load import load_schema_on_branch
 
 WIDGET_KIND = "TestingWidget"
-GADGET_KIND = "TestingGadget"
-MIGRATION_FAILURE = "migration failed on purpose"
 
 
 async def test_rebase_graph(
@@ -598,23 +593,6 @@ async def test_rebase_preserves_metadata(
     assert owner_peer._get_updated_by() == "car2-create-user"
 
 
-def _text_schema(*, gadget_attributes: Sequence[AttributeSchema] = ()) -> SchemaRoot:
-    """Return the widget and the gadget, each with a name, and the gadget with these attributes too."""
-    return SchemaRoot(
-        nodes=[
-            NodeSchema(name="Widget", namespace="Testing", attributes=[AttributeSchema(name="name", kind="Text")]),
-            NodeSchema(
-                name="Gadget",
-                namespace="Testing",
-                attributes=[AttributeSchema(name="name", kind="Text"), *gadget_attributes],
-            ),
-        ]
-    )
-
-
-SERIAL_ATTRIBUTE = AttributeSchema(name="serial", kind="Text", optional=True)
-
-
 async def test_rebase_stores_the_attribute_that_a_kind_of_the_default_branch_inherits_since_the_branch_was_created(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -624,7 +602,15 @@ async def test_rebase_stores_the_attribute_that_a_kind_of_the_default_branch_inh
     register_core_schema_db: None,
 ) -> None:
     """The workflow service of the test runs nothing, so the migrations run only in the task of the rebase."""
-    await load_schema_on_branch(db=db, branch=default_branch, schema=_text_schema())
+    await load_schema_on_branch(
+        db=db,
+        branch=default_branch,
+        schema=SchemaRoot(
+            nodes=[
+                NodeSchema(name="Widget", namespace="Testing", attributes=[AttributeSchema(name="name", kind="Text")])
+            ]
+        ),
+    )
     branch = await create_branch(db=db, branch_name="inherits-after-rebase")
     widget = await Node.init(db=db, schema=WIDGET_KIND, branch=branch)
     await widget.new(db=db, name="widget-on-branch")
@@ -660,63 +646,4 @@ async def test_rebase_stores_the_attribute_that_a_kind_of_the_default_branch_inh
     migrated_widget = await NodeManager.get_one(db=db, id=widget.id, branch=rebased_branch, raise_on_error=True)
     assert migrated_widget.get_attribute(name="name").value == "widget-on-branch"
     assert migrated_widget.get_attribute(name="owner_name").id is not None
-    await verify_graph(db=db)
-
-
-async def test_failed_rebase_keeps_the_data_and_the_schema_of_the_branch(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    dependency_provider: Provider,
-    memory_cache: MemoryCache,
-    workflow_recorder: WorkflowRecorder,
-    register_core_schema_db: None,
-) -> None:
-    """The default branch changes the widget and creates one after the branch is created, and the branch changes the gadget."""
-    await load_schema_on_branch(db=db, branch=default_branch, schema=_text_schema())
-    branch = await create_branch(db=db, branch_name="failed-rebase-branch")
-    branch_widget = await Node.init(db=db, schema=WIDGET_KIND, branch=branch)
-    await branch_widget.new(db=db, name="widget-on-branch")
-    await branch_widget.save(db=db)
-    await load_schema_on_branch(
-        db=db, branch=branch, schema=_text_schema(gadget_attributes=[SERIAL_ATTRIBUTE.model_copy(deep=True)])
-    )
-    main_widget = await Node.init(db=db, schema=WIDGET_KIND)
-    await main_widget.new(db=db, name="widget-on-main")
-    await main_widget.save(db=db)
-    await load_schema_on_branch(
-        db=db,
-        branch=default_branch,
-        schema=SchemaRoot(
-            nodes=[
-                NodeSchema(
-                    name="Widget",
-                    namespace="Testing",
-                    attributes=[AttributeSchema(name="color", kind="Text", optional=True)],
-                )
-            ]
-        ),
-    )
-    before = await read_branch_state(db=db, branch_name=branch.name)
-    hash_before = registry.schema.get_schema_branch(name=branch.name).get_hash()
-
-    expected_text = (
-        rf"^Failed to rebase branch 'failed-rebase-branch': the schema change '[^']+' \(version \d+\) failed in "
-        rf"[^.]*node\.attribute\.add on schema/{GADGET_KIND}/serial\. The rebase was rolled back and the branch is "
-        r"unchanged\. Rebase the branch again\.$"
-    )
-    with (
-        failing_attribute_add_migration(failure=AttributeAddFailure(kind=GADGET_KIND, error=MIGRATION_FAILURE)),
-        pytest.raises(MigrationFailureError, match=expected_text),
-    ):
-        await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
-
-    assert await read_branch_state(db=db, branch_name=branch.name) == before
-    restored_schema = registry.schema.get_schema_branch(name=branch.name)
-    assert set(restored_schema.get_node(name=GADGET_KIND).attribute_names) == {"name", "serial"}
-    assert set(restored_schema.get_node(name=WIDGET_KIND).attribute_names) == {"name"}
-    assert restored_schema.get_hash() == hash_before
-    rolled_back_branch = await Branch.get_by_name(db=db, name=branch.name)
-    assert rolled_back_branch.active_schema_hash.main == hash_before
-    widgets = await NodeManager.query(db=db, schema=WIDGET_KIND, branch=rolled_back_branch)
-    assert sorted(str(node.get_attribute("name").value) for node in widgets) == ["widget-on-branch"]
     await verify_graph(db=db)

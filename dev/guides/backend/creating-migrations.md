@@ -46,7 +46,7 @@ Open the selection with `render_node_match()`, not a hand-written `MATCH`, so th
 
 ## Migrations run at the current timestamp
 
-Each caller supplies `MigrationInput.at` for its operation: the graph upgrade and branch-version runner use a fresh timestamp, while rebases derive it from the diff timestamp and schema-migration batches forward `message.at`. Keep `from <= $at` predicates and historical-`at` tests whenever the migration query is time-scoped.
+Each caller supplies `MigrationInput.at` for its operation: the graph upgrade and branch-version runner use a fresh timestamp, each step of a merge or a rebase takes a timestamp of its own, later than the time of the operation, and schema-migration batches forward `message.at`. Keep `from <= $at` predicates and historical-`at` tests whenever the migration query is time-scoped.
 
 ## Steps
 

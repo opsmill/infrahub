@@ -15,6 +15,7 @@ from infrahub.core.merge.constraints import MergeConstraintValidationResult, bui
 from infrahub.core.merge.gate_validation_recorder import MergeValidationRecorder
 from infrahub.core.merge.operation_branches import OperationBranches
 from infrahub.core.merge.schema_gate import (
+    MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
     MergeSchemaGate,
     MergeSchemaGateResult,
     build_refusal_text,
@@ -35,6 +36,7 @@ from infrahub.core.schema_change.impact.impact_builder import ImpactValidationEr
 from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
 from infrahub.core.schema_change.record_errors import BeforeMergeSourceMissingError
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+from infrahub.core.schema_change.validation_phrases import ValidationsAdvice
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
@@ -113,7 +115,6 @@ MERGE_AT = "2026-12-07T10:00:00.000000Z"
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 BOSTON_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 BRANCH_SCHEMA_CHANGE_ID = "schema-change-101"
-VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
 
 MAKE_PART_NUMBER_UNIQUE = set_element_property(
     kind=DEVICE, section=ATTRIBUTES, name="part_number", property_name="unique", value=True
@@ -244,7 +245,7 @@ def build_harness(
             conflict_gate=conflict_gate,
             records=store,
             branches=OperationBranches(source=reading.branch, target=reading.default_branch),
-            validations_advice=VALIDATIONS_ADVICE,
+            validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
             details_not_saved_advice=MERGE_DETAILS_NOT_SAVED_ADVICE,
             data_constraints_refusal=refuse_merge_for_data_constraints,
         ),
@@ -520,7 +521,7 @@ async def test_recorder_of_an_accepted_merge_with_steps_gets_the_created_applica
 async def test_refusal_by_validations_ends_with_the_advice_that_the_gate_was_given(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    advice = "Fix the objects, and rebase again."
+    advice = ValidationsAdvice(failed="Fix the objects, and rebase again.", could_not_run="Rebase again.")
     harness = build_harness(
         build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]]),
         outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]},
@@ -532,7 +533,7 @@ async def test_refusal_by_validations_ends_with_the_advice_that_the_gate_was_giv
 
     assert raised.value.message == (
         "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
-        f"'part_number' of 'TestingDevice' failed for 2 objects.\n{advice}"
+        f"'part_number' of 'TestingDevice' failed for 2 objects.\n{advice.failed}"
     )
 
 
@@ -600,7 +601,7 @@ def test_refusal_text_lists_each_refused_step_then_each_refusal_of_the_merge_as_
         ],
         refusals=["The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."],
         validations={},
-        validations_advice=VALIDATIONS_ADVICE,
+        validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
     )
 
     assert text == (
@@ -629,13 +630,13 @@ def test_refusal_text_has_one_line_for_two_steps_with_the_same_description_and_r
         ],
         refusals=[],
         validations={},
-        validations_advice=VALIDATIONS_ADVICE,
+        validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
     )
 
     assert text == f"Schema change 'infradevice_comment_update' (version 4): {refusal}"
 
 
-def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the_user_to_fix_the_nodes() -> None:
+def test_refusal_text_describes_each_validation_that_did_not_pass_then_gives_the_advice_for_each_result() -> None:
     text = build_refusal_text(
         steps=[
             planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update"),
@@ -653,7 +654,7 @@ def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the
             ],
             "schema-change-2": [passed_outcome(constraint_name="attribute.unique.update", path=ASSET_TAG_PATH)],
         },
-        validations_advice=VALIDATIONS_ADVICE,
+        validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
     )
 
     assert text == (
@@ -661,7 +662,8 @@ def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the
         "attribute 'serial' of 'InfraDevice' failed for 12 objects.\n"
         "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
         "the kind 'InfraDevice' could not run.\n"
-        "Fix the objects that fail these validations, and merge again."
+        "Fix the objects that fail these validations, and merge again.\n"
+        "Merge again to run the validations that could not run."
     )
 
 
@@ -695,7 +697,7 @@ def test_refusal_text_names_the_causes_of_a_validation_by_the_operations_of_its_
                 )
             ]
         },
-        validations_advice=VALIDATIONS_ADVICE,
+        validations_advice=MERGE_REFUSED_BY_VALIDATIONS_ADVICE,
     )
 
     assert text == (
@@ -930,7 +932,7 @@ async def test_step_checker_error_refuses_the_merge_without_storing_the_raw_erro
     assert raised.value.message == (
         "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
         "'part_number' of 'TestingDevice' could not run.\n"
-        "Fix the objects that fail these validations, and merge again."
+        "Merge again to run the validations that could not run."
     )
     (step,) = harness.stored_result().steps
     (record,) = step.validations

@@ -528,7 +528,7 @@ The validation attribute.optional.update of the attribute 'serial' of 'InfraDevi
 Fix the objects that fail these validations, and apply again.
 ```
 
-The reason names each validation that did not pass and the number of its failing objects. A validation that could not run is named with `could not run`, and the reason then ends with `Apply again; when a validation still cannot run, read its error in the task log of the apply.` For a staged schema change that is no longer valid, it names each operation that no longer fits the schema, the schema error, or the reason why Infrahub refuses to plan the change, followed by `Stage the schema change again.` To view the failing objects, [read the impact](#read-the-migrations-and-the-validations).
+The reason names each validation that did not pass and the number of its failing objects. A validation that could not run is named with `could not run`, and the reason then ends with `Apply again; when a validation still cannot run, read its error in the log of the task 'Validate schema migrations'.` The apply starts this task. For a staged schema change that is no longer valid, it names each operation that no longer fits the schema, the schema error, or the reason why Infrahub refuses to plan the change, followed by `Stage the schema change again.` To view the failing objects, [read the impact](#read-the-migrations-and-the-validations).
 
 When a migration or the update of the schema raises an error, the step and its application are `FAILED`, and both hold the error. Read the log of the task for the details, fix the cause, and apply again.
 
