@@ -41,9 +41,9 @@ TASK_RUN_RECORDER_READ_BATCH_SIZE = "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_R
 TASK_RUN_RECORDER_BATCH_SIZE = "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE"
 TRIGGERS_READ_BATCH_SIZE = "PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE"
 
-# A discrete connection setting of Prefect's Redis messaging replaces the URL only when no URL is set, so each one counts as set by the operator.
-REDIS_MESSAGING_CONNECTION = (
-    "PREFECT_REDIS_MESSAGING_HOST",
+REDIS_MESSAGING_HOST = "PREFECT_REDIS_MESSAGING_HOST"
+# Without a host, Prefect applies these settings to its default server, localhost, so they do not describe a connection that replaces the URL.
+REDIS_MESSAGING_CONNECTION_DETAILS = (
     "PREFECT_REDIS_MESSAGING_PORT",
     "PREFECT_REDIS_MESSAGING_DB",
     "PREFECT_REDIS_MESSAGING_USERNAME",
@@ -122,6 +122,7 @@ class DerivedVariable:
     Attributes:
         setting: The Infrahub setting the value comes from, or None for a value that Infrahub fixes.
         also_replaced_by: Other Prefect variables that replace this one when a Prefect source sets them.
+        overrides: Other Prefect variables that Prefect ignores while this one is set.
 
     """
 
@@ -129,6 +130,7 @@ class DerivedVariable:
     value: str
     setting: str | None = None
     also_replaced_by: tuple[str, ...] = ()
+    overrides: tuple[str, ...] = ()
 
 
 def _workflow_variables(workflow: WorkflowSettings) -> list[DerivedVariable]:
@@ -181,7 +183,8 @@ def _distributed_variables(cache: CacheSettings) -> list[DerivedVariable]:
             name=REDIS_MESSAGING_URL,
             value=build_cache_connection_string(cache=cache, database=MESSAGING_REDIS_DATABASE),
             setting="cache",
-            also_replaced_by=REDIS_MESSAGING_CONNECTION,
+            also_replaced_by=(REDIS_MESSAGING_HOST,),
+            overrides=REDIS_MESSAGING_CONNECTION_DETAILS,
         ),
         DerivedVariable(
             name=DOCKET_URL,

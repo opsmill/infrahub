@@ -55,18 +55,43 @@ class ReplacedVariable:
 
 
 @dataclass(frozen=True)
+class OverriddenVariable:
+    """A variable that a Prefect source sets and that Prefect ignores, because Infrahub sets the one that overrides it.
+
+    Attributes:
+        set_as: The name under which the environment sets it, or None when a Prefect settings file or profile does.
+
+    """
+
+    name: str
+    set_as: str | None
+    overridden_by: DerivedVariable
+
+    def warning(self) -> str:
+        """Return the warning to log."""
+        where = "" if self.set_as is not None else " in a Prefect settings file or profile"
+        without = " or ".join(self.overridden_by.also_replaced_by)
+        return (
+            f"{self.set_as or self.name} is set{where} without {without}, and Prefect uses the "
+            f"{self.overridden_by.name} that Infrahub derives from {self.overridden_by.setting}, so it has no effect"
+        )
+
+
+@dataclass(frozen=True)
 class PrefectEnvironment:
     """What Infrahub's configuration contributes to the Prefect settings of this process.
 
     Attributes:
         written: The variables that Infrahub sets, with their values.
         replaced: The variables that Infrahub derives and that a Prefect source sets to another value.
+        overridden: The variables that a Prefect source sets and that a variable set by Infrahub overrides.
         without_effect: The `PREFECT_*` names of the environment that no Prefect setting reads.
 
     """
 
     written: dict[str, str]
     replaced: tuple[ReplacedVariable, ...]
+    overridden: tuple[OverriddenVariable, ...]
     without_effect: tuple[str, ...]
 
     def to_write(self) -> dict[str, str]:
@@ -97,6 +122,7 @@ class PrefectEnvironment:
     def warnings(self) -> list[str]:
         """Return one warning per Infrahub setting that Prefect does not apply and per variable that Prefect ignores."""
         warnings = [warning for replaced in self.replaced if (warning := replaced.warning()) is not None]
+        warnings.extend(overridden.warning() for overridden in self.overridden)
         warnings.extend(
             f"{name} is set, and no setting of the installed Prefect release reads it, so it has no effect"
             for name in self.without_effect
@@ -143,7 +169,11 @@ def resolve_prefect_environment(
     derived = derive_prefect_variables(
         settings=settings, events_retention_set_in_prefect=sources.sets(variable=EVENTS_RETENTION_PERIOD)
     )
-    sources.check(variables=[name for variable in derived for name in (variable.name, *variable.also_replaced_by)])
+    sources.check(
+        variables=[
+            name for variable in derived for name in (variable.name, *variable.also_replaced_by, *variable.overrides)
+        ]
+    )
     written = {
         variable.name: variable.value
         for variable in derived
@@ -154,8 +184,16 @@ def resolve_prefect_environment(
         for variable in derived
         if (replacement := _replacement(variable=variable, sources=sources, environ=environ)) is not None
     ]
+    overridden = [
+        OverriddenVariable(name=name, set_as=sources.name_in(variable=name, environ=environ), overridden_by=variable)
+        for variable in derived
+        if variable.name in written
+        for name in variable.overrides
+        if sources.sets(variable=name)
+    ]
     return PrefectEnvironment(
         written=written,
         replaced=tuple(replaced),
+        overridden=tuple(overridden),
         without_effect=tuple(sources.names_without_effect(environ=environ)),
     )

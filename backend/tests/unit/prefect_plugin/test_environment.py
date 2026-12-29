@@ -28,6 +28,9 @@ pytestmark = pytest.mark.usefixtures("task_manager_environment")
 API_URL = "PREFECT_API_URL"
 WORKER_QUERY_SECONDS = "PREFECT_WORKER_QUERY_SECONDS"
 REDIS_MESSAGING_URL = "PREFECT_REDIS_MESSAGING_URL"
+REDIS_MESSAGING_HOST = "PREFECT_REDIS_MESSAGING_HOST"
+REDIS_MESSAGING_USERNAME = "PREFECT_REDIS_MESSAGING_USERNAME"
+REDIS_MESSAGING_PASSWORD = "PREFECT_REDIS_MESSAGING_PASSWORD"
 DOCKET_URL = "PREFECT_SERVER_DOCKET_URL"
 EVENT_PERSISTER_BATCH_SIZE = "PREFECT_SERVER_SERVICES_EVENT_PERSISTER_BATCH_SIZE"
 
@@ -94,6 +97,10 @@ class ReplacedTestCase:
 
 
 REPLACES = "replaces the value that Infrahub derives from"
+WITHOUT_HOST = (
+    f"without {REDIS_MESSAGING_HOST}, and Prefect uses the {REDIS_MESSAGING_URL} that Infrahub derives from cache, "
+    "so it has no effect"
+)
 
 REPLACED_TEST_CASES: list[ReplacedTestCase] = [
     ReplacedTestCase(
@@ -164,10 +171,46 @@ REPLACED_TEST_CASES: list[ReplacedTestCase] = [
     ),
     ReplacedTestCase(
         name="redis_messaging_host_of_a_distributed_task_manager",
-        environ={"PREFECT_REDIS_MESSAGING_HOST": "other-redis", "PREFECT_REDIS_MESSAGING_DB": "3"},
+        environ={REDIS_MESSAGING_HOST: "other-redis", "PREFECT_REDIS_MESSAGING_DB": "3"},
         task_manager={"distributed": True},
-        expected_warnings=[f"PREFECT_REDIS_MESSAGING_HOST is set and {REPLACES} cache"],
+        expected_warnings=[f"{REDIS_MESSAGING_HOST} is set and {REPLACES} cache"],
         expected_not_written={REDIS_MESSAGING_URL},
+    ),
+    ReplacedTestCase(
+        name="redis_messaging_details_without_a_host",
+        environ={
+            "PREFECT_REDIS_MESSAGING_PORT": "6380",
+            "PREFECT_REDIS_MESSAGING_DB": "3",
+            "PREFECT_REDIS_MESSAGING_SSL": "true",
+        },
+        task_manager={"distributed": True},
+        expected_warnings=[
+            f"PREFECT_REDIS_MESSAGING_PORT is set {WITHOUT_HOST}",
+            f"PREFECT_REDIS_MESSAGING_DB is set {WITHOUT_HOST}",
+            f"PREFECT_REDIS_MESSAGING_SSL is set {WITHOUT_HOST}",
+        ],
+        expected_not_written=set(),
+    ),
+    ReplacedTestCase(
+        name="redis_messaging_password_in_a_prefect_settings_file",
+        environ={},
+        files={"prefect.toml": '[redis.messaging]\npassword = "secret"\n'},
+        task_manager={"distributed": True},
+        expected_warnings=[f"{REDIS_MESSAGING_PASSWORD} is set in a Prefect settings file or profile {WITHOUT_HOST}"],
+        expected_not_written=set(),
+    ),
+    ReplacedTestCase(
+        name="redis_messaging_url_of_the_operator",
+        environ={REDIS_MESSAGING_URL: "redis://other-redis:6379/3", REDIS_MESSAGING_PASSWORD: "secret"},
+        task_manager={"distributed": True},
+        expected_warnings=[f"{REDIS_MESSAGING_URL} is set and {REPLACES} cache"],
+        expected_not_written={REDIS_MESSAGING_URL},
+    ),
+    ReplacedTestCase(
+        name="redis_messaging_password_of_a_task_manager_in_one_process",
+        environ={REDIS_MESSAGING_PASSWORD: "secret"},
+        expected_warnings=[],
+        expected_not_written=set(),
     ),
     ReplacedTestCase(
         name="variables_that_prefect_does_not_read",
@@ -208,13 +251,36 @@ def test_a_distributed_task_manager_also_gets_the_redis_variables() -> None:
     )
 
 
-def test_a_discrete_redis_setting_keeps_the_docket_url_that_infrahub_derives(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PREFECT_REDIS_MESSAGING_PASSWORD", "secret")
+def test_a_redis_messaging_host_keeps_the_docket_url_that_infrahub_derives(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(REDIS_MESSAGING_HOST, "other-redis")
 
     environment = _resolve(task_manager={"distributed": True})
 
     assert REDIS_MESSAGING_URL not in environment.written
     assert environment.written[DOCKET_URL] == "redis://cache:6379/2"
+
+
+def test_redis_credentials_without_a_host_keep_the_messaging_url_that_infrahub_derives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without the URL, Prefect sends these credentials to its default server, localhost."""
+    docket_url = "redis://infrahub:secret@cache:6379/2"
+    monkeypatch.setenv(REDIS_MESSAGING_USERNAME, "infrahub")
+    monkeypatch.setenv(REDIS_MESSAGING_PASSWORD, "secret")
+    monkeypatch.setenv(DOCKET_URL, docket_url)
+    settings = Settings(
+        workflow=SETTINGS["workflow"],
+        cache={"address": "cache", "username": "infrahub", "password": "secret"},
+        task_manager={"distributed": True},
+    )
+
+    environment = resolve_prefect_environment(settings=settings, sources=PrefectSources.read(), environ=os.environ)
+
+    assert environment.written[REDIS_MESSAGING_URL] == "redis://infrahub:secret@cache:6379/1"
+    assert environment.warnings() == [
+        f"{REDIS_MESSAGING_USERNAME} is set {WITHOUT_HOST}",
+        f"{REDIS_MESSAGING_PASSWORD} is set {WITHOUT_HOST}",
+    ]
 
 
 def test_variables_written_in_a_parent_process_are_forgotten() -> None:
@@ -276,6 +342,12 @@ FINGERPRINT_TEST_CASES: list[FingerprintTestCase] = [
     FingerprintTestCase(name="another_size", environ={}, task_manager={}, main={"size": "large"}, differs=True),
     FingerprintTestCase(
         name="a_variable_set_in_prefect", environ={WORKER_QUERY_SECONDS: "3"}, task_manager={}, differs=True
+    ),
+    FingerprintTestCase(
+        name="a_redis_password_that_prefect_ignores",
+        environ={REDIS_MESSAGING_PASSWORD: "secret"},
+        task_manager={"distributed": True},
+        differs=False,
     ),
     FingerprintTestCase(
         name="another_cache_password",

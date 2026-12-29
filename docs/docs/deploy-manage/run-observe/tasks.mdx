@@ -134,10 +134,11 @@ The [configuration reference](../../reference/configuration.mdx) lists every set
 
 ### Prefect variables that you set yourself
 
-You can still set a `PREFECT_*` variable for a Prefect setting that Infrahub has no setting for. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives from its configuration. At startup, each Infrahub container logs:
+You can still set a `PREFECT_*` variable for a Prefect setting that Infrahub has no setting for. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives from its configuration. The port, database, username, password and TLS setting of Prefect's Redis connection (`PREFECT_REDIS_MESSAGING_*`) apply only when you also set `PREFECT_REDIS_MESSAGING_HOST`. At startup, each Infrahub container logs:
 
 * A warning for each Infrahub setting that a Prefect variable replaces, for example `PREFECT_WORKER_QUERY_SECONDS is set and replaces the value that Infrahub derives from workflow.worker_polling_interval`. Remove the Prefect variable and set the Infrahub setting instead, so that every container applies the same value.
 * A warning for each `PREFECT_*` variable that no Prefect setting reads, for example a misspelled name or a setting that a Prefect release removed. Such a variable has no effect.
+* A warning for each Redis variable that you set without `PREFECT_REDIS_MESSAGING_HOST`, for example `PREFECT_REDIS_MESSAGING_PASSWORD`. Such a variable has no effect, because Infrahub connects the task manager to Redis with the `INFRAHUB_CACHE_*` settings.
 * One line that ends with a fingerprint of the Prefect settings that Infrahub set. Containers with the same configuration log the same fingerprint. Compare the lines to find a container that is configured differently from the others.
 
 If the configuration is invalid, the container stops at startup and prints the setting to correct. The task manager containers read the whole Infrahub configuration, so mount the files that the configuration names, such as a CA bundle, in these containers too.

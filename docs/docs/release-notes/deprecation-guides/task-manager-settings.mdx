@@ -2,13 +2,14 @@
 
 From Infrahub 1.13, you configure the task manager with Infrahub settings. When a container of the Infrahub image starts, Infrahub reads its own configuration and sets the matching Prefect settings in that container. The Infrahub image and the Docker Compose files no longer set `PREFECT_*` variables for these settings.
 
-Your deployment keeps working if it still sets `PREFECT_*` variables, for example in a Docker Compose override file, in Helm values or in an image built from the Infrahub image. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives. Move these variables to Infrahub settings so that every container applies the same value.
+Your deployment keeps working if it still sets `PREFECT_*` variables, for example in a Docker Compose override file, in Helm values or in an image built from the Infrahub image. A `PREFECT_*` variable that you set takes precedence over the value that Infrahub derives. The port, database, username, password and TLS setting of Prefect's Redis connection (`PREFECT_REDIS_MESSAGING_*`) are an exception: they apply only when you also set `PREFECT_REDIS_MESSAGING_HOST`. Move these variables to Infrahub settings so that every container applies the same value.
 
 ## Check each Infrahub container before you upgrade
 
 - **Address of the task manager.** Every Infrahub container derives the URL of the task manager API from `INFRAHUB_WORKFLOW_ADDRESS` and `INFRAHUB_WORKFLOW_PORT`. If a container sets `PREFECT_API_URL` but not these two settings, add them.
 - **Files that the configuration names.** The task manager containers now read the whole Infrahub configuration at startup. Mount the configuration file and the files it names, such as a CA bundle, in the task manager containers too. An invalid setting in any section stops the task manager, as it stops the Infrahub server.
 - **Command of the task manager.** If you start the task manager with a command of your own, use `gunicorn -k uvicorn.workers.UvicornWorker -b 0.0.0.0:4200 'infrahub.prefect_server.app:create_infrahub_prefect()'`, as the Docker Compose files and the Helm chart do. With `uvicorn --factory`, the task manager applies the same settings, and its log starts with a Prefect error about its plugins, `Already running asyncio in this thread`, which you can ignore.
+- **Restricted Redis user of the task manager.** If you created the restricted Redis user of the [production deployment guide](../../deploy-manage/install-configure/production-deployment/overview.mdx#redis), the task manager now connects with the cache settings. With Docker Compose, check that your `.env` file sets `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`, or `INFRAHUB_CACHE_URL` with the username and password in it. Then remove `PREFECT_REDIS_MESSAGING_USERNAME`, `PREFECT_REDIS_MESSAGING_PASSWORD` and `PREFECT_SERVER_DOCKET_URL` from the `task-manager` and `task-manager-background-svc` services of your `docker-compose.override.yml` file, and keep `PREFECT_API_DATABASE_CONNECTION_URL`. With Helm, remove `username` and `password` from `prefect-server.backgroundServices.messaging.redis`, and the Docket URL from `prefect-server.backgroundServices.messaging.docket`. With this username and password but no host, chart 5.0.0 stops the upgrade with an error.
 - **Background services in their own container.** Start them with `infrahub tasks background-services` and set `INFRAHUB_TASK_MANAGER_DISTRIBUTED=true` on every Infrahub container. See [Background services in their own container](../../deploy-manage/run-observe/tasks.mdx#background-services-in-their-own-container).
 
 ## Replace the Prefect variables
@@ -33,7 +34,7 @@ With Helm, use chart version 5.0.0 or later, and set each variable once in `glob
 Read the startup log of each Infrahub container:
 
 - A line such as `PREFECT_WORKER_QUERY_SECONDS is set and replaces the value that Infrahub derives from workflow.worker_polling_interval` names a Prefect variable to move to an Infrahub setting.
-- A line that ends with `so it has no effect` names a `PREFECT_*` variable that Prefect does not read. Remove the variable, or correct its name.
+- A line that ends with `so it has no effect` names a `PREFECT_*` variable that Prefect does not use. Remove the variable, or correct its name. For a Redis variable such as `PREFECT_REDIS_MESSAGING_PASSWORD`, check that the matching `INFRAHUB_CACHE_*` setting has the value you need.
 - The line that contains `fingerprint` is the same in every container when their configurations agree. A container with another fingerprint has a setting, or a Prefect variable, that the others do not have.
 
 See [Task manager settings](../../deploy-manage/run-observe/tasks.mdx#task-manager-settings) for the settings and their defaults.
