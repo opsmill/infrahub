@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.node import NodeGetByHFIDQuery, NodeUpdateMetadataQuery
+from infrahub.core.timestamp import Timestamp
 
 from .constants import NO_OWNER_VERTEX_UUID
 from .models import NODE_HOLDER, HolderKey, HolderList, Owner, StoredNodeOwnership, StoredOwnerState
 from .queries import (
+    LineageWalk,
     NodeLabelsReadQuery,
     NodeOwnerEdgesCloseQuery,
     NodeOwnerStateReadQuery,
@@ -15,10 +18,10 @@ from .queries import (
     parent_relationships_by_kind,
 )
 from .sources import SOURCE_EDGE_TYPE, NodeSourcesWriteQuery, stored_sources
+from .walk import walk_levels
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
-    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
 
@@ -74,14 +77,20 @@ class OwnershipRepository:
             self._parent_by_kind = parent_relationships_by_kind(
                 schema_branch=self.db.schema.get_schema_branch(name=self.branch.name)
             )
+        at, member_ids = self.at, None
+        if lineage and self.db.db_type is DatabaseType.MEMGRAPH:
+            # The walk and the query read at one time
+            at = Timestamp(self.at)
+            member_ids = await self._walk_parents(node_ids=node_ids, parent_by_kind=self._parent_by_kind, at=at)
         query = NodeOwnerStateReadQuery(
             branch=self.branch,
-            at=self.at,
+            at=at,
             node_ids=node_ids,
             parent_by_kind=self._parent_by_kind,
             attributes=attributes,
             lineage=lineage,
             liveness=liveness,
+            member_ids=member_ids,
         )
         await query.execute(db=self.db)
         stored: dict[str, StoredNodeOwnership] = {}
@@ -108,6 +117,18 @@ class OwnershipRepository:
                 profiles=row.profiles,
             )
         return stored
+
+    async def _walk_parents(
+        self, node_ids: list[str], parent_by_kind: dict[str, dict[str, str]], at: Timestamp
+    ) -> list[str]:
+        """Return the nodes and the parents that give them owners, as Memgraph has no quantified path pattern."""
+        _, params = self.branch.get_query_filter_path(at=at)
+        return await walk_levels(
+            db=self.db,
+            start_ids=node_ids,
+            step=LineageWalk(branch=self.branch, at=at).render_parent_step(),
+            params=params | {"parent_by_kind": parent_by_kind},
+        )
 
     async def write(
         self,

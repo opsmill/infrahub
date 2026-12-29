@@ -1,3 +1,5 @@
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch.models import Branch
 from infrahub.core.constants import BranchSupportType, SchemaPathType
@@ -73,6 +75,7 @@ class TestMigration040:
         """
         await db.execute_query(query=query, params={"branch_name": branch.name, "attr_name": attr_name})
 
+    @pytest.mark.neo4j
     async def test_clean_duplicated_attributes(
         self,
         db: InfrahubDatabase,

@@ -249,6 +249,7 @@ async def test_update_of_a_relationship_lists_the_node_and_the_peer_that_declare
     assert expected_entries_from_events(events=captured.events) == expected
 
 
+@pytest.mark.neo4j
 async def test_a_created_node_that_a_link_also_updates_keeps_created(
     db: InfrahubDatabase,
     default_branch: Branch,

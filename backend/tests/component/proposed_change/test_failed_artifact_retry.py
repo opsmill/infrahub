@@ -573,6 +573,7 @@ class TestFailedArtifactRetry(ArtifactRetryTestBase):
             conclusion=ValidatorConclusion.SUCCESS,
         )
 
+    @pytest.mark.neo4j
     async def test_failed_retry_renders_a_target_without_an_artifact_when_a_failed_check_matches_no_target(
         self,
         db: InfrahubDatabase,

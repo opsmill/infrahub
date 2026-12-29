@@ -108,19 +108,9 @@ class LineageWalk(ActiveEdgeFilter):
     def _has_own_owners(self, node: str) -> str:
         return f"({self._holds_owner_edges(node=node)} AND NOT {self._is_template_copy(node=node)})"
 
-    def render(self, branch_filter: str) -> str:
-        """Return the Cypher that binds `node_id` to each node of `$node_ids`, to its parents and to its profiles.
-
-        The walk to the parents stops at the depth limit, at a node with its own owners and at a copy from an
-        object template. The profiles are the ones of each node that takes owners from its profiles.
-        """
-        return """
-UNWIND $node_ids AS start_id
-MATCH (start:Node {uuid: start_id})
-CALL (start) {
-    MATCH (start) (
-        (c:Node)-[w1:IS_RELATED]-(wl:Relationship)-[w2:IS_RELATED]-(p:Node)
-        WHERE wl.name = $parent_by_kind[c.kind].identifier AND c <> p
+    def _step_conditions(self) -> str:
+        """Return the condition that the node `p` passes its owners down to the node `c`."""
+        return """wl.name = $parent_by_kind[c.kind].identifier AND c <> p
         AND %(w1_active)s
         AND %(w2_active)s
         AND (
@@ -128,10 +118,47 @@ CALL (start) {
             OR ($parent_by_kind[c.kind].direction = "inbound" AND startNode(w1) = wl AND startNode(w2) = p)
             OR ($parent_by_kind[c.kind].direction = "bidirectional" AND startNode(w1) = c AND startNode(w2) = p)
         )
-        AND NOT %(c_holds_owner_edges)s
+        AND NOT %(c_holds_owner_edges)s""" % {
+            "w1_active": self._active("w1", "(c)-[%s:IS_RELATED]-(wl)"),
+            "w2_active": self._active("w2", "(wl)-[%s:IS_RELATED]-(p)"),
+            "c_holds_owner_edges": self._holds_owner_edges(node="c"),
+        }
+
+    def render_parent_step(self) -> str:
+        """Return the Cypher that gives as `node_id` the parents of the nodes of `$frontier_ids`."""
+        return """
+UNWIND $frontier_ids AS frontier_id
+MATCH (c:Node {uuid: frontier_id})-[w1:IS_RELATED]-(wl:Relationship)-[w2:IS_RELATED]-(p:Node)
+WHERE %(conditions)s
+WITH p.uuid AS node_id
+""" % {"conditions": self._step_conditions()}
+
+    def render(self, branch_filter: str, walked: bool = False) -> str:
+        """Return the Cypher that binds `node_id` to each node of `$node_ids`, to its parents and to its profiles.
+
+        The walk to the parents stops at the depth limit, at a node with its own owners and at a copy from an
+        object template. The profiles are the ones of each node that takes owners from its profiles.
+
+        Args:
+            walked: True when `$member_ids` already holds the nodes and their parents.
+
+        """
+        if walked:
+            members = """
+UNWIND $member_ids AS start_id
+MATCH (member:Node {uuid: start_id})"""
+        else:
+            members = """
+UNWIND $node_ids AS start_id
+MATCH (start:Node {uuid: start_id})
+CALL (start) {
+    MATCH (start) (
+        (c:Node)-[w1:IS_RELATED]-(wl:Relationship)-[w2:IS_RELATED]-(p:Node)
+        WHERE %(conditions)s
     ){0,%(max_depth)s} (member:Node)
     RETURN DISTINCT member
-}
+}""" % {"conditions": self._step_conditions(), "max_depth": MAX_INHERITANCE_DEPTH}
+        return """%(members)s
 WITH DISTINCT member
 CALL (member) {
     OPTIONAL MATCH (member)-[r1:IS_RELATED]-(:Relationship {name: $profile_identifier})-[r2:IS_RELATED]-(profile:%(profile_label)s)
@@ -142,11 +169,8 @@ CALL (member) {
 WITH collect(member.uuid) AS member_ids, collect(profile_ids) AS profile_lists
 UNWIND member_ids + reduce(listed = [], ids IN profile_lists | listed + ids) AS node_id
 WITH DISTINCT node_id""" % {
-            "w1_active": self._active("w1", "(c)-[%s:IS_RELATED]-(wl)"),
-            "w2_active": self._active("w2", "(wl)-[%s:IS_RELATED]-(p)"),
-            "c_holds_owner_edges": self._holds_owner_edges(node="c"),
+            "members": members,
             "member_has_own_owners": self._has_own_owners(node="member"),
-            "max_depth": MAX_INHERITANCE_DEPTH,
             "profile_label": InfrahubKind.PROFILE,
             "branch_filter": branch_filter,
         }
@@ -204,6 +228,7 @@ class NodeOwnerStateReadQuery(Query):
         attributes: bool = False,
         lineage: bool = False,
         liveness: bool = False,
+        member_ids: list[str] | None = None,
         **kwargs: Any,
     ) -> None:
         """Give in `parent_by_kind` the `identifier` and the `direction` of the relationship to the parent of a kind.
@@ -213,6 +238,8 @@ class NodeOwnerStateReadQuery(Query):
             lineage: True to read also the parents above each node, up to the depth limit or to the first node
                 with its own owners or with a copy from an object template, and the profiles of each node that
                 takes owners from its profiles.
+            member_ids: With `lineage`, the nodes of `node_ids` and their parents, when they are walked before the
+                query. None to walk them in the query.
             liveness: True to look up which owners are active nodes. Without it, `live_owner_ids` is empty.
 
         """
@@ -221,6 +248,7 @@ class NodeOwnerStateReadQuery(Query):
         self.attributes = attributes
         self.lineage = lineage
         self.liveness = liveness
+        self.member_ids = member_ids
         super().__init__(**kwargs)
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         attached_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="attached")
@@ -232,7 +260,11 @@ class NodeOwnerStateReadQuery(Query):
         self.params["with_attributes"] = self.attributes
         nodes_to_read = "UNWIND $node_ids AS node_id"
         if self.lineage:
-            nodes_to_read = LineageWalk(branch=self.branch, at=self.at).render(branch_filter=branch_filter)
+            walked = self.member_ids is not None
+            self.params["member_ids"] = self.member_ids
+            nodes_to_read = LineageWalk(branch=self.branch, at=self.at).render(
+                branch_filter=branch_filter, walked=walked
+            )
         query = """
 %(nodes_to_read)s
 CALL (node_id) {
@@ -566,9 +598,9 @@ CALL (h, current) {
             WHERE type(inherited) = edge_type AND inherited.branch_level < w.level
             AND inherited.status = "active" AND %(inherited_filter)s
         }
-        CREATE (h)-[:$(edge_type) {
-            branch: w.name, branch_level: w.level, status: "deleted", from: $at, from_user_id: $user_id
-        }]->(peer)
+        CREATE (h)-[deleted_edge:$(edge_type)]->(peer)
+        SET deleted_edge.branch = w.name, deleted_edge.branch_level = w.level, deleted_edge.status = "deleted"
+        SET deleted_edge.from = $at, deleted_edge.from_user_id = $user_id
     }
 }
 %(close_later_edges)s

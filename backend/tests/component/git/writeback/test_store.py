@@ -899,6 +899,7 @@ async def test_timed_out_acquire_raises_and_writes_nothing(subject: StoreUnderTe
     assert await subject.read() == _empty_intent(subject.repository_id)
 
 
+@pytest.mark.neo4j
 async def test_two_writers_that_both_hold_the_state_lock_keep_both_entries(subject: StoreUnderTest) -> None:
     """Each writer has its own lock registry, as two workers have once the time to live of the first lock ended."""
     async with subject.db.start_session() as db_1, subject.db.start_session() as db_2:

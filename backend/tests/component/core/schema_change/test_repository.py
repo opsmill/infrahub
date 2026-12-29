@@ -1840,6 +1840,7 @@ class TestDiscardOfASchemaChangeThatIsNotTheStagedOneOfTheBranch:
         assert await read_schema_change_records(db=db) == staged_on_every_branch.before
 
 
+@pytest.mark.neo4j
 async def test_discard_that_waits_for_the_completion_of_the_impact_deletes_its_step_and_records(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -1864,6 +1865,7 @@ async def test_discard_that_waits_for_the_completion_of_the_impact_deletes_its_s
     assert await read_schema_change_records(db=db) == {}
 
 
+@pytest.mark.neo4j
 async def test_discard_that_waits_for_the_staged_change_to_be_applied_deletes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -1901,6 +1903,7 @@ async def test_discard_that_waits_for_the_staged_change_to_be_applied_deletes_no
     assert records[staged.schema_change_id].properties["status"] == "applied"
 
 
+@pytest.mark.neo4j
 async def test_staging_again_that_waits_for_the_staged_change_to_be_applied_keeps_the_applied_schema_change(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -2664,6 +2667,7 @@ class TestEndOfAnApplyThatIsNotRunning:
         assert await read_schema_change_records(db=db) == before
 
 
+@pytest.mark.neo4j
 async def test_start_staged_apply_that_waits_for_a_discard_starts_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -2691,6 +2695,7 @@ async def test_start_staged_apply_that_waits_for_a_discard_starts_nothing(
     assert await read_schema_change_records(db=db) == {}
 
 
+@pytest.mark.neo4j
 async def test_discard_that_waits_for_the_start_of_an_apply_deletes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -2715,6 +2720,7 @@ async def test_discard_that_waits_for_the_start_of_an_apply_deletes_nothing(
     assert await read_schema_change_records(db=db) == started
 
 
+@pytest.mark.neo4j
 async def test_recalculation_that_waits_for_the_start_of_an_apply_writes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -2742,6 +2748,7 @@ async def test_recalculation_that_waits_for_the_start_of_an_apply_writes_nothing
     assert await read_schema_change_records(db=db) == started
 
 
+@pytest.mark.neo4j
 async def test_stopped_apply_failure_that_waits_for_the_apply_to_be_applied_writes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -2803,6 +2810,7 @@ WRITE_BEHIND_A_START_CASES: list[WriteBehindAStartCase] = [
 ]
 
 
+@pytest.mark.neo4j
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in WRITE_BEHIND_A_START_CASES])
 async def test_write_that_waits_for_the_start_of_an_apply_writes_nothing(
     db: InfrahubDatabase, empty_database: None, case: WriteBehindAStartCase

@@ -74,6 +74,7 @@ async def migration_058_data(
     }
 
 
+@pytest.mark.neo4j
 async def test_migration_058(
     db: InfrahubDatabase,
     default_branch: Branch,

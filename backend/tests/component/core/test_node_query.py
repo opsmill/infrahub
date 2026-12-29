@@ -67,6 +67,7 @@ async def test_query_NodeCreateAllQuery(
     assert all(query.get_self_ids())
 
 
+@pytest.mark.neo4j
 async def test_query_NodeCreateAllQuery_of_a_node_without_a_number_pool_plans_no_pool_step(
     db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
 ) -> None:

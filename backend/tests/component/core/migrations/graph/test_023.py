@@ -1,5 +1,6 @@
 import uuid
 
+import pytest
 from infrahub_sdk.schema.main import RelationshipDirection
 
 from infrahub.core import registry
@@ -15,6 +16,7 @@ from infrahub.database import InfrahubDatabase
 # redis is required as we will call `initialization` later
 
 
+@pytest.mark.neo4j
 async def test_migration_023(
     db: InfrahubDatabase, branch: Branch, car_person_schema: SchemaBranch, redis: dict[int, int] | None
 ) -> None:

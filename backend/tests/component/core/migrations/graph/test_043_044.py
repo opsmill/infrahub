@@ -659,6 +659,7 @@ DETACH DELETE attr
                     == node_details.human_friendly_id
                 )
 
+    @pytest.mark.neo4j
     async def test_migration_043_044(
         self,
         db: InfrahubDatabase,

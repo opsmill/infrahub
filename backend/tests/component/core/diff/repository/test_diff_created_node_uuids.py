@@ -200,6 +200,7 @@ class TestDiffCreatedNodeUuids(DiffRepositoryTestBase):
 
         assert uuids == []
 
+    @pytest.mark.neo4j
     async def test_read_of_the_created_nodes_starts_from_the_diff_of_the_branch(
         self, db: InfrahubDatabase, stored_diffs: None
     ) -> None:

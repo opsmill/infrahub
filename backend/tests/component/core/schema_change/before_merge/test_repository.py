@@ -148,6 +148,7 @@ class TestBeforeMergeResultRepository:
         await _assert_writes_refused(repository=repository, impact_id=staged.impact_id, records=records)
         assert await read_schema_change_records(db=db) == before
 
+    @pytest.mark.neo4j
     async def test_concurrent_first_starts_reserve_only_the_first_calculation(
         self,
         db: InfrahubDatabase,
@@ -275,6 +276,7 @@ class TestBeforeMergeResultRepository:
             await repository.store_done(branch=BRANCH_NAME, records=incomplete)
         assert await read_schema_change_records(db=db) == before
 
+    @pytest.mark.neo4j
     async def test_failure_removes_stage_and_prevents_a_waiting_completion(
         self, db: InfrahubDatabase, repository: BeforeMergeResultRepository, records: BeforeMergeRecords
     ) -> None:
@@ -294,6 +296,7 @@ class TestBeforeMergeResultRepository:
         assert (impact.status, impact.stage, impact.error) == (SchemaChangeImpactStatus.FAILED, None, ERROR)
         assert (await read_schema_change_records(db=db))[impact_id].edges == ()
 
+    @pytest.mark.neo4j
     async def test_merge_prevents_reservation_and_deletion_prevents_completion(
         self, db: InfrahubDatabase, repository: BeforeMergeResultRepository, records: BeforeMergeRecords
     ) -> None:

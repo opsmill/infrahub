@@ -37,6 +37,7 @@ def _whole_index_scans(plan_operators: list[str]) -> list[str]:
     ]
 
 
+@pytest.mark.neo4j
 class TestOwnerQueryPlans:
     @pytest.fixture(scope="class")
     async def owner_branch(

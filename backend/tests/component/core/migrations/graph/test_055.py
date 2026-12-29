@@ -57,6 +57,7 @@ async def migration_055_data(
     )
 
 
+@pytest.mark.neo4j
 async def test_migration_055_query(
     db: InfrahubDatabase,
     reset_registry: None,
@@ -88,6 +89,7 @@ async def test_migration_055_query(
     assert webhook_schema_after.get_attribute("validate_certificates").default_value is None
 
 
+@pytest.mark.neo4j
 async def test_migration_055(
     db: InfrahubDatabase,
     reset_registry: None,

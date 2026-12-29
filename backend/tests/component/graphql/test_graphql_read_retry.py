@@ -173,6 +173,7 @@ async def _run_graphql_query(db: InfrahubDatabase, branch: Branch) -> ExecutionR
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.neo4j
 async def test_concurrent_many_relationship_queries_recover_from_pool_exhaustion(
     db_small_thread_pool: InfrahubDatabase,
     default_branch_stp: Branch,

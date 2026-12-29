@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType, RelationshipStatus
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.graph.schema import GraphAttributeRelationships
 from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
@@ -109,7 +110,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         WHERE r.status = "active"
         """ % {"branch_filter": branch_filter}
 
-    def _render_edge_copy(self) -> str:
+    def _render_edge_copy(self, db: InfrahubDatabase) -> str:
         return """
         // --------------
         // Copy the edges of the old attribute onto the new one, preserving their direction
@@ -119,7 +120,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             CASE source WHEN active_attr THEN new_attr ELSE source END AS copy_source,
             CASE target WHEN active_attr THEN new_attr ELSE target END AS copy_target
         FOREACH (_ IN CASE WHEN is_copied AND edge_type <> "IS_RESERVED" THEN [1] ELSE [] END |
-            CREATE (copy_source)-[:$(edge_type) $rel_props_create ]->(copy_target)
+            %(create_copy)s
         )
         // IS_RESERVED edges keep every property of the record, including its -global- branch
         FOREACH (_ IN CASE WHEN is_copied AND edge_type = "IS_RESERVED" THEN [1] ELSE [] END |
@@ -133,9 +134,17 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             // make sure that the new edge is open
             REMOVE new_edge.to, new_edge.to_user_id
         )
-        """
+        """ % {
+            "create_copy": db.dialect.create_typed_edge(
+                start="copy_source",
+                end="copy_target",
+                expression="edge_type",
+                edge_types=list(GraphAttributeRelationships.model_fields),
+                updates="SET new_edge = $rel_props_create",
+            )
+        }
 
-    def _render_old_edge_end(self) -> str:
+    def _render_old_edge_end(self, db: InfrahubDatabase) -> str:
         return """
         // --------------
         // An edge owned by another branch cannot be modified from here, so on a branch other than the
@@ -146,7 +155,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
             WHEN $shadow_other_branch_edges AND r.branch <> $branch_name AND edge_type <> "IS_RESERVED" THEN [1]
             ELSE []
         END |
-            CREATE (source)-[:$(edge_type) $rel_props_delete ]->(target)
+            %(create_deleted_edge)s
         )
         // --------------
         // The edges this branch owns are closed
@@ -154,7 +163,15 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         FOREACH (_ IN CASE WHEN r.branch = $branch_name THEN [1] ELSE [] END |
             SET r.to = $current_time, r.to_user_id = $user_id
         )
-        """
+        """ % {
+            "create_deleted_edge": db.dialect.create_typed_edge(
+                start="source",
+                end="target",
+                expression="edge_type",
+                edge_types=list(GraphAttributeRelationships.model_fields),
+                updates="SET new_edge = $rel_props_delete",
+            )
+        }
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
@@ -208,8 +225,8 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         """ % {"add_uuid": add_uuid}
         self.add_to_query(query)
         self.add_to_query(self._render_edges_to_move(branch_filter=branch_filter))
-        self.add_to_query(self._render_edge_copy())
-        self.add_to_query(self._render_old_edge_end())
+        self.add_to_query(self._render_edge_copy(db=db))
+        self.add_to_query(self._render_old_edge_end(db=db))
 
         stamp_node, stamp_params = stamp_vertex_metadata(
             "active_node", at=self.at, operation_ats=self.operation_ats, at_param="current_time"

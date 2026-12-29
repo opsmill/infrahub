@@ -18,15 +18,22 @@ class IndexNodeMemgraph(IndexItem):
 class IndexManagerMemgraph(IndexManagerBase):
     def init(self, nodes: list[IndexItem], rels: list[IndexItem]) -> None:  # noqa: ARG002
         self.nodes = [IndexNodeMemgraph(**item.model_dump()) for item in nodes]
+        # Memgraph 3.14.0 returns wrong results for some reads when an edge property index exists: it ignored the vertex
+        # that a subquery imports with an index on `to`, and it kept an ended `IS_RESERVED` edge with indexes on
+        # `from` and `branch`. So no edge index is created.
+        self.rels = []
         self.initialized = True
 
     async def add(self) -> None:
-        for item in self.items:
-            await self.db.execute_query(query=item.get_add_query(), params={}, name="index_add")
+        # Memgraph does not allow an index in a transaction, and a session keeps the database object free of an open one
+        async with self.db.start_session() as session_db:
+            for item in self.items:
+                await session_db.execute_query(query=item.get_add_query(), params={}, name="index_add")
 
     async def drop(self) -> None:
-        for item in self.items:
-            await self.db.execute_query(query=item.get_drop_query(), params={}, name="index_drop")
+        async with self.db.start_session() as session_db:
+            for item in self.items:
+                await session_db.execute_query(query=item.get_drop_query(), params={}, name="index_drop")
 
     async def list(self) -> list[IndexInfo]:
         query = "SHOW INDEX INFO"
@@ -39,9 +46,9 @@ class IndexManagerMemgraph(IndexManagerBase):
                 IndexInfo(
                     name="n/a",
                     label=record["label"],
-                    properties=[record["property"]],
+                    properties=record["property"] if isinstance(record["property"], list) else [record["property"]],
                     type=IndexType.NOT_APPLICABLE,
-                    entity_type=EntityType.NODE,  # Memgraph only support Node Indexes
+                    entity_type=EntityType.RELATIONSHIP if record["index type"].startswith("edge") else EntityType.NODE,
                 )
             )
 

@@ -1,6 +1,7 @@
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from neo4j import Record
 
 from infrahub.core import utils
@@ -30,11 +31,13 @@ from tests.helpers.db_query_failer import (
 from .conftest import create_artifact, create_generated_artifact, create_generator_instance
 
 
+@pytest.mark.neo4j
 async def test_get_server_info(db: InfrahubDatabase) -> None:
     servers = await get_server_info(db)
     assert len(servers) == 1
 
 
+@pytest.mark.neo4j
 async def test_get_system_info(db: InfrahubDatabase) -> None:
     system_info = await get_system_info(db)
     assert system_info is not None

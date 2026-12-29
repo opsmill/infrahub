@@ -271,6 +271,7 @@ class TestSchemaVertexMetadataCopy:
     ) -> None:
         await verify_graph(db=db)
 
+    @pytest.mark.neo4j
     @pytest.mark.parametrize("in_transaction", [False, True], ids=["in_batches", "inside_a_transaction"])
     async def test_copy_starts_from_the_vertices_of_the_schema_kinds_and_scans_no_other_node(
         self, db: InfrahubDatabase, rolled_back_save: RolledBackSave, in_transaction: bool

@@ -211,6 +211,7 @@ WHERE has_update = TRUE
 // ------------
 // Order and limit the Nodes
 // ------------
+WITH n
 ORDER BY elementId(n)
 SKIP toInteger($offset)
 LIMIT toInteger($limit)

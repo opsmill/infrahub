@@ -179,6 +179,7 @@ class TestNodesCreatedInAWindow:
 
         assert await _resolver(db=db).resolve(scope=scope) == []
 
+    @pytest.mark.neo4j
     async def test_window_read_seeks_the_index_on_the_start_of_the_edges(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, window_data: WindowData
     ) -> None:

@@ -135,7 +135,7 @@ WHERE existing_node IS NULL
 CREATE (diff_root)-[:DIFF_HAS_NODE]->(diff_node:DiffNode)
 SET diff_node = node_properties
         """
-        self.add_to_query(query)
+        self.add_to_query(db.dialect.adapt_index_hints(query))
 
 
 class EnrichedNodeBatchCreateQuery(Query):
@@ -415,7 +415,7 @@ CALL (has_property_conflict, diff_relationship_property, node_relationship_prope
                 items="node_single_relationship.properties", item_name="node_properties.property_type"
             ),
         }
-        self.add_to_query(query)
+        self.add_to_query(db.dialect.adapt_index_hints(query))
 
     def _build_conflict_params(self, enriched_conflict: EnrichedDiffConflict) -> dict[str, Any]:
         return {
@@ -575,4 +575,4 @@ CALL (diff_root, child_node) {
     MERGE (diff_rel_group)-[:DIFF_HAS_NODE]->(parent_node)
 }
         """
-        self.add_to_query(query)
+        self.add_to_query(db.dialect.adapt_index_hints(query))

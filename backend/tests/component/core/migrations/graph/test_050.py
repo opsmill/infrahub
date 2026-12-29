@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import BranchSupportType, MetadataOptions, RelationshipCardinality
@@ -241,6 +243,7 @@ async def _validate_all_metadata(
     await _validate_user_branch_node_not_affected(db=db, node_id=person2_id)
 
 
+@pytest.mark.neo4j
 async def test_migration_050(db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch) -> None:
     """Test that migration 050 correctly backfills metadata properties.
 
