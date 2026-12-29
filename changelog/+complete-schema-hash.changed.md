@@ -1,0 +1,1 @@
+Reduced the time to read the complete schema of a branch with `GET /api/schema`, which a program that uses the Python SDK does before it reads or writes its first node: the API server no longer calculates the hash of every kind again for each request.

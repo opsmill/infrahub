@@ -580,6 +580,17 @@ class SchemaBranch:
             if include_internal or name not in INTERNAL_SCHEMA_NODE_KINDS
         }
 
+    def get_stored_hash(self, schema: MainSchemaTypes) -> str | None:
+        """Return the hash of a schema object that this branch stores, without calculating it again.
+
+        Returns None for every other object, also when its kind is the kind of a stored schema.
+        """
+        for hashes in (self.nodes, self.generics, self.profiles, self.templates):
+            schema_hash = hashes.get(schema.kind)
+            if schema_hash is not None:
+                return schema_hash if self._cache.get(schema_hash) is schema else None
+        return None
+
     def get_namespaces(self, include_internal: bool = False) -> list[SchemaNamespace]:
         all_schemas = self.get_all(include_internal=include_internal, duplicate=False)
         namespaces: dict[str, SchemaNamespace] = {}
