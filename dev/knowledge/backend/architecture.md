@@ -52,6 +52,20 @@ Similar to pull requests, proposed changes allow reviewing and approving data mo
 - **Database:** `database/__init__.py` - `InfrahubDatabase` client
 - **Registry:** `core/registry.py` - Central in-memory registry (schemas, branches, node classes); `core/__init__.py` only re-exports it
 
+## Browser Caching
+
+The API server tells the browser what it can reuse, with the values in `http_caching.py`:
+
+| Answer | `Cache-Control` | Why |
+|--------|-----------------|-----|
+| `/assets` | One year, without asking again | The file name contains a hash of the content |
+| `index.html` | Ask before each reuse | It names the files under `/assets`, which an upgrade replaces |
+| `GET /api/schema` | Ask before each reuse, in the browser only | The answer needs authentication. A 304 replaces the download while the entity tag matches |
+
+`build_read_schema_entity_tag` calculates the tag from the content of the schemas, the schema hash and the Infrahub version. The schema hash alone is not enough: it stays the same when only the order of a list such as `order_by` changes. When `get_schema` starts to return something that is not part of those inputs, add it to the tag. Otherwise browsers keep the old answer.
+
+GraphQL requests use `POST`, which a browser does not cache. The web interface keeps their data in memory instead.
+
 ## See Also
 
 ### Related Knowledge

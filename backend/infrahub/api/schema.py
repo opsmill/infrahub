@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from infrahub_sdk.schema.generated.read import (
     GenericSchemaRead,
     NodeSchemaRead,
@@ -25,7 +25,7 @@ from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import InitErrorDetails, PydanticCustomError
 from starlette.responses import JSONResponse
 
-from infrahub import lock
+from infrahub import __version__, lock
 from infrahub.api.dependencies import get_branch_dep, get_context, get_current_user, get_db, get_permission_manager
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
@@ -73,12 +73,13 @@ from infrahub.core.validators.models.validate_migration import (
 )
 from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.exceptions import BranchStatusError, SchemaNotValidError, ValidationError
+from infrahub.http_caching import ASK_BEFORE_PRIVATE_REUSE, matches_entity_tag
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
 from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
-from infrahub.schema.read_schema import build_read_schema
+from infrahub.schema.read_schema import build_read_schema, build_read_schema_entity_tag
 from infrahub.services import InfrahubServices  # noqa: TC001
 from infrahub.tasks.registry import WorkerBranchRegistryReloader
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
@@ -292,21 +293,32 @@ async def _read_schema_branch(
     return registry.schema.get_schema_branch(name=branch.name)
 
 
-@router.get("")
+@router.get("", response_model=SchemaReadAPI)
 async def get_schema(
+    response: Response,
     branch: Branch = Depends(get_branch_dep),
     namespaces: list[str] | None = Query(default=None),
     staged: StagedQuery = False,
+    if_none_match: Annotated[str | None, Header(include_in_schema=False)] = None,
     db: InfrahubDatabase = Depends(get_db),
     service: InfrahubServices = Depends(get_service),
     _: AccountSession = Depends(get_current_user),
-) -> SchemaReadAPI:
+) -> SchemaReadAPI | Response:
     log.debug("schema_request", branch=branch.name, staged=staged)
     schema_branch = await _read_schema_branch(branch=branch, staged=staged, db=db, service=service)
     all_schemas = schema_branch.get_schemas_for_namespaces(namespaces=namespaces)
+    schema_hash = schema_branch.get_hash()
+
+    entity_tag = build_read_schema_entity_tag(
+        schema_hash=schema_hash, schemas=all_schemas, infrahub_version=__version__
+    )
+    caching_headers = {"ETag": entity_tag, "Cache-Control": ASK_BEFORE_PRIVATE_REUSE}
+    if matches_entity_tag(if_none_match=if_none_match, entity_tag=entity_tag):
+        return Response(status_code=304, headers=caching_headers)
+    response.headers.update(caching_headers)
 
     return SchemaReadAPI(
-        main=schema_branch.get_hash(),
+        main=schema_hash,
         nodes=[
             build_read_schema(model=NodeSchemaRead, schema=value)
             for value in all_schemas

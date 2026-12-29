@@ -38,6 +38,7 @@ from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import Error, ForwardableError, ValidationError
 from infrahub.graphql.api.endpoints import router as graphql_router
+from infrahub.http_caching import ASK_BEFORE_REUSE, HashedStaticFiles
 from infrahub.license.service import LicenseStatusReader, run_license_startup
 from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
@@ -289,7 +290,7 @@ app.include_router(graphql_router)
 app.mount("/api-static", StaticFiles(directory=CURRENT_DIRECTORY / "api" / "static"), name="static")
 
 if FRONTEND_ASSET_DIRECTORY.exists() and FRONTEND_ASSET_DIRECTORY.is_dir():
-    app.mount("/assets", StaticFiles(directory=FRONTEND_ASSET_DIRECTORY), "assets")
+    app.mount("/assets", HashedStaticFiles(directory=FRONTEND_ASSET_DIRECTORY), "assets")
 
 
 if FRONTEND_FAVICONS_DIRECTORY.exists() and FRONTEND_FAVICONS_DIRECTORY.is_dir():
@@ -307,7 +308,8 @@ async def documentation() -> RedirectResponse:
 
 @app.get("/{rest_of_path:path}", include_in_schema=False)
 async def react_app(req: Request, rest_of_path: str) -> Response:  # noqa: ARG001
-    return templates.TemplateResponse(request=req, name="index.html")
+    # The page names the hashed files, so a browser that reuses it after an upgrade requests files that no longer exist.
+    return templates.TemplateResponse(request=req, name="index.html", headers={"Cache-Control": ASK_BEFORE_REUSE})
 
 
 def _validate_feature_selection(configuration: config.Settings) -> None:
