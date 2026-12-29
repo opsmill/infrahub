@@ -21,7 +21,7 @@ REBASE_REFUSED_BY_VALIDATIONS_ADVICE = ValidationsAdvice(
     failed="Fix the objects that fail these validations, and rebase the branch again.",
     could_not_run="Rebase the branch again to run the validations that could not run.",
 )
-"""What a user does about the validations that refuse a rebase."""
+"""What a user does about the validations of a rebase that did not pass, before its first write or after its last step."""
 
 REBASE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Rebase the branch again to save them."
 """What a user does when Infrahub refused a rebase and could not store what its validations found."""
@@ -87,7 +87,11 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
         )
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         failed = f"{failed}: {error.message}"
-    return RebaseFailure(reason=f"{failed.removesuffix('.')}.")
+    outcomes = error.outcomes if isinstance(error, MergeFinalCheckFailedError) else ()
+    return RebaseFailure(
+        reason=f"{failed.removesuffix('.')}.",
+        advice=" ".join(REBASE_REFUSED_BY_VALIDATIONS_ADVICE.lines(outcomes=outcomes)) or REBASE_AGAIN_ADVICE,
+    )
 
 
 def refuse_rebase_for_data_constraints(
