@@ -10,6 +10,7 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.initialization import create_branch
+from infrahub.core.query.dependent_nodes import DependentNodesNameCountQuery
 from infrahub.core.relationship.dependent_resolver import QueryDependentNodeResolver
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -115,3 +116,25 @@ def test_dependents_of_a_changed_node(
         exec_async(resolver.resolve, **kwargs)
 
     aio_benchmark(resolver.resolve, **kwargs)
+
+
+def test_bounded_relationship_name_count(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+) -> None:
+    """Count one owner's worth of cars among the owner relationships of the whole fleet."""
+    owner = registry.schema.get_node_schema(name="TestCar", branch=fleet.branch).get_relationship(name="owner")
+
+    async def count_relationships() -> int:
+        query = DependentNodesNameCountQuery(relationship_identifier=owner.get_identifier(), count_limit=CARS_PER_OWNER)
+        await query.execute(db=db)
+        return query.get_count()
+
+    assert exec_async(count_relationships) == CARS_PER_OWNER
+
+    for _ in range(NBR_WARMUP):
+        exec_async(count_relationships)
+
+    aio_benchmark(count_relationships)

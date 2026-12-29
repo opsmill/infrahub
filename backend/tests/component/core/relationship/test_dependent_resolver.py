@@ -11,6 +11,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.query.dependent_nodes import (
     MAX_PEER_EDGES_WITHOUT_NAME_COUNT,
+    DependentNodesNameCountQuery,
     DependentNodesQuery,
     DependentNodesStartCounts,
     DependentNodesStartQuery,
@@ -296,7 +297,7 @@ class TestDependentNodesFromEachStart:
         assert query.get_dependent_uuids() == {tree[name].id for name in test_case.expected}
 
 
-# a node with more relationships than this is not a good start whatever the name has
+# One more edge on the root puts it above the threshold for checking the name.
 OTHER_RELATIONSHIPS = MAX_PEER_EDGES_WITHOUT_NAME_COUNT
 
 
@@ -316,7 +317,7 @@ START_TEST_CASES: list[StartTestCase] = [
         peer="middle",
         identifier=TREE_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.OUTBOUND,
-        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=0),
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
         start_from_peers=True,
     ),
     StartTestCase(
@@ -324,7 +325,7 @@ START_TEST_CASES: list[StartTestCase] = [
         peer="middle",
         identifier=TREE_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.INBOUND,
-        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=3 + OTHER_RELATIONSHIPS, name_edges=0),
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=3 + OTHER_RELATIONSHIPS),
         start_from_peers=True,
     ),
     StartTestCase(
@@ -332,7 +333,7 @@ START_TEST_CASES: list[StartTestCase] = [
         peer="middle",
         identifier=RELATED_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.BIDIR,
-        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=0),
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
         start_from_peers=True,
     ),
     StartTestCase(
@@ -340,10 +341,16 @@ START_TEST_CASES: list[StartTestCase] = [
         peer="root",
         identifier=TREE_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.OUTBOUND,
-        counts=DependentNodesStartCounts(
-            peer_edges=1 + OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=6
-        ),
+        counts=DependentNodesStartCounts(peer_edges=1 + OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
         start_from_peers=False,
+    ),
+    StartTestCase(
+        name="node_with_many_relationships_of_the_requested_name",
+        peer="root",
+        identifier="testingtreenode__other",
+        direction=RelationshipDirection.OUTBOUND,
+        counts=DependentNodesStartCounts(peer_edges=1 + OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
+        start_from_peers=True,
     ),
     StartTestCase(
         name="node_with_most_relationships_of_the_kind",
@@ -351,7 +358,7 @@ START_TEST_CASES: list[StartTestCase] = [
         identifier=RELATED_RELATIONSHIP_IDENTIFIER,
         direction=RelationshipDirection.BIDIR,
         counts=DependentNodesStartCounts(
-            peer_edges=1 + 2 * OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS, name_edges=0
+            peer_edges=1 + 2 * OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS
         ),
         start_from_peers=False,
     ),
@@ -383,13 +390,27 @@ class TestDependentNodesStart:
     async def test_counts(self, db: InfrahubDatabase, tree: dict[str, Node], test_case: StartTestCase) -> None:
         query = DependentNodesStartQuery(
             node_kind=TREE_NODE_KIND,
-            relationship_identifier=test_case.identifier,
             relationship_direction=test_case.direction,
             peer_uuids=[tree[test_case.peer].id],
         )
         await query.execute(db=db)
 
         assert query.get_counts() == test_case.counts
+
+    @pytest.mark.parametrize(
+        ("identifier", "expected"),
+        [
+            ("testingtreenode__other", OTHER_RELATIONSHIPS + 1),
+            (TREE_RELATIONSHIP_IDENTIFIER, 3),
+            ("testingtreenode__absent", 0),
+        ],
+    )
+    async def test_bounded_name_count(
+        self, db: InfrahubDatabase, tree: dict[str, Node], identifier: str, expected: int
+    ) -> None:
+        query = DependentNodesNameCountQuery(relationship_identifier=identifier, count_limit=OTHER_RELATIONSHIPS + 1)
+        await query.execute(db=db)
+        assert query.get_count() == expected
 
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_TEST_CASES])
     async def test_selected_start(

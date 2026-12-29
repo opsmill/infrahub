@@ -14,7 +14,10 @@ if TYPE_CHECKING:
 # Below this margin both starts read about the same number of edges.
 START_FROM_PEERS_MIN_EDGE_RATIO = 2
 
-# Reading this many edges takes a few milliseconds, so up to here the peers are a good start whatever the name has.
+# A relationship normally connects two nodes. History can add edges, so this is a cost estimate.
+ESTIMATED_EDGES_PER_RELATIONSHIP = 2
+
+# For small expansions, save the round trip to check the relationship name.
 MAX_PEER_EDGES_WITHOUT_NAME_COUNT = 10_000
 
 
@@ -26,24 +29,22 @@ class DependentNodesStartCounts:
     """The edges of the peers, whatever the name of their relationships."""
     kind_edges: int
     """The edges of every node of the kind, whatever the name of their relationships."""
-    name_edges: int
-    """The edges of the relationships with the name of the lookup, 0 when the other counts decide without them."""
 
     @property
-    def start_from_peers(self) -> bool:
-        """Whether the peers have clearly fewer edges than the cheapest of the other starts."""
-        edges_to_beat = self.kind_edges
-        if self.peer_edges > MAX_PEER_EDGES_WITHOUT_NAME_COUNT:
-            edges_to_beat = min(self.kind_edges, self.name_edges)
-        return self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO <= edges_to_beat
+    def peers_beat_kind(self) -> bool:
+        return self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO <= self.kind_edges
+
+    @property
+    def name_count_limit(self) -> int:
+        """Stop at the first number of matching relationships that makes the peer start worthwhile."""
+        if not self.peers_beat_kind or self.peer_edges <= MAX_PEER_EDGES_WITHOUT_NAME_COUNT:
+            return 0
+        required_edges = self.peer_edges * START_FROM_PEERS_MIN_EDGE_RATIO
+        return (required_edges + ESTIMATED_EDGES_PER_RELATIONSHIP - 1) // ESTIMATED_EDGES_PER_RELATIONSHIP
 
 
 class DependentNodesStartQuery(Query):
-    """Count the edges that each start of a dependent nodes lookup reads, without following them.
-
-    Neo4j stores the number of edges per node and per kind. It has to count the relationships with one name, so the
-    query does that only when the peers have many edges and still clearly fewer than the kind.
-    """
+    """Read the peer degrees and the kind's edge count without expanding either side."""
 
     name = "relationship_dependents_start"
     type = QueryType.READ
@@ -51,17 +52,11 @@ class DependentNodesStartQuery(Query):
     def __init__(
         self,
         node_kind: str,
-        relationship_identifier: str,
         relationship_direction: RelationshipDirection,
         peer_uuids: list[str],
     ) -> None:
         super().__init__()
-        self.params = {
-            "rel_identifier": relationship_identifier,
-            "peer_uuids": peer_uuids,
-            "max_peer_edges_without_name_count": MAX_PEER_EDGES_WITHOUT_NAME_COUNT,
-            "min_edge_ratio": START_FROM_PEERS_MIN_EDGE_RATIO,
-        }
+        self.params = {"peer_uuids": peer_uuids}
         query_arrows = self.get_query_arrows(direction=relationship_direction)
         query = """
 CALL () {
@@ -73,15 +68,6 @@ CALL () {
     MATCH (:%(node_kind)s)%(lstart)s[edge:IS_RELATED]%(lend)s()
     RETURN count(edge) AS kind_edges
 }
-// --------------------
-// a relationship has one edge to each of its two nodes.
-// the CASE skips the count when it is not needed, which a WHERE before a MATCH does not.
-// --------------------
-WITH peer_edges, kind_edges, CASE
-    WHEN peer_edges > $max_peer_edges_without_name_count AND peer_edges * $min_edge_ratio <= kind_edges
-    THEN 2 * COUNT { (:Relationship {name: $rel_identifier}) }
-    ELSE 0
-END AS name_edges
         """ % {
             "node_kind": node_kind,
             "lstart": query_arrows.left.start,
@@ -90,15 +76,35 @@ END AS name_edges
             "rend": query_arrows.right.end,
         }
         self.add_to_query(query=query)
-        self.return_labels = ["peer_edges", "kind_edges", "name_edges"]
+        self.return_labels = ["peer_edges", "kind_edges"]
 
     def get_counts(self) -> DependentNodesStartCounts:
         result = self.results[0]
         return DependentNodesStartCounts(
             peer_edges=result.get_as_type("peer_edges", return_type=int),
             kind_edges=result.get_as_type("kind_edges", return_type=int),
-            name_edges=result.get_as_type("name_edges", return_type=int),
         )
+
+
+class DependentNodesNameCountQuery(Query):
+    """Count matching relationship vertices only up to the number needed to choose a start."""
+
+    name = "relationship_dependents_name_count"
+    type = QueryType.READ
+
+    def __init__(self, relationship_identifier: str, count_limit: int) -> None:
+        super().__init__()
+        self.params = {"rel_identifier": relationship_identifier, "count_limit": count_limit}
+        self.add_to_query(
+            query="""
+MATCH (rel:Relationship {name: $rel_identifier})
+WITH rel LIMIT $count_limit
+        """
+        )
+        self.return_labels = ["count(*) AS named_relationships"]
+
+    def get_count(self) -> int:
+        return self.results[0].get_as_type("named_relationships", return_type=int)
 
 
 class DependentNodesQuery(Query):
