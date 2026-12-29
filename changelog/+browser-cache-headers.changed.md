@@ -1,1 +1,1 @@
-Changed the web interface to download its files and the schema again only after they change, so that opening Infrahub or reloading a page transfers less data.
+Changed the API server to let browsers keep the script and style files of the web interface and reuse their copy of an unchanged schema, so that opening Infrahub or reloading a page transfers less data.

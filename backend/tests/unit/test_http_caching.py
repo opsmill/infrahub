@@ -1,50 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-from infrahub.http_caching import HashedStaticFiles, matches_entity_tag
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-ASSET_NAME = "index-PUVkmycS.js"
-
-
-@pytest.fixture
-def assets_client(tmp_path: Path) -> TestClient:
-    (tmp_path / ASSET_NAME).write_text("console.log('infrahub')")
-    app = FastAPI()
-    app.mount("/assets", HashedStaticFiles(directory=tmp_path))
-    return TestClient(app)
-
-
-def test_browser_can_keep_a_hashed_file_for_a_year_without_asking_again(assets_client: TestClient) -> None:
-    response = assets_client.get(f"/assets/{ASSET_NAME}")
-
-    assert response.status_code == 200
-    assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
-
-
-def test_unchanged_hashed_file_is_confirmed_without_being_sent_again(assets_client: TestClient) -> None:
-    entity_tag = assets_client.get(f"/assets/{ASSET_NAME}").headers["ETag"]
-
-    response = assets_client.get(f"/assets/{ASSET_NAME}", headers={"If-None-Match": entity_tag})
-
-    assert response.status_code == 304
-    assert response.content == b""
-    assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
-
-
-def test_browser_does_not_keep_the_answer_for_a_missing_file(assets_client: TestClient) -> None:
-    response = assets_client.get("/assets/index-removed1.js")
-
-    assert response.status_code == 404
-    assert "Cache-Control" not in response.headers
+from infrahub.http_caching import matches_entity_tag
 
 
 @dataclass

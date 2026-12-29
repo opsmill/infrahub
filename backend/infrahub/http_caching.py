@@ -18,7 +18,7 @@ REUSE_FOR_ONE_YEAR = f"public, max-age={ONE_YEAR_IN_SECONDS}, immutable"
 ASK_BEFORE_REUSE = "no-cache"
 
 ASK_BEFORE_PRIVATE_REUSE = "private, no-cache"
-"""For an answer that needs authentication, so that no shared cache keeps it."""
+"""For a response that can require authentication, so that no shared cache keeps it."""
 
 
 class HashedStaticFiles(StaticFiles):

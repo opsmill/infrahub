@@ -293,13 +293,19 @@ async def _read_schema_branch(
     return registry.schema.get_schema_branch(name=branch.name)
 
 
-@router.get("", response_model=SchemaReadAPI)
+@router.get(
+    "",
+    response_model=SchemaReadAPI,
+    responses={304: {"description": "The schema still matches an entity tag of the If-None-Match header."}},
+)
 async def get_schema(
     response: Response,
     branch: Branch = Depends(get_branch_dep),
     namespaces: list[str] | None = Query(default=None),
     staged: StagedQuery = False,
-    if_none_match: Annotated[str | None, Header(include_in_schema=False)] = None,
+    if_none_match: Annotated[
+        str | None, Header(description="Entity tags of the copies of the schema that the client holds.")
+    ] = None,
     db: InfrahubDatabase = Depends(get_db),
     service: InfrahubServices = Depends(get_service),
     _: AccountSession = Depends(get_current_user),

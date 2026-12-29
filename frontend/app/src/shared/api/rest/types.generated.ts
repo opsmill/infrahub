@@ -5918,7 +5918,10 @@ export interface operations {
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description Entity tags of the copies of the schema that the client holds. */
+                "if-none-match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -5932,6 +5935,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SchemaReadAPI"];
                 };
+            };
+            /** @description The schema still matches an entity tag of the If-None-Match header. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
