@@ -4,7 +4,7 @@ title: Move the cache from Redis to Valkey
 
 # Move the cache from Redis to Valkey
 
-Infrahub keeps its cache, its distributed locks and, with the Redis message bus driver, the default from this release, its message bus in a server that uses the Redis protocol. Up to Infrahub 1.12, the Docker Compose files and the Helm charts ran Redis for this server. From this release, they run [Valkey](https://valkey.io/), an open source fork of Redis 7.2.4:
+Infrahub keeps its cache, its distributed locks and, with the Redis message bus driver, the default from Infrahub 1.13, its message bus in a server that uses the Redis protocol. Up to Infrahub 1.12, the Docker Compose files and the Helm charts ran Redis for this server. From Infrahub 1.13, they run [Valkey](https://valkey.io/), an open source fork of Redis 7.2.4:
 
 - The Docker Compose files run the `cache` service from the `valkey/valkey:9.2.2` image instead of `redis:8.4.0`. The service keeps its name, its port, 6379, and its health check, and it stores its data in a new named volume, `cache_data`.
 - The `infrahub` and `infrahub-enterprise` Helm charts 5.0.0 install Valkey 9.2.2 from the [official Valkey Helm chart](https://valkey.io/valkey-helm/) instead of Redis 8.2.1 from the Bitnami Redis chart. Its values are under the `valkey` key instead of `redis`, and the Service of the cache is named `<release>-cache` instead of `<release>-cache-master`.
@@ -18,7 +18,7 @@ Stop Infrahub completely for the upgrade, as the steps below do. Valkey starts w
 
 ## Move a Docker Compose deployment to Valkey
 
-When you upgrade from Infrahub 1.12, the steps of [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx#move-a-docker-compose-deployment-to-the-redis-message-bus) also move the cache to Valkey, because they download the Docker Compose file of this release: add step 2 below to them.
+When you upgrade from Infrahub 1.12, the steps of [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx#move-a-docker-compose-deployment-to-the-redis-message-bus) also move the cache to Valkey, because they download the Docker Compose file of Infrahub 1.13: add step 2 below to them.
 
 Otherwise, run these steps in the directory that holds your `docker-compose.yml` file and your `.env` file:
 
@@ -32,7 +32,7 @@ Otherwise, run these steps in the directory that holds your `docker-compose.yml`
 
 2. Remove `CACHE_DOCKER_IMAGE` from your `.env` file, unless you keep Redis as described in [Keep Redis with Docker Compose](#keep-redis-with-docker-compose). If you mounted a volume on `/data` of the `cache` service in a `docker-compose.override.yml` file, remove it from that file.
 
-3. Download the Docker Compose file of this release, run the upgrade command, and start Infrahub. For Infrahub Enterprise, download `https://infrahub.opsmill.io/enterprise` instead:
+3. Download the Docker Compose file of Infrahub 1.13, run the upgrade command, and start Infrahub. For Infrahub Enterprise, download `https://infrahub.opsmill.io/enterprise` instead:
 
    ```bash
    curl https://infrahub.opsmill.io > docker-compose.yml

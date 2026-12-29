@@ -75,7 +75,7 @@ Infrahub Enterprise Edition builds upon the Community foundation with capabiliti
 - **Professional support**: Dedicated assistance with guaranteed response times
 - **Extended capabilities**: Advanced features for complex approval workflows and security needs
 
-Enterprise features focus on scalability, reliability, advanced integrations, and professional support rather than changing fundamental functionality. This ensures organizations can start with Community Edition and seamlessly migrate to Enterprise Edition as their needs evolve.
+Enterprise features focus on scalability, reliability, advanced integrations, and professional support rather than changing fundamental functionality. Organizations can start with Community Edition and [migrate to Enterprise Edition](#migration-path) later.
 
 ### Ideal use cases
 
@@ -274,23 +274,24 @@ Enterprise Edition is the better choice for organizations with these characteris
 
 ## Migration path
 
-Many organizations begin with Community Edition and upgrade to Enterprise Edition as their needs grow. Infrahub is designed to make this transition smooth and non-disruptive.
+Organizations can begin with Community Edition and migrate to Enterprise Edition as their needs grow. Plan a maintenance window to back up the deployment, replace services, and verify the existing data and integrations.
+
+Follow [Migrate from Community to Enterprise](../deploy-manage/maintain-upgrade/upgrade/community-to-enterprise.mdx) for Docker Compose and Helm deployments. For bare metal, plan the migration with OpsMill.
 
 ### From community to enterprise
 
-The migration process from Community to Enterprise is engineered to be seamless with no loss of data or functionality:
+The migration keeps your existing databases and file storage, as long as the Enterprise deployment uses the same volumes or external services. Upgrade to a new Infrahub version, or move to another environment, as a separate step.
 
 #### Data continuity
 
-- **Complete preservation**: All data and configurations transfer directly with no conversion needed
-- **Schema compatibility**: No schema or workflow changes required during migration
-- **Integration stability**: Existing integrations and automation continue functioning unchanged
+- **Data**: Back up the databases and file storage before the migration, and check the data after the restart
+- **Version**: Keep the same Infrahub version during the migration
+- **Integrations**: Keep the same endpoints and credentials, and test your integrations before you resume automation
 
 #### Feature enablement
 
-- **Non-disruptive activation**: Enterprise features activate without requiring data migration
-- **Incremental adoption**: Gradual adoption of enhanced capabilities at your own pace
-- **Operational continuity**: Minimal disruption to existing operations during transition
+- **Service replacement**: Replace the Community services with the Enterprise services during a maintenance window
+- **Enterprise features**: Configure the optional features that you need after you verify the deployment
 
 #### Support transition
 
@@ -304,7 +305,7 @@ The migration process from Community to Enterprise is engineered to be seamless 
 
 - Community edition provides complete evaluation capabilities
 - Enterprise features can be assessed through trials
-- Migration can occur at any point without data loss
+- Schedule migration after verifying backups and the target deployment configuration
 
 #### Cost-benefit analysis
 

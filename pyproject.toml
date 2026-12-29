@@ -161,6 +161,7 @@ asyncio_default_fixture_loop_scope = "session"
 timeout = 300 # 5 minutes
 session_timeout = 2400 # 40 minutes
 testpaths = ["tests"]
+pythonpath = ["."]  # Import this repository's tasks package before python_sdk/tasks.py.
 filterwarnings = [
     "ignore:Module already imported so cannot be rewritten",
     "ignore:Deprecated call to",
@@ -464,6 +465,13 @@ allow-dunder-method-names = [
     "S105",     # Possible hardcoded password assigned to variable
     "S404",     # Suspicious use of the subprocess module
     "SLF001",   # Private member accessed
+]
+
+"tests/unit/tasks/**.py" = [
+    "INP001",  # Standalone task tests do not need a package
+    "S101",  # Test assertions
+    "S404",  # Render Compose configuration without starting services
+    "S603",  # Command arguments come from repository task helpers
 ]
 
 "backend/tests/**.py" = [
