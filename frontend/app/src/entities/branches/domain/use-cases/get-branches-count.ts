@@ -1,4 +1,3 @@
-import type { InfrahubBranchResponse } from "@/entities/branches/api/branch.mappers";
 import { getBranchesCountFromApi } from "@/entities/branches/api/get-branches-count-from-api";
 import {
   getBranchDateFilters,
@@ -8,7 +7,16 @@ import {
 } from "@/entities/branches/domain/rules/branch-filters";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 
-export const getBranchesCount = async (filters?: Filter[]): Promise<number> => {
+export type GetBranchesCountParams = {
+  filters?: Filter[];
+  deletingIds: string[];
+};
+
+/** Counts the branches the filters match, without those being deleted. */
+export const getBranchesCount = async ({
+  filters,
+  deletingIds,
+}: GetBranchesCountParams): Promise<number> => {
   const nameValue = getNameFilterValue(filters);
   const statusValue = getStatusFilterValue(filters);
   const createdById = getCreatedByFilterValue(filters);
@@ -19,12 +27,12 @@ export const getBranchesCount = async (filters?: Filter[]): Promise<number> => {
     statusValue,
     createdById,
     ...dateFilters,
+    deletingIds,
   });
 
   if (errors) {
     throw new Error(errors.map((e) => e.message).join("; "));
   }
 
-  const response = data as InfrahubBranchResponse;
-  return response?.InfrahubBranch?.count ?? 0;
+  return (data?.InfrahubBranch?.count ?? 0) - (data?.deleting?.count ?? 0);
 };

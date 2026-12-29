@@ -10,12 +10,13 @@ A spec, plan, or task instruction asking for an explanatory comment does not ove
 
 ## No references to other code
 
-Do not name other classes, functions, methods, callers, or call sites in docstrings or comments. Examples of what to avoid:
+Do not name other classes, functions, methods, callers, or call sites in docstrings or comments, and do not say what a consumer such as the UI does with a value, in those or in an API field description. A field that exists to control the UI, such as `order_weight`, is the exception. Examples of what to avoid:
 
 - "Used by `FooService` to ..."
 - "Called from `handle_request` after authentication"
 - "See also `BarMapper.transform`"
 - "Mirrors the behavior of `LegacyClient`"
+- "may contain `{ends_at}`, which the UI shows as a date" in a backend model or an API field description: describe the data ("may contain the `{ends_at}` placeholder"), not what the frontend does with it
 
 Why: code is renamed, moved, and deleted. These references rot silently and mislead readers. Well-named identifiers and grep make the relationships discoverable without the comment.
 

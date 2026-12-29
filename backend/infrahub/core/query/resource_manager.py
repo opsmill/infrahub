@@ -788,12 +788,15 @@ EDGE_BRANCHES = """WITH *, edge.branch AS edge_branch, edge.from AS edge_from, e
             END AS edge_branches
             WHERE edge_branches IS NULL OR size(edge_branches) > 0"""
 
-# Reads `node`, `element`, `node_branches`, `deleting_branches` and `branch_windows`: every value or peer the Node has
-# for the element, once each, with the branches that see it, null meaning every branch. An element with a `value`
-# keeps only that value or peer.
-ATTRIBUTE_ELEMENT_VALUES = """COLLECT {
-            MATCH (node)-[:HAS_ATTRIBUTE]->(element_attr:Attribute { name: element.name })
-            WITH DISTINCT element_attr
+# Reads `node`, `element`, `node_branches`, `deleting_branches` and `branch_windows`: every edge that gives the Node a
+# value or a peer for the element, as the `value` and the `branches` that see it, null meaning every branch. An element
+# with a `value` keeps only that value or peer. The edges are not grouped by value here, because Neo4j can add every
+# variable the COLLECT reads to the keys of a grouping, and then counts the memory of `branch_windows` once per Node.
+ATTRIBUTE_ELEMENT_EDGES = """COLLECT {
+            CALL (node, element) {
+                MATCH (node)-[:HAS_ATTRIBUTE]->(element_attr:Attribute { name: element.name })
+                RETURN DISTINCT element_attr
+            }
             WITH element_attr, COLLECT {
                 MATCH (element_attr)-[hiding:HAS_VALUE]->()
                 WHERE hiding.from <= $at AND (hiding.to IS NULL OR hiding.to > $at)
@@ -808,18 +811,17 @@ ATTRIBUTE_ELEMENT_VALUES = """COLLECT {
             AND (node_branches IS NULL OR edge.branch IN node_branches
                 OR edge.branch IN [$default_branch_name, $global_branch_name])
             %(edge_branches)s
-            WITH CASE WHEN av.value = $null_value THEN "" ELSE av.value END AS element_value,
-                collect({branches: edge_branches}) AS branch_lists
             RETURN {
-                value: element_value,
-                branches: CASE WHEN any(b IN branch_lists WHERE b.branches IS NULL) THEN null
-                    ELSE reduce(union = [], b IN branch_lists | union + b.branches) END
+                value: CASE WHEN av.value = $null_value THEN "" ELSE av.value END,
+                branches: edge_branches
             }
         }""" % {"edge_branches": EDGE_BRANCHES}
 
-RELATIONSHIP_ELEMENT_VALUES = """COLLECT {
-            MATCH (node)-[:IS_RELATED]-(rel:Relationship { name: element.name })
-            WITH DISTINCT rel
+RELATIONSHIP_ELEMENT_EDGES = """COLLECT {
+            CALL (node, element) {
+                MATCH (node)-[:IS_RELATED]-(rel:Relationship { name: element.name })
+                RETURN DISTINCT rel
+            }
             WITH rel, COLLECT {
                 MATCH (node)-[hiding:IS_RELATED]-(rel)
                 WHERE hiding.from <= $at AND (hiding.to IS NULL OR hiding.to > $at)
@@ -841,12 +843,7 @@ RELATIONSHIP_ELEMENT_VALUES = """COLLECT {
             AND (node_branches IS NULL OR edge.branch IN node_branches
                 OR edge.branch IN [$default_branch_name, $global_branch_name])
             %(edge_branches)s
-            WITH peer.uuid AS element_value, collect({branches: edge_branches}) AS branch_lists
-            RETURN {
-                value: element_value,
-                branches: CASE WHEN any(b IN branch_lists WHERE b.branches IS NULL) THEN null
-                    ELSE reduce(union = [], b IN branch_lists | union + b.branches) END
-            }
+            RETURN {value: peer.uuid, branches: edge_branches}
         }""" % {"edge_branches": EDGE_BRANCHES}
 
 # Reads `attr`, `value`, `branch`, `division_branches` and `branch_windows`: one row per branch that holds the value and
@@ -901,7 +898,7 @@ DIVISION_FILTER_QUERY = """
 
 DIVISION_ELEMENT_STAGE = """
         WITH node, deleting_branches, branch_windows, node_branches, $division_elements[%(idx)s] AS element
-        WITH node, deleting_branches, branch_windows, node_branches, %(element_values)s AS edges
+        WITH node, deleting_branches, branch_windows, node_branches, %(element_edges)s AS edges
         WHERE size(edges) > 0
         WITH node, deleting_branches, branch_windows, CASE
             WHEN any(e IN edges WHERE e.branches IS NULL) THEN node_branches
@@ -915,12 +912,12 @@ DIVISION_VALUE_FILTER_QUERY = """
     // Keep the values held on a branch on which their Node is in the division, reported on that branch
     // --------------
     %(held_branch)s
-    WITH res, attr, value, held_branch AS branch, deleting_branches, branch_windows
+    WITH res, attr, value, held_branch AS branch
 """ % {"held_branch": HELD_BRANCH}
 
 
-def _element_values(element: DivisionElementPath) -> str:
-    return RELATIONSHIP_ELEMENT_VALUES if element.is_relationship else ATTRIBUTE_ELEMENT_VALUES
+def _element_edges(element: DivisionElementPath) -> str:
+    return RELATIONSHIP_ELEMENT_EDGES if element.is_relationship else ATTRIBUTE_ELEMENT_EDGES
 
 
 def _division_params(division: Division) -> dict[str, Any]:
@@ -953,7 +950,7 @@ def division_filter_query(division: Division, with_candidate_set: bool = True) -
         "edge_is_live": EDGE_IS_LIVE,
         "edge_branches": EDGE_BRANCHES,
         "element_stages": "".join(
-            DIVISION_ELEMENT_STAGE % {"idx": idx, "element_values": _element_values(element=element)}
+            DIVISION_ELEMENT_STAGE % {"idx": idx, "element_edges": _element_edges(element=element)}
             for idx, element in enumerate(division.elements)
         ),
     }
@@ -1089,7 +1086,18 @@ LIVE_DIVISIONS_QUERY = """
 # the branches that see both. A division no branch sees is dropped, and so is the Node when no division is left.
 LIVE_DIVISION_ELEMENT_STAGE = """
         WITH node, deleting_branches, branch_windows, node_branches, divisions, $division_elements[%(idx)s] AS element
-        WITH node, deleting_branches, branch_windows, node_branches, divisions, %(element_values)s AS element_values
+        WITH node, deleting_branches, branch_windows, node_branches, divisions, %(element_edges)s AS edges
+        WITH node, deleting_branches, branch_windows, node_branches, divisions, [
+            element_value IN reduce(
+                seen = [], e IN edges | CASE WHEN e.value IN seen THEN seen ELSE seen + [e.value] END
+            ) | {
+                value: element_value,
+                branches: CASE WHEN any(e IN edges WHERE e.value = element_value AND e.branches IS NULL) THEN null
+                    ELSE reduce(
+                        union = [], e IN edges | CASE WHEN e.value = element_value THEN union + e.branches ELSE union END
+                    ) END
+            }
+        ] AS element_values
         WITH node, deleting_branches, branch_windows, node_branches, [
             extended IN reduce(acc = [], division IN divisions | acc + [entry IN element_values | {
                 values: division.values + [entry.value],
@@ -1114,7 +1122,7 @@ def live_divisions_query(elements: Sequence[DivisionElementPath]) -> tuple[str, 
         "edge_is_live": EDGE_IS_LIVE,
         "edge_branches": EDGE_BRANCHES,
         "element_stages": "".join(
-            LIVE_DIVISION_ELEMENT_STAGE % {"idx": idx, "element_values": _element_values(element=element)}
+            LIVE_DIVISION_ELEMENT_STAGE % {"idx": idx, "element_edges": _element_edges(element=element)}
             for idx, element in enumerate(elements)
         ),
         "held_branch": HELD_BRANCH,
@@ -1190,16 +1198,28 @@ class NumberPoolGetDivisions(Query):
         divisions_query, divisions_params = live_divisions_query(elements=self.elements)
         self.params.update(divisions_params)
 
+        # The branches are read again after the values are grouped, and the divisions are read in a subquery, so that no
+        # grouping or sort holds the lists of branches once per row.
         query = """
         %(reserved_values)s
         WHERE any(r IN $ranges WHERE toInteger(value) >= r[0] AND toInteger(value) <= r[1])
-        WITH DISTINCT attr, value, branch, deleting_branches, branch_windows
-        WITH attr, deleting_branches, branch_windows, collect({value: value, branch: branch}) AS held_values
-        %(divisions)s
+        WITH DISTINCT attr, value, branch
+        WITH attr, collect({value: value, branch: branch}) AS held_values
+        WITH collect({attr: attr, held_values: held_values}) AS held_attributes
+        %(live_branches)s
+        UNWIND held_attributes AS held_attribute
+        CALL (held_attribute, deleting_branches, branch_windows) {
+            WITH held_attribute.attr AS attr, held_attribute.held_values AS held_values
+            %(divisions)s
+            RETURN division_values, value, held_branch
+        }
         WITH division_values, value, collect(DISTINCT held_branch) AS branches
         WITH division_values, value, $default_branch_name IN branches AS on_default_branch
         """ % {
             "reserved_values": reserved_values,
+            "live_branches": render_branch_windows_clause(
+                carry=["held_attributes"], time_param="at", include_deleting=True
+            ),
             "divisions": divisions_query,
         }
         self.add_to_query(query)
@@ -1223,8 +1243,9 @@ class NumberPoolGetDivisions(Query):
         ]
 
 
-# Reads `attr`, `deleting_branches`, `branch_windows`, `$at` and `$default_branch_name`; each branch of the UNION
-# returns `value` and `branch`.
+# Reads `attr`, `deleting_branches`, `branch_windows`, `$at` and `$default_branch_name`; each branch of the UNION ALL
+# returns `value` and `branch`. The enclosing query removes the repeated rows, because a UNION compares its rows on every
+# variable in scope, and Neo4j then counts the memory of the lists of branches once per row.
 LIVE_ATTRIBUTE_VALUES_QUERY = """
         // --------------
         // Every value edge open now, on any branch that is not being deleted
@@ -1234,7 +1255,7 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
           AND hv.from <= $at AND (hv.to IS NULL OR hv.to > $at)
           AND NOT hv.branch IN deleting_branches
         RETURN av.value AS value, hv.branch AS branch
-        UNION
+        UNION ALL
         // --------------
         // For any edges closed on the default branch, check if they are still reachable
         // on other branches.
@@ -1268,7 +1289,7 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
 
 
 # Reads `attr`, `branch_windows`, `$at` and `$default_branch_name`, and returns `value` and `branch`; joined to
-# LIVE_ATTRIBUTE_VALUES_QUERY by a UNION, it adds the branches inheriting an open default-branch value.
+# LIVE_ATTRIBUTE_VALUES_QUERY by a UNION ALL, it adds the branches inheriting an open default-branch value.
 INHERITED_OPEN_VALUES_QUERY = """
             // --------------
             // A branch that forked while the default branch's edge was open, and has written no edge of its own
@@ -1309,8 +1330,9 @@ def reserved_values_query(
     `include_inherited_open_values` also reports a value on each branch inheriting a default-branch value that is
     still open, which otherwise counts on the default branch only.
 
-    Final values are res (IS_RESERVED edge), attr (the reserved Attribute), value (an active Attribute value),
-    branch (a branch holding the value), deleting_branches and branch_windows.
+    Final values are res (IS_RESERVED edge), attr (the reserved Attribute), value (an active Attribute value) and
+    branch (a branch holding the value). The lists of branches are left out, because Neo4j counts the memory of every
+    value the rows are made distinct on once per row.
     """
     params: dict[str, Any] = {
         "pool_id": pool_id,
@@ -1329,7 +1351,7 @@ def reserved_values_query(
     WHERE res.status = "active" AND res.from <= $at AND (res.to IS NULL OR res.to > $at)
 %(division)s    CALL (attr, deleting_branches, branch_windows) {
 %(live_values)s%(inherited_values)s    }
-%(division_values)s    WITH DISTINCT res, attr, value, branch, deleting_branches, branch_windows
+%(division_values)s    WITH DISTINCT res, attr, value, branch
     """ % {
         "number_pool": InfrahubKind.NUMBERPOOL,
         "division": division_filter,
@@ -1337,7 +1359,7 @@ def reserved_values_query(
         "division_values": DIVISION_VALUE_FILTER_QUERY if division_filter else "",
         "live_branches": render_branch_windows_clause(time_param="at", include_deleting=True),
         "live_values": LIVE_ATTRIBUTE_VALUES_QUERY,
-        "inherited_values": f"            UNION\n{INHERITED_OPEN_VALUES_QUERY}"
+        "inherited_values": f"            UNION ALL\n{INHERITED_OPEN_VALUES_QUERY}"
         if include_inherited_open_values
         else "",
     }
@@ -1384,7 +1406,7 @@ class NumberPoolAttributeBranchValuesQuery(Query):
         MATCH (attr:Attribute { uuid: attribute_id })
         CALL (attr, deleting_branches, branch_windows) {
 %(live_values)s
-            UNION
+            UNION ALL
 %(inherited_values)s        }
         WITH DISTINCT attr.uuid AS attribute_id, branch, value
         WHERE value <> $null_value

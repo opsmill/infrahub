@@ -66,8 +66,8 @@ export function ListBox<T extends object>({
     <Virtualizer
       layout={ListLayout}
       layoutOptions={{
-        rowHeight: DEFAULT_ROW_HEIGHT,
-        loaderHeight: DEFAULT_ROW_HEIGHT,
+        estimatedRowSize: DEFAULT_ROW_HEIGHT,
+        loaderSize: DEFAULT_ROW_HEIGHT,
         padding: 4,
       }}
     >
@@ -144,7 +144,7 @@ export function ListBoxItem<T extends object>({
 
 const listBoxLoadMoreStyles = tv({
   extend: listBoxItemStyles,
-  base: "text-subtle-muted",
+  base: "max-h-full text-subtle-muted",
 });
 
 export function ListBoxLoadMoreItem({ className, ...props }: AriaListBoxLoadMoreItemProps) {

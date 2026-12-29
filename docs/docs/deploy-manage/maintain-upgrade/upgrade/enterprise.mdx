@@ -16,11 +16,11 @@ For installation instructions, please refer to our [Enterprise installation guid
 Follow the instructions below for your current release version and deployment method.
 
 :::danger Breaking change: the message bus moves from RabbitMQ to Redis
-From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_BROKER_DRIVER` defaults to `redis`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value, and the Docker Compose file and the Helm chart 5.0.0 no longer start RabbitMQ. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ, which now needs these three settings.
+From Infrahub 1.13, the message bus runs on Redis by default: `INFRAHUB_BROKER_DRIVER` defaults to `redis`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value, and the Docker Compose file and the Helm chart 5.0.0 no longer start RabbitMQ. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ, which now needs these three settings.
 :::
 
 :::danger Breaking change: the cache moves from Redis to Valkey
-From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The Helm chart reads the values of the cache under `valkey` instead of `redis`, and names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, follow [Move the cache from Redis to Valkey](./cache-valkey.mdx), which also shows how to keep Redis.
+From Infrahub 1.13, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The Helm chart reads the values of the cache under `valkey` instead of `redis`, and names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, follow [Move the cache from Redis to Valkey](./cache-valkey.mdx), which also shows how to keep Redis.
 :::
 
 :::info
@@ -43,21 +43,39 @@ From Infrahub 1.13, you configure the task manager with Infrahub settings. If yo
 <Tabs groupId="deployment" queryString>
 <TabItem value="docker" label="Docker" default>
 
+### Check the target configuration
+
+For upgrades to Infrahub Enterprise 1.13 or later, keep the current instance running while you check the new version. Review [the two license settings](../../install-configure/install/enterprise.mdx#start-an-infrahub-enterprise-environment) and keep the values you accepted. An older Compose file may omit the Infrahub setting even if you set it in `.env`.
+
+Run the following commands in your deployment directory. Replace `1.13.0` with the target version and `infrahub` with your existing Compose project name. If you use override files, include each one with `-f` after the target file in every target command. If you start Infrahub with `--env-file`, add the same option to every `docker compose` command in this section and in [Apply the upgrade](#apply-the-upgrade). Use the same mounted settings you plan to deploy.
+
+```bash
+export VERSION=1.13.0
+curl -fsSL "https://infrahub.opsmill.io/enterprise/${VERSION}" -o docker-compose.next.yml &&
+  docker compose -p infrahub -f docker-compose.next.yml pull infrahub-server task-worker &&
+  docker compose -p infrahub -f docker-compose.next.yml run --rm --no-deps infrahub-server infrahub-enterprise license check &&
+  docker compose -p infrahub -f docker-compose.next.yml run --rm --no-deps task-worker infrahub-enterprise license check
+```
+
+Both commands must report that the Infrahub agreement is accepted and exit with code 0. If either fails, leave the current instance running. Check `INFRAHUB_LICENSE_AGREEMENT` and the `agreement` setting under `[license]` in each service's configuration file. A file selected by `INFRAHUB_CONFIG` (default `infrahub.toml`) can override the environment. Correct the settings and repeat both checks.
+
+The command checks whether the Infrahub agreement permits startup. It does not connect to the database, start an evaluation or check Neo4j acceptance. The license information in `infrahub upgrade --check` does not block migrations.
+
+### Apply the upgrade
+
+After both checks pass, keep the same shell and settings. Save the current Compose file, stop the instance, then run the upgrade with the file you checked.
+
 Cleaning up a large task history increases downtime. To [defer cleanup](../../../release-notes/deprecation-guides/task-history-retention.mdx#defer-cleanup) until after the restart, add `--no-task-history-cleanup` to `infrahub upgrade`.
 
 ```bash
-# Stop the current instance
-docker compose down
-
-# Retrieve the latest docker-compose version
-curl https://infrahub.opsmill.io/enterprise > docker-compose.yml
-
-# Run the unified upgrade command
-docker compose run infrahub-server infrahub upgrade
-
-# Restart the instance
-docker compose up -d
+cp docker-compose.yml docker-compose.previous.yml &&
+  docker compose -p infrahub down &&
+  mv docker-compose.next.yml docker-compose.yml &&
+  docker compose -p infrahub run --rm infrahub-server infrahub upgrade &&
+  docker compose -p infrahub up -d
 ```
+
+For targets before 1.13, the license check is unavailable. Download the matching Compose file as `docker-compose.next.yml` and follow the steps in **Apply the upgrade**.
 
 :::note
 
@@ -70,24 +88,47 @@ You can do this with: `docker image prune -a`
 </TabItem>
 <TabItem value="helm" label="Helm">
 
+For upgrades to Infrahub Enterprise 1.13 or later, set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) in your values file. If you use bundled Neo4j, also set [`infrahub.neo4j.neo4j.acceptLicenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement). Keep the values you accepted.
+
+### Check the target configurations
+
+For 1.13 and later, run the checks yourself **before you run `helm upgrade`, migrate the database or stop any pods**. Do this even if `infrahub.upgrade.enabled` is false. Helm rejects missing, blank, non-string or conflicting Infrahub values. A typo or an override in a mounted file can still prevent the new pods from starting after a migration.
+
+1. Keep the current release running. For each distinct API server and task worker configuration, prepare a temporary container with the target Enterprise image. Give it the environment, Secrets, ConfigMaps and mount paths you plan to deploy. Check the file selected by `INFRAHUB_CONFIG` (default `infrahub.toml`). If `agreement` under `[license]` contains a value, it overrides `INFRAHUB_LICENSE_AGREEMENT`.
+2. Run `infrahub-enterprise license check` as the command in each container. If the command is unavailable or exits with a nonzero code, correct the image or settings and repeat all checks. Leave the current release running.
+3. Proceed only when every check exits with code 0 and you have confirmed that all workloads use the same agreement. The command checks each configuration independently. It does not connect to the database, start an evaluation or check Neo4j acceptance.
+
+Helm does not run these checks. The license information in `infrahub upgrade --check` and `infrahub upgrade` does not block migrations.
+
+### Upgrade the Helm release
+
 If a Helm pre-upgrade hook runs `infrahub upgrade`, skip the manual upgrade command below. After the rollout, [check whether task history cleanup ran](../../../release-notes/deprecation-guides/task-history-retention.mdx#check-the-upgrade-result).
 
-Stop the Infrahub server and the task workers before `helm upgrade`, so that no process of the previous version uses the database while Infrahub migrates it. Keep the task manager running: a Helm pre-upgrade hook needs it, and `helm upgrade` replaces it. The commands below are for a release named `infrahub`.
+Stop the Infrahub server and the task workers before `helm upgrade`, so that no process of the previous version uses the database while Infrahub migrates it. Keep the task manager running: a Helm pre-upgrade hook needs it, and `helm upgrade` replaces it.
 
 ```bash
-# Stop the Infrahub server and the task workers, and wait until their pods are gone
-kubectl scale deployment infrahub-infrahub-server infrahub-infrahub-task-worker --replicas=0
-kubectl wait --for=delete pod --selector 'service in (infrahub-server,infrahub-task-worker)' --timeout=120s
+kubectl scale deployment infrahub-infrahub-server infrahub-infrahub-task-worker --replicas=0 &&
+  kubectl wait --for=delete pod --selector 'service in (infrahub-server,infrahub-task-worker)' --timeout=120s
+```
 
-# Upgrade the Helm release, which also starts the server and the task workers again
-helm upgrade
+The Helm upgrade starts them again. Set `CHART_VERSION` to the target Enterprise chart version. Use your release name, namespace and complete values file. The examples use the release name `infrahub` in the current namespace.
 
-# Wait until the new task manager runs
-kubectl rollout status deployment/infrahub-task-manager
+```bash
+helm upgrade infrahub oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise \
+  --version "${CHART_VERSION:?Set CHART_VERSION to the target chart version}" -f values.yml
+```
 
-# Run the unified upgrade command inside the server pod
-kubectl exec infrahub-infrahub-server-xxxxxx -- infrahub upgrade
+Continue only after Helm reports a successful upgrade. If `infrahub.upgrade.enabled` is true, the chart already ran the migration job. Otherwise, wait until Kubernetes has replaced the pods of the task manager and the API server, then run the upgrade. If you run `infrahub upgrade` earlier, `kubectl exec` can select an API server pod that still runs the previous version.
 
+```bash
+kubectl rollout status deployment/infrahub-task-manager &&
+  kubectl rollout status deployment/infrahub-infrahub-server &&
+  kubectl exec deployment/infrahub-infrahub-server -- infrahub upgrade
+```
+
+Restart the deployments after the migration succeeds.
+
+```bash
 # Restart deployments to apply changes
 kubectl rollout restart deployment/infrahub-task-manager
 kubectl rollout restart deployment/infrahub-task-manager-background-services
