@@ -122,8 +122,7 @@
       },
       "nursery": {
         "useExhaustiveSwitchCases": "off",
-        // Sorts in the Tailwind v4 class order, which this tree does not follow.
-        "useTailwindSortedClasses": "off",
+        "useTailwindSortedClasses": "error",
         "useTanstackQueryExhaustiveDependencies": "error"
       },
       "performance": {

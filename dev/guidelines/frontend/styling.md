@@ -98,6 +98,20 @@ to a token:
   Seed one only when all three hold: the family is complete, its values come from the call sites it
   will replace, and the consuming ticket exists. A lone unconsumed token is dead code.
 
+## Class order
+
+`lint/nursery/useTailwindSortedClasses` runs at **`error`** in the whole workspace. It puts classes in
+the order in which Tailwind v4 writes its CSS, and `pnpm biome:fix` applies that order.
+
+- **Declare a theme value, utility or variant in CSS, not in `tailwind.config.js`.** Biome reads the
+  file named in `tailwind.stylesheet` of each package's `biome.jsonc`, and the files it imports. It
+  does not read `tailwind.config.js`, so it treats the colors declared there (`text-custom-blue-700`)
+  as unknown and puts them first.
+- **Order changes the result when two classes of one string conflict inside `classNames` or `cn`,**
+  because the last one wins. These helpers do not know `text-xxs` and take it for a color:
+  `classNames("text-xxs text-white")` drops `text-xxs`. Put the two on separate elements, or in a plain
+  `className`.
+
 ## Arbitrary values
 
 `lint/nursery/noTailwindArbitraryValue` runs at **`error`** in `frontend/app`. It reports arbitrary
