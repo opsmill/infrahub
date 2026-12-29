@@ -60,20 +60,22 @@ class OverriddenVariable:
 
     Attributes:
         set_as: The name under which the environment sets it, or None when a Prefect settings file or profile does.
+        instead: The Infrahub setting or the fixed value that applies instead.
 
     """
 
     name: str
     set_as: str | None
     overridden_by: DerivedVariable
+    instead: str
 
     def warning(self) -> str:
         """Return the warning to log."""
         where = "" if self.set_as is not None else " in a Prefect settings file or profile"
         without = " or ".join(self.overridden_by.also_replaced_by)
         return (
-            f"{self.set_as or self.name} is set{where} without {without}, and Prefect uses the "
-            f"{self.overridden_by.name} that Infrahub derives from {self.overridden_by.setting}, so it has no effect"
+            f"{self.set_as or self.name} is set{where} without {without}, and Infrahub uses {self.instead} for this "
+            "connection, so it has no effect"
         )
 
 
@@ -185,10 +187,15 @@ def resolve_prefect_environment(
         if (replacement := _replacement(variable=variable, sources=sources, environ=environ)) is not None
     ]
     overridden = [
-        OverriddenVariable(name=name, set_as=sources.name_in(variable=name, environ=environ), overridden_by=variable)
+        OverriddenVariable(
+            name=name,
+            set_as=sources.name_in(variable=name, environ=environ),
+            overridden_by=variable,
+            instead=instead,
+        )
         for variable in derived
         if variable.name in written
-        for name in variable.overrides
+        for name, instead in variable.overrides.items()
         if sources.sets(variable=name)
     ]
     return PrefectEnvironment(

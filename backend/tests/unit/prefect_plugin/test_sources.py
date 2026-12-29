@@ -8,7 +8,8 @@ import pytest
 from infrahub.config import Settings
 from infrahub.prefect_plugin.sources import PrefectSources, UnknownPrefectVariableError
 from infrahub.prefect_plugin.variables import (
-    REDIS_MESSAGING_CONNECTION_DETAILS,
+    REDIS_MESSAGING_CACHE_SETTINGS,
+    REDIS_MESSAGING_DB,
     REDIS_MESSAGING_HOST,
     derive_prefect_variables,
 )
@@ -126,7 +127,8 @@ REDIS_VARIABLES = (
     "PREFECT_REDIS_MESSAGING_URL",
     "PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE",
     REDIS_MESSAGING_HOST,
-    *REDIS_MESSAGING_CONNECTION_DETAILS,
+    REDIS_MESSAGING_DB,
+    *REDIS_MESSAGING_CACHE_SETTINGS,
 )
 
 

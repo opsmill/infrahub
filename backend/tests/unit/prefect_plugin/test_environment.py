@@ -97,10 +97,13 @@ class ReplacedTestCase:
 
 
 REPLACES = "replaces the value that Infrahub derives from"
-WITHOUT_HOST = (
-    f"without {REDIS_MESSAGING_HOST}, and Prefect uses the {REDIS_MESSAGING_URL} that Infrahub derives from cache, "
-    "so it has no effect"
-)
+
+
+def _overridden(name: str, instead: str) -> str:
+    return (
+        f"{name} without {REDIS_MESSAGING_HOST}, and Infrahub uses {instead} for this connection, so it has no effect"
+    )
+
 
 REPLACED_TEST_CASES: list[ReplacedTestCase] = [
     ReplacedTestCase(
@@ -185,9 +188,9 @@ REPLACED_TEST_CASES: list[ReplacedTestCase] = [
         },
         task_manager={"distributed": True},
         expected_warnings=[
-            f"PREFECT_REDIS_MESSAGING_PORT is set {WITHOUT_HOST}",
-            f"PREFECT_REDIS_MESSAGING_DB is set {WITHOUT_HOST}",
-            f"PREFECT_REDIS_MESSAGING_SSL is set {WITHOUT_HOST}",
+            _overridden("PREFECT_REDIS_MESSAGING_DB is set", instead="database 1"),
+            _overridden("PREFECT_REDIS_MESSAGING_PORT is set", instead="cache.port"),
+            _overridden("PREFECT_REDIS_MESSAGING_SSL is set", instead="cache.tls_enabled"),
         ],
         expected_not_written=set(),
     ),
@@ -196,7 +199,11 @@ REPLACED_TEST_CASES: list[ReplacedTestCase] = [
         environ={},
         files={"prefect.toml": '[redis.messaging]\npassword = "secret"\n'},
         task_manager={"distributed": True},
-        expected_warnings=[f"{REDIS_MESSAGING_PASSWORD} is set in a Prefect settings file or profile {WITHOUT_HOST}"],
+        expected_warnings=[
+            _overridden(
+                f"{REDIS_MESSAGING_PASSWORD} is set in a Prefect settings file or profile", instead="cache.password"
+            )
+        ],
         expected_not_written=set(),
     ),
     ReplacedTestCase(
@@ -278,9 +285,23 @@ def test_redis_credentials_without_a_host_keep_the_messaging_url_that_infrahub_d
 
     assert environment.written[REDIS_MESSAGING_URL] == "redis://infrahub:secret@cache:6379/1"
     assert environment.warnings() == [
-        f"{REDIS_MESSAGING_USERNAME} is set {WITHOUT_HOST}",
-        f"{REDIS_MESSAGING_PASSWORD} is set {WITHOUT_HOST}",
+        _overridden(f"{REDIS_MESSAGING_USERNAME} is set", instead="cache.username"),
+        _overridden(f"{REDIS_MESSAGING_PASSWORD} is set", instead="cache.password"),
     ]
+
+
+def test_the_warning_names_the_cache_url_when_it_holds_the_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(REDIS_MESSAGING_PASSWORD, "secret")
+    settings = Settings(
+        workflow=SETTINGS["workflow"],
+        cache={"url": "redis://infrahub:secret@cache:6379/0"},
+        task_manager={"distributed": True},
+    )
+
+    environment = resolve_prefect_environment(settings=settings, sources=PrefectSources.read(), environ=os.environ)
+
+    assert environment.written[REDIS_MESSAGING_URL] == "redis://infrahub:secret@cache:6379/1"
+    assert environment.warnings() == [_overridden(f"{REDIS_MESSAGING_PASSWORD} is set", instead="cache.url")]
 
 
 def test_variables_written_in_a_parent_process_are_forgotten() -> None:

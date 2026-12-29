@@ -51,7 +51,7 @@ worker, and one list is what makes the components comparable.
   `PREFECT_REDIS_MESSAGING_HOST` therefore also replaces the derived URL
   (`DerivedVariable.also_replaced_by`). The port, database, username, password and TLS setting do not
   (`DerivedVariable.overrides`): without a host, Prefect would apply them to `localhost`. Infrahub
-  writes the URL and logs that they have no effect.
+  writes the URL and logs that they have no effect, with the cache setting that applies instead.
 - The database connection (`PREFECT_API_DATABASE_CONNECTION_URL`) stays a raw Prefect variable: it
   differs per deployment and only the task manager processes use it.
 
