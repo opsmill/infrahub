@@ -22,12 +22,38 @@ backend_files: &backend_files
   - "backend/**"
   - "!backend/{AGENTS,CLAUDE}.md"
   - "!backend/tests/benchmark/README.md"
+  # Helpers and fixtures can be imported across suites, even from inside a suite directory.
+  - "!backend/tests/{unit,component,integration,integration_docker,functional,benchmark}/**/test_*.py"
+
+backend_unit:
+  - "backend/tests/unit/**"
+
+backend_component:
+  - "backend/tests/component/**"
+
+backend_integration:
+  - "backend/tests/integration/**"
+
+backend_docker:
+  - "backend/tests/integration_docker/**"
+
+backend_functional:
+  - "backend/tests/functional/**"
+
+backend_benchmark:
+  - "backend/tests/benchmark/**"
+  - "!backend/tests/benchmark/README.md"
 
 sdk_files: &sdk_files
   - "python_sdk" # Catch updates to the submodule commit
 
 testcontainers_files: &testcontainers_files
   - "python_testcontainers/**"
+
+testcontainers_unit:
+  - *testcontainers_files
+  - *ci_config
+  - ".github/workflows/define-versions.yml"
 
 infrahub_uv_files: &infrahub_uv_files
   - "**/pyproject.toml"
@@ -40,6 +66,14 @@ frontend_files: &frontend_files
   - "frontend/package.json"
   - "frontend/pnpm-workspace.yaml"
   - "frontend/pnpm-lock.yaml"
+
+frontend_lint:
+  - "frontend/**"
+  - "!frontend/**/*.md"
+  - ".editorconfig"
+  - ".gitignore"
+  - ".gitmodules"
+  - *ci_config
 
 openapi_schema_files: &openapi_schema_files
   - "schema/openapi.json"

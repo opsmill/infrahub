@@ -36,12 +36,22 @@ jobs:
     name: Detect which file has changed
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # Only the top PR runs the huge-runner jobs, so it must cover changes from every level.
+      STACK_BASE: ${{ github.event.pull_request.stack && github.event.pull_request.stack.position == github.event.pull_request.stack.size && github.event.pull_request.stack.base.sha || '' }}
     outputs:
       backend: ${{ steps.changes.outputs.backend_all }}
+      backend_unit: ${{ steps.changes.outputs.backend_unit }}
+      backend_component: ${{ steps.changes.outputs.backend_component }}
+      backend_integration: ${{ steps.changes.outputs.backend_integration }}
+      backend_docker: ${{ steps.changes.outputs.backend_docker }}
+      backend_functional: ${{ steps.changes.outputs.backend_functional }}
+      backend_benchmark: ${{ steps.changes.outputs.backend_benchmark }}
       backend_generated: ${{ steps.changes.outputs.backend_generated }}
       documentation: ${{ steps.changes.outputs.documentation_all }}
       documentation_generated: ${{ steps.changes.outputs.documentation_generated_all }}
       frontend: ${{ steps.changes.outputs.frontend_all }}
+      frontend_lint: ${{ steps.changes.outputs.frontend_lint }}
       e2e: ${{ steps.changes.outputs.e2e_all }}
       demo: ${{ steps.changes.outputs.demo_files }}
       python: ${{ steps.changes.outputs.python_all }}
@@ -52,6 +62,7 @@ jobs:
       version_upgrade_workflow: ${{ steps.changes.outputs.version_upgrade_workflow }}
       e2e_pytest_tests: ${{ steps.changes.outputs.e2e_pytest_test_files }}
       testcontainers: ${{ steps.changes.outputs.testcontainers_files }}
+      testcontainers_unit: ${{ steps.changes.outputs.testcontainers_unit }}
       openapi_schema: ${{ steps.changes.outputs.openapi_schema_all }}
       graphql_schema: ${{ steps.changes.outputs.graphql_schema_all }}
       error_catalogue: ${{ steps.changes.outputs.error_catalogue_all }}
@@ -66,9 +77,10 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: changes
         with:
-          token: ${{ github.token }}
+          # With a token the action lists only the current PR's files and ignores the base.
+          token: ${{ !env.STACK_BASE && github.token || '' }}
           # The default base would include every change since develop diverged from stable.
-          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before || '' }}
+          base: ${{ env.STACK_BASE || github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before || '' }}
           ref: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha || '' }}
           predicate-quantifier: some-with-excludes
           filters: .github/file-filters.yml
@@ -104,6 +116,8 @@ jobs:
         run: "uv run invoke ci.validate-huge-runner-gate"
 
   frontend-lint:
+    needs: ["files-changed"]
+    if: needs.files-changed.outputs.frontend_lint == 'true'
     defaults:
       run:
         working-directory: ./frontend/app
@@ -396,10 +410,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (
-        needs.files-changed.outputs.testcontainers == 'true' ||
-        needs.files-changed.outputs.github_workflows == 'true'
-      )
+      needs.files-changed.outputs.testcontainers_unit == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
     strategy:
       matrix:
@@ -458,7 +469,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_unit == 'true')
     needs: ["prepare-environment", "files-changed", "lint", "infrahub-testcontainers-check"]
     strategy:
       fail-fast: false
@@ -565,7 +576,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_component == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     strategy:
       fail-fast: false
@@ -641,7 +652,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_integration == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     strategy:
       fail-fast: false
@@ -707,7 +718,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_functional == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     runs-on:
       group: "huge-runners"
@@ -765,6 +776,7 @@ jobs:
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
       (needs.files-changed.outputs.backend == 'true' ||
+      needs.files-changed.outputs.backend_docker == 'true' ||
       needs.files-changed.outputs.testcontainers == 'true')
     needs: ["prepare-environment", "files-changed", "huge-runner-gate"]
     strategy:
@@ -1392,7 +1404,7 @@ jobs:
     if: |
       !cancelled() &&
       needs.huge-runner-gate.result == 'success' &&
-      needs.files-changed.outputs.backend == 'true'
+      (needs.files-changed.outputs.backend == 'true' || needs.files-changed.outputs.backend_benchmark == 'true')
     runs-on:
       group: huge-runners
     env:

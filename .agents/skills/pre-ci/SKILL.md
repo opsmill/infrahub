@@ -61,11 +61,14 @@ matches across all paths. A Markdown edit must never hide a code edit in the sam
 
 | Area | Paths | Enables |
 |---|---|---|
-| **frontend** | `frontend_all` | Phases 1A, 3B, 3D |
+| **frontend lint** | `frontend_lint` | Phases 1A, 3A |
+| **frontend** | `frontend_all` | Phases 3B, 3D |
 | **backend** | `backend_all` | Phases 1B, 2B, 4B, 4D, 5.1 |
+| **backend unit tests** | `backend_unit` | Phase 5.1 |
 | **backend generation** | `backend_generated` | Phase 4B generation check |
 | **python** | `python_all` | Phases 1B, 2B |
-| **testcontainers** | `python_testcontainers/**`, `.github/workflows/*.yml` (any workflow, not just `ci.yml`) | Phase 5.2 |
+| **backend tests** | `backend/tests/**/*.py` | Phase 4B lint only |
+| **testcontainers** | `testcontainers_unit` | Phase 5.2 |
 | **docs** | `documentation_all`, `.vale/**`, `.vale.ini` | Phases 1C, 4C.1 |
 | **generated docs** | `documentation_generated_all` | Phase 4C.2 |
 | **schema** | `schema/**` | Phase 4D |
@@ -87,17 +90,13 @@ Sub-step letters are stable per area — **A** frontend, **B** backend or python
 in Phase 2), **D** schema, **E** release — so a phase omits letters where an area has nothing to do. Phase 3 is
 entirely frontend: `3A`–`3E` enumerate its individual CI jobs.
 
-> **Phase 3A always runs, even with no frontend changes.** The `frontend-lint` job has **no path
-> filter** — a backend-only change still fails CI if frontend lint is broken on your branch. Only
-> the frontend *tests* (Phase 3B) are path-gated.
-
 ---
 
 ## Phase 1 — Auto-fix formatting (sequential)
 
 These modify files and must complete before any lint check.
 
-**1A. Frontend** — *if frontend changed*
+**1A. Frontend** — *if the frontend lint filter matched*
 
 ```bash
 pnpm --dir frontend run biome:fix
@@ -158,8 +157,7 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 The **complete** set of frontend checks CI runs. If dependencies are stale, first run
 `pnpm --dir frontend/app install --frozen-lockfile` (CI always does).
 
-**3A. Lint trio — ALWAYS run, regardless of detected areas** (job `frontend-lint`). Send as
-parallel Bash calls:
+**3A. Lint trio** — *if the frontend lint filter matched* (job `frontend-lint`). Run in parallel.
 
 1. `pnpm --dir frontend exec biome ci .` — from the workspace root, so the app and
    `packages/*` are both gated, matching the `frontend-lint` job. `biome ci`, **not**
@@ -240,7 +238,7 @@ pnpm --dir frontend/app run check:error-bindings
 
 Run after all lint and validation checks pass.
 
-**5.1** — *if backend changed* (job `backend-tests-unit`):
+**5.1** — *if backend or backend unit tests changed* (job `backend-tests-unit`)
 
 ```bash
 uv run invoke backend.test-unit
