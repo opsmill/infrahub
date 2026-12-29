@@ -35,8 +35,10 @@ class HashedStaticFiles(StaticFiles):
 
 
 def matches_entity_tag(if_none_match: str | None, entity_tag: str) -> bool:
-    """Return whether an `If-None-Match` header names the entity tag, in its weak or its strong form."""
+    """Match an existing representation against a wildcard or a list of weak or strong entity tags."""
     if if_none_match is None:
         return False
+    if if_none_match.strip() == "*":
+        return True
     known_tags = {tag.strip().removeprefix("W/") for tag in if_none_match.split(",")}
     return entity_tag.removeprefix("W/") in known_tags

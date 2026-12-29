@@ -17,6 +17,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     ValidatorFunctionWrapHandler,
+    WithJsonSchema,
     computed_field,
     create_model,
     model_validator,
@@ -284,6 +285,9 @@ StagedQuery = Annotated[
     bool, Query(description="Describe the schema that the schema change staged on the branch would produce.")
 ]
 
+# Clients can send the same comma-separated header value over several field lines.
+IfNoneMatchValues = Annotated[list[str], WithJsonSchema({"type": "string"})]
+
 
 async def _read_schema_branch(
     branch: Branch, staged: bool, db: InfrahubDatabase, service: InfrahubServices
@@ -304,7 +308,7 @@ async def get_schema(
     namespaces: list[str] | None = Query(default=None),
     staged: StagedQuery = False,
     if_none_match: Annotated[
-        str | None, Header(description="Entity tags of the copies of the schema that the client holds.")
+        IfNoneMatchValues | None, Header(description="Entity tags of the copies of the schema that the client holds.")
     ] = None,
     db: InfrahubDatabase = Depends(get_db),
     service: InfrahubServices = Depends(get_service),
@@ -319,7 +323,9 @@ async def get_schema(
         schema_hash=schema_hash, schemas=all_schemas, infrahub_version=__version__
     )
     caching_headers = {"ETag": entity_tag, "Cache-Control": ASK_BEFORE_PRIVATE_REUSE}
-    if matches_entity_tag(if_none_match=if_none_match, entity_tag=entity_tag):
+    if if_none_match and matches_entity_tag(if_none_match=",".join(if_none_match), entity_tag=entity_tag):
+        # The gzip middleware skips empty bodies, but a 304 must carry the same Vary fields as the 200.
+        caching_headers["Vary"] = "Accept-Encoding"
         return Response(status_code=304, headers=caching_headers)
     response.headers.update(caching_headers)
 

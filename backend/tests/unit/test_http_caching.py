@@ -17,6 +17,9 @@ class EntityTagTestCase:
 ENTITY_TAG_TEST_CASES: list[EntityTagTestCase] = [
     EntityTagTestCase(name="no_header", if_none_match=None, expected=False),
     EntityTagTestCase(name="empty_header", if_none_match="", expected=False),
+    EntityTagTestCase(name="wildcard", if_none_match=" * ", expected=True),
+    EntityTagTestCase(name="quoted_asterisk_is_a_tag", if_none_match='"*"', expected=False),
+    EntityTagTestCase(name="wildcard_must_stand_alone", if_none_match='"old", *', expected=False),
     EntityTagTestCase(name="same_tag", if_none_match='W/"abc"', expected=True),
     EntityTagTestCase(name="same_tag_in_strong_form", if_none_match='"abc"', expected=True),
     EntityTagTestCase(name="one_of_several_tags", if_none_match='W/"old", W/"abc"', expected=True),

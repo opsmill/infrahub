@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
 from infrahub.api.dependencies import get_current_user, get_db
@@ -72,11 +73,52 @@ def test_unchanged_schema_is_confirmed_without_being_sent_again(client: TestClie
 
     assert first_response.status_code == 200
     assert first_response.headers["Content-Encoding"] == "gzip"
+    assert first_response.headers["Vary"] == "Accept-Encoding"
     assert first_response.headers["Cache-Control"] == "private, no-cache"
     assert response.status_code == 304
     assert response.content == b""
     assert response.headers["ETag"] == first_response.headers["ETag"]
+    assert response.headers["Vary"] == first_response.headers["Vary"]
     assert response.headers["Cache-Control"] == "private, no-cache"
+
+
+def test_schema_revalidation_preserves_both_vary_fields_for_cross_origin_requests(app: FastAPI) -> None:
+    origin = "https://example.test"
+    app.add_middleware(CORSMiddleware, allow_origins=[origin])
+    client = TestClient(app)
+    first_response = client.get("/api/schema", headers={"Origin": origin})
+
+    response = client.get("/api/schema", headers={"Origin": origin, "If-None-Match": first_response.headers["ETag"]})
+
+    assert response.status_code == 304
+    assert set(first_response.headers["Vary"].split(", ")) == {"Accept-Encoding", "Origin"}
+    assert response.headers["Vary"] == first_response.headers["Vary"]
+
+
+def test_schema_matches_a_tag_on_an_intermediate_header_line(client: TestClient) -> None:
+    entity_tag = client.get("/api/schema").headers["ETag"]
+
+    response = client.get(
+        "/api/schema",
+        headers=[
+            ("If-None-Match", '"old"'),
+            ("If-None-Match", f'"other", {entity_tag}'),
+            ("If-None-Match", '"last"'),
+        ],
+    )
+
+    assert response.status_code == 304
+    assert response.headers["ETag"] == entity_tag
+
+
+def test_wildcard_matches_an_existing_schema(client: TestClient) -> None:
+    entity_tag = client.get("/api/schema").headers["ETag"]
+
+    response = client.get("/api/schema", headers={"If-None-Match": "*"})
+
+    assert response.status_code == 304
+    assert response.content == b""
+    assert response.headers["ETag"] == entity_tag
 
 
 def test_copy_of_the_schema_of_one_branch_does_not_replace_the_schema_of_another_branch(client: TestClient) -> None:
@@ -96,6 +138,8 @@ def test_schema_is_not_confirmed_to_a_client_with_invalid_credentials(app: FastA
     entity_tag = client.get("/api/schema").headers["ETag"]
     del app.dependency_overrides[get_current_user]
 
-    response = client.get("/api/schema", headers={"Authorization": "Bearer not-a-token", "If-None-Match": entity_tag})
-
-    assert response.status_code == 401
+    for condition in (entity_tag, "*"):
+        response = client.get(
+            "/api/schema", headers={"Authorization": "Bearer not-a-token", "If-None-Match": condition}
+        )
+        assert response.status_code == 401
