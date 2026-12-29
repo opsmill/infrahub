@@ -1,0 +1,1 @@
+Fixed a regression introduced in 1.12.0: listing the numbers of a number pool, or changing its ranges, could fail with an out-of-memory error in the database on an instance with many branches when the pool tracks many numbers.

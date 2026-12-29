@@ -67,50 +67,42 @@ A useful rule of thumb: if the test would still pass after we delete our impleme
 
 ### Redundant coverage
 
-Treat a test as redundant when removing it loses no distinct behavior, boundary, failure mode, or
-useful focused diagnosis that the retained tests assert. Shared setup, similar names, or execution
-of the same production lines do not establish redundancy.
+Write a test for each way the change can break, not for each feature the code supports. Treat a test
+as redundant when removing it loses no distinct behavior, boundary, failure mode, or useful focused
+diagnosis that the retained tests assert. Shared setup, similar names, or execution of the same
+production lines do not establish redundancy.
+
+A test written for a change usually adds no coverage when:
+
+- The change cannot affect the result, because other code decides it.
+- A test of a caller already asserts the result.
+- It repeats a case for another input or caller that reaches the same code and the same decision.
+- It still passes without the behavior in its name, for example because a default gives the same result.
 
 Before adding or removing a test, trace the callers to existing assertions. A search for the class
-name alone misses coverage through a resolver or manager. Name the retained test and the regression
-it catches; if the scenario is missing, extend the existing test at the tier that owns the behavior.
+name alone misses coverage through a resolver or manager. Then
+[check that the new test adds coverage](../../guides/backend/choosing-tests.md#check-that-a-new-test-adds-coverage).
+If the scenario is missing, extend the existing test at the tier that owns the behavior.
 
 - Keep unit policy cases and a component wiring case when they catch different failures. Do not
   repeat the whole policy matrix through every caller or through the full stack.
-- Parameterize unit tests when inputs exercise distinct cases with the same setup and assertions.
-  Measure component-test setup and suite time before expanding the cases; avoid parameterizing
-  functional and integration tests by default. See
-  [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost) for fixture
-  sharing and the tradeoffs of combining checks. Equivalent cases still add no useful coverage.
-- Test a new field through the logic that reads it, at the tier that owns that logic. When a generic
-  path (the core schema update, a schema store and reload, an SDK upsert) handles the field with no
-  field-specific code, do not add a test of that path for the field unless you have a reason to
-  believe the path does not support it.
-- Remove a separate accessor test when a real query test already asserts that mapping. Add unit
-  cases only for independently meaningful transformation logic.
-- Keep client protocol assertions separate from CLI output/exit assertions: either can fail while
-  the other remains correct. Assert exact requests when a scripted transport cannot reject a wrong
-  method or URL by itself.
+- Before you parameterize a test above the unit tier, read
+  [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost).
+- Test a new field through the logic that reads it, not through a generic path (the core schema
+  update, a schema store and reload, an SDK upsert) that has no field-specific code, unless you have
+  a reason to believe the path does not support the field.
 
 Use the [redundancy review procedure](../../guides/backend/choosing-tests.md#review-overlapping-tests)
 to compare failure modes before deleting coverage. The rules for third-party behavior above and
 [independent expected values](#assert-exact-expectations) still apply.
 
+### Replaced library methods
+
+When Infrahub replaces a method of a library with its own function, add a unit test that compares the two signatures with `inspect.signature`. An upgrade that changes the parameters then fails in CI, not at runtime with a `TypeError`. `backend/tests/unit/workers/test_infrahub_async.py` compares the names, kinds and defaults of the parameters.
+
 ## Async tests
 
-The project sets `asyncio_mode = "auto"` in `pyproject.toml`, so any `async def test_*` function is automatically driven by `pytest-asyncio`. **Do not** wrap async code in `asyncio.run(...)` inside synchronous tests — declare the test function `async` and `await` directly:
-
-```python
-# Good
-async def test_returns_config() -> None:
-    cfg = await get_config()
-    assert cfg.ldap.enabled is False
-
-# Bad — wraps the event loop unnecessarily
-def test_returns_config() -> None:
-    cfg = asyncio.run(get_config())
-    assert cfg.ldap.enabled is False
-```
+Declare the test function `async` and `await` directly. Never call `asyncio.run(...)` in a synchronous test: `asyncio_mode = "auto"` in `pyproject.toml` already runs every `async def test_*` function.
 
 ## One database session per concurrent path
 
@@ -278,7 +270,7 @@ def test_simple_function(input_value: str, expected: bool) -> None:
 
 ## Caution against mocking
 
-Avoid using `unittest.mock` or `pytest-mock` to patch functions, methods, or modules. Mocking creates a false sense of security: tests pass while the actual integration may be broken. When the real implementation changes, mocked tests continue to pass, hiding regression bugs.
+Except as listed under [Acceptable exceptions](#acceptable-exceptions), do not patch functions, methods, or modules with `unittest.mock` or `pytest-mock`, and do not replace a production function or method with `monkeypatch.setattr`. Mocked tests can keep passing when the real implementation changes and breaks the integration.
 
 ### Prefer adapters and protocols
 
@@ -298,7 +290,7 @@ Two doubles are worth writing for any injected collaborator. A **recording** dou
 If you find yourself wanting to mock:
 
 1. **Refactor for testability** - Extract the dependency behind an interface
-2. **Move up the test pyramid** - A component test requiring extensive mocking to simulate an end-to-end flow is often better written as an integration or functional test
+2. **Move up the test pyramid** - To test what a database read returns (for example, that it returns every row past its page size), write a component test that creates the rows; if a scenario requires mocking an end-to-end flow, rewrite it as an integration or functional test
 3. **Question the test scope** - If testing requires mocking half the system, the unit under test may be too large
 
 ### Don't shape production code to serve its own test

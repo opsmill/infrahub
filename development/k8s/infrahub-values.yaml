@@ -1,6 +1,7 @@
 ---
 # yamllint disable rule:line-length
 infrahub:
+  licenseAgreement: "eval" # accepts the Infrahub license agreement for an evaluation, see https://opsmill.com/legal
   global:
     infrahubTag: 1.13.0
     # Every Infrahub pod reads these settings: the server, the task workers, the task manager and its background services.

@@ -46,10 +46,11 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 - `dev/guidelines/frontend/page-architecture.md` - State ownership, URL sync, size budgets, backend-authoritative rule
 - `dev/guidelines/frontend/route-architecture.md` - Detail-page nested routes, tab bars, outlet context, route param hooks
 - `dev/guidelines/frontend/naming-conventions.md` - File naming patterns and query-key shape
-- `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns
+- `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns — load before declaring a component's props or adding a type assertion
 - `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
 - `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
 - `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
+- `dev/guidelines/frontend/background-tasks.md` - Following a background task and reporting how it ends — load before adding or changing an action that starts one, such as deleting, merging or rebasing a branch
 
 ### Knowledge (How the system works)
 

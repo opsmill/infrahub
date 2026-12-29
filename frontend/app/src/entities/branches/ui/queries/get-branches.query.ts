@@ -4,10 +4,12 @@ import {
   useInfiniteQuery,
   useQuery,
 } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
 
 import type { PaginationParams } from "@/shared/api/types";
 
 import { BRANCHES_PER_PAGE } from "@/entities/branches/api/get-branches-from-api";
+import { excludeBranches } from "@/entities/branches/domain/rules/exclude-branches";
 import { getActiveMergeStatus } from "@/entities/branches/domain/rules/get-active-merge-status";
 import {
   type GetBranchesParams,
@@ -15,6 +17,9 @@ import {
   getBranches,
 } from "@/entities/branches/domain/use-cases/get-branches";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
+
+const DELETING_BRANCH_RELOAD_INTERVAL_MS = 5000;
 
 type GetBranchesInfiniteQueryOptionsParams = Omit<GetBranchesParams, keyof PaginationParams>;
 
@@ -41,7 +46,22 @@ export function getBranchesInfiniteQueryOptions(
 }
 
 export function useGetBranchesPaginated(params: GetBranchesInfiniteQueryOptionsParams = {}) {
-  return useInfiniteQuery(getBranchesInfiniteQueryOptions(params));
+  const deletingBranchIds = useAtomValue(deletingBranchIdsState);
+
+  return useInfiniteQuery({
+    ...getBranchesInfiniteQueryOptions(params),
+    // Applied on read, because a cached page with a branch less would pass for the last page.
+    select: (data) => ({
+      ...data,
+      pages: data.pages.map((page) => excludeBranches(page, deletingBranchIds)),
+    }),
+    // The next page is requested by offset, which moves once the server stops listing a deleted branch.
+    refetchInterval: ({ state }) => {
+      const loaded = state.data?.pages.flat() ?? [];
+      const hasDeletingBranch = excludeBranches(loaded, deletingBranchIds).length < loaded.length;
+      return hasDeletingBranch ? DELETING_BRANCH_RELOAD_INTERVAL_MS : false;
+    },
+  });
 }
 
 // Non-paginated query for branch selector and provider (fetches all branches)
@@ -56,8 +76,11 @@ export function getAllBranchesQueryOptions() {
 const MERGE_REFRESH_INTERVAL_MS = 10_000;
 
 export function useGetBranches({ watchMerge = false } = {}) {
+  const deletingBranchIds = useAtomValue(deletingBranchIdsState);
+
   return useQuery({
     ...getAllBranchesQueryOptions(),
+    select: (branches) => excludeBranches(branches, deletingBranchIds),
     refetchInterval: watchMerge
       ? ({ state }) =>
           state.data && getActiveMergeStatus(state.data) ? MERGE_REFRESH_INTERVAL_MS : false

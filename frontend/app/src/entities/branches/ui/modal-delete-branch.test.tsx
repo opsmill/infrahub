@@ -131,6 +131,25 @@ describe("ModalDeleteBranch", () => {
     expect(onDelete).toHaveBeenCalledWith(DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE);
   });
 
+  test("selects the local scope again once the dialog was closed by its owner", async () => {
+    // GIVEN
+    useObjectsCountMock.mockReturnValue({ data: 1, isLoading: false } as ReturnType<
+      typeof useObjectsCount
+    >);
+    const branches = [{ name: "feature-1", sync_with_git: true }];
+    const component = await render(<ModalDeleteBranch {...defaultProps} branches={branches} />);
+    await component.getByText("Local and remote").click();
+    await component.rerender(
+      <ModalDeleteBranch {...defaultProps} branches={branches} isOpen={false} />
+    );
+
+    // WHEN
+    await component.rerender(<ModalDeleteBranch {...defaultProps} branches={branches} />);
+
+    // THEN
+    await expect.element(component.getByRole("radio", { name: /Local only/i })).toBeChecked();
+  });
+
   test("calls onDelete with LOCAL scope directly when showScopeChoice is false", async () => {
     // GIVEN
     useObjectsCountMock.mockReturnValue({ data: 0, isLoading: false } as ReturnType<

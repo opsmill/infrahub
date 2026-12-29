@@ -6,7 +6,7 @@ Location: `frontend/app/src/entities/`
 
 Each entity is organized into three layers with strict import rules. Dependencies flow in one direction: ui/ -> domain/ -> api/.
 
-`domain/` is **always** organized as `model/` (types + vocabulary), `rules/` (pure functions), and `use-cases/` (orchestration) — every entity, regardless of size; there is no file-count threshold below which `domain/` stays flat. Use-cases always live in `domain/use-cases/` — even a single one; types always in `domain/model/`. Never add **entity-root catch-all files** (`types.ts`, `constants.ts`, `stores.ts`) or an **entity-root `utils/` folder**: types/vocabulary → `domain/model`, pure helpers → `domain/rules`, view-model/table helpers and hooks → `ui/`, and generated↔domain **mappers live in `api/`**. A few entities still violate this — see [Known exceptions (migration debt)](#known-exceptions-migration-debt).
+`domain/` is **always** organized as `model/` (types + vocabulary), `rules/` (pure functions), and `use-cases/` (orchestration) — every entity, regardless of size; there is no file-count threshold below which `domain/` stays flat. Use-cases always live in `domain/use-cases/` — even a single one; types always in `domain/model/`. Never add **entity-root catch-all files** (`types.ts`, `constants.ts`, `stores.ts`) or an **entity-root `utils/` folder**: types/vocabulary → `domain/model`, pure helpers → `domain/rules`, view-model/table helpers and hooks → `ui/`, Jotai atoms → `ui/stores/`, and generated↔domain **mappers live in `api/`**. A few entities still violate this — see [Known exceptions (migration debt)](#known-exceptions-migration-debt).
 
 ```text
 entities/{name}/
@@ -29,6 +29,8 @@ entities/{name}/
     │   └── create-{noun}.mutation.ts # useMutation hook + cache invalidation
     ├── hooks/
     │   └── use-{noun}-{thing}.ts     # Entity-specific React hooks
+    ├── stores/
+    │   └── {thing}.atom.ts           # Jotai atoms for state that several pages read
     ├── routing/                      # Route helpers: {noun}-urls.ts builders, use-{noun}-outlet.ts hooks
     └── {noun}-table.tsx              # React components
 ```
@@ -250,7 +252,22 @@ export function getBranchesInfiniteQueryOptions(
 }
 
 export function useGetBranchesPaginated(params: GetBranchesInfiniteQueryOptionsParams = {}) {
-  return useInfiniteQuery(getBranchesInfiniteQueryOptions(params));
+  const deletingBranchIds = useAtomValue(deletingBranchIdsState);
+
+  return useInfiniteQuery({
+    ...getBranchesInfiniteQueryOptions(params),
+    // Applied on read, because a cached page with a branch less would pass for the last page.
+    select: (data) => ({
+      ...data,
+      pages: data.pages.map((page) => excludeBranches(page, deletingBranchIds)),
+    }),
+    // The next page is requested by offset, which moves once the server stops listing a deleted branch.
+    refetchInterval: ({ state }) => {
+      const loaded = state.data?.pages.flat() ?? [];
+      const hasDeletingBranch = excludeBranches(loaded, deletingBranchIds).length < loaded.length;
+      return hasDeletingBranch ? DELETING_BRANCH_RELOAD_INTERVAL_MS : false;
+    },
+  });
 }
 ```
 
@@ -330,7 +347,7 @@ Do not write a one-off `resolveUuid` function.
 
 ### api-layer `graphqlClient` call conventions
 
-- **Mutations already surface their own error toast.** The client routes a failed request to a toast. If the caller *also* renders one (e.g. in a `useMutation` `onError`), the user sees two. To let the caller own the toast, suppress the client's with the mutation `context`:
+- **The client shows a toast for a failed mutation, except for a missing permission (`PERMISSION_DENIED`) and a server it cannot reach, which the caller has to show** (`isErrorNotToastedByClient`). If the caller *also* renders the other errors (e.g. in a `useMutation` `onError`), the user views two toasts. To let the caller own every toast, suppress the client's with the mutation `context`:
 
   ```ts
   graphqlClient.mutate({
@@ -454,10 +471,13 @@ entities/branches/
 ├── domain/
 │   ├── model/
 │   │   ├── branch.ts                 # BranchListItem, BranchDetail (imports generated BranchStatus)
+│   │   ├── branch-deletion.ts
 │   │   └── branch-events.ts
 │   ├── rules/
 │   │   ├── branch-filters.ts         # pure filter-extraction helpers
-│   │   └── find-selected-branch.ts
+│   │   ├── exclude-branches.ts
+│   │   ├── find-selected-branch.ts
+│   │   └── get-deletion-failure-messages.ts
 │   └── use-cases/
 │       ├── get-branches.ts           # calls api fetcher + api mapper; extracts filters via rules
 │       ├── create-branch.ts
@@ -470,6 +490,8 @@ entities/branches/
     │   └── … (create/delete/merge/rebase/validate mutations, count/details/action-state queries)
     ├── hooks/
     │   └── use-branch-exists.ts, use-navigate-after-branch-removal.ts
+    ├── stores/
+    │   └── listed-branches.atom.ts   # deletingBranchIdsState, listedBranchesState
     ├── routing/
     │   ├── branch-urls.ts
     │   └── use-branch-details-outlet.ts
