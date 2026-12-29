@@ -35,7 +35,7 @@ async def profile_peak_memory(db: InfrahubDatabase, query: Query) -> int:
     """
     rendered = query.render()
     _, metadata = await db.execute_query_with_metadata(
-        query="PROFILE\n" + rendered.text, params=rendered.params, name=f"profile_{query.name}"
+        query="PROFILE\n" + rendered.text, params=rendered.params, name=f"profile_{query.name}", type=query.type
     )
     if metadata.get("stats", {}).get("contains-updates"):
         raise ValueError(f"{query.name} changed the database, and the profile leaves out the memory of the changes")
