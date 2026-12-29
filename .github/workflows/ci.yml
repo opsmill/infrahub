@@ -67,6 +67,9 @@ jobs:
         id: changes
         with:
           token: ${{ github.token }}
+          # The default base would include every change since develop diverged from stable.
+          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha || '' }}
           filters: .github/file-filters.yml
 
   # ------------------------------------------ All Linter  ------------------------------------------
@@ -1262,7 +1265,6 @@ jobs:
         id: e2e_tests
         if: matrix.shard != 'tutorial'
         env:
-          # Pull requests only: on a push to `develop`, the filter compares it with `stable`, whatever the push changed.
           INFRAHUB_TESTING_RESPONSE_DELAY: ${{ github.event_name == 'pull_request' && needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e --ignore=tests/e2e/tutorial -m shard_${{ matrix.shard }}
       - name: Run tutorial Playwright tests
