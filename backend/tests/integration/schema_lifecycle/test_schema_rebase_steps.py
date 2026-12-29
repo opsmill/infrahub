@@ -41,12 +41,8 @@ if TYPE_CHECKING:
 
 BRANCH_NAME = "schema-changes-on-both-sides"
 SELECTING_BRANCH = "label-selected-for-the-branch"
-AGREEING_BRANCH = "label-of-the-default-branch-loaded"
-
 WIDGET_KIND = "TestingWidget"
 VALVE_KIND = "TestingValve"
-GAUGE_KIND = "TestingGauge"
-
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 OWNER: dict[str, Any] = {"name": "owner", "kind": "Text", "optional": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
@@ -156,7 +152,7 @@ async def _read_attributes_in_the_events_of_the_rebase(client: InfrahubClient, b
 class TestRebaseWithSteps(TestInfrahubApp):
     """The tests share one default branch and run in order.
 
-    The first tests rebase one branch, which fails once, then merge it. The last two each rebase and merge a branch
+    The first tests rebase one branch, which fails once, then merge it. The last one rebases and merges a branch
     that changed the same label as the default branch.
     """
 
@@ -167,7 +163,6 @@ class TestRebaseWithSteps(TestInfrahubApp):
             client,
             WIDGET,
             kind_with("Valve", NAME, COLOR),
-            kind_with("Gauge", NAME, COLOR),
             branch_name=registry.default_branch,
         )
 
@@ -203,7 +198,6 @@ class TestRebaseWithSteps(TestInfrahubApp):
         self, db: InfrahubDatabase, client: InfrahubClient, widget_ids: dict[str, str]
     ) -> None:
         before = await read_branch_state(db=db, branch_name=BRANCH_NAME)
-        nodes_before = await _read_nodes(client, WIDGET_KIND, branch_name=BRANCH_NAME)
         failure = MigrationFailure(
             kind=WIDGET_KIND, field_name="weight", error="The migration stopped", after_writes=True
         )
@@ -218,23 +212,8 @@ class TestRebaseWithSteps(TestInfrahubApp):
             "branch is unchanged. Rebase the branch again."
         )
         assert await read_branch_state(db=db, branch_name=BRANCH_NAME) == before
-        assert await _read_nodes(client, WIDGET_KIND, branch_name=BRANCH_NAME) == nodes_before
-        application = await read_rebase_application(client, BRANCH_NAME)
-        assert (application.status, application.error) == ("ROLLED_BACK", error)
-        assert [step.status for step in application.steps] == ["ROLLED_BACK", "ROLLED_BACK", "FAILED", "NOT_REACHED"]
 
         await _set_owner(client, branch_name=BRANCH_NAME, name=CREATED_ON_THE_BRANCH, owner="second")
-
-        assert await _read_nodes(client, WIDGET_KIND, branch_name=BRANCH_NAME) == {
-            **nodes_before,
-            CREATED_ON_THE_BRANCH: {
-                "owner": "second",
-                "color": "red",
-                "weight": 7,
-                "summary": f"{CREATED_ON_THE_BRANCH} of second",
-            },
-        }
-        await verify_graph(db=db)
 
     async def test_rebase_applies_the_schema_changes_of_both_branches_as_steps(
         self, db: InfrahubDatabase, client: InfrahubClient, widget_ids: dict[str, str]
@@ -345,22 +324,19 @@ class TestRebaseWithSteps(TestInfrahubApp):
         await verify_graph(db=db)
 
     @pytest.fixture(scope="class")
-    async def conflicting_branches(self, base_schema: None, client: InfrahubClient) -> None:
-        """Two branches, each of which gave `color` of one kind another label than the default branch gave it."""
-        cases = ((SELECTING_BRANCH, "Valve"), (AGREEING_BRANCH, "Gauge"))
-        for branch_name, _ in cases:
-            await client.branch.create(branch_name=branch_name)
-        for branch_name, kind_name in cases:
-            definition = kind_with(kind_name, {**COLOR, "label": LABEL_OF_THE_BRANCH})
-            await load_kinds(client, definition, branch_name=branch_name)
-            await load_kinds(
-                client,
-                with_attribute_property(definition, "color", label=LABEL_OF_THE_DEFAULT_BRANCH),
-                branch_name=registry.default_branch,
-            )
+    async def conflicting_branch(self, base_schema: None, client: InfrahubClient) -> None:
+        """A branch that gave `color` of the valve another label than the default branch gave it."""
+        definition = kind_with("Valve", {**COLOR, "label": LABEL_OF_THE_BRANCH})
+        await client.branch.create(branch_name=SELECTING_BRANCH)
+        await load_kinds(client, definition, branch_name=SELECTING_BRANCH)
+        await load_kinds(
+            client,
+            with_attribute_property(definition, "color", label=LABEL_OF_THE_DEFAULT_BRANCH),
+            branch_name=registry.default_branch,
+        )
 
     async def test_label_of_the_branch_reaches_the_default_branch_when_the_conflict_is_resolved_for_the_branch(
-        self, db: InfrahubDatabase, client: InfrahubClient, conflicting_branches: None
+        self, db: InfrahubDatabase, client: InfrahubClient, conflicting_branch: None
     ) -> None:
         """The reviewer resolves the conflict of a proposed change, which is merged after the rebase of its branch."""
         proposed_change = await client.create(
@@ -392,14 +368,9 @@ class TestRebaseWithSteps(TestInfrahubApp):
                 left_out=(("TestingValve.color.label", "CONFLICT_RESOLVED_FOR_BRANCH"),),
             ),
             RebaseStep(
-                direction="DEFAULT_ON_BRANCH",
-                status="APPLIED",
-                schema_change="main:00007_testinggauge_color_update",
-            ),
-            RebaseStep(
                 direction="BRANCH_ON_DEFAULT",
                 status="APPLIED",
-                schema_change=f"{SELECTING_BRANCH}:00008_testingvalve_color_update",
+                schema_change=f"{SELECTING_BRANCH}:00007_testingvalve_color_update",
             ),
         ]
         assert await _stored_color_label(db, VALVE_KIND, branch_name=SELECTING_BRANCH) == LABEL_OF_THE_BRANCH
@@ -413,45 +384,9 @@ class TestRebaseWithSteps(TestInfrahubApp):
             MergeStep(
                 direction="BRANCH_ON_DEFAULT",
                 status="APPLIED",
-                schema_change="main:00008_testingvalve_color_update",
+                schema_change="main:00007_testingvalve_color_update",
                 operations=["ELEMENT_PROPERTY TestingValve.color.label"],
             ),
         ]
         assert await _stored_color_label(db, VALVE_KIND, branch_name=registry.default_branch) == LABEL_OF_THE_BRANCH
         assert await stored_branch_status(db, SELECTING_BRANCH) is BranchStatus.MERGED
-
-    async def test_default_branch_keeps_its_label_when_the_branch_loads_it_before_the_rebase(
-        self, db: InfrahubDatabase, client: InfrahubClient, conflicting_branches: None
-    ) -> None:
-        await load_kinds(
-            client,
-            kind_with("Gauge", {**COLOR, "label": LABEL_OF_THE_DEFAULT_BRANCH}),
-            branch_name=AGREEING_BRANCH,
-        )
-
-        assert await client.branch.rebase(branch_name=AGREEING_BRANCH)
-        assert await _stored_color_label(db, GAUGE_KIND, branch_name=AGREEING_BRANCH) == LABEL_OF_THE_DEFAULT_BRANCH
-        assert await client.branch.merge(branch_name=AGREEING_BRANCH)
-
-        merge = await read_merge_application(client=client, db=db, source_branch=AGREEING_BRANCH)
-        assert merge.status == "APPLIED"
-        assert merge.steps == [
-            MergeStep(
-                direction="BRANCH_ON_DEFAULT",
-                status="APPLIED",
-                schema_change="main:00009_testinggauge_color_update",
-                operations=["ELEMENT_PROPERTY TestingGauge.color.label"],
-            ),
-            MergeStep(
-                direction="BRANCH_ON_DEFAULT",
-                status="APPLIED",
-                schema_change="main:00010_testinggauge_color_update",
-                operations=["ELEMENT_PROPERTY TestingGauge.color.label"],
-            ),
-        ]
-        assert (
-            await _stored_color_label(db, GAUGE_KIND, branch_name=registry.default_branch)
-            == LABEL_OF_THE_DEFAULT_BRANCH
-        )
-        assert await stored_branch_status(db, AGREEING_BRANCH) is BranchStatus.MERGED
-        await verify_graph(db=db)

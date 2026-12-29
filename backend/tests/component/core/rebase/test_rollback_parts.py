@@ -420,15 +420,19 @@ class TestRevertOfARebase:
             (DatabaseEdgeType.HAS_VALUE, "active"),
             (DatabaseEdgeType.IS_PROTECTED, "active"),
         }
-        for step_at in (first_step_at, second_step_at):
-            assert len(graph.edges_that_end_at(at=step_at, branch_name=rebase.branch.name)) > 0
+        assert [
+            len(graph.edges_that_end_at(at=step_at, branch_name=rebase.branch.name))
+            for step_at in (first_step_at, second_step_at)
+        ] == [3, 4]
         assert _types_and_statuses(graph.edges_that_end_at(at=rebase.rebase_at, branch_name=GLOBAL_BRANCH_NAME)) == {
             (DatabaseEdgeType.HAS_ATTRIBUTE, "active"),
             (DatabaseEdgeType.HAS_VALUE, "active"),
             (DatabaseEdgeType.IS_PROTECTED, "active"),
         }
-        for branch_name in (default_branch_scope_class.name, changed.other_branch.name):
-            assert len(graph.edges_that_start_at(at=rebase.rebase_at, branch_name=branch_name)) > 0
+        assert [
+            len(graph.edges_that_start_at(at=rebase.rebase_at, branch_name=branch_name))
+            for branch_name in (default_branch_scope_class.name, changed.other_branch.name)
+        ] == [10, 10]
 
         await _build_reverter(db=db, branch=rebase.branch).revert(
             started_at=rebase.rebase_at, step_timestamps=rebase.step_timestamps

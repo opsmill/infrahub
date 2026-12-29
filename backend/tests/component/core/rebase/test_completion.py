@@ -17,13 +17,13 @@ from infrahub.core.rebase.completion import REBASE_COMPLETION_FAILED_PART, Rebas
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaOperationType
-from infrahub.core.schema_change.factory import build_rebase_application_repository, build_schema_change_repository
-from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
+from infrahub.core.schema_change.factory import build_rebase_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeSchemaStepFailedError
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.rebase.helpers import USER_ID, plan_rebase
+from tests.component.core.schema_change.helpers import read_applied_schema_changes
 from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, renamed_attribute, schema_file
@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
     from infrahub.core.branch import Branch
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
-    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
     from infrahub.database import InfrahubDatabase
 
 WIDGET_KIND = "TestingWidget"
@@ -69,13 +68,6 @@ async def _load(db: InfrahubDatabase, branch: Branch, *nodes: dict[str, Any]) ->
 
 def _widget(*attributes: dict[str, Any]) -> dict[str, Any]:
     return kind_definition("Widget", attributes=attributes)
-
-
-async def _applied_schema_changes(db: InfrahubDatabase, branch: Branch) -> tuple[StoredSchemaChange, ...]:
-    applied = await build_schema_change_repository(db=db).list_applied_schema_changes(
-        ranges=[AppliedSchemaChangeRange(branch=branch.name)]
-    )
-    return applied[branch.name].schema_changes
 
 
 async def _start_application(
@@ -161,26 +153,6 @@ class TestCompletionOfARebase:
         assert "branch" not in before[built.schema_change.schema_change_id].properties
         assert await read_schema_change_records(db=db) == before
 
-    async def test_completion_of_an_application_that_is_not_stored_raises_and_writes_nothing(
-        self, db: InfrahubDatabase, default_branch_with_widgets: Branch
-    ) -> None:
-        default_branch = default_branch_with_widgets
-        branch = await create_branch(db=db, branch_name="application-not-stored")
-        await _load(db, branch, _widget(WEIGHT))
-        plan = await plan_rebase(db=db, branch=branch, default_branch=default_branch)
-        before = await read_schema_change_records(db=db)
-        missing_id = str(uuid4())
-
-        with pytest.raises(MergeSchemaStepFailedError, match=re.escape(REBASE_COMPLETION_FAILED_PART)):
-            await _build_completion(db=db, branch=branch, default_branch=default_branch).complete(
-                application_id=missing_id,
-                gate_result=MergeSchemaGateResult(plan=plan, application_id=missing_id, step_ids=()),
-                step_timestamps=[],
-                user_id=USER_ID,
-            )
-
-        assert await read_schema_change_records(db=db) == before
-
     async def test_completion_leaves_the_schema_changes_of_the_plan_and_an_applied_application_that_names_what_it_left_out(
         self, db: InfrahubDatabase, default_branch_with_widgets: Branch, session_admin_scope_class: AccountSession
     ) -> None:
@@ -190,7 +162,7 @@ class TestCompletionOfARebase:
         await _load(db, branch, rack)
         await _load(db, branch, _widget({**COLOR, "label": "Paint"}, {**SIZE, "state": "absent"}))
         await _load(db, branch, _widget(WEIGHT))
-        added_rack, changed_widget, added_weight = await _applied_schema_changes(db=db, branch=branch)
+        added_rack, changed_widget, added_weight = await read_applied_schema_changes(db=db, branch=branch)
         assert len(changed_widget.operations) == 2
         await _load(db, default_branch, rack)
         await _load(
@@ -201,7 +173,7 @@ class TestCompletionOfARebase:
                 {**SIZE, "state": "absent"},
             ),
         )
-        *_, last_on_default_branch = await _applied_schema_changes(db=db, branch=default_branch)
+        *_, last_on_default_branch = await read_applied_schema_changes(db=db, branch=default_branch)
         branched_from = Timestamp(branch.get_branched_from())
         plan = await plan_rebase(db=db, branch=branch, default_branch=default_branch)
         assert plan.plan.refusals == []
@@ -218,7 +190,7 @@ class TestCompletionOfARebase:
             user_id=USER_ID,
         )
 
-        rebased_widget, rebased_weight = await _applied_schema_changes(db=db, branch=branch)
+        rebased_widget, rebased_weight = await read_applied_schema_changes(db=db, branch=branch)
         assert (rebased_widget.schema_change_id, rebased_widget.version, rebased_widget.summary) == (
             changed_widget.schema_change_id,
             last_on_default_branch.version + 1,

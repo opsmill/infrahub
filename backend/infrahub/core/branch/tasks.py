@@ -403,6 +403,7 @@ async def _rebase_branch(
         RebaseRefusedError: When a schema change, a conflict or the data refuses the rebase.
         ValidationError: For each other refusal of the rebase, and when its validations could not run.
         RebaseRolledBackError: When the rebase failed after its first write to the graph and was undone.
+        RebaseEndedByAnotherWorkerError: When another worker ended this rebase before it was complete.
         RebaseNotEndedError: When the rebase, or an earlier one of the branch that stopped, could not be ended.
 
     """

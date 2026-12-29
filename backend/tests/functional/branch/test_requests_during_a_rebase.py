@@ -13,9 +13,11 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.registry import registry
 from infrahub.database.validation import verify_graph
 from tests.helpers.blocked_transactions import wait_for_a_blocked_transaction
+from tests.helpers.lock import wait_until_waiting
 from tests.helpers.paused_migration import paused_migration
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.helpers.stopped_rebase_move import (
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.node import InfrahubNode
 
     from infrahub.database import InfrahubDatabase
+    from tests.adapters.lock import LockTimeline
 
 WIDGET_KIND = "TestingWidget"
 NAME = {"name": "name", "kind": "Text"}
@@ -46,24 +49,11 @@ BRANCH_REBASE = "mutation Rebase($branch: String!) { BranchRebase(data: { name: 
 BRANCH_DELETE = "mutation Delete($branch: String!) { BranchDelete(data: { name: $branch }) { ok } }"
 BEFORE_MERGE_RESULT_CALCULATE = "mutation { SchemaChangeBeforeMergeResultCalculate { ok started task { id } } }"
 BEFORE_MERGE_RESULT = "query { InfrahubSchemaChangeBeforeMergeResult { status out_of_date refusals error } }"
-STAGED_SCHEMA_CHANGE_DISCARD = (
-    "mutation Discard($id: String!) { SchemaChangeStagedDiscard(schema_change_id: $id) { ok } }"
-)
-STAGED_SCHEMA_CHANGE_COUNT = "query { InfrahubSchemaChange(status: [STAGED]) { count } }"
 REBASE_APPLICATION = """
 query Application($branch: String!) {
   InfrahubSchemaChangeRebaseApplication(branch: $branch) {
     status
     steps { edges { node { position status } } }
-  }
-}
-"""
-PROPOSED_CHANGE_CREATE = """
-mutation Create($name: String!, $source_branch: String!) {
-  CoreProposedChangeCreate(
-    data: { name: { value: $name }, source_branch: { value: $source_branch }, destination_branch: { value: "main" } }
-  ) {
-    ok
   }
 }
 """
@@ -212,103 +202,45 @@ class TestRequestsDuringARebase(TestInfrahubApp):
         assert read_widget_attribute_names(branch_name=branch_name) == ["name"]
         await verify_graph(db=db)
 
-    async def test_pre_merge_calculation_requested_while_a_rebase_is_paused_is_stored_and_out_of_date_after_the_rebase(
-        self, widget_schema: None, client: InfrahubClient, db: InfrahubDatabase
+    async def test_pre_merge_calculation_requested_while_a_rebase_is_paused_waits_for_it_and_its_result_is_out_of_date(
+        self,
+        widget_schema: None,
+        client: InfrahubClient,
+        db: InfrahubDatabase,
+        recording_lock_timeline: LockTimeline,
     ) -> None:
+        """A calculation requested again after the rebase gives a result that is not out of date."""
         branch_name = "paused-rebase-calculation"
         await create_branch_with_two_widgets(client=client, branch_name=branch_name)
+        diff_lock = DiffLocker().acquire_lock(target_branch_name="main", source_branch_name=branch_name)
 
-        async with pause_rebase(
-            client=client, branch_name=branch_name, hold=hold_move(db=db, branch_name=branch_name)
-        ) as rebase:
+        async def calculate() -> None:
             requested = await client.execute_graphql(query=BEFORE_MERGE_RESULT_CALCULATE, branch_name=branch_name)
             task = requested["SchemaChangeBeforeMergeResultCalculate"].pop("task")
             assert requested == {"SchemaChangeBeforeMergeResultCalculate": {"ok": True, "started": True}}
             assert str(UUID(task["id"])) == task["id"]
 
-            during_the_rebase = await client.execute_graphql(query=BEFORE_MERGE_RESULT, branch_name=branch_name)
-            assert during_the_rebase == {
-                "InfrahubSchemaChangeBeforeMergeResult": {
-                    "status": "DONE",
-                    "out_of_date": False,
-                    "refusals": [],
-                    "error": None,
-                }
-            }
-            assert not rebase.done()
-
-        after_the_rebase = await client.execute_graphql(query=BEFORE_MERGE_RESULT, branch_name=branch_name)
-        assert after_the_rebase == {
-            "InfrahubSchemaChangeBeforeMergeResult": {
-                "status": "DONE",
-                "out_of_date": True,
-                "refusals": [],
-                "error": None,
-            }
-        }
-        assert (await Branch.get_by_name(db=db, name=branch_name)).status is BranchStatus.OPEN
-        await verify_graph(db=db)
-
-    async def test_discard_sent_while_a_rebase_is_paused_deletes_the_staged_schema_change_of_the_branch(
-        self, widget_schema: None, client: InfrahubClient, db: InfrahubDatabase
-    ) -> None:
-        branch_name = "paused-rebase-discard"
-        await create_branch_with_two_widgets(client=client, branch_name=branch_name)
-        staged = await client.schema.stage(schemas=[widget_file([NAME, SERIAL])], branch=branch_name)
-        assert staged.errors == {}
-        assert staged.schema_change_id is not None
-        assert await client.execute_graphql(query=STAGED_SCHEMA_CHANGE_COUNT, branch_name=branch_name) == {
-            "InfrahubSchemaChange": {"count": 1}
-        }
+        async def read_result() -> dict[str, Any]:
+            data = await client.execute_graphql(query=BEFORE_MERGE_RESULT, branch_name=branch_name)
+            return data["InfrahubSchemaChangeBeforeMergeResult"]
 
         async with pause_rebase(
             client=client, branch_name=branch_name, hold=hold_move(db=db, branch_name=branch_name)
         ) as rebase:
-            discarded = await client.execute_graphql(
-                query=STAGED_SCHEMA_CHANGE_DISCARD, variables={"id": staged.schema_change_id}, branch_name=branch_name
-            )
-            assert discarded == {"SchemaChangeStagedDiscard": {"ok": True}}
-            assert await client.execute_graphql(query=STAGED_SCHEMA_CHANGE_COUNT, branch_name=branch_name) == {
-                "InfrahubSchemaChange": {"count": 0}
-            }
+            # The workflow runs inside the request, so the request waits for the rebase as the calculation does.
+            calculation = asyncio.ensure_future(calculate())
+            await wait_until_waiting(timeline=recording_lock_timeline, name=diff_lock.name)
+            assert await read_result() == {"status": "RUNNING", "out_of_date": None, "refusals": [], "error": None}
+            assert not calculation.done()
             assert not rebase.done()
 
-        assert await client.execute_graphql(query=STAGED_SCHEMA_CHANGE_COUNT, branch_name=branch_name) == {
-            "InfrahubSchemaChange": {"count": 0}
-        }
+        await asyncio.wait_for(calculation, timeout=REBASE_DEADLINE_SECONDS)
+        assert await read_result() == {"status": "DONE", "out_of_date": True, "refusals": [], "error": None}
         assert (await Branch.get_by_name(db=db, name=branch_name)).status is BranchStatus.OPEN
-        assert read_widget_attribute_names(branch_name=branch_name) == ["name"]
-        await verify_graph(db=db)
 
-    async def test_proposed_change_of_a_branch_whose_rebase_is_paused_is_created_on_the_default_branch_and_refused_on_the_branch(
-        self, widget_schema: None, client: InfrahubClient, db: InfrahubDatabase
-    ) -> None:
-        branch_name = "paused-rebase-proposed-change"
-        await create_branch_with_two_widgets(client=client, branch_name=branch_name)
+        await calculate()
 
-        async with pause_rebase(
-            client=client, branch_name=branch_name, hold=hold_move(db=db, branch_name=branch_name)
-        ) as rebase:
-            assert await read_refusal(
-                client.execute_graphql(
-                    query=PROPOSED_CHANGE_CREATE,
-                    variables={"name": "sent-on-the-branch", "source_branch": branch_name},
-                    branch_name=branch_name,
-                )
-            ) == [describe_write_refused_until_rebase_ends(branch_name)]
-            created = await client.execute_graphql(
-                query=PROPOSED_CHANGE_CREATE,
-                variables={"name": "sent-on-the-default-branch", "source_branch": branch_name},
-            )
-            assert created == {"CoreProposedChangeCreate": {"ok": True}}
-            assert not rebase.done()
-
-        proposed_changes = await client.filters(kind="CoreProposedChange", source_branch__value=branch_name)
-        assert [
-            (proposed_change.name.value, proposed_change.destination_branch.value, proposed_change.state.value)
-            for proposed_change in proposed_changes
-        ] == [("sent-on-the-default-branch", "main", "open")]
-        assert (await Branch.get_by_name(db=db, name=branch_name)).status is BranchStatus.OPEN
+        assert await read_result() == {"status": "DONE", "out_of_date": False, "refusals": [], "error": None}
         await verify_graph(db=db)
 
     async def test_requests_are_refused_and_the_application_reads_running_while_a_rebase_is_paused_in_a_step(

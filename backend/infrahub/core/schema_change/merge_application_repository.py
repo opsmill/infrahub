@@ -176,7 +176,10 @@ class MergeApplicationCreateQuery(Query):
 
 
 class MergeStepStatusUpdateQuery(Query):
-    """Set the status of a step of an application, and its timestamp when one is given."""
+    """Set the status of a step of a running application, and its timestamp when one is given.
+
+    A step of an application with another status, such as one that was rolled back, is left as it is.
+    """
 
     name = "schema-change-merge-step-status-update"
     type = QueryType.WRITE
@@ -188,10 +191,12 @@ class MergeStepStatusUpdateQuery(Query):
         super().__init__(**kwargs)
         self.params["step_id"] = step_id
         self.params["status"] = status.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         self.params["updated_at"] = updated_at
         query = (
             """
-        MATCH (step:%(step_label)s {uuid: $step_id})<-[:%(application_has_step)s]-(:%(application_label)s)
+        MATCH (step:%(step_label)s {uuid: $step_id})<-[:%(application_has_step)s]-(application:%(application_label)s)
+        WHERE application.status = $running_application_status
         SET step.status = $status,
             step.updated_at = $updated_at
         """
@@ -205,7 +210,7 @@ class MergeStepStatusUpdateQuery(Query):
         self.return_labels = ["step_id"]
 
     def get_data(self) -> bool:
-        """Return whether the step was found."""
+        """Return whether the status was written."""
         return self.get_result() is not None
 
 
@@ -324,7 +329,9 @@ class MergeStepLinkQuery(Query):
 
 
 class MergeApplicationCompleteQuery(Query):
-    """Set the application of a merge to applied, and write one schema change for each copy given.
+    """Set the running application of a merge to applied, and write one schema change for each copy given.
+
+    An application with another status, such as one that was rolled back, is left as it is and nothing is written.
 
     For each copy, the query creates the schema change with its operations, moves the step from the schema change
     that it is linked to onto the new one, and moves each edge to a migration record of the step from the operation
@@ -359,10 +366,12 @@ class MergeApplicationCompleteQuery(Query):
         self.params["updated_at"] = updated_at
         self.params["updated_by"] = self.user_id
         self.params["applied_status"] = SchemaChangeApplicationStatus.APPLIED.value
+        self.params["running_status"] = SchemaChangeApplicationStatus.RUNNING.value
         # Neo4j cannot change the start of an edge, so each edge to a migration record is created again and deleted.
         query = (
             """
         MATCH (application:%(application_label)s {uuid: $application_id})
+        WHERE application.status = $running_status
         SET application.status = $applied_status,
             application.updated_at = $updated_at,
             application.updated_by = $updated_by
@@ -403,7 +412,7 @@ class MergeApplicationCompleteQuery(Query):
         self.return_labels = ["application_id"]
 
     def get_data(self) -> bool:
-        """Return whether the application was found."""
+        """Return whether the application was found with the status running."""
         return self.get_result() is not None
 
 
@@ -976,7 +985,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         """Set a step of an application to running, with `at` as the timestamp of its graph writes.
 
         Returns:
-            Whether the step was set to running; False when it is not stored.
+            Whether the step was set to running; False when it is not stored or its application is not running.
 
         """
         query = MergeStepStatusUpdateQuery(
@@ -992,7 +1001,7 @@ class MergeApplicationRepository(MergeApplicationStore):
         """Set a step of an application to applied.
 
         Returns:
-            Whether the step was set to applied; False when it is not stored.
+            Whether the step was set to applied; False when it is not stored or its application is not running.
 
         """
         query = MergeStepStatusUpdateQuery(
@@ -1084,7 +1093,8 @@ class MergeApplicationRepository(MergeApplicationStore):
             parent_id: The schema change that the first copy follows; each next copy follows the copy before it.
 
         Returns:
-            Whether the application was set to applied; False when it is not stored.
+            Whether the application was set to applied; False, with nothing written, when it is not stored or not
+            running.
 
         Raises:
             ValueError: When the step of a copy is not an applied step of the application that applied a schema

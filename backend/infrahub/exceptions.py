@@ -593,12 +593,14 @@ class SchemaChangeRecordNotFoundError(Error):
 
 
 class SchemaChangeStepNotFoundError(Error):
-    """A status of a step of a schema application could not be written, because the step is not stored."""
+    """A status of a step of a schema application could not be written, because no running application holds the step."""
 
     def __init__(self, *, step_id: str, status: str) -> None:
         self.step_id = step_id
         self.status = status
-        self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
+        self.message = (
+            f"The step {step_id} is not a step of a running application, so its status '{status}' was not written."
+        )
         super().__init__(self.message)
 
 

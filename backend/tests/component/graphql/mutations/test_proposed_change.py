@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from fast_depends import Provider
+from graphql import ExecutionResult, parse
 from infrahub_sdk import InfrahubClient
 from prefect.client.orchestration import get_client
 
@@ -34,6 +35,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.graphql.middleware import branch_status_middleware
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.permissions import AssignedPermissions, PermissionBackend
 from infrahub.proposed_change.constants import ProposedChangeState
@@ -1088,6 +1090,58 @@ async def test_merge_proposed_change_is_refused_until_the_rebase_of_the_source_b
     stored = await NodeManager.get_one(db=db, id=proposed_change.id, kind=CoreProposedChange, raise_on_error=True)
     assert stored.state.value.value == ProposedChangeState.OPEN.value
     assert (await Branch.get_by_name(db=db, name="unfinished-rebase")).model_dump() == started.model_dump()
+
+
+async def test_proposed_change_of_a_branch_that_is_rebased_is_refused_on_the_branch_and_created_on_the_default_branch(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: None
+) -> None:
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="author", password="password")
+    await account.save(db=db)
+    account_session = AccountSession(authenticated=False, account_id=account.get_id(), auth_type=AuthType.NONE)
+    source_branch = await create_branch(db=db, branch_name="running-rebase")
+    await RebaseBranchStateStore(db=db, branch_registry=registry).start(branch=source_branch, at=Timestamp())
+    workflow = WorkflowRecorder()
+    service = await InfrahubServices.new(
+        database=db, cache=MemoryCache(), message_bus=BusSimulator(), workflow=workflow
+    )
+
+    async def create_proposed_change(branch: Branch, name: str) -> ExecutionResult:
+        branch.update_schema_hash()
+        gql_params = await prepare_graphql_params(
+            db=db, branch=branch, service=service, account_session=account_session
+        )
+        return await graphql(
+            schema=gql_params.schema,
+            source=CREATE_PROPOSED_CHANGE,
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values={"source": source_branch.name, "destination": "main", "name": name},
+            middleware=branch_status_middleware(parse(CREATE_PROPOSED_CHANGE)),
+        )
+
+    refused = await create_proposed_change(branch=source_branch, name="sent-on-the-branch")
+
+    assert [error.message for error in refused.errors or []] == [
+        "A rebase of branch 'running-rebase' is running, or it stopped and Infrahub has not ended it yet. "
+        "Send the request again once the rebase has ended."
+    ]
+    assert workflow.calls == []
+
+    created = await create_proposed_change(branch=default_branch, name="sent-on-the-default-branch")
+
+    assert created.errors is None
+    [proposed_change] = await NodeManager.query(
+        db=db, schema=CoreProposedChange, filters={"source_branch__value": source_branch.name}
+    )
+    assert (
+        proposed_change.name.value,
+        proposed_change.destination_branch.value,
+        proposed_change.state.value.value,
+    ) == ("sent-on-the-default-branch", "main", ProposedChangeState.OPEN.value)
+    [submitted] = workflow.calls
+    assert submitted["workflow"] == REQUEST_PROPOSED_CHANGE_PIPELINE
+    assert submitted["parameters"]["model"].proposed_change == proposed_change.id
 
 
 async def test_merge_proposed_change_whose_source_branch_was_deleted_names_the_source_branch_as_the_cause(

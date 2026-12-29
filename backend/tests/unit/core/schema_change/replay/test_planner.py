@@ -208,8 +208,28 @@ WEIGHT_REMOVED_ON_BRANCH_REFUSAL = (
 TAG_REMOVED_ON_DEFAULT_BRANCH_REFUSAL = (
     "The default branch removed the kind 'TestingTag', which the branch changed. Remove it on the branch as well."
 )
+IDENTIFY_DEVICES_BY_NAME_AND_WEIGHT = set_kind_property(
+    kind=DEVICE, property_name="human_friendly_id", value=["name__value", "weight__value"]
+)
+HUMAN_FRIENDLY_ID_THAT_NAMES_A_REMOVED_ATTRIBUTE_REFUSAL = (
+    "TestingDevice.human_friendly_id: weight__value is invalid on schema TestingDevice. Make the branch's changes "
+    "again on a new branch, which starts with the current schema of the default branch."
+)
 
 REMOVAL_CASES: list[PlanCase] = [
+    PlanCase(
+        name="attribute_removed_on_the_default_branch_that_the_human_friendly_id_of_the_branch_names",
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[IDENTIFY_DEVICES_BY_NAME_AND_WEIGHT]],
+        default_on_branch=[applied(REMOVE_WEIGHT)],
+        branch_on_default=[
+            StepSummary(
+                operations=[IDENTIFY_DEVICES_BY_NAME_AND_WEIGHT],
+                operation_positions=[0],
+                refusal=HUMAN_FRIENDLY_ID_THAT_NAMES_A_REMOVED_ATTRIBUTE_REFUSAL,
+            )
+        ],
+    ),
     PlanCase(
         name="attribute_removed_on_both_sides",
         default_branch_changes=[[REMOVE_WEIGHT]],

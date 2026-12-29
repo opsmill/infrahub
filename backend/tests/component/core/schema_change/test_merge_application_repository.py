@@ -1310,6 +1310,52 @@ def without_application_status(
     }
 
 
+async def test_complete_merge_application_that_was_rolled_back_returns_false_and_changes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    scenario = await create_merge_scenario(db=db)
+    await run_steps(db=db, scenario=scenario)
+    repository = build_merge_application_repository(db=db)
+    await repository.close_merge_application(
+        application_id=scenario.created.application_id,
+        status=SchemaChangeApplicationStatus.ROLLED_BACK,
+        error=FAILURE,
+        user_id=SYSTEM_USER_ID,
+    )
+    before = await read_schema_change_records(db=db)
+
+    completed = await repository.complete_merge_application(
+        application_id=scenario.created.application_id,
+        default_branch=MAIN,
+        copies=[],
+        parent_id=None,
+        user_id=USER_ID,
+    )
+
+    assert completed is False
+    assert await read_schema_change_records(db=db) == before
+
+
+async def test_marking_a_step_of_an_application_that_was_rolled_back_returns_false_and_changes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    scenario = await create_merge_scenario(db=db)
+    await run_first_two_steps(db=db, scenario=scenario)
+    repository = build_merge_application_repository(db=db)
+    await repository.close_merge_application(
+        application_id=scenario.created.application_id,
+        status=SchemaChangeApplicationStatus.ROLLED_BACK,
+        error=FAILURE,
+        user_id=SYSTEM_USER_ID,
+    )
+    before = await read_schema_change_records(db=db)
+
+    assert await repository.mark_step_running(step_id=scenario.label_step_id, at=THIRD_STEP_AT) is False
+    assert await repository.mark_step_applied(step_id=scenario.model_step_id) is False
+
+    assert await read_schema_change_records(db=db) == before
+
+
 async def test_undo_merge_completion_moves_the_steps_and_their_links_back_and_deletes_the_copies_each_time_it_runs(
     db: InfrahubDatabase, empty_database: None
 ) -> None:

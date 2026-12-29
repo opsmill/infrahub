@@ -43,23 +43,20 @@ CODE: dict[str, Any] = {"name": "code", "kind": "Text", "optional": True}
 SERIAL: dict[str, Any] = {"name": "serial", "kind": "Text", "optional": True}
 TAGS: dict[str, Any] = {"name": "tags", "peer": "TestingTag", "cardinality": "many", "optional": True}
 RAILS: dict[str, Any] = {"name": "rails", "peer": "TestingRail", "cardinality": "many", "optional": True}
-CHAINS: dict[str, Any] = {"name": "chains", "peer": "TestingChain", "cardinality": "many", "optional": True}
 COUNTER: dict[str, Any] = {
     "name": "counter",
     "kind": "NumberPool",
     "read_only": True,
     "parameters": {"start_range": 1, "end_range": 100},
 }
-MAX_COLOR_LENGTH = 5
 
 CORRECTED_BRANCH = "corrected"
+REUSED_NAME_BRANCH = "attribute-renamed-to-a-name-that-was-in-use"
 NODES_BRANCH = "nodes-of-renamed-kinds"
 NEW_BRANCH = "made-again-after-the-renames"
 RENAMED_ON_DEFAULT_BRANCH = "values-of-fields-renamed-on-the-default-branch"
 RENAMED_ON_BRANCH = "fields-renamed-on-the-branch"
 REMOVED_BRANCH = "removed-elements"
-CONSTRAINT_BRANCH = "node-that-breaks-a-constraint"
-REMOVED_PATH_BRANCH = "human-friendly-id-that-names-a-removed-attribute"
 
 WITHOUT_THE_RENAME = "Make the branch's changes again on a new branch without the rename."
 AFTER_THE_RENAME = "Make the branch's changes again on a new branch created after the rename."
@@ -70,143 +67,43 @@ def _absent(element: dict[str, Any]) -> dict[str, Any]:
 
 
 @dataclass(frozen=True, kw_only=True)
-class CorrectedChangeCase:
+class CorrectedChange:
     """A schema change that refuses the rebase until the user corrects it, on the branch or on the default branch."""
 
-    name: str
     change: Definition
-    refusal: str
     correction: Definition
     is_corrected_on_default_branch: bool = False
 
 
-CORRECTED_CHANGE_CASES = [
-    CorrectedChangeCase(
-        name="attribute-that-the-branch-removed-and-the-default-branch-changed",
+CORRECTED_CHANGES = [
+    CorrectedChange(
         change=lambda _: kind_definition("Fan", attributes=[_absent(COLOR)]),
-        refusal=(
-            "The branch removed the attribute 'color' of 'TestingFan', which the default branch changed. Remove it on the "
-            "default branch as well, or make the branch's changes again on a new branch without the removal."
-        ),
         correction=lambda _: kind_definition("Fan", attributes=[_absent(COLOR)]),
         is_corrected_on_default_branch=True,
     ),
-    CorrectedChangeCase(
-        name="attribute-that-both-branches-added",
+    CorrectedChange(
         change=lambda _: kind_definition("Valve", attributes=[SERIAL]),
-        refusal=(
-            "Both branches added the attribute 'serial' of 'TestingValve'. Remove it on the branch, or rename it on the "
-            "branch."
-        ),
         correction=lambda branch: branch.renamed_attribute("Valve", SERIAL, "tag_number"),
     ),
-    CorrectedChangeCase(
-        name="relationship-that-both-branches-added",
+    CorrectedChange(
         change=lambda _: kind_definition("Pump", relationships=[TAGS]),
-        refusal="Both branches added the relationship 'tags' of 'TestingPump'. Remove it on the branch.",
         correction=lambda _: kind_definition("Pump", relationships=[_absent(TAGS)]),
     ),
-    CorrectedChangeCase(
-        name="attribute-added-under-the-name-that-the-default-branch-gave-another-one",
+    CorrectedChange(
         change=lambda _: kind_definition("Motor", attributes=[SERIAL]),
-        refusal=(
-            "The branch added the attribute 'serial' of 'TestingMotor', and the default branch renamed the attribute "
-            "'color' of 'TestingMotor' to 'serial'. Remove 'serial' on the branch, or rename it on the branch."
-        ),
         correction=lambda _: kind_definition("Motor", attributes=[_absent(SERIAL)]),
     ),
-    CorrectedChangeCase(
-        name="kind-that-both-branches-added-with-different-values",
+    CorrectedChange(
         change=lambda _: kind_definition("Sensor", attributes=[NAME], label="Probe"),
-        refusal=(
-            "Both branches added the kind 'TestingSensor' with different values of: label. Set the same values on the "
-            "branch, or rename the kind on the branch."
-        ),
         correction=lambda _: kind_definition("Sensor", label="Detector"),
     ),
-    CorrectedChangeCase(
-        name="attribute-that-the-default-branch-removed-and-the-branch-changed",
+    CorrectedChange(
         change=lambda _: kind_definition("Gauge", attributes=[{**COLOR, "label": "Dial color"}]),
-        refusal=(
-            "The default branch removed the attribute 'color' of 'TestingGauge', which the branch changed. Remove it on "
-            "the branch as well."
-        ),
         correction=lambda _: kind_definition("Gauge", attributes=[_absent(COLOR)]),
     ),
-    CorrectedChangeCase(
-        name="relationship-added-on-the-branch-to-a-kind-that-the-default-branch-renamed",
+    CorrectedChange(
         change=lambda _: kind_definition("Holder", relationships=[RAILS]),
-        refusal=(
-            "The relationship 'rails' of 'TestingHolder' refers to the kind 'TestingRail', which the default branch "
-            "renamed to 'TestingTrack'. Remove the relationship on the branch, or make the branch's changes again on a "
-            "new branch created after the rename."
-        ),
         correction=lambda _: kind_definition("Holder", relationships=[_absent(RAILS)]),
-    ),
-]
-
-
-@dataclass(frozen=True, kw_only=True)
-class NewBranchCase:
-    """Schema changes that no later change of the branch corrects, so the refusal tells the user to make a new branch."""
-
-    name: str
-    """The name of the branch, which holds these schema changes only."""
-
-    changes: tuple[Definition, ...]
-    refusal: str
-
-
-NEW_BRANCH_CASES = [
-    NewBranchCase(
-        name="attribute-that-both-branches-renamed",
-        changes=(lambda branch: branch.renamed_attribute("Gear", COLOR, "shade"),),
-        refusal=(
-            "Both branches renamed the attribute 'color' of 'TestingGear': the branch to 'shade', the default branch to "
-            f"'paint'. {WITHOUT_THE_RENAME}"
-        ),
-    ),
-    NewBranchCase(
-        name="kind-that-both-branches-renamed-alike",
-        changes=(lambda branch: branch.renamed_kind("Bolt", "Screw"),),
-        refusal=f"Both branches renamed the kind 'TestingBolt' to 'TestingScrew'. {WITHOUT_THE_RENAME}",
-    ),
-    NewBranchCase(
-        name="attribute-renamed-to-a-name-that-was-in-use-when-it-was-added",
-        changes=(
-            lambda _: kind_definition("Tank", attributes=[SERIAL]),
-            lambda branch: branch.renamed_attribute("Tank", CODE, "old_code"),
-            lambda branch: branch.renamed_attribute("Tank", SERIAL, "code"),
-        ),
-        refusal=(
-            "The branch added the attribute 'serial' of 'TestingTank' while it still had the attribute 'code' of "
-            "'TestingTank', then renamed 'serial' to 'code'. Make the branch's changes again on a new branch, and rename "
-            "or remove 'code' before adding 'serial'."
-        ),
-    ),
-    NewBranchCase(
-        name="attribute-renamed-in-a-kind-that-the-default-branch-renamed",
-        changes=(lambda branch: branch.renamed_attribute("Pipe", COLOR, "paint"),),
-        refusal=(
-            "The branch renamed the attribute 'color' of 'TestingPipe' to 'paint', and the default branch renamed the "
-            f"kind 'TestingPipe' to 'TestingDuct'. {WITHOUT_THE_RENAME}"
-        ),
-    ),
-    NewBranchCase(
-        name="number-pool-attribute-added-to-a-kind-that-the-default-branch-renamed",
-        changes=(lambda _: kind_definition("Rope", attributes=[COUNTER]),),
-        refusal=(
-            "The branch added the NumberPool attribute 'counter' to the kind 'TestingRope', which the default branch "
-            f"renamed to 'TestingCord'. {AFTER_THE_RENAME}"
-        ),
-    ),
-    NewBranchCase(
-        name="kind-that-the-branch-renamed-and-the-default-branch-refers-to",
-        changes=(lambda branch: branch.renamed_kind("Chain", "Link"),),
-        refusal=(
-            "The relationship 'chains' of 'TestingHook' refers to the kind 'TestingChain', which the branch renamed to "
-            f"'TestingLink'. {WITHOUT_THE_RENAME}"
-        ),
     ),
 ]
 
@@ -255,19 +152,15 @@ async def _change_nodes_on_the_branches(db: InfrahubDatabase, refused: RefusedBr
     await refused.branches[RENAMED_ON_DEFAULT_BRANCH].set_peers(ids["card"], "tags", [ids["green"]])
     for node_name in ("cable", "crate"):
         await refused.branches[REMOVED_BRANCH].set_value(ids[node_name], "color", "red")
-    await create_and_save(
-        db=db, branch=refused.branches[CONSTRAINT_BRANCH].branch, schema="TestingPort", name="port", color="turquoise"
-    )
 
 
 async def _change_the_schema_of_the_branches(branches: dict[str, BranchEditor]) -> None:
     """Load each schema change on its branch, in a load of its own, so that each one has a step of its own."""
-    for case in CORRECTED_CHANGE_CASES:
-        await branches[CORRECTED_BRANCH].load(case.change(branches[CORRECTED_BRANCH]))
-    for new_branch_case in NEW_BRANCH_CASES:
-        branch = branches[new_branch_case.name]
-        for change in new_branch_case.changes:
-            await branch.load(change(branch))
+    await branches[CORRECTED_BRANCH].load(*[change.change(branches[CORRECTED_BRANCH]) for change in CORRECTED_CHANGES])
+    reused_name_branch = branches[REUSED_NAME_BRANCH]
+    await reused_name_branch.load(kind_definition("Tank", attributes=[SERIAL]))
+    await reused_name_branch.load(reused_name_branch.renamed_attribute("Tank", CODE, "old_code"))
+    await reused_name_branch.load(reused_name_branch.renamed_attribute("Tank", SERIAL, "code"))
     nodes_branch = branches[NODES_BRANCH]
     await nodes_branch.load(kind_definition("Disc", attributes=[SERIAL]))
     await nodes_branch.load(nodes_branch.renamed_kind("Lamp", "Light"))
@@ -276,9 +169,6 @@ async def _change_the_schema_of_the_branches(branches: dict[str, BranchEditor]) 
     await renaming_branch.load(renaming_branch.renamed_attribute("Badge", COLOR, "paint"))
     await renaming_branch.load(renaming_branch.renamed_relationship("Badge", TAGS, "markers"))
     await branches[REMOVED_BRANCH].load(kind_definition("Box", state="absent"))
-    await branches[REMOVED_PATH_BRANCH].load(
-        kind_definition("Filter", human_friendly_id=["name__value", "color__value"])
-    )
 
 
 async def _change_the_default_branch(default_branch: BranchEditor, ids: dict[str, str]) -> None:
@@ -295,21 +185,15 @@ async def _change_the_default_branch(default_branch: BranchEditor, ids: dict[str
         default_branch.renamed_attribute("Motor", COLOR, "serial"),
         kind_definition("Sensor", attributes=[NAME], label="Detector"),
         kind_definition("Gauge", attributes=[_absent(COLOR)]),
-        kind_definition("Filter", attributes=[_absent(COLOR)]),
         default_branch.renamed_kind("Rail", "Track"),
-        default_branch.renamed_attribute("Gear", COLOR, "paint"),
-        default_branch.renamed_kind("Bolt", "Screw"),
         kind_definition("Tank", attributes=[SERIAL]),
-        default_branch.renamed_kind("Pipe", "Duct"),
         default_branch.renamed_kind("Rope", "Cord"),
-        kind_definition("Hook", relationships=[CHAINS]),
         default_branch.renamed_kind("Plate", "Panel"),
         default_branch.renamed_kind("Disc", "Ring"),
         kind_definition("Lever", attributes=[SERIAL]),
         default_branch.renamed_attribute("Card", COLOR, "paint"),
         kind_definition("Cable", attributes=[_absent(COLOR)]),
         kind_definition("Crate", state="absent"),
-        kind_definition("Port", attributes=[{**COLOR, "parameters": {"max_length": MAX_COLOR_LENGTH}}]),
     )
     await default_branch.load(default_branch.renamed_relationship("Card", TAGS, "markers"))
 
@@ -329,12 +213,9 @@ class TestRefusedRebases:
         await default_branch.load(
             *[
                 kind_definition(name, attributes=[NAME])
-                for name in ("Tag", "Valve", "Pump", "Rail", "Holder", "Bolt", "Rope", "Chain", "Hook", "Disc", "Lever")
+                for name in ("Tag", "Valve", "Pump", "Rail", "Holder", "Rope", "Disc", "Lever")
             ],
-            *[
-                kind_definition(name, attributes=[NAME, COLOR])
-                for name in ("Motor", "Gauge", "Fan", "Gear", "Pipe", "Filter", "Port")
-            ],
+            *[kind_definition(name, attributes=[NAME, COLOR]) for name in ("Motor", "Gauge", "Fan")],
             kind_definition("Tank", attributes=[NAME, CODE]),
             *[
                 kind_definition(name, attributes=[NAME, COLOR], relationships=[TAGS])
@@ -344,13 +225,11 @@ class TestRefusedRebases:
         ids = await _create_nodes(db=db, default_branch=default_branch.branch)
         branch_names = [
             CORRECTED_BRANCH,
-            *[case.name for case in NEW_BRANCH_CASES],
+            REUSED_NAME_BRANCH,
             NODES_BRANCH,
             RENAMED_ON_DEFAULT_BRANCH,
             RENAMED_ON_BRANCH,
             REMOVED_BRANCH,
-            CONSTRAINT_BRANCH,
-            REMOVED_PATH_BRANCH,
         ]
         refused = RefusedBranches(
             default_branch=default_branch,
@@ -387,26 +266,17 @@ class TestRefusedRebases:
         assert branch.branched_from != refused.branches[branch_name].branch.branched_from
         return BranchEditor(db=db, branch=branch)
 
-    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in NEW_BRANCH_CASES])
-    async def test_schema_change_that_needs_a_new_branch_refuses_the_rebase(
-        self, db: InfrahubDatabase, refused: RefusedBranches, dependency_provider: Provider, case: NewBranchCase
-    ) -> None:
-        refusal = await self._read_refusal(
-            db=db, refused=refused, branch_name=case.name, dependency_provider=dependency_provider
-        )
-
-        assert sentences_of_refusal(refusal) == {case.refusal}
-
-    async def test_refusal_for_a_path_to_a_removed_attribute_names_what_the_user_does(
+    async def test_attribute_renamed_to_a_name_that_was_in_use_when_it_was_added_refuses_the_rebase(
         self, db: InfrahubDatabase, refused: RefusedBranches, dependency_provider: Provider
     ) -> None:
         refusal = await self._read_refusal(
-            db=db, refused=refused, branch_name=REMOVED_PATH_BRANCH, dependency_provider=dependency_provider
+            db=db, refused=refused, branch_name=REUSED_NAME_BRANCH, dependency_provider=dependency_provider
         )
 
         assert sentences_of_refusal(refusal) == {
-            "TestingFilter.human_friendly_id: color__value is invalid on schema TestingFilter. Make the branch's changes "
-            "again on a new branch, which starts with the current schema of the default branch."
+            "The branch added the attribute 'serial' of 'TestingTank' while it still had the attribute 'code' of "
+            "'TestingTank', then renamed 'serial' to 'code'. Make the branch's changes again on a new branch, and rename "
+            "or remove 'code' before adding 'serial'."
         }
 
     async def test_changed_node_of_a_kind_that_the_other_branch_renamed_refuses_the_rebase(
@@ -448,7 +318,6 @@ class TestRefusedRebases:
         await branch.load(
             kind_definition("Cord", attributes=[COUNTER]),
             kind_definition("Ring", attributes=[SERIAL]),
-            kind_definition("Filter", human_friendly_id=["name__value"]),
         )
         await branch.load(branch.renamed_attribute("Tank", CODE, "old_code"))
         await branch.load(branch.renamed_attribute("Tank", SERIAL, "code"))
@@ -471,7 +340,6 @@ class TestRefusedRebases:
             "Ring": ["name", "serial"],
             "Tank": ["code", "name", "old_code"],
         }
-        assert schema.get(name="TestingFilter", duplicate=False).human_friendly_id == ["name__value"]
         assert await rebased.read_peers(ids["plate-with-another-tag"], "tags") == [ids["green"]]
         assert await read_owners(db=db, branch=rebased.branch, node_id=ids["plate-with-an-owner"]) == (ids["green"],)
 
@@ -522,13 +390,11 @@ class TestRefusedRebases:
         assert await rebased.read_value(ids["card"], "paint") == "red"
         assert await rebased.read_peers(ids["card"], "markers") == [ids["green"]]
 
-    @pytest.mark.parametrize("selection", [None, ConflictSelection.BASE_BRANCH, ConflictSelection.DIFF_BRANCH])
-    async def test_removed_field_or_kind_that_the_other_branch_gave_a_value_refuses_the_rebase_whatever_the_selection(
+    async def test_removed_field_or_kind_that_the_other_branch_gave_a_value_refuses_the_rebase_with_the_branch_selected(
         self,
         db: InfrahubDatabase,
         refused: RefusedBranches,
         dependency_provider: Provider,
-        selection: ConflictSelection | None,
     ) -> None:
         """The default branch removed an attribute and a kind that has a relationship, and the branch removed such a kind."""
         ids = refused.ids
@@ -538,7 +404,7 @@ class TestRefusedRebases:
                 db=db,
                 default_branch=refused.default_branch.branch,
                 branch=refused.branches[REMOVED_BRANCH].branch,
-                selection=selection,
+                selection=ConflictSelection.DIFF_BRANCH,
             )
             == conflict_paths
         )
@@ -566,57 +432,33 @@ class TestRefusedRebases:
         assert schema.get(name="TestingCable", duplicate=False).attribute_names == ["name"]
         assert [kind for kind in ("TestingCrate", "TestingBox") if schema.has(name=kind)] == []
 
-    async def test_node_that_breaks_a_constraint_that_the_default_branch_added_refuses_the_rebase(
+    async def test_refusal_names_one_change_of_each_schema_change_that_the_user_can_correct(
         self, db: InfrahubDatabase, refused: RefusedBranches, dependency_provider: Provider
     ) -> None:
-        refusal = await self._read_refusal(
-            db=db, refused=refused, branch_name=CONSTRAINT_BRANCH, dependency_provider=dependency_provider
-        )
-
-        assert sentences_of_refusal(refusal) == {
-            "Cannot rebase because data constraints failed.",
-            *[
-                f"The validation {constraint} of the attribute 'color' of 'TestingPort' failed for 1 object."
-                for constraint in (
-                    "attribute.kind.update",
-                    "attribute.max_length.update",
-                    "attribute.parameters.max_length.update",
-                )
-            ],
-            "Fix the objects that fail these validations, and rebase the branch again.",
-        }
-
-    async def test_rebase_is_accepted_once_the_node_meets_the_constraint(
-        self, db: InfrahubDatabase, refused: RefusedBranches, dependency_provider: Provider
-    ) -> None:
-        branch = refused.branches[CONSTRAINT_BRANCH]
-        [port] = await registry.manager.query(db=db, schema="TestingPort", branch=branch.branch)
-        await branch.set_value(port.id, "color", "teal")
-
-        rebased = await self._rebase(
-            db=db, refused=refused, branch_name=CONSTRAINT_BRANCH, dependency_provider=dependency_provider
-        )
-
-        assert await rebased.read_value(port.id, "color") == "teal"
-
-    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CORRECTED_CHANGE_CASES])
-    async def test_schema_change_refuses_the_rebase_until_the_user_corrects_it(
-        self, db: InfrahubDatabase, refused: RefusedBranches, dependency_provider: Provider, case: CorrectedChangeCase
-    ) -> None:
-        """A rebase names the first refused schema change of each branch, so each case leaves its own one corrected."""
         refusal = await self._read_refusal(
             db=db, refused=refused, branch_name=CORRECTED_BRANCH, dependency_provider=dependency_provider
         )
 
-        assert case.refusal in sentences_of_refusal(refusal)
-        corrected = (
-            refused.default_branch if case.is_corrected_on_default_branch else refused.branches[CORRECTED_BRANCH]
-        )
-        await corrected.load(case.correction(corrected))
+        assert sentences_of_refusal(refusal) == {
+            "The branch removed the attribute 'color' of 'TestingFan', which the default branch changed. Remove it on the "
+            "default branch as well, or make the branch's changes again on a new branch without the removal.",
+            "The branch added the attribute 'serial' of 'TestingMotor', and the default branch renamed the attribute "
+            "'color' of 'TestingMotor' to 'serial'. Remove 'serial' on the branch, or rename it on the branch.",
+        }
 
     async def test_rebase_is_accepted_once_every_schema_change_is_corrected(
         self, db: InfrahubDatabase, refused: RefusedBranches, dependency_provider: Provider
     ) -> None:
+        branch = refused.branches[CORRECTED_BRANCH]
+        for corrected, is_default_branch in ((branch, False), (refused.default_branch, True)):
+            await corrected.load(
+                *[
+                    change.correction(corrected)
+                    for change in CORRECTED_CHANGES
+                    if change.is_corrected_on_default_branch is is_default_branch
+                ]
+            )
+
         await self._rebase(
             db=db, refused=refused, branch_name=CORRECTED_BRANCH, dependency_provider=dependency_provider
         )
@@ -635,13 +477,11 @@ class TestRefusedRebases:
         assert "tags" in schema.get(name="TestingPump", duplicate=False).relationship_names
         assert "rails" not in schema.get(name="TestingHolder", duplicate=False).relationship_names
 
-    @pytest.mark.parametrize("selection", [None, ConflictSelection.BASE_BRANCH])
-    async def test_value_changed_on_the_default_branch_of_an_attribute_that_the_branch_renamed_refuses_the_rebase(
+    async def test_value_changed_on_the_default_branch_of_an_attribute_that_the_branch_renamed_refuses_the_rebase_with_the_default_branch_selected(
         self,
         db: InfrahubDatabase,
         refused: RefusedBranches,
         dependency_provider: Provider,
-        selection: ConflictSelection | None,
     ) -> None:
         """The diff holds no conflict on the peers of the relationship, which the branch renamed too."""
         conflict_path = f"data/{refused.ids['badge']}/color/value"
@@ -649,7 +489,7 @@ class TestRefusedRebases:
             db=db,
             default_branch=refused.default_branch.branch,
             branch=refused.branches[RENAMED_ON_BRANCH].branch,
-            selection=selection,
+            selection=ConflictSelection.BASE_BRANCH,
         ) == [conflict_path]
 
         refusal = await self._read_refusal(

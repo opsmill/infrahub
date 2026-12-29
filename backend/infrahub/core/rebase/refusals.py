@@ -186,6 +186,11 @@ def refuse_rebase_for_data_constraints(
     return MergeRefusedError("\n".join(lines))
 
 
+def describe_rebase_ended_by_another_worker(*, branch_name: str) -> str:
+    """Return the error of a rebase that another worker ended while it still ran."""
+    return f"Failed to rebase branch '{branch_name}'. {REBASE_AGAIN_ADVICE}"
+
+
 def describe_running_rebase(*, branch_name: str) -> str:
     """Return the refusal of a request on a branch while a rebase of the branch runs."""
     return f"A rebase of branch '{branch_name}' is running. Wait until the rebase task ends, then retry."
@@ -236,6 +241,19 @@ def describe_diff_that_ends_before_rebase(*, branch_name: str) -> str:
     return (
         f"The rebase of branch '{branch_name}' received a diff of the branch that ends before the rebase started, "
         "because other updates of that diff were in progress. The branch is unchanged. Rebase the branch again."
+    )
+
+
+def describe_lost_start_time(*, branch_name: str, started_at: str | None) -> str:
+    """Return the error of a write of a rebase that another worker ended, for the log."""
+    return f"Branch '{branch_name}' no longer holds the start time of the rebase that this write ends: {started_at}"
+
+
+def describe_diff_deleted_before_rebase(*, branch_name: str) -> str:
+    """Return the refusal of a rebase whose diff was deleted after the rebase updated it."""
+    return (
+        f"The diff of branch '{branch_name}' was deleted while the rebase of the branch started. The branch is "
+        "unchanged. Rebase the branch again."
     )
 
 

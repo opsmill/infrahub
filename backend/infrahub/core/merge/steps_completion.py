@@ -45,7 +45,7 @@ class LockedStepsCompletion(StepsCompletion):
         """Write the schema changes of the operation and set its application to applied.
 
         Raises:
-            MergeSchemaStepFailedError: When the write fails, or the application is not stored.
+            MergeSchemaStepFailedError: When the write fails, or the application is not stored or not running.
 
         """
         failure = MergeSchemaStepFailedError(
@@ -70,7 +70,8 @@ class LockedStepsCompletion(StepsCompletion):
         """Write the schema changes and the status of the application.
 
         Returns:
-            Whether the application was set to applied; False, with nothing written, when it is not stored.
+            Whether the application was set to applied; False, with nothing written, when it is not stored or not
+            running.
 
         """
         ...

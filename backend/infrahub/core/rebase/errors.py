@@ -3,8 +3,8 @@ from __future__ import annotations
 from infrahub.core.migrations.exceptions import MigrationFailureError
 
 
-class RebaseRolledBackError(MigrationFailureError):
-    """A rebase failed after its first write to the graph, and its branch is as it was before the rebase."""
+class RebaseFailedAfterFirstWriteError(MigrationFailureError):
+    """A rebase failed after its first write to the graph."""
 
     def __init__(self, message: str) -> None:
         """Build the error.
@@ -18,3 +18,11 @@ class RebaseRolledBackError(MigrationFailureError):
         self.message = message
         # The parent class leaves the arguments empty, and an exception takes its text and its copy in another process from them.
         self.args = (message,)
+
+
+class RebaseRolledBackError(RebaseFailedAfterFirstWriteError):
+    """A rebase failed after its first write to the graph, and its branch is as it was before the rebase."""
+
+
+class RebaseEndedByAnotherWorkerError(RebaseFailedAfterFirstWriteError):
+    """Another worker ended a rebase while it still ran."""

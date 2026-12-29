@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from infrahub.components import ComponentType
 from infrahub.log import get_logger
 from infrahub.services.component import CommandHeartbeatWriter, InfrahubComponent
-from infrahub.services.heartbeat import WorkerHeartbeat
+from infrahub.services.heartbeat import FIRST_BEAT_TIMEOUT_SECONDS, HEARTBEAT_INTERVAL_SECONDS, WorkerHeartbeat
 from infrahub.workers.dependencies import build_component
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.dependency_override import override_dependency
@@ -32,13 +32,24 @@ async def build_worker_component(*, db: InfrahubDatabase, cache: InfrahubCache) 
     return component
 
 
-def build_command_heartbeat(*, cache: InfrahubCache) -> WorkerHeartbeat:
+def build_command_heartbeat(
+    *,
+    cache: InfrahubCache,
+    interval_seconds: float = HEARTBEAT_INTERVAL_SECONDS,
+    first_beat_timeout_seconds: float = FIRST_BEAT_TIMEOUT_SECONDS,
+) -> WorkerHeartbeat:
     """The heartbeat of a command, which writes in ``cache`` and opens no connection of its own."""
 
     async def cache_factory() -> InfrahubCache:
         return cache
 
-    return WorkerHeartbeat(writer=CommandHeartbeatWriter(), cache_factory=cache_factory, log=get_logger())
+    return WorkerHeartbeat(
+        writer=CommandHeartbeatWriter(),
+        cache_factory=cache_factory,
+        log=get_logger(),
+        interval_seconds=interval_seconds,
+        first_beat_timeout_seconds=first_beat_timeout_seconds,
+    )
 
 
 @asynccontextmanager

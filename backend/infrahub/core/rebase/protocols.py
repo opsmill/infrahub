@@ -53,6 +53,16 @@ class BranchChangesReader(Protocol):
         ...
 
 
+class StoredDiffReader(Protocol):
+    """Reads what the database holds on the diffs of a branch, without their nodes."""
+
+    async def get_roots_metadata(
+        self, *, diff_branch_names: list[str], base_branch_names: list[str], tracking_id: TrackingId
+    ) -> list[EnrichedDiffRootMetadata]:
+        """Return the diffs of the branches with this tracking ID that no merge has used."""
+        ...
+
+
 class ConflictLevelReader(Protocol):
     """Reads the conflicts of the stored diff of a branch, each with its level."""
 
@@ -136,7 +146,13 @@ class BranchMover(Protocol):
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
-        """Set the `branched_from` of the branch to the rebase time and save the branch."""
+        """Set the `branched_from` of the branch to the rebase time and save the branch.
+
+        Raises:
+            ValueError: When the database no longer holds the start time that the branch object holds. Nothing is
+                written.
+
+        """
         ...
 
 
@@ -254,7 +270,8 @@ class RebaseStateStore(Protocol):
         """Set the status that the branch had before the rebase, and clear the start time and the status from before.
 
         Raises:
-            ValueError: When the database holds no status from before a rebase for the branch. Nothing is written.
+            ValueError: When the database holds no status from before a rebase for the branch, or another start time
+                than the branch object. Nothing is written.
 
         """
         ...
@@ -263,17 +280,28 @@ class RebaseStateStore(Protocol):
         """Set the `branched_from` given and the status that the branch had before the rebase, and clear the start time and the status from before.
 
         Raises:
-            ValueError: When the database holds no status from before a rebase for the branch. Nothing is written.
+            ValueError: When the database holds no status from before a rebase for the branch, or another start time
+                than the branch object. Nothing is written.
 
         """
         ...
 
     async def open(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None:
-        """Set `OPEN` and the schema hash on the branch, and clear the start time and the status from before."""
+        """Set `OPEN` and the schema hash on the branch, and clear the start time and the status from before.
+
+        Raises:
+            ValueError: When the database holds another start time than the branch object, or none. Nothing is written.
+
+        """
         ...
 
     async def open_unless_upgrade_needed(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None:
-        """Set the schema hash on the branch, and `OPEN` unless its status from before the rebase is `NEED_UPGRADE_REBASE`."""
+        """Set the schema hash on the branch, and `OPEN` unless its status from before the rebase is `NEED_UPGRADE_REBASE`.
+
+        Raises:
+            ValueError: When the database holds another start time than the branch object, or none. Nothing is written.
+
+        """
         ...
 
     def cache_branch_object(self, *, branch: Branch) -> None:

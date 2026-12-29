@@ -20,6 +20,7 @@ from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionD
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
@@ -116,6 +117,7 @@ class BranchState(StrEnum):
     OPEN = "open"
     MERGED = "merged"
     NEED_REBASE = "need-rebase"
+    REBASING = "rebasing"
     MERGING = "merging"
 
 
@@ -156,6 +158,9 @@ class StagingEnvironment:
                 return
             case BranchState.MERGING:
                 await MergeWriteBlocker(cache=self.cache).set(branch=branch_name, state=MergeProtectionState.MERGING)
+            case BranchState.REBASING:
+                branch = await Branch.get_by_name(db=self.db, name=branch_name)
+                await RebaseBranchStateStore(db=self.db, branch_registry=registry).start(branch=branch, at=Timestamp())
             case BranchState.MERGED | BranchState.NEED_REBASE:
                 branch = await Branch.get_by_name(db=self.db, name=branch_name)
                 branch.status = BranchStatus.MERGED if state == BranchState.MERGED else BranchStatus.NEED_REBASE
@@ -549,7 +554,7 @@ class DiscardCase:
 
 DISCARD_CASES: list[DiscardCase] = [
     DiscardCase(name="open-branch", branch_state=BranchState.OPEN),
-    DiscardCase(name="branch-that-needs-a-rebase", branch_state=BranchState.NEED_REBASE),
+    DiscardCase(name="while-a-rebase-runs", branch_state=BranchState.REBASING),
     DiscardCase(name="while-a-merge-runs", branch_state=BranchState.MERGING),
 ]
 

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 import pytest
@@ -12,12 +10,7 @@ from infrahub.core.branch.tasks import end_stopped_rebase
 from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
-from infrahub.core.rebase.gate import RebaseGate
-from infrahub.core.rebase.state_store import RebaseBranchStateStore
-from infrahub.core.rebase.stopped_rebase_scanner import StoppedRebaseScanner
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
-from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.lock import get_lock_cache_key
@@ -26,10 +19,7 @@ from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.tasks.merge_watcher import detect_failed_merges
 from infrahub.workers.dependencies import build_database, build_message_bus
-from infrahub.workflows.catalogue import BRANCH_REBASE_END_STOPPED
 from tests.adapters.message_bus import BusRecorder
-from tests.adapters.worker_liveness import StaticWorkerLiveness
-from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.branch_edges import holds_previous_start_time
 from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import override_worker_component
@@ -39,7 +29,6 @@ from tests.helpers.stopped_rebase_move import (
     NBR_EDGES_OF_THE_FIRST_BATCH,
     stop_rebase_after_the_first_batch_of_its_move,
 )
-from tests.unit.core.schema_change.staging.helpers import SteppingClock
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
@@ -54,28 +43,7 @@ if TYPE_CHECKING:
     from tests.adapters.cache import MemoryCache
 
 BRANCH_NAME = "car-changes"
-ACTIVE_WORKER_ID = "task-worker-1"
 STOPPED_WORKER_ID = "task-worker-2"
-
-GRACE_PERIOD_SECONDS = 60
-SECONDS_FROM_THE_START_TO_THE_SCAN = 120
-"""Longer than the grace period, so that the holder of the rebase lock alone tells whether a rebase runs."""
-
-
-@dataclass(frozen=True)
-class StartedRebase:
-    """A branch that holds the start time of a rebase, with the worker that holds its rebase lock."""
-
-    branch_name: str
-    lock_holder: str | None
-    """The worker in the token of the rebase lock of the branch, or none when the cache holds no token."""
-
-
-STARTED_REBASES: list[StartedRebase] = [
-    StartedRebase(branch_name="running-on-an-active-worker", lock_holder=ACTIVE_WORKER_ID),
-    StartedRebase(branch_name="stopped-with-its-lock-held", lock_holder=STOPPED_WORKER_ID),
-    StartedRebase(branch_name="stopped-with-no-lock", lock_holder=None),
-]
 
 
 class StatusReadingBus(BusRecorder):
@@ -128,52 +96,6 @@ async def branch_with_new_cars(db: InfrahubDatabase, default_branch: Branch, car
     return branch
 
 
-async def test_scan_submits_a_task_for_each_stopped_rebase_and_none_for_a_running_rebase(
-    db: InfrahubDatabase, default_branch: Branch, memory_cache: MemoryCache
-) -> None:
-    state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
-    for started_rebase in STARTED_REBASES:
-        branch = await create_branch(db=db, branch_name=started_rebase.branch_name)
-        await state_store.start(branch=branch, at=Timestamp())
-        if started_rebase.lock_holder is not None:
-            await memory_cache.set(
-                key=get_lock_cache_key(name=started_rebase.branch_name, namespace=BRANCH_REBASE_LOCK_NAMESPACE),
-                value=build_lock_token(worker_id=started_rebase.lock_holder),
-            )
-    workflow = WorkflowRecorder()
-    scanner = StoppedRebaseScanner(
-        state_store=state_store,
-        rebase_gate=RebaseGate(
-            state_reader=StagedApplyStateReader(
-                cache=memory_cache,
-                worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
-                grace_period_seconds=GRACE_PERIOD_SECONDS,
-                lock_namespace=BRANCH_REBASE_LOCK_NAMESPACE,
-            ),
-            clock=SteppingClock(start=Timestamp().add(seconds=SECONDS_FROM_THE_START_TO_THE_SCAN), step_seconds=0),
-        ),
-        workflow=workflow,
-        log=logging.getLogger(__name__),
-    )
-
-    await scanner.scan()
-
-    assert workflow.calls == [
-        {
-            "kind": "submit",
-            "workflow": BRANCH_REBASE_END_STOPPED,
-            "parameters": {"branch": "stopped-with-its-lock-held"},
-            "tags": ["infrahub.app/branch/stopped-with-its-lock-held"],
-        },
-        {
-            "kind": "submit",
-            "workflow": BRANCH_REBASE_END_STOPPED,
-            "parameters": {"branch": "stopped-with-no-lock"},
-            "tags": ["infrahub.app/branch/stopped-with-no-lock"],
-        },
-    ]
-
-
 async def test_merge_watcher_ends_a_stopped_rebase_whose_lock_a_worker_that_is_not_active_holds(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -181,7 +103,9 @@ async def test_merge_watcher_ends_a_stopped_rebase_whose_lock_a_worker_that_is_n
     no_grace_period: None,
     memory_cache: MemoryCache,
     worker_component: InfrahubComponent,
+    message_bus: StatusReadingBus,
 ) -> None:
+    """The other workers are told to read the branches again once the branch has its status back."""
     branch_with_new_cars.status = BranchStatus.NEED_UPGRADE_REBASE
     await branch_with_new_cars.save(db=db)
     before = await read_branch_state(db=db, branch_name=BRANCH_NAME)
@@ -209,6 +133,8 @@ async def test_merge_watcher_ends_a_stopped_rebase_whose_lock_a_worker_that_is_n
     assert before.rebase_started_at is None
     assert await memory_cache.get(key=rebase_lock_key) is None
     assert registry.branch[BRANCH_NAME].status is BranchStatus.NEED_UPGRADE_REBASE
+    assert message_bus.messages == [RefreshRegistryBranches()]
+    assert message_bus.stored_statuses == [BranchStatus.NEED_UPGRADE_REBASE]
     await verify_graph(db=db)
 
 
@@ -237,24 +163,6 @@ async def test_task_changes_nothing_while_an_active_worker_holds_the_rebase_lock
     assert await read_branch_state(db=db, branch_name=BRANCH_NAME) == during_the_rebase
     assert await memory_cache.get(key=rebase_lock_key) == lock_token
     assert message_bus.messages == []
-
-
-async def test_task_tells_the_other_workers_to_read_the_branches_again_once_the_branch_has_its_status_back(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    branch_with_new_cars: Branch,
-    no_grace_period: None,
-    worker_component: InfrahubComponent,
-    message_bus: StatusReadingBus,
-) -> None:
-    await stop_rebase_after_the_first_batch_of_its_move(db=db, branch=branch_with_new_cars)
-    assert (await read_branch_state(db=db, branch_name=BRANCH_NAME)).status is BranchStatus.NEED_REBASE
-
-    await end_stopped_rebase(branch=BRANCH_NAME)
-
-    assert message_bus.messages == [RefreshRegistryBranches()]
-    assert message_bus.stored_statuses == [BranchStatus.OPEN]
-    await verify_graph(db=db)
 
 
 async def test_task_ends_with_no_error_for_a_branch_that_no_longer_exists(

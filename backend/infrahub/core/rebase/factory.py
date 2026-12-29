@@ -273,6 +273,7 @@ def build_rebase_orchestrator(
         state_store=state_store,
         refresh_announcer=refresh_announcer,
         diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=diff_coordinator),
+        diff_reader=diff_repository,
         branch_changes_reader=branch_changes_reader,
         merge_applications=merge_applications,
         schema_gate=build_rebase_schema_gate(
@@ -484,6 +485,8 @@ def _build_stopped_rebase_ender(
         rebase_locker=rebase_locker,
         lock_cleaner=lock_cleaner,
         lock_registry=lock.registry,
+        diff_locker=DiffLocker(),
+        default_branch_name=registry.default_branch,
         refresh_announcer=refresh_announcer,
         graph_rebaser=graph_rebaser,
         state_store=state_store,

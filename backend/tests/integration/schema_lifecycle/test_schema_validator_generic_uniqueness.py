@@ -11,6 +11,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
+from tests.helpers.branch_state import read_branch_state
 
 from ..shared import load_schema
 from .shared import (
@@ -320,14 +321,23 @@ class TestSchemaLifecycleValidatorMain(TestSchemaLifecycleBase):
         athena_branch.favorite_color.value = "green"
         await athena_branch.save(db=db)
 
+        before = await read_branch_state(db=db, branch_name=branch_2.name)
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
         [error] = exc.value.errors
-        for kind in ("TestingHumanoid", CYLON_KIND):
-            assert (
-                f"The validation node.uniqueness_constraints.update of the kind '{kind}' failed for 2 objects."
-            ) in error["message"]
+        assert sorted(error["message"].splitlines()) == sorted(
+            [
+                "Schema change 'testinghumanoid_uniqueness_constraints_update' (version 1): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingCylon' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingHumanoid' (derived by schema processing).",
+                "Schema change 'testinghumanoid_uniqueness_constraints_update' (version 1): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingHumanoid' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingHumanoid'.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
+            ]
+        )
+        assert await read_branch_state(db=db, branch_name=branch_2.name) == before
 
     async def test_step_03_check_generic_and_node_uniqueness_constraint_failure(
         self,
@@ -407,14 +417,26 @@ class TestSchemaLifecycleValidatorMain(TestSchemaLifecycleBase):
         president_branch.favorite_color.value = "purple"
         await president_branch.save(db=db)
 
+        before = await read_branch_state(db=db, branch_name=branch_2.name)
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
         [error] = exc.value.errors
-        for kind in ("TestingHumanoid", CYLON_KIND, PERSON_KIND):
-            assert (
-                f"The validation node.uniqueness_constraints.update of the kind '{kind}' failed for 2 objects."
-            ) in error["message"]
+        assert sorted(error["message"].splitlines()) == sorted(
+            [
+                "Schema change 'testinghumanoid_uniqueness_constraints_update' (version 1): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingHumanoid' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingHumanoid'.",
+                "Schema change 'testingcylon_uniqueness_constraints_update_and_1_more' (version 2): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingCylon' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingCylon'.",
+                "Schema change 'testingcylon_uniqueness_constraints_update_and_1_more' (version 2): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingPerson' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingPerson'.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
+            ]
+        )
+        assert await read_branch_state(db=db, branch_name=branch_2.name) == before
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
         await verify_graph(db=db)

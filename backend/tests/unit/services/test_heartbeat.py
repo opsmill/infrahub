@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING, Callable
 import pytest
 
 from infrahub.components import ComponentType
-from infrahub.services.component import CommandHeartbeatWriter, WorkerHeartbeatReader, WorkerHeartbeatWriter
+from infrahub.services.component import WorkerHeartbeatReader, WorkerHeartbeatWriter
 from infrahub.services.heartbeat import WorkerHeartbeat
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache
 from tests.adapters.log import FakeLogger
+from tests.helpers.component import build_command_heartbeat
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -97,20 +98,6 @@ def build_heartbeat(cache: RecordingCache, log: FakeLogger | None = None) -> Wor
         cache_factory=cache_factory,
         log=log or FakeLogger(),
         interval_seconds=BEAT_INTERVAL,
-    )
-
-
-def build_command_heartbeat(cache: RecordingCache, first_beat_timeout_seconds: float) -> WorkerHeartbeat:
-
-    async def cache_factory() -> RecordingCache:
-        return cache
-
-    return WorkerHeartbeat(
-        writer=CommandHeartbeatWriter(),
-        cache_factory=cache_factory,
-        log=FakeLogger(),
-        interval_seconds=BEAT_INTERVAL,
-        first_beat_timeout_seconds=first_beat_timeout_seconds,
     )
 
 
@@ -277,7 +264,7 @@ async def test_a_beat_that_never_returns_is_abandoned_and_its_connection_replace
 
 async def test_beating_runs_the_thread_inside_the_block_after_the_first_beat_and_stops_it_after_the_block() -> None:
     cache = RecordingCache()
-    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(interval_seconds=BEAT_INTERVAL, cache=cache, first_beat_timeout_seconds=2)
 
     async with heartbeat.beating() as has_beaten:
         is_running_inside_the_block = heartbeat.running
@@ -295,7 +282,7 @@ async def fail_while_beating(heartbeat: WorkerHeartbeat) -> None:
 
 async def test_beating_stops_the_thread_when_the_block_raises() -> None:
     cache = RecordingCache()
-    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=2)
+    heartbeat = build_command_heartbeat(interval_seconds=BEAT_INTERVAL, cache=cache, first_beat_timeout_seconds=2)
 
     with pytest.raises(RuntimeError, match=r"^the block failed$"):
         await fail_while_beating(heartbeat=heartbeat)
@@ -307,7 +294,9 @@ async def test_beating_stops_the_thread_when_the_block_raises() -> None:
 
 async def test_beating_tells_the_block_that_no_heartbeat_was_written_and_waits_for_it_off_the_event_loop() -> None:
     cache = HangingCache()
-    heartbeat = build_command_heartbeat(cache=cache, first_beat_timeout_seconds=BEAT_INTERVAL)
+    heartbeat = build_command_heartbeat(
+        interval_seconds=BEAT_INTERVAL, cache=cache, first_beat_timeout_seconds=BEAT_INTERVAL
+    )
     event_loop_ran_during_the_wait = asyncio.Event()
 
     async def record_that_the_event_loop_ran() -> None:

@@ -131,12 +131,14 @@ until its own recovery or the `clean-up-deadlocks` task deletes it: see [The loc
 apply](schema-change-apply.md#the-locks-of-an-apply).
 
 Known limit: the end of a stopped rebase deletes the global locks of any holder that is not an active worker, so it can
-still delete the lock of a worker that misses its heartbeats.
+still delete the lock of a worker that misses its heartbeats. That worker finds out at its next write that needs the
+start time of its rebase ([A rebase that another worker ended](#a-rebase-that-another-worker-ended)).
 
 Before it takes the rebase lock, every rebase deletes the two `diff-update` locks of the branch, the incremental one and
 the full one, when their holder is not an active worker, because a worker that stopped during the diff update of the
-branch holds them and the rebase requests that diff update after it sets `NEED_REBASE`. `DiffLocker` gives the names of
-the two locks.
+branch holds them and the rebase requests that diff update after it sets `NEED_REBASE`. The end of a stopped rebase
+deletes them under the same condition, because a rebase holds the full one from the read of its diff until it ends.
+`DiffLocker.get_cache_keys` gives the keys of the two locks.
 
 Before that deletion, and before it reads the state of a rebase, a rebase refuses a branch whose staged schema
 change has an apply that runs or that stopped (`StagedApplyGate.refuse_unfinished_apply`, which
@@ -259,6 +261,22 @@ therefore reads as stopped once the grace period has passed, and the merge watch
 writes the branch. Every lock that the processes of Infrahub share is such a key, the global graph lock included,
 so the same loss also lets a second merge or rebase take the global graph lock while the first one still runs.
 
+### A rebase that another worker ended
+
+A worker that misses its heartbeats can still run its rebase while another worker ends that rebase as a stopped one, and
+a later rebase of the branch can start. `rebase_started_at` tells the first worker that its rebase has ended:
+
+- `BranchedFromMover.move` and the statements that open a branch or set its status back write nothing when the database
+  does not hold the start time of that rebase, and raise a `ValueError`.
+- `MergeApplicationCompleteQuery` sets an application to `applied` only when its status is `running`, so an application
+  that was rolled back stays `rolled_back`.
+- `RebaseOrchestrator._end_failed_rebase` reads the branch. When the branch holds another start time or none, and its
+  `branched_from` is not the rebase time, it ends nothing and raises `RebaseEndedByAnotherWorkerError`.
+- `hold_lock` (`core/rebase/held_lock.py`) logs a warning when a lock of the rebase was lost before its release, so the
+  result or the error of the rebase reaches the caller.
+
+Known limit: the first worker can finish the write that it started before the rollback, and nothing undoes that write.
+
 ### The rebase of an upgrade
 
 `infrahub upgrade --rebase-branches` writes a heartbeat while it rebases the branches, so that a worker that runs
@@ -287,6 +305,9 @@ its branch.
   branch: it prints a line that says so and that ends with `FAILED`, and raises `typer.Exit(1)`, so the task history
   cleanup of Step 7/7 does not run. Each branch keeps `NEED_UPGRADE_REBASE`, and a second run of the command rebases
   the branches. Without this stop, a worker would read each rebase of the command as stopped.
+- A branch whose rebase is refused or rolled back is printed as `FAILED`, and the command still ends with exit code 0.
+  When a rebase raises another error, or could not be ended, the command prints its traceback, rebases the next
+  branches, then raises `typer.Exit(1)`, so Step 7/7 does not run.
 - Each write that fails is logged as `Heartbeat refresh failed` on the `infrahub` logger, which the command shows
   with `--verbose`, and the thread tries again. A worker reads the command as not active once 15 seconds have passed
   since the last write.
