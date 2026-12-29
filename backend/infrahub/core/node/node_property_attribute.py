@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from copy import copy
 from enum import Enum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, Self, TypeVar
 
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME
@@ -69,6 +70,12 @@ class NodePropertyAttribute[T]:
         self.schema: AttributeSchema
 
         self.analyze_variables()
+
+    def copy(self) -> Self:
+        """Return a copy whose value can be set without changing the value of this one."""
+        duplicate = copy(self)
+        duplicate._value = copy(self._value)
+        return duplicate
 
     def needs_update(self, fields: set[str] | None) -> bool:
         """Tell if this node property attribute must be recomputed given a list of updated fields of a node."""

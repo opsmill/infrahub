@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import copy
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
 
 from infrahub_sdk.template.exceptions import JinjaTemplateError
@@ -247,6 +248,32 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if names is not None and rel_name not in names:
                 continue
             self.get_relationship(rel_name).has_fetched_relationships = True
+
+    def copy_without_peers(self) -> Self:
+        """Return a copy that holds the attributes of this node, and reads its relationships again when needed.
+
+        Changing the copy leaves this node as it is, so the copy can preview an update without a read of the node.
+        """
+        duplicate = type(self)(schema=self._schema, branch=self._branch, at=self._at)
+        duplicate.id = self.id
+        duplicate.db_id = self.db_id
+        duplicate._existing = self._existing
+        duplicate._human_friendly_id = self._human_friendly_id.copy() if self._human_friendly_id is not None else None
+        duplicate._display_label = self._display_label.copy() if self._display_label is not None else None
+
+        for name in self._attributes:
+            attribute = copy(self.get_attribute(name))
+            attribute.node = duplicate
+            setattr(duplicate, name, attribute)
+            duplicate._attributes.append(name)
+
+        for name in self._relationships:
+            schema = self.get_relationship(name).schema
+            manager = RelationshipManager(schema=schema, branch=self._branch, at=self._at, node=duplicate)
+            setattr(duplicate, name, manager)
+            duplicate._relationships.append(name)
+
+        return duplicate
 
     def get_relationship_by_identifier(self, identifier: str) -> RelationshipManager:
         for rel_schema in self._schema.relationships:

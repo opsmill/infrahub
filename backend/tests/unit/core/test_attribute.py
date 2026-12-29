@@ -6,8 +6,9 @@ import pytest
 
 from infrahub.core.attribute import Integer, IPAddress, IPAddressOptional, IPHost, PayloadPresence
 from infrahub.core.branch import Branch
-from infrahub.core.constants import PoolRecordProvenance
+from infrahub.core.constants import NULL_VALUE, PoolRecordProvenance
 from infrahub.core.node import Node
+from infrahub.core.query.node import AttributeFromDB
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.schema import AttributeSchema, NodeSchema
 from infrahub.core.timestamp import Timestamp
@@ -270,3 +271,113 @@ def test_validate_number_refuses_a_value_outside_the_supported_range(
         ),
     ):
         Integer.validate(value=value, name=number_schema.name, schema=number_schema)
+
+
+@dataclass
+class StoredAttributeTestCase:
+    name: str
+    schema: AttributeSchema
+    content: dict[str, Any]
+    data: dict[str, Any] | None
+    expected: bool
+
+
+STORED_ADDRESS: dict[str, Any] = {
+    "value": "10.0.0.1",
+    "is_default": False,
+    "binary_address": "00001010000000000000000000000001",
+    "version": 4,
+    "prefixlen": 32,
+}
+
+STORED_ATTRIBUTE_TEST_CASES: list[StoredAttributeTestCase] = [
+    StoredAttributeTestCase(
+        name="same_value",
+        schema=AttributeSchema(name="units", kind="Number", default_value=2),
+        content={"value": 4, "is_default": False},
+        data={"value": 4},
+        expected=True,
+    ),
+    StoredAttributeTestCase(
+        name="value_equal_to_the_stored_default",
+        schema=AttributeSchema(name="units", kind="Number", default_value=2),
+        content={"value": 2, "is_default": True},
+        data={"value": 2},
+        expected=True,
+    ),
+    StoredAttributeTestCase(
+        name="stored_default_that_the_schema_replaced",
+        schema=AttributeSchema(name="units", kind="Number", default_value=2),
+        content={"value": 1, "is_default": True},
+        data={"value": 1},
+        expected=False,
+    ),
+    StoredAttributeTestCase(
+        name="empty_value_that_loads_as_the_default",
+        schema=AttributeSchema(name="units", kind="Number", default_value=2, optional=True),
+        content={"value": NULL_VALUE, "is_default": True},
+        data={"value": 2},
+        expected=False,
+    ),
+    StoredAttributeTestCase(
+        name="null_payload_on_an_empty_value_that_loads_as_the_default",
+        schema=AttributeSchema(name="units", kind="Number", default_value=2, optional=True),
+        content={"value": NULL_VALUE, "is_default": True},
+        data=None,
+        expected=False,
+    ),
+    StoredAttributeTestCase(
+        name="address_with_its_derived_properties",
+        schema=AttributeSchema(name="addr", kind="IPAddress"),
+        content=STORED_ADDRESS,
+        data={"value": "10.0.0.1"},
+        expected=True,
+    ),
+    StoredAttributeTestCase(
+        name="address_without_its_derived_properties",
+        schema=AttributeSchema(name="addr", kind="IPAddress"),
+        content={"value": "10.0.0.1", "is_default": False},
+        data={"value": "10.0.0.1"},
+        expected=False,
+    ),
+    StoredAttributeTestCase(
+        name="password_stored_as_a_hash",
+        schema=AttributeSchema(name="password", kind="HashedPassword"),
+        content={"value": "$2b$12$stored", "is_default": False},
+        data={"value": "secret"},
+        expected=False,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in STORED_ATTRIBUTE_TEST_CASES])
+async def test_attribute_is_unchanged_by_a_payload_only_when_its_stored_form_stays(
+    branch: Branch, test_case: StoredAttributeTestCase
+) -> None:
+    schema = test_case.schema
+    at = Timestamp()
+    node = Node(schema=NodeSchema(name="Host", namespace="Test", attributes=[schema]), branch=branch, at=at)
+    stored = AttributeFromDB(
+        name=schema.name,
+        attr_labels=["Attribute"],
+        attr_id="4:1",
+        attr_uuid="3b0f2a52-0f4e-4f4c-9d53-0c6d5a0d0001",
+        attr_value_id="4:2",
+        attr_value_uuid=None,
+        value=test_case.content["value"],
+        content=test_case.content,
+        branch=branch.name,
+        is_default=test_case.content["is_default"],
+        flag_properties={"is_protected": False},
+    )
+    attribute = schema.get_class()(name=schema.name, schema=schema, branch=branch, at=at, node=node, data=stored)
+
+    assert await attribute.is_unchanged_by(data=test_case.data) is test_case.expected
+
+
+async def test_attribute_that_was_not_read_from_the_database_is_never_unchanged(
+    branch: Branch, ipaddress_schema: AttributeSchema
+) -> None:
+    attribute = build_attribute(schema=ipaddress_schema, branch=branch, data="10.0.0.1")
+
+    assert await attribute.is_unchanged_by(data={"value": "10.0.0.1"}) is False

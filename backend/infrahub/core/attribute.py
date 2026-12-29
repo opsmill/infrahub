@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from copy import copy
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -158,6 +159,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         self.from_pool_presence = PayloadPresence.ABSENT
         self.is_default_presence = PayloadPresence.ABSENT
         self._tracking_pool: TrackingPool | TrackingPoolNotLoaded | None = TrackingPoolNotLoaded.NOT_LOADED
+        self._loaded_content: dict[str, Any] | None = None
 
         self._init_node_property_mixin(kwargs)
         self._init_flag_property_mixin(kwargs)
@@ -396,6 +398,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         self.is_default = data.is_default
         self.is_from_profile = data.is_from_profile
         self._tracking_pool = data.tracking_pool if data.tracking_pool_loaded else TrackingPoolNotLoaded.NOT_LOADED
+        self._loaded_content = data.content
 
         self.id = data.attr_uuid
         self.db_id = data.attr_id
@@ -490,24 +493,17 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             kind=self.schema.kind,
         )
 
-    async def _update(
-        self, db: InfrahubDatabase, user_id: str, at: Timestamp | None = None
-    ) -> AttributeChangelog | None:
-        """Update the attribute in the database.
+    def _prepare_value_for_storage(self) -> None:
+        """Normalize the value, and drop the default flag when the value is not the default one anymore.
 
-        Get the current value
-         - If the value is the same, do nothing
-         - If the value is different, create new node and update relationship
+        Raises:
+            ValidationError: When the schema refuses the value.
 
         """
-        update_at = Timestamp(at)
-
-        # Validate if the value is still correct, will raise a ValidationError if not
         self.validate(value=self.value, name=self.name, schema=self.schema)
         if self.value is not None:
             self.value = self._normalize_value(self.value)
 
-        # Check if the current value is still the default one
         if self.is_default:
             default_value = self.schema.default_value
             if default_value is not None:
@@ -520,6 +516,48 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 self.schema.default_value is None and self.value is not None
             ):
                 self.is_default = False
+
+    def _is_stored_as(self, content: dict[str, Any]) -> bool:
+        """Whether the database already holds the value, and everything stored beside it, in this content."""
+        # The upgrade keys the stored values only on Neo4j, so on Memgraph a value stored before it has no key.
+        stored_content = {key: value for key, value in content.items() if key != "value_key"}
+        new_content = {key: value for key, value in self.to_db().items() if key != "value_key"}
+        return stored_content == new_content
+
+    async def is_unchanged_by(self, data: dict[str, Any] | None) -> bool:
+        """Whether updating the attribute with this GraphQL value would write nothing.
+
+        The attribute must hold what was just read from the database. The answer is False when only the update
+        itself can tell: for a value drawn from a number pool, and for a reset to the default value.
+
+        Raises:
+            ValidationError: When the schema refuses the value.
+
+        """
+        if self._loaded_content is None:
+            return False
+
+        updated = copy(self)
+        # An update ignores null, but still saves the attribute.
+        if data is not None and ("from_pool" in data or "is_default" in data or await updated.from_graphql(data=data)):
+            return False
+
+        updated._prepare_value_for_storage()
+        return updated._is_stored_as(content=self._loaded_content)
+
+    async def _update(
+        self, db: InfrahubDatabase, user_id: str, at: Timestamp | None = None
+    ) -> AttributeChangelog | None:
+        """Update the attribute in the database.
+
+        Get the current value
+         - If the value is the same, do nothing
+         - If the value is different, create new node and update relationship
+
+        """
+        update_at = Timestamp(at)
+
+        self._prepare_value_for_storage()
 
         query = await NodeListGetAttributeQuery.init(
             db=db,
@@ -542,10 +580,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         branch = self.get_branch_based_on_support_type()
 
         # ---------- Update the Value ----------
-        # The upgrade keys the stored values only on Neo4j, so on Memgraph a value stored before it has no key.
-        stored_content = {key: value for key, value in current_attr_data.content.items() if key != "value_key"}
-        new_content = {key: value for key, value in self.to_db().items() if key != "value_key"}
-        if stored_content != new_content:
+        if not self._is_stored_as(content=current_attr_data.content):
             # Create the new AttributeValue and update the existing relationship
             query = await AttributeUpdateValueQuery.init(db=db, branch=branch, attr=self, user_id=user_id, at=update_at)
             await query.execute(db=db)

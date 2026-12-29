@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from graphene import InputObjectType, Mutation
 from graphene.types.mutation import MutationOptions
@@ -9,11 +9,12 @@ from infrahub_sdk.utils import extract_fields_first_node
 from opentelemetry import trace
 
 from infrahub import lock
-from infrahub.core.constants import InfrahubKind, MetadataOptions, MutationAction
+from infrahub.core.constants import InfrahubKind, MetadataOptions, MutationAction, RelationshipCardinality
 from infrahub.core.constraint.node.runner import NodeConstraintRunner
 from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node, get_profile_ids
+from infrahub.core.node.payload_comparator import NodePayloadComparator
 from infrahub.core.schema import MainSchemaTypes, NodeSchema
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.profile_schema import ProfileSchema
@@ -116,6 +117,9 @@ class InfrahubMutationOptions(MutationOptions):
 
 class InfrahubMutationMixin:
     _meta: InfrahubMutationOptions
+
+    # An upsert that changes nothing skips the update, so a class whose update does more than save the node keeps False.
+    returns_unchanged_node_early: ClassVar[bool] = False
 
     @classmethod
     async def _process_file(
@@ -290,12 +294,7 @@ class InfrahubMutationMixin:
     ) -> tuple[Node, Self]:
         """Wrapper around mutate_update to potentially activate locking and call it within a database transaction."""
         # Prepare a clone to compute locks without triggering pool allocations
-        preview_obj = await NodeManager.get_one_by_id_or_default_filter(
-            db=db,
-            kind=obj.get_kind(),
-            id=obj.get_id(),
-            branch=branch,
-        )
+        preview_obj = obj.copy_without_peers()
         await apply_payload_for_lock_names(db=db, node=preview_obj, data=data)
 
         schema_branch = db.schema.get_schema_branch(name=branch.name)
@@ -408,6 +407,30 @@ class InfrahubMutationMixin:
         return cls(**result)
 
     @classmethod
+    async def _update_existing_node(
+        cls,
+        info: GraphQLResolveInfo,
+        data: InputObjectType,
+        branch: Branch,
+        db: InfrahubDatabase,
+        obj: Node,
+        skip_uniqueness_check: bool = False,
+    ) -> tuple[Node, Self]:
+        """Update the node an upsert found, unless the payload holds what was just read from the database.
+
+        The comparison takes no lock: a concurrent write it does not read is one that this upsert precedes.
+        """
+        if cls.returns_unchanged_node_early and await NodePayloadComparator(db=db, branch=branch).is_unchanged(
+            node=obj, payload=data
+        ):
+            await read_selected_peers(info=info, db=db, node=obj)
+            return obj, await cls.mutate_update_to_graphql(db=db, info=info, obj=obj)
+
+        return await cls._call_mutate_update(
+            info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+        )
+
+    @classmethod
     @retry_db_transaction(name="object_upsert")
     async def mutate_upsert(
         cls,
@@ -448,12 +471,8 @@ class InfrahubMutationMixin:
                 raise_on_error=True,
             )
             file_stored = await cls._process_file(file_processor=file_processor, data=data, node=node)
-            updated_obj, mutation = await cls._call_mutate_update(
-                info=info,
-                data=data,
-                db=db,
-                branch=branch,
-                obj=node,
+            updated_obj, mutation = await cls._update_existing_node(
+                info=info, data=data, db=db, branch=branch, obj=node
             )
             return UpsertResult(node=updated_obj, mutation=mutation, created=False, file_stored=file_stored)
 
@@ -472,12 +491,8 @@ class InfrahubMutationMixin:
         file_stored = await cls._process_file(file_processor=file_processor, data=data, node=node)
 
         if node is not None:
-            updated_obj, mutation = await cls._call_mutate_update(
-                info=info,
-                data=data,
-                db=db,
-                branch=branch,
-                obj=node,
+            updated_obj, mutation = await cls._update_existing_node(
+                info=info, data=data, db=db, branch=branch, obj=node
             )
             return UpsertResult(node=updated_obj, mutation=mutation, created=False, file_stored=file_stored)
 
@@ -532,13 +547,8 @@ class InfrahubMutationMixin:
                 for key in ("file_name", "checksum", "file_size", "file_type", "storage_id"):
                     data._pop(key, None)
 
-            updated_obj, mutation = await cls._call_mutate_update(
-                info=info,
-                data=data,
-                db=db,
-                branch=branch,
-                obj=node,
-                skip_uniqueness_check=True,
+            updated_obj, mutation = await cls._update_existing_node(
+                info=info, data=data, db=db, branch=branch, obj=node, skip_uniqueness_check=True
             )
             return UpsertResult(node=updated_obj, mutation=mutation, created=False, file_stored=file_stored)
 
@@ -579,6 +589,8 @@ class InfrahubMutationMixin:
 
 
 class InfrahubMutation(InfrahubMutationMixin, Mutation):
+    returns_unchanged_node_early = True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
@@ -600,6 +612,17 @@ class InfrahubMutation(InfrahubMutationMixin, Mutation):
 
 def _get_data_fields(data: InputObjectType) -> list[str]:
     return [field for field in data.keys() if field not in ["id", "hfid"]]
+
+
+async def read_selected_peers(info: GraphQLResolveInfo, db: InfrahubDatabase, node: Node) -> None:
+    """Read the peers of cardinality one that the response selects.
+
+    The response takes such a peer from the relationships that the node holds in memory, and leaves it out otherwise.
+    """
+    selected_fields = extract_graphql_fields(info=info).get("object") or {}
+    for relationship in node.get_schema().relationships:
+        if relationship.name in selected_fields and relationship.cardinality is RelationshipCardinality.ONE:
+            await node.get_relationship(name=relationship.name).get_relationships(db=db)
 
 
 async def build_graphql_response(info: GraphQLResolveInfo, db: InfrahubDatabase, obj: Node) -> dict:

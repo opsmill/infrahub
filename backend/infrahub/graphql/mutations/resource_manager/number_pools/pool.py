@@ -75,6 +75,8 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
         # Abstract so the inherited schema check runs on the generated subclasses only.
         abstract = True
 
+    returns_unchanged_node_early = False
+
     @classmethod
     @retry_db_transaction(name="resource_manager_create")
     async def mutate_create(

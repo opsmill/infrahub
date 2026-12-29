@@ -9,7 +9,7 @@ from graphql import GraphQLResolveInfo
 from infrahub import lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import InfrahubKind, MetadataOptions, RelationshipCardinality
+from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
@@ -17,7 +17,6 @@ from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError, ValidationError
-from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.lock import InfrahubMultiLock
 from infrahub.log import get_logger
 
@@ -28,7 +27,14 @@ from ...core.node.lock_utils import (
     get_lock_names_on_object_mutation,
     get_lock_names_on_object_update,
 )
-from .main import DeleteResult, InfrahubMutationMixin, InfrahubMutationOptions, UpsertResult, build_graphql_response
+from .main import (
+    DeleteResult,
+    InfrahubMutationMixin,
+    InfrahubMutationOptions,
+    UpsertResult,
+    build_graphql_response,
+    read_selected_peers,
+)
 from .node_getter.by_default_filter import MutationNodeGetterByDefaultFilter
 
 if TYPE_CHECKING:
@@ -70,17 +76,6 @@ async def validate_namespace(
     return namespace_id
 
 
-async def read_selected_peers(info: GraphQLResolveInfo, db: InfrahubDatabase, node: Node) -> None:
-    """Read the peers of cardinality one that the response selects.
-
-    The response takes such a peer from the relationships that the node holds in memory, and leaves it out otherwise.
-    """
-    selected_fields = extract_graphql_fields(info=info).get("object") or {}
-    for relationship in node.get_schema().relationships:
-        if relationship.name in selected_fields and relationship.cardinality is RelationshipCardinality.ONE:
-            await node.get_relationship(name=relationship.name).get_relationships(db=db)
-
-
 def get_ip_address_lock_names(addresses: Iterable[tuple[str, IPv4Interface | IPv6Interface]]) -> list[str]:
     """Return the lock names for these (namespace ID, address) pairs, sorted so that every caller acquires them in one order.
 
@@ -110,6 +105,8 @@ def get_locked_addresses_on_ip_address_update(
 
 
 class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
+    returns_unchanged_node_early = True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
@@ -136,6 +133,8 @@ class InfrahubIPNamespaceMutation(InfrahubMutationMixin, Mutation):
 
 
 class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
+    returns_unchanged_node_early = True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
@@ -253,12 +252,7 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         namespace_id = await validate_namespace(db=db, branch=branch, data=data, existing_namespace_id=namespace.id)
 
         # Prepare a clone to compute locks without triggering pool allocations
-        preview_obj = await NodeManager.get_one_by_id_or_default_filter(
-            db=db,
-            kind=address.get_kind(),
-            id=address.get_id(),
-            branch=branch,
-        )
+        preview_obj = address.copy_without_peers()
         await apply_payload_for_lock_names(db=db, node=preview_obj, data=data)
 
         schema_branch = db.schema.get_schema_branch(name=branch.name)
@@ -319,6 +313,8 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
 
 
 class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
+    returns_unchanged_node_early = True
+
     @classmethod
     def __init_subclass_with_meta__(
         cls,
@@ -425,12 +421,7 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         namespace_id = await validate_namespace(db=db, branch=branch, data=data, existing_namespace_id=namespace.id)
 
         # Prepare a clone to compute locks without triggering pool allocations
-        preview_obj = await NodeManager.get_one_by_id_or_default_filter(
-            db=db,
-            kind=prefix.get_kind(),
-            id=prefix.get_id(),
-            branch=branch,
-        )
+        preview_obj = prefix.copy_without_peers()
         await apply_payload_for_lock_names(db=db, node=preview_obj, data=data)
 
         schema_branch = db.schema.get_schema_branch(name=branch.name)

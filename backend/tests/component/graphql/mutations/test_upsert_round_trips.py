@@ -61,6 +61,51 @@ INTERFACE = NodeSchema(
     ],
 )
 
+LAG = NodeSchema(
+    name="Lag",
+    namespace="Testing",
+    include_in_menu=False,
+    human_friendly_id=["device__name__value", "name__value"],
+    uniqueness_constraints=[["device", "name__value"]],
+    attributes=[AttributeSchema(name="name", kind="Text")],
+    relationships=[
+        RelationshipSchema(
+            name="device",
+            kind=RelationshipKind.PARENT,
+            optional=False,
+            peer=DEVICE.kind,
+            cardinality=RelationshipCardinality.ONE,
+        ),
+    ],
+)
+
+# A member of a LAG, which has to be on the same device as the LAG.
+LAG_MEMBER = NodeSchema(
+    name="LagMember",
+    namespace="Testing",
+    include_in_menu=False,
+    human_friendly_id=["device__name__value", "name__value"],
+    uniqueness_constraints=[["device", "name__value"]],
+    attributes=[AttributeSchema(name="name", kind="Text")],
+    relationships=[
+        RelationshipSchema(
+            name="device",
+            kind=RelationshipKind.PARENT,
+            optional=False,
+            peer=DEVICE.kind,
+            cardinality=RelationshipCardinality.ONE,
+        ),
+        RelationshipSchema(
+            name="lag",
+            kind=RelationshipKind.GENERIC,
+            optional=True,
+            peer=LAG.kind,
+            cardinality=RelationshipCardinality.ONE,
+            common_parent="device",
+        ),
+    ],
+)
+
 CREATE_DEVICE = """
 mutation CreateDevice($name: String!) {
     TestingDeviceCreate(data: { name: { value: $name } }) { ok object { id } }
@@ -70,6 +115,33 @@ mutation CreateDevice($name: String!) {
 CREATE_VLAN = """
 mutation CreateVlan($name: String!) {
     TestingVlanCreate(data: { name: { value: $name } }) { ok object { id } }
+}
+"""
+
+CREATE_LAG = """
+mutation CreateLag($name: String!, $device: String!) {
+    TestingLagCreate(data: { name: { value: $name } device: { id: $device } }) { ok object { id } }
+}
+"""
+
+UPSERT_INTERFACE_AND_SELECT_PEERS = """
+mutation UpsertInterface($name: String!, $device: String!, $vlan: String!) {
+    TestingInterfaceUpsert(
+        data: {
+            name: { value: $name }
+            speed: { value: 1000 }
+            device: { id: $device }
+            vlan: { id: $vlan }
+        }
+    ) { ok object { id device { node { name { value } } } vlan { node { id } } } }
+}
+"""
+
+UPSERT_LAG_MEMBER = """
+mutation UpsertLagMember($name: String!, $device: String!, $lag: String!) {
+    TestingLagMemberUpsert(
+        data: { name: { value: $name } device: { id: $device } lag: { id: $lag } }
+    ) { ok object { id } }
 }
 """
 
@@ -92,6 +164,12 @@ mutation UpsertInterface($name: String!, $device: String!, $vlan: String!) {
 @pytest.fixture
 def interface_schema(default_branch: Branch, register_core_models_schema: None) -> None:
     registry.schema.register_schema(schema=SchemaRoot(nodes=[VLAN, DEVICE, INTERFACE]), branch=default_branch.name)
+    default_branch.update_schema_hash()
+
+
+@pytest.fixture
+def lag_member_schema(default_branch: Branch, register_core_models_schema: None) -> None:
+    registry.schema.register_schema(schema=SchemaRoot(nodes=[DEVICE, LAG, LAG_MEMBER]), branch=default_branch.name)
     default_branch.update_schema_hash()
 
 
@@ -170,11 +248,10 @@ async def test_upsert_of_an_existing_node_reads_its_new_peer_once(
     assert executed_queries == [
         # The create attempt stops at the uniqueness check, which finds the existing node.
         "uniqueness_constraint_validation",
-        # The existing node, read for the mutation and again for the lock preview.
+        # The existing node, and its peers for the comparison with the payload.
         "node_list_get_info",
         "node_list_get_attribute",
-        "node_list_get_info",
-        "node_list_get_attribute",
+        "node_list_get_relationship",
         # The stored peers of both relationships.
         "relationship_get_peer",
         "relationship_get_peer",
@@ -194,3 +271,86 @@ async def test_upsert_of_an_existing_node_reads_its_new_peer_once(
         "node_list_get_attribute",
         "node_update_metadata",
     ]
+
+
+async def test_upsert_of_an_unchanged_node_reads_the_node_and_its_peers_only(
+    db: InfrahubDatabase, default_branch: Branch, interface_schema: None, executed_queries: list[str]
+) -> None:
+    device_id = await _create(db=db, branch=default_branch, source=CREATE_DEVICE, variables={"name": "leaf1"})
+    vlan_id = await _create(db=db, branch=default_branch, source=CREATE_VLAN, variables={"name": "servers"})
+    variables = {"name": "Ethernet1", "device": device_id, "vlan": vlan_id}
+    interface_id = await _create(db=db, branch=default_branch, source=UPSERT_INTERFACE, variables=variables)
+    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
+    executed_queries.clear()
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=UPSERT_INTERFACE,
+        context_value=gql_params.context,
+        variable_values=variables,
+    )
+
+    assert result.errors is None, result.errors
+    assert result.data
+    assert result.data["TestingInterfaceUpsert"] == {"ok": True, "object": {"id": interface_id}}
+    assert executed_queries == [
+        "uniqueness_constraint_validation",
+        "node_list_get_info",
+        "node_list_get_attribute",
+        "node_list_get_relationship",
+    ]
+
+
+async def test_upsert_of_an_unchanged_node_does_not_read_the_parents_of_its_peers(
+    db: InfrahubDatabase, default_branch: Branch, lag_member_schema: None, executed_queries: list[str]
+) -> None:
+    device_id = await _create(db=db, branch=default_branch, source=CREATE_DEVICE, variables={"name": "leaf1"})
+    lag_id = await _create(
+        db=db, branch=default_branch, source=CREATE_LAG, variables={"name": "ae0", "device": device_id}
+    )
+    variables = {"name": "Ethernet1", "device": device_id, "lag": lag_id}
+    member_id = await _create(db=db, branch=default_branch, source=UPSERT_LAG_MEMBER, variables=variables)
+    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
+    executed_queries.clear()
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=UPSERT_LAG_MEMBER,
+        context_value=gql_params.context,
+        variable_values=variables,
+    )
+
+    assert result.errors is None, result.errors
+    assert result.data
+    assert result.data["TestingLagMemberUpsert"] == {"ok": True, "object": {"id": member_id}}
+    assert executed_queries == [
+        "uniqueness_constraint_validation",
+        "node_list_get_info",
+        "node_list_get_attribute",
+        "node_list_get_relationship",
+    ]
+
+
+async def test_upsert_of_an_unchanged_node_returns_the_peers_that_the_response_selects(
+    db: InfrahubDatabase, default_branch: Branch, interface_schema: None
+) -> None:
+    device_id = await _create(db=db, branch=default_branch, source=CREATE_DEVICE, variables={"name": "leaf1"})
+    vlan_id = await _create(db=db, branch=default_branch, source=CREATE_VLAN, variables={"name": "servers"})
+    variables = {"name": "Ethernet1", "device": device_id, "vlan": vlan_id}
+    interface_id = await _create(db=db, branch=default_branch, source=UPSERT_INTERFACE, variables=variables)
+    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=UPSERT_INTERFACE_AND_SELECT_PEERS,
+        context_value=gql_params.context,
+        variable_values=variables,
+    )
+
+    assert result.errors is None, result.errors
+    assert result.data
+    assert result.data["TestingInterfaceUpsert"]["object"] == {
+        "id": interface_id,
+        "device": {"node": {"name": {"value": "leaf1"}}},
+        "vlan": {"node": {"id": vlan_id}},
+    }

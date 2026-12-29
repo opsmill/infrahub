@@ -75,14 +75,37 @@ mutate_upsert()
        1. "id" in data -> load by UUID
        2. default_filter (no HFID) -> MutationNodeGetterByDefaultFilter
        3. "hfid" in data -> load by human_friendly_id
-  -> if found: _call_mutate_update()
+  -> if found: _update_existing_node()
+       -> NodePayloadComparator.is_unchanged() -> return the node, with no lock, transaction or event
+       -> otherwise _call_mutate_update()
   -> if not found:
        -> mutate_create()
        -> on HFIDViolatedError (concurrent create race):
             -> load node by ID from exception
-            -> _call_mutate_update(skip_uniqueness_check=True)
             -> handle file idempotency (checksum comparison)
+            -> _update_existing_node(skip_uniqueness_check=True)
 ```
+
+`NodePayloadComparator` (`core/node/payload_comparator.py`) answers that a payload is unchanged only when the
+update would write nothing, and compares the node as it is stored: the value and its properties for each
+attribute, the complete set of peers and their properties for each relationship. It answers False, and the
+update runs as usual, for everything that only the update can judge: a node with a profile, a value or a peer
+from a resource pool, `is_default`, a peer whose relationship has a source, and a branch-agnostic relationship
+on a branch other than the default one.
+
+The comparison needs no lock and no transaction. It compares absolute values and writes nothing, so a result
+that a concurrent write makes outdated is the result of an upsert that ran before that write. The peers it
+reads are not passed on: when something differs, the update reads the peers it needs again under its locks.
+
+An upsert of a kind with a human-friendly ID whose payload holds neither `id` nor `hfid` reaches the comparison
+only after `mutate_create()` raised `HFIDViolatedError`, so it has already taken the locks and opened the
+transaction of a create.
+
+A mutation response takes a peer of cardinality one from the relationships that the node holds in memory.
+The update reads those peers; without it, `read_selected_peers()` reads the ones that the response selects.
+
+A mutation class opts in with `returns_unchanged_node_early`. Leave it False for a class whose update does more
+than save the node, such as the repository, profile and number pool mutations.
 
 ## Nodes a mutation writes besides its main node
 
@@ -123,7 +146,7 @@ decoration:
   `TransientError`, and replaying inside it raises instead of recovering; the caller owns the retry.
 - Check whether an already-retried caller reaches the code: nested retries multiply attempts.
   Upsert is the case to watch, and today it is safe — it reaches only the undecorated
-  `mutate_create` and `_call_mutate_update`, never the decorated `mutate_update`, so it is the
+  `mutate_create` and `_update_existing_node`, never the decorated `mutate_update`, so it is the
   single retry point. Routing it through a decorated method would start multiplying attempts.
 
 ## Relationship Resolution During Mutations
@@ -233,9 +256,9 @@ A peer that must keep its relationship, such as a component under a mandatory pa
 3. `InfrahubMultiLock` acquired before the transaction
 4. Actual mutation runs inside the lock
 
-The update path builds its preview by reading the node and applying the payload through
-`apply_payload_for_lock_names()`, which leaves the stored peers unread: the relationship lock names
-come from the peers the payload sets. The node itself is still read, because the uniqueness
+The update path builds its preview from the node it loaded, with `Node.copy_without_peers()`, and applies
+the payload through `apply_payload_for_lock_names()`, which leaves the stored peers unread: the relationship
+lock names come from the peers the payload sets. The copy holds every attribute, because the uniqueness
 constraint hashes cover attributes the payload may not carry.
 
 An update of a kind with a uniqueness constraint always takes the lock of the node
@@ -376,6 +399,7 @@ nested component, a payload that sets the `id`, and a division that holds the ob
 | `graphql/mutations/main.py` | Mutation dispatcher, create/update/upsert/delete |
 | `core/node/__init__.py` | `Node.new()`, `load()`, `from_graphql()`, `_create()`, `_update()`, `save()` |
 | `core/node/create.py` | `create_node()`, `_do_create_node()`, `read_template_components()`, `get_template_pool_lock_names()`, `create_components()` |
+| `core/node/payload_comparator.py` | `NodePayloadComparator`, which lets an upsert skip an update that writes nothing |
 | `core/node/lock_utils.py` | `get_lock_names_on_object_mutation()`, `get_pool_lock_names()`, `ip_pool_lock_name()` |
 | `core/relationship/model.py` | `RelationshipManager.update()`, `resolve()`, `save()` |
 | `core/constraint/node/runner.py` | `NodeConstraintRunner` for uniqueness/constraint checks |

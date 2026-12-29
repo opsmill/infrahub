@@ -81,9 +81,19 @@ class TestGetKindsLock(TestInfrahubApp):
             # so we only verify the prefix pattern
             assert call_kwargs["locks"][1].startswith("relationship_count.coregraphqlquery__coregraphqlquerygroup.")
 
-        # Test upsert the same node
+        # Test upsert the same node without a change
         with patch("infrahub.graphql.mutations.main.InfrahubMultiLock") as mock_infrahub_multi_lock:
-            group = await client.create(kind=GRAPHQLQUERYGROUP, name="a_gql_group", query=graphql_query)
+            unchanged_group = await client.create(kind=GRAPHQLQUERYGROUP, name="a_gql_group", query=graphql_query)
+            await unchanged_group.save(allow_upsert=True)
+            assert unchanged_group.id == group.id
+
+            mock_infrahub_multi_lock.assert_not_called()
+
+        # Test upsert the same node with a change
+        with patch("infrahub.graphql.mutations.main.InfrahubMultiLock") as mock_infrahub_multi_lock:
+            group = await client.create(
+                kind=GRAPHQLQUERYGROUP, name="a_gql_group", description="changed", query=graphql_query
+            )
             await group.save(allow_upsert=True)
 
             mock_infrahub_multi_lock.assert_called_with(
