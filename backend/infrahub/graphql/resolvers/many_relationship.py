@@ -259,6 +259,9 @@ class ManyRelationshipResolver:
         limit: int | None = None,
         order: OrderModel | None = None,
     ) -> list[Relationship] | None:
+        if "hfid" in node_fields:
+            node_fields["human_friendly_id"] = None
+
         async with db.start_session(read_only=True) as dbs:
             objs = await NodeManager.query_peers(
                 db=dbs,

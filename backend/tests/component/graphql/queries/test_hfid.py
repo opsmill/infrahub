@@ -2,8 +2,10 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql
 
 
@@ -89,3 +91,49 @@ async def test_iphost_hfid_roundtrip_via_graphql(
     assert len(looked_up) == 1
     assert looked_up[0]["node"]["id"] == node.id
     assert looked_up[0]["node"]["hfid"] == ["192.0.2.10/32"]
+
+
+async def test_hfid_of_a_page_of_peers_does_not_read_the_relationships_of_each_peer(
+    db: InfrahubDatabase, default_branch: Branch, animal_person_schema: SchemaBranch
+) -> None:
+    """The HFID of an animal holds the name of its owner, so computing it would read the owner of every peer."""
+    walker = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+    await walker.new(db=db, name="Walker")
+    await walker.save(db=db)
+    for owner_name, dog_name in (("Ada", "Rex"), ("Bea", "Rex"), ("Cid", "Bolt")):
+        owner = await Node.init(db=db, schema="TestPerson", branch=default_branch)
+        await owner.new(db=db, name=owner_name)
+        await owner.save(db=db)
+        dog = await Node.init(db=db, schema="TestDog", branch=default_branch)
+        await dog.new(db=db, name=dog_name, breed="Labrador", owner=owner, best_friend=walker)
+        await dog.save(db=db)
+
+    query = """
+    query BestFriends($id: ID!) {
+        TestPerson(ids: [$id]) {
+            edges {
+                node {
+                    best_friends(limit: 10) {
+                        edges { node { hfid } }
+                    }
+                }
+            }
+        }
+    }
+    """
+    default_branch.update_schema_hash()
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+    gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch)
+    result = await graphql(
+        schema=gql_params.schema,
+        source=query,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={"id": walker.id},
+    )
+
+    assert result.errors is None
+    assert result.data
+    peers = result.data["TestPerson"]["edges"][0]["node"]["best_friends"]["edges"]
+    assert sorted(peer["node"]["hfid"] for peer in peers) == [["Ada", "Rex"], ["Bea", "Rex"], ["Cid", "Bolt"]]
+    assert counting_db.count_for("relationship_get_peer") == 1

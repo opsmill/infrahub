@@ -1,0 +1,1 @@
+Reading a page of the peers of a relationship with their human-friendly ID no longer reads the nodes that each ID refers to one by one: Infrahub now returns the stored ID. The ID is also complete when the query does not select the attributes that it consists of.
