@@ -16,25 +16,34 @@ if TYPE_CHECKING:
     from prefect.server.schemas import core
     from prefect.server.schemas.states import State
 
+# Repeated here because this package also runs in a Prefect container that does not have the rest of Infrahub.
+IN_PROCESS_RETRY = "in_process"
+
 
 class PreventClaimOfFailedFlowRun(FlowRunOrchestrationRule):
-    """Refuse to move a failed or crashed flow run directly to `Pending`.
+    """Refuse to move a flow run that failed on a worker directly to `Pending`.
 
     A worker claims a flow run by proposing `Pending`. A worker that still lists the run from an older
-    poll would otherwise claim it after it failed on another worker, and run the flow a second time. A
-    retry moves the run to `Scheduled` first, which this rule accepts.
+    poll would otherwise claim it after it failed or crashed on another worker, or while that worker
+    waits to retry it, and run the flow a second time. To run a failed or crashed run again, move it to
+    `Scheduled` first, which this rule accepts.
     """
 
-    FROM_STATES = {StateType.FAILED, StateType.CRASHED}
+    FROM_STATES = {StateType.FAILED, StateType.CRASHED, StateType.SCHEDULED}
     TO_STATES = {StateType.PENDING}
 
     async def before_transition(
         self,
         initial_state: State | None,
         proposed_state: State | None,  # noqa: ARG002
-        context: OrchestrationContext[orm_models.FlowRun, core.FlowRunPolicy],  # noqa: ARG002
+        context: OrchestrationContext[orm_models.FlowRun, core.FlowRunPolicy],
     ) -> None:
         if initial_state is None:
+            return
+        if initial_state.type == StateType.SCHEDULED:
+            if context.run.empirical_policy.retry_type != IN_PROCESS_RETRY:
+                return
+            await self.abort_transition(reason="This run waits for a retry in the worker that already runs it.")
             return
         await self.abort_transition(
             reason=f"This run is in a {initial_state.type.name} state and cannot transition to a PENDING state."

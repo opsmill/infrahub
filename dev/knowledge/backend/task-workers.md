@@ -120,17 +120,22 @@ its run on its own.
 
 Every worker polls the same backlog, so two workers can take the same run from the head of their
 polls. A poll's candidates stay in use until the next poll, long enough for a short run that another
-worker claimed to finish in the meantime. The task manager refuses the second claim, so the flow runs
-once:
+worker claimed to finish in the meantime. The task manager refuses the second claim, so the second
+worker does not run the flow again:
 
 - Prefect 3.9.8 refuses a `Pending` proposal for a run that is pending, running, cancelling, cancelled
-  or completed, whether or not the completed run persisted its result;
-- Prefect accepts it for a run that has failed or crashed, so Infrahub adds a rule that refuses it to
-  the task manager (`prefect_server/flow_policy.py`). To run a failed run again, move it to `Scheduled`
-  first, as `prefect flow-run retry` does.
+  or completed, whether or not the completed run persisted its result.
+- Prefect accepts a `Pending` proposal for a run that has failed or crashed, and for a run that waits
+  for an automatic retry in the worker that runs it. Infrahub adds a rule to the task manager that
+  refuses these proposals
+  (`backend/infrahub/prefect_server/flow_policy.py::PreventClaimOfFailedFlowRun`). Only a server
+  started through `create_infrahub_prefect` applies this rule.
+
+To run a failed or crashed run again, move it to `Scheduled` first.
 
 `backend/tests/component/task_manager/test_flow_run_claim.py` claims a completed, a failed and a
-crashed run, so it fails when a Prefect upgrade accepts one of these claims.
+crashed run, and a run that waits for an automatic retry. It fails when a Prefect upgrade makes the task
+manager accept one of these claims.
 
 The losing worker wastes one claim; the window bounds how many such claims can be in flight at once.
 Without a reservation, two workers working through the same poll lose a claim on most runs.
