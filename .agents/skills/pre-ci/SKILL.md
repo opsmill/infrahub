@@ -67,7 +67,6 @@ matches across all paths. A Markdown edit must never hide a code edit in the sam
 | **backend unit tests** | `backend_unit` | Phase 5.1 |
 | **backend generation** | `backend_generated` | Phase 4B generation check |
 | **python** | `python_all` | Phases 1B, 2B |
-| **backend tests** | `backend/tests/**/*.py` | Phase 4B lint only |
 | **testcontainers** | `testcontainers_unit` | Phase 5.2 |
 | **docs** | `documentation_all`, `.vale/**`, `.vale.ini` | Phases 1C, 4C.1 |
 | **generated docs** | `documentation_generated_all` | Phase 4C.2 |
