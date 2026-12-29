@@ -567,9 +567,12 @@ class StoppedRebaseEnder:
   while it rebases the branches. When the first heartbeat is not written, it rebases no branch and
   exits with code 1.
 - Raises `ValidationError` for a refusal, as today. `cli/db.py::_rebase_branch_and_report`, which
-  `trigger_rebase_branches` calls for each branch, catches `ValidationError` and
-  `MigrationFailureError`; a rebase that rolled back raises `MigrationFailureError` with the text of
-  the failed step.
+  `trigger_rebase_branches` calls for each branch, reports each error and goes on with the next
+  branch. A refusal (`ValidationError`) and a rebase that rolled back (`RebaseRolledBackError`)
+  leave the exit code 0. Any other error is unexpected, such as a rebase that could not be ended
+  (`RebaseNotEndedError`), or a graph migration that fails after the rebase
+  (`MigrationFailureError`), which does not undo the rebase. The command prints its traceback and
+  exits with code 1 after the last branch.
 - PR 3 moves the conflict rule, the combined calculation and the inline transaction to
   `RebaseConflictChecker`, `CombinedSchemaRebaser` and `BranchedFromMover`. PR 4 deletes the combined
   calculation (`MergeSchemaAnalyzer` and `_validate_rebase_constraints`).
@@ -632,6 +635,7 @@ Each is one query or one method, in a module that no later pull request of this 
 ## Errors
 
 - A refusal of the gate reaches the user as a `ValidationError` whose text is the refusal text.
-- A rebase that rolled back raises `MigrationFailureError` with the failed step and its error.
+- A rebase that rolled back raises `RebaseRolledBackError`, a `MigrationFailureError`, with the failed
+  step and its error.
 - A rebase refused because one runs raises `ValidationError`.
 - No new error type is added to the GraphQL error catalogue.
