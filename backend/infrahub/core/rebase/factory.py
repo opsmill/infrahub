@@ -13,6 +13,7 @@ from infrahub.core.merge.rollback_handler import MergeRollbackHandler
 from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
+from infrahub.core.merge.steps_final_check import MergeFinalCheck
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver
 from infrahub.core.rebase.branched_from_mover import BranchedFromMover
@@ -71,6 +72,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import EVERY_NODE_CHANGE
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.timestamp import Timestamp
@@ -418,6 +420,12 @@ def build_rebase_step_applier(
             schema_comparer=SchemaCandidateComparer(),
             schema_manager=schema_manager,
             branch=branch,
+            data_check=MergeFinalCheck(
+                validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
+                records=records,
+                schema_manager=schema_manager,
+                target_branch=branch,
+            ),
         ),
         completion=RebaseCompletion(
             db=db,

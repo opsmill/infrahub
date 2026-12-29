@@ -20,7 +20,7 @@ FINAL_CHECK_FAILED_PART = "the final check"
 
 
 class MergeFinalCheck(StepsFinalCheck):
-    """Validates what both sides of a merge changed in the schema of the target branch, on every node of that branch."""
+    """Validates what both sides of a merge or a rebase changed in the schema of the target branch, on every node of that branch."""
 
     def __init__(
         self,
@@ -49,7 +49,7 @@ class MergeFinalCheck(StepsFinalCheck):
         ancestor_schema = gate_result.plan.ancestor_schema
         if ancestor_schema is None:
             raise ValueError(
-                "The final check of a merge needs the schema of the default branch at the time the branch was created"
+                "The final check of the data needs the schema of the default branch at the time the branch was created"
             )
         final_schema = self.schema_manager.get_schema_branch(name=self.target_branch.name)
         try:

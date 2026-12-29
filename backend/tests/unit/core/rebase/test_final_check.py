@@ -13,6 +13,7 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaStepFailedError
+from tests.helpers.final_check_doubles import FinalCheckCall, RecordingFinalCheck
 from tests.unit.core.merge.helpers import build_merge_plan, step_ids_of
 from tests.unit.core.schema_change.helpers import (
     RecordingStoredSchemaReader,
@@ -60,19 +61,29 @@ class FailingStoredSchemaReader(RecordingStoredSchemaReader):
         raise ValueError(READ_ERROR)
 
 
-async def run_check(*, schema_reader: StoredSchemaReader, schema_manager: SchemaManager, plan: MergeSchemaPlan) -> None:
+def build_gate_result(plan: MergeSchemaPlan) -> MergeSchemaGateResult:
+    return MergeSchemaGateResult(plan=plan, application_id=APPLICATION_ID, step_ids=step_ids_of(plan))
+
+
+async def run_check(
+    *, schema_reader: StoredSchemaReader, schema_manager: SchemaManager, plan: MergeSchemaPlan
+) -> RecordingFinalCheck:
+    """Run the check, and return the check of the data that it was built with."""
+    data_check = RecordingFinalCheck()
     check = RebaseFinalCheck(
         schema_reader=schema_reader,
         schema_processor=SavedSchemaProcessor(),
         schema_comparer=SchemaCandidateComparer(),
         schema_manager=schema_manager,
         branch=Branch(name=BRANCH_NAME),
+        data_check=data_check,
     )
     await check.check(
         application_id=APPLICATION_ID,
-        gate_result=MergeSchemaGateResult(plan=plan, application_id=APPLICATION_ID, step_ids=step_ids_of(plan)),
+        gate_result=build_gate_result(plan),
         step_timestamps=STEP_TIMESTAMPS,
     )
+    return data_check
 
 
 @pytest.fixture(scope="module")
@@ -88,7 +99,7 @@ def copy_of_planned_schema(plan: MergeSchemaPlan) -> SchemaBranch:
     return plan.plan.final_schema.duplicate(name=BRANCH_NAME)
 
 
-async def test_stored_schema_that_differs_from_the_plan_only_by_an_id_is_loaded_into_the_registry(
+async def test_stored_schema_that_differs_from_the_plan_only_by_an_id_is_loaded_before_the_data_is_checked(
     plan: MergeSchemaPlan,
 ) -> None:
     stored = copy_of_planned_schema(plan)
@@ -98,10 +109,15 @@ async def test_stored_schema_that_differs_from_the_plan_only_by_an_id_is_loaded_
     schema_reader = RecordingStoredSchemaReader(schema=stored)
     schema_manager = SchemaManager()
 
-    await run_check(schema_reader=schema_reader, schema_manager=schema_manager, plan=plan)
+    data_check = await run_check(schema_reader=schema_reader, schema_manager=schema_manager, plan=plan)
 
     assert schema_reader.reads == [StoredSchemaRead(branch=BRANCH_NAME, at=None)]
     assert schema_manager.get_schema_branch(name=BRANCH_NAME) is stored
+    assert data_check.calls == [
+        FinalCheckCall(
+            application_id=APPLICATION_ID, gate_result=build_gate_result(plan), step_timestamps=STEP_TIMESTAMPS
+        )
+    ]
 
 
 async def test_stored_schema_without_the_kinds_that_the_plan_removes_is_the_planned_schema(

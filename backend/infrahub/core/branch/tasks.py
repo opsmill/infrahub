@@ -285,7 +285,9 @@ async def rebase_branch_during_upgrade(branch: str, context: InfrahubContext) ->
     Raises:
         ValidationError: When an active worker runs a rebase of the branch, for each other refusal of a rebase, when
             the validations of the rebase could not run, and when the rebase failed and could not be ended.
-        MigrationFailureError: When the rebase failed after its first write to the graph and was undone.
+        RebaseRolledBackError: When the rebase failed after its first write to the graph and was undone.
+        RebaseEndedByAnotherWorkerError: When another worker ended the rebase while it still ran.
+        MigrationFailureError: When a graph migration of the branch failed after the rebase, which is not undone.
 
     """
     workflow = get_workflow()

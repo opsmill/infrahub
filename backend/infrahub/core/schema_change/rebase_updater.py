@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.core.schema_change.repository import RebasedSchemaChange
+from infrahub.database import is_retriable_db_error
 from infrahub.exceptions import RebaseSchemaChangeRecordsError
 from infrahub.log import get_logger
 
@@ -70,10 +71,14 @@ class RebaseSchemaChangeUpdater:
 
         Raises:
             RebaseSchemaChangeRecordsError: When a write of the records fails.
+            Neo4jError: When a write of the records fails with an error that a new transaction can clear, so that the
+                owner of the transaction can run it again.
 
         """
-        if not steps:
-            return
+        if steps:
+            await self._write_records(application_id=application_id, branch=branch, steps=steps)
+
+    async def _write_records(self, *, application_id: str, branch: Branch, steps: Sequence[PlannedStep]) -> None:
         version = await self.version_resolver.resolve_first(branch=branch)
         try:
             await self.built_change_store.give_built_schema_changes_to_branch(
@@ -97,6 +102,8 @@ class RebaseSchemaChangeUpdater:
                 parent_id=version.parent_id,
             )
         except RECORD_WRITE_ERRORS as exc:
+            if is_retriable_db_error(exc):
+                raise
             # The text of a database error can hold the query and its parameters, so only the log holds it.
             log.exception(
                 "Could not write the schema change records of the branch during its rebase", branch=branch.name

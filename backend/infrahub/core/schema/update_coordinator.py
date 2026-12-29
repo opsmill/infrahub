@@ -89,7 +89,6 @@ class SchemaUpdateCoordinator:
         *,
         branch: Branch,
         origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None = None,
@@ -107,9 +106,8 @@ class SchemaUpdateCoordinator:
 
         Args:
             branch: Branch being updated
-            origin_schema: Schema the migrations compare the candidate against
-            rollback_schema: Schema restored into the registry when the update fails: the schema that
-                the branch had before the update
+            origin_schema: Schema that the branch had before the update, which the migrations compare the candidate
+                against, and which is restored into the registry when the update fails
             candidate_schema: New schema to apply
             at: Timestamp for all operations (enables atomic rollback)
             context: Infrahub context (required when the migrations run through the workflow service)
@@ -159,7 +157,7 @@ class SchemaUpdateCoordinator:
             if manage_rollback:
                 await self._handle_failure_and_rollback(
                     branch=branch,
-                    rollback_schema=rollback_schema,
+                    origin_schema=origin_schema,
                     origin_schema_changed_at=origin_schema_changed_at,
                     origin_schema_hash=origin_schema_hash,
                     at=at,
@@ -188,7 +186,7 @@ class SchemaUpdateCoordinator:
                 if manage_rollback:
                     await self._handle_failure_and_rollback(
                         branch=branch,
-                        rollback_schema=rollback_schema,
+                        origin_schema=origin_schema,
                         origin_schema_changed_at=origin_schema_changed_at,
                         origin_schema_hash=origin_schema_hash,
                         at=at,
@@ -208,7 +206,7 @@ class SchemaUpdateCoordinator:
                 if manage_rollback:
                     await self._handle_failure_and_rollback(
                         branch=branch,
-                        rollback_schema=rollback_schema,
+                        origin_schema=origin_schema,
                         origin_schema_changed_at=origin_schema_changed_at,
                         origin_schema_hash=origin_schema_hash,
                         at=at,
@@ -275,12 +273,12 @@ class SchemaUpdateCoordinator:
     async def _restore_registry_state(
         self,
         branch: Branch,
-        rollback_schema: SchemaBranch,
+        origin_schema: SchemaBranch,
         origin_schema_changed_at: str | None,
         origin_schema_hash: SchemaBranchHash | None,
     ) -> None:
         """Restore original schema in registry and reset the branch hash to its pre-update value."""
-        self.schema_manager.set_schema_branch(name=branch.name, schema=rollback_schema)
+        self.schema_manager.set_schema_branch(name=branch.name, schema=origin_schema)
         branch.schema_hash = origin_schema_hash
         branch.schema_changed_at = origin_schema_changed_at
         await branch.save(db=self.db)
@@ -288,7 +286,7 @@ class SchemaUpdateCoordinator:
     async def _handle_failure_and_rollback(
         self,
         branch: Branch,
-        rollback_schema: SchemaBranch,
+        origin_schema: SchemaBranch,
         origin_schema_changed_at: str | None,
         origin_schema_hash: SchemaBranchHash | None,
         at: Timestamp,
@@ -321,7 +319,7 @@ class SchemaUpdateCoordinator:
         await self._rollback(branch=branch, at=at)
         await self._restore_registry_state(
             branch=branch,
-            rollback_schema=rollback_schema,
+            origin_schema=origin_schema,
             origin_schema_changed_at=origin_schema_changed_at,
             origin_schema_hash=origin_schema_hash,
         )

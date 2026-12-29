@@ -889,17 +889,18 @@ class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore, BuiltSchemaChang
 
 
 class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
-    """A store of the records of a rebase that records each call, and raises a database error from one of its two writes."""
+    """A store of the records of a rebase that records each call, and raises its error from one of its two writes."""
 
-    def __init__(self, *, failed_write: str) -> None:
+    def __init__(self, *, failed_write: str, error: Exception) -> None:
         super().__init__()
         self.failed_write = failed_write
+        self.error = error
 
     @override
     def _record(self, method: str, **arguments: object) -> None:
         super()._record(method, **arguments)
         if method == self.failed_write:
-            raise DatabaseError(message=FAILING_STORE_ERROR)
+            raise self.error
 
 
 @dataclass(frozen=True)
@@ -1201,7 +1202,6 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
         *,
         branch: Branch,
         origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
@@ -1218,7 +1218,6 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
                 arguments={
                     "branch": branch,
                     "origin_schema": origin_schema,
-                    "rollback_schema": rollback_schema,
                     "candidate_schema": candidate_schema,
                     "at": at,
                     "context": context,

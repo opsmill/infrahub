@@ -46,8 +46,9 @@ checks. The `diff-update` lock keeps that diff in place, because a recalculation
 it before it saves another one. The queries of the diff page take the same lock, so they wait until
 the rebase of the branch ends.
 
-An error before the graph lock is held sets the status of the branch back. An error or a
-cancellation after that ends the rebase ([When a rebase fails](#when-a-rebase-fails-or-stops)).
+An error or a cancellation before the graph lock is held closes a `running` application as
+`rolled_back`, then sets the status of the branch back. An error or a cancellation after that ends
+the rebase ([When a rebase fails](#when-a-rebase-fails-or-stops)).
 
 The work that follows a rebase runs in `core/branch/tasks.py`, only when `rebase` returns: the
 reconciliation of IP addresses and prefixes, the graph migrations of the branch, the update of the
@@ -78,8 +79,8 @@ write](schema-change-merge.md#the-checks-before-the-first-write)), with these di
   Merge and Rebase](merge-schema-checks.md#which-constraints-a-rebase-runs)).
 - **Records of the validations.** `RebaseValidationRecorder` stores the validations of each step
   under that step, and the validations of the data under the application, on acceptance and on
-  refusal. It leaves out the error text of a checker. When it cannot store them for a refused
-  rebase, the refusal says so. A rebase does not write the pre-merge result of the branch.
+  refusal. When it cannot store them for a refused rebase, the refusal says so. A rebase does not
+  write the pre-merge result of the branch.
 
 `_rebase_branch` raises each refusal as `RebaseRefusedError`. A validation that raises an error
 gives a `ValidationError`, which `infrahub upgrade` prints as `FAILED` before it rebases the next
@@ -208,8 +209,14 @@ loads it into the registry, and compares it with the final schema of the plan wi
 difference raises `MergeFinalCheckFailedError`, which names the kinds that differ, and the rebase is
 rolled back.
 
-It validates no data, unlike [the final check of a merge](schema-change-merge.md#the-final-check).
-The validations of the data all run before the first write.
+When the two schemas are the same, it runs [the final check of a
+merge](schema-change-merge.md#the-final-check), `MergeFinalCheck`, on the branch. This check validates
+the difference between the schema of the default branch at the earlier `branched_from` and the schema of
+the branch after the steps, on every node of the branch. The validations before the first write do not
+find a node that breaks a constraint of an element that the default branch renamed ([Schema Checks at
+Merge and Rebase](merge-schema-checks.md#which-constraints-a-rebase-runs)), and this check does. A
+validation that did not pass raises `MergeFinalCheckFailedError`, the rebase is rolled back, and the
+error advises to fix the nodes that fail.
 
 ## The two closing transactions
 
@@ -305,7 +312,9 @@ did not change its schema.
 `InfrahubSchemaChangeRebaseApplication(branch)` returns the latest application of the rebases of a
 branch, whatever its status and the branch of the request. A branch holds at most one, because each
 rebase deletes the one of the rebase before it. Its `final_validations` are the validations of the
-data that ran before the first write.
+data that ran before the first write, then those of the final check, with positions that follow each
+other. The records of a rebase leave out the error text of a checker
+(`ApplicationScope.stores_validation_errors`).
 
 After the completion, the step of a schema change that lost all its operations has no
 `schema_change`. It keeps its `summary`, its `source_schema_change_id` and its
@@ -324,8 +333,9 @@ After the completion, the step of a schema change that lost all its operations h
   list them.
 - **Kind created on the branch.** It does not get a property that a schema change of the default
   branch gives to every kind, such as one of the core schema update.
-- **Rebase that another process finishes.** The work that follows a rebase does not run, and the
-  ender logs it. Display labels, human-friendly IDs and computed attributes that depend on a change
+- **Rebase that another process finishes.** The work that follows a rebase does not run. The
+  caller of the ender, which is the next rebase of the branch or the flow `branch-rebase-end-stopped`,
+  logs a warning. Display labels, human-friendly IDs and computed attributes that depend on a change
   of the default branch can be out of date on the branch. Another rebase recomputes only what the
   changes of the branch affect, because it reads the changes of the default branch from the
   `branched_from` that the finished rebase set.
@@ -347,7 +357,5 @@ After the completion, the step of a schema change that lost all its operations h
 - **Kind renamed, then removed, before the upgrade.** The difference between the two schemas removes
   the kind under its first name. When the branch gives that name to another kind after the upgrade, its
   rebase is refused, although the same loads are accepted when all of them are stored.
-- **Cancelled wait for the global graph lock.** The application that the gate accepted stays
-  `running` until the next rebase of the branch, or its deletion, deletes it.
 - **Edge of another user on the global branch.** The rollback also reverts an edge that was written
   there at exactly the time of a step or of the rebase.

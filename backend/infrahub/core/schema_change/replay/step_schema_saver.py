@@ -27,7 +27,6 @@ class StepSchemaUpdateExecutor(Protocol):
         *,
         branch: Branch,
         origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext,
@@ -93,7 +92,6 @@ class SchemaCandidateSaver(StepSchemaSaver):
         await self.executor.execute(
             branch=target_branch,
             origin_schema=origin_schema,
-            rollback_schema=origin_schema,
             candidate_schema=candidate_schema,
             at=at,
             context=context,

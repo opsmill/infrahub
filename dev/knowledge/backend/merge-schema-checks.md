@@ -73,20 +73,29 @@ validation.
 
 ## Which constraints a rebase runs
 
-A rebase runs every validation before its first write, with the validators of the merge:
+A rebase runs two groups of validations before its first write, and one after its last step, with the
+validators of the merge:
 
-- It validates each step that applies a schema change of the branch: the constraints of the step's
+- Before its first write, it validates each step that applies a schema change of the branch: the constraints of the step's
   candidate, on every node, in the merge view (`is_isolated=False`). The candidate holds the schema
   of the default branch, so a node of the default branch that breaks a schema change of the branch
   refuses the rebase, for example a node that holds a dropdown choice that the branch removed.
-- It checks the constraints that the data diff raises, with their node lists, against the final
+- Before its first write, it checks the constraints that the data diff raises, with their node lists, against the final
   schema of the plan, in the branch view (`is_isolated=True`). The final schema holds the schema
   changes of both branches, so a node of the branch that breaks a schema change of the default
   branch refuses the rebase, for example a value that does not match a regular expression that the
   default branch changed.
 
-The final check of a rebase validates no data: it compares the stored schema of the branch with the
-planned one ([The final check](schema-change-rebase.md#the-final-check)).
+- After its last step, it validates the difference between the schema of the default branch at the
+  earlier `branched_from` and the schema of the branch after the steps, on every node of the branch
+  ([The final check](schema-change-rebase.md#the-final-check)). Failure rolls back the rebase. A plan
+  with no steps skips this check.
+
+The validations before the first write do not find a node of the branch that breaks a constraint of an
+attribute, a relationship or a kind that the default branch renamed, because the node holds the
+previous name until the steps migrate it. They also skip a violation on a field that has a diff
+conflict, so they accept a value that the user kept for the branch and that breaks a constraint that
+the default branch added. The final check finds both.
 
 ## Limits
 
@@ -95,9 +104,9 @@ planned one ([The final check](schema-change-rebase.md#the-final-check)).
   value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
   value on a node where the diff holds a conflict on that field. The refusal names the field and the nodes, and
   says what to do.
-- Merge: the check of the data diff before the first write names the attributes and relationships as the branch
-  does, so it finds no constraint for a field that the default branch renamed; a node of the branch also holds such
-  a field under its old name until the steps migrate it. A node of the branch whose value of such a unique
-  attribute duplicates the value of a node of the default branch fails the final check, which validates the uniqueness
-  constraint of the kind that the rename changes on every node, and the merge is rolled back instead of refused. Which other constraints of a renamed field the
-  final check validates is not known.
+- Merge and rebase: the check of the data diff before the first write names the attributes and relationships as the
+  branch does, so it finds no constraint for a field that the default branch renamed; a node of the branch also holds
+  such a field under its old name until the steps migrate it. The same applies to a node of a kind that the default
+  branch renamed. The final check validates on every node each constraint that the difference between the two schemas
+  raises, so the merge or the rebase is rolled back instead of refused when such a node breaks one, for example a
+  regular expression that the default branch added to the renamed attribute, or the uniqueness of its values.

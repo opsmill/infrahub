@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
+from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.core.schema_change.replay.attribute_renames import get_attribute_renames
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import RebaseNotEndedError, ValidationError
@@ -257,7 +258,9 @@ class RebaseOrchestrator:
                     hold_lock(lock=self.lock_registry.global_graph_lock(), description="whole graph")
                 )
             # A cancelled rebase must give the branch its status back too.
-            except BaseException:
+            except BaseException as exc:
+                # While the branch holds its start time, another end of the rebase can still close the application.
+                await self._close_running_application(error=exc, user_id=user_id)
                 await self._restore_state(user_id=user_id)
                 raise
             with RegistrySchemaKeeper(
@@ -433,6 +436,25 @@ class RebaseOrchestrator:
                 f"Could not tell the other workers that the rebase of branch '{self.branch.name}' ended; each of them "
                 "reads the status of the branch at its next refresh of the branches"
             )
+
+    async def _close_running_application(self, *, error: BaseException, user_id: str) -> None:
+        """Set the application of a rebase that wrote nothing to the graph to rolled back; raises nothing but cancellation.
+
+        An application that the refusal of the rebase closed keeps its status.
+        """
+        try:
+            stored = await self.merge_applications.get_latest_merge_application(branch=self.branch.name)
+            if stored is None or stored.application.status is not SchemaChangeApplicationStatus.RUNNING:
+                return
+            await self.merge_applications.close_merge_application(
+                application_id=stored.application.uuid,
+                status=SchemaChangeApplicationStatus.ROLLED_BACK,
+                error=describe_failed_rebase(branch_name=self.branch.name, error=error).rolled_back_text,
+                user_id=user_id,
+            )
+        # The application is closed while a failure of the rebase is handled, and an error of the database must not replace it.
+        except Exception:
+            self.log.exception(f"Could not close the application of the rebase of branch '{self.branch.name}'")
 
     async def _restore_state(self, *, user_id: str) -> None:
         """Give the branch the status that it had before the rebase; raises nothing but cancellation."""

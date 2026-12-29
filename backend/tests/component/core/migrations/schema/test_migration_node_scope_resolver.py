@@ -218,7 +218,6 @@ async def _load_operation(db: InfrahubDatabase, branch: Branch, operation: Schem
     await coordinator.execute(
         branch=branch,
         origin_schema=branch_schema,
-        rollback_schema=branch_schema,
         candidate_schema=candidate.schema,
         at=Timestamp(),
         diff=candidate.validation.diff,

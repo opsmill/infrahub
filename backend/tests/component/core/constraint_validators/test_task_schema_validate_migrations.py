@@ -1,3 +1,7 @@
+import logging
+
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
@@ -12,6 +16,7 @@ from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.database import InfrahubDatabase
 from tests.component.core.constraint_validators.helpers import (
     CHECKER_BUILD_ERROR,
+    RAISING_CHECKER_ERROR,
     checker_that_fails_to_build_registered,
     raising_checker_registered,
 )
@@ -60,11 +65,12 @@ async def test_schema_validate_migrations(
     ]
 
 
-async def test_checker_that_raises_gives_a_response_with_the_error_and_no_violation(
+async def test_checker_that_raises_gives_a_response_with_the_error_and_no_violation_and_logs_the_error(
     db: InfrahubDatabase,
     default_branch: Branch,
     prefect_test_fixture: None,
     person_john_main: Node,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
 
@@ -85,9 +91,13 @@ async def test_checker_that_raises_gives_a_response_with_the_error_and_no_violat
             constraint_name="attribute.regex.update",
             schema_path=PERSON_NAME_PATH,
             violations=[],
-            error="The checker could not read the nodes",
+            error=RAISING_CHECKER_ERROR,
         )
     ]
+    [logged] = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert logged.getMessage() == "The validation of attribute.regex.update on schema/TestPerson/name failed"
+    assert logged.exc_info is not None
+    assert str(logged.exc_info[1]) == RAISING_CHECKER_ERROR
 
 
 async def test_validation_task_that_fails_gives_a_response_with_its_error_for_its_constraint(

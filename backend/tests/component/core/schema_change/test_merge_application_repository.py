@@ -1677,6 +1677,29 @@ async def test_two_repositories_of_one_branch_read_and_delete_only_the_applicati
     assert without_both[change.id].peers(HAS_STEP) == [change.load_step_id]
 
 
+async def test_validations_that_a_rebase_stores_in_two_writes_continue_the_positions_and_hold_no_error(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    rebases = build_rebase_application_repository(db=db)
+    created = await rebases.create_merge_application(
+        target_branch=BRANCH, source_branch=MAIN, branched_from=BRANCHED_FROM, at=MERGE_AT, steps=(), user_id=USER_ID
+    )
+    failed, passed, errored = validation_outcomes()
+
+    await rebases.create_final_validation_records(application_id=created.application_id, validations=[failed, passed])
+    await rebases.create_final_validation_records(application_id=created.application_id, validations=[errored, failed])
+
+    records = await read_schema_change_records(db=db)
+    validation_ids = child_ids(records, created.application_id, APPLICATION_HAS_VALIDATION)
+    expected_failed, expected_passed, expected_errored = EXPECTED_VALIDATION_PROPERTIES
+    assert validation_properties(records, validation_ids) == [
+        expected_failed,
+        expected_passed,
+        {key: value for key, value in expected_errored.items() if key != "error"},
+        {**expected_failed, "position": 3},
+    ]
+
+
 @dataclass(frozen=True)
 class StoredRebases:
     main_change: StoredChange

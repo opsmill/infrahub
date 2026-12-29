@@ -437,7 +437,6 @@ class StepSchemaUpdate:
 
     branch: Branch
     origin_schema: SchemaBranch
-    rollback_schema: SchemaBranch
     candidate_schema: SchemaBranch
     at: Timestamp
     context: InfrahubContext
@@ -468,7 +467,6 @@ class RecordingStepSchemaUpdateExecutor(StepSchemaUpdateExecutor):
         *,
         branch: Branch,
         origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext,
@@ -486,7 +484,6 @@ class RecordingStepSchemaUpdateExecutor(StepSchemaUpdateExecutor):
             StepSchemaUpdate(
                 branch=branch,
                 origin_schema=origin_schema,
-                rollback_schema=rollback_schema,
                 candidate_schema=candidate_schema,
                 at=at,
                 context=context,
@@ -540,7 +537,6 @@ class RegistryWritingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor)
         *,
         branch: Branch,
         origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext,
@@ -556,7 +552,6 @@ class RegistryWritingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor)
         schema_hash = await super().execute(
             branch=branch,
             origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
             candidate_schema=candidate_schema,
             at=at,
             context=context,

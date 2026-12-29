@@ -12,11 +12,13 @@ from infrahub.core.rebase.refusals import (
 )
 from infrahub.core.schema_change.replay.refusals import CURRENT_SCHEMA_ADVICE
 from infrahub.exceptions import (
+    MergeFinalCheckFailedError,
     MergeSchemaStepFailedError,
     RebaseSchemaChangeRecordsError,
     SchemaAttributeRenameChainError,
     SchemaNameReusedError,
 )
+from tests.unit.core.merge.helpers import SERIAL_OPTIONAL_PATH, SERIAL_UNIQUE_PATH, errored_outcome, failed_outcome
 
 
 def _failed_completion(*, cause: Exception) -> MergeSchemaStepFailedError:
@@ -116,4 +118,26 @@ def test_refusal_for_schema_changes_of_the_default_branch_tells_the_user_to_make
         "cannot calculate them from the schema of the branch. The branch 'main' renamed the attributes 'color', "
         "'finish' of 'TestCar' so that one of them took the name that another one had. Make the changes of the branch "
         "'atlanta' again on a new branch, which starts with the current schema of the default branch."
+    )
+
+
+def test_final_check_with_a_failed_validation_and_one_that_could_not_run_gives_the_advice_of_each() -> None:
+    failure = describe_failed_rebase(
+        branch_name="atlanta",
+        error=MergeFinalCheckFailedError(
+            outcomes=[
+                failed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH, total=2),
+                errored_outcome(constraint_name="attribute.optional.update", path=SERIAL_OPTIONAL_PATH),
+            ],
+            differing_kinds=(),
+            step_timestamps=(),
+        ),
+    )
+
+    assert failure.rolled_back_text == (
+        "Failed to rebase branch 'atlanta': the final check failed. The validation attribute.unique.update of the "
+        "attribute 'serial' of 'InfraDevice' failed for 2 objects. The validation attribute.optional.update of the "
+        "attribute 'serial' of 'InfraDevice' could not run. The rebase was rolled back and the branch is unchanged. "
+        "Fix the objects that fail these validations, and rebase the branch again. Rebase the branch again to run the "
+        "validations that could not run."
     )

@@ -309,7 +309,6 @@ async def test_step_that_saves_the_schema_builds_its_candidate_on_the_registry_s
     (update,) = harness.executor.updates
     assert update.origin_schema is not harness.registry_schema
     assert update.origin_schema.get_hash() == harness.registry_schema.get_hash()
-    assert update.rollback_schema is update.origin_schema
     saved_device = update.candidate_schema.get(name=DEVICE, duplicate=False)
     assert saved_device.get_attribute(name="asset_tag").kind == "Text"
     assert saved_device.get_attribute(name="height").label == "Rack units"

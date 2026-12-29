@@ -85,6 +85,11 @@ class ApplicationScope:
         """Whether an application stores the `branched_from` that the branch of the user had before the operation."""
         return self.application_type is SchemaChangeApplicationType.REBASE
 
+    @property
+    def stores_validation_errors(self) -> bool:
+        """Whether a validation record stores the text of its error, which can hold a message of the database."""
+        return self.application_type is SchemaChangeApplicationType.MERGE
+
 
 def _record_properties(value: CypherValue, label: str) -> Mapping[str, CypherValue]:
     if not isinstance(value, dict):
@@ -255,7 +260,11 @@ class ApplicationStepValidationCreateQuery(Query):
 
 
 class MergeFinalValidationCreateQuery(Query):
-    """Create validation records that hang from an application directly, with no edge from an operation."""
+    """Create validation records that hang from an application directly, with no edge from an operation.
+
+    The positions given start at zero, and the positions stored continue after those of the records that the application
+    already has.
+    """
 
     name = "schema-change-merge-final-validation-create"
     type = QueryType.WRITE
@@ -269,10 +278,13 @@ class MergeFinalValidationCreateQuery(Query):
         query = (
             """
         MATCH (application:%(application_label)s {uuid: $application_id})
-        CALL (application) {
+        WITH application,
+            COUNT { (application)-[:%(application_has_validation)s]->(:%(validation_label)s) } AS nbr_stored
+        CALL (application, nbr_stored) {
             UNWIND $validations AS validation
             CREATE (record:%(validation_label)s)
             SET record = validation
+            SET record.position = nbr_stored + validation.position
             CREATE (application)-[:%(application_has_validation)s]->(record)
         }
         RETURN application.uuid AS application_id
@@ -828,6 +840,9 @@ class MergeApplicationRepository(MergeApplicationStore):
         self.serializer = serializer
         self.scope = scope
 
+    def _error_to_store(self, outcome: ValidationOutcome) -> str | None:
+        return outcome.error if self.scope.stores_validation_errors else None
+
     async def _write(self, query: Query) -> None:
         if self.db.is_transaction:
             # A failed statement aborts the caller's transaction, so only the caller that owns it can run it again.
@@ -1030,7 +1045,10 @@ class MergeApplicationRepository(MergeApplicationStore):
                 validations=[
                     self.serializer.validation_to_create_parameter(
                         record=build_validation_record(
-                            position=position, outcome=outcome, created_at=created_at, error=outcome.error
+                            position=position,
+                            outcome=outcome,
+                            created_at=created_at,
+                            error=self._error_to_store(outcome),
                         ),
                         causes=outcome.causes,
                     )
@@ -1046,9 +1064,10 @@ class MergeApplicationRepository(MergeApplicationStore):
     async def create_final_validation_records(
         self, *, application_id: str, validations: Sequence[ValidationOutcome]
     ) -> None:
-        """Create one validation record under an application for each outcome, with the index of the outcome as its position.
+        """Create one validation record under an application for each outcome, in their order.
 
-        No record is linked to an operation, whatever causes its outcome holds.
+        The positions continue after those of the records that the application already has. No record is linked to an
+        operation, whatever causes its outcome holds.
 
         Raises:
             QueryError: When the application is not stored.
@@ -1063,7 +1082,7 @@ class MergeApplicationRepository(MergeApplicationStore):
             validations=[
                 self.serializer.validation_to_properties(
                     record=build_validation_record(
-                        position=position, outcome=outcome, created_at=created_at, error=outcome.error
+                        position=position, outcome=outcome, created_at=created_at, error=self._error_to_store(outcome)
                     )
                 )
                 for position, outcome in enumerate(validations)
