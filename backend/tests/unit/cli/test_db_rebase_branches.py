@@ -10,6 +10,7 @@ from infrahub.cli.db import trigger_rebase_branches
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.graph import GRAPH_VERSION
+from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.rebase.errors import RebaseEndedByAnotherWorkerError, RebaseRolledBackError
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
@@ -48,14 +49,35 @@ class FailedRebaseCase:
     error: Exception
 
 
+@dataclass(frozen=True)
+class UnexpectedErrorCase(FailedRebaseCase):
+    printed_error: str
+    """What the last line of the printed traceback says."""
+
+
 REBASES_THAT_LEAVE_THE_BRANCH_UNCHANGED = [
     FailedRebaseCase(name="refused", error=RebaseRefusedError(ERROR_TEXT)),
     FailedRebaseCase(name="rolled_back", error=RebaseRolledBackError(ERROR_TEXT)),
 ]
 REBASES_THAT_EXIT_WITH_AN_ERROR = [
-    FailedRebaseCase(name="not_ended", error=RebaseNotEndedError(ERROR_TEXT)),
-    FailedRebaseCase(name="ended_by_another_worker", error=RebaseEndedByAnotherWorkerError(ERROR_TEXT)),
-    FailedRebaseCase(name="unexpected_error", error=RuntimeError(ERROR_TEXT)),
+    UnexpectedErrorCase(
+        name="not_ended",
+        error=RebaseNotEndedError(ERROR_TEXT),
+        printed_error=f"RebaseNotEndedError: {ERROR_TEXT}",
+    ),
+    UnexpectedErrorCase(
+        name="ended_by_another_worker",
+        error=RebaseEndedByAnotherWorkerError(ERROR_TEXT),
+        printed_error=f"RebaseEndedByAnotherWorkerError: {ERROR_TEXT}",
+    ),
+    UnexpectedErrorCase(
+        name="graph_migration_after_the_rebase",
+        error=MigrationFailureError(errors=[ERROR_TEXT, "The second node could not be migrated"]),
+        printed_error=f"MigrationFailureError: {ERROR_TEXT}; The second node could not be migrated",
+    ),
+    UnexpectedErrorCase(
+        name="unexpected_error", error=RuntimeError(ERROR_TEXT), printed_error=f"RuntimeError: {ERROR_TEXT}"
+    ),
 ]
 
 
@@ -129,7 +151,7 @@ async def test_upgrade_ends_without_an_error_after_a_rebase_that_left_its_branch
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REBASES_THAT_EXIT_WITH_AN_ERROR])
 async def test_upgrade_prints_the_error_and_exits_with_an_error_after_a_rebase_that_was_not_undone(
-    case: FailedRebaseCase,
+    case: UnexpectedErrorCase,
     unconnected_db: InfrahubDatabase,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -143,7 +165,7 @@ async def test_upgrade_prints_the_error_and_exits_with_an_error_after_a_rebase_t
         await trigger_rebase_branches(db=unconnected_db, branches=build_branches_to_rebase(), heartbeat=heartbeat)
 
     report = printed_words(capsys.readouterr().out)
-    assert f"{type(case.error).__name__}: {ERROR_TEXT}" in report
+    assert case.printed_error in report
     assert report.endswith(
         f"Rebased branch 'branch-1' (ID: None) FAILED {REPORT_OF_THE_NEXT_BRANCH} "
         "The rebase of 1 branch raised an unexpected error: branch-1. "
