@@ -12,7 +12,11 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema.basenode_schema import SchemaAttributePath
-from infrahub.core.validators.uniqueness.model import NodeUniquenessQueryRequestValued, QueryAttributePathValued
+from infrahub.core.validators.uniqueness.model import (
+    NodeUniquenessQueryRequestValued,
+    QueryAttributePathValued,
+    QueryRelationshipPathValued,
+)
 from infrahub.core.validators.uniqueness.query import TargetedUniquenessValidationQuery, UniquenessValidationQuery
 from tests.helpers.planner_statistics import refresh_planner_statistics
 
@@ -32,6 +36,7 @@ class Cars:
     """Cars of the default branch that all have the same color, in the order of their creation."""
 
     ids: list[str]
+    owner_id: str
     recolored_branch: Branch
     recolored_pairs: dict[str, str]
     """Each car with a new color on the branch, and the one other car that has the same new color."""
@@ -43,6 +48,20 @@ class TestUniquenessOfManyNodes:
         await car.new(db=db, name=name, nbr_seats=4, color=SHARED_COLOR, is_electric=True, owner=owner_id)
         await car.save(db=db)
         return car.get_id()
+
+    async def _conflicting_ids(
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        paths: list[QueryAttributePathValued | QueryRelationshipPathValued],
+    ) -> list[str]:
+        query = await UniquenessValidationQuery.init(
+            db=db,
+            branch=branch,
+            query_request=NodeUniquenessQueryRequestValued(kind="TestCar", unique_valued_paths=paths),
+        )
+        await query.execute(db=db)
+        return sorted(node_id for node_id, _ in query.get_violation_nodes())
 
     @pytest.fixture(scope="class")
     async def cars(
@@ -68,30 +87,46 @@ class TestUniquenessOfManyNodes:
                 await cars[car_id].save(db=db)
 
         await refresh_planner_statistics(db=db)
-        return Cars(ids=ids, recolored_branch=recolored_branch, recolored_pairs=recolored_pairs)
+        return Cars(
+            ids=ids, owner_id=owner.get_id(), recolored_branch=recolored_branch, recolored_pairs=recolored_pairs
+        )
 
     async def test_finds_every_node_with_the_value(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, cars: Cars
     ) -> None:
-        query = await UniquenessValidationQuery.init(
-            db=db,
-            branch=default_branch_scope_class,
-            query_request=NodeUniquenessQueryRequestValued(
-                kind="TestCar",
-                unique_valued_paths=[QueryAttributePathValued(attribute_name="color", value=SHARED_COLOR)],
-            ),
+        color = QueryAttributePathValued(attribute_name="color", value=SHARED_COLOR)
+
+        assert await self._conflicting_ids(db=db, branch=default_branch_scope_class, paths=[color]) == sorted(cars.ids)
+
+    async def test_finds_every_node_with_the_peer_and_the_value(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, cars: Cars
+    ) -> None:
+        car_schema = registry.schema.get("TestCar", branch=default_branch_scope_class)
+        owner = QueryRelationshipPathValued(
+            relationship_schema=car_schema.get_relationship("owner"),
+            peer_id=cars.owner_id,
+            attribute_name=None,
+            attribute_value=None,
         )
-        await query.execute(db=db)
+        color = QueryAttributePathValued(attribute_name="color", value=SHARED_COLOR)
 
-        assert sorted(query.get_violation_nodes()) == sorted((car_id, "TestCar") for car_id in cars.ids)
+        assert await self._conflicting_ids(db=db, branch=default_branch_scope_class, paths=[owner, color]) == sorted(
+            cars.ids
+        )
 
-    async def test_checks_every_changed_node(self, db: InfrahubDatabase, cars: Cars) -> None:
-        color = registry.schema.get("TestCar", branch=cars.recolored_branch).get_attribute("color")
+    @pytest.mark.parametrize("fields", [["color"], ["owner", "color"]], ids=["attribute", "relationship-and-attribute"])
+    async def test_checks_every_changed_node(self, db: InfrahubDatabase, cars: Cars, fields: list[str]) -> None:
+        car_schema = registry.schema.get("TestCar", branch=cars.recolored_branch)
         query = await TargetedUniquenessValidationQuery.init(
             db=db,
             branch=cars.recolored_branch,
             kind="TestCar",
-            constraint_elements=[SchemaAttributePath(attribute_schema=color)],
+            constraint_elements=[
+                SchemaAttributePath(attribute_schema=car_schema.get_attribute(field))
+                if field in car_schema.attribute_names
+                else SchemaAttributePath(relationship_schema=car_schema.get_relationship(field))
+                for field in fields
+            ],
             node_uuids=cars.ids,
         )
         await query.execute(db=db)

@@ -8,7 +8,6 @@ from infrahub.core import registry
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.query.path_details import GetPathDetailsBranchQuery
-from infrahub.core.schema.basenode_schema import SchemaAttributePath
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.node_creation import create_and_save
 
@@ -38,14 +37,17 @@ async def test_every_attribute_has_its_value_on_the_branch(
         await cars[car_id].save(db=db)
     await refresh_planner_statistics(db=db)
 
-    car_schema = registry.schema.get("TestCar", branch=branch)
-    schema_paths = [SchemaAttributePath(attribute_schema=car_schema.get_attribute(name)) for name in ("name", "color")]
+    schema_branch = registry.schema.get_schema_branch(name=branch.name)
+    schema_paths = [
+        schema_branch.get(name="TestCar", duplicate=False).parse_schema_path(path=path, schema=schema_branch)
+        for path in ("name__value", "color__value", "owner__name__value")
+    ]
     query = await GetPathDetailsBranchQuery.init(
         db=db, branch=branch, schema_kind="TestCar", schema_paths=schema_paths, updates_only=False, offset=0, limit=1000
     )
     await query.execute(db=db)
 
     assert query.get_result_map(schema_paths) == {
-        unchanged_car_id: ["car-0", "#111111"],
-        **{car_id: [f"renamed-{index}", "#222222"] for index, car_id in enumerate(changed_car_ids)},
+        unchanged_car_id: ["car-0", "#111111", "John"],
+        **{car_id: [f"renamed-{index}", "#222222", "John"] for index, car_id in enumerate(changed_car_ids)},
     }
