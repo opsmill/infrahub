@@ -1,4 +1,4 @@
-# Cypher Runtimes and Row Order
+# Cypher Runtimes, Row Order and Memory
 
 > Part of: `dev/knowledge/backend/` | Related: [Query Pattern](query-pattern.md), [Testing](testing.md)
 
@@ -47,6 +47,43 @@ MATCH (n)-[:IS_PART_OF]->(:Root)
 WITH n, r ORDER BY r.branch_level DESC, r.from DESC
 WITH n, head(collect(r)) AS latest_edge
 ```
+
+## What the parallel runtime keeps in memory
+
+Do not group by a variable that has many values for each row inside a `CALL` subquery. The parallel runtime keeps the groups of every row in memory until the query ends, where the pipelined and slotted runtimes release them after each row. The memory then grows with the number of rows times the number of groups in each, and the query can fail with `MemoryPoolOutOfMemoryError`.
+
+Measured on Neo4j 2026.05 Enterprise, with 50,000 nodes that have 10 attributes each, as the memory compared with the same query without the grouping:
+
+| Query shape in the subquery | Pipelined | Parallel |
+|---|---|---|
+| `WITH attr, head(collect(...))`, one group for each attribute | Same | About 10 times |
+| `WITH collect(...)`, one list for each node | Same | Same |
+
+Collect the ordered rows of the node in one list, and take what you need from the list:
+
+```cypher
+// ❌ one group for each attribute of each node
+CALL (n) {
+    MATCH (n)-[r:HAS_ATTRIBUTE]->(attr:Attribute)
+    WITH attr, r ORDER BY r.branch_level DESC, r.from DESC
+    WITH attr, head(collect(r)) AS latest
+    WHERE latest.status = "active"
+    RETURN attr LIMIT 1
+}
+// ✅ one list for each node: the first active edge that is the newest of its attribute
+CALL (n) {
+    MATCH (n)-[r:HAS_ATTRIBUTE]->(attr:Attribute)
+    WITH attr, r ORDER BY r.branch_level DESC, r.from DESC
+    WITH collect([attr, r.status]) AS edges
+    WITH head([idx IN range(0, size(edges) - 1)
+        WHERE edges[idx][1] = "active" AND none(newer IN edges[0..idx] WHERE newer[0] = edges[idx][0])
+        | edges[idx][0]]) AS attr
+    WHERE attr IS NOT NULL
+    RETURN attr
+}
+```
+
+The list compares each edge with the newer ones, so use this shape for a list that stays short, such as the attributes of one node.
 
 ## What the pipelined runtime can fail after a write in the same transaction
 
@@ -131,5 +168,6 @@ Run the component tests of the query with it, in one process so that the summary
 PYTHONPATH=/tmp/parallel-runtime-plugin uv run pytest -p parallel_runtime -n 0 backend/tests/component/<module>.py
 ```
 
+- To check the memory of a query, run a benchmark that uses the `check_peak_memory` fixture the same way: [Limit the memory of Neo4j](../../guides/backend/writing-benchmarks.md#limit-the-memory-of-neo4j).
 - Check in the summary that the query ran on `parallel`. A query that runs inside `db.start_transaction()`, or that is not a read query, stays on `default`.
 - Check the query text as well. With the few nodes that a component test creates, the parallel runtime usually keeps the order: with the `ORDER BY`, then `MATCH` shape, 100 nodes or fewer kept the order in 10 runs out of 10. A passing run therefore does not prove that the query keeps its order on a production graph.
