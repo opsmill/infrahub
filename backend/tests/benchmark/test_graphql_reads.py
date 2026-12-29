@@ -84,6 +84,23 @@ def test_list_ordered_by_attribute(run_graphql: Callable[..., Any], fleet: Fleet
     run_graphql(source=query, check=check, variables=LIMIT)
 
 
+def test_list_ordered_by_attribute_of_related_node(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
+    """Many cars share an owner, so the name of an owner sorts all the cars of that owner."""
+    query = """
+    query ($limit: Int) {
+        TestCar(limit: $limit, order: {by: [{field: "owner__name__value", direction: DESC}]}) {
+            edges { node { id owner { node { id name { value } } } } }
+        }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        owner_names = [edge["node"]["owner"]["node"]["name"]["value"] for edge in data["TestCar"]["edges"]]
+        assert owner_names == [max(fleet.owner_names)] * PAGE_SIZE
+
+    run_graphql(source=query, check=check, variables=LIMIT)
+
+
 def test_list_with_attribute_metadata(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
     """Reading the properties of an attribute, which adds the metadata of every attribute to the query."""
     query = """
