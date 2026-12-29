@@ -1,0 +1,1 @@
+Fixed slow lists and counts filtered by a part of a text attribute, as the column filters of the list view do, or by an attribute of `parent` or `children`, when few results match; a part of a text needs three consecutive characters without accents to be found faster.

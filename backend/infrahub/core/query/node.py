@@ -2262,8 +2262,8 @@ WITH %(tracked_vars)s,
         MATCH (n:%(node_kind)s)%(path_to_indexed_vertex)s(%(indexed_vertex)s)
         WITH DISTINCT n
         """ % {
-            "indexed_vertex_match": index_start.indexed_vertex_match,
-            "indexed_vertex": index_start.indexed_vertex.name,
+            "indexed_vertex_match": index_start.lookup.match,
+            "indexed_vertex": index_start.lookup.vertex.name,
             "node_kind": self.schema.kind,
             "path_to_indexed_vertex": index_start.path_to_indexed_vertex,
         }

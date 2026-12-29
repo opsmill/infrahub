@@ -266,6 +266,67 @@ LIST_RESULT_TEST_CASES: list[ListResultTestCase] = [
         filters={"owner__ids": ["john"], "name__value": "renamed"},
         expected=["car-1"],
         partial_match=True,
+        index_starts=2,
+    ),
+    ListResultTestCase(
+        name="partial_value_in_another_case",
+        filters={"name__value": "CAR-1"},
+        expected=["car-1", "car-10", "car-11"],
+        partial_match=True,
+    ),
+    ListResultTestCase(
+        name="partial_old_value_of_renamed_node",
+        filters={"name__value": "ar-1-ren"},
+        expected=[],
+        partial_match=True,
+        at_before_changes=True,
+    ),
+    ListResultTestCase(
+        name="partial_value_of_node_deleted_on_branch",
+        filters={"name__value": "car-4"},
+        expected=[],
+        branch=BRANCH,
+        partial_match=True,
+    ),
+    ListResultTestCase(
+        name="partial_value_of_node_created_on_branch",
+        filters={"name__value": "Branch"},
+        expected=["car-branch"],
+        branch=BRANCH,
+        partial_match=True,
+    ),
+    ListResultTestCase(
+        name="partial_value_that_no_node_holds",
+        filters={"name__value": "missing"},
+        expected=[],
+        partial_match=True,
+    ),
+    ListResultTestCase(
+        name="partial_value_and_list_of_values",
+        filters={"name__value": "car", "color__values": ["#111111", "#222222"]},
+        expected=["car-0"],
+        partial_match=True,
+        index_starts=2,
+    ),
+    ListResultTestCase(
+        name="partial_value_of_a_number",
+        filters={"nbr_seats__value": 2},
+        expected=["car-0", "car-1"],
+        partial_match=True,
+        index_starts=0,
+    ),
+    ListResultTestCase(
+        name="partial_attribute_of_peer",
+        filters={"owner__name__value": "OHN"},
+        expected=["car-0", "car-1"],
+        partial_match=True,
+    ),
+    ListResultTestCase(
+        name="partial_new_value_of_peer_renamed_on_branch",
+        filters={"owner__name__value": "john-RE"},
+        expected=["car-0", "car-1", "car-branch"],
+        branch=BRANCH,
+        partial_match=True,
     ),
     ListResultTestCase(
         name="value_and_peer_attribute",
@@ -323,6 +384,7 @@ class IndexStartSelectionTestCase:
     """Relationship filters name the persons, the test replaces the names with ids."""
     expected: str | None
     """The filter the list query enters from, None when it reads every node of the kind."""
+    partial_match: bool = False
 
 
 INDEX_START_SELECTION_TEST_CASES: list[IndexStartSelectionTestCase] = [
@@ -381,6 +443,24 @@ INDEX_START_SELECTION_TEST_CASES: list[IndexStartSelectionTestCase] = [
         name="values_with_as_many_edges_as_the_name_of_the_peer_with_most_nodes",
         filters={"owner__name__value": "fleet", "name__values": ["car-0", "car-2"]},
         expected="name__values",
+    ),
+    IndexStartSelectionTestCase(
+        name="partial_value_of_one_node", filters={"name__value": "AR-0"}, expected="name__value", partial_match=True
+    ),
+    IndexStartSelectionTestCase(
+        name="partial_value_of_every_node", filters={"name__value": "car-"}, expected=None, partial_match=True
+    ),
+    IndexStartSelectionTestCase(
+        name="partial_attribute_of_peer_with_few_nodes",
+        filters={"owner__name__value": "JAN"},
+        expected="owner__name__value",
+        partial_match=True,
+    ),
+    IndexStartSelectionTestCase(
+        name="partial_attribute_of_peer_with_most_nodes",
+        filters={"owner__name__value": "FLE"},
+        expected=None,
+        partial_match=True,
     ),
 ]
 
@@ -513,7 +593,18 @@ BUILD_QUERY_COUNT_TEST_CASES: list[BuildQueryCountTestCase] = [
         expected={"node_get_list_index_start": 1},
     ),
     BuildQueryCountTestCase(name="no_filter", filters=None, expected={}),
-    BuildQueryCountTestCase(name="partial_value", filters={"name__value": "car"}, expected={}, partial_match=True),
+    BuildQueryCountTestCase(
+        name="partial_value",
+        filters={"name__value": "car"},
+        expected={"node_get_list_index_start": 1},
+        partial_match=True,
+    ),
+    BuildQueryCountTestCase(
+        name="partial_value_too_short_for_the_index",
+        filters={"name__value": "ca"},
+        expected={},
+        partial_match=True,
+    ),
     BuildQueryCountTestCase(
         name="value_with_node_ids", filters={"ids": ["car-0", "car-2"], "name__value": "car-0"}, expected={}
     ),
@@ -620,6 +711,7 @@ class TestNodeGetListQueryIndexStart:
             branch=index_start_data.main,
             schema=db.schema.get_node_schema(name="TestCar", branch=index_start_data.main),
             filters=filters,
+            partial_match=test_case.partial_match,
         )
 
         # Every filter of these cases has an index start, so the positions follow the order of the filters.
