@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 
 REBASE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and rebase the branch again."
-"""What a user does about the failed validations of the schema changes of a rebase."""
+"""What a user does about the failed validations of a rebase, before its first write or after its last step."""
 
 REBASE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Rebase the branch again to save them."
 """What a user does when Infrahub refused a rebase and could not store what its validations found."""
@@ -83,7 +83,11 @@ def describe_failed_rebase(*, branch_name: str, error: BaseException) -> RebaseF
         )
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         failed = f"{failed}: {error.message}"
-    return RebaseFailure(reason=f"{failed.removesuffix('.')}.")
+    has_failed_validations = isinstance(error, MergeFinalCheckFailedError) and bool(error.outcomes)
+    return RebaseFailure(
+        reason=f"{failed.removesuffix('.')}.",
+        advice=REBASE_REFUSED_BY_VALIDATIONS_ADVICE if has_failed_validations else REBASE_AGAIN_ADVICE,
+    )
 
 
 def refuse_rebase_for_data_constraints(

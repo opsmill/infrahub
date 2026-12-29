@@ -25,6 +25,7 @@ from tests.adapters.workflow import WorkflowRecorder
 from tests.component.core.rebase.helpers import USER_ID, build_context, plan_rebase
 from tests.helpers.branch_edges import read_edges
 from tests.helpers.branch_rebase import rebase_branch_graph
+from tests.helpers.final_check_doubles import RecordingFinalCheck
 from tests.helpers.schema_load import (
     attribute_id,
     kind_definition,
@@ -117,6 +118,7 @@ class TestSaveOfASchemaDifferenceOnARebasedBranch:
             schema_comparer=SchemaCandidateComparer(),
             schema_manager=registry.schema,
             branch=branch,
+            data_check=RecordingFinalCheck(),
         ).check(
             application_id=APPLICATION_ID,
             gate_result=MergeSchemaGateResult(plan=plan, application_id=APPLICATION_ID, step_ids=()),

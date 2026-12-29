@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -198,7 +198,7 @@ async def test_refusal_for_a_data_constraint_names_each_validation_that_did_not_
     )
     assert rebase.stored_validations() == (
         {"step-0": [], "step-1": []},
-        [SERIAL_HAS_DUPLICATES, SERIAL_IS_SET, replace(SERIAL_NOT_CHECKED, error=None)],
+        [SERIAL_HAS_DUPLICATES, SERIAL_IS_SET, SERIAL_NOT_CHECKED],
     )
     (closing,) = rebase.store.calls_of(CLOSE_MERGE_APPLICATION)
     assert closing["error"] == raised.value.message
