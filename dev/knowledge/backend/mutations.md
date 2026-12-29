@@ -334,6 +334,8 @@ The helpers are in `graphql/mutations/main.py`:
   (`tests/unit/graphql/mutations/test_main.py`) fails for a class that does not define it. The mutation of a kind,
   generated from a class, takes the answer of that class. `InfrahubMutation`,
   `InfrahubIPAddressMutation` and `InfrahubIPPrefixMutation` return `True`, the other classes return `False`.
+  The update of a generic kind, such as `CoreProfileUpdate`, comes from `InfrahubMutation` and runs no code of the
+  classes of the kinds below it, so it returns `True` also when such a class returns `False`.
   `GraphQLSchemaManager.change_check_gets_every_write()` gives the answer for a mutation name, and `False` for a
   mutation that is not the mutation of a kind. The `ObjectPermission` checker passes `True` only when every mutation
   of a kind in the query gives `True`, because the permissions of the kinds that a mutation changes through its peers
