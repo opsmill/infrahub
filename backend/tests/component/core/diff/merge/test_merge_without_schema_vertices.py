@@ -105,7 +105,6 @@ async def _load_operations(db: InfrahubDatabase, branch: Branch, operations: Seq
     await coordinator.execute(
         branch=branch,
         origin_schema=branch_schema,
-        rollback_schema=branch_schema,
         candidate_schema=candidate.schema,
         at=Timestamp(),
         diff=candidate.validation.diff,

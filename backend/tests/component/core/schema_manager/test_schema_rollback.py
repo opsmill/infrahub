@@ -138,7 +138,6 @@ class TestSchemaUpdateAndRollback:
         await coordinator.execute(
             branch=default_branch,
             origin_schema=original_schema_copy,
-            rollback_schema=original_schema_copy,
             candidate_schema=updated_schema_branch,
             at=schema_update_at,
             diff=diff,
@@ -274,7 +273,6 @@ class TestSchemaUpdateAndRollback:
             await coordinator.execute(
                 branch=default_branch,
                 origin_schema=origin_schema_copy,
-                rollback_schema=origin_schema_copy,
                 candidate_schema=candidate_schema,
                 at=Timestamp(),
                 diff=diff,
@@ -334,7 +332,6 @@ class TestSchemaUpdateAndRollback:
             await coordinator.execute(
                 branch=default_branch,
                 origin_schema=origin_schema,
-                rollback_schema=origin_schema,
                 candidate_schema=candidate_schema,
                 at=Timestamp(),
                 diff=diff,
@@ -397,7 +394,6 @@ class TestSchemaUpdateAndRollback:
             await coordinator.execute(
                 branch=default_branch,
                 origin_schema=origin_schema,
-                rollback_schema=origin_schema,
                 candidate_schema=candidate_schema,
                 at=Timestamp(),
                 diff=diff,
