@@ -300,7 +300,7 @@ Be sure to replace the placeholder values with your actual values. See the [conf
 
 #### Accept the Infrahub license agreement
 
-After you review the [terms](#before-you-start), set `infrahub.licenseAgreement` in your values file. The chart passes it to the API server, the task workers and the upgrade job. A Secret alone cannot satisfy the chart check. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
+After you review the [terms](#before-you-start), set `infrahub.licenseAgreement` in your values file. The chart passes it to the API server, the task workers and the upgrade job. The chart checks only the Helm values, so the installation fails if you set the agreement only in a Kubernetes Secret. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
 
 ```yaml
 infrahub:
@@ -380,7 +380,7 @@ helm install infrahub -f values.yml path/to/infrahub-enterprise/chart
 Verify the installation by checking that all pods are running:
 
 ```bash
-kubectl get pods -l app=infrahub
+kubectl get pods
 ```
 
 :::

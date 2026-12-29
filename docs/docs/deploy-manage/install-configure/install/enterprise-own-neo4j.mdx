@@ -140,6 +140,8 @@ The connection settings and their defaults:
 
 When Neo4j runs as a cluster, set `INFRAHUB_DB_PROTOCOL` to `neo4j`, so that Infrahub discovers the cluster members and routes reads and writes to them. To list the members in `INFRAHUB_DB_ADDRESS`, follow one of the two methods in [Connecting Infrahub to a Neo4j cluster](../production-deployment/high-availability.mdx#connecting-infrahub-to-a-neo4j-cluster).
 
+To encrypt the connection to Neo4j, set `INFRAHUB_DB_TLS_ENABLED` to `true` for the API server and the task workers. Infrahub does not encrypt the connection by default, and setting a CA bundle does not turn encryption on.
+
 When `INFRAHUB_DB_TLS_CA_FILE` is not set, Infrahub trusts the CA bundle in `INFRAHUB_TLS_CA_BUNDLE`, or the system trust store of the container if that is not set either. If a private certificate authority signed the Neo4j certificate, mount its CA bundle and set one of the two settings, as described in [Trust a private CA](../production-deployment/private-ca.mdx).
 
 ## Step 4: Install the chart and check the pods
