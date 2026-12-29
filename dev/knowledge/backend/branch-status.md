@@ -31,8 +31,8 @@ The edges of a branch carry its name and not its ID, so a deletion can only find
 - The name stays taken until the deletion removes the `Branch` node, which is its last step.
 - `BRANCH_DELETE` carries the ID of the branch. The flow stops when the branch that has the name now has another ID. A run queued by an earlier release carries no ID and works by name only.
 - Two deletions of one name run one after the other, under the `branch_delete` lock. The second one finds that the `Branch` node is gone and removes no data. When a worker dies during a deletion, a new attempt waits until `CLEAN_UP_DEADLOCKS` releases the lock, after `INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS` (15 minutes by default).
-- The tasks that follow a deletion run after the name is free, so two of them look up which branch has it. `cancel_proposed_changes_branch` cancels only what was created before the new branch, and `git_branch_delete` keeps the Git branch when the new branch syncs with Git.
-- Releases before the name stayed taken could store a `DELETING` branch and a live branch with one name. `Branch.get_by_name` returns the live one, and deleting the other one removes only its `Branch` node, because the data of the two cannot be told apart. Deleting the live one removes both nodes.
+- The tasks that follow a deletion run after the name is free. `cancel_proposed_changes_branch` cancels only the proposed changes created before the deletion, and `git_branch_delete` keeps the Git branch when a branch that syncs with Git has the name, because that can only be a new one.
+- Releases before the name stayed taken could store a `DELETING` branch and a live branch with one name, and their data cannot be told apart. `Branch.get_by_name` returns the live one, and migration 075 leaves both in place. Once the live one is deleted, the name stays taken until the other one is deleted too.
 
 Two tasks still work by name only: `branch-purge-tasks`, which removes the ended flow runs of the branch, and a pending delivery that was asked to delete a Git branch (`delete_source_git_branch`, see [git-push-queue.md](git-push-queue.md#the-kept-source-branch)).
 

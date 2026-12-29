@@ -51,7 +51,7 @@ class TestDeleteBranchGitWorkflow(TestInfrahubApp):
             mock_submit.assert_any_call(
                 workflow=GIT_REPOSITORIES_DELETE_BRANCH,
                 context=ANY,
-                parameters={"branch": branch.name, "branch_id": branch.id},
+                parameters={"branch": branch.name},
             )
 
     async def test_git_deletion_not_triggered_when_config_disabled(
@@ -109,7 +109,7 @@ class TestDeleteBranchGitWorkflow(TestInfrahubApp):
             mock_submit.assert_any_call(
                 workflow=GIT_REPOSITORIES_DELETE_BRANCH,
                 context=ANY,
-                parameters={"branch": branch.name, "branch_id": branch.id},
+                parameters={"branch": branch.name},
             )
 
     async def test_git_deletion_not_triggered_when_delete_from_git_false_and_config_disabled(

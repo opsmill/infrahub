@@ -12,9 +12,9 @@ from infrahub.core.query.branch import (
     DeleteBranchAgnosticRelationshipsQuery,
     DeleteBranchEdgesQuery,
     DeleteBranchReservedAttributesQuery,
-    DeleteBranchVertexQuery,
 )
 from infrahub.core.query.branch_agnostic_retirement import RetireBranchAgnosticFieldsQuery
+from infrahub.core.query.standard_node import StandardNodeDeleteQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
@@ -85,22 +85,13 @@ class BranchDataDeleter:
         if await Branch.get(id=str(branch.uuid), db=self.db) is None:
             return BranchDeleteResult(branch_deleted=False, edges_removed=0)
 
-        # Earlier releases accepted the name of an unfinished delete, so its data can be mixed with that of a live branch.
-        name_is_in_use = branch.status == BranchStatus.DELETING and bool(
-            await Branch.get_list(db=self.db, name=branch.name, limit=1)
-        )
-
         if branch.status != BranchStatus.DELETING:
             branch.status = BranchStatus.DELETING
             await branch.save(db=self.db)
 
-        edges_removed = 0
-        if name_is_in_use:
-            self.log.info(f"Kept the data of branch '{branch.name}', because a live branch has the same name")
-        else:
-            edges_removed = await self.delete_branch_data(branch_name=branch.name, user_id=user_id)
+        edges_removed = await self.delete_branch_data(branch_name=branch.name, user_id=user_id)
 
-        query = await DeleteBranchVertexQuery.init(db=self.db, branch_name=branch.name, branch_id=str(branch.uuid))
+        query = await StandardNodeDeleteQuery.init(db=self.db, node=branch)
         await query.execute(db=self.db)
         branch_deleted = query.stats.get_counter("nodes_deleted") > 0
 

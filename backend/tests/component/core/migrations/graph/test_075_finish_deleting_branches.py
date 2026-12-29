@@ -135,7 +135,6 @@ async def test_migration_075_keeps_a_live_branch_with_the_name_of_an_unfinished_
     execution_result = await Migration075().execute(migration_input=MigrationInput(db=db))
 
     assert not execution_result.errors
-    assert await Branch.get(id=str(stalled_branch.uuid), db=db) is None
     stored = await Branch.get_by_name(db=db, name=live_branch.name, ignore_deleting=False)
     assert (stored.uuid, stored.status) == (live_branch.uuid, BranchStatus.OPEN)
     retrieved = await NodeManager.get_one(db=db, branch=live_branch, id=node_on_live.id, raise_on_error=True)

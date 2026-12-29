@@ -7,6 +7,7 @@ from tests.helpers.test_app import TestInfrahubApp
 from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
+from infrahub.core.timestamp import current_timestamp
 from infrahub.proposed_change.tasks import cancel_proposed_changes_branch
 
 if TYPE_CHECKING:
@@ -36,7 +37,7 @@ class TestCancelProposedChangesOfDeletedBranch(TestInfrahubApp):
         await _open_proposed_change(client=client, branch_name=branch.name, name="before the deletion")
         await BranchDataDeleter(db=db, batch_size=100).delete(branch=branch)
 
-        await cancel_proposed_changes_branch(branch_name=branch.name, branch_id=str(branch.uuid))
+        await cancel_proposed_changes_branch(branch_name=branch.name)
 
         assert await _get_states(client=client, branch_name=branch.name) == {"before the deletion": "canceled"}
 
@@ -46,14 +47,15 @@ class TestCancelProposedChangesOfDeletedBranch(TestInfrahubApp):
         deleted = await create_branch(branch_name="cancel-recreated", db=db)
         await _open_proposed_change(client=client, branch_name=deleted.name, name="before the deletion")
         await BranchDataDeleter(db=db, batch_size=100).delete(branch=deleted)
+        deleted_at = current_timestamp()
         await create_branch(branch_name=deleted.name, db=db)
 
-        await cancel_proposed_changes_branch(branch_name=deleted.name, branch_id=str(deleted.uuid))
+        await cancel_proposed_changes_branch(branch_name=deleted.name, created_before=deleted_at)
         assert await _get_states(client=client, branch_name=deleted.name) == {"before the deletion": "canceled"}
 
         # Infrahub accepts one open proposed change per branch name, so the first one has to be canceled before this one.
         await _open_proposed_change(client=client, branch_name=deleted.name, name="after the deletion")
-        await cancel_proposed_changes_branch(branch_name=deleted.name, branch_id=str(deleted.uuid))
+        await cancel_proposed_changes_branch(branch_name=deleted.name, created_before=deleted_at)
 
         assert await _get_states(client=client, branch_name=deleted.name) == {
             "before the deletion": "canceled",

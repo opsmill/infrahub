@@ -15,10 +15,13 @@ if TYPE_CHECKING:
 console = get_migration_console()
 
 
-class DeletingBranchesQuery(Query):
-    """Find the branches whose delete never finished."""
+class DeletingBranchNamesQuery(Query):
+    """Find the branches whose delete never finished, except where a live branch has the same name.
 
-    name: str = "deleting_branches"
+    Data is stored under the branch name, so finishing such a delete would remove the data of the live branch.
+    """
+
+    name: str = "deleting_branch_names"
     insert_return: bool = False
     type: QueryType = QueryType.READ
 
@@ -26,20 +29,19 @@ class DeletingBranchesQuery(Query):
         query = """
 MATCH (b:Branch)
 WHERE b.status = $deleting_status
-RETURN b.uuid AS branch_id, b.name AS branch_name
+AND NOT EXISTS {
+    MATCH (live:Branch {name: b.name})
+    WHERE live.status <> $deleting_status
+}
+RETURN b.name AS branch_name
         """
         self.params["deleting_status"] = BranchStatus.DELETING.value
         self.add_to_query(query)
-        self.update_return_labels(["branch_id", "branch_name"])
-        self.order_by = ["branch_name", "branch_id"]
+        self.update_return_labels("branch_name")
+        self.order_by = ["branch_name"]
 
-    def get_branch_names_by_id(self) -> dict[str, str]:
-        return {
-            result.get_as_type(label="branch_id", return_type=str): result.get_as_type(
-                label="branch_name", return_type=str
-            )
-            for result in self.get_results()
-        }
+    def get_branch_names(self) -> list[str]:
+        return [result.get_as_type(label="branch_name", return_type=str) for result in self.get_results()]
 
 
 class Migration075(ArbitraryMigration):
@@ -66,28 +68,25 @@ class Migration075(ArbitraryMigration):
         db = migration_input.db
 
         try:
-            branches_query = await DeletingBranchesQuery.init(db=db)
-            await branches_query.execute(db=db)
-            branch_names = branches_query.get_branch_names_by_id()
+            names_query = await DeletingBranchNamesQuery.init(db=db)
+            await names_query.execute(db=db)
+            branch_names = names_query.get_branch_names()
         except Exception as exc:  # noqa: BLE001 - a lookup failure is reported, never raised out of a migration
             return MigrationResult(errors=[f"Unable to look up branches in the DELETING state: {exc}"])
 
         if not branch_names:
             return MigrationResult()
 
-        console.log(f"Found {len(branch_names)} branch(es) left in the DELETING state: {list(branch_names.values())}")
+        console.log(f"Found {len(branch_names)} branch(es) left in the DELETING state: {branch_names}")
 
         # One branch failing must not hide the others: each is deleted in its own right, and the
         # names of those that failed are reported so a re-run has something to act on.
         errors: list[str] = []
         deleter = self.build_deleter(db=db)
-        for branch_id, branch_name in branch_names.items():
+        for branch_name in branch_names:
             console.log(f"Cleaning up branch '{branch_name}' left in the DELETING state...")
             try:
-                branch = await Branch.get(id=branch_id, db=db)
-                if branch is None:
-                    console.log(f"Branch '{branch_name}' was already gone.")
-                    continue
+                branch = await Branch.get_by_name(db=db, name=branch_name, ignore_deleting=False)
                 delete_result = await deleter.delete(branch=branch, user_id=migration_input.user_id)
             except Exception as exc:  # noqa: BLE001 - see the comment above: one branch must not hide the others
                 console.log(f"Branch '{branch_name}' could not be deleted: {exc}")

@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass
+from unittest.mock import ANY
 from uuid import uuid4
 
 import pytest
@@ -126,10 +127,10 @@ async def test_delete_runs_post_delete_work(context: InfrahubContext) -> None:
     assert data_deleter.deleted == [branch.name]
     assert [type(event) for event in events.events] == [BranchDeletedEvent]
     assert [call["parameters"] for call in workflow.get_submit_calls_for(BRANCH_CANCEL_PROPOSED_CHANGES)] == [
-        {"branch_name": branch.name, "branch_id": str(branch.uuid)}
+        {"branch_name": branch.name, "created_before": ANY}
     ]
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
-        {"branch": branch.name, "branch_id": str(branch.uuid)}
+        {"branch": branch.name}
     ]
 
 
@@ -174,7 +175,7 @@ async def test_delete_from_git_survives_losing_the_race(context: InfrahubContext
     await orchestrator.delete(branch=branch, context=context, delete_from_git=True)
 
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
-        {"branch": branch.name, "branch_id": str(branch.uuid)}
+        {"branch": branch.name}
     ]
     # Still nothing that belongs to the winning attempt.
     assert events.events == []
@@ -201,7 +202,7 @@ async def test_delete_git_branch_after_merge_setting_deletes_without_an_explicit
     await orchestrator.delete(branch=branch, context=context, delete_from_git=False)
 
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
-        {"branch": branch.name, "branch_id": str(branch.uuid)}
+        {"branch": branch.name}
     ]
 
 

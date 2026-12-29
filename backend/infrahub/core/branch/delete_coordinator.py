@@ -2,34 +2,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub.core.branch.models import Branch
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.timestamp import current_timestamp
 from infrahub.events.branch_action import BranchDeletedEvent
 from infrahub.events.models import EventMeta
-from infrahub.exceptions import BranchNotFoundError, ValidationError
+from infrahub.exceptions import ValidationError
 from infrahub.workflows.catalogue import BRANCH_CANCEL_PROPOSED_CHANGES, GIT_REPOSITORIES_DELETE_BRANCH
 
 if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch.data_deleter import BranchDataDeleterInterface, BranchDeleteResult, LoggerInterface
-    from infrahub.database import InfrahubDatabase
+    from infrahub.core.branch.models import Branch
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
-
-
-async def get_branch_reusing_name(db: InfrahubDatabase, name: str, branch_id: str | None) -> Branch | None:
-    """Return the branch that has the name of the branch `branch_id` without being that branch.
-
-    Without a `branch_id`, which a request queued by an earlier release does not carry, it returns None.
-    """
-    if branch_id is None:
-        return None
-    try:
-        branch = await Branch.get_by_name(db=db, name=name, ignore_deleting=False)
-    except BranchNotFoundError:
-        return None
-    return branch if str(branch.uuid) != branch_id else None
 
 
 class DiffFreezerInterface(Protocol):
@@ -90,33 +76,38 @@ class BranchDeleteOrchestrator:
         # A concurrent delete that outlived this one would remove the data of a new branch with the same name.
         # The work that follows stays under the lock, because a failed release raises and a retry finds no branch.
         async with self.lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
-            result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
+            return await self._delete_and_submit_follow_ups(
+                branch=branch, context=context, delete_from_git=delete_from_git, proposed_change_id=proposed_change_id
+            )
 
-            if result.branch_deleted:
-                await self.workflow.submit_workflow(
-                    workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
-                    context=context,
-                    parameters={"branch_name": branch.name, "branch_id": str(branch.uuid)},
-                )
-                await self.event_service.send(
-                    event=BranchDeletedEvent(
-                        branch_name=branch.name,
-                        branch_id=str(branch.uuid),
-                        sync_with_git=branch.sync_with_git,
-                        meta=EventMeta.from_context(context=context.to_event_context(), branch=self.global_branch),
-                        proposed_change_id=proposed_change_id,
-                    )
-                )
-            else:
-                # Another attempt removed the branch, so the work above is already its responsibility.
-                self.log.info(f"Branch '{branch.name}' was already deleted")
+    async def _delete_and_submit_follow_ups(
+        self, branch: Branch, context: InfrahubContext, delete_from_git: bool, proposed_change_id: str | None
+    ) -> BranchDeleteResult:
+        result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
 
-            # Always execute in case concurrent delete process with delete_from_git=False won the delete race.
-            if (self.delete_git_branch_after_merge or delete_from_git) and branch.sync_with_git:
-                await self.workflow.submit_workflow(
-                    workflow=GIT_REPOSITORIES_DELETE_BRANCH,
-                    context=context,
-                    parameters={"branch": branch.name, "branch_id": str(branch.uuid)},
+        if result.branch_deleted:
+            await self.workflow.submit_workflow(
+                workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
+                context=context,
+                parameters={"branch_name": branch.name, "created_before": current_timestamp()},
+            )
+            await self.event_service.send(
+                event=BranchDeletedEvent(
+                    branch_name=branch.name,
+                    branch_id=str(branch.uuid),
+                    sync_with_git=branch.sync_with_git,
+                    meta=EventMeta.from_context(context=context.to_event_context(), branch=self.global_branch),
+                    proposed_change_id=proposed_change_id,
                 )
+            )
+        else:
+            # Another attempt removed the branch, so the work above is already its responsibility.
+            self.log.info(f"Branch '{branch.name}' was already deleted")
+
+        # Always execute in case concurrent delete process with delete_from_git=False won the delete race.
+        if (self.delete_git_branch_after_merge or delete_from_git) and branch.sync_with_git:
+            await self.workflow.submit_workflow(
+                workflow=GIT_REPOSITORIES_DELETE_BRANCH, context=context, parameters={"branch": branch.name}
+            )
 
         return result
