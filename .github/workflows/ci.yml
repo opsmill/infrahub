@@ -38,9 +38,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.changes.outputs.backend_all }}
+      backend_generated: ${{ steps.changes.outputs.backend_generated }}
       documentation: ${{ steps.changes.outputs.documentation_all }}
       documentation_generated: ${{ steps.changes.outputs.documentation_generated_all }}
-      release: ${{ steps.changes.outputs.release_all }}
       frontend: ${{ steps.changes.outputs.frontend_all }}
       e2e: ${{ steps.changes.outputs.e2e_all }}
       demo: ${{ steps.changes.outputs.demo_files }}
@@ -70,6 +70,7 @@ jobs:
           # The default base would include every change since develop diverged from stable.
           base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before || '' }}
           ref: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha || '' }}
+          predicate-quantifier: some-with-excludes
           filters: .github/file-filters.yml
 
   # ------------------------------------------ All Linter  ------------------------------------------
@@ -909,9 +910,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.backend == 'true' ||
-      needs.files-changed.outputs.documentation == 'true' ||
-      needs.files-changed.outputs.error_catalogue == 'true')
+      needs.files-changed.outputs.backend_generated == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: ubuntu-latest
     steps:
@@ -1090,7 +1089,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.release == 'true') || (needs.files-changed.outputs.documentation == 'true')
+      needs.files-changed.outputs.documentation == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 5
@@ -1127,8 +1126,7 @@ jobs:
       always() && !cancelled() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.python == 'true' ||
-      needs.files-changed.outputs.documentation == 'true')
+      needs.files-changed.outputs.documentation_generated == 'true'
     needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 5
