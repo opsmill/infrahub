@@ -3,13 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
-from infrahub.core.schema_change.factory import build_rebase_schema_change_updater
 from infrahub.database import retry_db_transaction
 
 from .constants import RETIREMENT_BATCH_SIZE
+from .refusals import describe_lost_start_time
 
 if TYPE_CHECKING:
     from logging import Logger, LoggerAdapter
@@ -17,7 +16,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
     from infrahub.core.ownership.models import HolderKey, StoredOwnerState
-    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
@@ -46,13 +44,11 @@ class BranchedFromMover:
         *,
         db: InfrahubDatabase,
         default_branch: Branch,
-        schema_manager: SchemaManager,
         owner_list_resolution_reader: OwnerListResolutionReader,
         log: Logger | LoggerAdapter[Logger],
     ) -> None:
         self.db = db
         self.default_branch = default_branch
-        self.schema_manager = schema_manager
         self.owner_list_resolution_reader = owner_list_resolution_reader
         self.log = log
 
@@ -86,15 +82,14 @@ class BranchedFromMover:
         *,
         branch: Branch,
         reading: BeforeMoveReading,
-        previous_branched_from: Timestamp,
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
-        """Set the `branched_from` of the branch to the rebase time and save the branch, in one transaction with three other writes.
+        """Set the `branched_from` of the branch to the rebase time and save the branch, in one transaction with two other writes.
 
-        The transaction also writes again the owner lists that the branch keeps, updates the stored schema changes of
-        the branch, and closes the branch-agnostic edges that no branch reads any more. The `branched_from` of the
-        branch object is set before the transaction commits, so a failure leaves the new value on the object.
+        The transaction also writes again the owner lists that the branch keeps, and closes the branch-agnostic edges
+        that no branch reads any more. The `branched_from` of the branch object is set before the transaction commits,
+        so a failure leaves the new value on the object.
 
         A transaction that fails with a transient error of the database, such as a deadlock, runs again from its first
         write, up to the retry limit of the database settings.
@@ -102,18 +97,15 @@ class BranchedFromMover:
         Args:
             branch: The branch to rebase, whose edges already start at the rebase time.
             reading: What was read before the edges of the branch moved.
-            previous_branched_from: The `branched_from` of the branch from before the rebase.
             rebase_at: The rebase time.
             user_id: The account that the rebase runs as.
 
+        Raises:
+            ValueError: When the database no longer holds the start time that the branch object holds, because another
+                worker ended the rebase. Nothing is written.
+
         """
-        await self._move_in_transaction(
-            branch=branch,
-            reading=reading,
-            previous_branched_from=previous_branched_from,
-            rebase_at=rebase_at,
-            user_id=user_id,
-        )
+        await self._move_in_transaction(branch=branch, reading=reading, rebase_at=rebase_at, user_id=user_id)
 
     @retry_db_transaction(name="rebase_branched_from_move")
     async def _move_in_transaction(
@@ -121,27 +113,24 @@ class BranchedFromMover:
         *,
         branch: Branch,
         reading: BeforeMoveReading,
-        previous_branched_from: Timestamp,
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
-        """Run the transaction of the move, again as a whole after a transient error of the database."""
+        """Run the transaction of the move, again as a whole after a transient error of the database.
+
+        Raises:
+            ValueError: When the database no longer holds the start time that the branch object holds.
+
+        """
+        started_at = branch.rebase_started_at
         async with self.db.start_transaction() as dbt:
             branch.branched_from = rebase_at.to_string()
             await branch.save(db=dbt, user_id=user_id)
+            # The save gives the branch object the start time that the database holds.
+            if branch.rebase_started_at != started_at:
+                raise ValueError(describe_lost_start_time(branch_name=branch.name, started_at=started_at))
             await self._write_branch_owner_lists(
                 db=dbt, branch=branch, owner_lists=reading.owner_lists, at=rebase_at, user_id=user_id
-            )
-            schema_change_updater = build_rebase_schema_change_updater(
-                db=dbt,
-                default_branch_name=self.default_branch.name,
-                schema_reader=DatabaseStoredSchemaReader(db=dbt, schema_manager=self.schema_manager),
-            )
-            await schema_change_updater.update(
-                branch=branch,
-                default_branch=self.default_branch,
-                previous_branched_from=previous_branched_from,
-                rebase_at=rebase_at,
             )
             await self._retire_agnostic_fields_of_base_changes(
                 db=dbt, node_uuids=reading.node_uuids_to_check, at=rebase_at, user_id=user_id

@@ -10,6 +10,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
+from tests.helpers.branch_state import read_branch_state
 
 from ..shared import load_schema
 from .shared import (
@@ -152,11 +153,21 @@ class TestSchemaLifecycleValidatorRebase(TestSchemaLifecycleBase):
         await little_john.new(db=db, name="little john", height=115, description="a smaller john")
         await little_john.save(db=db)
 
+        before = await read_branch_state(db=db, branch_name=branch_2.name)
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
-        assert little_john.id in exc.value.message
-        assert "Attribute-level 'regex' constraint violation" in exc.value.message
+        [error] = exc.value.errors
+        assert sorted(error["message"].splitlines()) == sorted(
+            [
+                "Cannot rebase because data constraints failed.",
+                "The validation attribute.kind.update of the attribute 'name' of 'TestingPerson' failed for 1 object.",
+                "The validation attribute.parameters.regex.update of the attribute 'name' of 'TestingPerson' failed for 1 object.",
+                "The validation attribute.regex.update of the attribute 'name' of 'TestingPerson' failed for 1 object.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
+            ]
+        )
+        assert await read_branch_state(db=db, branch_name=branch_2.name) == before
 
     async def test_step_02_node_unique_rebase_failure(
         self,
@@ -183,12 +194,22 @@ class TestSchemaLifecycleValidatorRebase(TestSchemaLifecycleBase):
         )
         await another_civic.save()
 
+        before = await read_branch_state(db=db, branch_name=branch_2.name)
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
-        assert initial_dataset["accord"] in exc.value.message
-        assert another_civic.id in exc.value.message
-        assert "node.uniqueness_constraints.update" in exc.value.message
+        [error] = exc.value.errors
+        assert sorted(error["message"].splitlines()) == sorted(
+            [
+                "Cannot rebase because data constraints failed.",
+                "The validation attribute.kind.update of the attribute 'name' of 'TestingPerson' failed for 1 object.",
+                "The validation attribute.parameters.regex.update of the attribute 'name' of 'TestingPerson' failed for 1 object.",
+                "The validation attribute.regex.update of the attribute 'name' of 'TestingPerson' failed for 1 object.",
+                "The validation node.uniqueness_constraints.update of the kind 'TestingCar' failed for 2 objects.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
+            ]
+        )
+        assert await read_branch_state(db=db, branch_name=branch_2.name) == before
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
         await verify_graph(db=db)

@@ -401,23 +401,6 @@ class SchemaBranch:
         other_generic = other_schema_branch.get_generic(name=other_key, duplicate=False)
         return other_generic.diff(other=local_generic)
 
-    def update(self, schema: SchemaBranch) -> None:
-        """Update another SchemaBranch into this one."""
-        local_kinds = self.all_names
-        other_kinds = schema.all_names
-
-        in_both, _, other_only = compare_lists(list1=local_kinds, list2=other_kinds)
-
-        for item_kind in in_both:
-            other_item = schema.get(name=item_kind)
-            new_item = self.get(name=item_kind)
-            new_item.update(other_item)
-            self.set(name=item_kind, schema=new_item)
-
-        for item_kind in other_only:
-            other_item = schema.get(name=item_kind)
-            self.set(name=item_kind, schema=other_item)
-
     def validate_node_deletions(self, diff: SchemaDiff) -> None:
         """Given a diff, check if a deleted node is still used in relationships or inherit_from of other nodes.
 

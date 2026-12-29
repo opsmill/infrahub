@@ -114,45 +114,17 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
             "car_2": car_2,
         }
 
-    async def test_rebase_fails_with_duplicates(
-        self,
-        client: InfrahubClient,
-        default_branch: Branch,
-        load_schema_on_branch: None,
-        load_schema_on_main: None,
-        branch: BranchData,
+    async def test_rebase_is_refused_with_duplicates(
+        self, client: InfrahubClient, load_schema_on_branch: None, load_schema_on_main: None, branch: BranchData
     ) -> None:
-        car_schema_main = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
-        car_attributes_by_name_main = {attr.name: attr for attr in car_schema_main.attributes}
-        smell_attr_main = car_attributes_by_name_main["smell"]
-        car_relationships_by_name_main = {rel.name: rel for rel in car_schema_main.relationships}
-        partner_car_rel_main = car_relationships_by_name_main["partner_car"]
-        car_schema_branch = await client.schema.get(kind="TestingCar", branch=branch.name, refresh=True)
-        car_attributes_by_name_branch = {attr.name: attr for attr in car_schema_branch.attributes}
-        smell_attr_branch = car_attributes_by_name_branch["smell"]
-        car_relationships_by_name_branch = {rel.name: rel for rel in car_schema_branch.relationships}
-        partner_car_rel_branch = car_relationships_by_name_branch["partner_car"]
-
         with pytest.raises(GraphQLError) as excinfo:
             await client.branch.rebase(branch_name=branch.name)
 
-        [error] = excinfo.value.errors
-        car_id = car_schema_main.id
-        expected_violations = [
-            (kind, field.id, detail)
-            for kind, fields, name in (
-                ("SchemaAttribute", (smell_attr_main, smell_attr_branch), "smell"),
-                ("SchemaRelationship", (partner_car_rel_main, partner_car_rel_branch), "partner_car"),
-            )
-            for field in fields
-            for detail in (f"name.value='{name}'", f"node.id='{car_id}',node.id={car_id}")
+        # Each direction refuses its own schema change with the same line, which the refusal lists once.
+        assert [error["message"] for error in excinfo.value.errors] == [
+            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
+            "'TestingCar'. Remove it on the branch, or rename it on the branch."
         ]
-        assert sorted(error["message"].split(",\n")) == sorted(
-            f"Node-level 'uniqueness_constraints' constraint violation on schema '{kind}'. Node ({kind}: {node_id}) is "
-            f"not compliant. The error relates to field {detail}. for constraint node.uniqueness_constraints.update "
-            f"uniqueness_constraints uniqueness_constraints and node {node_id} {kind}"
-            for kind, node_id, detail in expected_violations
-        )
 
     async def test_merge_is_refused_with_duplicates(
         self,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 import pytest
@@ -17,6 +17,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
+    SchemaChangeStepDirection,
     SchemaOperationNodeType,
     SchemaOperationSection,
     SchemaOperationType,
@@ -32,6 +33,7 @@ from infrahub.core.schema_change.repository import (
     AppliedSchemaChangeRange,
     AppliedSchemaChanges,
     AppliedSchemaChangeVersion,
+    RebasedSchemaChange,
     RunningStagedApply,
     SchemaChangeRepository,
     StagedSchemaChange,
@@ -49,12 +51,14 @@ from tests.component.core.schema_change.helpers import (
     STAGING_USER_ID,
     WAITING_WRITE_DEADLINE_SECONDS,
     apply_record_ids,
+    build_direct_planned_step,
     complete_staged_impact,
     read_load_step_id,
     set_schema_change_status,
     stage_with_completed_impact,
     staged_record_ids,
     start_apply_of_staged_schema_change,
+    store_applied_rebase,
     store_applied_schema_change,
     store_failed_apply,
     store_refused_apply,
@@ -1123,69 +1127,106 @@ def _operations_after_a_rename() -> list[SchemaOperation]:
     ]
 
 
-def _changed_properties(*, before: StoredSchemaChangeRecord, after: StoredSchemaChangeRecord) -> dict[str, object]:
-    assert before.edges == after.edges
-    assert before.properties.keys() == after.properties.keys()
-    return {key: value for key, value in after.properties.items() if before.properties[key] != value}
-
-
-async def test_move_operation_names_rewrites_the_operations_and_the_summary_of_the_applied_schema_changes_of_the_branch(
+async def test_rewrite_applied_schema_changes_changes_and_removes_only_the_applied_schema_changes_of_the_branch(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     repository = build_schema_change_repository(db=db)
-    moved = await store_applied_schema_change(
-        repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=1
+    stored_operations = _operations_before_a_rename()
+    on_main = await store_applied_schema_change(
+        repository=repository, branch=BRANCH_NAME, operations=stored_operations, version=4
     )
-    left_out = await store_applied_schema_change(
-        repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=2
-    )
-    staged = await store_applied_schema_change(
-        repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=3
-    )
+    first, removed, last, staged = [
+        await store_applied_schema_change(
+            repository=repository, branch=OTHER_BRANCH_NAME, operations=stored_operations, version=version
+        )
+        for version in (1, 2, 3, 4)
+    ]
     await set_schema_change_status(
         db=db, schema_change_id=staged.schema_change_id, status=SchemaChangeStatus.STAGED.value
     )
-    on_main = await store_applied_schema_change(
-        repository=repository, branch=BRANCH_NAME, operations=_operations_before_a_rename(), version=1
+    for created in (first, removed):
+        await repository.create_migration_records(
+            step_id=created.step_id,
+            migrations=[
+                attribute_migration(causes=[stated_cause(position=1)]),
+                attribute_migration(causes=[stated_cause(position=2)]),
+            ],
+        )
+    rebase = await store_applied_rebase(
+        db=db,
+        default_branch=BRANCH_NAME,
+        branch=OTHER_BRANCH_NAME,
+        branched_from=Timestamp(),
+        at=Timestamp(),
+        steps=[
+            replace(
+                build_direct_planned_step(schema_change_id=created.schema_change_id, operations=stored_operations),
+                direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
+            )
+            for created in (first, removed)
+        ],
     )
     before = await read_schema_change_records(db=db)
+    label, _, removal = _operations_after_a_rename()
 
-    await repository.move_operation_names(
+    await repository.rewrite_applied_schema_changes(
         branch=OTHER_BRANCH_NAME,
-        operations_by_schema_change={
-            moved.schema_change_id: _operations_after_a_rename(),
-            staged.schema_change_id: _operations_after_a_rename(),
-            on_main.schema_change_id: _operations_after_a_rename(),
-        },
+        schema_changes=[
+            RebasedSchemaChange(
+                schema_change_id=first.schema_change_id, operations=(label, removal), operation_positions=(0, 2)
+            ),
+            RebasedSchemaChange(schema_change_id=removed.schema_change_id, operations=(), operation_positions=()),
+            *(
+                RebasedSchemaChange(
+                    schema_change_id=created.schema_change_id, operations=(label,), operation_positions=(0,)
+                )
+                for created in (last, staged, on_main)
+            ),
+        ],
+        version=5,
+        parent_id=on_main.schema_change_id,
     )
 
     after = await read_schema_change_records(db=db)
-    assert after.keys() == before.keys()
-    changed = {
-        uuid: changes for uuid in before if (changes := _changed_properties(before=before[uuid], after=after[uuid]))
-    }
-    operation_ids = sorted(
-        before[moved.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
-        key=lambda operation_id: _position(before[operation_id]),
+    first_operations, removed_operations, last_operations = (
+        sorted(
+            before[created.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
+            key=lambda operation_id: _position(before[operation_id]),
+        )
+        for created in (first, removed, last)
     )
-    assert changed == {
-        moved.schema_change_id: {"summary": "testvehicle_paint_update_and_2_more"},
-        operation_ids[0]: {"kind": "TestVehicle", "element_name": "paint"},
-        operation_ids[1]: {
-            "kind": "TestVehicle",
-            "value": '["name__value", "paint__value"]',
-            "previous_value": '["paint__value"]',
-        },
-        operation_ids[2]: {"kind": "TestVehicle"},
+    assert before.keys() - after.keys() == {
+        first_operations[1],
+        *last_operations[1:],
+        removed.schema_change_id,
+        removed.application_id,
+        removed.step_id,
+        *removed_operations,
+        *before[removed.step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value),
     }
+    assert after.keys() <= before.keys()
+    assert _changed_records(before=before, after=after) == {
+        first.schema_change_id: {"summary": "testvehicle_paint_update_and_1_more", "version": 5},
+        first_operations[0]: {"kind": "TestVehicle", "element_name": "paint"},
+        first_operations[2]: {"kind": "TestVehicle", "position": 1},
+        last.schema_change_id: {"summary": "testvehicle_paint_update", "version": 6},
+        last_operations[0]: {"kind": "TestVehicle", "element_name": "paint"},
+    }
+    parent_edge = SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value
+    assert after[first.schema_change_id].peers(parent_edge) == [on_main.schema_change_id]
+    assert after[last.schema_change_id].peers(parent_edge) == [first.schema_change_id]
+    caused_migration = SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value
+    assert after[first_operations[2]].peers(caused_migration) == before[first_operations[2]].peers(caused_migration)
+    step_edge = SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value
+    assert set(after[first.schema_change_id].peers(step_edge)) == {first.step_id, rebase.step_ids[0]}
     applied = await repository.list_applied_schema_changes(ranges=[AppliedSchemaChangeRange(branch=OTHER_BRANCH_NAME)])
-    assert {
-        schema_change.schema_change_id: list(schema_change.operations)
+    assert [
+        (schema_change.schema_change_id, schema_change.version, schema_change.operations)
         for schema_change in applied[OTHER_BRANCH_NAME].schema_changes
-    } == {
-        moved.schema_change_id: _operations_after_a_rename(),
-        left_out.schema_change_id: _operations_before_a_rename(),
-    }
+    ] == [
+        (first.schema_change_id, 5, (label, removal)),
+        (last.schema_change_id, 6, (label,)),
+    ]
 
 
 UPGRADE_VERSION = 7

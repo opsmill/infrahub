@@ -16,7 +16,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.changelog.builder import build_diff_changelog_collector
 from infrahub.core.constants import DiffAction, MetadataOptions
 from infrahub.core.constants.database import DatabaseEdgeType
-from infrahub.core.diff.model.path import ConflictSelection
+from infrahub.core.diff.model.path import BranchTrackingId, ConflictSelection
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
@@ -38,6 +38,7 @@ from infrahub.core.ownership.resolution import resolve_field_ownership
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeConflictsUnresolvedError, ValidationError
+from tests.component.core.rebase.helpers import USER_ID, build_context, build_orchestrator, replace_collaborators
 from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.ownership import (
     OWNERS_FIELD,
@@ -71,6 +72,8 @@ if TYPE_CHECKING:
     from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.diff.model.path import EnrichedDiffProperty, EnrichedDiffRoot
     from infrahub.core.diff.repository.repository import DiffRepository
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
+    from infrahub.core.rebase.protocols import SchemaGate
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
     from tests.adapters.workflow import WorkflowRecorder
@@ -712,6 +715,65 @@ async def test_rebase_keeps_the_owners_of_the_branch_after_a_conflict_resolved_f
     assert rebased_branch.branched_from != branch.branched_from
     assert await holder.read(db=db, branch=rebased_branch, node_id=node_id) == dataset.owners(after)
     assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(OTHER)
+
+
+class GateBeforeAnotherSelection:
+    """A gate after which every conflict of the branch gets another selection, as when a user saves one while the rebase waits."""
+
+    def __init__(
+        self, *, gate: SchemaGate, diff_repository: DiffRepository, branch_name: str, selection: ConflictSelection
+    ) -> None:
+        self.gate = gate
+        self.diff_repository = diff_repository
+        self.branch_name = branch_name
+        self.selection = selection
+
+    async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
+        result = await self.gate.check(merge_at=merge_at, user_id=user_id)
+        conflicts = self.diff_repository.get_all_conflicts_with_level_for_diff(
+            diff_branch_name=self.branch_name, tracking_id=BranchTrackingId(name=self.branch_name)
+        )
+        for conflict_id in [conflict.uuid async for _, _, conflict in conflicts]:
+            await self.diff_repository.update_conflict_by_id(conflict_id=conflict_id, selection=self.selection)
+        return result
+
+
+async def test_rebase_keeps_the_owners_of_the_branch_when_another_selection_is_saved_after_its_checks(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    memory_cache: MemoryCache,
+    workflow_recorder: WorkflowRecorder,
+) -> None:
+    after = _branch_change(NODE)
+    node_id = await NODE.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
+    branch = await create_branch(db=db, branch_name="selection-after-checks")
+    await NODE.write(db=db, branch=default_branch, dataset=dataset, node_id=node_id, names=OTHER)
+    await NODE.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=after)
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    conflict = NODE.diff_property(diff=diff, node_id=node_id).conflict
+    assert conflict is not None
+    await diff_repository.update_conflict_by_id(conflict_id=conflict.uuid, selection=ConflictSelection.DIFF_BRANCH)
+    orchestrator = await build_orchestrator(db=db, default_branch=default_branch, branch=branch, cache=memory_cache)
+    orchestrator = replace_collaborators(
+        orchestrator,
+        schema_gate=GateBeforeAnotherSelection(
+            gate=orchestrator.schema_gate,
+            diff_repository=diff_repository,
+            branch_name=branch.name,
+            selection=ConflictSelection.BASE_BRANCH,
+        ),
+    )
+
+    branched_from = branch.branched_from
+
+    await orchestrator.rebase(context=build_context(default_branch=default_branch), user_id=USER_ID)
+
+    rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
+    assert rebased_branch.branched_from != branched_from
+    assert await NODE.read(db=db, branch=rebased_branch, node_id=node_id) == dataset.owners(after)
+    assert await NODE.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(OTHER)
 
 
 @pytest.mark.xfail(

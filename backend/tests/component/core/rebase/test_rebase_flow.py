@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -16,16 +16,16 @@ from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.rollback_handler import PreMergeState
 from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
+from infrahub.core.rebase.errors import RebaseRolledBackError
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError, ValidationError
-from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, get_lock_cache_key
+from infrahub.exceptions import RebaseNotEndedError, RebaseRefusedError, StagedSchemaChangeApplyUnfinishedError
+from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, InfrahubLock, get_lock_cache_key
 from infrahub.message_bus.messages import RefreshRegistryBranches
 from infrahub.services.adapters.event import InfrahubEventService
 from infrahub.workers.dependencies import build_database, build_event_service, build_message_bus
@@ -37,6 +37,7 @@ from tests.component.core.rebase.helpers import (
     STOPPED_WORKER_ID,
     USER_ID,
     CarBranch,
+    DelegatingGraphRebaser,
     RebaseStopper,
     RemovalStoppedError,
     assert_branch_is_rebased,
@@ -44,7 +45,8 @@ from tests.component.core.rebase.helpers import (
     build_ender,
     build_orchestrator,
     build_orchestrator_whose_removal_stops,
-    describe_stopped_removal,
+    describe_rebase_that_was_not_ended,
+    replace_collaborators,
 )
 from tests.component.core.schema_change.staging.helpers import leave_stopped_apply_on_branch
 from tests.helpers.branch_edges import has_end_time, holds_previous_start_time, read_edges
@@ -61,7 +63,6 @@ if TYPE_CHECKING:
     from fast_depends import Provider
 
     from infrahub.database import InfrahubDatabase
-    from infrahub.lock import InfrahubLock
     from tests.adapters.cache import MemoryCache
     from tests.adapters.lock import LockTimeline
     from tests.adapters.workflow import WorkflowRecorder
@@ -77,6 +78,24 @@ def read_edges_of_name(edges: dict[str, StoredEdge], name: str) -> list[StoredEd
         for edge in edges.values()
         if edge.edge_type == DatabaseEdgeType.HAS_VALUE.value and edge.end.properties.get("value") == name
     ]
+
+
+class MoveFailedError(Exception):
+    """The error of a move of the edges that failed."""
+
+
+class FailingMoveGraphRebaser(DelegatingGraphRebaser):
+    """A graph rebaser whose move raises once its first batch has committed."""
+
+    nbr_moved_edges = 0
+    """The number of edges that held the rebase time as their start time when the move raised."""
+
+    @override
+    async def move(self, *, branch: Branch, at: Timestamp) -> int:
+        await stop_move_after_its_first_batch(db=self.db, branch=branch, at=at)
+        edges = await read_edges(db=self.db, branch_name=branch.name)
+        self.nbr_moved_edges = len([edge for edge in edges.values() if edge.properties["from"] == at.to_string()])
+        raise MoveFailedError("The move of the edges failed")
 
 
 async def hold_lock(held_lock: InfrahubLock, is_held: asyncio.Event, is_released: asyncio.Event) -> None:
@@ -149,7 +168,7 @@ STOPPED_REBASE_CASES = [
 
 
 class TestRebaseFlow:
-    """The tests share one database, and each test rebases a branch of its own or rolls back its rebase.
+    """The tests share one database, and each test rebases a branch of its own.
 
     The test that changes a car of the default branch that every branch renames runs last.
     """
@@ -309,9 +328,10 @@ class TestRebaseFlow:
                 is_released.set()
                 await asyncio.wait_for(update_in_progress, timeout=LOCK_WAIT_TIMEOUT_SECONDS)
             with pytest.raises(
-                RemovalStoppedError, match=f"^{re.escape(describe_stopped_removal(branch_name=branch_name))}$"
-            ):
+                RebaseNotEndedError, match=f"^{re.escape(describe_rebase_that_was_not_ended(branch_name=branch_name))}$"
+            ) as exc_info:
                 await asyncio.wait_for(rebase, timeout=REBASE_DEADLINE_SECONDS)
+            assert isinstance(exc_info.value.__cause__, RemovalStoppedError)
         finally:
             rebase.cancel()
             await asyncio.wait([rebase], timeout=LOCK_WAIT_TIMEOUT_SECONDS)
@@ -367,46 +387,39 @@ class TestRebaseFlow:
         assert {key: await memory_cache.get(key=key) for key in locks_of_the_apply} == locks_of_the_apply
         await verify_graph(db=db)
 
-    async def test_rollback_leaves_the_branch_as_before_a_move_that_stopped_after_its_first_batch(
+    async def test_rebase_whose_move_fails_after_its_first_batch_raises_that_it_was_rolled_back_and_leaves_the_branch_as_before(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         car_branch_factory: Callable[[str], Awaitable[CarBranch]],
         memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
     ) -> None:
-        branch_name = "move-rolled-back"
+        branch_name = "move-that-fails"
         branch = (await car_branch_factory(branch_name)).branch
         before = await read_branch_state(db=db, branch_name=branch_name)
-        stored_before = await Branch.get_by_name(db=db, name=branch_name)
         orchestrator = await build_orchestrator(
             db=db, default_branch=default_branch_scope_class, branch=branch, cache=memory_cache
         )
-        rebase_at = Timestamp()
-        pre_state = PreMergeState(
-            captured_at=rebase_at,
-            target_schema_changed_at=branch.schema_changed_at,
-            source_branched_from=branch.get_branched_from(),
-        )
-        await orchestrator.state_store.start(branch=branch, at=rebase_at)
-        await stop_move_after_its_first_batch(db=db, branch=branch, at=rebase_at)
-        stopped = await read_branch_state(db=db, branch_name=branch_name)
-        moved_edges = [edge for edge in stopped.edges.values() if edge.properties["from"] == rebase_at.to_string()]
-        assert len(moved_edges) == NBR_EDGES_OF_THE_FIRST_BATCH
-        assert stopped.status is BranchStatus.NEED_REBASE
+        graph_rebaser = FailingMoveGraphRebaser(db=db, graph_rebaser=orchestrator.graph_rebaser)
 
-        is_rolled_back = await orchestrator.rollback_handler.rollback(
-            step_timestamps=[], pre_merge_state=pre_state, application=None, user_id=USER_ID
+        expected_message = (
+            f"Failed to rebase branch '{branch_name}'. The rebase was rolled back and the branch is unchanged. "
+            "Rebase the branch again."
         )
+        with pytest.raises(RebaseRolledBackError, match=f"^{re.escape(expected_message)}$") as exc_info:
+            await replace_collaborators(orchestrator, graph_rebaser=graph_rebaser).rebase(
+                context=build_context(default_branch=default_branch_scope_class), user_id=USER_ID
+            )
 
-        assert is_rolled_back is True
+        assert isinstance(exc_info.value.__cause__, MoveFailedError)
+        assert graph_rebaser.nbr_moved_edges == NBR_EDGES_OF_THE_FIRST_BATCH
         assert await read_branch_state(db=db, branch_name=branch_name) == before
         assert (before.status, before.rebase_started_at, before.status_before_rebase) == (
             BranchStatus.OPEN,
             None,
             None,
         )
-        stored = await Branch.get_by_name(db=db, name=branch_name)
-        assert stored.schema_changed_at == stored_before.schema_changed_at
         await verify_graph(db=db)
 
     async def test_rebase_refused_for_a_conflict_leaves_the_branch_with_the_status_that_it_had(
@@ -433,7 +446,7 @@ class TestRebaseFlow:
             " mutation, or update the data so that both branches agree:"
             f" data/{car_branch.renamed_car_id}/human_friendly_id/value, data/{car_branch.renamed_car_id}/name/value."
         )
-        with pytest.raises(ValidationError, match=f"^{re.escape(expected_message)}$"):
+        with pytest.raises(RebaseRefusedError, match=f"^{re.escape(expected_message)}$"):
             await run_rebase(branch_name)
 
         assert await read_branch_state(db=db, branch_name=branch_name) == before

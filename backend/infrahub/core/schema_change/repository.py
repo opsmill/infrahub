@@ -45,8 +45,9 @@ from infrahub.core.schema_change.queries.migration import (
 )
 from infrahub.core.schema_change.queries.rebase import (
     SchemaChangeAppliedCreateQuery,
+    SchemaChangeDeleteAppliedQuery,
     SchemaChangeDeleteLoadsOfBranchQuery,
-    SchemaChangeOperationNamesUpdateQuery,
+    SchemaChangeRewriteQuery,
 )
 from infrahub.core.schema_change.queries.staged import (
     SchemaChangeStagedDiscardQuery,
@@ -67,7 +68,7 @@ from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.query import Query
@@ -177,8 +178,29 @@ class AppliedSchemaChanges:
     """
 
 
-OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
-"""The stored fields of an operation that hold the name of a kind, an attribute or a relationship."""
+@dataclass(frozen=True)
+class RebasedSchemaChange:
+    """What a rebase leaves of an applied schema change of its branch.
+
+    Raises:
+        ValueError: When the number of stored positions is not the number of operations.
+
+    """
+
+    schema_change_id: str
+    operations: tuple[SchemaOperation, ...]
+    """The operations that the schema change keeps, in their order; empty for a schema change that the rebase removes."""
+
+    operation_positions: tuple[int, ...]
+    """The stored position, before the rebase, of each operation of `operations`."""
+
+    def __post_init__(self) -> None:
+        if len(self.operation_positions) != len(self.operations):
+            raise ValueError("A rebased schema change needs one stored position for each operation")
+
+
+REBASED_OPERATION_FIELDS = ("position", "kind", "element_name", "value", "previous_value")
+"""The stored fields of an operation that a rebase can change: its position, and those that can name a kind or an element."""
 
 
 def _read_stored_schema_hash(stored: str | None) -> str | None:
@@ -796,45 +818,63 @@ class SchemaChangeRepository:
             ),
         )
 
-    async def move_operation_names(
-        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    async def rewrite_applied_schema_changes(
+        self, *, branch: str, schema_changes: Sequence[RebasedSchemaChange], version: int, parent_id: str | None
     ) -> None:
-        """Store other names in the operations of applied schema changes of a branch, and the summary that they give.
+        """Give applied schema changes of a branch the operations, the versions and the parents that a rebase leaves them.
 
-        Each schema change is given with all its operations in their stored order. Only the kind, the element name,
-        the value and the previous value of a stored operation change. A schema change of another branch, or one that
-        is not applied, is left as it is.
+        A schema change that keeps an operation keeps its ID, its load and the records that its operations caused. Its
+        operations are numbered from 0, its summary is built from them, and an operation that it does not keep is
+        deleted. The first one takes `version` and `parent_id`, and each next one the next version and the one before
+        it as its parent. A schema change that keeps no operation is deleted with its load; a step of the rebase that
+        was linked to it is kept. A schema change of another branch, or one that is not applied, is left as it is.
 
-        Raises:
-            ValueError: When a schema change is given with no operation.
+        It runs two statements, so the caller runs it in its transaction.
+
+        Args:
+            schema_changes: Every applied schema change of the branch, in the order of their versions.
 
         """
-        if not operations_by_schema_change:
+        removed_ids = [
+            schema_change.schema_change_id for schema_change in schema_changes if not schema_change.operations
+        ]
+        if removed_ids:
+            await self._write(query=SchemaChangeDeleteAppliedQuery(branch_name=branch, schema_change_ids=removed_ids))
+        kept = [schema_change for schema_change in schema_changes if schema_change.operations]
+        if not kept:
             return
 
-        query = SchemaChangeOperationNamesUpdateQuery(
+        parent_ids = [parent_id, *(schema_change.schema_change_id for schema_change in kept[:-1])]
+        query = SchemaChangeRewriteQuery(
             branch_name=branch,
             schema_changes=[
                 {
-                    "schema_change_id": schema_change_id,
-                    "summary": build_schema_change_summary(operations=operations),
+                    "schema_change_id": schema_change.schema_change_id,
+                    "summary": build_schema_change_summary(operations=schema_change.operations),
+                    "version": version + index,
+                    "parent_id": schema_change_parent_id,
                     "operations": [
-                        {"position": position, "properties": self._operation_name_properties(operation=operation)}
-                        for position, operation in enumerate(operations)
+                        {
+                            "stored_position": stored_position,
+                            "properties": self._rebased_operation_properties(operation=operation, position=position),
+                        }
+                        for position, (operation, stored_position) in enumerate(
+                            zip(schema_change.operations, schema_change.operation_positions, strict=True)
+                        )
                     ],
                 }
-                for schema_change_id, operations in operations_by_schema_change.items()
+                for index, (schema_change, schema_change_parent_id) in enumerate(zip(kept, parent_ids, strict=True))
             ],
         )
         await self._write(query=query)
 
-    def _operation_name_properties(self, operation: SchemaOperation) -> RecordProperties:
+    def _rebased_operation_properties(self, *, operation: SchemaOperation, position: int) -> RecordProperties:
         properties = self.serializer.operation_to_properties(
             record=self.serializer.operation_to_record(
-                uuid="", position=0, operation=operation, created_at="", created_by=""
+                uuid="", position=position, operation=operation, created_at="", created_by=""
             )
         )
-        return {field: properties[field] for field in OPERATION_NAME_FIELDS if field in properties}
+        return {field: properties[field] for field in REBASED_OPERATION_FIELDS if field in properties}
 
     async def replace_with_upgrade_schema_change(
         self,

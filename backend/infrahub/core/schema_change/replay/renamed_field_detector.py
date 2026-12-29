@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class RenamedFieldRefusal:
-    """Why a merge is refused for one attribute or relationship that one side renamed while the other side changed its value."""
+    """Why a merge or a rebase is refused for one attribute or relationship that one side renamed while the other side changed its value."""
 
     field: SchemaElementKey
     """The attribute or the relationship, named as the side that changed its value names it."""
@@ -79,28 +79,49 @@ class _Rename:
 
 
 class RenamedFieldChangeDetector:
-    """Finds the attribute values that a merge would lose, because one side changed them on an attribute that the other side renamed.
+    """Finds the attribute values that an operation would lose, because one side changed them on an attribute that the other side renamed.
 
-    A renamed relationship keeps its identifier, so the merge loses none of its peers, but a change of its peers is
+    A renamed relationship keeps its identifier, so the operation loses none of its peers, but a change of its peers is
     refused by the same rule as a change of an attribute value.
 
     It reads the renames from the planned steps and the changed values from the stored diff of the branch, and runs no
     query on the nodes.
     """
 
-    def __init__(self, diff_reader: BranchDiffReader, lineage_builder: SchemaNameLineageBuilder) -> None:
+    def __init__(
+        self,
+        diff_reader: BranchDiffReader,
+        lineage_builder: SchemaNameLineageBuilder,
+        refused_rename_sides: frozenset[ConflictSide],
+    ) -> None:
+        """Build the detector.
+
+        Args:
+            refused_rename_sides: The sides whose rename of a field refuses the operation when the other side changed
+                its value.
+
+        """
         self.diff_reader = diff_reader
         self.lineage_builder = lineage_builder
+        self.refused_rename_sides = refused_rename_sides
 
     async def detect(self, *, plan: SchemaReplayPlan, branch: Branch) -> list[RenamedFieldRefusal]:
-        """Return one refusal for each renamed field whose value the other side changed.
+        """Return one refusal for each field that one of the refused sides renamed and whose value the other side changed.
 
         The fields that the default branch renamed come first, then those that the branch renamed, each in the order of
         their kind and name. A node that the branch created is not counted for a field that the default branch
-        renamed. The diff is not read when no side renamed a field.
+        renamed. The diff is not read when no refused side renamed a field.
         """
-        renamed_on_default_branch = self._renames(steps=plan.default_on_branch, as_applied=True)
-        renamed_on_branch = self._renames(steps=plan.branch_on_default, as_applied=False)
+        renamed_on_default_branch = (
+            self._renames(steps=plan.default_on_branch, as_applied=True)
+            if ConflictSide.DEFAULT_BRANCH in self.refused_rename_sides
+            else []
+        )
+        renamed_on_branch = (
+            self._renames(steps=plan.branch_on_default, as_applied=False)
+            if ConflictSide.BRANCH in self.refused_rename_sides
+            else []
+        )
         if not renamed_on_default_branch and not renamed_on_branch:
             return []
 

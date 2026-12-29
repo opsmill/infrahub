@@ -27,8 +27,11 @@ CREATE_FINAL_VALIDATION_RECORDS = "create_final_validation_records"
 COMPLETE_MERGE_APPLICATION = "complete_merge_application"
 GET_FAILED_MIGRATION = "get_failed_migration"
 GET_MERGE_APPLICATION = "get_merge_application"
+GET_LATEST_MERGE_APPLICATION = "get_latest_merge_application"
 UNDO_MERGE_COMPLETION = "undo_merge_completion"
-CHECKPOINTED_METHODS = frozenset({COMPLETE_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION, UNDO_MERGE_COMPLETION})
+CHECKPOINTED_METHODS = frozenset(
+    {DELETE_MERGE_APPLICATIONS, COMPLETE_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION, UNDO_MERGE_COMPLETION}
+)
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,7 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
     def __init__(self, order: list[str], timeline: LockTimeline | None = None) -> None:
         self.order = order
         self.timeline = timeline
-        """Gets a checkpoint named after `complete_merge_application`, `close_merge_application` or `undo_merge_completion` at each call of one."""
+        """Gets a checkpoint named after the method at each call of one of `CHECKPOINTED_METHODS`."""
 
         self.failed_migration: SchemaChangeMigration | None = None
         """What `get_failed_migration` returns."""
@@ -67,10 +70,10 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         """What `complete_merge_application` raises, after it kept the call."""
 
         self.stored_application: MergeApplicationRecord | None = None
-        """What `get_merge_application` returns."""
+        """What `get_merge_application` and `get_latest_merge_application` return."""
 
         self.read_error: Exception | None = None
-        """What `get_merge_application` raises, after it kept the call."""
+        """What `get_merge_application` and `get_latest_merge_application` raise, after they kept the call."""
 
         self.create_error: Exception | None = None
         """What `create_merge_application` raises, after it kept the call."""
@@ -141,7 +144,10 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
 
     @override
     async def create_step_validation_records(self, *, validations: Mapping[str, Sequence[ValidationOutcome]]) -> None:
-        self._record(CREATE_STEP_VALIDATION_RECORDS, validations=dict(validations))
+        self._record(
+            CREATE_STEP_VALIDATION_RECORDS,
+            validations={step_id: list(outcomes) for step_id, outcomes in validations.items()},
+        )
         if self.step_validation_error is not None:
             raise self.step_validation_error
 
@@ -185,6 +191,13 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
     @override
     async def get_merge_application(self, *, branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
         self._record(GET_MERGE_APPLICATION, branch=branch, merge_at=merge_at)
+        if self.read_error is not None:
+            raise self.read_error
+        return self.stored_application
+
+    @override
+    async def get_latest_merge_application(self, *, branch: str) -> MergeApplicationRecord | None:
+        self._record(GET_LATEST_MERGE_APPLICATION, branch=branch)
         if self.read_error is not None:
             raise self.read_error
         return self.stored_application

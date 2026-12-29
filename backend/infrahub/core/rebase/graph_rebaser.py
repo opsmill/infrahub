@@ -58,7 +58,7 @@ class BranchGraphRebaser:
         )
 
     async def delete_closed_edges(self, *, branch: Branch, at: Timestamp) -> int:
-        """Delete each edge of the branch that ends before the rebase time, and each vertex that this leaves with no edge.
+        """Delete each edge of the branch that ends at or before the rebase time, and each vertex that this leaves with no edge.
 
         Returns:
             The number of edges deleted.

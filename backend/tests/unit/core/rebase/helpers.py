@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 from uuid import uuid4
 
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRootMetadata
-from infrahub.core.merge.conflict_gate import DataConflictGate
+from infrahub.core.rebase.protocols import StoredSchemaStore
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.lock import LockAction, LockTimeline
@@ -13,17 +13,21 @@ from tests.unit.core.merge.helpers import UPDATE_BRANCH_DIFF
 from tests.unit.core.schema_change.staging.helpers import ApplyStateReadCall
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import ConflictLevel, EnrichedDiffConflict, EnrichedDiffRoot, TrackingId
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
-    from infrahub.core.models import SchemaBranchHash, SchemaUpdateMigrationInfo
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
+    from infrahub.core.models import SchemaBranchHash, SchemaDiff
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
     from infrahub.core.rebase.branched_from_mover import BeforeMoveReading
-    from infrahub.core.rebase.combined_schema import SchemasBeforeRebase
+    from infrahub.core.rebase.refusals import RebaseFailure
+    from infrahub.core.schema import GenericSchema, NodeSchema
+    from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 
@@ -36,16 +40,15 @@ RESTORE_STATE = "restore_state"
 OPEN_STATE = "open_state"
 OPEN_STATE_UNLESS_UPGRADE_NEEDED = "open_state_unless_upgrade_needed"
 ANNOUNCE_REFRESH = "announce_refresh"
-CHECK_CONFLICTS = "check_conflicts"
-VALIDATE_CONSTRAINTS = "validate_constraints"
+READ_DIFF = "read_diff"
+CHECK_GATE = "check_gate"
+APPLY_STEPS = "apply_steps"
 READ_BRANCH_CHANGES = "read_branch_changes"
 READ_BEFORE_MOVE = "read_before_move"
-READ_SCHEMAS_BEFORE_MOVE = "read_schemas_before_move"
 MOVE_EDGES = "move_edges"
 RESTORE_START_TIMES = "restore_start_times"
 MOVE_BRANCHED_FROM = "move_branched_from"
 REFRESH_CACHED_BRANCH = "refresh_cached_branch"
-MIGRATE = "migrate"
 DELETE_CLOSED_EDGES = "delete_closed_edges"
 REMOVE_START_TIMES = "remove_start_times"
 ROLL_BACK = "roll_back"
@@ -89,6 +92,34 @@ class FixedEndTimeDiffCoordinator:
         )
         self.returned.append(metadata)
         return metadata
+
+
+class RecordingDiffReader:
+    """Returns `stored` as the diffs of the branch, or the last diff that the coordinator returned when `stored` is none."""
+
+    def __init__(
+        self,
+        *,
+        calls: CallLog,
+        diff_coordinator: FixedEndTimeDiffCoordinator,
+        stored: Sequence[EnrichedDiffRootMetadata] | None = None,
+    ) -> None:
+        self.calls = calls
+        self.diff_coordinator = diff_coordinator
+        self.stored = stored
+
+    async def get_roots_metadata(
+        self, *, diff_branch_names: list[str], base_branch_names: list[str], tracking_id: TrackingId
+    ) -> list[EnrichedDiffRootMetadata]:
+        self.calls.record(READ_DIFF)
+        diffs = self.diff_coordinator.returned[-1:] if self.stored is None else self.stored
+        return [
+            diff
+            for diff in diffs
+            if diff.diff_branch_name in diff_branch_names
+            and diff.base_branch_name in base_branch_names
+            and diff.tracking_id == tracking_id
+        ]
 
 
 class RecordingStagedSchemaChangeReader:
@@ -157,6 +188,8 @@ class StoredBranchRead:
 class RecordingRebaseStateStore:
     """A state store that keeps each write, then raises `restore_error` for a restore when it has one; it saves and caches nothing.
 
+    A start gives the branch object the start time.
+
     Each refresh gives what the next item of `refreshes` holds, and a refresh after the last item changes nothing.
     The list of the started rebases is `started_rebases`.
     """
@@ -196,6 +229,7 @@ class RecordingRebaseStateStore:
     async def start(self, *, branch: Branch, at: Timestamp) -> None:
         self.calls.record(START_STATE)
         self.starts.append(StateStart(branch=branch, at=at))
+        branch.rebase_started_at = at.to_string()
 
     async def restore(self, *, branch: Branch, user_id: str) -> None:
         self.calls.record(RESTORE_STATE)
@@ -233,37 +267,51 @@ class StoppedRebaseEnd:
     user_id: str
 
 
+@dataclass(frozen=True)
+class FailedRebaseEnd:
+    branch: Branch
+    failure: RebaseFailure
+    user_id: str
+
+
 class RecordingStoppedRebaseEnder:
     """An ender that keeps each call and takes no lock; it writes nothing.
 
-    A branch that holds the start time of a rebase gets the `branched_from` that the ender was built with and loses
-    its start time. A branch that holds none is left as it is, with the outcome that nothing was ended. An end raises
-    `error` and changes nothing, when the ender has one.
+    The end of a stopped rebase gives the branch the `branched_from` that the ender was built with and removes its
+    start time. The end of a failed rebase changes nothing: it raises `error` when the ender has one, and returns
+    `outcome_of_failed_rebase` otherwise.
     """
 
-    def __init__(self, *, calls: CallLog, branched_from_after: str, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        calls: CallLog,
+        branched_from_after: str,
+        outcome_of_failed_rebase: StoppedRebaseOutcome = StoppedRebaseOutcome.ROLLED_BACK,
+        error: Exception | None = None,
+    ) -> None:
         self.calls = calls
         self.branched_from_after = branched_from_after
+        self.outcome_of_failed_rebase = outcome_of_failed_rebase
         self.error = error
         self.ends: list[StoppedRebaseEnd] = []
+        self.ends_of_failed_rebases: list[FailedRebaseEnd] = []
 
     async def end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
         self.calls.record(END_STOPPED_REBASE)
-        return self._end(branch=branch, user_id=user_id)
-
-    async def end_under_graph_lock(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
-        self.calls.record(END_REBASE_UNDER_GRAPH_LOCK)
-        return self._end(branch=branch, user_id=user_id)
-
-    def _end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
         self.ends.append(StoppedRebaseEnd(branch=branch, user_id=user_id))
-        if self.error is not None:
-            raise self.error
-        if branch.rebase_started_at is None:
-            return StoppedRebaseOutcome.NOTHING_TO_END
         branch.branched_from = self.branched_from_after
         branch.rebase_started_at = None
         return StoppedRebaseOutcome.FINISHED
+
+    async def end_under_graph_lock(
+        self, *, branch: Branch, failure: RebaseFailure, user_id: str
+    ) -> StoppedRebaseOutcome:
+        self.calls.record(END_REBASE_UNDER_GRAPH_LOCK)
+        self.ends_of_failed_rebases.append(FailedRebaseEnd(branch=branch, failure=failure, user_id=user_id))
+        if self.error is not None:
+            raise self.error
+        return self.outcome_of_failed_rebase
 
 
 class RecordingBranchRefreshAnnouncer:
@@ -301,14 +349,6 @@ class FixedBranchChangesReader:
         return self.changes
 
 
-@dataclass(frozen=True)
-class MigrateCall:
-    schemas: SchemasBeforeRebase | None
-    rebase_at: Timestamp
-    context: InfrahubContext
-    user_id: str
-
-
 class FixedConflictLevelReader:
     """Yields the conflicts it was built with for the diff of one branch, and none for another diff; it reads nothing."""
 
@@ -327,69 +367,91 @@ class FixedConflictLevelReader:
             yield conflict
 
 
-class RecordingConflictGate(DataConflictGate):
-    """A conflict gate that keeps each branch, then raises `error` when it has one; it reads nothing."""
+@dataclass(frozen=True)
+class GateCheck:
+    merge_at: Timestamp
+    user_id: str
 
-    def __init__(self, *, calls: CallLog, error: Exception | None = None) -> None:
+
+class FixedSchemaGate:
+    """A gate that keeps each check, then raises `error` when it has one or returns its result; it reads and stores nothing."""
+
+    def __init__(self, *, calls: CallLog, result: MergeSchemaGateResult, error: Exception | None = None) -> None:
         self.calls = calls
+        self.result = result
         self.error = error
-        self.checked_branches: list[Branch] = []
+        self.checks: list[GateCheck] = []
 
-    async def check(self, *, branch: Branch) -> None:
-        self.calls.record(CHECK_CONFLICTS)
-        self.checked_branches.append(branch)
+    async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
+        self.calls.record(CHECK_GATE)
+        self.checks.append(GateCheck(merge_at=merge_at, user_id=user_id))
         if self.error is not None:
             raise self.error
+        return self.result
 
 
 @dataclass(frozen=True)
-class SchemaRebaserResults:
-    """What the methods of a schema rebaser return."""
+class StepsApplied:
+    branched_from: Timestamp
+    """The `branched_from` that the step applier was built with."""
 
-    schemas: SchemasBeforeRebase | None
-    migrations: list[SchemaUpdateMigrationInfo]
+    gate_result: MergeSchemaGateResult
+    merge_at: Timestamp
+    context: InfrahubContext
+    user_id: str
 
 
-class RecordingCombinedSchemaRebaser:
-    """A schema rebaser that returns what it was built with and keeps each call; it reads and migrates nothing.
+class RecordingStepApplierBuilder:
+    """Builds step appliers that keep each call in `applied`; they run no step.
 
-    The validation of the constraints raises `validate_error` and the migrations raise `migrate_error`, when it has
-    them.
+    An applier gives the branch `schema_after` in the schema manager when it has one, then raises `error` when it has
+    one.
     """
 
     def __init__(
         self,
         *,
         calls: CallLog,
-        results: SchemaRebaserResults,
-        validate_error: Exception | None = None,
-        migrate_error: Exception | None = None,
+        schema_manager: SchemaManager,
+        branch_name: str,
+        schema_after: SchemaBranch | None,
+        error: BaseException | None = None,
     ) -> None:
         self.calls = calls
-        self.results = results
-        self.validate_error = validate_error
-        self.migrate_error = migrate_error
-        self.validated_diffs: list[EnrichedDiffRootMetadata] = []
-        self.migrate_calls: list[MigrateCall] = []
+        self.schema_manager = schema_manager
+        self.branch_name = branch_name
+        self.schema_after = schema_after
+        self.error = error
+        self.applied: list[StepsApplied] = []
 
-    async def validate_constraints(self, *, diff: EnrichedDiffRootMetadata) -> None:
-        self.calls.record(VALIDATE_CONSTRAINTS)
-        self.validated_diffs.append(diff)
-        if self.validate_error is not None:
-            raise self.validate_error
+    def __call__(self, *, branched_from: Timestamp) -> RecordingStepApplier:
+        return RecordingStepApplier(builder=self, branched_from=branched_from)
 
-    async def read_schemas_before_move(self) -> SchemasBeforeRebase | None:
-        self.calls.record(READ_SCHEMAS_BEFORE_MOVE)
-        return self.results.schemas
 
-    async def migrate(
-        self, *, schemas: SchemasBeforeRebase | None, rebase_at: Timestamp, context: InfrahubContext, user_id: str
-    ) -> list[SchemaUpdateMigrationInfo]:
-        self.calls.record(MIGRATE)
-        self.migrate_calls.append(MigrateCall(schemas=schemas, rebase_at=rebase_at, context=context, user_id=user_id))
-        if self.migrate_error is not None:
-            raise self.migrate_error
-        return self.results.migrations
+class RecordingStepApplier:
+    def __init__(self, *, builder: RecordingStepApplierBuilder, branched_from: Timestamp) -> None:
+        self.builder = builder
+        self.branched_from = branched_from
+
+    async def apply(
+        self, *, gate_result: MergeSchemaGateResult, merge_at: Timestamp, context: InfrahubContext, user_id: str
+    ) -> SchemaDiff | None:
+        builder = self.builder
+        builder.calls.record(APPLY_STEPS)
+        builder.applied.append(
+            StepsApplied(
+                branched_from=self.branched_from,
+                gate_result=gate_result,
+                merge_at=merge_at,
+                context=context,
+                user_id=user_id,
+            )
+        )
+        if builder.schema_after is not None:
+            builder.schema_manager.set_schema_branch(name=builder.branch_name, schema=builder.schema_after)
+        if builder.error is not None:
+            raise builder.error
+        return None
 
 
 @dataclass(frozen=True)
@@ -401,11 +463,21 @@ class EdgePass:
 
 
 class RecordingBranchGraphRebaser:
-    """A graph rebaser that keeps each pass, then raises `move_error` for a move when it has one; it changes no edge."""
+    """A graph rebaser that keeps each pass and changes no edge.
 
-    def __init__(self, *, calls: CallLog, move_error: Exception | None = None) -> None:
+    A move raises `move_error` and a deletion of the closed edges raises `delete_error`, when it has them.
+    """
+
+    def __init__(
+        self,
+        *,
+        calls: CallLog,
+        move_error: Exception | None = None,
+        delete_error: Exception | None = None,
+    ) -> None:
         self.calls = calls
         self.move_error = move_error
+        self.delete_error = delete_error
         self.passes: list[EdgePass] = []
 
     async def move(self, *, branch: Branch, at: Timestamp) -> int:
@@ -423,6 +495,8 @@ class RecordingBranchGraphRebaser:
     async def delete_closed_edges(self, *, branch: Branch, at: Timestamp) -> int:
         self.calls.record(DELETE_CLOSED_EDGES)
         self.passes.append(EdgePass(name=DELETE_CLOSED_EDGES, branch=branch, at=at))
+        if self.delete_error is not None:
+            raise self.delete_error
         return 0
 
     async def remove_start_times(self, *, branch: Branch) -> int:
@@ -442,7 +516,6 @@ class BeforeMoveRead:
 class BranchedFromMove:
     branch: Branch
     reading: BeforeMoveReading
-    previous_branched_from: Timestamp
     rebase_at: Timestamp
     user_id: str
 
@@ -492,7 +565,6 @@ class RecordingBranchedFromMover:
         *,
         branch: Branch,
         reading: BeforeMoveReading,
-        previous_branched_from: Timestamp,
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
@@ -501,7 +573,6 @@ class RecordingBranchedFromMover:
             BranchedFromMove(
                 branch=branch,
                 reading=reading,
-                previous_branched_from=previous_branched_from,
                 rebase_at=rebase_at,
                 user_id=user_id,
             )
@@ -547,6 +618,24 @@ class RecordingRollbackHandler:
         return self.is_rolled_back
 
 
+@dataclass(frozen=True)
+class RollbackHandlerBuild:
+    branch: Branch
+    branched_from: Timestamp
+
+
+class FixedRollbackHandlerBuilder:
+    """Returns the rollback handler it was built with, and keeps the branch and the `branched_from` of each request."""
+
+    def __init__(self, *, handler: RecordingRollbackHandler) -> None:
+        self.handler = handler
+        self.builds: list[RollbackHandlerBuild] = []
+
+    def __call__(self, *, branch: Branch, branched_from: Timestamp) -> RecordingRollbackHandler:
+        self.builds.append(RollbackHandlerBuild(branch=branch, branched_from=branched_from))
+        return self.handler
+
+
 def read_sequence(*, timeline: LockTimeline) -> list[str]:
     """Return each lock taken or released and each call recorded on the timeline, in their order."""
     sequence: list[str] = []
@@ -556,3 +645,61 @@ def read_sequence(*, timeline: LockTimeline) -> list[str]:
         elif event.action in {LockAction.ACQUIRE, LockAction.RELEASE}:
             sequence.append(f"{event.action.value}:{event.name}")
     return sequence
+
+
+@dataclass(frozen=True)
+class SchemaSave:
+    schema: SchemaBranch
+    changes: dict[str, set[str]]
+    branch: Branch
+    at: Timestamp
+    user_id: str
+
+
+def describe_changes(diff: SchemaDiff) -> dict[str, set[str]]:
+    """Return what a difference names, by kind: `+` marks an addition, `-` a removal, and a path a changed property."""
+    changes = {kind: {"+"} for kind in diff.added} | {kind: {"-"} for kind in diff.removed}
+    for kind, kind_diff in diff.changed.items():
+        changes[kind] = {name for name in kind_diff.changed if name not in {"attributes", "relationships"}}
+        for section in ("attributes", "relationships"):
+            section_diff = kind_diff.changed.get(section)
+            if section_diff is None:
+                continue
+            changes[kind] |= {f"+{section}.{name}" for name in section_diff.added}
+            changes[kind] |= {f"-{section}.{name}" for name in section_diff.removed}
+            changes[kind] |= {
+                f"{section}.{name}.{property_name}"
+                for name, element_diff in section_diff.changed.items()
+                if element_diff is not None
+                for property_name in element_diff.changed
+            }
+    return changes
+
+
+class RecordingStoredSchemaStore(StoredSchemaStore):
+    """Holds the stored schema of a branch in memory, and keeps each save."""
+
+    def __init__(self, schema: SchemaBranch) -> None:
+        self.schema = schema
+        self.saves: list[SchemaSave] = []
+
+    @override
+    async def read(self, *, branch: Branch) -> SchemaBranch:
+        return self.schema
+
+    @override
+    async def save(
+        self, *, schema: SchemaBranch, diff: SchemaDiff, branch: Branch, at: Timestamp, user_id: str
+    ) -> None:
+        self.saves.append(
+            SchemaSave(schema=schema, changes=describe_changes(diff), branch=branch, at=at, user_id=user_id)
+        )
+        self.schema = schema.duplicate()
+        for kind in diff.removed:
+            self.schema.delete(name=kind)
+
+
+def change_kind(schema: SchemaBranch, kind: str, change: Callable[[NodeSchema | GenericSchema], None]) -> None:
+    node = schema.get_node_or_generic_schema(name=kind)
+    change(node)
+    schema.set(name=kind, schema=node)

@@ -4,6 +4,7 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
+from prefect.context import FlowRunContext
 
 from infrahub.cli.db import trigger_rebase_branches
 from infrahub.core.branch import Branch
@@ -15,6 +16,7 @@ from infrahub.core.rebase.constants import BRANCH_REBASE_LOCK_NAMESPACE
 from infrahub.core.rebase.factory import build_rebase_gate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.timestamp import Timestamp
+from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import ValidationError
 from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, get_lock_cache_key
@@ -51,6 +53,7 @@ if TYPE_CHECKING:
 RUNNING_WORKER_ID = "task-worker-that-runs"
 HEARTBEAT_KEY_OF_THE_RUNNING_WORKER = f"workers:active:{COMPONENT_GIT_AGENT}:worker:{RUNNING_WORKER_ID}"
 OLDER_GRAPH_VERSION = GRAPH_VERSION - 1
+SERIAL = {"name": "serial", "kind": "Text", "optional": True}
 
 UPGRADE_REBASE_RESULT = re.compile(r"Rebased branch '([^']+)' \(ID: ([^)]+)\) (\w+)")
 """The branch name, the branch ID and the result of each line that the upgrade prints for a rebase."""
@@ -72,6 +75,10 @@ async def mark_for_upgrade_rebase(db: InfrahubDatabase, branch_name: str) -> Bra
     branch.status = BranchStatus.NEED_UPGRADE_REBASE
     await branch.save(db=db)
     return branch
+
+
+class ValidationDatabaseError(Exception):
+    """The error of a database that the validations of a schema cannot reach."""
 
 
 class TestRebaseDuringUpgrade:
@@ -193,4 +200,68 @@ class TestRebaseDuringUpgrade:
         rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
         assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
         assert Timestamp(rebased_after.get_branched_from()) > Timestamp(rebased.get_branched_from())
+        await verify_graph(db=db)
+
+    async def test_upgrade_reports_a_branch_whose_validations_could_not_run_as_failed_and_rebases_the_next_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        car_branch_factory: Callable[[str], Awaitable[CarBranch]],
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The next branch has no change, so its rebase has nothing to validate."""
+        branch_name = "validations-that-cannot-run"
+        next_branch_name = "after-validations-that-cannot-run"
+        await car_branch_factory(branch_name)
+        await create_branch(db=db, branch_name=next_branch_name)
+        not_validated = await mark_for_upgrade_rebase(db=db, branch_name=branch_name)
+        rebased = await mark_for_upgrade_rebase(db=db, branch_name=next_branch_name)
+        before = await read_branch_state(db=db, branch_name=branch_name)
+        capsys.readouterr()
+
+        def get_database_outside_of_validations() -> InfrahubDatabase:
+            flow_run = FlowRunContext.get()
+            if (
+                flow_run is not None
+                and flow_run.flow is not None
+                and flow_run.flow.name == schema_validate_migrations.name
+            ):
+                raise ValidationDatabaseError("The database of the validations failed on purpose")
+            return db
+
+        expected_message = (
+            f"The rebase of branch '{branch_name}' could not run the validations of its schema changes and its data. "
+            "The branch is unchanged. Rebase the branch again. If the validations fail to run again, read the error in "
+            "the log of the rebase task."
+        )
+        with override_dependency(
+            build_database,
+            lambda singleton=True: get_database_outside_of_validations(),  # noqa: ARG005
+            dependency_provider=dependency_provider,
+        ):
+            with pytest.raises(ValidationError, match=f"^{re.escape(expected_message)}$"):
+                await rebase_branch_during_upgrade(
+                    branch=branch_name, context=build_context(default_branch_scope_class)
+                )
+            await trigger_rebase_branches(
+                db=db, branches=[not_validated, rebased], heartbeat=build_command_heartbeat(cache=memory_cache)
+            )
+
+        report = " ".join(capsys.readouterr().out.split())
+        assert UPGRADE_REBASE_RESULT.findall(report) == [
+            (branch_name, str(not_validated.uuid), "FAILED"),
+            (next_branch_name, str(rebased.uuid), "SUCCESS"),
+        ]
+        assert await read_branch_state(db=db, branch_name=branch_name) == before
+        not_validated_after = await Branch.get_by_name(db=db, name=branch_name)
+        assert (
+            not_validated_after.status,
+            not_validated_after.graph_version,
+            not_validated_after.rebase_started_at,
+        ) == (BranchStatus.NEED_UPGRADE_REBASE, OLDER_GRAPH_VERSION, None)
+        rebased_after = await Branch.get_by_name(db=db, name=next_branch_name)
+        assert (rebased_after.status, rebased_after.graph_version) == (BranchStatus.OPEN, GRAPH_VERSION)
         await verify_graph(db=db)

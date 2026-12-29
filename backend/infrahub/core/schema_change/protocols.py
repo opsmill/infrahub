@@ -176,7 +176,7 @@ class MergeApplicationStore(Protocol):
         parent_id: str | None,
         user_id: str,
     ) -> bool:
-        """Set the application to applied and write the copies on the default branch, and return whether it is stored."""
+        """Set the running application to applied and write the copies on the default branch, and return whether that was done."""
         ...
 
     async def get_failed_migration(self, *, step_id: str) -> SchemaChangeMigration | None:
@@ -185,6 +185,10 @@ class MergeApplicationStore(Protocol):
 
     async def get_merge_application(self, *, branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
         """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
+        ...
+
+    async def get_latest_merge_application(self, *, branch: str) -> MergeApplicationRecord | None:
+        """Return the application of the most recent operation of a branch, whatever its status, with its steps, or none."""
         ...
 
     async def undo_merge_completion(self, *, application_id: str) -> bool:

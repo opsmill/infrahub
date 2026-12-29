@@ -1,6 +1,6 @@
 import asyncio
 import re
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -14,17 +14,14 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
-from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD, InfrahubKind, MetadataOptions
+from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.model.path import ConflictSelection
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations import MIGRATION_MAP
-from infrahub.core.migrations.query import MigrationBaseQuery
-from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
-from infrahub.core.migrations.shared import MigrationInput, MigrationResult
+from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.node import Node
 from infrahub.core.query import Query
 from infrahub.core.query.branch import (
@@ -37,44 +34,25 @@ from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, Sch
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
+from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import MigrationError, ValidationError
+from infrahub.exceptions import ValidationError
 from infrahub.tasks.registry import refresh_branches
 from infrahub.workers.dependencies import build_database, get_cache
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.branch_rebase import rebase_branch_graph
+from tests.helpers.branch_state import read_branch_state
 from tests.helpers.component import override_worker_component
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.failing_migration import AttributeAddFailure, failing_attribute_add_migration
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.query_plan import explain_plan_operators
-from tests.helpers.schema import load_schema
+from tests.helpers.schema_load import load_schema_on_branch
 
+WIDGET_KIND = "TestingWidget"
 GADGET_KIND = "TestingGadget"
 MIGRATION_FAILURE = "migration failed on purpose"
-
-
-class GadgetAttributeAddMigrationThatFails(NodeAttributeAddMigration):
-    """Fails on the gadget kind, and adds the attribute as usual on any other kind."""
-
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,
-    ) -> MigrationResult:
-        if self.schema_path.schema_kind == GADGET_KIND:
-            return MigrationResult(errors=[MIGRATION_FAILURE])
-        return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
-
-
-@pytest.fixture
-def failing_gadget_attribute_add_migration() -> Generator[None]:
-    """Make the migration that adds an attribute to the gadget kind report an error, in each flow of the test."""
-    original = MIGRATION_MAP[SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD]
-    MIGRATION_MAP[SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD] = GadgetAttributeAddMigrationThatFails
-    yield
-    MIGRATION_MAP[SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD] = original
 
 
 async def test_rebase_graph(
@@ -620,178 +598,125 @@ async def test_rebase_preserves_metadata(
     assert owner_peer._get_updated_by() == "car2-create-user"
 
 
-async def test_rebase_schemas_handed_to_the_update_coordinator(
+def _text_schema(*, gadget_attributes: Sequence[AttributeSchema] = ()) -> SchemaRoot:
+    """Return the widget and the gadget, each with a name, and the gadget with these attributes too."""
+    return SchemaRoot(
+        nodes=[
+            NodeSchema(name="Widget", namespace="Testing", attributes=[AttributeSchema(name="name", kind="Text")]),
+            NodeSchema(
+                name="Gadget",
+                namespace="Testing",
+                attributes=[AttributeSchema(name="name", kind="Text"), *gadget_attributes],
+            ),
+        ]
+    )
+
+
+SERIAL_ATTRIBUTE = AttributeSchema(name="serial", kind="Text", optional=True)
+
+
+async def test_rebase_stores_the_attribute_that_a_kind_of_the_default_branch_inherits_since_the_branch_was_created(
     db: InfrahubDatabase,
     default_branch: Branch,
     dependency_provider: Provider,
     memory_cache: MemoryCache,
     workflow_recorder: WorkflowRecorder,
-    register_core_models_schema: SchemaBranch,
-    failing_gadget_attribute_add_migration: None,
+    register_core_schema_db: None,
 ) -> None:
-    """The rebase must migrate against the branch-creation schema and roll back to the branch's own.
-
-    Both cases share one fork-before-inheritance setup, which is the expensive part, but they need
-    separate branches: observing the migration baseline needs a rebase that succeeds, observing the
-    rollback needs one that fails. The workflow service of the test runs nothing, so the migrations
-    run only in the task of the rebase.
-    """
-    widget_kind = "TestingWidget"
-    gadget_kind = GADGET_KIND
-    ownable_kind = "TestingOwnable"
-    ownable = GenericSchema(
-        name="Ownable",
-        namespace="Testing",
-        attributes=[AttributeSchema(name="owner_name", kind="Text", optional=True)],
-    )
-    widget = NodeSchema(
-        name="Widget",
-        namespace="Testing",
-        default_filter="name__value",
-        attributes=[AttributeSchema(name="name", kind="Text")],
-    )
-    gadget = NodeSchema(
-        name="Gadget",
-        namespace="Testing",
-        default_filter="name__value",
-        attributes=[AttributeSchema(name="name", kind="Text")],
-    )
-    await load_schema(db=db, schema=SchemaRoot(generics=[ownable], nodes=[widget, gadget]), update_db=True)
-
-    baseline_branch = await create_branch(db=db, branch_name="baseline-branch")
-    rollback_branch = await create_branch(db=db, branch_name="rollback-branch")
-
-    # A node of the branch that succeeds, for the migrations of its rebase to change
-    baseline_widget = await Node.init(db=db, schema=widget_kind, branch=baseline_branch)
-    await baseline_widget.new(db=db, name="widget-on-baseline-branch")
-    await baseline_widget.save(db=db)
-
-    # A schema change that exists only on the branch being rolled back, on a kind the destination
-    # never touches so that the rebase does not report a conflict
-    branch_gadget = gadget.duplicate()
-    branch_gadget.attributes.append(AttributeSchema(name="serial", kind="Text", optional=True))
-    await load_schema(
+    """The workflow service of the test runs nothing, so the migrations run only in the task of the rebase."""
+    await load_schema_on_branch(db=db, branch=default_branch, schema=_text_schema())
+    branch = await create_branch(db=db, branch_name="inherits-after-rebase")
+    widget = await Node.init(db=db, schema=WIDGET_KIND, branch=branch)
+    await widget.new(db=db, name="widget-on-branch")
+    await widget.save(db=db)
+    await load_schema_on_branch(
         db=db,
-        schema=SchemaRoot(nodes=[branch_gadget]),
-        branch_name=rollback_branch.name,
-        update_db=True,
-        limit=[gadget_kind],
-    )
-    rollback_pre_rebase_hash = registry.schema.get_schema_branch(name=rollback_branch.name).get_hash()
-
-    # The destination branch adopts the generic only after both branches forked
-    inheriting_widget = widget.duplicate()
-    inheriting_widget.inherit_from = [ownable_kind]
-    await load_schema(
-        db=db,
-        schema=SchemaRoot(nodes=[inheriting_widget]),
-        update_db=True,
-        limit=[widget_kind, ownable_kind],
-    )
-    assert set(
-        registry.schema.get_schema_branch(name=default_branch.name).get_node(name=widget_kind).attribute_names
-    ) == {"name", "owner_name"}
-
-    context = InfrahubContext.init(
         branch=default_branch,
-        account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE),
+        schema=SchemaRoot(
+            generics=[
+                GenericSchema(
+                    name="Ownable",
+                    namespace="Testing",
+                    attributes=[AttributeSchema(name="owner_name", kind="Text", optional=True)],
+                )
+            ],
+            nodes=[NodeSchema(name="Widget", namespace="Testing", inherit_from=["TestingOwnable"])],
+        ),
     )
 
-    async with override_worker_component(db=db, cache=memory_cache, dependency_provider=dependency_provider):
-        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-            await rebase_branch(branch=baseline_branch.name, context=context)
+    await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
 
-            # The flow publishes the branch it rebased, so the cache stops holding the pre-rebase instance
-            rebased_baseline_branch = await Branch.get_by_name(db=db, name=baseline_branch.name)
-            assert rebased_baseline_branch.branched_from != baseline_branch.branched_from
-            published_baseline_branch = registry.branch[baseline_branch.name]
-            assert published_baseline_branch is not baseline_branch
-            assert published_baseline_branch.branched_from == rebased_baseline_branch.branched_from
-            assert published_baseline_branch.status is BranchStatus.OPEN
-
-            # The migrations compare the rebased schema with the schema as it stood at branch creation, in which the
-            # widget does not inherit yet, so they store the inherited attribute on the node of the branch. Compared
-            # with the schema of the destination, the widget gains no attribute and nothing is stored.
-            migrated_widget = await NodeManager.get_one(
-                db=db, id=baseline_widget.id, branch=rebased_baseline_branch, raise_on_error=True
-            )
-            assert migrated_widget.get_attribute(name="name").value == "widget-on-baseline-branch"
-            assert migrated_widget.get_attribute(name="owner_name").id is not None
-
-            # The migrations fail on the branch that carries a schema change of its own
-            with pytest.raises(MigrationError, match=f"^{re.escape(MIGRATION_FAILURE)}$"):
-                await rebase_branch(branch=rollback_branch.name, context=context)
-
-    # The rollback must keep the branch-only change and must not adopt the generic the destination
-    # picked up after the fork
-    restored_schema = registry.schema.get_schema_branch(name=rollback_branch.name)
-    assert set(restored_schema.get_node(name=gadget_kind).attribute_names) == {"name", "serial"}
-    assert set(restored_schema.get_node(name=widget_kind).attribute_names) == {"name"}
-    assert restored_schema.get_hash() == rollback_pre_rebase_hash
-
-    # The restored hash has to reach storage, not just the in-memory registry the rollback wrote
-    reloaded_branch = await Branch.get_by_name(db=db, name=rollback_branch.name)
-    assert reloaded_branch.active_schema_hash.main == rollback_pre_rebase_hash
+    rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
+    assert rebased_branch.branched_from != branch.branched_from
+    # The flow publishes the branch that it rebased, so the cache no longer holds the object from before the rebase.
+    published_branch = registry.branch[branch.name]
+    assert published_branch is not branch
+    assert (published_branch.branched_from, published_branch.status) == (
+        rebased_branch.branched_from,
+        BranchStatus.OPEN,
+    )
+    rebased_schema = registry.schema.get_schema_branch(name=branch.name)
+    assert set(rebased_schema.get_node(name=WIDGET_KIND).attribute_names) == {"name", "owner_name"}
+    migrated_widget = await NodeManager.get_one(db=db, id=widget.id, branch=rebased_branch, raise_on_error=True)
+    assert migrated_widget.get_attribute(name="name").value == "widget-on-branch"
+    assert migrated_widget.get_attribute(name="owner_name").id is not None
+    await verify_graph(db=db)
 
 
-async def test_failed_rebase_keeps_the_branch_data(
+async def test_failed_rebase_keeps_the_data_and_the_schema_of_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,
     dependency_provider: Provider,
     memory_cache: MemoryCache,
     workflow_recorder: WorkflowRecorder,
-    register_core_models_schema: SchemaBranch,
-    failing_gadget_attribute_add_migration: None,
+    register_core_schema_db: None,
 ) -> None:
-    """A rollback after failed migrations must not take the branch's own data with it."""
-    widget_kind = "TestingWidget"
-    gadget_kind = GADGET_KIND
-    widget = NodeSchema(
-        name="Widget",
-        namespace="Testing",
-        default_filter="name__value",
-        attributes=[AttributeSchema(name="name", kind="Text")],
-    )
-    gadget = NodeSchema(
-        name="Gadget",
-        namespace="Testing",
-        default_filter="name__value",
-        attributes=[AttributeSchema(name="name", kind="Text")],
-    )
-    await load_schema(db=db, schema=SchemaRoot(nodes=[widget, gadget]), update_db=True)
-
+    """The default branch changes the widget and creates one after the branch is created, and the branch changes the gadget."""
+    await load_schema_on_branch(db=db, branch=default_branch, schema=_text_schema())
     branch = await create_branch(db=db, branch_name="failed-rebase-branch")
-
-    branch_widget = await Node.init(db=db, schema=widget_kind, branch=branch)
+    branch_widget = await Node.init(db=db, schema=WIDGET_KIND, branch=branch)
     await branch_widget.new(db=db, name="widget-on-branch")
     await branch_widget.save(db=db)
-
-    # A schema change of the branch's own, on a kind the destination never touches, so the rebase
-    # runs migrations at all without reporting a conflict
-    branch_gadget = gadget.duplicate()
-    branch_gadget.attributes.append(AttributeSchema(name="serial", kind="Text", optional=True))
-    await load_schema(
-        db=db,
-        schema=SchemaRoot(nodes=[branch_gadget]),
-        branch_name=branch.name,
-        update_db=True,
-        limit=[gadget_kind],
+    await load_schema_on_branch(
+        db=db, branch=branch, schema=_text_schema(gadget_attributes=[SERIAL_ATTRIBUTE.model_copy(deep=True)])
     )
-
-    # A node created on the destination after the fork, so the rebase has something to pull in
-    main_widget = await Node.init(db=db, schema=widget_kind)
+    main_widget = await Node.init(db=db, schema=WIDGET_KIND)
     await main_widget.new(db=db, name="widget-on-main")
     await main_widget.save(db=db)
-
-    context = InfrahubContext.init(
+    await load_schema_on_branch(
+        db=db,
         branch=default_branch,
-        account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE),
+        schema=SchemaRoot(
+            nodes=[
+                NodeSchema(
+                    name="Widget",
+                    namespace="Testing",
+                    attributes=[AttributeSchema(name="color", kind="Text", optional=True)],
+                )
+            ]
+        ),
     )
-    async with override_worker_component(db=db, cache=memory_cache, dependency_provider=dependency_provider):
-        with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-            with pytest.raises(MigrationError, match=f"^{re.escape(MIGRATION_FAILURE)}$"):
-                await rebase_branch(branch=branch.name, context=context)
+    before = await read_branch_state(db=db, branch_name=branch.name)
+    hash_before = registry.schema.get_schema_branch(name=branch.name).get_hash()
 
+    expected_text = (
+        rf"^Failed to rebase branch 'failed-rebase-branch': the schema change '[^']+' \(version \d+\) failed in "
+        rf"[^.]*node\.attribute\.add on schema/{GADGET_KIND}/serial\. The rebase was rolled back and the branch is "
+        r"unchanged\. Rebase the branch again\.$"
+    )
+    with (
+        failing_attribute_add_migration(failure=AttributeAddFailure(kind=GADGET_KIND, error=MIGRATION_FAILURE)),
+        pytest.raises(MigrationFailureError, match=expected_text),
+    ):
+        await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+
+    assert await read_branch_state(db=db, branch_name=branch.name) == before
+    restored_schema = registry.schema.get_schema_branch(name=branch.name)
+    assert set(restored_schema.get_node(name=GADGET_KIND).attribute_names) == {"name", "serial"}
+    assert set(restored_schema.get_node(name=WIDGET_KIND).attribute_names) == {"name"}
+    assert restored_schema.get_hash() == hash_before
     rolled_back_branch = await Branch.get_by_name(db=db, name=branch.name)
-    widgets = await NodeManager.query(db=db, schema=widget_kind, branch=rolled_back_branch)
-    assert sorted(str(node.get_attribute("name").value) for node in widgets) == ["widget-on-branch", "widget-on-main"]
+    assert rolled_back_branch.active_schema_hash.main == hash_before
+    widgets = await NodeManager.query(db=db, schema=WIDGET_KIND, branch=rolled_back_branch)
+    assert sorted(str(node.get_attribute("name").value) for node in widgets) == ["widget-on-branch"]
+    await verify_graph(db=db)

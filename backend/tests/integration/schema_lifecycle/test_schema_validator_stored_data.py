@@ -463,37 +463,28 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
         await _load_on_branch(client=client, schema=branch_schema, branch=branch)
         branched_from = branch.branched_from
 
-        passes = [
+        for index in (1, 2):
             await _create(db=db, kind=PASS_KIND, branch=default_branch, name=f"pass-{index}", code="P-1")
-            for index in (1, 2)
-        ]
-        sticker = await _create(db=db, kind=STICKER_KIND, branch=default_branch, name="sticker-1")
-        relay = await _create(db=db, kind=RELAY_KIND, branch=default_branch, name="relay-1", level="high")
+        await _create(db=db, kind=STICKER_KIND, branch=default_branch, name="sticker-1")
+        await _create(db=db, kind=RELAY_KIND, branch=default_branch, name="relay-1", level="high")
 
         with pytest.raises(GraphQLError) as exc:
             await client.execute_graphql(query=BRANCH_REBASE_MUTATION, variables={"branch": branch.name})
 
+        schema_change = "Schema change 'testingpass_code_update_and_2_more' (version 1)"
         assert len(exc.value.errors) == 1
-        assert sorted(exc.value.errors[0]["message"].split(",\n")) == sorted(
+        assert sorted(exc.value.errors[0]["message"].split("\n")) == sorted(
             [
-                *(
-                    f"Attribute-level 'unique' constraint violation on schema '{PASS_KIND}'."
-                    f" Node ({PASS_KIND}: {node.id}) is not compliant. The error relates to field code='P-1'."
-                    f" for constraint attribute.unique.update code unique and node {node.id} {PASS_KIND}"
-                    for node in passes
-                ),
-                *(
-                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{PASS_KIND}'."
-                    f" Node ({PASS_KIND}: {node.id}) is not compliant. The error relates to field code.value='P-1'."
-                    " for constraint node.uniqueness_constraints.update uniqueness_constraints uniqueness_constraints"
-                    f" and node {node.id} {PASS_KIND}"
-                    for node in passes
-                ),
-                f"Attribute-level 'optional' constraint violation on schema '{STICKER_KIND}'."
-                f" Node ({STICKER_KIND}: {sticker.id}) is not compliant."
-                f" for constraint attribute.optional.update text optional and node {sticker.id} {STICKER_KIND}",
-                ENUM_REFUSAL.format(kind=RELAY_KIND, node_id=relay.id)
-                + f" for constraint attribute.enum.update level enum and node {relay.id} {RELAY_KIND}",
+                f"{schema_change}: The validation attribute.unique.update of the attribute 'code' of '{PASS_KIND}'"
+                f" failed for 2 objects. Cause: the change of 'unique' on the attribute 'code' of '{PASS_KIND}'.",
+                f"{schema_change}: The validation node.uniqueness_constraints.update of the kind '{PASS_KIND}'"
+                f" failed for 2 objects. Cause: the change of 'unique' on the attribute 'code' of '{PASS_KIND}'"
+                " (derived by schema processing).",
+                f"{schema_change}: The validation attribute.optional.update of the attribute 'text' of '{STICKER_KIND}'"
+                f" failed for 1 object. Cause: the change of 'optional' on the attribute 'text' of '{STICKER_KIND}'.",
+                f"{schema_change}: The validation attribute.enum.update of the attribute 'level' of '{RELAY_KIND}'"
+                f" failed for 1 object. Cause: the change of 'enum' on the attribute 'level' of '{RELAY_KIND}'.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
             ]
         )
         stored_branch = await _assert_branch_open(db=db, branch=branch)

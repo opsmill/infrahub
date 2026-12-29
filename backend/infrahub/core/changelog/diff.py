@@ -34,7 +34,7 @@ from .models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import (
@@ -44,7 +44,6 @@ if TYPE_CHECKING:
         EnrichedDiffRelationship,
         EnrichedDiffRoot,
     )
-    from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.ownership.models import StoredOwnerState
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.database import InfrahubDatabase
@@ -69,9 +68,9 @@ class DiffChangelogCollector:
         branch: Branch,
         db: InfrahubDatabase,
         hfid_resolver: ChangelogHfidResolver,
-        migration_tracker: MigrationTracker | None = None,
         excluded_kinds: Sequence[str] = (),
         merge_at: Timestamp | None = None,
+        attribute_renames: Mapping[str, Mapping[str, str]] | None = None,
     ) -> None:
         """Build the collector.
 
@@ -79,6 +78,8 @@ class DiffChangelogCollector:
             excluded_kinds: Kinds whose diff nodes get no changelog.
             merge_at: The time of a merge into `branch`. The changelog then leaves out each owner list that `branch`
                 held just before the merge.
+            attribute_renames: The name that `branch` has for each attribute that the diff names otherwise, by its
+                kind and its name in the diff.
 
         """
         self._diff = diff
@@ -87,7 +88,7 @@ class DiffChangelogCollector:
         self._hfid_resolver = hfid_resolver
         self._excluded_kinds = frozenset(excluded_kinds)
         self._diff_nodes: dict[str, NodeInDiff]
-        self.migration = migration_tracker or MigrationTracker()
+        self._attribute_renames = attribute_renames or {}
         self._merge_at = merge_at
         self._owner_lists_held: set[OwnerListKey] = set()
         self._owner_lists_without_change: set[OwnerListKey] = set()
@@ -136,20 +137,19 @@ class DiffChangelogCollector:
         ):
             self._process_owner_list(node=node, attribute=attribute)
             return
+        attribute_name = self._attribute_renames.get(node.node_kind, {}).get(attribute.name, attribute.name)
         if schema is None:
             attribute_kind = "n/a"
         else:
             try:
-                schema_attribute = schema.get_attribute(name=attribute.name)
+                schema_attribute = schema.get_attribute(name=attribute_name)
                 attribute_kind = schema_attribute.kind
             except ValueError:
                 # This would currently happen if there has been a schema migration as part of the merge
                 # then we don't have access to the attribute kind
                 attribute_kind = "n/a"
 
-        changelog_attribute = AttributeChangelog(
-            name=self.migration.get_attribute_name(node=node, attribute=attribute), kind=attribute_kind
-        )
+        changelog_attribute = AttributeChangelog(name=attribute_name, kind=attribute_kind)
         for attr_property in attribute.properties:
             match attr_property.property_type:
                 case DatabaseEdgeType.HAS_VALUE:
@@ -427,31 +427,3 @@ def _keep_branch_update(diff_property: EnrichedDiffProperty) -> bool:
     if diff_property.conflict and diff_property.conflict.selected_branch == ConflictSelection.BASE_BRANCH:
         return False
     return True
-
-
-class MigrationTracker:
-    """Keeps track of schema updates that happened as part of a migration."""
-
-    def __init__(self, migrations: list[SchemaUpdateMigrationInfo] | None = None) -> None:
-        # A dictionary of Node kind, previous attribute name and new attribute
-        # {"TestPerson": {"old_attribute_name": "new_attribute_name"}}
-        self._migrations_attribute_map: dict[str, dict[str, str]] = {}
-
-        migrations = migrations or []
-        for migration in migrations:
-            if migration.migration_name == "attribute.name.update":
-                if migration.path.schema_kind not in self._migrations_attribute_map:
-                    self._migrations_attribute_map[migration.path.schema_kind] = {}
-                if migration.path.property_name and migration.path.field_name:
-                    self._migrations_attribute_map[migration.path.schema_kind][migration.path.property_name] = (
-                        migration.path.field_name
-                    )
-
-    def get_attribute_name(self, node: NodeChangelog, attribute: EnrichedDiffAttribute) -> str:
-        """Return the current name of the requested attribute."""
-        if node.node_kind not in self._migrations_attribute_map:
-            return attribute.name
-        if attribute.name not in self._migrations_attribute_map[node.node_kind]:
-            return attribute.name
-
-        return self._migrations_attribute_map[node.node_kind][attribute.name]

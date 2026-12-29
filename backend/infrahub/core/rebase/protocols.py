@@ -18,12 +18,14 @@ if TYPE_CHECKING:
     from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
     from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
-    from infrahub.core.models import SchemaBranchHash, SchemaUpdateMigrationInfo
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
+    from infrahub.core.models import SchemaBranchHash, SchemaDiff
     from infrahub.core.query.branch import BranchGetRebaseStartedQueryResult
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
 
     from .branched_from_mover import BeforeMoveReading
-    from .combined_schema import SchemasBeforeRebase
+    from .refusals import RebaseFailure
     from .stopped_rebase_ender import StoppedRebaseOutcome
 
 
@@ -48,6 +50,16 @@ class BranchChangesReader(Protocol):
 
     async def read(self, *, diff: EnrichedDiffRootMetadata) -> EnrichedDiffRoot | None:
         """Return the changes of the branch that the diff holds, or none when no event of the rebase is sent."""
+        ...
+
+
+class StoredDiffReader(Protocol):
+    """Reads what the database holds on the diffs of a branch, without their nodes."""
+
+    async def get_roots_metadata(
+        self, *, diff_branch_names: list[str], base_branch_names: list[str], tracking_id: TrackingId
+    ) -> list[EnrichedDiffRootMetadata]:
+        """Return the diffs of the branches with this tracking ID that no merge has used."""
         ...
 
 
@@ -79,31 +91,17 @@ class OwnerListResolutionReader(Protocol):
         ...
 
 
-class SchemaRebaser(Protocol):
-    """Validates the data of one branch before its rebase, and migrates the branch afterwards."""
+class StoredSchemaStore(Protocol):
+    """Reads and changes the schema that the database holds for a branch."""
 
-    async def validate_constraints(self, *, diff: EnrichedDiffRootMetadata) -> None:
-        """Refuse the rebase for data that the schema after the rebase refuses.
-
-        Raises:
-            ValidationError: When a node violates a constraint, or when the validation of a constraint raised.
-
-        """
+    async def read(self, *, branch: Branch) -> SchemaBranch:
+        """Return the kinds of the branch with their stored values: no generated kind and no inherited field."""
         ...
 
-    async def read_schemas_before_move(self) -> SchemasBeforeRebase | None:
-        """Return the two schemas that the migrations start from, or none when the branch has the schema of the default branch."""
-        ...
-
-    async def migrate(
-        self, *, schemas: SchemasBeforeRebase | None, rebase_at: Timestamp, context: InfrahubContext, user_id: str
-    ) -> list[SchemaUpdateMigrationInfo]:
-        """Run the migrations that the rebased branch needs, and return them; with no schemas, nothing runs.
-
-        Raises:
-            MigrationError: When a migration failed.
-
-        """
+    async def save(
+        self, *, schema: SchemaBranch, diff: SchemaDiff, branch: Branch, at: Timestamp, user_id: str
+    ) -> None:
+        """Write what the difference names, with its values in the schema, at the time given."""
         ...
 
 
@@ -119,7 +117,7 @@ class GraphRebaser(Protocol):
         ...
 
     async def delete_closed_edges(self, *, branch: Branch, at: Timestamp) -> int:
-        """Delete each edge of the branch that ends before the rebase time."""
+        """Delete each edge of the branch that ends at or before the rebase time."""
         ...
 
     async def remove_start_times(self, *, branch: Branch) -> int:
@@ -145,11 +143,16 @@ class BranchMover(Protocol):
         *,
         branch: Branch,
         reading: BeforeMoveReading,
-        previous_branched_from: Timestamp,
         rebase_at: Timestamp,
         user_id: str,
     ) -> None:
-        """Set the `branched_from` of the branch to the rebase time and save the branch."""
+        """Set the `branched_from` of the branch to the rebase time and save the branch.
+
+        Raises:
+            ValueError: When the database no longer holds the start time that the branch object holds. Nothing is
+                written.
+
+        """
         ...
 
 
@@ -168,6 +171,59 @@ class RollbackHandler(Protocol):
         ...
 
 
+class RollbackHandlerBuilder(Protocol):
+    """Builds the rollback handler of one rebase, once the caller holds the rebase lock of the branch."""
+
+    def __call__(self, *, branch: Branch, branched_from: Timestamp) -> RollbackHandler:
+        """Return the handler that reverts the rebase of the branch.
+
+        Args:
+            branch: The branch whose rebase is reverted. The handler changes and saves this object.
+            branched_from: The `branched_from` of the branch from before the rebase.
+
+        """
+        ...
+
+
+class SchemaGate(Protocol):
+    """Decides whether the schema changes of both branches and the data of the branch accept a rebase."""
+
+    async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
+        """Return the steps of the rebase at `merge_at`, and store its application when there is a step.
+
+        Raises:
+            MergeSchemaChangesRefusedError: When a step, a rename or a step validation refuses the rebase.
+            MergeRefusedError: When a conflict of the data or a violation of a data constraint refuses the rebase.
+            ImpactValidationError: When a validation could not run and no step validation had failed.
+
+        """
+        ...
+
+
+class StepApplier(Protocol):
+    """Runs the planned steps of a rebase on the branch that moved, then sets the application of the rebase to applied."""
+
+    async def apply(
+        self, *, gate_result: MergeSchemaGateResult, merge_at: Timestamp, context: InfrahubContext, user_id: str
+    ) -> SchemaDiff | None:
+        """Return what the steps changed in the schema of the branch, or none when the rebase has no application.
+
+        Raises:
+            MergeSchemaStepFailedError: When a step, the final check or the completion could not run.
+            MergeFinalCheckFailedError: When the final check did not pass.
+
+        """
+        ...
+
+
+class StepApplierBuilder(Protocol):
+    """Builds the component that runs the steps of a rebase, once the caller holds the rebase lock of the branch."""
+
+    def __call__(self, *, branched_from: Timestamp) -> StepApplier:
+        """Return the component for a branch whose `branched_from` before the rebase is the one given."""
+        ...
+
+
 class RebaseEnder(Protocol):
     """Ends a rebase that no worker continues."""
 
@@ -175,8 +231,15 @@ class RebaseEnder(Protocol):
         """End the rebase whose start time the branch holds, for a caller that holds only the rebase lock of the branch."""
         ...
 
-    async def end_under_graph_lock(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome:
-        """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock."""
+    async def end_under_graph_lock(
+        self, *, branch: Branch, failure: RebaseFailure, user_id: str
+    ) -> StoppedRebaseOutcome:
+        """End the rebase whose start time the branch holds, for a caller that also holds the global graph lock.
+
+        Args:
+            failure: What failed in the rebase, which the application of a rebase that is rolled back stores.
+
+        """
         ...
 
 
@@ -207,7 +270,8 @@ class RebaseStateStore(Protocol):
         """Set the status that the branch had before the rebase, and clear the start time and the status from before.
 
         Raises:
-            ValueError: When the database holds no status from before a rebase for the branch. Nothing is written.
+            ValueError: When the database holds no status from before a rebase for the branch, or another start time
+                than the branch object. Nothing is written.
 
         """
         ...
@@ -216,17 +280,28 @@ class RebaseStateStore(Protocol):
         """Set the `branched_from` given and the status that the branch had before the rebase, and clear the start time and the status from before.
 
         Raises:
-            ValueError: When the database holds no status from before a rebase for the branch. Nothing is written.
+            ValueError: When the database holds no status from before a rebase for the branch, or another start time
+                than the branch object. Nothing is written.
 
         """
         ...
 
     async def open(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None:
-        """Set `OPEN` and the schema hash on the branch, and clear the start time and the status from before."""
+        """Set `OPEN` and the schema hash on the branch, and clear the start time and the status from before.
+
+        Raises:
+            ValueError: When the database holds another start time than the branch object, or none. Nothing is written.
+
+        """
         ...
 
     async def open_unless_upgrade_needed(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None:
-        """Set the schema hash on the branch, and `OPEN` unless its status from before the rebase is `NEED_UPGRADE_REBASE`."""
+        """Set the schema hash on the branch, and `OPEN` unless its status from before the rebase is `NEED_UPGRADE_REBASE`.
+
+        Raises:
+            ValueError: When the database holds another start time than the branch object, or none. Nothing is written.
+
+        """
         ...
 
     def cache_branch_object(self, *, branch: Branch) -> None:

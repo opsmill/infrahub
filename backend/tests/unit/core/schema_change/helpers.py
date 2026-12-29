@@ -44,7 +44,6 @@ from infrahub.core.schema_change.operation_builder import (
 from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
-from infrahub.core.schema_change.repository import AppliedSchemaChanges
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
@@ -66,11 +65,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
     from infrahub.core.schema_change.repository import (
-        AppliedSchemaChangeRange,
         AppliedSchemaChangeVersion,
         CreatedSchemaChange,
+        RebasedSchemaChange,
     )
     from infrahub.core.timestamp import Timestamp
 
@@ -674,7 +672,6 @@ class CombinedLoad:
 GET_STEP_STATUS = "get_step_status"
 SET_MIGRATION_RECORDS_STATUS = "set_migration_records_status"
 FAILING_STORE_ERROR = "Unable to connect to the database"
-UNREADABLE_STORE_ERROR = "The applied schema change 4f2a has no version"
 
 
 @dataclass(frozen=True)
@@ -854,49 +851,26 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
 
-LIST_APPLIED_SCHEMA_CHANGES = "list_applied_schema_changes"
-MOVE_OPERATION_NAMES = "move_operation_names"
+REWRITE_APPLIED_SCHEMA_CHANGES = "rewrite_applied_schema_changes"
 REPLACE_WITH_UPGRADE_SCHEMA_CHANGE = "replace_with_upgrade_schema_change"
 
 
 class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
-    """A store of the records of a rebase that records each call and returns the applied schema changes it was given.
+    """A store of the records of a rebase that records each call; it writes nothing."""
 
-    A branch that was given no schema change has none and no highest version. Both highest versions of a branch are
-    the one of its last schema change given, whatever the range read.
-    """
-
-    def __init__(self, applied: Mapping[str, Sequence[StoredSchemaChange]] | None = None) -> None:
-        self.applied = {branch: tuple(schema_changes) for branch, schema_changes in (applied or {}).items()}
+    def __init__(self) -> None:
         self.calls: list[SchemaChangeRepositoryCall] = []
 
     @override
-    async def list_applied_schema_changes(
-        self, *, ranges: Sequence[AppliedSchemaChangeRange]
-    ) -> dict[str, AppliedSchemaChanges]:
-        self._record(LIST_APPLIED_SCHEMA_CHANGES, ranges=list(ranges))
-        return {applied_range.branch: self._applied_on(branch=applied_range.branch) for applied_range in ranges}
-
-    def _applied_on(self, *, branch: str) -> AppliedSchemaChanges:
-        schema_changes = self.applied.get(branch, ())
-        highest_version = max((schema_change.version for schema_change in schema_changes), default=None)
-        return AppliedSchemaChanges(
-            schema_changes=schema_changes,
-            highest_version=highest_version,
-            highest_version_at_or_before=highest_version,
-        )
-
-    @override
-    async def move_operation_names(
-        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    async def rewrite_applied_schema_changes(
+        self, *, branch: str, schema_changes: Sequence[RebasedSchemaChange], version: int, parent_id: str | None
     ) -> None:
         self._record(
-            MOVE_OPERATION_NAMES,
+            REWRITE_APPLIED_SCHEMA_CHANGES,
             branch=branch,
-            operations_by_schema_change={
-                schema_change_id: list(operations)
-                for schema_change_id, operations in operations_by_schema_change.items()
-            },
+            schema_changes=list(schema_changes),
+            version=version,
+            parent_id=parent_id,
         )
 
     @override
@@ -927,10 +901,12 @@ class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
     """A store of the records of a rebase that records each call, and raises a database error from its two writes."""
 
     @override
-    async def move_operation_names(
-        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    async def rewrite_applied_schema_changes(
+        self, *, branch: str, schema_changes: Sequence[RebasedSchemaChange], version: int, parent_id: str | None
     ) -> None:
-        await super().move_operation_names(branch=branch, operations_by_schema_change=operations_by_schema_change)
+        await super().rewrite_applied_schema_changes(
+            branch=branch, schema_changes=schema_changes, version=version, parent_id=parent_id
+        )
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
     @override
@@ -947,17 +923,6 @@ class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
             branch=branch, operation_groups=operation_groups, version=version, parent_id=parent_id, at=at
         )
         raise DatabaseError(message=FAILING_STORE_ERROR)
-
-
-class UnreadableRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
-    """A store of the records of a rebase that records each call, and raises a value error from its read."""
-
-    @override
-    async def list_applied_schema_changes(
-        self, *, ranges: Sequence[AppliedSchemaChangeRange]
-    ) -> dict[str, AppliedSchemaChanges]:
-        await super().list_applied_schema_changes(ranges=ranges)
-        raise ValueError(UNREADABLE_STORE_ERROR)
 
 
 @dataclass(frozen=True)

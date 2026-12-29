@@ -120,6 +120,17 @@ async def stop_move_after_its_first_batch(*, db: InfrahubDatabase, branch: Branc
     )
 
 
+async def stop_restore_after_its_first_batch(*, db: InfrahubDatabase, branch: Branch) -> None:
+    """Run the restore of the start times of a branch in batches of 2 edges, and stop it once its first batch has committed.
+
+    The branch must hold at least 2 `IS_PART_OF` edges with a stored start time, and one edge of the type that the
+    restore reads next.
+    """
+    await _stop_pass_after_its_first_batch(
+        db=db, branch=branch, run_pass=lambda graph_rebaser: graph_rebaser.restore(branch=branch)
+    )
+
+
 async def stop_removal_after_its_first_batch(*, db: InfrahubDatabase, branch: Branch) -> None:
     """Run the removal of the stored start times of a branch in batches of 2 edges, and stop it once its first batch has committed.
 

@@ -19898,7 +19898,7 @@ export type InfrahubSchemaChangeApplication = {
   created_at: Scalars['DateTime']['output'];
   /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
   error: Maybe<Scalars['String']['output']>;
-  /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. For a rebase: the validations of constraints raised by data changes on the branch that belong to no schema change, which ran before the first write. Empty for a load, an apply, and a merge that did not reach its last step. */
+  /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. For a rebase: first the validations of constraints raised by data changes on the branch that belong to no schema change, which ran before the first write, then the same validations as for a merge, which the rebase runs on the branch after its last step. Empty for a load, an apply, and a merge that did not reach its last step. */
   final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
   /** Branch that the schema changes come from, when they cross from one branch to another. For a merge: the branch that was merged. For a rebase: the default branch. Null for a load and an apply. */
@@ -20205,7 +20205,7 @@ export type InfrahubSchemaChangeStep = {
   migrations: InfrahubSchemaChangeMigrations;
   /** Order inside the application or the impact, from 0. */
   position: Scalars['Int']['output'];
-  /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted. */
+  /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose schema change was deleted, by the deletion of its branch or by a rebase that left out all its operations. */
   schema_change: Maybe<InfrahubSchemaChangeStepSchemaChange>;
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */

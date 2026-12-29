@@ -18,7 +18,6 @@ from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.branch.delete_coordinator import BranchDeleteOrchestrator
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.changelog.builder import build_diff_changelog_collector
-from infrahub.core.changelog.diff import MigrationTracker
 from infrahub.core.constants import (
     PROFILES_RELATIONSHIP_NAME,
     SYSTEM_USER_ID,
@@ -42,6 +41,7 @@ from infrahub.core.merge.builder import (
 )
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate, RefuseUnresolvedConflictGate
 from infrahub.core.merge.merge_locker import MergeLocker
+from infrahub.core.merge.orchestrator import MERGE_REFUSAL_ERRORS
 from infrahub.core.merge.python_target_sources import (
     UnavailablePythonTargetResolver,
     build_python_target_resolver,
@@ -66,11 +66,13 @@ from infrahub.core.rebase.factory import (
 )
 from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.rebase.refresh_announcer import MessageBusBranchRefreshAnnouncer, SilentBranchRefreshAnnouncer
+from infrahub.core.rebase.refusals import describe_validations_that_could_not_run
 from infrahub.core.rebase.stopped_rebase_ender import StoppedRebaseOutcome
 from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_schema_change_guard,
 )
+from infrahub.core.schema_change.impact.impact_builder import ImpactValidationError
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.branch_action import (
@@ -80,7 +82,7 @@ from infrahub.events.branch_action import (
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventMeta, InfrahubEvent
 from infrahub.events.node_action import get_node_event
-from infrahub.exceptions import BranchNotFoundError, ValidationError
+from infrahub.exceptions import BranchNotFoundError, RebaseRefusedError, ValidationError
 from infrahub.git.constants import (
     REMOTE_HEADS_DEADLINE_SECONDS,
     REMOTE_HEADS_PARALLEL_READS,
@@ -117,7 +119,6 @@ if TYPE_CHECKING:
     from infrahub.core.merge.conflict_gate import DataConflictGate
     from infrahub.core.merge.recompute_coalescing import PythonTargetResolver
     from infrahub.core.merge.regeneration_barrier import RegenerationBarrier
-    from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.rebase.orchestrator import RebaseResult
     from infrahub.core.rebase.protocols import BranchChangesReader, BranchRefreshAnnouncer
     from infrahub.database import InfrahubDatabase
@@ -184,25 +185,29 @@ async def migrate_branch(branch: str, context: InfrahubContext, send_events: boo
 
 
 async def _collect_rebase_changelogs(
-    db: InfrahubDatabase,
-    branch: Branch,
-    branch_diff: EnrichedDiffRoot | None,
-    default_branch_diff: EnrichedDiffRoot | None,
-    migrations: list[SchemaUpdateMigrationInfo],
+    db: InfrahubDatabase, rebased_branch: RebasedBranch
 ) -> tuple[Sequence[tuple[DiffAction, NodeChangelog]], Sequence[tuple[DiffAction, NodeChangelog]]]:
-    """Return the changelogs of the branch's own changes and of the default-branch changes a rebase absorbs."""
+    """Return the changelogs of the branch's own changes and of the default-branch changes a rebase absorbs.
+
+    Each changelog names the attributes as the rebased branch does.
+    """
+    branch = rebased_branch.branch
+    rebase_result = rebased_branch.result
     branch_changelogs: Sequence[tuple[DiffAction, NodeChangelog]] = []
-    if branch_diff is not None:
+    if rebase_result.branch_diff is not None:
         branch_changelogs = await build_diff_changelog_collector(
-            diff=branch_diff, db=db, branch=branch
-        ).collect_changelogs()
-    default_branch_changelogs: Sequence[tuple[DiffAction, NodeChangelog]] = []
-    if default_branch_diff is not None:
-        default_branch_changelogs = await build_diff_changelog_collector(
-            diff=default_branch_diff,
+            diff=rebase_result.branch_diff,
             db=db,
             branch=branch,
-            migration_tracker=MigrationTracker(migrations=migrations),
+            attribute_renames=rebase_result.attributes_renamed_by_default_branch,
+        ).collect_changelogs()
+    default_branch_changelogs: Sequence[tuple[DiffAction, NodeChangelog]] = []
+    if rebased_branch.default_branch_diff is not None:
+        default_branch_changelogs = await build_diff_changelog_collector(
+            diff=rebased_branch.default_branch_diff,
+            db=db,
+            branch=branch,
+            attribute_renames=rebase_result.attributes_renamed_by_branch,
         ).collect_changelogs()
     return branch_changelogs, default_branch_changelogs
 
@@ -275,7 +280,9 @@ async def rebase_branch_during_upgrade(branch: str, context: InfrahubContext) ->
     rebase waits for a lock that an active worker holds.
 
     Raises:
-        ValidationError: When an active worker runs a rebase of the branch, and for each other refusal of a rebase.
+        ValidationError: When an active worker runs a rebase of the branch, for each other refusal of a rebase, when
+            the validations of the rebase could not run, and when the rebase failed and could not be ended.
+        MigrationFailureError: When the rebase failed after its first write to the graph and was undone.
 
     """
     workflow = get_workflow()
@@ -388,7 +395,10 @@ async def _rebase_branch(
         db: A database session that is not in a transaction.
 
     Raises:
-        ValidationError: For each refusal of the rebase.
+        RebaseRefusedError: When a schema change, a conflict or the data refuses the rebase.
+        ValidationError: For each other refusal of the rebase, and when its validations could not run.
+        RebaseRolledBackError: When the rebase failed after its first write to the graph and was undone.
+        RebaseNotEndedError: When the rebase, or an earlier one of the branch that stopped, could not be ended.
 
     """
     medium_context = context.model_copy(update={"priority": WorkflowPriority.MEDIUM})
@@ -412,7 +422,12 @@ async def _rebase_branch(
         branch_changes_reader=branch_changes_reader,
         log=log,
     )
-    rebase_result = await rebase_orchestrator.rebase(context=context, user_id=user_id)
+    try:
+        rebase_result = await rebase_orchestrator.rebase(context=context, user_id=user_id)
+    except MERGE_REFUSAL_ERRORS as exc:
+        raise RebaseRefusedError(exc.message) from exc
+    except ImpactValidationError as exc:
+        raise ValidationError(describe_validations_that_could_not_run(branch_name=branch.name)) from exc
 
     # Replay the default branch's changes to the kinds whose schema this branch changed, so their derived values
     # are computed again with the branch's schema.
@@ -471,8 +486,6 @@ async def _send_rebase_events(
     """Send the events of a rebase, and submit the recomputes and the profile refreshes that follow its changes."""
     log = get_run_logger()
     user_branch = rebased_branch.branch
-    rebase_result = rebased_branch.result
-    default_branch_diff = rebased_branch.default_branch_diff
     low_context = context.model_copy(update={"priority": WorkflowPriority.LOW})
 
     # -------------------------------------------------------------
@@ -491,11 +504,7 @@ async def _send_rebase_events(
     async with database.start_session() as changelog_db:
         with trace.get_tracer(__name__).start_as_current_span("rebase.collect_changelogs") as span:
             branch_changelogs, default_branch_changelogs = await _collect_rebase_changelogs(
-                db=changelog_db,
-                branch=user_branch,
-                branch_diff=rebase_result.branch_diff,
-                default_branch_diff=default_branch_diff,
-                migrations=rebase_result.migrations,
+                db=changelog_db, rebased_branch=rebased_branch
             )
             span.set_attribute("changelog.changelog_count", len(branch_changelogs) + len(default_branch_changelogs))
     for action, node_changelog in [*branch_changelogs, *default_branch_changelogs]:

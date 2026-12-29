@@ -11,6 +11,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
+from tests.helpers.branch_state import read_branch_state
 
 from ..shared import load_schema
 from .shared import (
@@ -320,12 +321,23 @@ class TestSchemaLifecycleValidatorMain(TestSchemaLifecycleBase):
         athena_branch.favorite_color.value = "green"
         await athena_branch.save(db=db)
 
+        before = await read_branch_state(db=db, branch_name=branch_2.name)
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
-        assert initial_dataset["boomer"] in exc.value.message
-        assert initial_dataset["athena"] in exc.value.message
-        assert "Node-level 'uniqueness_constraints'" in exc.value.message
+        [error] = exc.value.errors
+        assert sorted(error["message"].splitlines()) == sorted(
+            [
+                "Schema change 'testinghumanoid_uniqueness_constraints_update' (version 1): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingCylon' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingHumanoid' (derived by schema processing).",
+                "Schema change 'testinghumanoid_uniqueness_constraints_update' (version 1): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingHumanoid' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingHumanoid'.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
+            ]
+        )
+        assert await read_branch_state(db=db, branch_name=branch_2.name) == before
 
     async def test_step_03_check_generic_and_node_uniqueness_constraint_failure(
         self,
@@ -405,50 +417,26 @@ class TestSchemaLifecycleValidatorMain(TestSchemaLifecycleBase):
         president_branch.favorite_color.value = "purple"
         await president_branch.save(db=db)
 
+        before = await read_branch_state(db=db, branch_name=branch_2.name)
         with pytest.raises(GraphQLError) as exc:
             await client.branch.rebase(branch_name=branch_2.name)
 
-        assert initial_dataset["gaius"] not in exc.value.message
-        assert initial_dataset["caprica"] not in exc.value.message
-        for node in [boomer_main, athena_branch]:
-            # boomer_main,
-            # athena_branch,
-            # starbuck_main,
-            # president_branch,
-            display_label = await node.get_display_label(db=db)
-            kind = "TestingHumanoid"
-            for field in ("name", "favorite_color"):
-                value = getattr(node, field).value
-                expected_error_msg = (
-                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{kind}'."
-                    f" Node ({display_label}) is not compliant."
-                    f" The error relates to field {field}.value='{value}'"
-                )
-                assert expected_error_msg in exc.value.errors[0]["message"]
-
-        for node in [boomer_main, athena_branch]:
-            display_label = await node.get_display_label(db=db)
-            kind = "TestingCylon"
-            for field in ("model_number", "favorite_color"):
-                value = getattr(node, field).value
-                expected_error_msg = (
-                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{kind}'."
-                    f" Node ({display_label}) is not compliant."
-                    f" The error relates to field {field}.value='{value}'"
-                )
-                assert expected_error_msg in exc.value.errors[0]["message"]
-
-        for node in [starbuck_main, president_branch]:
-            display_label = await node.get_display_label(db=db)
-            kind = "TestingPerson"
-            for field in ("homeworld", "favorite_color"):
-                value = getattr(node, field).value
-                expected_error_msg = (
-                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{kind}'."
-                    f" Node ({display_label}) is not compliant."
-                    f" The error relates to field {field}.value='{value}'"
-                )
-                assert expected_error_msg in exc.value.errors[0]["message"]
+        [error] = exc.value.errors
+        assert sorted(error["message"].splitlines()) == sorted(
+            [
+                "Schema change 'testinghumanoid_uniqueness_constraints_update' (version 1): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingHumanoid' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingHumanoid'.",
+                "Schema change 'testingcylon_uniqueness_constraints_update_and_1_more' (version 2): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingCylon' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingCylon'.",
+                "Schema change 'testingcylon_uniqueness_constraints_update_and_1_more' (version 2): The validation "
+                "node.uniqueness_constraints.update of the kind 'TestingPerson' "
+                "failed for 2 objects. Cause: the change of 'uniqueness_constraints' on 'TestingPerson'.",
+                "Fix the objects that fail these validations, and rebase the branch again.",
+            ]
+        )
+        assert await read_branch_state(db=db, branch_name=branch_2.name) == before
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
         await verify_graph(db=db)

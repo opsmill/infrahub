@@ -13,9 +13,10 @@ from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOper
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
-from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
-from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
-from infrahub.core.schema_change.repository import AppliedSchemaChangeRange, AppliedSchemaChangeVersion
+from infrahub.core.schema_change.repository import (
+    AppliedSchemaChangeVersion,
+    RebasedSchemaChange,
+)
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
@@ -29,39 +30,37 @@ from tests.unit.core.schema_change.helpers import (
     DEVICE_SPARE_SFPS_RELATIONSHIP,
     FAILING_STORE_ERROR,
     GET_HIGHEST_APPLIED_VERSION_AT,
-    LIST_APPLIED_SCHEMA_CHANGES,
-    MOVE_OPERATION_NAMES,
     REPLACE_WITH_UPGRADE_SCHEMA_CHANGE,
-    UNREADABLE_STORE_ERROR,
+    REWRITE_APPLIED_SCHEMA_CHANGES,
     FailingRebaseSchemaChangeStore,
     RecordingRebaseSchemaChangeStore,
     RecordingSchemaChangeRepository,
     RecordingStoredSchemaReader,
     SchemaChangeRepositoryCall,
     StoredSchemaRead,
-    UnreadableRebaseSchemaChangeStore,
 )
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     RELATIONSHIPS,
+    add_element,
+    plan_schema_changes,
+    remove_element,
     rename_element,
     rename_kind,
     schema_after,
     set_element_property,
     side_schema_changes,
-    stored_schema_change,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+    from infrahub.core.schema_change.replay.planner import PlannedStep
 
 MAIN = "main"
 FEATURE = "feature"
 RECORDS_GRAPH_VERSION = 85
-PREVIOUS_BRANCHED_FROM = Timestamp("2026-03-02T10:15:00Z")
 REBASE_AT = Timestamp("2026-03-09T08:30:00Z")
 MAIN_SCHEMA_CHANGE_ID = "b6e1d9a3-0c4f-4e72-8a5d-2f7c9b1e3d60"
 FEATURE_SCHEMA_CHANGE_ID = "e47a2c5b-9d1e-4f36-b8c0-6a3d1f5e7b92"
@@ -94,18 +93,9 @@ LABEL_OF_MANUFACTURER = set_element_property(
     kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", property_name="label", value="Vendor"
 )
 
-LIST_CALL = SchemaChangeRepositoryCall(
-    method=LIST_APPLIED_SCHEMA_CHANGES,
-    arguments={
-        "ranges": [
-            AppliedSchemaChangeRange(branch=MAIN, applied_after=PREVIOUS_BRANCHED_FROM, applied_at_or_before=REBASE_AT),
-            AppliedSchemaChangeRange(branch=FEATURE),
-        ]
-    },
+LAST_VERSION_ON_MAIN_CALL = SchemaChangeRepositoryCall(
+    method=GET_HIGHEST_APPLIED_VERSION_AT, arguments={"branch": MAIN, "at": REBASE_AT}
 )
-
-
-ANCESTOR_SCHEMA_READ = StoredSchemaRead(branch=MAIN, at=PREVIOUS_BRANCHED_FROM.to_string())
 REBASED_SCHEMA_READ = StoredSchemaRead(branch=FEATURE, at=None)
 DEFAULT_BRANCH_SCHEMA_AT_THE_REBASE_READ = StoredSchemaRead(branch=MAIN, at=REBASE_AT.to_string())
 
@@ -139,8 +129,6 @@ def _build_updater(
         store=store,
         version_resolver=SchemaChangeVersionResolver(repository=versions, default_branch_name=MAIN),
         schema_reader=schema_reader,
-        name_mover=SchemaOperationNameMover(),
-        lineage_builder=SchemaNameLineageBuilder(),
         difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         records_graph_version=RECORDS_GRAPH_VERSION,
     )
@@ -151,12 +139,12 @@ def _branch(*, graph_version: int | None) -> Branch:
     return Branch(name=FEATURE, branched_from=REBASE_AT.to_string(), graph_version=graph_version)
 
 
-async def _update(setup: UpdaterSetup, *, graph_version: int | None) -> None:
-    await setup.updater.update(
+async def _update_from_steps(setup: UpdaterSetup, *, graph_version: int | None, steps: Sequence[PlannedStep]) -> None:
+    await setup.updater.update_from_steps(
         branch=_branch(graph_version=graph_version),
         default_branch=Branch(name=MAIN),
-        previous_branched_from=PREVIOUS_BRANCHED_FROM,
         rebase_at=REBASE_AT,
+        steps=steps,
     )
 
 
@@ -169,6 +157,29 @@ def _replace_call(*, operation_groups: Sequence[Sequence[SchemaOperation]]) -> S
             "version": 3,
             "parent_id": MAIN_SCHEMA_CHANGE_ID,
             "at": REBASE_AT,
+        },
+    )
+
+
+def _rebased(
+    schema_change_id: str, operations: Sequence[SchemaOperation], *, positions: Sequence[int] | None = None
+) -> RebasedSchemaChange:
+    """Return what a rebase leaves of a schema change, which keeps every operation when no position is given."""
+    return RebasedSchemaChange(
+        schema_change_id=schema_change_id,
+        operations=tuple(operations),
+        operation_positions=tuple(positions if positions is not None else range(len(operations))),
+    )
+
+
+def _rewrite_call(*, schema_changes: Sequence[RebasedSchemaChange]) -> SchemaChangeRepositoryCall:
+    return SchemaChangeRepositoryCall(
+        method=REWRITE_APPLIED_SCHEMA_CHANGES,
+        arguments={
+            "branch": FEATURE,
+            "schema_changes": list(schema_changes),
+            "version": 3,
+            "parent_id": MAIN_SCHEMA_CHANGE_ID,
         },
     )
 
@@ -190,36 +201,29 @@ def _renamed_then_retyped_schema(schema: SchemaBranch) -> SchemaBranch:
     )
 
 
-def _applied_on_both_branches(*, main_operations: Sequence[SchemaOperation]) -> dict[str, list[StoredSchemaChange]]:
-    return {
-        MAIN: [stored_schema_change(version=5, operations=main_operations)],
-        FEATURE: [
-            stored_schema_change(version=3, operations=[LABEL_OF_DESCRIPTION]),
-            stored_schema_change(version=4, operations=[LABEL_OF_MANUFACTURER]),
-        ],
-    }
-
-
 @pytest.mark.parametrize("graph_version", [pytest.param(84, id="version_before"), pytest.param(None, id="no_version")])
-async def test_update_replaces_the_schema_changes_of_a_branch_whose_graph_version_is_lower(
+async def test_update_from_steps_replaces_the_schema_changes_of_a_branch_whose_graph_version_is_lower(
     equivalence_base_schema: SchemaBranch, graph_version: int | None
 ) -> None:
+    plan = plan_schema_changes(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[],
+        branch_changes=side_schema_changes([[LABEL_OF_MANUFACTURER]], first_version=3),
+    )
     setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
+        store=RecordingRebaseSchemaChangeStore(),
         default_branch_schema=equivalence_base_schema,
         stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
 
-    await _update(setup, graph_version=graph_version)
+    await _update_from_steps(setup, graph_version=graph_version, steps=plan.branch_on_default)
 
     assert setup.store.calls == [_replace_call(operation_groups=[[RENAME_DESCRIPTION], [CHANGE_KIND_OF_DETAILS]])]
-    assert setup.versions.calls == [
-        SchemaChangeRepositoryCall(method=GET_HIGHEST_APPLIED_VERSION_AT, arguments={"branch": MAIN, "at": REBASE_AT})
-    ]
+    assert setup.versions.calls == [LAST_VERSION_ON_MAIN_CALL]
     assert setup.schema_reader.reads == [DEFAULT_BRANCH_SCHEMA_AT_THE_REBASE_READ, REBASED_SCHEMA_READ]
 
 
-async def test_update_replaces_the_schema_changes_with_none_when_the_rebased_schema_equals_the_schema_of_the_default_branch(
+async def test_update_from_steps_replaces_the_schema_changes_with_none_when_the_rebased_schema_equals_the_schema_of_the_default_branch(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     setup = _build_updater(
@@ -228,184 +232,84 @@ async def test_update_replaces_the_schema_changes_with_none_when_the_rebased_sch
         stored_schema=equivalence_base_schema.duplicate(),
     )
 
-    await _update(setup, graph_version=84)
+    await _update_from_steps(setup, graph_version=84, steps=[])
 
     assert setup.store.calls == [_replace_call(operation_groups=[])]
 
 
-@pytest.mark.parametrize(
-    "graph_version", [pytest.param(85, id="version_of_the_records"), pytest.param(86, id="later_version")]
+ADD_SERIAL = add_element(
+    kind=TestKind.DEVICE, section=ATTRIBUTES, definition={"name": "serial", "kind": "Text", "optional": True}
 )
-async def test_update_moves_the_names_of_the_stored_operations_of_any_other_branch(
-    equivalence_base_schema: SchemaBranch, graph_version: int
-) -> None:
-    setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
-        default_branch_schema=equivalence_base_schema,
-        stored_schema=equivalence_base_schema,
-    )
-
-    await _update(setup, graph_version=graph_version)
-
-    assert setup.store.calls == [
-        LIST_CALL,
-        SchemaChangeRepositoryCall(
-            method=MOVE_OPERATION_NAMES,
-            arguments={"branch": FEATURE, "operations_by_schema_change": {"schema-change-3": [LABEL_OF_DETAILS]}},
-        ),
-    ]
-    assert setup.versions.calls == []
-    assert setup.schema_reader.reads == [ANCESTOR_SCHEMA_READ]
+ADD_ASSET_TAG = add_element(
+    kind=TestKind.DEVICE, section=ATTRIBUTES, definition={"name": "asset_tag", "kind": "Text", "optional": True}
+)
+REMOVE_PART_NUMBER = remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number")
 
 
 @dataclass(frozen=True)
-class BranchRenamedTooCase:
+class PlannedUpdateCase:
     name: str
+    main_schema_changes: list[list[SchemaOperation]]
     branch_schema_changes: list[list[SchemaOperation]]
     """The schema changes that the branch applied, one after the other, from version 3."""
 
-    main_operations: list[SchemaOperation]
-    expected_moved: dict[str, list[SchemaOperation]]
-    """The operations of each schema change of the branch that the rebase rewrites, by the ID of the schema change."""
+    expected: list[RebasedSchemaChange]
 
 
-BRANCH_RENAMED_TOO_CASES: list[BranchRenamedTooCase] = [
-    BranchRenamedTooCase(
-        name="element_of_a_kind_that_the_branch_renamed",
-        branch_schema_changes=[
-            [rename_kind(kind=TestKind.TAG, namespace="Testing", name="Label")],
-            [
-                set_element_property(
-                    kind="TestingLabel", section=ATTRIBUTES, name="description", property_name="label", value="Notes"
-                )
-            ],
+PLANNED_UPDATE_CASES: list[PlannedUpdateCase] = [
+    PlannedUpdateCase(
+        name="operations_take_the_names_of_the_default_branch",
+        main_schema_changes=[[RENAME_DESCRIPTION]],
+        branch_schema_changes=[[LABEL_OF_DESCRIPTION], [LABEL_OF_MANUFACTURER]],
+        expected=[
+            _rebased("schema-change-3", [LABEL_OF_DETAILS]),
+            _rebased("schema-change-4", [LABEL_OF_MANUFACTURER]),
         ],
-        main_operations=[RENAME_DESCRIPTION],
-        expected_moved={
-            "schema-change-4": [
-                set_element_property(
-                    kind="TestingLabel", section=ATTRIBUTES, name="details", property_name="label", value="Notes"
-                )
-            ]
-        },
     ),
-    BranchRenamedTooCase(
-        name="element_name_that_the_branch_gave_to_another_element",
+    PlannedUpdateCase(
+        name="operation_left_out_beside_one_that_is_kept",
+        main_schema_changes=[[REMOVE_PART_NUMBER]],
+        branch_schema_changes=[[REMOVE_PART_NUMBER, LABEL_OF_MANUFACTURER]],
+        expected=[_rebased("schema-change-3", [LABEL_OF_MANUFACTURER], positions=[1])],
+    ),
+    PlannedUpdateCase(
+        name="schema_change_with_every_operation_left_out",
+        main_schema_changes=[[REMOVE_PART_NUMBER]],
+        branch_schema_changes=[[REMOVE_PART_NUMBER], [LABEL_OF_MANUFACTURER]],
+        expected=[_rebased("schema-change-3", []), _rebased("schema-change-4", [LABEL_OF_MANUFACTURER])],
+    ),
+    PlannedUpdateCase(
+        name="addition_that_takes_the_name_of_a_later_rename_that_is_left_out",
+        main_schema_changes=[[ADD_SERIAL]],
         branch_schema_changes=[
-            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="reference")],
-            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="part_number")],
-            [
-                set_element_property(
-                    kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", property_name="label", value="Vendor"
-                )
-            ],
+            [ADD_SERIAL],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="serial", new_name="asset_tag")],
         ],
-        main_operations=[rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="sku")],
-        expected_moved={
-            "schema-change-3": [
-                rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="sku", new_name="reference")
-            ]
-        },
+        expected=[_rebased("schema-change-3", [ADD_ASSET_TAG]), _rebased("schema-change-4", [])],
     ),
 ]
 
 
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BRANCH_RENAMED_TOO_CASES])
-async def test_update_finds_each_stored_operation_by_the_names_that_the_branch_gave_before_it(
-    equivalence_base_schema: SchemaBranch, test_case: BranchRenamedTooCase
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PLANNED_UPDATE_CASES])
+async def test_update_from_steps_leaves_each_schema_change_the_operations_of_its_step(
+    equivalence_base_schema: SchemaBranch, test_case: PlannedUpdateCase
 ) -> None:
+    plan = plan_schema_changes(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=side_schema_changes(test_case.main_schema_changes, first_version=1),
+        branch_changes=side_schema_changes(test_case.branch_schema_changes, first_version=3),
+    )
+    assert plan.refusals == []
     setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(
-            applied={
-                MAIN: [stored_schema_change(version=9, operations=test_case.main_operations)],
-                FEATURE: side_schema_changes(test_case.branch_schema_changes, first_version=3),
-            }
-        ),
+        store=RecordingRebaseSchemaChangeStore(),
         default_branch_schema=equivalence_base_schema,
         stored_schema=equivalence_base_schema,
     )
 
-    await _update(setup, graph_version=RECORDS_GRAPH_VERSION)
+    await _update_from_steps(setup, graph_version=RECORDS_GRAPH_VERSION, steps=plan.branch_on_default)
 
-    assert setup.store.calls == [
-        LIST_CALL,
-        SchemaChangeRepositoryCall(
-            method=MOVE_OPERATION_NAMES,
-            arguments={"branch": FEATURE, "operations_by_schema_change": test_case.expected_moved},
-        ),
-    ]
-
-
-@dataclass(frozen=True)
-class NothingToMoveCase:
-    name: str
-    applied: dict[str, list[StoredSchemaChange]]
-    expected_reads: list[StoredSchemaRead]
-
-
-NOTHING_TO_MOVE_CASES: list[NothingToMoveCase] = [
-    NothingToMoveCase(
-        name="default_branch_renamed_nothing",
-        applied=_applied_on_both_branches(main_operations=[LABEL_OF_MANUFACTURER]),
-        expected_reads=[],
-    ),
-    NothingToMoveCase(
-        name="default_branch_applied_no_schema_change",
-        applied={FEATURE: [stored_schema_change(version=3, operations=[LABEL_OF_DESCRIPTION])]},
-        expected_reads=[],
-    ),
-    NothingToMoveCase(
-        name="branch_holds_no_schema_change",
-        applied={MAIN: [stored_schema_change(version=5, operations=[RENAME_DESCRIPTION])]},
-        expected_reads=[],
-    ),
-    NothingToMoveCase(
-        name="branch_names_nothing_that_the_default_branch_renamed",
-        applied={
-            MAIN: [stored_schema_change(version=5, operations=[RENAME_DESCRIPTION])],
-            FEATURE: [stored_schema_change(version=3, operations=[LABEL_OF_MANUFACTURER])],
-        },
-        expected_reads=[ANCESTOR_SCHEMA_READ],
-    ),
-]
-
-
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in NOTHING_TO_MOVE_CASES])
-async def test_update_writes_nothing_when_no_stored_operation_names_what_the_default_branch_renamed(
-    equivalence_base_schema: SchemaBranch, test_case: NothingToMoveCase
-) -> None:
-    setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(applied=test_case.applied),
-        default_branch_schema=equivalence_base_schema,
-        stored_schema=equivalence_base_schema,
-    )
-
-    await _update(setup, graph_version=RECORDS_GRAPH_VERSION)
-
-    assert setup.store.calls == [LIST_CALL]
-    assert setup.schema_reader.reads == test_case.expected_reads
-
-
-async def test_update_raises_the_error_of_an_unreadable_record_as_a_rebase_error_chained_to_it(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    setup = _build_updater(
-        store=UnreadableRebaseSchemaChangeStore(),
-        default_branch_schema=equivalence_base_schema,
-        stored_schema=equivalence_base_schema,
-    )
-
-    with pytest.raises(
-        RebaseSchemaChangeRecordsError,
-        match=(
-            r"^The schema change records of the branch feature could not be read during its rebase: "
-            rf"{UNREADABLE_STORE_ERROR}$"
-        ),
-    ) as exc_info:
-        await _update(setup, graph_version=RECORDS_GRAPH_VERSION)
-
-    assert isinstance(exc_info.value.__cause__, ValueError)
-    assert setup.store.calls == [LIST_CALL]
+    assert setup.store.calls == [_rewrite_call(schema_changes=test_case.expected)]
+    assert setup.versions.calls == [LAST_VERSION_ON_MAIN_CALL]
 
 
 @dataclass(frozen=True)
@@ -417,16 +321,21 @@ class FailedWriteCase:
 
 FAILED_WRITE_CASES: list[FailedWriteCase] = [
     FailedWriteCase(name="replacement", graph_version=84, failed_write=REPLACE_WITH_UPGRADE_SCHEMA_CHANGE),
-    FailedWriteCase(name="name_update", graph_version=85, failed_write=MOVE_OPERATION_NAMES),
+    FailedWriteCase(name="rewrite", graph_version=85, failed_write=REWRITE_APPLIED_SCHEMA_CHANGES),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FAILED_WRITE_CASES])
-async def test_update_raises_a_rebase_error_without_the_text_of_a_failed_record_write_and_logs_that_error(
+async def test_update_from_steps_raises_a_rebase_error_without_the_text_of_a_failed_record_write_and_logs_that_error(
     equivalence_base_schema: SchemaBranch, test_case: FailedWriteCase
 ) -> None:
+    plan = plan_schema_changes(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[],
+        branch_changes=side_schema_changes([[LABEL_OF_MANUFACTURER]], first_version=3),
+    )
     setup = _build_updater(
-        store=FailingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
+        store=FailingRebaseSchemaChangeStore(),
         default_branch_schema=equivalence_base_schema,
         stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
@@ -438,7 +347,7 @@ async def test_update_raises_a_rebase_error_without_the_text_of_a_failed_record_
             match=r"^The schema change records of the branch feature could not be written during its rebase\.$",
         ) as exc_info,
     ):
-        await _update(setup, graph_version=test_case.graph_version)
+        await _update_from_steps(setup, graph_version=test_case.graph_version, steps=plan.branch_on_default)
 
     assert isinstance(exc_info.value.__cause__, DatabaseError)
     assert str(exc_info.value.__cause__) == FAILING_STORE_ERROR
@@ -521,7 +430,7 @@ REFUSED_DIFFERENCE_CASES: list[RefusedDifferenceCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSED_DIFFERENCE_CASES])
-async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error_before_any_write(
+async def test_update_from_steps_raises_a_difference_that_cannot_be_built_as_a_rebase_error_before_any_write(
     equivalence_base_schema: SchemaBranch, test_case: RefusedDifferenceCase
 ) -> None:
     rebased_schema = schema_after(
@@ -541,7 +450,7 @@ async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error
             rf"{re.escape(test_case.expected_text)}$"
         ),
     ) as exc_info:
-        await _update(setup, graph_version=84)
+        await _update_from_steps(setup, graph_version=84, steps=[])
 
     assert isinstance(exc_info.value.__cause__, test_case.expected_cause)
     assert setup.store.calls == []

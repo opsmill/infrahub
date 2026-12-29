@@ -13,14 +13,12 @@ from .relationship_getter import RelationshipChangelogGetter
 from .secondary_merger import SecondaryChangelogMerger
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import EnrichedDiffRoot
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
-
-    from .diff import MigrationTracker
 
 
 def build_node_label_loader(db: InfrahubDatabase, branch: Branch) -> NodeLabelLoader:
@@ -38,14 +36,16 @@ def build_diff_changelog_collector(
     diff: EnrichedDiffRoot,
     db: InfrahubDatabase,
     branch: Branch,
-    migration_tracker: MigrationTracker | None = None,
     excluded_kinds: Sequence[str] = (),
     merge_at: Timestamp | None = None,
+    attribute_renames: Mapping[str, Mapping[str, str]] | None = None,
 ) -> DiffChangelogCollector:
     """Build a changelog collector that reads the schema and the HFIDs on ``branch``, where the events are emitted.
 
     Args:
         excluded_kinds: Kinds whose diff nodes get no changelog.
+        attribute_renames: The name that ``branch`` has for each attribute that the diff names otherwise, by its kind
+            and its name in the diff.
 
     """
     label_loader = build_node_label_loader(db=db, branch=branch)
@@ -54,9 +54,9 @@ def build_diff_changelog_collector(
         db=db,
         branch=branch,
         hfid_resolver=ChangelogHfidResolver(label_loader=label_loader),
-        migration_tracker=migration_tracker,
         excluded_kinds=excluded_kinds,
         merge_at=merge_at,
+        attribute_renames=attribute_renames,
     )
 
 

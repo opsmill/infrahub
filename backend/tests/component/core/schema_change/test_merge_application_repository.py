@@ -171,6 +171,7 @@ def planned_step(
         left_out=tuple(left_out),
         origin_schema=None,
         candidate=None,
+        last_schema=None,
         replaced_constraints=frozenset(),
         refusal=None,
         checked=True,
@@ -1302,6 +1303,52 @@ def without_application_status(
     }
 
 
+async def test_complete_merge_application_that_was_rolled_back_returns_false_and_changes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    scenario = await create_merge_scenario(db=db)
+    await run_steps(db=db, scenario=scenario)
+    repository = build_merge_application_repository(db=db)
+    await repository.close_merge_application(
+        application_id=scenario.created.application_id,
+        status=SchemaChangeApplicationStatus.ROLLED_BACK,
+        error=FAILURE,
+        user_id=SYSTEM_USER_ID,
+    )
+    before = await read_schema_change_records(db=db)
+
+    completed = await repository.complete_merge_application(
+        application_id=scenario.created.application_id,
+        default_branch=MAIN,
+        copies=[],
+        parent_id=None,
+        user_id=USER_ID,
+    )
+
+    assert completed is False
+    assert await read_schema_change_records(db=db) == before
+
+
+async def test_marking_a_step_of_an_application_that_was_rolled_back_returns_false_and_changes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    scenario = await create_merge_scenario(db=db)
+    await run_first_two_steps(db=db, scenario=scenario)
+    repository = build_merge_application_repository(db=db)
+    await repository.close_merge_application(
+        application_id=scenario.created.application_id,
+        status=SchemaChangeApplicationStatus.ROLLED_BACK,
+        error=FAILURE,
+        user_id=SYSTEM_USER_ID,
+    )
+    before = await read_schema_change_records(db=db)
+
+    assert await repository.mark_step_running(step_id=scenario.label_step_id, at=THIRD_STEP_AT) is False
+    assert await repository.mark_step_applied(step_id=scenario.model_step_id) is False
+
+    assert await read_schema_change_records(db=db) == before
+
+
 async def test_undo_merge_completion_moves_the_steps_and_their_links_back_and_deletes_the_copies_each_time_it_runs(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
@@ -1618,6 +1665,29 @@ async def test_two_repositories_of_one_branch_read_and_delete_only_the_applicati
     assert without_both[load_id] == before[load_id]
     assert without_both[change.load_step_id] == before[change.load_step_id]
     assert without_both[change.id].peers(HAS_STEP) == [change.load_step_id]
+
+
+async def test_validations_that_a_rebase_stores_in_two_writes_continue_the_positions_and_hold_no_error(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    rebases = build_rebase_application_repository(db=db)
+    created = await rebases.create_merge_application(
+        target_branch=BRANCH, source_branch=MAIN, branched_from=BRANCHED_FROM, at=MERGE_AT, steps=(), user_id=USER_ID
+    )
+    failed, passed, errored = validation_outcomes()
+
+    await rebases.create_final_validation_records(application_id=created.application_id, validations=[failed, passed])
+    await rebases.create_final_validation_records(application_id=created.application_id, validations=[errored, failed])
+
+    records = await read_schema_change_records(db=db)
+    validation_ids = child_ids(records, created.application_id, APPLICATION_HAS_VALIDATION)
+    expected_failed, expected_passed, expected_errored = EXPECTED_VALIDATION_PROPERTIES
+    assert validation_properties(records, validation_ids) == [
+        expected_failed,
+        expected_passed,
+        {key: value for key, value in expected_errored.items() if key != "error"},
+        {**expected_failed, "position": 3},
+    ]
 
 
 @dataclass(frozen=True)

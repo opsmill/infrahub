@@ -96,7 +96,6 @@ class SchemaUpdateCoordinator:
         diff: SchemaDiff | None = None,
         migrations: list[SchemaUpdateMigrationInfo] | None = None,
         limit: list[str] | None = None,
-        update_db: bool = True,
         user_id: str = SYSTEM_USER_ID,
         manage_rollback: bool = True,
         step_id: str | None,
@@ -109,17 +108,14 @@ class SchemaUpdateCoordinator:
         Args:
             branch: Branch being updated
             origin_schema: Schema the migrations compare the candidate against
-            rollback_schema: Schema restored into the registry when the update fails. This is the
-                schema the branch itself had before the update, which is not the migration baseline
-                whenever the branch carries changes of its own: a rebase compares against the common
-                ancestor but must restore the schema the branch itself had.
+            rollback_schema: Schema restored into the registry when the update fails: the schema that
+                the branch had before the update
             candidate_schema: New schema to apply
             at: Timestamp for all operations (enables atomic rollback)
             context: Infrahub context (required when the migrations run through the workflow service)
             diff: Schema diff for update_schema_branch (optional, for incremental updates)
             migrations: List of migrations to run
             limit: Limit schema update to specific items
-            update_db: Whether to update the database; the registry is always updated
             user_id: User ID for all operations
             manage_rollback: When True (default), this coordinator handles its own rollback on
                 failure (DB rollback + registry restore). When False, exceptions propagate without
@@ -157,7 +153,6 @@ class SchemaUpdateCoordinator:
                 at=at,
                 diff=diff,
                 limit=limit,
-                update_db=update_db,
                 user_id=user_id,
             )
         except Exception as exc:
@@ -232,10 +227,9 @@ class SchemaUpdateCoordinator:
         at: Timestamp,
         diff: SchemaDiff | None,
         limit: list[str] | None,
-        update_db: bool,
         user_id: str,
     ) -> str:
-        """Update schema in the registry, and in the database when `update_db` is set.
+        """Update schema in the database and in the registry.
 
         Args:
             branch: The branch being updated
@@ -243,23 +237,21 @@ class SchemaUpdateCoordinator:
             at: Timestamp for DB operations
             diff: Schema diff for incremental updates
             limit: Limit to specific schema items
-            update_db: If True, update DB via update_schema_branch.
 
         Returns:
             The updated schema hash
 
         """
-        if update_db:
-            await self.schema_manager.update_schema_branch(
-                schema=candidate_schema,
-                db=self.db,
-                branch=branch.name,
-                diff=diff,
-                limit=limit,
-                update_db=True,
-                at=at,
-                user_id=user_id,
-            )
+        await self.schema_manager.update_schema_branch(
+            schema=candidate_schema,
+            db=self.db,
+            branch=branch.name,
+            diff=diff,
+            limit=limit,
+            update_db=True,
+            at=at,
+            user_id=user_id,
+        )
         self.schema_manager.set_schema_branch(name=branch.name, schema=candidate_schema)
 
         branch.update_schema_hash()

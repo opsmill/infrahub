@@ -17,7 +17,7 @@ from infrahub.core.changelog.builder import (
     build_node_label_loader,
     build_relationship_changelog_getter,
 )
-from infrahub.core.changelog.diff import DiffChangelogCollector, MigrationTracker
+from infrahub.core.changelog.diff import DiffChangelogCollector
 from infrahub.core.changelog.enrichment import NodeLabelLoader, NodeLabels
 from infrahub.core.changelog.hfid_resolver import ChangelogHfidResolver
 from infrahub.core.changelog.models import (
@@ -28,16 +28,14 @@ from infrahub.core.changelog.peer_labels import PeerLabelResolver
 from infrahub.core.changelog.reciprocal import ReciprocalRelationshipBuilder
 from infrahub.core.changelog.relationship_getter import RelationshipChangelogGetter
 from infrahub.core.changelog.secondary_merger import SecondaryChangelogMerger
-from infrahub.core.constants import RelationshipDeleteBehavior, SchemaPathType
+from infrahub.core.constants import RelationshipDeleteBehavior
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import EnrichedDiffRoot
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.node import Node
-from infrahub.core.path import SchemaPath
 from infrahub.core.query.node import (
     NodeListGetAttributeQuery,
     NodeListGetInfoQuery,
@@ -547,7 +545,7 @@ async def test_merge_tolerates_kind_deleted_in_migration(
     assert by_id[owner.id].hfid == owner_hfid
 
 
-async def test_collector_applies_a_rename_migration_to_the_changelog(
+async def test_collector_names_a_renamed_attribute_as_the_branch_does(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_simplified_proposed_change_schema: SchemaBranch,
@@ -568,22 +566,19 @@ async def test_collector_applies_a_rename_migration_to_the_changelog(
     diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=branch)
     diff = await diff_repository.get_one(diff_branch_name=branch.name)
 
-    # The migration a rebase would produce when an attribute is renamed on the destination branch.
-    rename = SchemaUpdateMigrationInfo(
-        migration_name="attribute.name.update",
-        path=SchemaPath(
-            path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestPerson", property_name="height", field_name="stature"
-        ),
-    )
+    schema_branch = registry.schema.get_schema_branch(name=branch.name)
+    person_schema = schema_branch.get_node(name="TestPerson")
+    person_schema.get_attribute(name="height").name = "stature"
+    schema_branch.set(name="TestPerson", schema=person_schema)
     changelogs = await DiffChangelogCollector(
         diff=diff,
         branch=branch,
         db=db,
         hfid_resolver=ChangelogHfidResolver(label_loader=build_node_label_loader(db=db, branch=branch)),
-        migration_tracker=MigrationTracker(migrations=[rename]),
+        attribute_renames={"TestPerson": {"height": "stature"}, "TestCar": {"name": "model"}},
     ).collect_changelogs()
 
     person_changelog = next(changelog for _, changelog in changelogs if changelog.node_id == person.id)
-    # The rename migration remaps the attribute, so the changelog reports the new name.
-    assert "stature" in person_changelog.attributes
+    stature = person_changelog.attributes["stature"]
+    assert (stature.name, stature.kind, stature.value, stature.value_previous) == ("stature", "Number", "190", "180")
     assert "height" not in person_changelog.attributes

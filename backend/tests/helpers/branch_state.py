@@ -21,6 +21,7 @@ class BranchState:
     rebase_started_at: str | None
     status_before_rebase: BranchStatus | None
     schema_hash: SchemaBranchHash | None
+    schema_changed_at: str | None
     edges: dict[str, StoredEdge]
 
 
@@ -32,5 +33,6 @@ async def read_branch_state(db: InfrahubDatabase, branch_name: str) -> BranchSta
         rebase_started_at=stored.rebase_started_at,
         status_before_rebase=stored.status_before_rebase,
         schema_hash=stored.schema_hash,
+        schema_changed_at=stored.schema_changed_at,
         edges=await read_edges(db=db, branch_name=branch_name),
     )

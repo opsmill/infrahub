@@ -1,4 +1,4 @@
-"""The parts of the rollback of a rebase with steps, on the edges of the rebased branch and of the global branch."""
+"""The revert of a rebase, on the edges of the rebased branch and of the global branch."""
 
 from __future__ import annotations
 
@@ -17,10 +17,10 @@ from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.ownership.models import NODE_HOLDER, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.rebase.branched_from_mover import BranchedFromMover
 from infrahub.core.rebase.constants import REBASE_EDGE_BATCH_SIZE
 from infrahub.core.rebase.graph_rebaser import BranchGraphRebaser
+from infrahub.core.rebase.rollback_parts import RebaseGraphReverter
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot
@@ -28,10 +28,14 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from tests.component.core.rebase.helpers import USER_ID, SchemaChangeOfDefaultBranch, run_migrations_of_step
 from tests.helpers.branch_edges import StoredEdge, holds_previous_start_time, read_edges
+from tests.helpers.db_query_failer import InjectedQueryError, StoppingQueryInfrahubDatabase
 from tests.helpers.ownership import read_owners, set_owners
 from tests.helpers.schema_load import kind_definition, load_schema_on_branch, schema_file
+from tests.helpers.stopped_rebase_move import NBR_EDGES_OF_THE_FIRST_BATCH, stop_restore_after_its_first_batch
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -56,7 +60,7 @@ SERIAL = {"name": "serial", "kind": "Number", "optional": True, "default_value":
 @dataclass(frozen=True)
 class StoredGraph:
     edges: dict[str, dict[str, StoredEdge]]
-    """The edges of the default branch, of the rebased branch and of the global branch, by branch and by ID."""
+    """The edges of the default branch, the rebased branch, the other branch and the global branch, by branch and by ID."""
 
     nbr_vertices: int
 
@@ -91,15 +95,20 @@ class ChangedBranch:
     """A branch and a default branch that both changed after the branch was created."""
 
     branch: Branch
+    other_branch: Branch
+    """A branch that no test rebases."""
+
+    schema_of_the_branch: SchemaBranch
     schema_changes: list[SchemaChangeOfDefaultBranch]
     owner_lists_of_the_branch: list[OwnerDiffResolution]
 
 
 @dataclass(frozen=True)
-class RebaseWithSteps:
-    """A branch that a rebase moved, then migrated in two steps."""
+class MovedBranch:
+    """A branch that a rebase moved, then migrated in steps, while other users created nodes."""
 
     changed: ChangedBranch
+    default_branch: Branch
     previous_branched_from: Timestamp
     rebase_at: Timestamp
     step_timestamps: list[Timestamp]
@@ -107,23 +116,25 @@ class RebaseWithSteps:
     after_the_move: StoredGraph
     """The graph once the branch starts at the rebase time, with the owner lists that the rebase wrote again."""
 
-    after_the_steps: StoredGraph
-    before_the_other_write: StoredGraph
-    after_the_other_write: StoredGraph
-    """The graph once a user of the default branch created a node on the global branch, between the two steps."""
+    before_the_other_writes: StoredGraph
+    after_the_other_writes: StoredGraph
+    """The graph once other users created a node on the global branch, and one at the rebase time on two other branches."""
 
     @property
     def branch(self) -> Branch:
         return self.changed.branch
 
-    def with_the_other_write(self, graph: StoredGraph) -> StoredGraph:
-        return graph.with_writes_between(before=self.before_the_other_write, after=self.after_the_other_write)
+    def with_writes_of_other_users(self, graph: StoredGraph) -> StoredGraph:
+        return graph.with_writes_between(before=self.before_the_other_writes, after=self.after_the_other_writes)
+
+    async def read_graph(self, db: InfrahubDatabase) -> StoredGraph:
+        return await _read_graph(db=db, default_branch=self.default_branch, changed=self.changed)
 
 
-async def _create(db: InfrahubDatabase, branch: Branch, kind: str, **values: Any) -> str:
-    node = await Node.init(db=db, schema=kind, branch=branch)
+async def _create(db: InfrahubDatabase, branch: Branch, kind: str, at: Timestamp | None = None, **values: Any) -> str:
+    node = await Node.init(db=db, schema=kind, branch=branch, at=at)
     await node.new(db=db, **values)
-    await node.save(db=db)
+    await node.save(db=db, at=at)
     return node.id
 
 
@@ -192,15 +203,19 @@ async def _change_both_sides(db: InfrahubDatabase, default_branch: Branch) -> Ch
     deleted = await NodeManager.get_one(db=db, id=widget_ids["deleted"], branch=default_branch, raise_on_error=True)
     await deleted.delete(db=db)
     crate_schema = registry.schema.get_schema_branch(name=default_branch.name).get(name=CRATE_KIND, duplicate=False)
+    schema_changes = [
+        await _load_on_default_branch(db=db, default_branch=default_branch, kind=kind)
+        for kind in (
+            kind_definition("Widget", attributes=[{**COLOR, "kind": "TextArea"}, NUMBER, SERIAL]),
+            {"id": crate_schema.get_id(), "name": "Box", "namespace": "Testing"},
+        )
+    ]
     return ChangedBranch(
         branch=branch,
-        schema_changes=[
-            await _load_on_default_branch(db=db, default_branch=default_branch, kind=kind)
-            for kind in (
-                kind_definition("Widget", attributes=[{**COLOR, "kind": "TextArea"}, NUMBER, SERIAL]),
-                {"id": crate_schema.get_id(), "name": "Box", "namespace": "Testing"},
-            )
-        ],
+        # The branch is created last, because the rebase ends no global edge of a node that another branch reads.
+        other_branch=await create_branch(db=db, branch_name="other"),
+        schema_of_the_branch=registry.schema.get_schema_branch(name=branch.name).duplicate(),
+        schema_changes=schema_changes,
         owner_lists_of_the_branch=[
             OwnerDiffResolution(node_uuid=widget_ids["changed"], holder=NODE_HOLDER, owner_ids=owner_ids),
             OwnerDiffResolution(
@@ -228,7 +243,6 @@ async def _move_branch(
     mover = BranchedFromMover(
         db=db,
         default_branch=default_branch,
-        schema_manager=registry.schema,
         owner_list_resolution_reader=FixedOwnerListResolutionReader(resolutions=changed.owner_lists_of_the_branch),
         log=logging.getLogger(__name__),
     )
@@ -241,7 +255,6 @@ async def _move_branch(
     await mover.move(
         branch=changed.branch,
         reading=reading,
-        previous_branched_from=previous_branched_from,
         rebase_at=rebase_at,
         user_id=USER_ID,
     )
@@ -267,68 +280,135 @@ async def _run_step(
     return at
 
 
-async def _read_graph(db: InfrahubDatabase, default_branch: Branch, branch: Branch) -> StoredGraph:
+async def _read_graph(db: InfrahubDatabase, default_branch: Branch, changed: ChangedBranch) -> StoredGraph:
     results = await db.execute_query(query="MATCH (n) RETURN count(n) AS nbr_vertices", name="test_count_vertices")
     return StoredGraph(
         edges={
             branch_name: await read_edges(db=db, branch_name=branch_name)
-            for branch_name in (default_branch.name, branch.name, GLOBAL_BRANCH_NAME)
+            for branch_name in (
+                default_branch.name,
+                changed.branch.name,
+                changed.other_branch.name,
+                GLOBAL_BRANCH_NAME,
+            )
         },
         nbr_vertices=results[0]["nbr_vertices"],
     )
 
 
-class TestRollbackOfARebaseWithSteps:
-    """The tests run in order on one rebase: each one runs the next part of its rollback."""
+async def _rebase_in_steps(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    changed: ChangedBranch,
+    schema_changes: Sequence[SchemaChangeOfDefaultBranch],
+) -> MovedBranch:
+    """Move the branch to a new rebase time, run one step for each schema change, and create the nodes of other users.
+
+    The first schema change changes the kind of an attribute, and adds a `NumberPool` attribute and a branch-agnostic
+    attribute. The second one renames a kind.
+    """
+    branch = changed.branch
+    registry.schema.set_schema_branch(name=branch.name, schema=changed.schema_of_the_branch.duplicate())
+    previous_branched_from = Timestamp(branch.get_branched_from())
+    before_the_move = await _read_graph(db=db, default_branch=default_branch, changed=changed)
+    rebase_at = Timestamp()
+    await _move_branch(db=db, default_branch=default_branch, changed=changed, rebase_at=rebase_at)
+    after_the_move = await _read_graph(db=db, default_branch=default_branch, changed=changed)
+
+    await _create(db=db, branch=default_branch, kind=BEACON_KIND, name=f"beacon-{rebase_at.to_string()}")
+    for other in (default_branch, changed.other_branch):
+        await _create(db=db, branch=other, kind=GROUP_KIND, name=f"of-another-user-on-{other.name}", at=rebase_at)
+    after_the_other_writes = await _read_graph(db=db, default_branch=default_branch, changed=changed)
+
+    step_timestamps: list[Timestamp] = []
+    for schema_change in schema_changes:
+        step_timestamps.append(
+            await _run_step(
+                db=db, branch=branch, schema_change=schema_change, operation_ats=[rebase_at, *step_timestamps]
+            )
+        )
+    return MovedBranch(
+        changed=changed,
+        default_branch=default_branch,
+        previous_branched_from=previous_branched_from,
+        rebase_at=rebase_at,
+        step_timestamps=step_timestamps,
+        before_the_move=before_the_move,
+        after_the_move=after_the_move,
+        before_the_other_writes=after_the_move,
+        after_the_other_writes=after_the_other_writes,
+    )
+
+
+def _build_reverter(db: InfrahubDatabase, branch: Branch) -> RebaseGraphReverter:
+    return RebaseGraphReverter(
+        rollbacker=GraphRollbacker(db=db),
+        graph_rebaser=BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE),
+        branch=branch,
+    )
+
+
+class RestoreStoppedError(Exception):
+    """The error of a restore of the start times whose statement was terminated."""
+
+
+class StoppingRestoreGraphRebaser(BranchGraphRebaser):
+    """A graph rebaser whose restore of the start times stops once its first batch has committed."""
+
+    async def restore(self, *, branch: Branch) -> int:
+        await stop_restore_after_its_first_batch(db=self.db, branch=branch)
+        raise RestoreStoppedError(f"The restore of the start times of branch '{branch.name}' stopped")
+
+
+@dataclass(frozen=True)
+class StoppedRevertCase:
+    name: str
+    nbr_queries_before_the_stop: int
+
+
+STOPPED_REVERT_CASES = [
+    StoppedRevertCase(name="before_the_delete_of_the_edges_of_the_steps", nbr_queries_before_the_stop=1),
+    StoppedRevertCase(name="before_the_edges_that_end_at_the_rebase_time_open", nbr_queries_before_the_stop=3),
+    StoppedRevertCase(name="before_the_delete_of_the_edges_of_the_rebase_time", nbr_queries_before_the_stop=4),
+]
+
+
+class TestRevertOfARebase:
+    """Each test rebases the same branch and reverts the rebase, so the next test starts from the graph that it left."""
 
     @pytest.fixture(scope="class")
-    async def rebase(
+    async def changed(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-    ) -> RebaseWithSteps:
-        """Rebase a branch, and run one step for each of the two schema changes of the default branch.
-
-        The first step changes the kind of an attribute, and adds a `NumberPool` attribute and a branch-agnostic
-        attribute. The second step renames a kind.
-        """
-        main = default_branch_scope_class
+    ) -> ChangedBranch:
         registry.node[InfrahubKind.NUMBERPOOL] = CoreNumberPool
-        changed = await _change_both_sides(db=db, default_branch=main)
-        branch = changed.branch
-        previous_branched_from = Timestamp(branch.get_branched_from())
-        before_the_move = await _read_graph(db=db, default_branch=main, branch=branch)
+        return await _change_both_sides(db=db, default_branch=default_branch_scope_class)
 
-        rebase_at = Timestamp()
-        await _move_branch(db=db, default_branch=main, changed=changed, rebase_at=rebase_at)
-        after_the_move = await _read_graph(db=db, default_branch=main, branch=branch)
+    async def _assert_graph_is_reverted(self, db: InfrahubDatabase, rebase: MovedBranch) -> None:
+        """Assert that the graph is the one from before the rebase, with the nodes that other users created since."""
+        reverted = await rebase.read_graph(db=db)
+        assert reverted == rebase.with_writes_of_other_users(rebase.before_the_move)
+        for branch_name in (rebase.branch.name, GLOBAL_BRANCH_NAME):
+            for at in (rebase.rebase_at, *rebase.step_timestamps):
+                assert reverted.edges_that_start_at(at=at, branch_name=branch_name) == []
+                assert reverted.edges_that_end_at(at=at, branch_name=branch_name) == []
 
-        first_change, second_change = changed.schema_changes
-        first_step_at = await _run_step(db=db, branch=branch, schema_change=first_change, operation_ats=[rebase_at])
-        before_the_other_write = await _read_graph(db=db, default_branch=main, branch=branch)
-        await _create(db=db, branch=main, kind=BEACON_KIND, name="beacon")
-        after_the_other_write = await _read_graph(db=db, default_branch=main, branch=branch)
-        second_step_at = await _run_step(
-            db=db, branch=branch, schema_change=second_change, operation_ats=[rebase_at, first_step_at]
-        )
-        return RebaseWithSteps(
-            changed=changed,
-            previous_branched_from=previous_branched_from,
-            rebase_at=rebase_at,
-            step_timestamps=[first_step_at, second_step_at],
-            before_the_move=before_the_move,
-            after_the_move=after_the_move,
-            after_the_steps=await _read_graph(db=db, default_branch=main, branch=branch),
-            before_the_other_write=before_the_other_write,
-            after_the_other_write=after_the_other_write,
-        )
+        rebase.branch.branched_from = rebase.previous_branched_from.to_string()
+        await rebase.branch.save(db=db)
+        for owner_list in rebase.changed.owner_lists_of_the_branch:
+            assert await read_owners(db=db, branch=rebase.branch, node_id=owner_list.node_uuid) == owner_list.owner_ids
+        await verify_graph(db=db)
 
-    async def test_rollback_at_the_step_timestamps_reverts_the_steps_and_nothing_else(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebase: RebaseWithSteps
+    async def test_revert_removes_the_writes_of_the_rebase_and_keeps_those_of_other_users(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, changed: ChangedBranch
     ) -> None:
+        rebase = await _rebase_in_steps(
+            db=db, default_branch=default_branch_scope_class, changed=changed, schema_changes=changed.schema_changes
+        )
         first_step_at, second_step_at = rebase.step_timestamps
-        graph = rebase.after_the_steps
+        graph = await rebase.read_graph(db=db)
         written_on_the_branch = graph.edges_that_start_at(at=first_step_at, branch_name=rebase.branch.name)
         # A copy of a moved edge holds the stored start time of that edge.
         assert _types_and_statuses([edge for edge in written_on_the_branch if holds_previous_start_time(edge)]) == {
@@ -344,68 +424,87 @@ class TestRollbackOfARebaseWithSteps:
             len(graph.edges_that_end_at(at=step_at, branch_name=rebase.branch.name))
             for step_at in (first_step_at, second_step_at)
         ] == [3, 4]
-
-        await GraphRollbacker(db=db).rollback(
-            target_branch=rebase.branch, ats=rebase.step_timestamps, scope=RollbackScope.AT_TIMESTAMP
-        )
-
-        assert await _read_graph(
-            db=db, default_branch=default_branch_scope_class, branch=rebase.branch
-        ) == rebase.with_the_other_write(rebase.after_the_move)
-
-    async def test_only_the_owner_lists_start_at_the_rebase_time_once_the_start_times_are_restored(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebase: RebaseWithSteps
-    ) -> None:
-        await BranchGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE).restore(branch=rebase.branch)
-
-        graph = await _read_graph(db=db, default_branch=default_branch_scope_class, branch=rebase.branch)
-        edges = graph.edges[rebase.branch.name]
-        edges_before = rebase.before_the_move.edges[rebase.branch.name]
-        written = graph.edges_that_start_at(at=rebase.rebase_at, branch_name=rebase.branch.name)
-        assert [edge for edge_id, edge in edges.items() if edge_id not in edges_before] == written
-        assert _types_and_statuses(written) == {
-            (DatabaseEdgeType.HAS_OWNER, "deleted"),
-            (DatabaseEdgeType.HAS_OWNER_SOURCE, "active"),
-        }
-        ended = graph.edges_that_end_at(at=rebase.rebase_at, branch_name=rebase.branch.name)
-        assert [
-            edge for edge_id, edge in edges.items() if edge_id in edges_before and edge != edges_before[edge_id]
-        ] == (ended)
-        assert _types_and_statuses(ended) == {(DatabaseEdgeType.HAS_OWNER_SOURCE, "active")}
-
-    async def test_rollback_on_the_global_branch_alone_leaves_the_rebased_branch(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebase: RebaseWithSteps
-    ) -> None:
-        before = await _read_graph(db=db, default_branch=default_branch_scope_class, branch=rebase.branch)
-        assert _types_and_statuses(before.edges_that_end_at(at=rebase.rebase_at, branch_name=GLOBAL_BRANCH_NAME)) == {
+        assert _types_and_statuses(graph.edges_that_end_at(at=rebase.rebase_at, branch_name=GLOBAL_BRANCH_NAME)) == {
             (DatabaseEdgeType.HAS_ATTRIBUTE, "active"),
             (DatabaseEdgeType.HAS_VALUE, "active"),
             (DatabaseEdgeType.IS_PROTECTED, "active"),
         }
+        assert [
+            len(graph.edges_that_start_at(at=rebase.rebase_at, branch_name=branch_name))
+            for branch_name in (default_branch_scope_class.name, changed.other_branch.name)
+        ] == [10, 10]
 
-        await GraphRollbacker(db=db).rollback(
-            target_branch=registry.get_global_branch(), ats=[rebase.rebase_at], scope=RollbackScope.AT_TIMESTAMP
+        await _build_reverter(db=db, branch=rebase.branch).revert(
+            started_at=rebase.rebase_at, step_timestamps=rebase.step_timestamps
         )
 
-        after = await _read_graph(db=db, default_branch=default_branch_scope_class, branch=rebase.branch)
-        assert after.edges[rebase.branch.name] == before.edges[rebase.branch.name]
-        assert (
-            after.edges[GLOBAL_BRANCH_NAME]
-            == rebase.with_the_other_write(rebase.before_the_move).edges[GLOBAL_BRANCH_NAME]
-        )
+        await self._assert_graph_is_reverted(db=db, rebase=rebase)
 
-    async def test_rollback_at_the_rebase_time_after_the_restore_gives_the_graph_from_before_the_move(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebase: RebaseWithSteps
+    async def test_revert_of_a_rebase_with_no_step(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, changed: ChangedBranch
     ) -> None:
-        await GraphRollbacker(db=db).rollback(
-            target_branch=rebase.branch, ats=[rebase.rebase_at], scope=RollbackScope.AT_TIMESTAMP
+        rebase = await _rebase_in_steps(
+            db=db, default_branch=default_branch_scope_class, changed=changed, schema_changes=[]
         )
-        rebase.branch.branched_from = rebase.previous_branched_from.to_string()
-        await rebase.branch.save(db=db)
 
-        assert await _read_graph(
-            db=db, default_branch=default_branch_scope_class, branch=rebase.branch
-        ) == rebase.with_the_other_write(rebase.before_the_move)
-        for owner_list in rebase.changed.owner_lists_of_the_branch:
-            assert await read_owners(db=db, branch=rebase.branch, node_id=owner_list.node_uuid) == owner_list.owner_ids
-        await verify_graph(db=db)
+        await _build_reverter(db=db, branch=rebase.branch).revert(started_at=rebase.rebase_at, step_timestamps=[])
+
+        await self._assert_graph_is_reverted(db=db, rebase=rebase)
+
+    async def test_restore_that_fails_leaves_the_edges_at_the_rebase_time_until_a_second_revert(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, changed: ChangedBranch
+    ) -> None:
+        rebase = await _rebase_in_steps(
+            db=db, default_branch=default_branch_scope_class, changed=changed, schema_changes=changed.schema_changes
+        )
+        branch_name = rebase.branch.name
+        reverter = RebaseGraphReverter(
+            rollbacker=GraphRollbacker(db=db),
+            graph_rebaser=StoppingRestoreGraphRebaser(db=db, batch_size=REBASE_EDGE_BATCH_SIZE),
+            branch=rebase.branch,
+        )
+
+        with pytest.raises(
+            RestoreStoppedError, match=rf"^The restore of the start times of branch '{branch_name}' stopped$"
+        ):
+            await reverter.revert(started_at=rebase.rebase_at, step_timestamps=rebase.step_timestamps)
+
+        stopped = await rebase.read_graph(db=db)
+        expected = rebase.with_writes_of_other_users(rebase.after_the_move)
+        edges_before = rebase.before_the_move.edges[branch_name]
+        edges_after_the_move = expected.edges.pop(branch_name)
+        edges = stopped.edges.pop(branch_name)
+        assert stopped == expected
+        restored_ids = {edge_id for edge_id, edge in edges.items() if edge != edges_after_the_move[edge_id]}
+        assert len(restored_ids) == NBR_EDGES_OF_THE_FIRST_BATCH
+        assert edges == edges_after_the_move | {edge_id: edges_before[edge_id] for edge_id in restored_ids}
+
+        await _build_reverter(db=db, branch=rebase.branch).revert(
+            started_at=rebase.rebase_at, step_timestamps=rebase.step_timestamps
+        )
+
+        await self._assert_graph_is_reverted(db=db, rebase=rebase)
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STOPPED_REVERT_CASES])
+    async def test_second_revert_completes_a_revert_that_stopped(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        changed: ChangedBranch,
+        case: StoppedRevertCase,
+    ) -> None:
+        rebase = await _rebase_in_steps(
+            db=db, default_branch=default_branch_scope_class, changed=changed, schema_changes=changed.schema_changes
+        )
+        stopping_db = StoppingQueryInfrahubDatabase.after_queries(db=db, nbr_queries=case.nbr_queries_before_the_stop)
+        with pytest.raises(InjectedQueryError, match=r"^The database stopped before query '[\w-]+'$"):
+            await _build_reverter(db=stopping_db, branch=rebase.branch).revert(
+                started_at=rebase.rebase_at, step_timestamps=rebase.step_timestamps
+            )
+        assert await rebase.read_graph(db=db) != rebase.with_writes_of_other_users(rebase.before_the_move)
+
+        await _build_reverter(db=db, branch=rebase.branch).revert(
+            started_at=rebase.rebase_at, step_timestamps=rebase.step_timestamps
+        )
+
+        await self._assert_graph_is_reverted(db=db, rebase=rebase)

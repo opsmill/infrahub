@@ -89,8 +89,8 @@ class SchemaReplayStepRunner:
 
         Raises:
             ValueError: When a step that only migrates holds no candidate.
-            SchemaChangeStepNotFoundError: When the step is not stored, before any graph write when its running status
-                cannot be written.
+            SchemaChangeStepNotFoundError: When the step is not stored or its application is not running, before any
+                graph write when its running status cannot be written.
             ValidationError: When the candidate of a step that saves the schema has an error, after the step is stored
                 as running and before any other graph write; the step stays `running` until the rollback of the merge
                 closes it.

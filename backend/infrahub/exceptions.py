@@ -593,12 +593,14 @@ class SchemaChangeRecordNotFoundError(Error):
 
 
 class SchemaChangeStepNotFoundError(Error):
-    """A status of a step of a schema application could not be written, because the step is not stored."""
+    """A status of a step of a schema application could not be written, because no running application holds the step."""
 
     def __init__(self, *, step_id: str, status: str) -> None:
         self.step_id = step_id
         self.status = status
-        self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
+        self.message = (
+            f"The step {step_id} is not a step of a running application, so its status '{status}' was not written."
+        )
         super().__init__(self.message)
 
 
@@ -854,6 +856,27 @@ class ValidationError(Error):
 class RebaseSchemaChangeRecordsError(ValidationError):
     """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
 
+    def __init__(self, reason: str, advice: str | None = None) -> None:
+        """Build the error.
+
+        Args:
+            reason: What failed, as one or more sentences that hold no message of the database.
+            advice: What the user does next; none when another rebase of the branch can succeed.
+
+        """
+        super().__init__(reason if advice is None else f"{reason} {advice}")
+        self.reason = reason
+        self.advice = advice
+
+
+@suppress_traceback_in_logs
+class RebaseRefusedError(ValidationError):
+    """A rebase was refused before its first write to the graph, for a reason that the user can clear."""
+
+
+class RebaseNotEndedError(ValidationError):
+    """A rebase that failed or stopped could not be ended, so its branch still accepts no write."""
+
 
 class StagedSchemaChangeRefusedError(ValidationError):
     """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
@@ -1089,25 +1112,34 @@ class MergeSchemaStepFailedError(Error):
 
 
 class MergeFinalCheckFailedError(Error):
-    """Raised inside a merge when a validation of the check that follows its last step does not pass.
+    """Raised inside a merge or a rebase when the check that follows its last step does not pass.
 
-    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    It is not shown to a user: the operation raises its own error after its rollback, and takes its reason from this
     one.
     """
 
-    def __init__(self, outcomes: Sequence[ValidationOutcome], step_timestamps: Sequence[Timestamp]) -> None:
+    def __init__(
+        self,
+        outcomes: Sequence[ValidationOutcome],
+        differing_kinds: Sequence[str],
+        step_timestamps: Sequence[Timestamp],
+    ) -> None:
         """Build the error.
 
         Args:
-            outcomes: The validations that did not pass.
+            outcomes: The validations that did not pass; empty when the check runs none.
+            differing_kinds: The kinds whose stored schema is not the planned one; empty when the check compares none.
             step_timestamps: The timestamp of each step that started, which the rollback needs.
 
         """
         self.outcomes = tuple(outcomes)
+        self.differing_kinds = tuple(differing_kinds)
         self.step_timestamps = tuple(step_timestamps)
-        self.message = "the final check failed. " + " ".join(
-            outcome.describe(operations=()) for outcome in self.outcomes
-        )
+        failures = [outcome.describe(operations=()) for outcome in self.outcomes]
+        if self.differing_kinds:
+            kinds = ", ".join(f"'{kind}'" for kind in self.differing_kinds)
+            failures.append(f"The stored schema differs from the planned schema for: {kinds}.")
+        self.message = "the final check failed. " + " ".join(failures)
         super().__init__(self.message)
 
 

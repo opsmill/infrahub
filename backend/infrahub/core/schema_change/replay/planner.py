@@ -69,6 +69,9 @@ class PlannedStep:
     candidate: SchemaCandidate | None
     """The schema after the step, whose causes name stored positions; `None` for a refused step and one not checked."""
 
+    last_schema: SchemaBranch | None
+    """The schema after the last step of the same direction; `None` when a step of that direction is refused."""
+
     replaced_constraints: frozenset[SchemaPath]
     """The path of each constraint of `candidate` that a later step of the same direction replaces."""
 

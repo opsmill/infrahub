@@ -58,7 +58,7 @@ class SchemaManager(NodeManager):
         self._sdk_branches: LRUCache[str, SDKBranchSchema] = LRUCache(maxsize=10)
 
     @classmethod
-    def _is_virtual_relationship(cls, name: str) -> bool:
+    def is_virtual_relationship(cls, name: str) -> bool:
         """Virtual relationships exist only in-memory (added by SchemaBranch.process) and are never persisted."""
         return name in cls._virtual_relationship_names
 
@@ -412,7 +412,7 @@ class SchemaManager(NodeManager):
                 rel.name
                 for one_schema in schemas
                 for rel in one_schema.local_relationships
-                if rel.id is None and not self._is_virtual_relationship(rel.name)
+                if rel.id is None and not self.is_virtual_relationship(rel.name)
             }
         )
         query = await SchemaSummaryQuery.init(
@@ -488,7 +488,7 @@ class SchemaManager(NodeManager):
                 if child_id:
                     all_ids.add(child_id)
             for rel in one_schema.local_relationships:
-                if self._is_virtual_relationship(rel.name):
+                if self.is_virtual_relationship(rel.name):
                     continue
                 child_id = summary.relationships.get(rel.name) or rel.id
                 if child_id:
@@ -586,7 +586,7 @@ class SchemaManager(NodeManager):
                 new_node.attributes.append(new_attr)
 
             for relationship in node.relationships:
-                if self._is_virtual_relationship(relationship.name):
+                if self.is_virtual_relationship(relationship.name):
                     new_node.relationships.append(relationship.duplicate())
                     continue
                 if relationship.inherited is False:
@@ -658,7 +658,7 @@ class SchemaManager(NodeManager):
 
         rel_resolved_ids: dict[str, str] = {}
         for relationship in schema.local_relationships:
-            if self._is_virtual_relationship(relationship.name):
+            if self.is_virtual_relationship(relationship.name):
                 continue
             resolved = relationship.id or existing_rels.get(relationship.name)
             if resolved:
@@ -696,7 +696,7 @@ class SchemaManager(NodeManager):
                 new_attr_by_name[attribute.name].id = new_db_attr.id
 
         for relationship in schema.local_relationships:
-            if self._is_virtual_relationship(relationship.name):
+            if self.is_virtual_relationship(relationship.name):
                 continue
             resolved_id = rel_resolved_ids.get(relationship.name)
             if resolved_id and resolved_id in existing_fields:
@@ -771,7 +771,7 @@ class SchemaManager(NodeManager):
                 data=[
                     item.id
                     for item in node.local_relationships
-                    if item.id and not self._is_virtual_relationship(item.name)
+                    if item.id and not self.is_virtual_relationship(item.name)
                 ],
                 at=at,
             )
@@ -898,7 +898,7 @@ class SchemaManager(NodeManager):
 
         if diff_relationships:
             for item in node.local_relationships:
-                if self._is_virtual_relationship(item.name):
+                if self.is_virtual_relationship(item.name):
                     continue
                 # if item is in changed and has no ID, then it is being overridden from a generic and must be added
                 if item.name in diff_relationships.added or (
@@ -1145,7 +1145,7 @@ class SchemaManager(NodeManager):
 
         for rel_name in schema_node._relationships:
             if rel_name not in node_data:
-                if cls._is_virtual_relationship(rel_name):
+                if cls.is_virtual_relationship(rel_name):
                     continue
                 node_data[rel_name] = []
 

@@ -55,8 +55,7 @@ class TestEndOfARebaseThatStoppedAfterTheBranchMoved:
         assert Timestamp(stopped.get_branched_from()) > Timestamp(stopped.rebase_started_at)
         edges_after_stop = await read_edges(db=db, branch_name=branch_name)
         assert len([edge for edge in edges_after_stop.values() if holds_previous_start_time(edge)]) > 0
-        hash_after_stop = stopped.active_schema_hash.main
-        assert hash_after_stop != before.schema_hash.main
+        assert stopped.active_schema_hash.main == before.schema_hash.main
 
         outcome = await build_ender(db=db).end(branch=stopped, user_id=USER_ID)
 
@@ -67,7 +66,6 @@ class TestEndOfARebaseThatStoppedAfterTheBranchMoved:
         assert stored.status_before_rebase is None
         edges = await read_edges(db=db, branch_name=branch_name)
         assert [edge for edge in edges.values() if holds_previous_start_time(edge) or has_end_time(edge)] == []
-        assert stored.active_schema_hash.main == hash_after_stop
         assert stored.active_schema_hash.main == await read_hash_of_schema_in_database(db=db, branch_name=branch_name)
         assert stored.active_schema_hash.main == default_branch_scope_class.active_schema_hash.main
         await verify_graph(db=db)

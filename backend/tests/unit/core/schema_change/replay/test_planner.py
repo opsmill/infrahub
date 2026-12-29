@@ -2408,6 +2408,7 @@ def test_refused_plan_lists_its_refused_steps_and_holds_no_final_schema(
     ]
     assert plan.final_schema is None
     assert [step.candidate is None for step in plan.branch_on_default] == [False, True, True]
+    assert [step.last_schema for step in plan.branch_on_default] == [None, None, None]
 
 
 @dataclass(frozen=True)
@@ -2654,6 +2655,7 @@ def test_step_with_no_operation_to_apply_holds_the_schema_before_it_with_an_empt
     assert (second_step.candidate.validation.migrations, second_step.candidate.validation.constraints) == ([], [])
     assert second_step.candidate.schema.get_hash() == first_step.candidate.schema.get_hash()
     assert plan.final_schema is third_step.candidate.schema
+    assert all(step.last_schema is plan.final_schema for step in plan.branch_on_default)
     assert plan.final_schema.get(name=TAG, duplicate=False).get_attribute(name="description").label == "Summary"
     assert plan.final_schema.get(name=DEVICE, duplicate=False).get_attribute(name="height").label == "Rack units"
 
@@ -3276,6 +3278,7 @@ def test_planned_step_refuses_a_candidate_together_with_a_refusal(planned_step: 
             left_out=step.left_out,
             origin_schema=step.origin_schema,
             candidate=step.candidate,
+            last_schema=step.last_schema,
             replaced_constraints=step.replaced_constraints,
             refusal="The step cannot be applied.",
             checked=True,
@@ -3298,6 +3301,7 @@ def test_planned_step_refuses_a_candidate_on_a_step_that_is_not_checked(
             left_out=step.left_out,
             origin_schema=step.origin_schema,
             candidate=step.candidate,
+            last_schema=step.last_schema,
             replaced_constraints=step.replaced_constraints,
             refusal=None,
             checked=False,
@@ -3320,6 +3324,7 @@ def test_planned_step_refuses_a_candidate_without_the_schema_that_it_starts_from
             left_out=step.left_out,
             origin_schema=None,
             candidate=step.candidate,
+            last_schema=step.last_schema,
             replaced_constraints=step.replaced_constraints,
             refusal=None,
             checked=True,
