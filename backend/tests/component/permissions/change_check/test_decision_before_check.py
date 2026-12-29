@@ -239,6 +239,11 @@ MUTATION_ANSWER_CASES = [
     MutationAnswerCase(name="ip-prefix", mutation_name="IpamIPPrefixDelete", expected=True),
     MutationAnswerCase(name="own-mutation-class", mutation_name="CoreGraphQLQueryUpdate", expected=False),
     MutationAnswerCase(name="subclass-with-its-own-code", mutation_name="CoreNumberPoolUpdate", expected=False),
+    # The update of a generic kind runs none of the code of the classes of the kinds below it.
+    MutationAnswerCase(name="update-of-the-profile-generic", mutation_name="CoreProfileUpdate", expected=True),
+    MutationAnswerCase(name="update-of-a-profile", mutation_name="ProfileBuiltinTagUpdate", expected=False),
+    MutationAnswerCase(name="update-of-the-webhook-generic", mutation_name="CoreWebhookUpdate", expected=True),
+    MutationAnswerCase(name="update-of-a-webhook", mutation_name="CoreStandardWebhookUpdate", expected=False),
     MutationAnswerCase(name="not-the-mutation-of-a-kind", mutation_name="RelationshipAdd", expected=False),
     MutationAnswerCase(name="object-type", mutation_name="BuiltinTag", expected=False),
     MutationAnswerCase(name="unknown", mutation_name="NoSuchMutation", expected=False),
