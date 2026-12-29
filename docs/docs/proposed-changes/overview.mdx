@@ -42,6 +42,8 @@ All validators except **Data Integrity** must succeed before the merge. Infrahub
 
 A [staged schema change](../schema/stage-a-schema-change.mdx#merges-of-the-branch) on the source branch blocks the merge until you apply or discard it.
 
+While you view the **Overview** tab of an open proposed change that is ready for review, Infrahub refreshes **Merge** automatically as validators run or you stage, apply or discard a schema change. Hover over the disabled button or focus it with the keyboard to see the reason. The button does not use the saved pre-merge schema result. Infrahub checks the current schema and data when you merge.
+
 ### Built-in checks
 
 - **Data Integrity** records conflicts between the source and default branches. It stays failed while it lists conflicts, including ones you have resolved.
