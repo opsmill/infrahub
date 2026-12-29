@@ -63,3 +63,6 @@ schema/node_modules/*
 .bug-analysis-*.md
 .specify/**/.cache/
 .specify/feature.json
+
+# Written by utilities/ci_split/fetch_timings.py
+.test_durations
