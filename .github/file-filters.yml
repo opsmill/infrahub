@@ -136,6 +136,7 @@ backend_all: &backend_all
   - *backend_files
   - *ci_config
   - *development_files
+  - "tests/unit/tasks/**"
   - *infrahub_uv_files
   - *sdk_files
 

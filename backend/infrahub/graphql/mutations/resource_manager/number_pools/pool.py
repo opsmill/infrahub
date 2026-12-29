@@ -77,6 +77,10 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
         abstract = True
 
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     @retry_db_transaction(name="resource_manager_create")
     async def mutate_create(
         cls,
@@ -205,10 +209,12 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
             (PermissionAction.DELETE, reconciliation.deleted),
         ):
             if pool_ranges:
+                # The mutation runs the change check on the ranges that it writes.
                 graphql_context.active_permissions.raise_for_permission(
                     permission=define_object_permission_from_branch(
                         schema=range_schema, action=action, branch_name=branch_name
-                    )
+                    ),
+                    change_check_gets_every_write=True,
                 )
 
     @classmethod

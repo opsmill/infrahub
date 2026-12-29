@@ -75,6 +75,10 @@ log = get_logger()
 
 class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls, schema: NodeSchema | None = None, _meta: InfrahubMutationOptions | None = None, **options: Any
     ) -> None:

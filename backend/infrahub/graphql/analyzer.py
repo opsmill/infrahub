@@ -188,6 +188,7 @@ class GraphQLQueryModel:
 @dataclass
 class GraphQLQueryNode:
     path: str
+    mutation_name: str | None = field(default=None)
     operation: GraphQLOperation = field(default=GraphQLOperation.UNDEFINED)
     arguments: list[GraphQLArgument] = field(default_factory=list)
     variables: list[GraphQLVariable] = field(default_factory=list)
@@ -891,6 +892,9 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
                 operational_node = GraphQLQueryNode(
                     operation=GraphQLOperation.from_operation(operation=operation_definition.operation),
                     path=schema_model.kind,
+                    mutation_name=field_node.name.value
+                    if operation_definition.operation == OperationType.MUTATION
+                    else None,
                     infrahub_model=schema_model,
                     infrahub_node_models=infrahub_node_models,
                     mutate_actions=self._get_model_mutations(

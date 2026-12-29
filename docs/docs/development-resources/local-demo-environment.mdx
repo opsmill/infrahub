@@ -27,7 +27,7 @@ It's designed to be controlled by `invoke` using a list of predefined commands.
 
 | Container Name      | Image                                                  | Description                                            |
 | ------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| **database**        | `neo4j:2026.10.1-enterprise`                           | Graph Database                                         |
+| **database**        | `neo4j:2026.10.1-community`                            | Graph Database                                         |
 | **cache**           | `valkey/valkey:9.2.2`                                  | Cache, distributed locks and message bus, based on Valkey |
 | **infrahub-server** | Dockerfile                                             | Instance of the API server, running GraphQL            |
 | **task-worker**     | Dockerfile                                             | Instance of the Task worker, executing specific tasks such as managing the Git Repository |
@@ -83,6 +83,19 @@ invoke demo.load-infra-data
 :::
 
 ## Advanced settings
+
+### Use Neo4j Enterprise
+
+The local demo and development environments use Neo4j Community by default. You can run Infrahub Community with Neo4j Enterprise. To evaluate it, review the [Neo4j software evaluation agreement](https://neo4j.com/legal-terms/software-eval-agreement/) before you start the environment.
+
+```shell
+export NEO4J_DOCKER_IMAGE=neo4j:2026.10.1-enterprise
+invoke demo.start
+```
+
+For Neo4j Enterprise, Docker Compose uses `eval` when `NEO4J_ACCEPT_LICENSE_AGREEMENT` is unset or empty. If you have a Neo4j Enterprise license, export `NEO4J_ACCEPT_LICENSE_AGREEMENT=yes` before starting the environment.
+
+If you set both image variables, `DATABASE_DOCKER_IMAGE` takes precedence over `NEO4J_DOCKER_IMAGE`.
 
 ### Support for `sudo`
 

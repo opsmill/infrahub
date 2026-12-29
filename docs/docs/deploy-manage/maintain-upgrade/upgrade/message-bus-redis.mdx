@@ -6,17 +6,17 @@ title: Move the message bus from RabbitMQ to Redis
 
 The Infrahub server and the task workers exchange messages over a message bus. Events that every Infrahub process applies, such as a schema update, and work items that one task worker runs, such as a Git repository operation, go through it. See the [message bus events reference](../../../reference/message-bus-events.mdx) for the full list.
 
-Up to Infrahub 1.12, Infrahub, its Docker Compose files and its Helm charts ran the message bus on RabbitMQ. From this release, Redis is the default message bus:
+Up to Infrahub 1.12, Infrahub, its Docker Compose files and its Helm charts ran the message bus on RabbitMQ. From Infrahub 1.13, Redis is the default message bus:
 
 - Infrahub defaults to the Redis message bus driver: `INFRAHUB_BROKER_DRIVER` defaults to `redis` instead of `rabbitmq`. `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value instead of `infrahub`, like the username and password of the cache.
-- The Docker Compose files run the message bus on their `cache` service, and no longer start the RabbitMQ `message-queue` service. In this release, the `cache` service also moves from Redis to Valkey: see [Move the cache from Redis to Valkey](./cache-valkey.mdx).
+- The Docker Compose files run the message bus on their `cache` service, and no longer start the RabbitMQ `message-queue` service. In Infrahub 1.13, the `cache` service also moves from Redis to Valkey: see [Move the cache from Redis to Valkey](./cache-valkey.mdx).
 - The `infrahub` and `infrahub-enterprise` Helm charts 5.0.0 run the message bus on the Valkey server that the charts install, and no longer install RabbitMQ.
-- RabbitMQ stays supported in this release, but it is deprecated and will be removed in a later version. Plan to move your deployment to Redis. To keep RabbitMQ until then, set `INFRAHUB_BROKER_DRIVER=rabbitmq` and the address, username and password of your RabbitMQ, as shown in [Keep RabbitMQ with Docker Compose](#keep-rabbitmq-with-docker-compose) and [Keep RabbitMQ with Helm](#keep-rabbitmq-with-helm).
+- RabbitMQ stays supported in Infrahub 1.13, but it is deprecated and will be removed in a later version. Plan to move your deployment to Redis. To keep RabbitMQ until then, set `INFRAHUB_BROKER_DRIVER=rabbitmq` and the address, username and password of your RabbitMQ, as shown in [Keep RabbitMQ with Docker Compose](#keep-rabbitmq-with-docker-compose) and [Keep RabbitMQ with Helm](#keep-rabbitmq-with-helm).
 
 This page explains how to move a running deployment from RabbitMQ to Redis.
 
 :::danger Breaking change
-An upgrade to this release moves the message bus of a running deployment from RabbitMQ to Redis, unless the deployment selects RabbitMQ:
+An upgrade to Infrahub 1.13 moves the message bus of a running deployment from RabbitMQ to Redis, unless the deployment selects RabbitMQ:
 
 - When Redis requires a password or a user, the Infrahub server and the task workers cannot connect to the message bus until you set its connection.
 - With the Helm charts and your own Redis (`valkey.enabled: false`), the charts do not set the address of the message bus, so Infrahub connects to its default address, `localhost`, until you set it.
@@ -27,7 +27,7 @@ Follow the steps on this page before you upgrade.
 
 ## What to check before you move the message bus
 
-- Infrahub version: Infrahub 1.12 and earlier do not have the Redis driver. With `INFRAHUB_BROKER_DRIVER=redis`, they stop at startup with a validation error such as `Input should be 'rabbitmq'`. Move the message bus during the upgrade to this release, as the steps below do, or after it.
+- Infrahub version: Infrahub 1.12 and earlier do not have the Redis driver. With `INFRAHUB_BROKER_DRIVER=redis`, they stop at startup with a validation error such as `Input should be 'rabbitmq'`. Move the message bus during the upgrade to Infrahub 1.13, as the steps below do, or after it.
 - Redis version: the Redis driver requires Redis 7.2 or later and does not work correctly on earlier versions. The Docker Compose files and the Helm charts 5.0.0 run Valkey 9.2.2, which reports `redis_version:7.2.4` and meets this requirement. If you run your own Redis, or set `CACHE_DOCKER_IMAGE`, check its version with `redis-cli INFO server | grep redis_version`.
 - Redis topology: the Redis driver works with a single Redis server and with Redis Sentinel. It does not work on a Redis Cluster.
 - Backup: as for every upgrade, create a backup first. See the [backup guide](../database-backup/backup-and-restore.mdx).
@@ -51,7 +51,7 @@ The least-privilege Redis user that the [production deployment guide](../../inst
 
 ## Move a Docker Compose deployment to the Redis message bus
 
-These steps replace the steps of the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) for this release. They also move the `cache` service from Redis to Valkey: add the step that [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-docker-compose-deployment-to-valkey) describes. Run the steps in the directory that holds your `docker-compose.yml` file and your `.env` file.
+These steps replace the steps of the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) for the upgrade to Infrahub 1.13. They also move the `cache` service from Redis to Valkey: add the step that [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-docker-compose-deployment-to-valkey) describes. Run the steps in the directory that holds your `docker-compose.yml` file and your `.env` file.
 
 1. Note the name of the Docker volume that holds the RabbitMQ data. `docker compose down` removes the RabbitMQ container but keeps this volume. The volume is the one that this command shows next to `/var/lib/rabbitmq`:
 
@@ -196,14 +196,14 @@ infrahubTaskWorker:
 
 ### Move a high-availability deployment
 
-The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) of Infrahub 1.12 and earlier installs a RabbitMQ cluster, the `messagequeue` release, and connects the cache to Redis Sentinel with `INFRAHUB_CACHE_URL=redis+sentinel://cache-redis:26379/mymaster`. The guide of this release runs the message bus on its Sentinel deployment. To move a deployment installed from the earlier guide, keep its Redis Sentinel deployment and set these variables on the API server and the task workers, and remove `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME`, `INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_QUEUE_TYPE`:
+The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) of Infrahub 1.12 and earlier installs a RabbitMQ cluster, the `messagequeue` release, and connects the cache to Redis Sentinel with `INFRAHUB_CACHE_URL=redis+sentinel://cache-redis:26379/mymaster`. The guide of Infrahub 1.13 runs the message bus on its Sentinel deployment. To move a deployment installed from the earlier guide, keep its Redis Sentinel deployment and set these variables on the API server and the task workers, and remove `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME`, `INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_QUEUE_TYPE`:
 
 ```yaml
 INFRAHUB_BROKER_DRIVER: redis
 INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster
 ```
 
-When Redis requires a password, write it in the URL as [Connecting to a Sentinel deployment that requires a password](../../install-configure/production-deployment/high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) shows for `INFRAHUB_CACHE_URL`. The Redis of the earlier high-availability guide runs `bitnamilegacy/redis` 8.2.1, which meets the Redis 7.2 requirement. The guide of this release installs Valkey with Sentinel instead: to move to it, see [Move a high-availability deployment to Valkey](./cache-valkey.mdx#move-a-high-availability-deployment-to-valkey).
+When Redis requires a password, write it in the URL as [Connecting to a Sentinel deployment that requires a password](../../install-configure/production-deployment/high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) shows for `INFRAHUB_CACHE_URL`. The Redis of the earlier high-availability guide runs `bitnamilegacy/redis` 8.2.1, which meets the Redis 7.2 requirement. The guide of Infrahub 1.13 installs Valkey with Sentinel instead: to move to it, see [Move a high-availability deployment to Valkey](./cache-valkey.mdx#move-a-high-availability-deployment-to-valkey).
 
 With the charts 5.0.0, also change these values:
 
