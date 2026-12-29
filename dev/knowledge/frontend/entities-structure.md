@@ -146,8 +146,6 @@ and remove them when touching the code:
 - Entity-root state and files: `branches/stores.ts` (Jotai `branchesState`), `schema/stores/`,
   `proposed-changes/stores/`, and the stray root component
   `nodes/getObjectItemDisplayValue.tsx`.
-- Global state in a use-case: `branches/domain/use-cases/get-branches.ts` imports `store` from
-  `@/shared/stores` and calls `store.set(branchesState, branches)` inside `getAllBranches`.
 - Page size outside `ui/queries`: `BRANCHES_PER_PAGE` is defined in
   `branches/api/get-branches-from-api.ts` (which also defaults its `limit` to it) and imported by
   `ui/queries/get-branches.query.ts`.
@@ -221,9 +219,8 @@ export const getBranches: GetBranches = async (params = {}) => {
 };
 ```
 
-The same file also exports `getAllBranches`, which currently writes its result into a Jotai atom
-(`store.set(branchesState, branches)`) — a known layer violation, see
-[Known exceptions (migration debt)](#known-exceptions-migration-debt).
+The same file exports `fetchAllBranches`. Only `getAllBranchesQueryOptions` writes its
+result to `branchesState`. Confirming an event or task source leaves the selection list alone.
 
 From `entities/branches/ui/queries/get-branches.query.ts` — React + TanStack integration (the query
 key factory is `branchesQueryKeys` in `ui/queries/branch.query-keys.ts`):
@@ -457,9 +454,8 @@ query-key consequences of a reveal are documented on their own page — see
 
 ## Reference Example: branches
 
-`branches` is the canonical migrated entity, with two caveats it does **not** model correctly: the
-entity-root `stores.ts` and the `store.set` call in `getAllBranches` are migration debt, not part of
-the pattern (see [Known exceptions (migration debt)](#known-exceptions-migration-debt)).
+The `branches` entity illustrates the pattern. Its entity-root `stores.ts` remains
+[migration debt](#known-exceptions-migration-debt).
 
 ```text
 entities/branches/

@@ -2,6 +2,7 @@ import { createContext, use } from "react";
 
 import { QSP } from "@/shared/config/qsp";
 import { buildHref } from "@/shared/routing/build-href";
+import { SelectionNavigationContext } from "@/shared/routing/navigation";
 import { TimeFrameContext } from "@/shared/routing/time-frame-provider";
 
 export const UrlBranchContext = createContext<string | null>(null);
@@ -15,9 +16,11 @@ export interface AppHrefOptions {
 export function useAppHref(extraDefaults?: AppHrefOptions["query"]) {
   const branch = use(UrlBranchContext);
   const frame = use(TimeFrameContext);
+  const navigation = use(SelectionNavigationContext);
   const defaults = {
     [QSP.BRANCH]: branch,
     [QSP.DATETIME]: frame?.value,
+    ...navigation?.edits,
     ...extraDefaults,
   };
 

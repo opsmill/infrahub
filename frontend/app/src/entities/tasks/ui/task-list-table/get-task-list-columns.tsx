@@ -6,8 +6,6 @@ import { Icon } from "@/shared/components/display/icon";
 import { InlineDisplay } from "@/shared/components/display/inline-display";
 import { COLUMN_MAX_WIDTH, cellHeaderStyle, cellsStyle } from "@/shared/components/table/style";
 import { TableCell } from "@/shared/components/table/table-cell";
-import { Id } from "@/shared/components/ui/id";
-import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
@@ -22,6 +20,7 @@ import {
   TASK_FILTER_CONDITIONS,
   type TaskFieldSchemas,
 } from "@/entities/tasks/ui/task-list-table/task-list-fields";
+import { TaskRelatedNodeLink } from "@/entities/tasks/ui/task-related-node-link";
 
 type TaskListRow = Awaited<ReturnType<typeof getTaskList>>[number];
 
@@ -172,7 +171,7 @@ function TaskColumnHeader({ columnSchema, hideColumn, isDisabled }: TaskColumnHe
 }
 
 function RelatedNodesCell({ task }: { task: TaskListRow }) {
-  const objectUrls = useSourceObjectUrls(task.branch);
+  const objectUrls = useSourceObjectUrls(task.related_nodes?.length ? task.branch : undefined);
 
   return (
     <TableCell role="cell">
@@ -183,15 +182,13 @@ function RelatedNodesCell({ task }: { task: TaskListRow }) {
           if (!item.id || !item.kind) return null;
 
           return (
-            <Link key={item.id} to={objectUrls.details(item.kind, item.id)}>
-              <Id
-                id={item.id}
-                kind={item.kind}
-                branch={objectUrls.labelBranch}
-                date={new Date(task.updated_at)}
-                preventCopy
-              />
-            </Link>
+            <TaskRelatedNodeLink
+              key={item.id}
+              id={item.id}
+              kind={item.kind}
+              updatedAt={task.updated_at}
+              urls={objectUrls}
+            />
           );
         }}
       />

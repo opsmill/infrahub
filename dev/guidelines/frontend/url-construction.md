@@ -49,14 +49,18 @@ const onBranch = href("/schema", { branch: branchName, query: { kind } });
   branch. An explicit `branch` always wins.
 - IPAM routes use `useIpamHref` to carry the namespace and kind. Pool hooks own
   the parameters for their views.
-- Build a task notification’s link when the action starts. For a redirect that
-  follows the current selection, render `Navigate` in the active form on success.
+- Build a link to a specific task when the action starts. Branch deletion builds
+  it after navigation so the link omits a deleted working branch. For the shared Tasks
+  tab of a proposed change, render the link inside the notification so it follows
+  later selections.
+- If a redirect follows the current selection, render `Navigate` on success
+  while the form is mounted and `useNavigation().state` is idle.
 - For a conversion or deletion that applies to the original page, call
   `const prepareRedirect = usePrepareRedirect()` in the component. Capture
   `const redirect = prepareRedirect()` at submission and call `redirect(url)` on
   success. It skips the redirect if the URL changed or a route is loading.
   For `ModalDeleteObject`, pass the destination as `redirectTo`.
-- Pass only confirmed deletions to `onBranchesDeleted` from
+- Pass only deletions accepted by the server to `onBranchesDeleted` from
   `useNavigateAfterBranchRemoval`. It checks the current location at completion.
 - Use `useLoginReturnPath` for the login return target. It combines React Router’s
   pathname and fragment with the current search parameters from nuqs.
@@ -72,7 +76,9 @@ to subscribe to changes. The pure `buildHref` in `shared/routing` only merges su
 values with a destination and preserves its fragment.
 
 Test links after switching away from a branch and back with cached data. Check both the
-rendered `href` and the result of clicking it. See [route architecture](route-architecture.md)
+rendered `href` and the result of clicking it. While a tab loads, switch branches and
+click another link. It should carry the new branch without copying the tab’s filters.
+During Back, change both the branch and time and check that Forward still works. See [route architecture](route-architecture.md)
 for tab bars and redirects.
 
 ## Build Links to the Server from `INFRAHUB_API_SERVER_URL`

@@ -9,17 +9,21 @@ import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 export function useToastTaskStarted() {
   const taskUrls = useTaskUrls();
   return (startedMessage: string, taskId?: string) => {
-    const message = taskId ? (
-      <>
-        {startedMessage}
-        <br />
-        <Link to={taskUrls.details(taskId)} className="inline-flex items-center gap-1 underline">
-          View task <ArrowUpRightIcon className="size-3.5" />
-        </Link>
-      </>
-    ) : (
-      `${startedMessage} You can view its status on the "Tasks" tab.`
-    );
-    toast(<Alert type={ALERT_TYPES.SUCCESS} message={message} />);
+    showTaskStartedToast(startedMessage, taskId ? taskUrls.details(taskId) : undefined);
   };
+}
+
+export function showTaskStartedToast(startedMessage: string, taskUrl?: string) {
+  const message = taskUrl ? (
+    <>
+      {startedMessage}
+      <br />
+      <Link to={taskUrl} className="inline-flex items-center gap-1 underline">
+        View task <ArrowUpRightIcon className="size-3.5" />
+      </Link>
+    </>
+  ) : (
+    `${startedMessage} You can view its status on the "Tasks" tab.`
+  );
+  toast(<Alert type={ALERT_TYPES.SUCCESS} message={message} />);
 }

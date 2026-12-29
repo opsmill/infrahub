@@ -18,6 +18,7 @@ import {
 } from "@/entities/branches/ui/current-branch-provider";
 import { useConfirmBranchIsGone } from "@/entities/branches/ui/hooks/use-confirm-branch-is-gone";
 import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
+import { SourceBranchesProvider } from "@/entities/branches/ui/queries/source-branch.query";
 
 export function useCurrentBranch() {
   const context = React.use(BranchContext);
@@ -100,8 +101,10 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
   const mergeProtection =
     currentBranch.is_default && branches ? getActiveMergeStatus(branches) : undefined;
   return (
-    <CurrentBranchProvider value={{ currentBranch, setCurrentBranch, mergeProtection }}>
-      {children}
-    </CurrentBranchProvider>
+    <SourceBranchesProvider>
+      <CurrentBranchProvider value={{ currentBranch, setCurrentBranch, mergeProtection }}>
+        {children}
+      </CurrentBranchProvider>
+    </SourceBranchesProvider>
   );
 };

@@ -7,6 +7,7 @@ import { store } from "@/shared/stores";
 import { fetchAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
 import { branchesState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../tests/components/render";
@@ -35,6 +36,7 @@ function buildEvent(kind: string, branch = "main"): NodeMutatedEvent {
 
 describe("NodeEventTitle", () => {
   const initialUrl = window.location.href;
+  const initialDeleting = store.get(deletingBranchIdsState);
   const initialBranches = store.get(branchesState);
   const initialSchemas = store.get(nodeSchemasAtom);
   afterEach(() => {
@@ -42,6 +44,7 @@ describe("NodeEventTitle", () => {
     window.history.replaceState(null, "", initialUrl);
     store.set(nodeSchemasAtom, initialSchemas);
     store.set(branchesState, initialBranches);
+    store.set(deletingBranchIdsState, initialDeleting);
   });
 
   it("keeps the working branch when opening a proposed change recorded on the default branch", async () => {
@@ -81,6 +84,24 @@ describe("NodeEventTitle", () => {
     await expect
       .element(link)
       .toHaveAttribute("href", "/objects/TestObject/node-id?branch=feature");
+  });
+
+  it("ignores a deleting source in both lists and accepts its replacement by id", async () => {
+    window.history.replaceState(null, "", "/activities?branch=feature");
+    const deleting = generateBranch({ name: "source", id: "old" });
+    store.set(branchesState, [primary, feature, deleting]);
+    store.set(deletingBranchIdsState, [deleting.id]);
+    vi.mocked(fetchAllBranches).mockResolvedValue([primary, feature, deleting]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestObject", branch: "aware" })]);
+
+    const component = await render(<NodeEventTitle {...buildEvent("TestObject", "source")} />);
+    const link = component.getByRole("link");
+    await expect
+      .element(link)
+      .toHaveAttribute("href", "/objects/TestObject/node-id?branch=feature");
+
+    store.set(branchesState, [primary, feature, source]);
+    await expect.element(link).toHaveAttribute("href", "/objects/TestObject/node-id?branch=source");
   });
 
   it("shares one confirmation and restores a deleted source when it reappears", async () => {
@@ -176,6 +197,50 @@ describe("NodeEventTitle", () => {
     await expect.element(links.nth(1)).toHaveAttribute("href", fallback);
     await expect.element(links.first()).toHaveAttribute("href", fallback);
     expect(fetchAllBranches).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps both rows on the named source when a later confirmation fails", async () => {
+    window.history.replaceState(null, "", "/activities?branch=feature");
+    store.set(branchesState, [primary, feature]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestObject", branch: "aware" })]);
+    vi.mocked(fetchAllBranches)
+      .mockResolvedValueOnce([primary, feature])
+      .mockRejectedValueOnce(new Error("offline"));
+
+    let client: QueryClient;
+    function Rows({ second = false }: { second?: boolean }) {
+      client = useQueryClient();
+      return (
+        <>
+          <NodeEventTitle {...buildEvent("TestObject", "source")} />
+          {second && <NodeEventTitle {...buildEvent("TestObject", "source")} />}
+        </>
+      );
+    }
+    const component = await render(<Rows />);
+    const links = component.getByRole("link");
+    await expect
+      .element(links.first())
+      .toHaveAttribute("href", "/objects/TestObject/node-id?branch=feature");
+
+    await component.rerender(<Rows second />);
+
+    await expect
+      .poll(() => client.getQueryState(branchesQueryKeys.sourceConfirmation())?.status)
+      .toBe("error");
+    const path = "/objects/TestObject/node-id?branch=source";
+    await expect.element(links.nth(1)).toHaveAttribute("href", path);
+    await expect.element(links.first()).toHaveAttribute("href", path);
+    expect(fetchAllBranches).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not confirm a branch for a deleted node with no link", async () => {
+    store.set(branchesState, [primary, feature]);
+    const component = await render(
+      <NodeEventTitle {...buildEvent("TestObject", "source")} event="infrahub.node.deleted" />
+    );
+    await expect.element(component.getByText("Node")).toBeVisible();
+    expect(fetchAllBranches).not.toHaveBeenCalled();
   });
 
   it("shares a fresh confirmation for rows that appear during an older request", async () => {

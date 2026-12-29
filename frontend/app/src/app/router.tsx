@@ -1,6 +1,6 @@
 import { createBrowserRouter, Outlet } from "react-router";
-import { Slide, ToastContainer } from "react-toastify";
 
+import { AppToastContainer } from "@/app/app-toast-container";
 import { ReactAriaRouterProvider } from "@/app/providers/react-aria-router-provider";
 
 import { ErrorBoundaryRouter } from "@/shared/components/errors/error-boundary-router";
@@ -23,14 +23,7 @@ export const router = createBrowserRouter([
     errorElement: <ErrorBoundaryRouter />,
     element: (
       <ReactAriaRouterProvider>
-        <ToastContainer
-          hideProgressBar
-          transition={Slide}
-          autoClose={5000}
-          closeOnClick={false}
-          newestOnTop
-          position="bottom-right"
-        />
+        <AppToastContainer />
         <Outlet />
       </ReactAriaRouterProvider>
     ),

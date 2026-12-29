@@ -1,5 +1,6 @@
 import { atom } from "jotai";
 
+import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { excludeBranches } from "@/entities/branches/domain/rules/exclude-branches";
 import { branchesState } from "@/entities/branches/stores";
 
@@ -13,3 +14,9 @@ export const deletingBranchIdsState = atom<string[]>([]);
 export const listedBranchesState = atom((get) =>
   excludeBranches(get(branchesState), get(deletingBranchIdsState))
 );
+
+export function indexBranches(branches: BranchListItem[]) {
+  return new Map(branches.map((branch) => [branch.name, branch]));
+}
+
+export const branchesByNameAtom = atom((get) => indexBranches(get(listedBranchesState)));

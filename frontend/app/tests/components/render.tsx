@@ -3,10 +3,11 @@ import { Provider } from "jotai";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
 import type React from "react";
 import { BrowserRouter } from "react-router";
-import { Slide, ToastContainer } from "react-toastify";
 import { render as renderFromVitest } from "vitest-browser-react";
 
+import { AppToastContainer } from "../../src/app/app-toast-container";
 import { CurrentBranchProvider } from "../../src/entities/branches/ui/current-branch-provider";
+import { SourceBranchesProvider } from "../../src/entities/branches/ui/queries/source-branch.query";
 import { ConfigContext } from "../../src/entities/config/ui/config-provider";
 import { IpamUrlProvider } from "../../src/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { TimeFrameProvider } from "../../src/shared/routing/time-frame-provider";
@@ -38,20 +39,15 @@ export const render = (component: React.ReactElement, options = {}) => {
           <Provider store={store}>
             <QueryClientProvider client={queryClient}>
               <BrowserRouter>
-                <ToastContainer
-                  hideProgressBar={true}
-                  transition={Slide}
-                  autoClose={5000}
-                  closeOnClick={false}
-                  newestOnTop
-                  position="bottom-right"
-                />
+                <AppToastContainer />
                 <ConfigContext value={generateConfig()}>
-                  <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
-                    <TimeFrameProvider>
-                      <IpamUrlProvider>{children}</IpamUrlProvider>
-                    </TimeFrameProvider>
-                  </CurrentBranchProvider>
+                  <SourceBranchesProvider>
+                    <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
+                      <TimeFrameProvider>
+                        <IpamUrlProvider>{children}</IpamUrlProvider>
+                      </TimeFrameProvider>
+                    </CurrentBranchProvider>
+                  </SourceBranchesProvider>
                 </ConfigContext>
               </BrowserRouter>
             </QueryClientProvider>

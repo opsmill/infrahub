@@ -62,7 +62,16 @@ const runOfType = (checkType: CheckType): RunEntry => ({
   scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
-function toastRunResult(message: string, tasksUrl: string, failures: string[]) {
+function ProposedChangeTasksLink({ id }: { id: string }) {
+  const urls = useProposedChangeUrls();
+  return (
+    <Link to={urls.details(id, "tasks")} className="underline">
+      View the tasks
+    </Link>
+  );
+}
+
+function toastRunResult(message: string, proposedChangeId: string, failures: string[]) {
   const hasFailures = failures.length > 0;
   toast(
     <Alert
@@ -71,10 +80,7 @@ function toastRunResult(message: string, tasksUrl: string, failures: string[]) {
         <>
           {message && (
             <>
-              {message}{" "}
-              <Link to={tasksUrl} className="underline">
-                View the tasks
-              </Link>
+              {message} <ProposedChangeTasksLink id={proposedChangeId} />
             </>
           )}
           {hasFailures && <div>Could not start checks. {failures.join(" ")}</div>}
@@ -104,7 +110,6 @@ export function useCheckActions({
   /** Called when the backend accepted at least one request; `fromCard` is true for the action of one check. */
   onRunRequested: (fromCard: boolean) => void;
 }) {
-  const proposedChangeUrls = useProposedChangeUrls();
   const tracker = useRunTracker(proposedChangeId, loaded);
   const validators = loaded ?? NO_VALIDATORS;
   const { mutateAsync } = useRunCheckMutation(sourceBranch);
@@ -151,11 +156,7 @@ export function useCheckActions({
       const reason = result.reason instanceof Error ? result.reason.message : "Request failed.";
       return [`${label}: ${reason}`];
     });
-    toastRunResult(
-      accepted.length ? message(accepted) : "",
-      proposedChangeUrls.details(proposedChangeId, "tasks"),
-      failures
-    );
+    toastRunResult(accepted.length ? message(accepted) : "", proposedChangeId, failures);
     if (accepted.length > 0) onRunRequested(fromCard);
     return accepted;
   };

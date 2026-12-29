@@ -6,7 +6,7 @@ import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 import { QSP } from "@/shared/config/qsp";
 import { type AppHrefOptions, useAppHref } from "@/shared/routing/use-app-href";
 
-import { useSourceBranch } from "@/entities/branches/ui/hooks/use-source-branch";
+import { useSourceBranch } from "@/entities/branches/ui/queries/source-branch.query";
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_NAMESPACE_GENERIC } from "@/entities/ipam/ip-namespaces/domain/model/ip-namespace";
 import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";

@@ -1,5 +1,4 @@
 import type { PaginationParams } from "@/shared/api/types";
-import { store } from "@/shared/stores";
 
 import {
   type InfrahubBranchResponse,
@@ -13,7 +12,6 @@ import {
   getNameFilterValue,
   getStatusFilterValue,
 } from "@/entities/branches/domain/rules/branch-filters";
-import { branchesState } from "@/entities/branches/stores";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 
 export type GetBranchesParams = PaginationParams & {
@@ -64,11 +62,4 @@ export const fetchAllBranches = async (): Promise<GetBranchesResult> => {
       mapToBranchListItem({ node, node_metadata })
     ) ?? []
   );
-};
-
-export const getAllBranches = async (): Promise<GetBranchesResult> => {
-  const branches = await fetchAllBranches();
-  store.set(branchesState, branches);
-
-  return branches;
 };

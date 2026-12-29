@@ -12,13 +12,17 @@ import {
 
 type TaskFilter = { name: string; value: string };
 
+export function getTaskPath(id: string) {
+  return `/tasks/${id}`;
+}
+
 export function useTaskUrls() {
   const href = useAppHref();
   const { currentBranch } = useCurrentBranch();
   const list = (options?: AppHrefOptions) => href("/tasks", options);
   return {
     list,
-    details: (id: string) => href(`/tasks/${id}`),
+    details: (id: string) => href(getTaskPath(id)),
     scheduled: () => href("/tasks/scheduled"),
     forBranch(branchName: string, filters: TaskFilter[] = []) {
       return list({

@@ -15,7 +15,7 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
 import { getBranchDetails } from "@/entities/branches/domain/use-cases/get-branch-details";
-import { getAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
+import { fetchAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
 import { branchesState } from "@/entities/branches/stores";
 import { BranchDetails } from "@/entities/branches/ui/branch-details";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
@@ -117,9 +117,8 @@ describe("Branch details page", () => {
       data: 0,
       isLoading: false,
     } as unknown as ReturnType<typeof useObjectsCount>);
-    vi.mocked(getAllBranches).mockImplementation(async () => {
+    vi.mocked(fetchAllBranches).mockImplementation(async () => {
       await wait(SERVER_DELAY_MS);
-      store.set(branchesState, serverBranches);
       return serverBranches;
     });
     vi.mocked(getBranchDetails).mockResolvedValue(feature);
@@ -251,7 +250,7 @@ describe("Branch details page", () => {
   test("keeps the details of the branch when neither the deletion nor a reload can reach the server", async () => {
     // GIVEN
     vi.mocked(deleteBranches).mockImplementation(async () => {
-      vi.mocked(getAllBranches).mockRejectedValue(new TypeError("Failed to fetch"));
+      vi.mocked(fetchAllBranches).mockRejectedValue(new TypeError("Failed to fetch"));
       vi.mocked(getBranchDetails).mockRejectedValue(new TypeError("Failed to fetch"));
       return { accepted: [], refused: [{ name: "feature", reason: "Failed to fetch" }] };
     });

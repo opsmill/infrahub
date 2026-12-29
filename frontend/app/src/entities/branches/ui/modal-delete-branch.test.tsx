@@ -206,7 +206,10 @@ test("the branch detail button submits the Git choice and stays on the page if d
     vi.mocked(useObjectsCount).mockReturnValue({ data: 1, isLoading: false } as ReturnType<
       typeof useObjectsCount
     >);
-    vi.mocked(deleteBranches).mockResolvedValue({accepted: [],refused: [{name:"work",reason:null}]});
+    vi.mocked(deleteBranches).mockResolvedValue({
+      accepted: [],
+      refused: [{ name: "work", reason: null }],
+    });
     const branch = generateBranch({ name: "work", sync_with_git: true });
     const page = await render(<BranchDeleteButton branch={branch} />);
 

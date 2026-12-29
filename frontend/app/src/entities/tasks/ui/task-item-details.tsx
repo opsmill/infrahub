@@ -9,8 +9,6 @@ import { SearchInput } from "@/shared/components/inputs/search-input";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { List } from "@/shared/components/table/list";
 import { Badge } from "@/shared/components/ui/badge";
-import { Id } from "@/shared/components/ui/id";
-import { Link } from "@/shared/components/ui/link";
 
 import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
 import { CheckInstancesLink } from "@/entities/checks/ui/check-run-started-message";
@@ -22,6 +20,7 @@ import {
   WORKFLOW_TYPE_LABELS,
 } from "@/entities/tasks/domain/model/task";
 import { useGetTaskDetails } from "@/entities/tasks/ui/queries/get-task-details.query";
+import { TaskRelatedNodeLink } from "@/entities/tasks/ui/task-related-node-link";
 
 import { Logs, type tLog } from "./logs";
 
@@ -49,7 +48,8 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
 
   const { isLoading, error, data, refetch } = useGetTaskDetails({ ids });
 
-  const objectUrls = useSourceObjectUrls(data?.[0]?.branch);
+  const object = data?.[0];
+  const objectUrls = useSourceObjectUrls(object?.related_nodes?.length ? object.branch : undefined);
 
   // Provide refetch function to parent
   React.useImperativeHandle(ref, () => ({ refetch }));
@@ -61,8 +61,6 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
   if (isLoading) {
     return <LoadingIndicator message="Loading task..." className="h-100" />;
   }
-
-  const edges = data ?? [];
 
   const columns = [
     {
@@ -95,8 +93,6 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
     },
   ];
 
-  const object = edges[0];
-
   if (!object) {
     return <ErrorScreen message="Task not found." />;
   }
@@ -115,15 +111,13 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
             if (!item.id || !item.kind) return null;
 
             const relatedNode = (
-              <Link key={item.id} to={objectUrls.details(item.kind, item.id)}>
-                <Id
-                  id={item.id}
-                  kind={item.kind}
-                  branch={objectUrls.labelBranch}
-                  date={new Date(object.updated_at)}
-                  preventCopy
-                />
-              </Link>
+              <TaskRelatedNodeLink
+                key={item.id}
+                id={item.id}
+                kind={item.kind}
+                updatedAt={object.updated_at}
+                urls={objectUrls}
+              />
             );
 
             if (object.workflow !== CHECK_DEFINITION_RUN_WORKFLOW || !object.branch)

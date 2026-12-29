@@ -2,7 +2,7 @@ import { Card, CardContent, LinkButton, Spinner } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { useQueryState } from "nuqs";
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useNavigation } from "react-router";
 import { toast } from "react-toastify";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
@@ -44,6 +44,7 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import { PcStateButton } from "./action-button/pc-state-button";
 
 export const ProposedChangeCreateForm = () => {
+  const navigation = useNavigation();
   const proposedChangeUrls = useProposedChangeUrls();
 
   const [sourceBranch] = useQueryState(QSP.SOURCE_BRANCH);
@@ -66,9 +67,11 @@ export const ProposedChangeCreateForm = () => {
     });
   });
 
-  if (created) return <Navigate to={proposedChangeUrls.details(created.id)} />;
+  if (created && navigation.state === "idle") {
+    return <Navigate to={proposedChangeUrls.details(created.id)} />;
+  }
 
-  if (branches.length === 0 || !proposedChangeSchema) {
+  if (created || branches.length === 0 || !proposedChangeSchema) {
     return <Spinner className="flex justify-center" />;
   }
 

@@ -9,7 +9,10 @@ import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-u
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMutatedEvent) => {
-  const objectUrls = useSourceObjectUrls(branch);
+  const deleted = event.includes("deleted");
+  const objectUrls = useSourceObjectUrls(
+    primary_node?.id && primary_node.kind && !deleted ? branch : undefined
+  );
 
   const displayLabel = payload.data.changelog?.display_label;
 
@@ -17,7 +20,7 @@ const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMut
     return "-";
   }
 
-  if (event.includes("deleted")) {
+  if (deleted) {
     return <span>{displayLabel ?? primary_node.id}</span>;
   }
 

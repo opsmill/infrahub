@@ -61,7 +61,7 @@ async function followDeletions(accepted: AcceptedBranchDeletion[]) {
 }
 
 export function useDeleteBranchesMutation() {
-  const { leaveDeletedBranch } = useNavigateAfterBranchRemoval();
+  const { onBranchesDeleted } = useNavigateAfterBranchRemoval();
 
   return useMutation({
     mutationFn: deleteBranches,
@@ -70,7 +70,7 @@ export function useDeleteBranchesMutation() {
 
       if (accepted.length > 0) {
         // A URL that still names the branch once the lists drop it is reported to the user as an error.
-        for (const { name } of accepted) await leaveDeletedBranch(name);
+        await onBranchesDeleted(accepted.map(({ name }) => name));
         toastDeletionStarted(accepted);
 
         // Not awaited, because the task can be long.

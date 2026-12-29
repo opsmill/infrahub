@@ -4,7 +4,7 @@ import type { ContextParams } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useSourceBranch } from "@/entities/branches/ui/hooks/use-source-branch";
+import { useSourceBranch } from "@/entities/branches/ui/queries/source-branch.query";
 import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
@@ -52,10 +52,10 @@ export const useNodeLabel = ({
 }: NodeLabelProps): NodeLabelResult => {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useTimeFrameDate();
-  const { exists: branchExists } = useSourceBranch(branch);
+  const { status } = useSourceBranch(enabled === false ? undefined : branch);
 
   // A historical record can name a branch deleted since; querying it would only return a 404.
-  const isBranchMissing = !!branch && !branchExists;
+  const isBranchMissing = !!branch && status !== "available";
 
   const { data, isPending, error } = useQuery(
     getNodeLabelQueryOptions({
@@ -68,7 +68,7 @@ export const useNodeLabel = ({
   );
 
   if (isBranchMissing) {
-    // The query never runs for a missing branch, so it is reported as settled instead of pending forever.
+    if (status === "checking") return { data: null, isPending: true, error: null };
     return {
       data: null,
       isPending: false,
