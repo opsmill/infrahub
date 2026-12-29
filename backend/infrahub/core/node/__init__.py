@@ -1197,6 +1197,10 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         as of the time its relationship carries, which is the state the relationship would read on its own,
         so relationships carrying different times are read apart. Branch-agnostic relationships are read
         apart too, as their peers are read on the global branch.
+
+        A label can read the attributes of a peer of cardinality one only. A peer of cardinality many is
+        therefore read without its attributes, and not at all when the relationship is already stored and
+        states the kind of the peer.
         """
         relationships_by_read: dict[tuple[Timestamp, bool], list[Relationship]] = {}
         for name in relationship_names:
@@ -1204,13 +1208,19 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
                 continue
             relm: RelationshipManager = getattr(self, name)
             branch_agnostic = relm.schema.branch is BranchSupportType.AGNOSTIC
+            is_cardinality_many = relm.schema.cardinality == RelationshipCardinality.MANY
             for rel in relm.relationships_holding_only_a_peer_id():
+                if is_cardinality_many and rel.id is not None and rel.get_concrete_peer_kind() is not None:
+                    continue
                 relationships_by_read.setdefault((rel.at, branch_agnostic), []).append(rel)
 
         for (at, branch_agnostic), relationships in relationships_by_read.items():
+            # One read of every attribute costs less than a second read for the peers of cardinality one.
+            needs_attributes = any(rel.schema.cardinality == RelationshipCardinality.ONE for rel in relationships)
             peers = await registry.manager.get_many(
                 db=db,
                 ids=list({rel.get_peer_id() for rel in relationships}),
+                fields=None if needs_attributes else {"display_label": None},
                 branch=self._branch,
                 at=at,
                 branch_agnostic=branch_agnostic,

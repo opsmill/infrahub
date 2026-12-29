@@ -24,6 +24,7 @@ from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigra
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
+from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.definitions.core.group import core_group, core_standard_group
 from infrahub.database import InfrahubDatabase
@@ -33,6 +34,7 @@ from infrahub.events.node_action import NodeMutatedEvent
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from tests.adapters.event import MemoryInfrahubEvent
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 
@@ -814,6 +816,48 @@ async def test_relationship_groups_add_remove(
     group2 = await NodeManager.get_one(db=db, id=g2.id, branch=default_branch)
     members = await group2.members.get(db=db)
     assert len(members) == 1
+
+
+async def test_relationship_groups_add_remove_read_only_the_named_members(
+    db: InfrahubDatabase, default_branch: Branch, car_person_generics_data: dict[str, Node]
+) -> None:
+    c1 = car_person_generics_data["c1"]
+    c2 = car_person_generics_data["c2"]
+    c3 = car_person_generics_data["c3"]
+    p1 = car_person_generics_data["p1"]
+    group = await Node.init(db=db, schema=InfrahubKind.STANDARDGROUP)
+    await group.new(db=db, name="group1", members=[c1, c2, c3])
+    await group.save(db=db)
+
+    query = """
+    mutation Update($id: String!, $added: [RelatedNodeInput!], $removed: [RelatedNodeInput!]) {
+        RelationshipAdd(data: { id: $id, name: "members", nodes: $added }) { ok }
+        RelationshipRemove(data: { id: $id, name: "members", nodes: $removed }) { ok }
+    }
+    """
+    default_branch.update_schema_hash()
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+    gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch)
+    counting_db.reset_counts()
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=query,
+        context_value=gql_params.context,
+        variable_values={
+            "id": group.id,
+            "added": [{"id": c1.id}, {"id": p1.id}],
+            "removed": [{"id": c2.id}],
+        },
+    )
+
+    assert result.errors is None
+    # Of the four members, the add reads the one it names that is already there and the remove the one it names.
+    assert counting_db.count_for(RelationshipGetPeerQuery.name) == 2
+    assert counting_db.rows_for(RelationshipGetPeerQuery.name) == 2
+    reloaded = await NodeManager.get_one(db=db, id=group.id, branch=default_branch, raise_on_error=True)
+    members = await reloaded.get_relationship(name="members").get_relationships(db=db)
+    assert sorted(member.get_peer_id() for member in members) == sorted([c1.id, c3.id, p1.id])
 
 
 async def test_relationship_add_busy(

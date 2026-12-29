@@ -14,6 +14,7 @@ from infrahub.core.constants import (
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.node import NodeListGetAttributeQuery, NodeListGetInfoQuery
 from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -1853,3 +1854,42 @@ async def test_update_reports_the_parent_only_when_something_changed(
 
     reloaded = await NodeManager.get_one(db=db, id=car.id, branch=default_branch, raise_on_error=True)
     assert reloaded.nbr_seats.value == 4
+
+
+async def test_update_reads_only_the_added_peers_of_cardinality_many(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    person_jack_tags_main: Node,
+    tag_blue_main: Node,
+    tag_red_main: Node,
+    tag_black_main: Node,
+) -> None:
+    person = await NodeManager.get_one(db=db, id=person_jack_tags_main.id, branch=default_branch, raise_on_error=True)
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+    tags = person.get_relationship(name="tags")
+    await tags.update(db=db, data=[{"id": tag_blue_main.id}, {"id": tag_red_main.id}])
+    await person.read_peers_not_in_hand(db=counting_db, relationship_names=["tags"])
+
+    assert counting_db.count_for(NodeListGetInfoQuery.name) == 0
+
+    await tags.update(db=db, data=[{"id": tag_blue_main.id}, {"id": tag_red_main.id}, {"id": tag_black_main.id}])
+    await person.read_peers_not_in_hand(db=counting_db, relationship_names=["tags"])
+
+    assert counting_db.count_for(NodeListGetInfoQuery.name) == 1
+    assert counting_db.rows_for(NodeListGetInfoQuery.name) == 1
+    # Neither the name nor the description of the tag is read.
+    assert counting_db.rows_for(NodeListGetAttributeQuery.name) <= 1
+
+    await person.save(db=db, fields=["tags"])
+
+    changelog = person.node_changelog.relationships["tags"]
+    assert [(peer.peer_id, peer.peer_kind) for peer in changelog.peer_entries()] == [
+        (tag_black_main.id, InfrahubKind.TAG)
+    ]
+    reloaded = await NodeManager.get_one(db=db, id=person.id, branch=default_branch, raise_on_error=True)
+    assert set(await reloaded.get_relationship(name="tags").get_peers(db=db)) == {
+        tag_blue_main.id,
+        tag_red_main.id,
+        tag_black_main.id,
+    }

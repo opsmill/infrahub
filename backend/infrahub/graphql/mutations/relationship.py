@@ -25,6 +25,7 @@ from infrahub.core.query.relationship import (
     RelationshipPeerData,
 )
 from infrahub.core.relationship import Relationship
+from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.events import EventMeta
 from infrahub.events.group_action import GroupMemberAddedEvent, GroupMemberRemovedEvent
@@ -48,7 +49,9 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
     from infrahub.core.relationship import RelationshipManager
+    from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.relationship_schema import RelationshipSchema
+    from infrahub.core.schema.schema_branch import SchemaBranch
 
     from ..initialization import GraphqlContext
 
@@ -254,7 +257,12 @@ class RelationshipAdd(Mutation):
         node_changelog = NodeChangelog(
             node_id=source.get_id(), node_kind=source.get_kind(), display_label=display_label
         )
-        existing_peers = await _collect_current_peers(info=info, data=data, source_node=source)
+        existing_peers = await _collect_current_peers(
+            info=info,
+            data=data,
+            source_node=source,
+            needs_every_peer=rel_schema.cardinality == RelationshipCardinality.ONE,
+        )
         _validate_cardinality_add(data=data, rel_schema=rel_schema, existing_peers=existing_peers)
 
         group_event_type = _get_group_event_type(
@@ -356,7 +364,9 @@ class RelationshipRemove(Mutation):
         node_changelog = NodeChangelog(
             node_id=source.get_id(), node_kind=source.get_kind(), display_label=display_label
         )
-        existing_peers = await _collect_current_peers(info=info, data=data, source_node=source)
+        existing_peers = await _collect_current_peers(
+            info=info, data=data, source_node=source, needs_every_peer=not rel_schema.optional
+        )
         _validate_optional_remove(data=data, rel_schema=rel_schema, existing_peers=existing_peers)
         _validate_peer_mandatory_remove(data=data, rel_schema=rel_schema, peers=nodes, existing_peers=existing_peers)
         group_event_type = _get_group_event_type(
@@ -577,7 +587,7 @@ async def _validate_peer_types(
             and peer_relationships[0].cardinality == RelationshipCardinality.ONE
         ):
             peer_relationship: RelationshipManager = getattr(node, peer_relationships[0].name)
-            if (peer := await peer_relationship.get_peer(db=graphql_context.db)) and peer.id != input_id:
+            if (peer_id := await peer_relationship.get_peer_id(db=graphql_context.db)) and peer_id != input_id:
                 raise ValidationError(
                     f"{node_id!r} {node.get_kind()!r} is already related to another peer on '{peer_relationships[0].name}'"
                 )
@@ -614,18 +624,59 @@ async def _validate_peer_parents(
         )
 
 
+def _takes_profile_peers(schema: MainSchemaTypes, relationship: RelationshipSchema) -> bool:
+    return relationship.support_profiles and PROFILES_RELATIONSHIP_NAME in schema.relationship_names
+
+
+def _can_be_sourced_from_a_profile(
+    source_schema: MainSchemaTypes, rel_schema: RelationshipSchema, schema_branch: SchemaBranch
+) -> bool:
+    """Whether a profile of the node, or a profile of one of its peers, can have set this relationship."""
+    if not rel_schema.identifier or _takes_profile_peers(schema=source_schema, relationship=rel_schema):
+        return True
+
+    peer_schema = schema_branch.get(name=rel_schema.peer, duplicate=False)
+    peer_kinds = peer_schema.used_by if isinstance(peer_schema, GenericSchema) else [peer_schema.kind]
+    for peer_kind in peer_kinds:
+        concrete_peer_schema = schema_branch.get(name=peer_kind, duplicate=False)
+        for relationship in concrete_peer_schema.get_relationships_by_identifier(id=rel_schema.identifier):
+            if _takes_profile_peers(schema=concrete_peer_schema, relationship=relationship):
+                return True
+    return False
+
+
 async def _collect_current_peers(
-    info: GraphQLResolveInfo, data: RelationshipNodesInput, source_node: Node
+    info: GraphQLResolveInfo, data: RelationshipNodesInput, source_node: Node, needs_every_peer: bool
 ) -> dict[str, RelationshipPeerData]:
+    """Return the stored peers of the relationship, by id.
+
+    Only the peers the mutation names are read, unless the caller needs every peer, the mutation names a peer
+    without its id, or a profile can have set the peers, as every peer then loses the profile as its source.
+    """
     graphql_context: GraphqlContext = info.context
     relationship_name = str(data.name)
 
-    rel_schema = source_node.get_schema().get_relationship(name=relationship_name)
+    source_schema = source_node.get_schema()
+    rel_schema = source_schema.get_relationship(name=relationship_name)
+
+    requested_peer_ids: list[str] = [node_data["id"] for node_data in data.get("nodes") if node_data.get("id")]
+    filters: dict[str, list[str]] = {}
+    if (
+        not needs_every_peer
+        and len(requested_peer_ids) == len(data.get("nodes"))
+        and not _can_be_sourced_from_a_profile(
+            source_schema=source_schema,
+            rel_schema=rel_schema,
+            schema_branch=graphql_context.db.schema.get_schema_branch(name=graphql_context.branch.name),
+        )
+    ):
+        filters[f"{rel_schema.name}__ids"] = requested_peer_ids
 
     # The nodes that are already present in the db
     # include SOURCE metadata for handling profile-sourcing updates if necessary
     query = await RelationshipGetPeerQuery.init(
         db=graphql_context.db,
+        filters=filters,
         source=source_node,
         rel=Relationship(
             schema=rel_schema, branch=graphql_context.branch, source_kind=source_node.get_kind(), node=source_node

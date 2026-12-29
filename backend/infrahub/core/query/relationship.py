@@ -953,10 +953,22 @@ RETURN updated_at, updated_by
 
         path_str = f"{arrows.left.start}[r1:IS_RELATED]{arrows.left.end}(rl){arrows.right.start}[r2:IS_RELATED]{arrows.right.end}"
 
+        clean_filters = extract_field_filters(field_name=self.schema.name, filters=self.filters)
+        requested_peer_path = ""
+        requested_peer_filter = ""
+        if "id" in clean_filters or "ids" in clean_filters:
+            requested_peer_ids = clean_filters.get("ids", [])
+            if requested_peer_id := clean_filters.get("id"):
+                requested_peer_ids = [*requested_peer_ids, requested_peer_id]
+            self.params["peer_ids"] = requested_peer_ids
+            # Without this, the branch and status of every relationship of the source are resolved to keep a few.
+            requested_peer_path = f"{arrows.right.start}[:IS_RELATED]{arrows.right.end}(requested_peer:Node)"
+            requested_peer_filter = "AND requested_peer.uuid IN $peer_ids"
+
         branch_level_str = "reduce(br_lvl = 0, r in relationships(path) | br_lvl + r.branch_level)"
         query = """
-        MATCH (source_node:Node)%(arrow_left_start)s[:IS_RELATED]%(arrow_left_end)s(rl:Relationship { name: $rel_identifier })
-        WHERE source_node.uuid IN $source_ids
+        MATCH (source_node:Node)%(arrow_left_start)s[:IS_RELATED]%(arrow_left_end)s(rl:Relationship { name: $rel_identifier })%(requested_peer_path)s
+        WHERE source_node.uuid IN $source_ids %(requested_peer_filter)s
         WITH DISTINCT source_node, rl
         CALL (rl, source_node) {
             MATCH path = (source_node)%(path)s(peer:Node)
@@ -978,17 +990,14 @@ RETURN updated_at, updated_by
             "branch_level": branch_level_str,
             "arrow_left_start": arrows.left.start,
             "arrow_left_end": arrows.left.end,
+            "requested_peer_path": requested_peer_path,
+            "requested_peer_filter": requested_peer_filter,
         }
 
         self.add_to_query(query)
         where_clause = ["is_active = TRUE"]
-        clean_filters = extract_field_filters(field_name=self.schema.name, filters=self.filters)
-
-        if (clean_filters and "id" in clean_filters) or "ids" in clean_filters:
+        if "peer_ids" in self.params:
             where_clause.append("peer.uuid IN $peer_ids")
-            self.params["peer_ids"] = clean_filters.get("ids", [])
-            if clean_filters.get("id", None):
-                self.params["peer_ids"].append(clean_filters.get("id"))
 
         self.add_to_query("WHERE " + " AND ".join(where_clause))
 
