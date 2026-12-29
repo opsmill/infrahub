@@ -2761,8 +2761,9 @@ class NodeGetHierarchyQuery(Query):
             all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
         WITH n, peer,
             // max() compares lists item by item, and unlike a sort it does not hold every path in memory
-            max([branch_level, froms[-1], froms[-2], is_active, path_length]) AS latest_path
-        WITH n.uuid AS source_uuid, peer, latest_path[3] AS is_active, latest_path[4] AS path_length
+            max([branch_level, froms[-1], froms[-2], is_active, path_length]) AS latest_path,
+            max(CASE WHEN is_active THEN path_length END) AS longest_active_path
+        WITH n.uuid AS source_uuid, peer, latest_path[3] AS is_active, latest_path[4] AS path_length, longest_active_path
         """ % {"froms": db.render_list_comprehension(items="relationships(path)", item_name="from")}
         else:
             query += """
@@ -2785,9 +2786,10 @@ class NodeGetHierarchyQuery(Query):
         self.return_labels = ["source_uuid", "peer"]
         order_labels: list[str] = []
         if self.hierarchical_ordering and not self.branch.is_default:
-            # Grouping loses the order of the traversal, and a farther peer has a longer path.
-            order_labels.append("path_length")
-            self.order_by.extend(["path_length ASC", "peer.uuid ASC"])
+            # Grouping loses the order of the traversal, and the latest path can use a parent that the branch replaced, so
+            # the longest active path decides between two peers at the same length.
+            order_labels.extend(["path_length", "longest_active_path"])
+            self.order_by.extend(["path_length ASC", "longest_active_path ASC", "peer.uuid ASC"])
 
         # ----------------------------------------------------------------------------
         # FILTER Results

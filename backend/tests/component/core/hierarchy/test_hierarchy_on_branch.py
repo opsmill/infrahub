@@ -238,6 +238,35 @@ class TestHierarchyAfterChangesOnOneBranch:
 
         assert [tree.names_by_id[peer_id] for peer_id in query.get_peer_ids()] == ["moved-child", "moved", "other-root"]
 
+    async def test_hierarchical_ordering_after_two_moves_on_the_way_to_an_ancestor(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, changed_trees: dict[str, ChangedTree]
+    ) -> None:
+        """The nearer ancestor comes first, also when an ancestor was closer through a parent that the branch replaced."""
+        ids_by_name: dict[str, str] = {}
+        parent: str | None = None
+        for name in ("farthest", "middle", "nearest", "sibling", "former-parent", "node"):
+            group = await Node.init(db=db, schema=InfrahubKind.STANDARDGROUP, branch=default_branch_scope_class)
+            await group.new(db=db, name=f"two-moves-{name}", parent=ids_by_name[parent] if parent else None)
+            await group.save(db=db)
+            ids_by_name[name] = group.id
+            parent = name
+        branch = await create_branch(db=db, branch_name="two-moves")
+        await _set_parent(db=db, branch=branch, node_id=ids_by_name["former-parent"], parent_id=ids_by_name["farthest"])
+        await _set_parent(db=db, branch=branch, node_id=ids_by_name["node"], parent_id=ids_by_name["nearest"])
+        query = await NodeGetHierarchyQuery.init(
+            db=db,
+            branch=branch,
+            direction=ANCESTORS,
+            node_id=ids_by_name["node"],
+            node_schema=db.schema.get_node_schema(name=InfrahubKind.STANDARDGROUP, branch=branch),
+            hierarchical_ordering=True,
+        )
+
+        await query.execute(db=db)
+
+        names_by_id = {node_id: name for name, node_id in ids_by_name.items()}
+        assert [names_by_id[peer_id] for peer_id in query.get_peer_ids()] == ["nearest", "middle", "farthest"]
+
     async def test_user_branch_expands_the_tree_once(
         self, db: InfrahubDatabase, changed_trees: dict[str, ChangedTree]
     ) -> None:

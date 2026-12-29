@@ -248,7 +248,9 @@ WHERE r.status = "active"
 
 The ordering prefers the most specific, most recent, active edge; `LIMIT 1` elects the winner, and the outer `WHERE` excludes soft-deleted edges. Get `branch_filter` via `self.branch.get_query_filter_path(at=self.at)`; pass `variable_name="r_custom"` to bind the filter to a specific edge variable. `NodeGetByHFIDQuery` chains three such subqueries (`IS_PART_OF`, `HAS_ATTRIBUTE`, `HAS_VALUE`) to resolve the active attribute value; `NodeGetListByAttributeValueQuery` chains two (`HAS_VALUE`, then `HAS_ATTRIBUTE`).
 
-Do not elect the winner this way for a variable-length path: the subquery expands the paths of the start node again for each peer, so the reads grow with the square of the number of peers of that node. Rank the paths that the outer `MATCH` already returned, and keep the latest one of each pair with `max()`, as `NodeGetHierarchyQuery` does on a branch other than the default branch. Do not sort the paths for this, because a sort holds all of them in memory, and each level of the tree that the branch deleted multiplies their number by four. Grouping loses the order of the traversal, so sort the result when its order matters.
+Do not elect the winner this way for a variable-length path: the subquery expands the paths of the start node again for each peer, so the reads grow with the square of the number of peers of that node. Rank the paths that the outer `MATCH` already returned, and keep the latest one of each pair with `max()`, as `NodeGetHierarchyQuery` does on a branch other than the default branch. Do not sort the paths for this, because a sort holds all of them in memory, and each parent link that the branch deleted multiplies their number by four. Grouping loses the order of the traversal, so when the order matters, add `length(path)` as the last item of the list and sort on it.
+
+This ranks whole paths, not each edge. When the branch deleted a link nearer to `n` and created the last link of the path, the path still counts as active. Do not copy it to a query that has to resolve each edge.
 
 ```cypher
 // ❌ expands the tree below n again for each peer
