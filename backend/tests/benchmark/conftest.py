@@ -23,12 +23,14 @@ from infrahub.core.initialization import (
 )
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query import Query
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.helpers.graphql import graphql
+from tests.helpers.query_plan import profile_peak_memory
 
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
 
@@ -55,7 +57,13 @@ async def exec_async() -> Callable[..., Any]:
 
 
 @pytest.fixture
-async def aio_benchmark(benchmark: BenchmarkFixture) -> Callable[..., Any]:
+def span_attributes() -> dict[str, int]:
+    """Attributes that the CodSpeed telemetry run adds to the span of the measured call."""
+    return {}
+
+
+@pytest.fixture
+async def aio_benchmark(benchmark: BenchmarkFixture, span_attributes: dict[str, int]) -> Callable[..., Any]:
     def _wrapper(func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         if inspect.iscoroutinefunction(func):
 
@@ -75,12 +83,55 @@ async def aio_benchmark(benchmark: BenchmarkFixture) -> Callable[..., Any]:
 
         def _traced() -> Any:
             # Inside the measured call, so the span leaves out the garbage collection that pytest-codspeed runs before it.
-            with measure(span_name):
+            with measure(span_name, **span_attributes):
                 return _()
 
         return benchmark(_traced)
 
     return _wrapper
+
+
+PEAK_MEMORY_ATTRIBUTE = "neo4j.peak_memory_bytes"
+PEAK_MEMORY_LIMIT_PROPERTY = "neo4j.peak_memory_limit_bytes"
+
+
+@pytest.fixture
+def check_peak_memory(
+    exec_async: Callable[..., Any],
+    db: InfrahubDatabase,
+    span_attributes: dict[str, int],
+    record_property: Callable[[str, object], None],
+) -> Callable[[Query, int], None]:
+    """Fail when Neo4j needs more memory than `limit` bytes for the query, and report the memory.
+
+    The memory is in the summary and the JUnit report of the test session, and in the CodSpeed telemetry run.
+
+    CodSpeed measures the Python process, so it reports no change when only the memory of Neo4j grows.
+    """
+
+    def _check(query: Query, limit: int) -> None:
+        peak_memory = exec_async(profile_peak_memory, db=db, query=query)
+        span_attributes[PEAK_MEMORY_ATTRIBUTE] = peak_memory
+        record_property(PEAK_MEMORY_ATTRIBUTE, peak_memory)
+        record_property(PEAK_MEMORY_LIMIT_PROPERTY, limit)
+        assert peak_memory <= limit, f"{query.name} used {peak_memory:,} bytes in Neo4j, the limit is {limit:,}"
+
+    return _check
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """List the peak memory of each benchmark that checks it, also when the benchmark passes."""
+    lines = []
+    for report in [*terminalreporter.getreports("passed"), *terminalreporter.getreports("failed")]:
+        properties = dict(report.user_properties)
+        if report.when == "call" and PEAK_MEMORY_ATTRIBUTE in properties:
+            name = report.nodeid.rsplit("::", maxsplit=1)[-1]
+            memory, limit = properties[PEAK_MEMORY_ATTRIBUTE], properties[PEAK_MEMORY_LIMIT_PROPERTY]
+            lines.append(f"{name}: {memory:,} bytes, limit {limit:,}")
+    if lines:
+        terminalreporter.section("Peak memory in Neo4j")
+        for line in lines:
+            terminalreporter.write_line(line)
 
 
 CAR_OWNER_COUNT = 10
