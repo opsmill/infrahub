@@ -8,7 +8,7 @@ Some queries have several valid shapes, and the best one depends on something th
 
 When a query is slow for some inputs and fast for others, and no single shape is best for all of them, send a small query first and build the large one from its answer. Do this instead of one statement that holds every shape, and instead of guessing from the schema.
 
-- **The small query must cost almost nothing.** Read stored counts (the degree of a vertex, the number of nodes with a label) or an index. If it has to expand or filter, it costs what it is meant to save.
+- **The small query must cost almost nothing.** Read stored counts (the degree of a vertex, the number of nodes with a label) or an index. If it has to expand or filter, it costs what it is meant to save, unless a stored count read first in the same query limits how much it expands.
 - **Send one small query per large query.** Put every count the decision needs in the same statement.
 - **Keep the previous shape as the default.** Take the new shape only when the answer shows a clear margin, so an input the new shape does not help keeps its text and its plan.
 - **Measure the added round trip.** Every call that sends the small query pays for it, including the calls that then keep the previous shape. Skip the small query when the input rules the new shape out.
@@ -57,10 +57,12 @@ Build the Cypher of a new query in `backend/infrahub/core/query/`, with `QueryNo
 
 ## Start a filtered read from the filter only when a count shows it reads less
 
-A read that filters a kind on an exact attribute value or on peer ids can start from every node of the kind, or from the indexed vertex of the filter (the value vertex, or the peer). Choose the start per query:
+A read that filters a kind on an exact attribute value, on peer ids or on an exact attribute value of the peers can start from every node of the kind, or from the indexed vertex of the filter (the value vertex, or the peer). Choose the start per query:
 
 - **Count, do not infer from the schema.** Starting from an indexed vertex reads every edge on it, whatever is at the other end. A value vertex is shared by the attributes of every kind that hold the value, and a peer can relate to most nodes of a kind, so a unique attribute or a cardinality-one relationship says nothing about the cost.
 - **Use counts that expand nothing.** `COUNT { ()-[:HAS_VALUE]-(av) }` reads the degree stored on the vertex, and `MATCH (n:<Kind>) RETURN count(n)` reads the count store. Run both in one query. They include deleted nodes and every branch, so use them to compare the two starts, never as a result.
+- **Count the peers behind a value too.** The degree of a value vertex does not tell how many nodes a filter on an attribute of a peer reaches: one site name can lead to a site that every device relates to. Read the degree of the value first, find the peers only when that degree alone does not rule the start out, and add the degrees of the peers. The degree of the value then limits the expansion to a fraction of the nodes of the kind.
+- **Do not start from an attribute of a peer in a hierarchy.** A filter such as `parent__name__value` also matches the ancestors above the parent, so a start that follows one relationship loses nodes.
 - **Change the start only with a margin.** Start from the vertex with the fewest edges, and only when the kind holds several nodes per edge: following an edge to its node costs more than reading one node of the kind.
 - **Let the new start return a superset.** Give its `MATCH` no branch, time or status condition. The filter subqueries that already decide the result run after it, unchanged, so those rules stay in one place.
 - **Leave the other path byte-identical.** One statement that holds both starts in a `UNION` changes the text of every query: the planner can plan the previous start differently inside it, and the part that is not used can still scan the kind. With the choice made before the query is built, a query that keeps the previous start keeps its text and its plan.

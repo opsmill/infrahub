@@ -14,7 +14,9 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.types import is_large_attribute_type
 
 if TYPE_CHECKING:
+    from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
+    from infrahub.database import InfrahubDatabase
 
 # A start from an index reads every edge of the indexed vertices, whatever kind is on the other side; in query
 # profiles that reads more than a read of every node of the kind at one node per edge, and less at two.
@@ -26,6 +28,8 @@ PEER_PATH_DIRECTIONS: dict[RelationshipDirection, tuple[QueryRelDirection, Query
     RelationshipDirection.OUTBOUND: (QueryRelDirection.OUTBOUND, QueryRelDirection.OUTBOUND),
     RelationshipDirection.INBOUND: (QueryRelDirection.INBOUND, QueryRelDirection.INBOUND),
 }
+
+PEER_ID_FILTER_NAMES = frozenset({"id", "ids"})
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,66 @@ class IndexStart:
     @property
     def path_to_indexed_vertex(self) -> str:
         return "".join(str(item) for item in self.path)
+
+    @property
+    def edge_count_subquery(self) -> str:
+        """Count the edges on the indexed vertices from the degree that each vertex stores, without expanding them."""
+        return """
+            CALL () {
+                %(indexed_vertex_match)s
+                RETURN sum(COUNT { ()%(last_edge)s(%(indexed_vertex)s) }) AS %(edges_variable)s
+            }
+            """ % {
+            "indexed_vertex_match": self.indexed_vertex_match,
+            "last_edge": self.last_edge,
+            "indexed_vertex": self.indexed_vertex.name,
+            "edges_variable": self.edges_variable,
+        }
+
+
+@dataclass(frozen=True)
+class PeerAttributeIndexStart(IndexStart):
+    """A filter on an attribute of a peer, which enters the query from the value and goes through the peers that hold it."""
+
+    peer: QueryNode
+    peer_edge: QueryRel
+    path_from_peer: list[QueryElement]
+
+    @property
+    def edge_count_subquery(self) -> str:
+        """Count the edges on the values, and on the peers that hold them unless the values alone rule the start out.
+
+        One value can lead to a peer that most nodes of the kind relate to, so the edges on the values do not tell
+        what the start reads. Finding the peers expands the edges on the values, which `kind_count` puts a limit on.
+        """
+        return """
+            CALL (kind_count) {
+                CALL () {
+                    %(indexed_vertex_match)s
+                    RETURN collect(%(indexed_vertex)s) AS indexed_vertices,
+                        sum(COUNT { ()%(last_edge)s(%(indexed_vertex)s) }) AS value_edges
+                }
+                CALL (kind_count, indexed_vertices, value_edges) {
+                    WITH *
+                    WHERE value_edges * %(min_kind_nodes_per_edge)s <= kind_count
+                    UNWIND indexed_vertices AS %(indexed_vertex)s
+                    MATCH %(peer)s%(path_from_peer)s(%(indexed_vertex)s)
+                    WITH DISTINCT %(peer_name)s
+                    RETURN sum(COUNT { ()%(peer_edge)s(%(peer_name)s) }) AS peer_edges
+                }
+                RETURN value_edges + peer_edges AS %(edges_variable)s
+            }
+            """ % {
+            "indexed_vertex_match": self.indexed_vertex_match,
+            "last_edge": self.last_edge,
+            "indexed_vertex": self.indexed_vertex.name,
+            "min_kind_nodes_per_edge": INDEX_START_MIN_KIND_NODES_PER_EDGE,
+            "peer": self.peer,
+            "peer_name": self.peer.name,
+            "path_from_peer": "".join(str(item) for item in self.path_from_peer),
+            "peer_edge": self.peer_edge,
+            "edges_variable": self.edges_variable,
+        }
 
 
 def _is_list_of_scalars(value: Any) -> bool:
@@ -89,6 +153,21 @@ def _build_attribute_value_start(
     )
 
 
+def _build_path_to_peer(field: RelationshipSchema, relationship_name_param: str) -> list[QueryElement]:
+    edge_label = DatabaseEdgeType.IS_RELATED.value
+    to_relationship, to_peer = PEER_PATH_DIRECTIONS[field.direction]
+    return [
+        QueryRel(name="r1", labels=[edge_label], direction=to_relationship),
+        QueryNode(name="rl", labels=["Relationship"], params={"name": f"${relationship_name_param}"}),
+        QueryRel(name="r2", labels=[edge_label], direction=to_peer),
+    ]
+
+
+def _build_peer_edge(field: RelationshipSchema) -> QueryRel:
+    _, to_peer = PEER_PATH_DIRECTIONS[field.direction]
+    return QueryRel(labels=[DatabaseEdgeType.IS_RELATED.value], direction=to_peer)
+
+
 def _build_peer_start(
     field: RelationshipSchema, filter_name: str, filter_value: Any, position: int
 ) -> IndexStart | None:
@@ -105,19 +184,47 @@ def _build_peer_start(
     else:
         return None
 
-    edge_label = DatabaseEdgeType.IS_RELATED.value
-    to_relationship, to_peer = PEER_PATH_DIRECTIONS[field.direction]
     return IndexStart(
         position=position,
-        path=[
-            QueryRel(name="r1", labels=[edge_label], direction=to_relationship),
-            QueryNode(name="rl", labels=["Relationship"], params={"name": f"${prefix}_rel_name"}),
-            QueryRel(name="r2", labels=[edge_label], direction=to_peer),
-        ],
-        last_edge=QueryRel(labels=[edge_label], direction=to_peer),
+        path=_build_path_to_peer(field=field, relationship_name_param=f"{prefix}_rel_name"),
+        last_edge=_build_peer_edge(field=field),
         indexed_vertex=indexed_vertex,
         indexed_vertex_where=indexed_vertex_where,
         params=params,
+    )
+
+
+def _build_peer_attribute_start(
+    field: RelationshipSchema, peer_schema: MainSchemaTypes, filter_name: str, filter_value: Any, position: int
+) -> PeerAttributeIndexStart | None:
+    # In a hierarchy the filter also matches the peers further up or down, which a path of one relationship misses.
+    if field.hierarchical:
+        return None
+
+    attribute_name, _, attribute_filter_name = filter_name.partition("__")
+    attribute = peer_schema.get_field(name=attribute_name, raise_on_error=False)
+    if not isinstance(attribute, AttributeSchema):
+        return None
+
+    attribute_start = _build_attribute_value_start(
+        field=attribute, filter_name=attribute_filter_name, filter_value=filter_value, position=position
+    )
+    if attribute_start is None:
+        return None
+
+    relationship_name_param = f"index_start{position}_rel_name"
+    peer = QueryNode(name="peer", labels=["Node"])
+    path_to_peer = _build_path_to_peer(field=field, relationship_name_param=relationship_name_param)
+    return PeerAttributeIndexStart(
+        position=position,
+        path=[*path_to_peer, peer, *attribute_start.path],
+        last_edge=attribute_start.last_edge,
+        indexed_vertex=attribute_start.indexed_vertex,
+        indexed_vertex_where=attribute_start.indexed_vertex_where,
+        params={**attribute_start.params, relationship_name_param: field.get_identifier()},
+        peer=peer,
+        peer_edge=_build_peer_edge(field=field),
+        path_from_peer=attribute_start.path,
     )
 
 
@@ -127,22 +234,39 @@ def build_index_start(
     filter_value: Any,
     partial_match: bool,
     position: int,
+    peer_schema: MainSchemaTypes | None = None,
 ) -> IndexStart | None:
     """Return the index start of a filter, or None when the filter cannot be answered from an index.
 
     An exact value of an attribute whose values are indexed qualifies, and so do the ids of the peers of a
-    relationship. The start has no branch or time condition, so it reaches every node the filter keeps.
+    relationship and, with `peer_schema`, an exact value of such an attribute of the peers. The start has no branch
+    or time condition, so it reaches every node the filter keeps.
     """
     if isinstance(field, AttributeSchema) and not partial_match:
         return _build_attribute_value_start(
             field=field, filter_name=filter_name, filter_value=filter_value, position=position
         )
     if isinstance(field, RelationshipSchema):
-        return _build_peer_start(field=field, filter_name=filter_name, filter_value=filter_value, position=position)
+        if filter_name in PEER_ID_FILTER_NAMES:
+            return _build_peer_start(field=field, filter_name=filter_name, filter_value=filter_value, position=position)
+        if peer_schema and not partial_match:
+            return _build_peer_attribute_start(
+                field=field,
+                peer_schema=peer_schema,
+                filter_name=filter_name,
+                filter_value=filter_value,
+                position=position,
+            )
     return None
 
 
-def get_index_starts(schema: MainSchemaTypes, filters: dict[str, Any] | None, partial_match: bool) -> list[IndexStart]:
+def get_index_starts(
+    db: InfrahubDatabase,
+    schema: MainSchemaTypes,
+    branch: Branch,
+    filters: dict[str, Any] | None,
+    partial_match: bool,
+) -> list[IndexStart]:
     """Return the index start of each filter of a list read that has one, none when the read filters on node ids."""
     if not filters or "id" in filters or "ids" in filters:
         return []
@@ -151,12 +275,15 @@ def get_index_starts(schema: MainSchemaTypes, filters: dict[str, Any] | None, pa
     for requirement in get_filter_requirements(schema=schema, filters=filters, partial_match=partial_match):
         if requirement.is_metadata:
             continue
+        field = requirement.field
+        peer_schema = field.get_peer_schema(db=db, branch=branch) if isinstance(field, RelationshipSchema) else None
         index_start = build_index_start(
-            field=requirement.field,
+            field=field,
             filter_name=requirement.field_attr_name,
             filter_value=requirement.field_attr_value,
             partial_match=partial_match,
             position=len(index_starts) + 1,
+            peer_schema=peer_schema,
         )
         if index_start:
             index_starts.append(index_start)
@@ -185,18 +312,7 @@ class NodeGetListIndexStartQuery(Query):
 
         for index_start in self.index_starts:
             self.params.update(index_start.params)
-            query = """
-            CALL () {
-                %(indexed_vertex_match)s
-                RETURN sum(COUNT { ()%(last_edge)s(%(indexed_vertex)s) }) AS %(edges_variable)s
-            }
-            """ % {
-                "indexed_vertex_match": index_start.indexed_vertex_match,
-                "last_edge": index_start.last_edge,
-                "indexed_vertex": index_start.indexed_vertex.name,
-                "edges_variable": index_start.edges_variable,
-            }
-            self.add_to_query(query)
+            self.add_to_query(index_start.edge_count_subquery)
             self.return_labels.append(index_start.edges_variable)
 
     def get_selected_index_start(self) -> IndexStart | None:

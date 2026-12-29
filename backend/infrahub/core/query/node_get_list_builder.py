@@ -36,7 +36,9 @@ class NodeGetListQueryBuilder:
     ) -> NodeGetListQuery:
         index_start = await self._select_index_start(
             node_kind=schema.kind,
-            index_starts=get_index_starts(schema=schema, filters=filters, partial_match=partial_match),
+            index_starts=get_index_starts(
+                db=self.db, schema=schema, branch=branch, filters=filters, partial_match=partial_match
+            ),
         )
         return await NodeGetListQuery.init(
             db=self.db,

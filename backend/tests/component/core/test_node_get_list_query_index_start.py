@@ -12,7 +12,7 @@ from infrahub.core.node import Node
 from infrahub.core.query.index_start import build_index_start, get_index_starts
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
-from infrahub.core.schema import AttributeSchema
+from infrahub.core.schema import AttributeSchema, RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
@@ -74,6 +74,7 @@ async def index_start_data(
     On the branch:
     - car-2 gets 2 seats, car-4 is deleted, car-5 moves from fleet to jane
     - car-branch is created with 6 seats and john as owner
+    - john is renamed to john-renamed
     """
     person_ids: dict[str, str] = {}
     persons: dict[str, Node] = {}
@@ -125,6 +126,10 @@ async def index_start_data(
     await created_on_branch.new(db=db, name="car-branch", nbr_seats=6, owner=persons["john"])
     await created_on_branch.save(db=db)
     car_ids["car-branch"] = created_on_branch.id
+    renamed_person = await NodeManager.get_one(db=db, id=person_ids["john"], branch=branch)
+    assert renamed_person
+    renamed_person.name.value = "john-renamed"
+    await renamed_person.save(db=db)
 
     return IndexStartData(
         main=default_branch_scope_class,
@@ -266,6 +271,42 @@ LIST_RESULT_TEST_CASES: list[ListResultTestCase] = [
         name="value_and_peer_attribute",
         filters={"color__value": "#111111", "owner__name__value": "john"},
         expected=["car-0"],
+        index_starts=2,
+    ),
+    ListResultTestCase(name="peer_attribute", filters={"owner__name__value": "john"}, expected=["car-0", "car-1"]),
+    ListResultTestCase(
+        name="peer_attribute_values_with_one_that_no_peer_holds",
+        filters={"owner__name__values": ["john", "jane", "missing"]},
+        expected=["car-0", "car-1", "car-2"],
+    ),
+    ListResultTestCase(
+        name="peer_attribute_value_that_several_peers_hold",
+        filters={"owner__height__value": 180},
+        expected=["car-0", "car-1", "car-2", *[f"car-{idx}" for idx in range(4, 12)]],
+    ),
+    ListResultTestCase(
+        name="peer_attribute_value_held_only_by_nodes_without_a_car", filters={"owner__height__value": 2}, expected=[]
+    ),
+    ListResultTestCase(
+        name="peer_attribute_with_relationship_added_on_branch",
+        filters={"owner__name__value": "jane"},
+        expected=["car-2", "car-5"],
+        branch=BRANCH,
+    ),
+    ListResultTestCase(
+        name="new_value_of_peer_renamed_on_branch",
+        filters={"owner__name__value": "john-renamed"},
+        expected=["car-0", "car-1", "car-branch"],
+        branch=BRANCH,
+    ),
+    ListResultTestCase(
+        name="old_value_of_peer_renamed_on_branch",
+        filters={"owner__name__value": "john"},
+        expected=[],
+        branch=BRANCH,
+    ),
+    ListResultTestCase(
+        name="new_value_of_peer_renamed_on_another_branch", filters={"owner__name__value": "john-renamed"}, expected=[]
     ),
 ]
 
@@ -311,6 +352,25 @@ INDEX_START_SELECTION_TEST_CASES: list[IndexStartSelectionTestCase] = [
         name="one_filter_with_few_edges_among_two",
         filters={"nbr_seats__value": 4, "owner__ids": ["jane"]},
         expected="owner__ids",
+    ),
+    IndexStartSelectionTestCase(
+        name="attribute_of_peer_with_few_nodes", filters={"owner__name__value": "jane"}, expected="owner__name__value"
+    ),
+    IndexStartSelectionTestCase(
+        name="attribute_of_peer_with_most_nodes", filters={"owner__name__value": "fleet"}, expected=None
+    ),
+    IndexStartSelectionTestCase(
+        name="peer_attribute_value_that_many_attributes_hold", filters={"owner__height__value": 2}, expected=None
+    ),
+    IndexStartSelectionTestCase(
+        name="peer_attribute_value_that_no_peer_holds",
+        filters={"name__value": "car-0", "owner__name__value": "missing"},
+        expected="owner__name__value",
+    ),
+    IndexStartSelectionTestCase(
+        name="value_with_fewer_edges_than_peer_attribute",
+        filters={"owner__name__value": "john", "name__value": "car-0"},
+        expected="name__value",
     ),
 ]
 
@@ -427,7 +487,7 @@ class NoIndexStartTestCase:
     filter_name: str
     filter_value: Any
     partial_match: bool = False
-    attribute: AttributeSchema | None = None
+    field: AttributeSchema | RelationshipSchema | None = None
     """Used in place of the field of the car schema."""
 
 
@@ -444,16 +504,40 @@ NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
         field_name="tags",
         filter_name="value",
         filter_value="blue",
-        attribute=AttributeSchema(name="tags", kind="List"),
+        field=AttributeSchema(name="tags", kind="List"),
     ),
     NoIndexStartTestCase(
         name="attribute_without_value_index",
         field_name="notes",
         filter_name="value",
         filter_value="blue",
-        attribute=AttributeSchema(name="notes", kind="TextArea"),
+        field=AttributeSchema(name="notes", kind="TextArea"),
     ),
-    NoIndexStartTestCase(name="peer_attribute", field_name="owner", filter_name="name__value", filter_value="john"),
+    NoIndexStartTestCase(
+        name="peer_attribute_with_partial_match",
+        field_name="owner",
+        filter_name="name__value",
+        filter_value="john",
+        partial_match=True,
+    ),
+    NoIndexStartTestCase(
+        name="peer_attribute_without_value", field_name="owner", filter_name="name__value", filter_value=None
+    ),
+    NoIndexStartTestCase(
+        name="peer_attribute_protected_flag", field_name="owner", filter_name="name__is_protected", filter_value=True
+    ),
+    NoIndexStartTestCase(
+        name="relationship_of_peer", field_name="owner", filter_name="cars__name__value", filter_value="car-0"
+    ),
+    NoIndexStartTestCase(
+        name="attribute_of_peer_in_a_hierarchy",
+        field_name="parent",
+        filter_name="name__value",
+        filter_value="john",
+        field=RelationshipSchema(
+            name="parent", peer="TestPerson", identifier="parent__child", hierarchical="TestPerson"
+        ),
+    ),
     NoIndexStartTestCase(name="peer_null_check", field_name="owner", filter_name="isnull", filter_value=False),
     NoIndexStartTestCase(name="peer_ids_without_value", field_name="owner", filter_name="ids", filter_value=None),
     NoIndexStartTestCase(
@@ -526,7 +610,11 @@ class TestNodeGetListQueryIndexStart:
             "at": index_start_data.before_changes if test_case.at_before_changes else None,
         }
         index_starts = get_index_starts(
-            schema=details["schema"], filters=details["filters"], partial_match=test_case.partial_match
+            db=db,
+            schema=details["schema"],
+            branch=branch,
+            filters=details["filters"],
+            partial_match=test_case.partial_match,
         )
         assert len(index_starts) == test_case.index_starts
 
@@ -587,11 +675,12 @@ class TestNodeGetListQueryIndexStart:
         schema = db.schema.get_node_schema(name="TestCar", branch=index_start_data.main)
 
         index_start = build_index_start(
-            field=test_case.attribute or schema.get_field(name=test_case.field_name),
+            field=test_case.field or schema.get_field(name=test_case.field_name),
             filter_name=test_case.filter_name,
             filter_value=test_case.filter_value,
             partial_match=test_case.partial_match,
             position=1,
+            peer_schema=db.schema.get_node_schema(name="TestPerson", branch=index_start_data.main),
         )
 
         assert index_start is None
@@ -620,7 +709,13 @@ class TestNodeGetListQueryIndexStart:
             "schema": db.schema.get_node_schema(name="TestCar", branch=index_start_data.main),
             "filters": {"name__value": "car-0"},
         }
-        index_starts = get_index_starts(schema=details["schema"], filters=details["filters"], partial_match=False)
+        index_starts = get_index_starts(
+            db=db,
+            schema=details["schema"],
+            branch=index_start_data.main,
+            filters=details["filters"],
+            partial_match=False,
+        )
         assert len(index_starts) == 1
 
         await NodeGetListQuery.init(db=counting_db, **details)
@@ -630,7 +725,13 @@ class TestNodeGetListQueryIndexStart:
 
     async def test_index_start_with_node_ids(self, db: InfrahubDatabase, index_start_data: IndexStartData) -> None:
         schema = db.schema.get_node_schema(name="TestCar", branch=index_start_data.main)
-        index_starts = get_index_starts(schema=schema, filters={"name__value": "car-0"}, partial_match=False)
+        index_starts = get_index_starts(
+            db=db,
+            schema=schema,
+            branch=index_start_data.main,
+            filters={"name__value": "car-0"},
+            partial_match=False,
+        )
 
         with pytest.raises(ValueError, match=r"^A list query filtered on node ids cannot start from an index$"):
             NodeGetListQuery(
