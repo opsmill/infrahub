@@ -75,7 +75,6 @@ if RABBITMQ_ENABLED:
 SUPPORTED_DATABASES = [DatabaseType.MEMGRAPH.value, DatabaseType.NEO4J.value]
 
 COMPOSE_FILE_DEPS = Path("development/docker-compose-deps.yml")
-COMPOSE_FILE_NEO4J_ENTERPRISE = Path("development/docker-compose-database-neo4j-enterprise.yml")
 
 IMAGE_NAME = os.getenv("INFRAHUB_IMAGE_NAME", "registry.opsmill.io/opsmill/infrahub")
 REQUESTED_IMAGE_VER = os.getenv("INFRAHUB_IMAGE_VER")
@@ -258,6 +257,12 @@ def get_env_vars(context: Context, namespace: Namespace = Namespace.DEFAULT) -> 
     return " ".join([f"{key}={value}" for key, value in ENV_VARS_DICT.items()])
 
 
+def _neo4j_edition_file() -> Path:
+    image = DATABASE_DOCKER_IMAGE or NEO4J_DOCKER_IMAGE
+    edition = "enterprise" if "enterprise" in image else "community"
+    return Path(f"development/docker-compose-database-neo4j-{edition}.yml")
+
+
 def build_compose_files_cmd(database: str, namespace: Namespace = Namespace.DEFAULT) -> str:
     if database not in SUPPORTED_DATABASES:
         sys.exit(f"{database} is not a valid database ({SUPPORTED_DATABASES})")
@@ -265,9 +270,7 @@ def build_compose_files_cmd(database: str, namespace: Namespace = Namespace.DEFA
     if database == DatabaseType.MEMGRAPH.value:
         COMPOSE_FILES = COMPOSE_FILES_MEMGRAPH.copy()
     elif database == DatabaseType.NEO4J.value:
-        COMPOSE_FILES = COMPOSE_FILES_NEO4J.copy()
-        if "enterprise" in (DATABASE_DOCKER_IMAGE or NEO4J_DOCKER_IMAGE):
-            COMPOSE_FILES.append(COMPOSE_FILE_NEO4J_ENTERPRISE)
+        COMPOSE_FILES = [*COMPOSE_FILES_NEO4J, _neo4j_edition_file()]
 
     if OVERRIDE_FILE.exists():
         print("!! Found an override file for docker-compose !!")
@@ -292,9 +295,7 @@ def build_dev_compose_files_cmd(database: str) -> str:
     if database == DatabaseType.MEMGRAPH.value:
         DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_MEMGRAPH.copy()
     elif database == DatabaseType.NEO4J.value:
-        DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_NEO4J.copy()
-        if "enterprise" in (DATABASE_DOCKER_IMAGE or NEO4J_DOCKER_IMAGE):
-            DEV_COMPOSE_FILES.append(COMPOSE_FILE_NEO4J_ENTERPRISE)
+        DEV_COMPOSE_FILES = [*DEV_COMPOSE_FILES_NEO4J, _neo4j_edition_file()]
 
     if DEV_OVERRIDE_FILE.exists():
         print("!! Found a dev override file for docker-compose !!")

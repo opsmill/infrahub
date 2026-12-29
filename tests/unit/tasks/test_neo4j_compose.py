@@ -22,6 +22,7 @@ class Neo4jCase:
     database_image: str | None = None
     agreement: str | None = None
     expected_agreement: str | None = None
+    metrics_target: str | None = None
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="Docker Compose is required")
@@ -44,6 +45,14 @@ class Neo4jCase:
             database_image=COMMUNITY_IMAGE,
             agreement="yes",
         ),
+        Neo4jCase("custom_metrics_target", COMMUNITY_IMAGE, metrics_target="exporter:9090"),
+        Neo4jCase(
+            "disabled_metrics",
+            ENTERPRISE_IMAGE,
+            neo4j_image=ENTERPRISE_IMAGE,
+            expected_agreement="eval",
+            metrics_target="",
+        ),
     ],
     ids=lambda case: case.name,
 )
@@ -54,6 +63,13 @@ def test_neo4j_compose_edition(
 ) -> None:
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setenv("COMPOSE_DISABLE_ENV_FILE", "1")
+    monkeypatch.setattr(shared, "INFRAHUB_DEBUG", True)
+    monkeypatch.setattr(shared, "INFRAHUB_DEBUG_TRACE", False)
+    if case.metrics_target is None:
+        monkeypatch.delenv("INFRAHUB_NEO4J_METRICS_TARGET", raising=False)
+    else:
+        monkeypatch.setenv("INFRAHUB_NEO4J_METRICS_TARGET", case.metrics_target)
+
     if case.agreement is None:
         monkeypatch.delenv("NEO4J_ACCEPT_LICENSE_AGREEMENT", raising=False)
     else:
@@ -75,8 +91,13 @@ def test_neo4j_compose_edition(
         text=True,
         check=True,
     )
-    database = json.loads(result.stdout)["services"]["database"]
+    services = json.loads(result.stdout)["services"]
+    database = services["database"]
     assert database["image"] == case.expected_image
+    default_target = "" if case.expected_image == COMMUNITY_IMAGE else "database:2004"
+    expected_target = case.metrics_target if case.metrics_target is not None else default_target
+    assert services["infrahub-alloy"]["environment"]["NEO4J_METRICS_TARGET"] == expected_target
+
     enterprise_settings = {
         key: value
         for key, value in database["environment"].items()
