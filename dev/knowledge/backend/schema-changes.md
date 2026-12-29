@@ -86,8 +86,8 @@ change, its application, its step or its impact.
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
   reported. A validation belongs to a step, a merge application for its final check, a rebase
-  application for the data constraints that it validated before its first write, or a pre-merge
-  impact for its data constraints.
+  application for the data constraints that it validated before its first write and for its final
+  check, or a pre-merge impact for its data constraints.
 - `SchemaChangeImpact` records what a [staged change](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)
   or [merge](schema-change-merge.md#the-before-merge-result) would run. Its `impact_type` is `staged`
   or `before_merge` and its `status` is `running`, `done`, or `failed`.
@@ -378,8 +378,8 @@ The nested fields have a `count` of all matching records.
 - `causes` of a migration or of a validation record, of an application or of an impact: the
   `position` of each operation that caused it and the `cause`, in the order of the position, and an
   empty list when no cause is recorded. The enumerations are `SchemaChangeMigrationCause` and
-  `SchemaChangeValidationCause`. The validation records of the final check of a merge, and those of
-  the data of a rebase, have none.
+  `SchemaChangeValidationCause`. The validation records of the final check of a merge or a rebase, and
+  those of the data of a rebase, have none.
 
 A staged schema change also gives its `impact` and its `expected_version`, described in [Staged
 Schema Changes](schema-change-staging.md#the-impact-and-the-expected-version-in-graphql).
@@ -426,4 +426,4 @@ pipeline finds the field among the root selections, including a field selected t
 fragment, and refuses an anonymous request with a 401 before the query runs. The resolvers also
 raise `AuthorizationError` for an unauthenticated session. Load, migration, and validation errors
 can contain database exceptions. `BeforeMergeRecordBuilder` omits checker error text from the
-validation records of a pre-merge result, and `RebaseValidationRecorder` from those of a rebase.
+validation records of a pre-merge result, and `MergeApplicationRepository` from those of a rebase.

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class RebaseFinalCheck(StepsFinalCheck):
-    """Compares the schema that the steps of a rebase leave on the branch with the schema that the rebase planned."""
+    """Compares the schema that the steps of a rebase leave on the branch with the planned one, then checks the data."""
 
     def __init__(
         self,
@@ -28,11 +28,14 @@ class RebaseFinalCheck(StepsFinalCheck):
         schema_comparer: SchemaCandidateComparer,
         schema_manager: SchemaManager,
         branch: Branch,
+        data_check: StepsFinalCheck,
     ) -> None:
         """Build the check.
 
         Args:
             schema_processor: Gives a planned schema the form that its save leaves, without the kinds marked absent.
+            data_check: Validates the nodes of the branch against the schema that the registry holds for it. It runs
+                only when the stored schema is the planned one.
 
         """
         self.schema_reader = schema_reader
@@ -40,6 +43,7 @@ class RebaseFinalCheck(StepsFinalCheck):
         self.schema_comparer = schema_comparer
         self.schema_manager = schema_manager
         self.branch = branch
+        self.data_check = data_check
 
     @override
     async def check(
@@ -49,14 +53,17 @@ class RebaseFinalCheck(StepsFinalCheck):
         gate_result: MergeSchemaGateResult,
         step_timestamps: Sequence[Timestamp],
     ) -> None:
-        """Read the stored schema of the branch with validation, load it into the registry and compare it with the plan.
+        """Load the stored schema of the branch into the registry, compare it with the plan, then check the data.
 
-        The IDs of the kinds and of their attributes and relationships are not compared.
+        The read validates the stored schema. The IDs of the kinds and of their attributes and relationships are not
+        compared.
 
         Raises:
             ValueError: When the plan holds a refused step, before the read.
-            MergeSchemaStepFailedError: When the stored schema cannot be read, or is not valid.
-            MergeFinalCheckFailedError: When the stored schema is not the planned schema.
+            MergeSchemaStepFailedError: When the stored schema cannot be read or is not valid, or when the check of the
+                data could not run.
+            MergeFinalCheckFailedError: When the stored schema is not the planned schema, or when a validation of the
+                data did not pass.
 
         """
         planned_schema = gate_result.plan.plan.final_schema
@@ -83,3 +90,6 @@ class RebaseFinalCheck(StepsFinalCheck):
             raise MergeFinalCheckFailedError(
                 outcomes=(), differing_kinds=differing_kinds, step_timestamps=step_timestamps
             )
+        await self.data_check.check(
+            application_id=application_id, gate_result=gate_result, step_timestamps=step_timestamps
+        )

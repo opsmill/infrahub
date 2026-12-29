@@ -144,7 +144,10 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
 
     @override
     async def create_step_validation_records(self, *, validations: Mapping[str, Sequence[ValidationOutcome]]) -> None:
-        self._record(CREATE_STEP_VALIDATION_RECORDS, validations=dict(validations))
+        self._record(
+            CREATE_STEP_VALIDATION_RECORDS,
+            validations={step_id: list(outcomes) for step_id, outcomes in validations.items()},
+        )
         if self.step_validation_error is not None:
             raise self.step_validation_error
 

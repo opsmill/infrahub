@@ -62,6 +62,7 @@ GRAPH_MERGE = "graph merge"
 METADATA_COPY = "metadata copy (SchemaVertexMetadataCopyQuery)"
 STEP = "step"
 FINAL_CHECK = "final check"
+FINAL_CHECK_OF_DATA = "final data validation"
 COMPLETION = "completion"
 FOLLOW_UPS = "follow-ups after the merge"
 DELETE_EARLIER_APPLICATION = "deletion of the application of the earlier rebase"
@@ -293,6 +294,7 @@ REBASE = TimedOperation(
         MOVE_BRANCHED_FROM: TimedFunction(BranchedFromMover.move),
         DELETE_REPLACED_KINDS: TimedFunction(ReplacedKindDeleter.delete),
         FINAL_CHECK: TimedFunction(RebaseFinalCheck.check),
+        FINAL_CHECK_OF_DATA: TimedFunction(MergeFinalCheck.check),
         DELETE_CLOSED_EDGES: TimedFunction(BranchGraphRebaser.delete_closed_edges),
         REMOVE_START_TIMES: TimedFunction(BranchGraphRebaser.remove_start_times),
         READ_DEFAULT_BRANCH_CHANGES: TimedFunction(DiffCoordinator.calculate_arbitrary_timeframe_diff),
@@ -319,7 +321,7 @@ REBASE = TimedOperation(
         EVENTS,
     ),
     schema_check_parts=(PLAN, READ_DATA_CONSTRAINTS, BEFORE_MERGE_VALIDATIONS, DATA_CONSTRAINTS),
-    repeated_parts=(CANDIDATE_BUILD, STORED_SCHEMA_READ, STORED_SCHEMA_SAVE),
+    repeated_parts=(CANDIDATE_BUILD, STORED_SCHEMA_READ, STORED_SCHEMA_SAVE, FINAL_CHECK_OF_DATA),
 )
 
 

@@ -800,8 +800,9 @@ class InfrahubSchemaChangeApplication(ObjectType):
         description=(
             "The validations that a merge runs once after its last step, on the difference between the default "
             "branch's schema at `branched_from` and after the last step, which holds the schema changes of both "
-            "branches. For a rebase: the validations of constraints raised by data changes on the branch that belong "
-            "to no schema change, which ran before the first write. Empty for a load, an apply, and a merge that did "
+            "branches. For a rebase: first the validations of constraints raised by data changes on the branch that "
+            "belong to no schema change, which ran before the first write, then the same validations as for a merge, "
+            "which the rebase runs on the branch after its last step. Empty for a load, an apply, and a merge that did "
             "not reach its last step."
         ),
         limit=Int(
