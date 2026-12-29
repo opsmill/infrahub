@@ -33,6 +33,8 @@ infrahub/
 | Native LDAP | `authenticate_with_ldap` (sync wrapper around `LdapAuthService`) | `ldap_auth/service.py` |
 | Token validation | `authentication_token`, `validate_jwt_access_token`, `validate_jwt_refresh_token` | `auth/auth.py` |
 
+A request with an API token costs one query: it returns the account of the token, the expiration and the status of the account, so a deactivated account is refused at once. A request with a JWT access token costs none, because the token holds the account ID; the status of the account is read when the token is refreshed.
+
 All flows produce an `AuthResult` and an `AccountSession` that downstream API / GraphQL layers consume.
 
 ## SSO Group Resolution Pipeline

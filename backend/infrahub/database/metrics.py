@@ -14,7 +14,7 @@ QUERY_EXECUTION_METRICS = Histogram(
 # The single query used as the baseline reference for the database-stress signal. It runs
 # once on essentially every authenticated request with no caching, so its execution time is an
 # always-present proxy for overall database load.
-REFERENCE_QUERY_NAME = "account_global_permissions"
+REFERENCE_QUERY_NAME = "account_permissions"
 
 # The database-stress gauges are per-worker figures. Under a MultiProcessCollector (enabled
 # when PROMETHEUS_MULTIPROC_DIR is set) an explicit multiprocess_mode is required: the floor

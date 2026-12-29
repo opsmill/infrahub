@@ -104,10 +104,14 @@ class ExternalIdentity(BaseModel):
     email: str | None = None  # optional fallback name on display-name collision; not all providers expose it
 
 
+def raise_for_inactive_status(status: str) -> None:
+    if status != AccountStatus.ACTIVE.value:
+        raise AuthorizationError("This account has been deactivated")
+
+
 async def validate_active_account(db: InfrahubDatabase, account_id: str) -> None:
     account = await NodeManager.get_one(db=db, kind=CoreGenericAccount, id=account_id, raise_on_error=True)
-    if account.status.value != AccountStatus.ACTIVE.value:
-        raise AuthorizationError("This account has been deactivated")
+    raise_for_inactive_status(status=account.status.value)
 
 
 async def authenticate_with_password(
@@ -580,13 +584,13 @@ async def validate_jwt_refresh_token(db: InfrahubDatabase, token: str) -> models
 
 
 async def validate_api_key(db: InfrahubDatabase, token: str) -> AccountSession:
-    account_id = await validate_token(token=token, db=db)
-    if not account_id:
+    account = await validate_token(token=token, db=db)
+    if account is None:
         raise AuthorizationError("Invalid token")
 
-    await validate_active_account(db=db, account_id=str(account_id))
+    raise_for_inactive_status(status=account.status)
 
-    return AccountSession(account_id=account_id, auth_type=AuthType.API)
+    return AccountSession(account_id=account.account_id, auth_type=AuthType.API)
 
 
 async def invalidate_refresh_token(db: InfrahubDatabase, token_id: str) -> bool:

@@ -81,6 +81,8 @@ A factory wires them together: `PermissionManager.load_for_account(db, branch, a
 
 Global permissions, and the account-group members and roles that grant them, are read from the default branch, whatever branch the request targets. Reading them from the request branch, or with `branch_agnostic=True` (which returns the latest change on any branch), lets an account add itself to a super-admin group on a branch and then edit the default branch. The `members` and `roles` relationships are branch-aware, so pass the default branch instead of the agnostic flag.
 
+One query (`AccountPermissionsQuery` in `core/account.py`) returns the global and the object permissions of an account. It follows the groups and roles twice: on the default branch for the global permissions, and on the branch of the request for the object permissions.
+
 ### PermissionLoader (`permissions/loader.py`)
 
 Loads permissions for an account session by orchestrating registered backends. Owns the `registry.permission_backends` dependency.

@@ -48,262 +48,155 @@ class ObjectPermission:
         return f"object:{self.namespace}:{self.name}:{self.action}:{decision.name.lower()}"
 
 
-class AccountGlobalPermissionQuery(Query):
-    name: str = "account_global_permissions"
+@dataclass(frozen=True)
+class TokenAccount:
+    """The account that an API token belongs to."""
+
+    account_id: str
+    status: str
+
+
+class AccountPermissionsQuery(Query):
+    """Read the global and the object permissions that an account receives from the roles of its groups.
+
+    Global permissions, and the memberships and roles that grant them, are read from the default branch, so that a
+    change on another branch cannot grant them. Object permissions are read from the branch of the query.
+    """
+
+    name: str = "account_permissions"
     type: QueryType = QueryType.READ
 
-    def __init__(
-        self,
-        account_id: str,
-        branch: Branch | None = None,
-        branch_agnostic: bool = False,
-    ) -> None:
-        super().__init__(branch=branch, branch_agnostic=branch_agnostic)
-        self.account_id = account_id
-
-        self.params["account_id"] = self.account_id
-
-        branch_filter, branch_params = self.branch.get_query_filter_path(
-            at=self.at.to_string(), branch_agnostic=self.branch_agnostic, is_isolated=False
+    def __init__(self, account_id: str, branch: Branch, default_branch: Branch) -> None:
+        super().__init__(branch=branch)
+        global_filter, global_params = default_branch.get_query_filter_path(
+            at=self.at.to_string(), is_isolated=False, params_prefix="global_"
         )
-        self.params.update(branch_params)
+        object_filter, object_params = branch.get_query_filter_path(at=self.at.to_string(), is_isolated=False)
+        self.params.update({"account_id": account_id, **global_params, **object_params})
 
+        query = """
+        CALL () {
+            %(global_permissions)s
+            RETURN "%(global_kind)s" AS permission_kind, permission.uuid AS permission_id, NULL AS namespace, NULL AS name,
+                action.value AS action, decision.value AS decision
+            UNION ALL
+            %(object_permissions)s
+            RETURN "%(object_kind)s" AS permission_kind, permission.uuid AS permission_id, namespace.value AS namespace,
+                name.value AS name, action.value AS action, decision.value AS decision
+        }
+        """ % {
+            "global_kind": InfrahubKind.GLOBALPERMISSION,
+            "object_kind": InfrahubKind.OBJECTPERMISSION,
+            "global_permissions": self._render_permissions(
+                permission_kind=InfrahubKind.GLOBALPERMISSION,
+                attributes=["action", "decision"],
+                branch_filter=global_filter,
+            ),
+            "object_permissions": self._render_permissions(
+                permission_kind=InfrahubKind.OBJECTPERMISSION,
+                attributes=["namespace", "name", "action", "decision"],
+                branch_filter=object_filter,
+            ),
+        }
+        self.add_to_query(query)
+        self.return_labels = ["permission_kind", "permission_id", "namespace", "name", "action", "decision"]
+
+    @staticmethod
+    def _render_permissions(permission_kind: str, attributes: list[str], branch_filter: str) -> str:
+        """Render the clauses that bind each active permission of a kind, and the value node of each attribute."""
         query = """
         MATCH (account:Node:%(generic_account_node)s)
         WHERE account.uuid = $account_id
         CALL (account) {
             MATCH (account)-[r:IS_PART_OF]-(root:Root)
             WHERE %(branch_filter)s
-            RETURN account as account1, r as r1
+            RETURN r.status = "active" AS account_is_active
             ORDER BY r.branch_level DESC, r.from DESC
             LIMIT 1
         }
-        WITH account, r1 as r
-        WHERE r.status = "active"
-        WITH account
+        WITH account, account_is_active
+        WHERE account_is_active = TRUE
         CALL (account) {
             MATCH (account)-[r1:IS_RELATED]->(:Relationship {name: "group_member"})<-[r2:IS_RELATED]-(account_group:%(account_group_node)s)
             WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
             WITH account_group, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
             ORDER BY account_group.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH account_group, head(collect(is_active)) as latest_is_active
+            WITH account_group, head(collect(is_active)) AS latest_is_active
             WHERE latest_is_active = TRUE
             RETURN account_group
         }
         WITH account_group
-
         CALL (account_group) {
             MATCH (account_group)-[r1:IS_RELATED]->(:Relationship {name: "role__accountgroups"})<-[r2:IS_RELATED]-(account_role:%(account_role_node)s)
             WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
             WITH account_role, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
             ORDER BY account_role.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH account_role, head(collect(is_active)) as latest_is_active
+            WITH account_role, head(collect(is_active)) AS latest_is_active
             WHERE latest_is_active = TRUE
             RETURN account_role
         }
         WITH account_role
-
         CALL (account_role) {
-            MATCH (account_role)-[r1:IS_RELATED]->(:Relationship {name: "role__permissions"})<-[r2:IS_RELATED]-(global_permission:%(global_permission_node)s)
+            MATCH (account_role)-[r1:IS_RELATED]->(:Relationship {name: "role__permissions"})<-[r2:IS_RELATED]-(permission:%(permission_node)s)
             WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            WITH global_permission, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY global_permission.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH global_permission, head(collect(is_active)) as latest_is_active
+            WITH permission, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
+            ORDER BY permission.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
+            WITH permission, head(collect(is_active)) AS latest_is_active
             WHERE latest_is_active = TRUE
-            RETURN global_permission
+            RETURN permission
         }
-        WITH global_permission
-
-        CALL (global_permission) {
-            WITH global_permission
-            MATCH (global_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "action"})-[r2:HAS_VALUE]->(global_permission_action:AttributeValue)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            RETURN global_permission_action, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            LIMIT 1
-        }
-        WITH global_permission, global_permission_action, is_active AS gpa_is_active
-        WHERE gpa_is_active = TRUE
-
-        CALL (global_permission) {
-            MATCH (global_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "decision"})-[r2:HAS_VALUE]->(global_permission_decision:AttributeValue)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            RETURN global_permission_decision, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            LIMIT 1
-        }
-        WITH global_permission, global_permission_action, global_permission_decision, is_active AS gpd_is_active
-        WHERE gpd_is_active = TRUE
+        WITH permission
         """ % {
             "branch_filter": branch_filter,
             "generic_account_node": InfrahubKind.GENERICACCOUNT,
             "account_group_node": InfrahubKind.ACCOUNTGROUP,
             "account_role_node": InfrahubKind.ACCOUNTROLE,
-            "global_permission_node": InfrahubKind.GLOBALPERMISSION,
+            "permission_node": permission_kind,
         }
+        bound = ["permission"]
+        for attribute in attributes:
+            bound.append(attribute)
+            query += """
+        CALL (permission) {
+            MATCH (permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "%(attribute)s"})-[r2:HAS_VALUE]->(%(attribute)s:AttributeValue)
+            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
+            RETURN %(attribute)s, (r1.status = "active" AND r2.status = "active") AS is_active
+            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
+            LIMIT 1
+        }
+        WITH %(bound)s, is_active AS %(attribute)s_is_active
+        WHERE %(attribute)s_is_active = TRUE
+        """ % {"attribute": attribute, "branch_filter": branch_filter, "bound": ", ".join(bound)}
+        return query
 
-        self.add_to_query(query)
-
-        self.return_labels = ["global_permission", "global_permission_action", "global_permission_decision"]
-
-    def get_permissions(self) -> list[GlobalPermission]:
-        permissions: list[GlobalPermission] = []
-
+    def get_permissions(self) -> AssignedPermissions:
+        permissions: AssignedPermissions = {"global_permissions": [], "object_permissions": []}
         for result in self.get_results():
-            permissions.append(
-                GlobalPermission(
-                    id=result.get("global_permission").get("uuid"),
-                    action=result.get("global_permission_action").get("value"),
-                    decision=result.get("global_permission_decision").get("value"),
+            permission_id = result.get_as_type(label="permission_id", return_type=str)
+            action = result.get_as_type(label="action", return_type=str)
+            decision = result.get_as_type(label="decision", return_type=int)
+            if result.get_as_type(label="permission_kind", return_type=str) == InfrahubKind.GLOBALPERMISSION:
+                permissions["global_permissions"].append(
+                    GlobalPermission(id=permission_id, action=action, decision=decision)
                 )
-            )
-
-        return permissions
-
-
-class AccountObjectPermissionQuery(Query):
-    name: str = "account_object_permissions"
-    type: QueryType = QueryType.READ
-
-    def __init__(self, account_id: str, **kwargs: Any) -> None:
-        self.account_id = account_id
-        super().__init__(**kwargs)
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        self.params["account_id"] = self.account_id
-
-        branch_filter, branch_params = self.branch.get_query_filter_path(
-            at=self.at.to_string(), branch_agnostic=self.branch_agnostic, is_isolated=False
-        )
-        self.params.update(branch_params)
-
-        query = """
-        MATCH (account:Node:%(generic_account_node)s)
-        WHERE account.uuid = $account_id
-        CALL (account) {
-            MATCH (account)-[r:IS_PART_OF]-(root:Root)
-            WHERE %(branch_filter)s
-            RETURN account as account1, r as r1
-            ORDER BY r.branch_level DESC, r.from DESC
-            LIMIT 1
-        }
-        WITH account, r1 as r
-        WHERE r.status = "active"
-        WITH account
-        CALL (account) {
-            MATCH (account)-[r1:IS_RELATED]->(:Relationship {name: "group_member"})<-[r2:IS_RELATED]-(account_group:%(account_group_node)s)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            WITH account_group, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY account_group.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH account_group, head(collect(is_active)) as latest_is_active
-            WHERE latest_is_active = TRUE
-            RETURN account_group
-        }
-        WITH account_group
-
-        CALL (account_group) {
-            MATCH (account_group)-[r1:IS_RELATED]->(:Relationship {name: "role__accountgroups"})<-[r2:IS_RELATED]-(account_role:%(account_role_node)s)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            WITH account_role, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY account_role.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH account_role, head(collect(is_active)) as latest_is_active
-            WHERE latest_is_active = TRUE
-            RETURN account_role
-        }
-        WITH account_role
-
-        CALL (account_role) {
-            MATCH (account_role)-[r1:IS_RELATED]->(:Relationship {name: "role__permissions"})<-[r2:IS_RELATED]-(object_permission:%(object_permission_node)s)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            WITH object_permission, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY object_permission.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH object_permission, head(collect(is_active)) as latest_is_active
-            WHERE latest_is_active = TRUE
-            RETURN object_permission
-        }
-        WITH object_permission
-
-        CALL (object_permission) {
-            MATCH (object_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "namespace"})-[r2:HAS_VALUE]->(object_permission_namespace:AttributeValue)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            RETURN object_permission_namespace, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            LIMIT 1
-        }
-        WITH object_permission, object_permission_namespace, is_active AS opn_is_active
-        WHERE opn_is_active = TRUE
-        CALL (object_permission) {
-            MATCH (object_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "name"})-[r2:HAS_VALUE]->(object_permission_name:AttributeValue)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            RETURN object_permission_name, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            LIMIT 1
-        }
-        WITH object_permission, object_permission_namespace, object_permission_name, is_active AS opn_is_active
-        WHERE opn_is_active = TRUE
-        CALL (object_permission) {
-            MATCH (object_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "action"})-[r2:HAS_VALUE]->(object_permission_action:AttributeValue)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            RETURN object_permission_action, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            LIMIT 1
-        }
-        WITH object_permission, object_permission_namespace, object_permission_name, object_permission_action, is_active AS opa_is_active
-        WHERE opa_is_active = TRUE
-        CALL (object_permission) {
-            MATCH (object_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "decision"})-[r2:HAS_VALUE]->(object_permission_decision:AttributeValue)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            RETURN object_permission_decision, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            LIMIT 1
-        }
-        WITH object_permission, object_permission_namespace, object_permission_name, object_permission_action, object_permission_decision, is_active AS opd_is_active
-        WHERE opd_is_active = TRUE
-        """ % {
-            "branch_filter": branch_filter,
-            "account_group_node": InfrahubKind.ACCOUNTGROUP,
-            "account_role_node": InfrahubKind.ACCOUNTROLE,
-            "generic_account_node": InfrahubKind.GENERICACCOUNT,
-            "object_permission_node": InfrahubKind.OBJECTPERMISSION,
-        }
-
-        self.add_to_query(query)
-
-        self.return_labels = [
-            "object_permission",
-            "object_permission_namespace",
-            "object_permission_name",
-            "object_permission_action",
-            "object_permission_decision",
-        ]
-
-    def get_permissions(self) -> list[ObjectPermission]:
-        permissions: list[ObjectPermission] = []
-        for result in self.get_results():
-            permissions.append(
+                continue
+            permissions["object_permissions"].append(
                 ObjectPermission(
-                    id=result.get("object_permission").get("uuid"),
-                    namespace=result.get("object_permission_namespace").get("value"),
-                    name=result.get("object_permission_name").get("value"),
-                    action=result.get("object_permission_action").get("value"),
-                    decision=result.get("object_permission_decision").get("value"),
+                    id=permission_id,
+                    namespace=result.get_as_type(label="namespace", return_type=str),
+                    name=result.get_as_type(label="name", return_type=str),
+                    action=action,
+                    decision=decision,
                 )
             )
-
         return permissions
 
 
 async def fetch_permissions(account_id: str, db: InfrahubDatabase, branch: Branch) -> AssignedPermissions:
     default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
-    query1 = AccountGlobalPermissionQuery(branch=default_branch, account_id=account_id)
-    await query1.execute(db=db)
-    global_permissions = query1.get_permissions()
-
-    query2 = await AccountObjectPermissionQuery.init(db=db, branch=branch, account_id=account_id)
-    await query2.execute(db=db)
-    object_permissions = query2.get_permissions()
-
-    return {"global_permissions": global_permissions, "object_permissions": object_permissions}
+    query = AccountPermissionsQuery(account_id=account_id, branch=branch, default_branch=default_branch)
+    await query.execute(db=db)
+    return query.get_permissions()
 
 
 class AccountRoleGlobalPermissionQuery(Query):
@@ -568,31 +461,39 @@ ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC
 LIMIT 1
 WITH expiration, account_node
 WHERE r1.status = "active" AND r2.status = "active"
+// --------------
+// get the status of the account
+// --------------
+MATCH (account_node)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "status"})-[r2:HAS_VALUE]->(av)
+WHERE all(r in [r1, r2] WHERE (%(branch_filter)s))
+ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
+LIMIT 1
+WITH expiration, account_node, av.value AS account_status
+WHERE r1.status = "active" AND r2.status = "active"
         """ % {
             "branch_filter": branch_filter,
             "token_node_kind": InfrahubKind.ACCOUNTTOKEN,
             "account_node_kind": InfrahubKind.GENERICACCOUNT,
         }
         self.add_to_query(query)
-        self.return_labels = ["account_node.uuid AS account_uuid", "expiration"]
+        self.return_labels = ["account_node.uuid AS account_uuid", "expiration", "account_status"]
 
-    def get_account_id(self) -> str | None:
-        """Return the account id that matched the query or a None."""
+    def get_account(self) -> TokenAccount | None:
+        """Return the account that the token belongs to, or None when the token is unknown or expired."""
         result = self.get_result()
         if not result:
             return None
-        account_uuid = result.get_as_str(label="account_uuid")
-        expiration_with_tz = result.get_as_str(label="expiration")
-        if expiration_with_tz is None:
-            return account_uuid
-        expiration = Timestamp(expiration_with_tz)
-        if expiration < Timestamp():
+        expiration = result.get_as_str(label="expiration")
+        if expiration is not None and Timestamp(expiration) < Timestamp():
             return None
-        return account_uuid
+        return TokenAccount(
+            account_id=result.get_as_type(label="account_uuid", return_type=str),
+            status=result.get_as_type(label="account_status", return_type=str),
+        )
 
 
-async def validate_token(token: str, db: InfrahubDatabase, branch: Branch | str | None = None) -> str | None:
+async def validate_token(token: str, db: InfrahubDatabase, branch: Branch | str | None = None) -> TokenAccount | None:
     branch = await registry.get_branch(db=db, branch=branch)
     query = await AccountTokenValidateQuery.init(db=db, branch=branch, token=token)
     await query.execute(db=db)
-    return query.get_account_id()
+    return query.get_account()

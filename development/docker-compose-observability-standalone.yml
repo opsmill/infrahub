@@ -3942,7 +3942,7 @@ configs:
                   "type": "prometheus",
                   "uid": "$${datasource_prometheus}"
                 },
-                "description": "All-time fastest measured execution of the reference query (account_global_permissions), timed over read executions only. This is the denominator of the stress ratio and it only ratchets downward, so a single unusually fast execution permanently lowers it and inflates every later ratio. Task-worker instances never execute the reference query and report a flat 0, so the query filters on > 0 to keep only instances that actually feed the signal.",
+                "description": "All-time fastest measured execution of the reference query (account_permissions), timed over read executions only. This is the denominator of the stress ratio and it only ratchets downward, so a single unusually fast execution permanently lowers it and inflates every later ratio. Task-worker instances never execute the reference query and report a flat 0, so the query filters on > 0 to keep only instances that actually feed the signal.",
                 "fieldConfig": {
                   "defaults": {
                     "color": {
@@ -4124,7 +4124,7 @@ configs:
                       "uid": "$${datasource_prometheus}"
                     },
                     "editorMode": "code",
-                    "expr": "sum(rate(infrahub_db_query_execution_seconds_count{query=\"account_global_permissions\"}[$$__rate_interval]))",
+                    "expr": "sum(rate(infrahub_db_query_execution_seconds_count{query=\"account_permissions\"}[$$__rate_interval]))",
                     "legendFormat": "",
                     "range": true,
                     "refId": "A"
@@ -4582,7 +4582,7 @@ configs:
                       "uid": "$${datasource_prometheus}"
                     },
                     "editorMode": "code",
-                    "expr": "histogram_quantile($$percentile, sum by (le) (rate(infrahub_db_query_execution_seconds_bucket{query=\"account_global_permissions\"}[$$__rate_interval])))",
+                    "expr": "histogram_quantile($$percentile, sum by (le) (rate(infrahub_db_query_execution_seconds_bucket{query=\"account_permissions\"}[$$__rate_interval])))",
                     "legendFormat": "$$percentile",
                     "range": true,
                     "refId": "A"
@@ -4689,7 +4689,7 @@ configs:
                       "uid": "$${datasource_prometheus}"
                     },
                     "editorMode": "code",
-                    "expr": "sum(rate(infrahub_db_query_execution_seconds_count{query=\"account_global_permissions\"}[$$__rate_interval]))",
+                    "expr": "sum(rate(infrahub_db_query_execution_seconds_count{query=\"account_permissions\"}[$$__rate_interval]))",
                     "legendFormat": "samples/s",
                     "range": true,
                     "refId": "A"

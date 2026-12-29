@@ -167,7 +167,7 @@ The admission layer decides *when* the database is stressed from one reference q
 guessing from queue depth. `ReferenceQueryLoadTracker` (`database/load_signal.py`) is a per-worker
 singleton, fed from the query-execution path in `database/__init__.py`.
 
-- **Reference query** — the global permission query (`account_global_permissions`), which runs
+- **Reference query** — the account permission query (`account_permissions`), which runs
   once on essentially every authenticated request with no caching, so its timing is an
   always-present proxy for overall database load. Only **read** executions feed the signal, so a
   write sharing the name cannot pollute it, and on a Neo4j cluster a read that its priority moved

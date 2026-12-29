@@ -1,0 +1,1 @@
+Reduced the work that Infrahub does before it answers a request: a request that is authenticated with an API token now sends two database queries instead of five to check the token and to load the permissions of its account, and a request with a login session sends one instead of two.

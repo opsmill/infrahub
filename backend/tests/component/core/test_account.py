@@ -9,7 +9,7 @@ from infrahub.auth.auth import (
     validate_active_account,
 )
 from infrahub.core import registry
-from infrahub.core.account import validate_token
+from infrahub.core.account import TokenAccount, validate_token
 from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
@@ -52,7 +52,7 @@ async def test_validate_token(
     await token1.new(db=db, token="123456789", account=user1)
     await token1.save(db=db)
 
-    assert await validate_token(token="123456789", db=db) == user1.id
+    assert await validate_token(token="123456789", db=db) == TokenAccount(account_id=user1.id, status="active")
     assert await validate_token(token="987654321", db=db) is None
 
     # with future expiration
@@ -60,7 +60,7 @@ async def test_validate_token(
     future = right_now.add(minutes=1)
     token1.expiration.value = future.to_string()
     await token1.save(db=db)
-    assert await validate_token(token="123456789", db=db) == user1.id
+    assert await validate_token(token="123456789", db=db) == TokenAccount(account_id=user1.id, status="active")
 
     branch = await create_branch(db=db, branch_name="token_branch")
 
@@ -68,13 +68,17 @@ async def test_validate_token(
     token1 = await NodeManager.get_one(db=db, branch=branch, id=token1.id)
     await token1.account.update(db=db, data=user2)
     await token1.save(db=db)
-    assert await validate_token(token="123456789", db=db, branch=branch) == user2.id
+    assert await validate_token(token="123456789", db=db, branch=branch) == TokenAccount(
+        account_id=user2.id, status="active"
+    )
 
     # test updated token value
     token1 = await NodeManager.get_one(db=db, branch=branch, id=token1.id)
     token1.token.value = "123454321"
     await token1.save(db=db)
-    assert await validate_token(token="123454321", db=db, branch=branch) == user2.id
+    assert await validate_token(token="123454321", db=db, branch=branch) == TokenAccount(
+        account_id=user2.id, status="active"
+    )
     assert await validate_token(token="123456789", db=db, branch=branch) is None
 
     # test updated past expiration
@@ -100,7 +104,9 @@ async def test_validate_token(
     future_with_tz = future.to_datetime().astimezone(timezone("Asia/Tokyo"))
     token1.expiration.value = future_with_tz.isoformat()
     await token1.save(db=db)
-    assert await validate_token(token="123454321", db=db, branch=branch) == user2.id
+    assert await validate_token(token="123454321", db=db, branch=branch) == TokenAccount(
+        account_id=user2.id, status="active"
+    )
 
     # test delete works
     await token1.delete(db=db)
@@ -123,6 +129,44 @@ async def test_account_status(
 
     with pytest.raises(AuthorizationError, match="This account has been deactivated"):
         await validate_active_account(db=db, account_id=user2.id)
+
+
+async def test_api_token_of_a_deactivated_account_is_refused(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="user1", password="User1Password123")
+    await account.save(db=db)
+    token = await Node.init(db=db, schema=InfrahubKind.ACCOUNTTOKEN)
+    await token.new(db=db, token="123456789", account=account)
+    await token.save(db=db)
+    session = await authentication_token(db=db, api_key="123456789")
+    assert session.account_id == account.id
+
+    account.status.value = "inactive"
+    await account.save(db=db)
+    with pytest.raises(AuthorizationError, match="This account has been deactivated"):
+        await authentication_token(db=db, api_key="123456789")
+
+    account.status.value = "active"
+    await account.save(db=db)
+    session = await authentication_token(db=db, api_key="123456789")
+    assert session.account_id == account.id
+
+
+async def test_api_token_of_a_deleted_account_is_refused(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="user1", password="User1Password123")
+    await account.save(db=db)
+    token = await Node.init(db=db, schema=InfrahubKind.ACCOUNTTOKEN)
+    await token.new(db=db, token="123456789", account=account)
+    await token.save(db=db)
+
+    await account.delete(db=db)
+    with pytest.raises(AuthorizationError, match="Invalid token"):
+        await authentication_token(db=db, api_key="123456789")
 
 
 async def test_authenticate_with_password(
