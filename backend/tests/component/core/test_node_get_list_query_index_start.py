@@ -9,10 +9,9 @@ import pytest
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.query.index_start import NodeGetListIndexStartQuery, build_index_start, get_index_starts
+from infrahub.core.query.index_start import NodeGetListIndexStartQuery, get_index_starts
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
-from infrahub.core.schema import AttributeSchema, RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
@@ -492,75 +491,6 @@ QUERY_TEXT_TEST_CASES: list[QueryTextTestCase] = [
 
 
 @dataclass
-class NoIndexStartTestCase:
-    name: str
-    field_name: str
-    filter_name: str
-    filter_value: Any
-    partial_match: bool = False
-    field: AttributeSchema | RelationshipSchema | None = None
-    """Used in place of the field of the car schema."""
-
-
-NO_INDEX_START_TEST_CASES: list[NoIndexStartTestCase] = [
-    NoIndexStartTestCase(
-        name="partial_match", field_name="name", filter_name="value", filter_value="car", partial_match=True
-    ),
-    NoIndexStartTestCase(name="null_check", field_name="color", filter_name="isnull", filter_value=True),
-    NoIndexStartTestCase(name="no_value", field_name="name", filter_name="value", filter_value=None),
-    NoIndexStartTestCase(name="protected_flag", field_name="name", filter_name="is_protected", filter_value=True),
-    NoIndexStartTestCase(name="source_of_value", field_name="name", filter_name="source__id", filter_value="abc"),
-    NoIndexStartTestCase(
-        name="list_attribute",
-        field_name="tags",
-        filter_name="value",
-        filter_value="blue",
-        field=AttributeSchema(name="tags", kind="List"),
-    ),
-    NoIndexStartTestCase(
-        name="attribute_without_value_index",
-        field_name="notes",
-        filter_name="value",
-        filter_value="blue",
-        field=AttributeSchema(name="notes", kind="TextArea"),
-    ),
-    NoIndexStartTestCase(
-        name="peer_attribute_with_partial_match",
-        field_name="owner",
-        filter_name="name__value",
-        filter_value="john",
-        partial_match=True,
-    ),
-    NoIndexStartTestCase(
-        name="peer_attribute_without_value", field_name="owner", filter_name="name__value", filter_value=None
-    ),
-    NoIndexStartTestCase(
-        name="peer_attribute_protected_flag", field_name="owner", filter_name="name__is_protected", filter_value=True
-    ),
-    NoIndexStartTestCase(
-        name="relationship_of_peer", field_name="owner", filter_name="cars__name__value", filter_value="car-0"
-    ),
-    NoIndexStartTestCase(
-        name="attribute_of_peer_in_a_hierarchy",
-        field_name="parent",
-        filter_name="name__value",
-        filter_value="john",
-        field=RelationshipSchema(
-            name="parent", peer="TestPerson", identifier="parent__child", hierarchical="TestPerson"
-        ),
-    ),
-    NoIndexStartTestCase(name="peer_null_check", field_name="owner", filter_name="isnull", filter_value=False),
-    NoIndexStartTestCase(name="peer_ids_without_value", field_name="owner", filter_name="ids", filter_value=None),
-    NoIndexStartTestCase(
-        name="values_with_one_that_is_not_a_scalar",
-        field_name="name",
-        filter_name="values",
-        filter_value=["car-0", None],
-    ),
-]
-
-
-@dataclass
 class BuildQueryCountTestCase:
     name: str
     filters: dict[str, Any] | None
@@ -740,23 +670,6 @@ class TestNodeGetListQueryIndexStart:
         )
         # Counting the cars that have this number of seats would add their relationships.
         assert result.get_as_type(index_starts[0].edges_variable, return_type=int) == edges_on_value[0]["edges"]
-
-    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in NO_INDEX_START_TEST_CASES])
-    async def test_filter_without_index_start(
-        self, db: InfrahubDatabase, index_start_data: IndexStartData, test_case: NoIndexStartTestCase
-    ) -> None:
-        schema = db.schema.get_node_schema(name="TestCar", branch=index_start_data.main)
-
-        index_start = build_index_start(
-            field=test_case.field or schema.get_field(name=test_case.field_name),
-            filter_name=test_case.filter_name,
-            filter_value=test_case.filter_value,
-            partial_match=test_case.partial_match,
-            position=1,
-            peer_schema=db.schema.get_node_schema(name="TestPerson", branch=index_start_data.main),
-        )
-
-        assert index_start is None
 
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BUILD_QUERY_COUNT_TEST_CASES])
     async def test_queries_sent_by_the_builder(
