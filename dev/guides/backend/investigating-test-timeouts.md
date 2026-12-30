@@ -22,10 +22,11 @@ result lines of the same worker (`[gw0]`, `[gw1]`) in the CI log covers the prev
 and the next test's setup and call. It includes all three phases but mixes two tests, so it is neither
 the total time of one test nor the time of one phase.
 
-### Time each fixture
+### Time each fixture and count its queries
 
-To see which fixture is slow, save this pytest plugin outside the repository. The time of a fixture leaves
-out the fixtures that it requests as parameters:
+To see which fixture is slow and which queries repeat, save this pytest plugin outside the repository. The time
+of a fixture leaves out the fixtures that it requests as parameters. The query totals cover the whole session, so
+run one test at a time:
 
 ```python
 # fixture_times.py
@@ -33,6 +34,8 @@ import time
 from collections import Counter
 
 import pytest
+
+from infrahub.database.metrics import QUERY_EXECUTION_METRICS
 
 SECONDS: Counter[str] = Counter()
 
@@ -49,6 +52,13 @@ def pytest_fixture_setup(fixturedef, request):
 def pytest_sessionfinish():
     for name, seconds in SECONDS.most_common(20):
         print(f"{seconds:7.1f}s {name}")
+    samples = [sample for metric in QUERY_EXECUTION_METRICS.collect() for sample in metric.samples]
+    for suffix in ("_sum", "_count"):
+        totals: Counter[str] = Counter()
+        for sample in samples:
+            if sample.name.endswith(suffix):
+                totals[sample.labels["query"]] += sample.value
+        print(f"queries{suffix}:", *(f"{name}={value:.1f}" for name, value in totals.most_common(10)))
 ```
 
 ```bash
@@ -64,6 +74,32 @@ Then find out what kind of cost it is:
   first run is slow, Neo4j spends the time on planning and compiling the query, not on reading data. Less
   test data does not help then. A deployment also prepares each new query text, so report it as a product
   problem.
+- **A query that repeats thousands of times**: look for a loop that writes a whole schema again. Each repeat is
+  fast, so the query stands out by its count, not by its longest run.
+
+### Compare the durations of many runs
+
+When a test passes in most runs, list its durations in the last runs of `develop` before you study one log. A
+phase is in the log only when it is one of the 20 slowest phases of its job:
+
+```bash
+JOB=<part of the job name> TEST=<test name>
+gh run list --workflow ci.yml --branch develop --limit 20 --json databaseId -q '.[].databaseId' |
+  while read -r run; do
+    gh api --paginate "repos/opsmill/infrahub/actions/runs/$run/jobs?per_page=100" \
+      -q ".jobs[] | select(.conclusion != null and (.name | contains(\"$JOB\"))) | .id"
+  done |
+  while read -r job; do
+    gh api --allow-escape-sequences "repos/opsmill/infrahub/actions/jobs/$job/logs" |
+      grep -oE "[0-9.]+s (setup|call) .*$TEST.*" | sed "s/^/$job /"
+  done
+```
+
+- **Durations spread evenly**: the speed or the load of the runner explains them. Reduce the work of the test.
+- **Two distinct speeds**: most runs are close together, a few are several times slower, and nothing is in
+  between. When the other tests of a slow job take their usual time, a slow query plan is the likely cause. The CI
+  log holds no query plans, so continue with
+  [Reproduce a plan for the emptied graph](#reproduce-a-plan-for-the-emptied-graph).
 
 ### Compare attempts
 
@@ -117,17 +153,65 @@ graph has when it plans the query:
 drops every cached plan:
 
 - A full write of the core schema through `load_schema_to_db`, outside a transaction, refreshes the
-  statistics by itself. A write with `limit` or with a schema diff does not.
-- Call `refresh_planner_statistics` before the first read when a test or a fixture fills a large graph
-  in another way. When it writes the graph in a transaction, call it after the commit, because the
-  statistics leave out uncommitted changes. Do not call it after a small write.
+  statistics by itself. A write of a schema without the core schema, a write with `limit` and a write with a
+  schema diff do not.
+- Call `refresh_planner_statistics` before the first read when a test or a fixture fills the graph in
+  another way: with a large dataset, or with the internal schema without the core schema. When it
+  writes the graph in a transaction, call it after the commit, because the statistics leave out
+  uncommitted changes. Do not call it after a write of a few kinds or nodes.
 - Do not set the interpreted operator engine of Neo4j to save compilation time: a query can then return
   a different result.
 
-When a test that reads the full core schema times out in some CI runs and passes in others, look for a
-write that fills the graph without a refresh. Which plan the test gets depends on the tests that ran
-before it on the same worker, so a local run of one module rarely shows the problem. For the same
-reason, measure a change to how plans are cached on every shard in CI, at least twice.
+When a test times out in some CI runs and passes in others, look for a write that fills the graph
+without a refresh. Which plan the test gets depends on the tests that ran before it on the same worker, and
+on when Neo4j last sampled the indexes in the background, so a local run rarely shows the problem. For the
+same reason, measure a change to how plans are cached on every shard in CI, at least twice.
+
+### Reproduce a plan for the emptied graph
+
+This pytest plugin stops the background sampling and refreshes the statistics while the graph is empty, so
+every run gets the plans that only some CI runs get. Save it outside the repository:
+
+```python
+# stale_statistics.py
+import pytest
+
+from tests.helpers.planner_statistics import refresh_planner_statistics
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    result = yield
+    if fixturedef.argname == "neo4j_query_planning_settings":
+        result["NEO4J_db_index__sampling_background__enabled"] = "false"
+    return result
+
+
+@pytest.fixture(autouse=True)
+async def statistics_of_the_empty_graph(db, default_branch):
+    await refresh_planner_statistics(db=db)
+```
+
+```bash
+PYTHONPATH=<directory of the plugin> uv run pytest -n 0 -p stale_statistics --durations=0 <test path> --neo4j
+```
+
+Run the test with and without the plugin, one run at a time. For a test on class-scoped fixtures, give the
+plugin's fixture `scope="class"` and request `db` and `default_branch_scope_class`.
+
+- **Several times slower with the plugin**: the test depends on a refresh that it does not make. Fix it as
+  described below.
+- **The same speed**: the statistics of the emptied graph are not the cause. Return to
+  [Locate the time spent](#locate-the-time-spent).
+
+### Fix a test that gets a plan for the emptied graph
+
+1. Call `refresh_planner_statistics` right after the first write that fills the graph.
+2. Remove the repeats of the slow query. A test that writes a whole schema again after a change of one kind
+   passes that kind as `limit`, as described in
+   [Keep a component test cheap](choosing-tests.md#keep-a-component-test-cheap).
+3. Run the test again with the plugin. It now takes about as long as without the plugin.
+4. Disable each step of the tested code in turn, and check that the test fails for the same steps as before.
 
 ## Avoid wrong conclusions about a saving
 
