@@ -134,8 +134,8 @@ What this means in practice:
     clients + graphiql fetcher need the access token / `redirectToLogin`) and `nodes/filters` (the
     GraphQL query builder `addFiltersToRequest` needs the `Filter` type). These can't move without
     breaking `api` layering, so they are accepted edges — not a general licence.
-- **Pagination page size is a UI concern:** keep the page-size constant in `ui/queries` and pass it
-  to the domain use-case as `limit`; the domain never imports a page size or defaults to one.
+- **Page sizes, list limits and caps on visible items are UI concerns:** keep the constant in `ui/`, a
+  page size in `ui/queries`, and pass it to the domain use-case; the domain never imports or defaults it.
 - **Cross-entity `ui → api` stays forbidden** for everyone (only `authentication`'s token surface is exempt).
 
 ## Known exceptions (migration debt)
@@ -186,6 +186,8 @@ Global state (branch, date, schema) is injected at the ui/ layer and passed as p
 queryOptions factories and useQuery/useMutation hooks live in `ui/queries/`, not in domain/. Domain's public API is async functions and types only.
 
 Rationale: `queryOptions` configures TanStack Query, a framework concern. Caching strategy, query keys, and reactive subscriptions belong in the UI layer. A TUI or CLI would call domain async functions directly without TanStack.
+
+Give a query whose server work is expensive, such as one call to the task manager or to Git for each item, a longer `staleTime` as a named constant. The client default is 2 seconds, so without a longer value a window focus or a remount after that time runs the query again. The `branch-git-status` queries use `BRANCH_GIT_STATUS_STALE_TIME_MS`.
 
 From `entities/branches/domain/use-cases/get-branches.ts` — no React/TanStack imports:
 
@@ -513,7 +515,7 @@ See `dev/guidelines/frontend/naming-conventions.md` for the full naming conventi
 
 `@urql/core` is the GraphQL transport (auth, error routing, token refresh, uploads) only — there is no GraphQL-layer cache and there are no GraphQL hooks. All server-state hooks are TanStack Query.
 
-- `@urql/core` imports are allowed **only** in `src/shared/api/graphql/client.ts` (tests may import it to build documents). There is no provider to wrap the app in — the client is used imperatively.
+- `@urql/core` imports are allowed **only** in `src/shared/api/graphql/` (tests may import it to build documents and errors). There is no provider to wrap the app in — the client is used imperatively.
 - Everything else imports `graphql` and `graphqlClient` from `@/shared/api/graphql/client`, so the transport library stays swappable. `graphql()` covers both cases: a template literal gives a typed document, and a runtime-assembled string (the `jsonToGraphQLQuery` sites) gives an untyped one.
 - Use `useQuery` / `useMutation` from `@tanstack/react-query` (typically via the pattern in `ui/queries/`) for all data fetching.
 

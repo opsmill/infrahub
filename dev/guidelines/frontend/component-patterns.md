@@ -121,6 +121,41 @@ For mutation-based components, check states in this order:
 3. `isSuccess` - success state
 4. Default - initial state
 
+### A failed refetch keeps the data
+
+Render a query's error state only when the query has no data. A failed refetch keeps `data` and sets
+`error`, so blocks that each check one flag show the error next to the old rows, or next to the empty
+state. Keep the rows, and show a notice with a retry while `isRefetchError` is true.
+
+The exception is a verdict that the user acts on, such as whether a check passes. Check pending and
+error before `data`, so that the last verdict does not stay on screen after a failed check. See
+[A failed refetch keeps the previous data](../../knowledge/frontend/react.md#a-failed-refetch-keeps-the-previous-data).
+
+```tsx
+// ❌ Bad: after a failed refetch, the error and the old rows render together
+{error && <Error />}
+{data && <Rows rows={data} />}
+
+// ✅ Good: the error replaces the content only when nothing was loaded
+if (isPending) return <Loading />;
+if (error && data === undefined) return <Error />;
+
+return (
+  <Col>
+    <Rows rows={data} />
+    {isRefetchError && (
+      <RetryNotice
+        message="The rows could not be refreshed."
+        isRetrying={isRefetching}
+        onRetry={() => refetch()}
+      />
+    )}
+  </Col>
+);
+```
+
+`PagedTableCard` also keeps the loaded rows after a failed refetch, but it shows no notice.
+
 ### Inactive states: dim, don't disable
 
 A state that only *looks* inactive (nothing to act on, but the tooltip still explains it) keeps the
@@ -227,6 +262,27 @@ const mutationKey = checksMutationKeys.runForNode({ checkDefinitionId, nodeId, b
 const { mutate } = useRunCheckDefinitionMutation({ mutationKey, onSuccess, onError });
 const isPending = useIsMutating({ mutationKey }) > 0;
 ```
+
+## Keyboard focus and screen readers
+
+- **Ignore the Enter that confirms an input method composition.** A keydown handler that acts on Enter
+  outside a library's own key handling returns early when `event.nativeEvent.isComposing` is true or
+  `event.keyCode` is 229.
+- **Keep one button when its action changes with its state.** Render a single button and change its
+  props, so that keyboard focus stays on it.
+- **Announce the end of a list that loads more rows.** Render it as one `aria-live="polite"` region
+  that stays mounted, so that screen readers announce the loading, the failure and the end of the list.
+  Give a `Spinner` inside it `aria-hidden`: the `Spinner` is its own status region and would announce
+  the loading a second time.
+
+## Table columns and test IDs
+
+- **Keep the width or grid track of a column in its column definition (`meta`).** A list indexed by
+  column position no longer matches the columns when one is added, hidden or moved.
+- **Give each new table cell a `data-testid` that ends with the row key,** so that E2E tests do not
+  locate the cell by its position in the row.
+- **Update the E2E tests in the same change** when you remove or rename a `data-testid` or a visible
+  label, or change a layout. Search `tests/e2e/` for the old value.
 
 ## Comments
 
