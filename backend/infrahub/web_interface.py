@@ -6,7 +6,7 @@ from fastapi import Request, Response  # noqa: TC002  # FastAPI reads the annota
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from infrahub.http_caching import ASK_BEFORE_REUSE, HashedStaticFiles
+from infrahub.http_caching import DO_NOT_KEEP, HashedStaticFiles
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,4 +29,4 @@ def add_web_interface(app: FastAPI, build_directory: Path) -> None:
     @app.get("/{rest_of_path:path}", include_in_schema=False)
     async def react_app(req: Request, rest_of_path: str) -> Response:  # noqa: ARG001
         # The page names the hashed files, so a browser that reuses it after an upgrade requests files that no longer exist.
-        return templates.TemplateResponse(request=req, name="index.html", headers={"Cache-Control": ASK_BEFORE_REUSE})
+        return templates.TemplateResponse(request=req, name="index.html", headers={"Cache-Control": DO_NOT_KEEP})

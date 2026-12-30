@@ -59,7 +59,7 @@ The API server tells the browser what it can reuse, with the values in `http_cac
 | Response | `Cache-Control` | Why |
 |----------|-----------------|-----|
 | `/assets` | Reuse for one year without asking | The file name contains a hash of the content |
-| `index.html` | Ask before each reuse | It names the files under `/assets`, which an upgrade replaces |
+| `index.html` | Do not keep | It names the files under `/assets`, which an upgrade replaces. With `no-cache`, a browser can still reuse its copy without asking when the user goes back to the page or when the browser restores its tabs |
 | `GET /api/schema` | Ask before each reuse, in the browser only | Infrahub can require authentication to read the schema, so no shared cache may keep it. While the entity tag matches, the API server returns status 304 without a body |
 
 After authentication, `get_schema` resolves the requested branch or [staged view](schema-change-staged-view.md).
