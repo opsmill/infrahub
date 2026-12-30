@@ -22,6 +22,10 @@ You need to be signed in. Infrahub runs the checks when it runs the pipeline of 
 | **The last merge check for main passed**, or **failed** | The result is out of date | [Check again](#check-again-after-a-change) |
 | **The pre-merge schema checks for main could not finish** | The checks stopped on an error | Select **View the task log**, then **Check again** |
 
+In the example, the merge would fail at revision `00002`:
+
+![Schema Migrations tab of a Proposed Change: merging into main would fail with 1 failed validation and stop at revision 00002, above the panels Changes from main and Merge from the branch](../media/topics/schema-changes/pre-merge-checks-fail.png)
+
 Below the title, two panels show the two parts of the merge, in the order in which they run:
 
 - **Changes from main** shows the schema changes made on `main` since the branch was created or last rebased, and their effect on the objects that the branch created or changed.
@@ -33,12 +37,14 @@ The page of a branch also has a **Schema Migrations** tab, so you can run the ch
 
 ## Find where the merge would stop
 
-When the merge would fail, the line under the title names the revision where it would stop, such as **Stops at 00006 (2 of 3)**. When an object fails a validation, Infrahub still checks the later revisions, so look for failures in them too. When a revision cannot be applied, for example because both branches renamed the same attribute, the later revisions are not checked.
+When the merge would fail, the line under the title names the revision where it would stop, such as **Stops at 00002 (1 of 1)**. When an object fails a validation, Infrahub still checks the later revisions, so look for failures in them too. When a revision cannot be applied, for example because both branches renamed the same attribute, the later revisions are not checked.
 
 1. Select the version of this revision.
 2. Expand the operation that would fail. It lists each failed validation with the objects that fail it. In the example, it lists the three devices without a serial.
 3. Correct these objects on `main`, or change the schema on the branch.
 4. [Check again](#check-again-after-a-change).
+
+![Operation that makes serial mandatory, expanded. Under On main, three objects would fail: ord1-edge1, ord1-edge2 and ord1-leaf1](../media/topics/schema-changes/pre-merge-failing-objects.png)
 
 The result does not say on which branch an object is, so the objects have no link. Search for them by name. If you cannot view the kind of an object on both branches, the page counts the object but does not name it.
 
@@ -46,9 +52,24 @@ A merge can also fail because of a data change, without any schema change. For e
 
 ## Find the data that the merge would delete
 
-A merge can succeed and still delete data. For example, if the branch removes the `asset_tag` attribute, the merge deletes the asset tags of every device on `main`, including those that a colleague entered after you created the branch. The checks pass, because no constraint prevents the deletion.
+A merge can succeed and still delete data. For example, if the branch removes the `asset_tag` attribute, the merge deletes the asset tag of every device on `main`. The checks pass, because no constraint prevents the deletion.
 
-In **Merge from the branch**, look for operations that **would delete data**. Select their number, then expand each operation to view how many objects, values or relationships its migrations would delete. Look at **Changes from main** as well, because a removal on `main` deletes data from the objects of the branch.
+When the branch removes an attribute or a kind, look for the deleted data in two tabs:
+
+1. Open the **Data** tab. It lists the devices that existed when the branch was created or last rebased, with their asset tag as removed. If a colleague changed one of these asset tags on `main` in the meantime, the tab shows a conflict: [resolve it](./resolve-conflict.mdx) before you merge.
+2. Open the **Schema Migrations** tab, and look in **Merge from the branch** for operations that **would delete data**. For these removals, their numbers cover only the devices created on `main` since the branch was created or last rebased. Select the number of operations, then expand each one to view how many objects or values its migrations would delete.
+
+In this example, two devices were created on `main` after the branch:
+
+![Operation that removes the asset tag attribute from InfraDevice, expanded. Under Migrations on main, the planned migration would delete 2 values on 2 objects of InfraDevice](../media/topics/schema-changes/pre-merge-would-delete-data.png)
+
+:::warning
+
+An operation counted as **with no data change** can still remove an attribute that contains data. If no device was created on `main` since the branch was created or last rebased, only the **Data** tab shows the asset tags that the merge would delete.
+
+:::
+
+Look at **Changes from main** as well, because a removal on `main` deletes data from the objects of the branch.
 
 If you still need the data, reject the Proposed Change, and ask its author to copy the values to another attribute first.
 
@@ -76,6 +97,8 @@ Infrahub does not use this result to decide whether to merge. It checks the curr
 ## Read the result in the CI Pipeline tab
 
 The **CI Pipeline** tab lists **Pre-merge schema checks** under **System checks**. It counts as one check, even when several validations fail. A result that is out of date does not count as passed. Select it to view a summary, and open **Schema Migrations** for the details.
+
+![CI Pipeline tab: under System checks, Pre-merge schema checks failed and Data Integrity passed. The summary says that merging into main would fail and links to Schema Migrations](../media/topics/schema-changes/pre-merge-ci-pipeline.png)
 
 The checks run on every full run of the pipeline, even when the branch has no changes. If a repository of the branch has Git merge conflicts, the pipeline runs only the repository checks: resolve the conflicts, then select **Run all**.
 

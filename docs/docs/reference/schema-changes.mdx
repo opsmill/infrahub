@@ -100,6 +100,8 @@ The `direction` of a step is `DIRECT` for a load or an apply. In a merge, it is 
 | `kind_counts_unknown_reason` | Reason why `kind_counts` is `null`. See [Migrations that Infrahub does not count](#migrations-that-infrahub-does-not-count) |
 | `causes` | Operations that caused the migration, by `position`. The `cause` is `STATED` when your file sets the value that the migration uses, and `DERIVED` when Infrahub calculates it from your file. An empty list means that Infrahub recorded no cause |
 
+In the pre-merge schema checks, the `kind_counts` of a step whose `direction` is `BRANCH_ON_DEFAULT` cover only the objects created on the default branch since the branch was created or last rebased. The [data changes of the branch](../proposed-changes/review-schema-changes.mdx#find-the-data-that-the-merge-would-delete) cover the older objects. Two kinds of migration count every object instead: the removal of a relationship, and a change to data whose [`branch` setting](../schema/branch-awareness.mdx) is `agnostic` or `local`.
+
 To list the migrations of one operation, query `migrations` on the operation.
 
 ### Validations

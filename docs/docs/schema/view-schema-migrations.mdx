@@ -24,6 +24,10 @@ Select a revision to view its details, from top to bottom:
 - **The operations** are the differences between the previous schema and the new one. Those that failed come first, then those that deleted data, then those that changed data. Expand an operation to view its schema diff and the migrations that it caused.
 - **The runs** list each time Infrahub ran the change: a load, an apply or a merge. Each run lists its migrations, with the kind or attribute that each one updated, its status and its errors.
 
+This revision is on `main`, after the merge of the branch `add-serial`:
+
+![Revision 00002 on main: a summary that says it was applied, two operations on InfraDevice, and one run named Merge of add-serial into main with two applied migrations](../media/topics/schema-changes/revision-after-merge.png)
+
 For example, a revision that adds `asset_tag` to `InfraDevice` has one operation. Its migration is **Add attribute**, and its status is **Applied** once every existing device has the attribute.
 
 Some migrations have the tag **Derived**. Infrahub adds such a migration because your change has a consequence that your file does not state. For example, when you make an attribute unique, Infrahub also updates the uniqueness constraints of the kind.
