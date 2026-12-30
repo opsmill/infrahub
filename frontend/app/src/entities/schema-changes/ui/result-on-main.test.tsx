@@ -211,6 +211,7 @@ describe("the result of the merge into the default branch", () => {
   });
 
   afterEach(() => {
+    queryClient.clear();
     window.history.replaceState(null, "", initialPath);
   });
 
@@ -893,7 +894,7 @@ describe("the result of the merge into the default branch", () => {
         branch: generateBranch({ name: SOURCE_BRANCH }),
         relatedTaskId: null,
       });
-      const component = await renderBranchTab();
+      const component = await openPage(<SchemaMigrationsTabContent branchName={SOURCE_BRANCH} />);
       const rebase = component.getByRole("button", { name: "Rebase", exact: true });
       await expect.element(rebase).toBeEnabled();
 
@@ -904,6 +905,7 @@ describe("the result of the merge into the default branch", () => {
       if (scenario === "schema staged") {
         await expect.element(component.getByText("Merge into main is blocked")).toBeVisible();
       }
+      await vi.waitFor(() => expect(updateDiff).toHaveBeenCalledWith(SOURCE_BRANCH));
       expect(calculateApiMock).toHaveBeenCalledTimes(shouldStart ? 1 : 0);
       if (shouldStart) expect(calculateApiMock).toHaveBeenCalledWith({ branchName: SOURCE_BRANCH });
     }
@@ -935,7 +937,6 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await vi.waitFor(() => expect(calculateApiMock).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(updateDiff).toHaveBeenCalledWith(SOURCE_BRANCH));
-    queryClient.clear();
   });
 
   test("refreshes the diff after rebase and hides the previous verdict if the result cannot reload", async () => {
