@@ -270,6 +270,36 @@ describe("CI Pipeline tab", () => {
     expect(component.getByRole("button", { name: /^(Retry|Render) naming/ }).query()).toBeNull();
   });
 
+  test("shows why a user-defined check failed before its full message is opened", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        display_label: "Check: platform",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 1 },
+      }),
+    ]);
+    givenChecks([
+      generateUserCheck({
+        conclusion: { value: "failure" },
+        message: {
+          value: "-----------------------\nMessage: leaf-01 has no platform\nLevel: ERROR\n",
+        },
+      }),
+    ]);
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    await expect
+      .element(component.getByText("leaf-01 has no platform", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Show the full message" }))
+      .toBeVisible();
+  });
+
   test("runs all user-defined checks from the menu of one of them, as one request of that type", async () => {
     // GIVEN
     givenValidators([

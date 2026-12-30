@@ -142,14 +142,14 @@ def definition_state_triggers(
         triggers.append(
             RegenerationTrigger(
                 code=RegenerationReason.MEMBERS_WITHOUT_CHECK_INSTANCE,
-                detail=f"{_count_members(len(without_instance))} of {name} have no check instance on this branch",
+                detail=f"{_members_have(len(without_instance), name=name)} no check instance on this branch",
             )
         )
     if without_subscription:
         triggers.append(
             RegenerationTrigger(
                 code=RegenerationReason.MEMBERS_WITHOUT_SUBSCRIPTION,
-                detail=f"{_count_members(len(without_subscription))} of {name} have a check instance without a subscription",
+                detail=f"{_members_have(len(without_subscription), name=name)} a check instance without a subscription",
             )
         )
     if added:
@@ -164,6 +164,10 @@ def definition_state_triggers(
 
 def _count_members(count: int) -> str:
     return f"{count} member" if count == 1 else f"{count} members"
+
+
+def _members_have(count: int, *, name: str) -> str:
+    return f"{_count_members(count)} of {name} {'has' if count == 1 else 'have'}"
 
 
 class UserCheckPipelineSelector:
@@ -884,6 +888,7 @@ class UserCheckPipeline:
                     check_definition_id=deletion.check_definition_id,
                     validator_id=deletion.validator_id,
                     proposed_change=model.proposed_change,
+                    source_branch=model.source_branch,
                 )
             )
 

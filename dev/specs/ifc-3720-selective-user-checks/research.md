@@ -671,9 +671,10 @@ set. It is not submitted once per repository.
      (FR-006);
   6. logs each definition that does not run, with the reason (FR-024).
 - `REQUEST_USER_CHECK_DEFINITION_CHECK` (`user-check-definition-validation`), one per definition,
-  under the FR-008 lock. A deletion request carries only the check definition ID and the validator
-  ID, because a definition deleted on the source branch cannot be loaded there to build a
-  `CheckDefinitionModel`, and the lock name needs only the ID:
+  under the FR-008 lock. A deletion request carries the IDs of the check definition, the validator
+  and the proposed change, and the source branch, but no `CheckDefinitionModel`, because a definition
+  deleted on the source branch cannot be loaded there. The lock name needs only the IDs of the
+  proposed change and the check definition:
   1. for a deletion request, deletes the validator and its results and returns; the validator may already
      be gone, because `CoreCheckDefinition.validators` cascades when the definition is deleted, so a
      missing validator is not an error;

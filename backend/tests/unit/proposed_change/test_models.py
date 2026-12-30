@@ -73,7 +73,7 @@ ROUND_TRIP_CASES = [
     RoundTripCase(
         name="validator_deletion",
         request=RequestUserCheckValidatorDeletion(
-            check_definition_id="cd-3", validator_id="val-1", proposed_change="pc-1"
+            check_definition_id="cd-3", validator_id="val-1", proposed_change="pc-1", source_branch="feature"
         ),
     ),
 ]
