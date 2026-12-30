@@ -14,7 +14,7 @@ Check how long Infrahub keeps task runs and activities, how operators clean up a
 - [ ] Use the 1.13 release candidate's Compose file and set `VERSION` to its image tag. Have admin access and a second deployment with separate task manager background services.
 - [ ] Obtain a prepared year of activities with known accounts, branches, parent and child events, and more than one page of results. Save example links and filter results before upgrading.
 - [ ] Record IDs for runs finished 5, 10 and 20 days ago, their logs, artifacts and activities, and an unfinished run. For upgrade checks, obtain separate 1.12 copies with small and large backlogs (at least 100,000 expired runs for the latter).
-- [ ] For the maintenance tool check, use one `infrahub-taskmanager` build containing the 1.13 compatibility change. Verify the target is a disposable copy before each command.
+- [ ] Use the same `infrahub-taskmanager` build with the migration warning for both versions. Verify the target is a disposable copy before each command.
 
 ## Setup
 
@@ -26,7 +26,7 @@ Check how long Infrahub keeps task runs and activities, how operators clean up a
    export INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS=2d
    ```
 
-2. Start the prepared 1.13 instance and sign in at <http://localhost:8000>. Leave the 1.12 copies stopped until scenario 5.
+2. Start the prepared 1.13 instance and sign in at <http://localhost:8000>. Reserve the 1.12 upgrade copies for scenario 5.
 
    ```bash
    docker compose up -d --wait
@@ -70,20 +70,20 @@ Check how long Infrahub keeps task runs and activities, how operators clean up a
 
 **Expected result**: The 20-day-old finished run, logs and artifacts disappear while the 5-day-old run and unfinished run remain. The 20-day-old activity disappears only after the shorter period takes effect. Recent activity remains available.
 
-### 4. Clear a backlog with the built-in command and the maintenance tool
+### 4. Check the maintenance tool and run native cleanup
 
-**What this verifies**: An operator can delete expired runs and reclaim space without losing recent history.
+**What this verifies**: The standalone tool honors the requested retention on 1.12. On 1.13, it directs the operator to Infrahub without deleting anything.
 
 **Steps**:
 
-- [ ] On a fresh running copy with the setup values and expired tasks, run `docker compose exec infrahub-server infrahub tasks flush flow-runs`. Check progress and the final totals against the saved runs. Repeat the command.
-- [ ] During a maintenance window with room for a copy of the largest table and its indexes, run `docker compose exec infrahub-server infrahub tasks flush flow-runs --rewrite`. Record space reclaimed, skipped tables and any failures.
-- [ ] On separate disposable 1.12 and 1.13 Compose copies, run `infrahub-taskmanager flush flow-runs 7 100 --rewrite` with the same tool. Check the warnings and the 5-, 10- and 20-day-old finished runs.
-- [ ] On 1.12, expect the tool to use 7 days and batches of 100, warn that it ignores `--rewrite` and keep only the 5-day-old example.
-- [ ] On 1.13 with 12-day task retention, expect a warning naming `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` and both ignored arguments. Check the rewrite summary. The 5- and 10-day-old examples must survive. Repeat on the split Kubernetes deployment with a fresh copy.
-- [ ] Run `infrahub-taskmanager flush flow-runs` without arguments on a fresh 1.13 copy. Expect the same cutoff without an ignored-arguments warning.
+- [ ] Use separate disposable 1.12 and 1.13 Compose copies with finished runs aged 5, 10 and 20 days. On 1.13, verify 12-day task retention and run this check between hourly cleanups.
+- [ ] On 1.12, run `infrahub-taskmanager flush flow-runs 7 100`. Check that it uses 7 days and batches of 100. Only the 5-day-old example should remain.
+- [ ] On 1.13, run `infrahub-taskmanager flush flow-runs 7 100` and then `infrahub-taskmanager flush flow-runs`. Both calls should warn, name `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY`, point to `infrahub tasks flush flow-runs` and exit successfully. Verify all three runs remain and neither call reports a completed cleanup.
+- [ ] On the same 1.13 copy, run `docker compose exec infrahub-server infrahub tasks flush flow-runs`. Check the totals and repeat. Only the 20-day-old example should disappear.
+- [ ] Repeat the 1.13 warning and cleanup checks on a split Kubernetes deployment. For native cleanup, run `kubectl exec <server-pod> -- infrahub tasks flush flow-runs` with the server pod name.
+- [ ] During a maintenance window with room for a copy of the largest table and its indexes, run `docker compose exec infrahub-server infrahub tasks flush flow-runs --rewrite` on 1.13. Record space reclaimed, skipped tables and any failures.
 
-**Expected result**: Only expired finished runs disappear. Repeating the command preserves surviving runs. PostgreSQL can reuse space after deletion. The rewrite can return space to the operating system for tables more than half empty and may briefly pause tasks.
+**Expected result**: On 1.13, only the native command starts manual cleanup. Recent and unfinished runs survive. Repeated cleanup is safe. Only the native command offers `--rewrite` to reclaim disk space.
 
 ### 5. Upgrade with and without immediate cleanup
 
