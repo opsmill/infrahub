@@ -62,9 +62,11 @@ the base branch. Before you report it as inherited, or push a fix for it:
   The same applies when a reviewer says the branch needs a rebase: count again before you disagree
 - **Reproduce the failure on the current tip of the base**, not on the commit the branch started from.
   When the tip does not fail, update the branch from its base
-- **Name the run that proves it.** Find a run of the same job on the base branch that failed the same
-  way, and give its ID:
-  `gh run list --branch <base-branch> --json databaseId,conclusion,headSha,createdAt`
+- **Name the run that proves it.** Find a `CI` run on the base branch in which the same job failed the
+  same way, and give its ID. List the failed runs with
+  `gh run list --branch <base-branch> --workflow ci.yml --status failure --json databaseId,headSha,createdAt`,
+  and the failed jobs of one run with
+  `gh run view <run-id> --json jobs --jq '.jobs[] | select(.conclusion=="failure") | .name'`
 - **Run the failed job again on the same commit before you push a fix**, to find out whether it fails
   every time: `gh run rerun <run-id> --failed`. A push cancels the run in progress
 
@@ -188,6 +190,7 @@ gh variable set DRAFT_CI_SKIP_USERS --repo opsmill/infrahub --body "DharmaBytesX
 - **Effect:** on draft pull requests authored by a listed user, the `CI` workflow skips all its
   jobs (no runner starts and trace export skips). Matching is case-insensitive. Users not listed,
   or when the variable is unset, keep CI enabled on drafts.
+- **A skipped `CI` run is not a pass:** no test ran on that commit. Report it as not run.
 - **Getting CI back:** mark the pull request as ready for review. The `CI` workflow triggers on
   `ready_for_review` and runs directly with its normal check names, replacing the skipped draft
   checks without needing a new commit.

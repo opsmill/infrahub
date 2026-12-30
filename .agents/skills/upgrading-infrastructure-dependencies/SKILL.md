@@ -66,8 +66,9 @@ git grep -nF '<old tag>' -- ':!CHANGELOG.md' ':!changelog' ':!docs/docs/release-
 ```
 
 The service notes give a better search for Neo4j and Prefect. Add a changelog fragment of type
-`changed` with the `opsmill-product-creating-changelog-entries` skill, and run the checks that
-`AGENTS.md` lists before you push.
+`changed`, or `security` when the upgrade fixes a published vulnerability, with the
+`opsmill-product-creating-changelog-entries` skill, and run the checks that `AGENTS.md` lists before
+you push.
 
 ## 5. Open the Infrahub pull request
 

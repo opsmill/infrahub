@@ -23,13 +23,13 @@ Infrahub follows the best practices from [Keep a Changelog](https://keepachangel
 
 What this means in practice for contributing to Infrahub is:
 
-1. Any PR to the `develop` (or `stable`) branch that closes an issue should contain at least one Markdown formatted "Newsfragment" file in the related `changelog` directory
+1. Any PR to the `develop` (or `stable`) branch that makes a change users can notice should contain at least one Markdown formatted "Newsfragment" file in the related `changelog` directory
     - `changelog/` for Infrahub changes
     - `python_sdk/changelog` for Infrahub SDK changes
 1. This file should be named with the format `<github issue id>.<change type>.md`. For example:
     - A Newsfragment file named `1234.fixed.md` represents a bug fix PR closing GitHub Issue #1234
     - This allows `towncrier` to populate the correct section of the Changelog with the relevant information
-    - *Note*: If a PR doesn't close (or at least reference) a specific issue, you can use plain text for the prefix by starting the filename with `+`.
+    - *Note*: If the release note should not link a GitHub issue, for example because the PR only relates to one, start the filename with `+` followed by a short description of the change.
         - For example: `+this_is_not_a_github_issue.fixed.md`
     - *Note*: Use the GitHub issue number, or `+` if there is no GitHub issue — never an internal ticket ID. `towncrier`'s `issue_format` turns the fragment name directly into a GitHub issue URL, so an internal ID ships as a broken link in the changelog.
 1. Available Newsfragment suffixes are:
