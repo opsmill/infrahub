@@ -140,7 +140,8 @@ fix: resolve sidebar collapse issue [IFC-2847]
 
 ## Changelog
 
-Add changelog fragments to `changelog/` using Towncrier. Use the `creating-changelog-entries` skill for change types and examples.
+Add changelog fragments to `changelog/` with the `opsmill-product-creating-changelog-entries` skill, following
+[Changelog Fragments](changelog.md).
 
 ## Pull Requests
 
@@ -148,8 +149,8 @@ Write the title and description as [Pull Request Descriptions](pull-requests.md)
 
 **Scope to match the change.** A trivial, code-only fix with no behavior change ships as just the
 code diff — no spec-kit design record (`dev/specs/<feature>/`, see
-[Repository Organization](repository-organization.md)), no changelog fragment (see the
-`creating-changelog-entries` skill). Trim both before opening the PR if the workflow that produced
+[Repository Organization](repository-organization.md)), no changelog fragment (see
+[Changelog Fragments](changelog.md)). Trim both before opening the PR if the workflow that produced
 the change generated them by default.
 
 **A lint- or rule-suppression PR ships the suppression only.** If resolving a lint violation
@@ -208,5 +209,5 @@ commit of the stack, so one run there covers all levels.
 
 ## See Also
 
-- Use the `creating-changelog-entries` skill - Changelog entry guidelines
+- [Changelog Fragments](changelog.md) - When a change gets a fragment, and what it says
 - `docs/docs/development/git-best-practices.mdx` - Comprehensive Git guide (submodules, troubleshooting, advanced workflows)

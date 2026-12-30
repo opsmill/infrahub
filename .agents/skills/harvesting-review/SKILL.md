@@ -249,13 +249,14 @@ must fire while coding.** A lesson about what a reviewer reports or how
 it rates a finding goes to `REVIEW.md`, the only source of review rules; the guideline it rests on
 stays in `dev/`. Confirm the target file exists (`ls`/grep it, match sibling naming) before you
 route a lesson there — never invent a plausible-looking path. Also check the topic still lives in `dev/`
-at all: changelog conventions, for one, moved out to the `creating-changelog-entries` skill. When an
-existing skill or command already owns the workflow a lesson touches (`creating-changelog-entries`,
-`pre-ci`, or `pruning-residues` from the org skills plugin — not vendored in this repo but available to
+at all. When an existing skill or command already owns the workflow a lesson touches (`pre-ci`, or
+`pruning-residues` from the org skills plugin — not vendored in this repo but available to
 agents running with it), route the edit into that skill and leave at most a pointer
 in `dev/` — the same rule stated in two homes drifts apart. A skill installed from another
 repository (`speckit-*`, or one listed in `skills-lock.json`) is the exception: the next install
-overwrites it, so report the lesson for an upstream issue.
+overwrites it, so report the lesson for an upstream issue. When that skill reads a guideline of this
+repository first, as `opsmill-product-creating-changelog-entries` does with
+`dev/guidelines/changelog.md`, route the edit into the guideline.
 
 ### 5. Sweep for rot (prune before you add)
 

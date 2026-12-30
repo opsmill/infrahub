@@ -1,76 +1,83 @@
 {
-  "version": 2,
   "skills": {
     "creating-issues": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "opsmill-dev/skills/creating-issues/SKILL.md",
-      "computedHash": ""
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "creating-prd": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
+      "computedHash": "b3c8b5886f37e2d1566fe48f99bc2e18cfb73c545893c26bba5f0850c58550c7",
       "skillPath": "opsmill-dev/skills/creating-prd/SKILL.md",
-      "computedHash": "b3c8b5886f37e2d1566fe48f99bc2e18cfb73c545893c26bba5f0850c58550c7"
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "grilling-ideas": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "opsmill-dev/skills/grilling-ideas/SKILL.md",
-      "computedHash": ""
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-dev-analyzing-bugs": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
+      "computedHash": "b616232d5ae6a96cb60d7f33d39378aeba4b3af835c7e270189023fd07e3bfd8",
       "skillPath": "opsmill-dev/skills/analyzing-bugs/SKILL.md",
-      "computedHash": "b616232d5ae6a96cb60d7f33d39378aeba4b3af835c7e270189023fd07e3bfd8"
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-dev-fixing-bugs": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
+      "computedHash": "ba3439dea737a8dfab6485d792a9d13e30cf9bb5094cfe6b3a869fc8096ba832",
       "skillPath": "opsmill-dev/skills/fixing-bugs/SKILL.md",
-      "computedHash": "ba3439dea737a8dfab6485d792a9d13e30cf9bb5094cfe6b3a869fc8096ba832"
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-dev-test-driving-bugs": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
+      "computedHash": "ddfeec9b31fa1d4f61cc27d54040421751c3f066c50dd30c13a6911e8e575358",
       "skillPath": "opsmill-dev/skills/test-driving-bugs/SKILL.md",
-      "computedHash": "ddfeec9b31fa1d4f61cc27d54040421751c3f066c50dd30c13a6911e8e575358"
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-product-commit": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
-      "skillPath": "opsmill-product/skills/commit/SKILL.md",
       "computedHash": "582d79feb752ecd3dd83b438c30d9ca970c6f60726e89ccedacafefae24ce036",
-      "installMode": "copy"
+      "installMode": "copy",
+      "skillPath": "opsmill-product/skills/commit/SKILL.md",
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
+    },
+    "opsmill-product-creating-changelog-entries": {
+      "commit": "78cb1b7a2b4f88ae29aaaf0abd8dd95855bbd7df",
+      "computedHash": "3d8e2d8892fbc67e0e1838db7c34c1525e1ccdd8514b63c9a0f9c7c040c9f7ef",
+      "skillPath": "opsmill-product/skills/creating-changelog-entries/SKILL.md",
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-product-monitoring-pull-requests": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
-      "skillPath": "opsmill-product/skills/monitoring-pull-requests/SKILL.md",
       "computedHash": "21992ae1bc1fc3096b72a7e1be9c446154160940f23f25dbe5c8e28fbe55cdb6",
-      "installMode": "copy"
+      "installMode": "copy",
+      "skillPath": "opsmill-product/skills/monitoring-pull-requests/SKILL.md",
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-product-pr": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
-      "skillPath": "opsmill-product/skills/pr/SKILL.md",
       "computedHash": "0d6f64095c89d60e548f23fce00071cb7e6d65d105ff0c3f1d194febacd0d4b0",
-      "installMode": "copy"
+      "installMode": "copy",
+      "skillPath": "opsmill-product/skills/pr/SKILL.md",
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-product-rebase": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
-      "skillPath": "opsmill-product/skills/rebase/SKILL.md",
       "computedHash": "9316d03fc1755c3e11d3d0d42bc1eb36a2e19a75da2851d677ef01bd7d5f9a15",
-      "installMode": "copy"
+      "installMode": "copy",
+      "skillPath": "opsmill-product/skills/rebase/SKILL.md",
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     },
     "opsmill-product-writing-infrahub-docs": {
-      "source": "opsmill/opsmill-skills",
-      "sourceType": "github",
-      "skillPath": "opsmill-product/skills/writing-infrahub-docs/SKILL.md",
       "computedHash": "b1e3937b66690ed9e5ffc50cc7fac39377632bb120ce59c0ce2818a8d617c351",
-      "installMode": "copy"
+      "installMode": "copy",
+      "skillPath": "opsmill-product/skills/writing-infrahub-docs/SKILL.md",
+      "source": "opsmill/opsmill-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
