@@ -1,8 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from aiodataloader import DataLoader
-
 from infrahub.core.branch.models import Branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
@@ -10,7 +8,7 @@ from infrahub.core.node import Node
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 
-from .shared import to_frozen_set
+from .shared import ErrorIsolatingDataLoader, to_frozen_set
 
 
 @dataclass
@@ -41,13 +39,13 @@ class GetManyParams:
         return hash(hash_str)
 
 
-class NodeDataLoader(DataLoader[str, Node | None]):
+class NodeDataLoader(ErrorIsolatingDataLoader[Node | None]):
     def __init__(self, db: InfrahubDatabase, query_params: GetManyParams, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.query_params = query_params
         self.db = db
 
-    async def batch_load_fn(self, keys: list[Any]) -> list[Node | None]:
+    async def read(self, keys: list[str]) -> list[Node | None]:
         async with self.db.start_session(read_only=True) as db:
             nodes_by_id = await NodeManager.get_many(
                 db=db,

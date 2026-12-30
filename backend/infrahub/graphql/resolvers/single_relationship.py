@@ -5,7 +5,7 @@ from graphql.type.definition import GraphQLNonNull
 
 from infrahub.core.branch.models import Branch
 from infrahub.core.constants import BranchSupportType, MetadataOptions
-from infrahub.core.manager import NodeManager
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.relationship import Relationship
@@ -18,6 +18,7 @@ from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
 from ..loaders.node import GetManyParams, NodeDataLoader
+from ..loaders.peers import PeerRelationshipsDataLoader, QueryPeerParams
 from ..types import RELATIONS_PROPERTY_MAP, RELATIONS_PROPERTY_MAP_REVERSED
 from .peer_filters import build_peer_filters
 
@@ -28,8 +29,10 @@ if TYPE_CHECKING:
 
 
 class SingleRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, grouped_attribute_read_policy: GroupedAttributeReadPolicy) -> None:
+        self._grouped_attribute_read_policy = grouped_attribute_read_policy
         self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
+        self._relationship_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
 
     def _build_id_only_node(
         self,
@@ -155,7 +158,7 @@ class SingleRelationshipResolver:
             include_metadata |= MetadataQueryOptions(
                 relationship_level=get_metadata_options_from_fields(property_fields)
             )
-            relationship = await self._get_entities_simple(
+            relationship = await self._get_relationship_with_data_loader(
                 db=graphql_context.db,
                 branch=graphql_context.branch,
                 at=graphql_context.at,
@@ -215,7 +218,7 @@ class SingleRelationshipResolver:
 
         return response
 
-    async def _get_entities_simple(
+    async def _get_relationship_with_data_loader(
         self,
         db: InfrahubDatabase,
         branch: Branch,
@@ -228,24 +231,28 @@ class SingleRelationshipResolver:
         include_metadata: MetadataQueryOptions,
         **kwargs: Any,
     ) -> Relationship | None:
-        filters = build_peer_filters(field_name=field_name, arguments=kwargs)
-        async with db.start_session(read_only=True) as dbs:
-            objs = await NodeManager.query_peers(
-                db=dbs,
-                ids=[parent_id],
-                source_kind=source_kind,
-                schema=rel_schema,
-                filters=filters,
-                fields=node_fields,
-                at=at,
-                branch=branch,
-                branch_agnostic=rel_schema.branch is BranchSupportType.AGNOSTIC,
-                fetch_peers=True,
-                include_metadata=include_metadata,
+        if "hfid" in node_fields:
+            node_fields = {**node_fields, "human_friendly_id": None}
+
+        query_params = QueryPeerParams(
+            branch=branch,
+            source_kind=source_kind,
+            schema=rel_schema,
+            filters=build_peer_filters(field_name=field_name, arguments=kwargs),
+            fields=node_fields,
+            at=at,
+            branch_agnostic=rel_schema.branch is BranchSupportType.AGNOSTIC,
+            include_metadata=include_metadata,
+        )
+        loader = self._relationship_loader_instances.get(query_params)
+        if loader is None:
+            loader = PeerRelationshipsDataLoader(
+                db=db, query_params=query_params, grouped_attribute_read_policy=self._grouped_attribute_read_policy
             )
-            if not objs:
-                return None
-            return objs[0]
+            self._relationship_loader_instances[query_params] = loader
+
+        relationships = await loader.load(key=parent_id)
+        return relationships[0] if relationships else None
 
     async def _get_entities_with_data_loader(
         self,

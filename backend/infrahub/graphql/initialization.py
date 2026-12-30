@@ -146,7 +146,9 @@ async def prepare_graphql_params(
         context=GraphqlContext(
             db=db,
             branch=branch,
-            single_relationship_resolver=SingleRelationshipResolver(),
+            single_relationship_resolver=SingleRelationshipResolver(
+                grouped_attribute_read_policy=grouped_attribute_read_policy
+            ),
             many_relationship_resolver=ManyRelationshipResolver(
                 grouped_attribute_read_policy=grouped_attribute_read_policy
             ),
