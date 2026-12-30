@@ -334,7 +334,11 @@ class TestMigrationCountChanges:
             deleted_edge_type="IS_PART_OF",
         )
 
-        assert kind_counts == (MigrationKindCount(kind=WIDGET_KIND, node_count=3, deleted_count=3),)
+        assert kind_counts == (
+            MigrationKindCount(kind=PROFILE_WIDGET_KIND, node_count=1, deleted_count=1),
+            MigrationKindCount(kind=WIDGET_KIND, node_count=3, deleted_count=3),
+            MigrationKindCount(kind=TEMPLATE_WIDGET_KIND, node_count=1, deleted_count=1),
+        )
 
 
 class TestMigrationCountOfProfileAndTemplateValues:

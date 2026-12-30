@@ -272,18 +272,17 @@ SCOPE_CASES: list[ScopeCase] = [
         expected_remaining=BRANCH_REMAINING_CHANGED,
         verified_kinds=[*WIDGET_POPULATION, *RENAMED_WIDGET_POPULATION],
     ),
-    # A node removal leaves the profile and template nodes of the kind in place
     ScopeCase(
         name="node-remove-main",
         branch_name="main",
         migration_class=NodeRemoveMigration,
         build=_node_remove,
         scope=MAIN_SCOPE,
-        expected_in_scope={WIDGET_KIND: {"w1"}},
+        expected_in_scope=MAIN_IN_SCOPE,
         remaining=MAIN_REMAINING,
         expected_remaining=MAIN_REMAINING_CHANGED,
         present_before={"w1", "pw1", "tw1", "b1"},
-        present_after={"pw1", "tw1", "b1"},
+        present_after={"b1"},
     ),
     ScopeCase(
         name=f"node-remove-{SELECTION_BRANCH_NAME}",
@@ -291,11 +290,11 @@ SCOPE_CASES: list[ScopeCase] = [
         migration_class=NodeRemoveMigration,
         build=_node_remove,
         scope=BRANCH_SCOPE,
-        expected_in_scope={WIDGET_KIND: {"w1", "w5"}},
+        expected_in_scope=BRANCH_IN_SCOPE,
         remaining=BRANCH_REMAINING,
         expected_remaining=BRANCH_REMAINING_CHANGED,
         present_before={"w1", "w5", "pw1", "tw1", "b1"},
-        present_after={"pw1", "tw1", "b1"},
+        present_after={"b1"},
     ),
     # g1 is the gadget of w1 and w2 on main; on the branch g1 is the gadget of w1 and g2 the gadget of w5 and w6
     ScopeCase(
@@ -454,12 +453,10 @@ async def test_migration_task_changes_only_the_nodes_in_the_set(
     async def run_task(node_ids: list[str], at: Timestamp) -> SchemaMigrationPathResponseData:
         return await schema_path_migrate(
             branch=default_branch,
-            migration_name="node.attribute.add",
-            schema_path=migration.schema_path,
+            migration_name=migration.name,
+            migration=migration,
             database=db,
             at=at,
-            new_node_schema=migration.new_node_schema,
-            previous_node_schema=migration.previous_node_schema,
             node_ids=quote(node_ids),
         )
 
@@ -584,10 +581,11 @@ def _remove_car_attribute(schema: SchemaBranch, attribute_name: str) -> NodeAttr
     candidate_schema = schema.duplicate()
     car_schema = candidate_schema.get(name="TestCar")
     car_schema.get_attribute(name=attribute_name).state = HashableModelState.ABSENT
-    return NodeAttributeRemoveMigration(
-        previous_node_schema=schema.get(name="TestCar"),
-        new_node_schema=car_schema,
+    candidate_schema.set(name="TestCar", schema=car_schema)
+    return NodeAttributeRemoveMigration.from_schemas(
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name=attribute_name),
+        previous_schema=schema,
+        new_schema=candidate_schema,
     )
 
 
@@ -603,7 +601,6 @@ async def test_attribute_remove_on_a_generic_skips_the_kind_that_redefines_it(
         init_kwargs={
             "migration": migration,
             "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"})),
-            "new_schema_branch": car_data.schema,
         },
         branch=default_branch,
         expected={"TestGazCar": 1},
@@ -626,7 +623,6 @@ async def test_attribute_remove_on_a_generic_changes_the_nodes_in_the_set_of_eac
         init_kwargs={
             "migration": migration,
             "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"})),
-            "new_schema_branch": car_data.schema,
         },
         branch=default_branch,
         expected={"TestElectricCar": 1, "TestGazCar": 1},
