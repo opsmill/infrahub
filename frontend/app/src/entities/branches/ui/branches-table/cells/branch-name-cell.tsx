@@ -60,7 +60,7 @@ export function BranchNameCell({ branch, isSelected, onClickCheckbox }: BranchNa
         </Row>
 
         {branch.description && (
-          <span className="truncate pl-2.5 text-foreground-muted text-xs">
+          <span className="truncate pl-2.5 text-xs text-foreground-muted">
             {branch.description}
           </span>
         )}

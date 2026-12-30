@@ -1,14 +1,22 @@
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from infrahub.utils import get_fixtures_dir, has_any_key, log_exception_guard
+from infrahub.utils import find_first_file_in_directory, get_fixtures_dir, has_any_key, log_exception_guard
 
 
 def test_get_fixtures_dir() -> None:
     assert get_fixtures_dir().exists()
+
+
+def test_first_file_of_a_git_worktree_is_not_its_dot_git_file(tmp_path: Path) -> None:
+    for name in (".git", "b.txt", "a.txt"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+
+    assert find_first_file_in_directory(tmp_path) == (tmp_path / "a.txt").resolve()
 
 
 def test_log_exception_guard_absorbs_and_logs(caplog: pytest.LogCaptureFixture) -> None:

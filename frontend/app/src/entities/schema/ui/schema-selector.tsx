@@ -1,5 +1,4 @@
 import { Button, Tooltip } from "@infrahub/ui";
-import { useAtomValue } from "jotai";
 import { ListChevronsDownUpIcon, ListChevronsUpDown } from "lucide-react";
 import { parseAsNativeArrayOf, parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
@@ -13,14 +12,8 @@ import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
-import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isGenericSchema } from "@/entities/schema/domain/rules/is-generic-schema";
-import {
-  genericSchemasAtom,
-  nodeSchemasAtom,
-  profileSchemasAtom,
-  templateSchemasAtom,
-} from "@/entities/schema/stores/schema.atom";
+import { useAllSchemas } from "@/entities/schema/ui/hooks/use-all-schemas";
 
 interface SchemaSelectorProps {
   className?: string;
@@ -28,10 +21,7 @@ interface SchemaSelectorProps {
 
 export function SchemaSelector({ className }: SchemaSelectorProps) {
   const [selectedKind, setKind] = useQueryState(QSP.KIND, parseAsNativeArrayOf(parseAsString));
-  const nodes = useAtomValue(nodeSchemasAtom);
-  const generics = useAtomValue(genericSchemasAtom);
-  const profiles = useAtomValue(profileSchemasAtom);
-  const templates = useAtomValue(templateSchemasAtom);
+  const allSchemas = useAllSchemas();
   const [search, setSearch] = useState("");
   const [openByNamespace, setOpenByNamespace] = useState<Record<string, boolean>>({});
   const preSearchStateRef = useRef<Record<string, boolean> | null>(null);
@@ -40,8 +30,6 @@ export function SchemaSelector({ className }: SchemaSelectorProps) {
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [selectedKind?.length]);
-
-  const allSchemas: ModelSchema[] = [...nodes, ...generics, ...profiles, ...templates];
 
   const schemas = allSchemas.filter(({ kind }) =>
     kind?.toLowerCase().includes(search.toLowerCase())
@@ -140,7 +128,7 @@ export function SchemaSelector({ className }: SchemaSelectorProps) {
                   >
                     {schema.icon && (
                       <div className="absolute left-2">
-                        <Icon icon={schema.icon} className="text-accent text-xl" />
+                        <Icon icon={schema.icon} className="text-xl text-accent" />
                       </div>
                     )}
                     <div className="grow">
@@ -156,7 +144,7 @@ export function SchemaSelector({ className }: SchemaSelectorProps) {
                         </Badge>
                       </h2>
 
-                      <p className="mt-1 pl-1 text-foreground-muted text-xs">
+                      <p className="mt-1 pl-1 text-xs text-foreground-muted">
                         {schema.description}
                       </p>
                     </div>

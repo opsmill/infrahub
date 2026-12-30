@@ -23,7 +23,7 @@ export function SearchCaseSensitiveToggle({
         size="xs"
         shape="square"
         onPress={() => onChange(!isSelected)}
-        className={classNames(!isSelected && "text-subtle-muted", className)}
+        className={classNames(!isSelected && "text-foreground-muted", className)}
       >
         <CaseSensitiveIcon className="size-5" />
       </Button>

@@ -81,7 +81,7 @@ class TestMergeInProgressBlock(TestInfrahubApp):
         lifted_node = await client.create(kind="TestingPerson", name="after lift", branch="main")
         await lifted_node.save()
 
-    async def test_branch_create_and_unrelated_delete_allowed_during_merge(
+    async def test_branch_create_refused_and_unrelated_delete_allowed_during_merge(
         self, initial_dataset: None, client: InfrahubClient, db: InfrahubDatabase, service: InfrahubServices
     ) -> None:
         merging_name = "branch_mgmt_merging"
@@ -96,9 +96,9 @@ class TestMergeInProgressBlock(TestInfrahubApp):
         await merge_write_blocker.set(branch=merging_name, state=MergeProtectionState.MERGING)
 
         try:
-            # Branch-management mutations are not blocked by the merge target gate: a new branch can be
-            # created and an unrelated branch can be deleted while a merge is in progress.
-            await client.branch.create(branch_name="branch_mgmt_created_during_merge")
+            with pytest.raises(GraphQLError) as create_exc:
+                await client.branch.create(branch_name="branch_mgmt_created_during_merge")
+            assert create_exc.value.errors[0]["message"] == MERGE_IN_PROGRESS_MESSAGE
             assert await client.branch.delete(branch_name=unrelated_name)
 
             # The branch being merged stays read-only: deleting it is rejected.
@@ -116,10 +116,12 @@ class TestMergeInProgressBlock(TestInfrahubApp):
         """A multi-field mutation must not let an exempt first field unblock a later default-branch write.
 
         The gate keys on the field being resolved, not on the first selection, so the trailing
-        TestingPersonCreate is still rejected even though BranchCreate precedes it.
+        TestingPersonCreate is still rejected even though BranchDelete precedes it.
         """
         merging_name = "branch_mgmt_multifield_merging"
+        decoy_name = "branch_mgmt_multifield_decoy"
         await client.branch.create(branch_name=merging_name)
+        await client.branch.create(branch_name=decoy_name)
 
         backend_branch = registry.branch[merging_name]
         backend_branch.status = BranchStatus.MERGING
@@ -129,7 +131,7 @@ class TestMergeInProgressBlock(TestInfrahubApp):
 
         mutation = """
         mutation {
-          BranchCreate(data: {name: "branch_mgmt_multifield_decoy"}) { ok }
+          BranchDelete(data: {name: "branch_mgmt_multifield_decoy"}) { ok }
           TestingPersonCreate(data: {name: {value: "multifield_smuggled_write"}}) { ok }
         }
         """

@@ -4,6 +4,7 @@ import React from "react";
 import {
   Controller,
   type ControllerProps,
+  type DeepPartial,
   type DefaultValues,
   type FieldValues,
   FormProvider,
@@ -22,11 +23,16 @@ import { classNames } from "@/shared/utils/common";
 
 export type FormRef<TValues extends FieldValues = FieldValues> = UseFormReturn<TValues>;
 
+export interface FormSubmitContext<TValues extends FieldValues = FieldValues> {
+  initialValues: Readonly<DeepPartial<TValues>> | undefined;
+}
+
 export interface FormProps<TValues extends FieldValues = FieldValues>
   extends Omit<React.FormHTMLAttributes<HTMLFormElement>, "onSubmit"> {
   /** A rejected promise keeps the form dirty, so the user can retry; the handler reports the failure itself. */
-  onSubmit?: (v: TValues) => unknown;
+  onSubmit?: (values: TValues, context: FormSubmitContext<TValues>) => unknown;
   onCancel?: () => void;
+  resetWithDefaults?: (form: UseFormReturn<TValues>, defaults: DefaultValues<TValues>) => void;
   defaultValues?: DefaultValues<TValues>;
   /** When the fields validate; ignored when `form` is given, since that form already has one. */
   mode?: UseFormProps<TValues>["mode"];
@@ -37,6 +43,7 @@ export interface FormProps<TValues extends FieldValues = FieldValues>
 export const Form = <TValues extends FieldValues = FieldValues>({
   form,
   defaultValues,
+  resetWithDefaults,
   mode,
   className,
   children,
@@ -53,7 +60,9 @@ export const Form = <TValues extends FieldValues = FieldValues>({
   React.useImperativeHandle(ref, () => currentForm);
 
   React.useEffect(() => {
-    if (!form) currentForm.reset(defaultValues);
+    if (form) return;
+    if (resetWithDefaults && defaultValues) resetWithDefaults(currentForm, defaultValues);
+    else currentForm.reset(defaultValues);
   }, [JSON.stringify(defaultValues)]);
 
   const isDirty = currentForm.formState.isDirty;
@@ -72,7 +81,7 @@ export const Form = <TValues extends FieldValues = FieldValues>({
           if (onSubmit) {
             currentForm
               .handleSubmit(async (data) => {
-                await onSubmit(data);
+                await onSubmit(data, { initialValues: currentForm.formState.defaultValues });
                 // Keeps errors the submit handler set, such as a refusal from the backend.
                 currentForm.reset(data, { keepErrors: true });
               })(event)
@@ -81,7 +90,7 @@ export const Form = <TValues extends FieldValues = FieldValues>({
         }}
         className={classNames(
           // A control scrolled into view at the bottom edge must land above the pinned buttons and the padding beneath them; the buttons themselves are always in view, and list options keep their own scrolling.
-          "timeline-scope-form-end space-y-6 has-[>[data-form-actions]]:[&_:is(input,textarea,select,button,[contenteditable]):not([data-form-actions]_*)]:scroll-mb-24",
+          "space-y-6 timeline-scope-form-end has-[>[data-form-actions]]:[&_:is(input,textarea,select,button,[contenteditable]):not([data-form-actions]_*)]:scroll-mb-24",
           className
         )}
         {...props}
@@ -182,7 +191,7 @@ export const FormMessage = ({
 
   return (
     <p
-      className={classNames("text-foreground-muted text-sm", error && "text-danger", className)}
+      className={classNames("text-sm text-foreground-muted", error && "text-danger", className)}
       {...props}
     >
       {message}
@@ -202,22 +211,22 @@ export const FormActions = ({ className, ...props }: FormActionsProps) => (
     <Row
       data-form-actions
       className={classNames(
-        "pinned-until-form-end sticky bottom-0 -mt-3.25 mb-0 justify-end border-t border-b-0 py-3",
+        "sticky bottom-0 -mt-3.25 mb-0 pinned-until-form-end justify-end border-t border-b-0 py-3",
         className
       )}
       {...props}
     />
     {/* One pixel tall so sub-pixel layout at the end of the form never reads as pinned, and pulled into the bar so it adds no space. */}
-    <div className="view-timeline-form-end -mt-px h-px" aria-hidden />
+    <div className="-mt-px h-px view-timeline-form-end" aria-hidden />
   </>
 );
 
 interface FormSubmitProps extends Omit<ButtonProps, "type" | "slot"> {}
 
 export const FormSubmit = ({ ...props }: FormSubmitProps) => {
-  const { formState } = useFormContext();
+  const { isSubmitting, isValidating } = useFormState();
 
-  const isLoading = formState.isSubmitting || formState.isValidating;
+  const isLoading = isSubmitting || isValidating;
 
   return <Button isPending={isLoading} {...props} type="submit" />;
 };

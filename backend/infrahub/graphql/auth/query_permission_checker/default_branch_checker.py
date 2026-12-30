@@ -26,6 +26,7 @@ class DefaultBranchPermissionChecker(GraphQLQueryPermissionCheckerInterface):
         "InfrahubAccountTokenCreate",
         "InfrahubAccountTokenDelete",
         "InfrahubSetPreferences",
+        "SchemaChangeBeforeMergeResultCalculate",
     ]
 
     async def supports(self, db: InfrahubDatabase, account_session: AccountSession, branch: Branch) -> bool:  # noqa: ARG002

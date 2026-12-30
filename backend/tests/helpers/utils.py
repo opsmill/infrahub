@@ -59,6 +59,7 @@ def start_neo4j_container(neo4j_image: str, extra_env: dict[str, str] | None = N
         .with_env("NEO4J_ACCEPT_LICENSE_AGREEMENT", "yes")
         .with_env("NEO4J_dbms_security_procedures_unrestricted", "apoc.*")
         .with_env("NEO4J_dbms_security_auth__minimum__password__length", "4")
+        .with_env("NEO4J_db_query_default__language", "CYPHER_5")
         .with_exposed_ports(PORT_BOLT_NEO4J)
         .with_exposed_ports(PORT_HTTP_NEO4J)
     )
@@ -79,8 +80,10 @@ def start_prefect_server_container(
 
     prefect_base = Path(Path(__file__).parent.resolve() / "./../../infrahub/prefect_server")
     container = (
-        DockerContainer(image="prefecthq/prefect:3.8.6-python3.13")
-        .with_command("uvicorn --host 0.0.0.0 --port 4200 --factory prefect_server.app:create_infrahub_prefect")
+        DockerContainer(image="prefecthq/prefect:3.9.8-python3.13")
+        .with_command(
+            "uvicorn --host 0.0.0.0 --port 4200 --factory prefect_server.app:create_prefect_app_with_infrahub_routes"
+        )
         .with_exposed_ports(PORT_PREFECT)
         .with_volume_mapping(host=str(prefect_base), container="/opt/prefect/prefect_server", mode="ro")
         .with_env(key="PREFECT_SERVER_SERVICES_EVENT_PERSISTER_FLUSH_INTERVAL", value="1")

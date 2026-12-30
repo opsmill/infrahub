@@ -4,6 +4,12 @@ from dataclasses import dataclass
 
 from infrahub.core.constants import DiffAction
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.ownership.fields import (
+    DELETED_OWNER_LABEL,
+    OWNER_LABEL_SEPARATOR,
+    deleted_label,
+    owner_ids_from_value,
+)
 from infrahub.core.query.node import NodeGetKindQuery
 from infrahub.database import InfrahubDatabase
 from infrahub.log import get_logger
@@ -115,57 +121,72 @@ class DiffLabelsEnricher(DiffEnricherInterface):
 
     def _property_iterator(self, property_diff: EnrichedDiffProperty) -> Generator[DisplayLabelRequest, str | None]:
         if property_diff.property_type in PROPERTY_TYPES_WITH_LABELS:
+            deleted = deleted_label(is_source=property_diff.property_type is DatabaseEdgeType.HAS_SOURCE)
             if property_diff.previous_value and not self._conflicts_only:
-                label = yield DisplayLabelRequest(
-                    node_id=property_diff.previous_value, branch_name=self.base_branch_name
+                labels: list[str] = []
+                yield from self._labels_iterator(
+                    value=property_diff.previous_value,
+                    branch_name=self.base_branch_name,
+                    labels=labels,
+                    deleted=deleted,
                 )
-                if label:
-                    property_diff.previous_label = label
+                if labels:
+                    property_diff.previous_label = OWNER_LABEL_SEPARATOR.join(labels)
             if property_diff.new_value and not self._conflicts_only:
-                label = yield DisplayLabelRequest(node_id=property_diff.new_value, branch_name=self.diff_branch_name)
-                if label:
-                    property_diff.new_label = label
+                labels = []
+                yield from self._labels_iterator(
+                    value=property_diff.new_value, branch_name=self.diff_branch_name, labels=labels, deleted=deleted
+                )
+                if labels:
+                    property_diff.new_label = OWNER_LABEL_SEPARATOR.join(labels)
             if property_diff.conflict:
-                conflict_iterator = self._conflict_iterator(conflict_diff=property_diff.conflict)
-                label = None
-                try:
-                    while True:
-                        display_label_request = conflict_iterator.send(label)
-                        label = yield display_label_request
-                except StopIteration:
-                    ...
+                yield from self._conflict_iterator(conflict_diff=property_diff.conflict, deleted=deleted)
 
-    def _conflict_iterator(self, conflict_diff: EnrichedDiffConflict) -> Generator[DisplayLabelRequest, str | None]:
+    def _conflict_iterator(
+        self, conflict_diff: EnrichedDiffConflict, deleted: str = DELETED_OWNER_LABEL
+    ) -> Generator[DisplayLabelRequest, str | None]:
         if conflict_diff.base_branch_value:
-            label = yield DisplayLabelRequest(
-                node_id=conflict_diff.base_branch_value, branch_name=self.base_branch_name
+            labels: list[str] = []
+            yield from self._labels_iterator(
+                value=conflict_diff.base_branch_value, branch_name=self.base_branch_name, labels=labels, deleted=deleted
             )
-            if label:
-                conflict_diff.base_branch_label = label
+            if labels:
+                conflict_diff.base_branch_label = OWNER_LABEL_SEPARATOR.join(labels)
         if conflict_diff.diff_branch_value:
-            label = yield DisplayLabelRequest(
-                node_id=conflict_diff.diff_branch_value, branch_name=self.diff_branch_name
+            labels = []
+            yield from self._labels_iterator(
+                value=conflict_diff.diff_branch_value, branch_name=self.diff_branch_name, labels=labels, deleted=deleted
             )
-            if label:
-                conflict_diff.diff_branch_label = label
+            if labels:
+                conflict_diff.diff_branch_label = OWNER_LABEL_SEPARATOR.join(labels)
+
+    def _labels_iterator(
+        self, value: str, branch_name: str, labels: list[str], deleted: str
+    ) -> Generator[DisplayLabelRequest, str | None]:
+        """Add to `labels` the label of a node ID, or one label for each node of a list, or `deleted` in its place."""
+        owner_ids = owner_ids_from_value(value=value)
+        for node_id in [value] if owner_ids is None else owner_ids:
+            label = yield DisplayLabelRequest(node_id=node_id, branch_name=branch_name)
+            if label or owner_ids is not None:
+                labels.append(deleted if label is None else label)
 
     def _update_relationship_labels(self, enriched_diff: EnrichedDiffRoot) -> None:
+        # A schema change can remove the kind of a changed node, or its relationship, from one branch or from both.
+        branch_names = dict.fromkeys((enriched_diff.diff_branch_name, enriched_diff.base_branch_name))
         for node in enriched_diff.nodes:
             if not node.relationships:
                 continue
 
-            node_schema = self.db.schema.get(name=node.kind, branch=enriched_diff.diff_branch_name, duplicate=False)
-            alternate_node_schema = None
-            if enriched_diff.diff_branch_name != enriched_diff.base_branch_name and self.db.schema.has(
-                name=node.kind, branch=enriched_diff.base_branch_name
-            ):
-                alternate_node_schema = self.db.schema.get(
-                    name=node.kind, branch=enriched_diff.base_branch_name, duplicate=False
-                )
+            node_schemas = [
+                self.db.schema.get(name=node.kind, branch=branch_name, duplicate=False)
+                for branch_name in branch_names
+                if self.db.schema.has(name=node.kind, branch=branch_name)
+            ]
             for relationship_diff in node.relationships:
-                relationship_schema = node_schema.get_relationship_or_none(name=relationship_diff.name)
-                if not relationship_schema and alternate_node_schema:
-                    relationship_schema = alternate_node_schema.get_relationship_or_none(name=relationship_diff.name)
+                relationship_schemas = (
+                    node_schema.get_relationship_or_none(name=relationship_diff.name) for node_schema in node_schemas
+                )
+                relationship_schema = next((schema for schema in relationship_schemas if schema), None)
                 relationship_diff.label = relationship_schema.label or "" if relationship_schema else ""
 
     async def _get_display_label_map(

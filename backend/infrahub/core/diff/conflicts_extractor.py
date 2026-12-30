@@ -1,7 +1,6 @@
 from infrahub.core.constants import PathType, RelationshipCardinality
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.diff.model.diff import BranchChanges, DataConflict, ModifiedPathType
-from infrahub.database import InfrahubDatabase
 
 from .model.path import (
     EnrichedDiffAttribute,
@@ -14,8 +13,7 @@ from .model.path import (
 
 
 class DiffConflictsExtractor:
-    def __init__(self, db: InfrahubDatabase) -> None:
-        self.db = db
+    def __init__(self) -> None:
         self._base_branch_name: str | None = None
         self._diff_branch_name: str | None = None
         self._conflict_ids: set[str] | None = None
@@ -118,9 +116,7 @@ class DiffConflictsExtractor:
         conflicts: list[DataConflict] = []
         if not diff_relationship.relationships:
             return conflicts
-        node_schema = self.db.schema.get(name=diff_node.kind, branch=self.diff_branch_name, duplicate=False)
-        relationship_schema = node_schema.get_relationship(name=diff_relationship.name)
-        is_cardinality_one = relationship_schema.cardinality is RelationshipCardinality.ONE
+        is_cardinality_one = diff_relationship.cardinality is RelationshipCardinality.ONE
         for diff_element in diff_relationship.relationships:
             conflicts.extend(
                 self._add_relationship_conflicts_for_one_peer(

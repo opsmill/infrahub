@@ -1,13 +1,14 @@
 import { useQueryStates } from "nuqs";
 
 import {
-  SEARCH_RESULTS_PARAMS,
-  SEARCH_RESULTS_URL_KEYS,
+  SearchResultsParsers,
+  SearchResultsUrlKeys,
 } from "@/entities/search/ui/routing/search-results-urls";
 
 export function useSearchResultsParams() {
-  return useQueryStates(SEARCH_RESULTS_PARAMS, {
-    urlKeys: SEARCH_RESULTS_URL_KEYS,
-    history: "push",
+  return useQueryStates(SearchResultsParsers, {
+    urlKeys: SearchResultsUrlKeys,
+    // Typing in the search field rewrites the address instead of adding one history entry per keystroke.
+    history: "replace",
   });
 }

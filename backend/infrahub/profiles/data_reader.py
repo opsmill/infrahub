@@ -3,12 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.core.ownership.repository import OwnershipRepository
+
 from .queries.get_profile_data import GetProfileDataQuery, ProfileData, RelationshipFilter
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
     from infrahub.core.branch import Branch
+    from infrahub.core.ownership.models import StoredNodeOwnership
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.database import InfrahubDatabase
 
@@ -33,6 +36,7 @@ class ProfileDataReader:
         self.db = db
         self.branch = branch
         self._reads: dict[tuple[str, frozenset[str]], _ProfileFieldsRead] = {}
+        self._given_sources: dict[str, StoredNodeOwnership | None] = {}
 
     async def read(
         self, schema: MainSchemaTypes, profile_ids: list[str], attr_names: Collection[str], rel_names: Collection[str]
@@ -77,3 +81,18 @@ class ProfileDataReader:
             attr_names=schema.attribute_names,
             rel_names=[relationship.name for relationship in schema.relationships if relationship.support_profiles],
         )
+
+    async def read_given_sources(self, profile_ids: list[str]) -> dict[str, StoredNodeOwnership]:
+        """Return the stored states of each active profile, which hold the sources that it gives, by profile ID.
+
+        One query reads the profiles that an earlier call did not read.
+        """
+        missing = [profile_id for profile_id in profile_ids if profile_id not in self._given_sources]
+        if missing:
+            stored = await OwnershipRepository(db=self.db, branch=self.branch, at=None).read(node_ids=missing)
+            self._given_sources.update({profile_id: stored.get(profile_id) for profile_id in missing})
+        return {
+            profile_id: states
+            for profile_id in profile_ids
+            if (states := self._given_sources.get(profile_id)) is not None
+        }

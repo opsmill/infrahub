@@ -1514,7 +1514,7 @@ async def generate_site(
             status={"value": device.status, "owner": group_ops.id},
             type={"value": device.type, "source": account_pop.id},
             role={"value": device.role, "source": account_pop.id, "is_protected": True, "owner": group_eng.id},
-            asn={"id": internal_as.id, "source": account_pop.id, "is_protected": True, "owner": group_eng.id},
+            asn={"id": internal_as.id, "source": account_pop.id, "is_protected": True},
             tags=[
                 client.store.get(
                     kind=BuiltinTag,
@@ -1574,7 +1574,7 @@ async def generate_site(
         management_ip = cast("IpamIPAddress", management_ip)
 
         # set the IP address of the device to the management interface IP address
-        obj.primary_address = management_ip  # type: ignore[assignment]
+        obj.primary_address = management_ip
         await obj.save()
 
         # L3 Interfaces
@@ -1780,7 +1780,7 @@ async def generate_site(
 
         for lag_intf in LAG_INTERFACE_L2.get(device.type, []):
             try:
-                intf_role = LAG_INTERFACE_L2_ROLES_MAPPING[device.role][lag_intf["name"]]  # type: ignore[index]
+                intf_role = LAG_INTERFACE_L2_ROLES_MAPPING[device.role][lag_intf["name"]]
             except KeyError:
                 intf_role = "server"
 
@@ -2262,7 +2262,9 @@ async def prepare_permissions(client: InfrahubClient, log: logging.Logger, branc
     for name, p in OBJECT_PERMISSIONS.items():
         try:
             obj = await client.get(
-                branch=branch, kind="CoreObjectPermission", hfid=[p.namespace, p.name, p.action, str(p.decision)]
+                branch=branch,
+                kind="CoreObjectPermission",
+                hfid=[p.namespace, p.name, p.action, str(p.decision), "all_objects"],
             )
         except NodeNotFoundError:
             obj = await client.create(branch=branch, kind="CoreObjectPermission", data=p.model_dump())

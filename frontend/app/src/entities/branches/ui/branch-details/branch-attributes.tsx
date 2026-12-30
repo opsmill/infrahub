@@ -9,6 +9,7 @@ import {
   RefreshCwIcon,
   XIcon,
 } from "lucide-react";
+import type React from "react";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -20,9 +21,11 @@ import { BranchStatusBadge } from "@/entities/branches/ui/branch-list-item/branc
 
 interface BranchAttributesProps {
   branch: BranchDetail;
+  /** The label and value of the schema of the branch, from the entity that owns schema changes. */
+  schemaRow?: React.ReactNode;
 }
 
-export function BranchAttributes({ branch }: BranchAttributesProps) {
+export function BranchAttributes({ branch, schemaRow }: BranchAttributesProps) {
   return (
     <Card>
       <CardHeader>Details</CardHeader>
@@ -43,6 +46,8 @@ export function BranchAttributes({ branch }: BranchAttributesProps) {
             </BranchAttributeValue>
           </>
         )}
+
+        {schemaRow}
 
         <BranchAttributeLabel>
           <RefreshCwIcon className="size-3.5" /> Sync with Git
@@ -88,7 +93,7 @@ export function BranchAttributeLabel({
   return (
     <div
       className={classNames(
-        "flex items-center gap-1.5 truncate text-foreground-muted text-sm",
+        "flex items-center gap-1.5 truncate text-sm text-foreground-muted",
         className
       )}
       {...props}
@@ -100,5 +105,5 @@ export function BranchAttributeValue({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={classNames("text-foreground text-sm", className)} {...props} />;
+  return <div className={classNames("text-sm text-foreground", className)} {...props} />;
 }

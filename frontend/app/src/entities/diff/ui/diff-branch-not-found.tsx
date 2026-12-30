@@ -17,7 +17,7 @@ export function DiffBranchNotFound({ branchName }: DiffBranchNotFoundProps) {
         <Icon icon="mdi:source-branch-remove" className="text-2xl text-danger" />
       </div>
 
-      <h1 className="font-semibold text-lg">Branch not available</h1>
+      <h1 className="text-lg font-semibold">Branch not available</h1>
       <p className="text-center text-foreground-muted">
         The branch <span className="font-semibold">{branchName}</span> has been deleted and its diff
         data is no longer available.

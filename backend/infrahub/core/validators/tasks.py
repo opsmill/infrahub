@@ -9,10 +9,11 @@ from prefect.logging import get_run_logger
 from prefect.utilities.annotations import quote
 
 from infrahub.core.branch import Branch  # noqa: TC001
+from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.path import SchemaPath  # noqa: TC001
 from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.core.validators.aggregated_checker import AggregatedConstraintChecker
-from infrahub.core.validators.model import SchemaConstraintValidatorRequest, SchemaViolation
+from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.workers.dependencies import get_database
 from infrahub.workflows.utils import add_tags
@@ -42,6 +43,7 @@ async def schema_validate_migrations(message: SchemaValidateMigrationData) -> li
             continue
         batch.add(
             task=schema_path_validate,
+            node=constraint,
             branch=message.branch,
             constraint_name=constraint.constraint_name,
             node_schema=schema,
@@ -52,7 +54,23 @@ async def schema_validate_migrations(message: SchemaValidateMigrationData) -> li
             database=await get_database(),
         )
 
-    return [result async for _, result in batch.execute()]
+    responses: list[SchemaValidatorPathResponseData] = []
+    async for constraint, result in batch.execute():
+        if isinstance(result, SchemaValidatorPathResponseData):
+            responses.append(result)
+        elif isinstance(result, Exception) and isinstance(constraint, SchemaUpdateConstraintInfo):
+            log.error(
+                f"The validation of {constraint.constraint_name} on {constraint.path.get_path()} failed",
+                exc_info=result,
+            )
+            responses.append(
+                SchemaValidatorPathResponseData(
+                    error=str(result), constraint_name=constraint.constraint_name, schema_path=constraint.path
+                )
+            )
+        else:
+            raise TypeError(f"A schema validation task returned {result!r}, which is neither a response nor an error")
+    return responses
 
 
 @task(
@@ -89,19 +107,12 @@ async def schema_path_validate(
         )
         try:
             violations = await aggregated_constraint_checker.run_constraints(constraint_request)
-        # Degrade any checker failure into a reported violation so schema validation fails visibly
-        # instead of crashing the task. NOTE: this also converts transient/infra errors into permanent
-        # violations on the first attempt, bypassing the configured task retries — narrowing the
-        # exception set is a separate follow-up.
+        # A checker can raise any error, and the response reports it so that the validation fails and the task
+        # does not, which also means that the task never retries a transient error.
         except Exception as exc:  # noqa: BLE001
-            violation = SchemaViolation(
-                node_id="unknown",
-                node_kind=node_schema.kind,
-                display_label=f"Error validating {constraint_name} on {node_schema.kind}",
-                full_display_label=f"Error validating {constraint_name} on {node_schema.kind}",
-                message=str(exc),
+            return SchemaValidatorPathResponseData(
+                error=str(exc), constraint_name=constraint_name, schema_path=schema_path
             )
-            violations = [violation]
 
         return SchemaValidatorPathResponseData(
             violations=violations, constraint_name=constraint_name, schema_path=schema_path

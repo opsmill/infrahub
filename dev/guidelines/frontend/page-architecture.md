@@ -15,7 +15,7 @@ Every piece of state has exactly one owner, placed as close as possible to where
 | Server data | TanStack Query cache | `ui/queries/*.query.ts` |
 | Personal preference for this browser (theme, sidebar state) | `localStorage` | `useLocalStorage` or `atomWithStorage` |
 | Personal preference that follows the account to other devices (date format, time zone) | Server-side user preferences | `entities/preferences` |
-| Other cross-page state | Jotai atoms | `shared/stores/` or `entities/*/stores.ts` |
+| Other cross-page state | Jotai atoms | `shared/stores/` or `entities/{name}/ui/stores/` |
 | Local UI state (open/closed, hover) | Component | `useState` |
 
 ### Forbidden patterns

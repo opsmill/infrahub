@@ -12,37 +12,20 @@ In Infrahub, data points such as attributes and relationships have data lineage 
 
 ## Metadata
 
-One of the core features of Infrahub is that we can define `metadata` on all data points: attributes and relationships.
+Objects, attributes and relationships can have multiple owners and sources.
 
-The current supported metadata are:
-
-- **Source**: Where is the data coming from. (By default, it can be an `Account` or a `Repository`)
-- **Owner**: Who is the owner of this data (By default, it can be a `Group`, an `Account` or a `Repository`)
-- **Is Protected**: Flag that marks a value as one that others should not change. Infrahub records and shows the flag but does not enforce it (see [Protected fields](#protected-fields))
-
-:::info
-
-Currently the list of metadata available is fixed, but in the future it will be possible to define your own list of metadata.
-
-:::
+- **Owners** identify who owns the data. You can select accounts and groups. Select **Inherited** or remove the last owner to restore inheritance. Select **No owner** to prevent inheritance.
+- **Sources** identify where the data came from. You can select accounts, account groups, repositories, resource pools, and object templates. A Profile can appear here when it supplies the data.
 
 ## Protected fields
 
-Infrahub stores the protected flag with an attribute or relationship value, but no server-side check reads it. An account that has the update permission for a kind can change a protected value of that kind through the GraphQL API, the Python SDK or the web interface, whoever the owner is.
+A lock next to a field means you cannot edit it on the current branch. Select the lock to see why and check whether you can edit the field on another branch.
 
-The web interface shows a lock icon next to a protected value and shows the flag in the metadata panel. Neither stops a change: the edit form decides whether a field can be edited from the account's update permission for the kind, not from the protected flag.
-
-:::info
-
-To control who can change data, use [object permissions](../deploy-manage/user-management/permissions-roles/overview#object-permissions).
-
-:::
+The `is_protected` flag records that a value should stay unchanged. It does not control access. Use [object permissions](../deploy-manage/user-management/permissions-roles/overview#object-permissions) to control who can change data.
 
 ## Object-level metadata
 
-In addition to attribute and relationship metadata, Infrahub automatically tracks **object-level metadata** for every node in your infrastructure data. This provides complete audit trails and accountability, enabling you to determine who created or modified an object and when.
-
-Object-level metadata is distinct from the attribute-level metadata described above (Source, Owner, Is Protected). While attribute metadata tracks lineage for individual data points, object-level metadata tracks the lifecycle of the entire object.
+Infrahub also tracks who created or last updated each object and when. These details describe the object's history separately from its owners and sources.
 
 The following fields are available on every object:
 

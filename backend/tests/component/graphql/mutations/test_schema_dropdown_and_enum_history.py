@@ -362,6 +362,7 @@ class TestDropdownAndEnumMutationHistory:
                 account_id=session_admin_scope_class.account_id,
                 service=service,
                 context=InfrahubContext.init(branch=default_branch_scope_class, account=session_admin_scope_class),
+                force=False,
             )
 
         assert await _read_history(db=db, branch=default_branch_scope_class.name) == history_before

@@ -2920,6 +2920,7 @@ async def test_schema_branch_validate_check_missing(
                     "schema_kind": "TestingCriticality",
                 },
                 "node_uuids": None,
+                "causes": [],
             },
         ],
         "enforce_update_support": True,
@@ -2934,6 +2935,7 @@ async def test_schema_branch_validate_check_missing(
                     "schema_id": None,
                     "schema_kind": "TestingCriticality",
                 },
+                "causes": [],
             },
         ],
     }
@@ -3022,6 +3024,7 @@ async def test_schema_branch_validate_add_node_relationships(
                     "schema_kind": "TestingCriticality",
                 },
                 "node_uuids": None,
+                "causes": [],
             },
             {
                 "constraint_name": "node.relationship.add",
@@ -3033,6 +3036,7 @@ async def test_schema_branch_validate_add_node_relationships(
                     "schema_kind": "TestingCriticality",
                 },
                 "node_uuids": None,
+                "causes": [],
             },
         ],
         "enforce_update_support": True,

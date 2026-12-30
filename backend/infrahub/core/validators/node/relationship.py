@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.constants import PathType
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD, PathType
 from infrahub.core.path import DataPath, GroupedDataPaths
 
 from ..interface import ConstraintCheckerInterface
@@ -95,7 +95,7 @@ class NodeRelationshipAddChecker(ConstraintCheckerInterface):
 
     @property
     def name(self) -> str:
-        return "node.relationship.add"
+        return SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD
 
     def supports(self, request: SchemaConstraintValidatorRequest) -> bool:
         return request.constraint_name == self.name

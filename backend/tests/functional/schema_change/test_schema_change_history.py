@@ -5,12 +5,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from infrahub_sdk.uuidt import UUIDT
 
-import infrahub.core.migrations.schema.tasks as tasks_module
 from infrahub import config
 from infrahub.core import registry
 from infrahub.core.initialization import create_account
-from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
-from infrahub.core.migrations.shared import MigrationInput, MigrationResult
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeMigrationStatus,
@@ -20,7 +17,11 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
-from tests.helpers.schema_change import count_schema_change_records, read_branch_schema_change_records
+from tests.helpers.schema_change import (
+    count_schema_change_records,
+    read_branch_schema_change_records,
+    refusal_blocks_with_sorted_messages,
+)
 
 from .shared import (
     CARD_KIND,
@@ -32,6 +33,7 @@ from .shared import (
     SERIAL_LABEL,
     SHARED_CARD_NAME,
     SLOT_KIND,
+    AttributeAddFailure,
     SchemaChangeDataset,
     SchemaChangeHistorySnapshot,
     TestSchemaChangeBase,
@@ -39,12 +41,10 @@ from .shared import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Callable, Generator
 
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.core.branch import Branch
-    from infrahub.core.migrations.query import MigrationBaseQuery
     from infrahub.database import InfrahubDatabase
     from tests.helpers.test_client import InfrahubTestClient
 
@@ -53,9 +53,11 @@ MAIN_SCHEMA_CHANGE_NAME = "00001_testingslot_add_and_4_more"
 
 CARD_SERIAL_SUMMARY = "testingcard_serial_add"
 CARD_SERIAL_LABEL_SUMMARY = "testingcard_serial_update"
+CARD_SERIAL_UNIQUE_SUMMARY = "testingcard_serial_update"
 SLOT_POSITION_SUMMARY = "testingslot_position_add"
 SLOT_HEIGHT_SUMMARY = "testingslot_height_add"
 SLOT_MIGRATION_FAILURE = "The height of 2 slots could not be added"
+CARD_SERIALS = ["SN-0001", "SN-0002"]
 
 ADDED_ATTRIBUTE_DEFAULTS: dict[str, Any] = {
     "state": "present",
@@ -109,13 +111,14 @@ query {
             }
           }
         }
-        applications {
+        steps {
           count
           edges {
             node {
+              position
+              direction
               status
-              branch
-              error
+              application { type status target_branch error }
               migrations {
                 count
                 edges {
@@ -131,6 +134,52 @@ query {
                     errors
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+LAST_SCHEMA_CHANGE_MIGRATIONS_BY_OPERATION_QUERY = """
+query {
+  InfrahubSchemaChange(limit: 1, offset: 0) {
+    edges {
+      node {
+        name
+        operations {
+          count
+          edges {
+            node {
+              position
+              operation_type
+              kind
+              section
+              element_name
+              property_name
+              value
+              previous_value
+              migrations {
+                count
+                edges {
+                  cause
+                  node { migration_name path status }
+                }
+              }
+            }
+          }
+        }
+        steps {
+          count
+          edges {
+            node {
+              application { status }
+              migrations {
+                count
+                edges { node { migration_name path status } }
               }
             }
           }
@@ -177,31 +226,12 @@ def _count_history_records(history: SchemaChangeHistorySnapshot) -> int:
     return (
         len(history.schema_change_ids)
         + sum(page.count for page in history.operations.values())
-        + sum(1 + len(record.migrations) for records in history.applications.values() for record in records)
+        + sum(
+            1 + len(record.steps) + len(record.migrations)
+            for records in history.applications.values()
+            for record in records
+        )
     )
-
-
-class SlotAttributeAddMigrationThatFails(NodeAttributeAddMigration):
-    """Fails on the generic slot, and adds the attribute as usual on any other kind."""
-
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,
-    ) -> MigrationResult:
-        if self.schema_path.schema_kind == SLOT_KIND:
-            return MigrationResult(errors=[SLOT_MIGRATION_FAILURE])
-        return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
-
-
-@pytest.fixture
-def failing_slot_attribute_add_migration() -> Generator[None]:
-    original_map = tasks_module.MIGRATION_MAP.copy()
-    tasks_module.MIGRATION_MAP["node.attribute.add"] = SlotAttributeAddMigrationThatFails
-    yield
-    tasks_module.MIGRATION_MAP.clear()
-    tasks_module.MIGRATION_MAP.update(original_map)
 
 
 @pytest.fixture
@@ -374,31 +404,31 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
 
         response = await client.schema.load(schemas=[schema_card_unique_name], branch=schema_change_dataset.branch_name)
 
-        card_ids = sorted(schema_change_dataset.card_ids)
-        assert response.errors == {
-            "data": None,
-            "errors": [
-                {
-                    "message": ",\n".join(
-                        [
-                            *(
-                                f"Node-level 'uniqueness_constraints' constraint violation on schema '{CARD_KIND}'. "
-                                f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
-                                f"The error relates to field name.value='{SHARED_CARD_NAME}'."
-                                for card_id in card_ids
-                            ),
-                            *(
-                                f"Attribute-level 'unique' constraint violation on schema '{CARD_KIND}'. "
-                                f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
-                                f"The error relates to field name='{SHARED_CARD_NAME}'."
-                                for card_id in card_ids
-                            ),
-                        ]
-                    ),
-                    "extensions": {"code": 422},
-                }
-            ],
-        }
+        [error] = response.errors["errors"]
+        assert response.errors == {"data": None, "errors": [{"message": error["message"], "extensions": {"code": 422}}]}
+        assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == [
+            (
+                f"attribute.unique.update on {CARD_KIND}.name failed. "
+                f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND}.",
+                sorted(
+                    f"Attribute-level 'unique' constraint violation on schema '{CARD_KIND}'. "
+                    f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
+                    f"The error relates to field name='{SHARED_CARD_NAME}'."
+                    for card_id in schema_change_dataset.card_ids
+                ),
+            ),
+            (
+                f"node.uniqueness_constraints.update on {CARD_KIND} failed. "
+                f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND} "
+                "(derived by schema processing).",
+                sorted(
+                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{CARD_KIND}'. "
+                    f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
+                    f"The error relates to field name.value='{SHARED_CARD_NAME}'."
+                    for card_id in schema_change_dataset.card_ids
+                ),
+            ),
+        ]
         assert await read_schema_change_history(db=db, branch=schema_change_dataset.branch_name) == history_before
         assert history_before.page.count == 2
 
@@ -496,11 +526,7 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
             }
 
         edges = result["InfrahubSchemaChange"]["edges"]
-        migration_pages = [
-            application["node"].pop("migrations")
-            for edge in edges
-            for application in edge["node"]["applications"]["edges"]
-        ]
+        migration_pages = [step["node"].pop("migrations") for edge in edges for step in edge["node"]["steps"]["edges"]]
         assert [page["count"] for page in migration_pages] == [2]
         records = [migration["node"] for page in migration_pages for migration in page["edges"]]
         assert records == [migration(position=0, kind="TestingPowerSlot"), migration(position=1, kind="TestingSlot")]
@@ -526,14 +552,20 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                             }
                         ],
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
+                                    "position": 0,
+                                    "direction": "DIRECT",
                                     "status": "APPLIED",
-                                    "branch": schema_change_dataset.branch_name,
-                                    "error": None,
+                                    "application": {
+                                        "type": "LOAD",
+                                        "status": "APPLIED",
+                                        "target_branch": schema_change_dataset.branch_name,
+                                        "error": None,
+                                    },
                                 }
                             }
                         ],
@@ -615,8 +647,9 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
         client: InfrahubClient,
         schema_change_dataset: SchemaChangeDataset,
         schema_slot_height: dict[str, Any],
-        failing_slot_attribute_add_migration: None,
+        fail_attribute_add_migration: Callable[[AttributeAddFailure], None],
     ) -> None:
+        fail_attribute_add_migration(AttributeAddFailure(kind=SLOT_KIND, error=SLOT_MIGRATION_FAILURE))
         branch_name = schema_change_dataset.branch_name
         branch = await registry.get_branch(db=db, branch=branch_name)
         registry_hash_before = registry.schema.get_schema_branch(name=branch_name).get_hash()
@@ -757,7 +790,82 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
             (f"00002_{CARD_SERIAL_SUMMARY}", 2, "APPLIED"),
         ]
 
-    async def test_step18_deleting_the_branch_deletes_its_records_including_the_failed_schema_change(
+    async def test_step18_operation_that_makes_an_attribute_unique_lists_its_stated_and_derived_migrations(
+        self,
+        client: InfrahubClient,
+        schema_change_dataset: SchemaChangeDataset,
+        schema_card_unique_serial: dict[str, Any],
+    ) -> None:
+        branch_name = schema_change_dataset.branch_name
+        # Each card gets its own serial, so that the data passes the validations of a unique serial.
+        for card_id, serial in zip(sorted(schema_change_dataset.card_ids), CARD_SERIALS, strict=True):
+            card = await client.get(kind=CARD_KIND, id=card_id, branch=branch_name)
+            card.serial.value = serial
+            await card.save()
+
+        response = await client.schema.load(schemas=[schema_card_unique_serial], branch=branch_name)
+        result = await client.execute_graphql(
+            query=LAST_SCHEMA_CHANGE_MIGRATIONS_BY_OPERATION_QUERY, branch_name=branch_name
+        )
+
+        assert (response.errors, response.schema_updated) == ({}, True)
+        unique_update = {
+            "migration_name": "attribute.unique.update",
+            "path": f"schema/{CARD_KIND}/{SERIAL_ATTRIBUTE}/unique",
+            "status": "APPLIED",
+        }
+        uniqueness_constraints_update = {
+            "migration_name": "node.uniqueness_constraints.update",
+            "path": f"schema/{CARD_KIND}/uniqueness_constraints",
+            "status": "APPLIED",
+        }
+        assert result["InfrahubSchemaChange"]["edges"] == [
+            {
+                "node": {
+                    "name": f"00006_{CARD_SERIAL_UNIQUE_SUMMARY}",
+                    "operations": {
+                        "count": 1,
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "ELEMENT_PROPERTY",
+                                    "kind": CARD_KIND,
+                                    "section": "ATTRIBUTES",
+                                    "element_name": SERIAL_ATTRIBUTE,
+                                    "property_name": "unique",
+                                    "value": True,
+                                    "previous_value": False,
+                                    "migrations": {
+                                        "count": 2,
+                                        "edges": [
+                                            {"cause": "STATED", "node": unique_update},
+                                            {"cause": "DERIVED", "node": uniqueness_constraints_update},
+                                        ],
+                                    },
+                                }
+                            }
+                        ],
+                    },
+                    "steps": {
+                        "count": 1,
+                        "edges": [
+                            {
+                                "node": {
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {
+                                        "count": 2,
+                                        "edges": [{"node": unique_update}, {"node": uniqueness_constraints_update}],
+                                    },
+                                }
+                            }
+                        ],
+                    },
+                }
+            }
+        ]
+
+    async def test_step19_deleting_the_branch_deletes_its_records_including_the_failed_schema_change(
         self, db: InfrahubDatabase, client: InfrahubClient, schema_change_dataset: SchemaChangeDataset
     ) -> None:
         branch_name = schema_change_dataset.branch_name
@@ -770,6 +878,7 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
             SchemaChangeStatus.APPLIED,
             SchemaChangeStatus.APPLIED,
             SchemaChangeStatus.FAILED,
+            SchemaChangeStatus.APPLIED,
             SchemaChangeStatus.APPLIED,
         ]
         first_parent = branch_history.page.entries[0].parent
@@ -786,7 +895,7 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
         assert await read_branch_schema_change_records(db=db, branch="main") == main_records
         assert await count_schema_change_records(db=db) == len(main_records)
 
-    async def test_step19_query_on_main_returns_the_schema_change_of_main_after_the_deletion(
+    async def test_step20_query_on_main_returns_the_schema_change_of_main_after_the_deletion(
         self, client: InfrahubClient
     ) -> None:
         result = await client.execute_graphql(query=SCHEMA_CHANGES_QUERY, branch_name="main")

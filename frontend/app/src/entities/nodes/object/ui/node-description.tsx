@@ -21,13 +21,13 @@ export function NodeDescription({ node, className, ...props }: ObjectInlineDispl
   return (
     <div className={classNames("flex flex-col text-sm", className)} {...props}>
       <div className="flex items-center gap-1">
-        <Icon icon={getSchemaIcon(schema)} className="text-subtle-muted text-xs" />
+        <Icon icon={getSchemaIcon(schema)} className="text-xs text-subtle-muted" />
         {schemaLabel}
       </div>
 
       <Link
         to={getObjectDetailsUrl(node.__typename, node.id)}
-        className="font-medium text-custom-blue-800 hover:underline"
+        className="text-custom-blue-800 font-medium hover:underline"
       >
         {getNodeLabel(node)}
       </Link>

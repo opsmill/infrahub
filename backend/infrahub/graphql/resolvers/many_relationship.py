@@ -8,6 +8,7 @@ from infrahub.core.constants import (
     RelationshipHierarchyDirection,
     ValidatorConclusion,
 )
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.order import AttributeValuePriority, OrderModel
@@ -33,7 +34,8 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, grouped_attribute_read_policy: GroupedAttributeReadPolicy) -> None:
+        self._grouped_attribute_read_policy = grouped_attribute_read_policy
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
 
     async def get_descendant_ids(
@@ -131,14 +133,15 @@ class ManyRelationshipResolver:
         """
         # Extract the Infrahub schema by inspecting the GQL Schema
 
-        node_schema: MainSchemaTypes = info.parent_type.graphene_type._meta.schema  # type: ignore[attr-defined]
+        node_schema: MainSchemaTypes = info.parent_type.graphene_type._meta.schema
 
         graphql_context: GraphqlContext = info.context
 
         # Extract the name of the fields in the GQL query
         fields = extract_graphql_fields(info=info)
         edges = fields.get("edges", {})
-        node_fields = edges.get("node", {})
+        # Without a selection of `node`, the read of the peers asks for no attribute: an empty selection reads them all.
+        node_fields = edges.get("node") or {"id": None}
         property_fields = edges.get("properties", {})
         metadata_fields = {
             "node_metadata": edges.get("node_metadata", {}),
@@ -150,7 +153,25 @@ class ManyRelationshipResolver:
 
         filters = build_peer_filters(field_name=info.field_name, arguments=kwargs)
 
-        response: dict[str, Any] = {"edges": [], "count": None}
+        response: dict[str, Any] = {
+            "edges": [],
+            "count": None,
+            # The edges of descendants hold other keys, so an early read of this key would split their batch.
+            "ownership": graphql_context.ownership_resolver.field_reference(
+                context=graphql_context,
+                schema=node_schema,
+                node_id=parent["id"],
+                field_name=info.field_name,
+                load="ownership" in fields or ("ownership" in edges and not include_descendants),
+            ),
+            "sources": graphql_context.ownership_resolver.field_sources_reference(
+                context=graphql_context,
+                schema=node_schema,
+                node_id=parent["id"],
+                field_name=info.field_name,
+                load="sources" in fields or ("sources" in edges and not include_descendants),
+            ),
+        }
 
         # Extract the schema of the node on the other end of the relationship from the GQL Schema
         node_rel = node_schema.get_relationship(info.field_name)
@@ -183,7 +204,7 @@ class ManyRelationshipResolver:
             )
             response["count"] = peer_count
 
-        if not node_fields:
+        if not edges:
             return response
 
         schema_branch = graphql_context.db.schema.get_schema_branch(name=graphql_context.branch.name)
@@ -237,7 +258,13 @@ class ManyRelationshipResolver:
                     fields=node_fields,
                     related_node_ids=graphql_context.related_node_ids,
                 )
-                entry: dict[str, dict[str, Any]] = {"node": {}, "properties": {}}
+                # The owners of the field apply to each of its links, and a descendant holds its own links.
+                entry: dict[str, Any] = {
+                    "node": {},
+                    "properties": {},
+                    "ownership": response["ownership"] and {**response["ownership"], "node_id": rel.node_id},
+                    "sources": response["sources"] and {**response["sources"], "node_id": rel.node_id},
+                }
                 for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
                     value = node.pop(key, None)
                     if value:
@@ -291,6 +318,7 @@ class ManyRelationshipResolver:
                 fetch_peers=True,
                 include_metadata=include_metadata,
                 order=order,
+                grouped_attribute_read_policy=self._grouped_attribute_read_policy,
             )
             if not objs:
                 return None
@@ -326,7 +354,9 @@ class ManyRelationshipResolver:
         if query_params in self._data_loader_instances:
             loader = self._data_loader_instances[query_params]
         else:
-            loader = PeerRelationshipsDataLoader(db=db, query_params=query_params)
+            loader = PeerRelationshipsDataLoader(
+                db=db, query_params=query_params, grouped_attribute_read_policy=self._grouped_attribute_read_policy
+            )
             self._data_loader_instances[query_params] = loader
         all_peer_rels = []
         for node_id in ids:

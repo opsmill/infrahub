@@ -267,7 +267,7 @@ class RelationshipProfileRemovalConstraint(RelationshipManagerConstraintInterfac
             await self._check_profile_peers_removal(relm=relm, profile_schema=node_schema, profile=node)
 
     async def validate_profile_deletion(self, profile: Node, profile_schema: ProfileSchema) -> None:
-        related_nodes_rels = await profile.related_nodes.get_relationships(db=self.db)  # type: ignore[attr-defined]
+        related_nodes_rels = await profile.related_nodes.get_relationships(db=self.db)
         related_node_ids = [rel.peer_id for rel in related_nodes_rels if rel.peer_id]
 
         if not related_node_ids:

@@ -40,7 +40,7 @@ export function NumberPoolDivisionInvalid({ pool, cause }: NumberPoolDivisionInv
         </span>
         <Col className="items-center gap-1">
           <h2 className="font-medium">Cannot open this allocation scope</h2>
-          <p className="max-w-md text-pretty text-foreground-muted text-sm">
+          <p className="max-w-md text-sm text-pretty text-foreground-muted">
             {describeCause(cause, fields)}
           </p>
         </Col>

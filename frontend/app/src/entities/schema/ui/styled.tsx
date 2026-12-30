@@ -43,7 +43,7 @@ export const AccordionStyled = ({
           </div>
         </div>
 
-        {description && <p className="font-normal text-foreground-muted text-xs">{description}</p>}
+        {description && <p className="text-xs font-normal text-foreground-muted">{description}</p>}
       </h4>
     }
     className="rounded-sm bg-card p-3 shadow-card"
@@ -106,7 +106,7 @@ export const PropertyRow = ({
 
 export const PropertyTitle = ({ title }: { title: string }) => {
   return (
-    <dl className="flex items-start justify-between gap-4 p-2 py-3 font-semibold text-sm">
+    <dl className="flex items-start justify-between gap-4 p-2 py-3 text-sm font-semibold">
       <dt>{title}</dt>
     </dl>
   );
@@ -138,7 +138,7 @@ export const TabPanelStyled = ({ className, ...props }: TabPanelProps) => {
   );
 };
 
-export const NullDisplay = () => <div className="text-subtle-muted text-xs">null</div>;
+export const NullDisplay = () => <div className="text-xs text-subtle-muted">null</div>;
 
 export const SchemaKindDisplay = ({
   kinds,

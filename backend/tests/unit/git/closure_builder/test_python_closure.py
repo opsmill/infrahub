@@ -5,6 +5,7 @@ from pathlib import Path
 
 from git import Repo
 from infrahub_sdk.schema.repository import (
+    InfrahubCheckDefinitionConfig,
     InfrahubGeneratorDefinitionConfig,
     InfrahubPythonTransformConfig,
     InfrahubWatchConfig,
@@ -32,6 +33,12 @@ def _generator_config(
         targets="some_group",
         watch=watch,
     )
+
+
+def _check_config(
+    *, name: str, file_path: str, watch: InfrahubWatchConfig | None = None
+) -> InfrahubCheckDefinitionConfig:
+    return InfrahubCheckDefinitionConfig(name=name, file_path=Path(file_path), targets="some_group", watch=watch)
 
 
 def _init_repo(root: Path, *, gitignore: str = "") -> Repo:
@@ -157,6 +164,35 @@ def test_generator_closure_is_the_entry_file_only(tmp_path: Path) -> None:
     )
 
     assert result.dependencies == ("generators/widget/main.py",)
+    assert result.complete is True
+    assert result.unresolved == ()
+
+
+def test_supports_check_definition_config() -> None:
+    assert PythonClosure().supports(_check_config(name="check", file_path="checks/interfaces/main.py")) is True
+
+
+def test_check_closure_is_its_python_file_and_its_watch_files(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path)
+    _write(tmp_path, "checks/interfaces/main.py", "# entry\n")
+    _write(tmp_path, "checks/interfaces/unrelated.py", "# unrelated\n")
+    _write(tmp_path, "lib/helpers.py", "# helper\n")
+    _write(tmp_path, "data/limits.yml", "max: 1\n")
+    _track(repo, "checks/interfaces/main.py", "checks/interfaces/unrelated.py", "lib/helpers.py", "data/limits.yml")
+    check_config = _check_config(
+        name="interfaces",
+        file_path="checks/interfaces/main.py",
+        watch=InfrahubWatchConfig(files=["lib/", "data/limits.yml"]),
+    )
+
+    result = union_watch_files(
+        result=PythonClosure().build(transform_config=check_config, worktree_root=tmp_path),
+        transform_config=check_config,
+        worktree_root=tmp_path,
+        logger=logging.getLogger(__name__),
+    )
+
+    assert result.dependencies == ("checks/interfaces/main.py", "data/limits.yml", "lib/helpers.py")
     assert result.complete is True
     assert result.unresolved == ()
 

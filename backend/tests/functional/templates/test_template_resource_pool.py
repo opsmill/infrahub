@@ -27,7 +27,7 @@ mutation CreateDeviceFromTemplate($name: String!, $template_id: String!) {
     InfraDeviceCreate(
         data: {
             name: { value: $name }
-            object_template: { id: $template_id }
+            object_template: { peer: { id: $template_id } }
         }
     ) {
         ok
@@ -41,7 +41,7 @@ mutation CreateRackFromTemplate($name: String!, $template_id: String!) {
     InfraRackCreate(
         data: {
             name: { value: $name }
-            object_template: { id: $template_id }
+            object_template: { peer: { id: $template_id } }
         }
     ) {
         ok
@@ -219,8 +219,8 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                 InfraDeviceCreate(
                     data: {
                         name: { value: $name }
-                        object_template: { id: $template_id }
-                        primary_address: { id: $address_id }
+                        object_template: { peer: { id: $template_id } }
+                        primary_address: { peer: { id: $address_id } }
                     }
                 ) {
                     ok
@@ -276,8 +276,8 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                     TemplateInfraDeviceCreate(
                         data: {
                             template_name: { value: "device-both-relationships" }
-                            primary_address: { id: $address_id }
-                            primary_address_from_resource_pool: { id: $pool_id }
+                            primary_address: { peer: { id: $address_id } }
+                            primary_address_from_resource_pool: { peer: { id: $pool_id } }
                         }
                     ) {
                         ok
@@ -308,7 +308,7 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                     TemplateInfraDeviceUpdate(
                         data: {
                             id: $id
-                            primary_address_from_resource_pool: { id: $pool_id }
+                            primary_address_from_resource_pool: { peer: { id: $pool_id } }
                         }
                     ) {
                         ok
@@ -337,7 +337,7 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                     TemplateInfraDeviceUpdate(
                         data: {
                             id: $id
-                            primary_address: { id: $address_id }
+                            primary_address: { peer: { id: $address_id } }
                         }
                     ) {
                         ok
@@ -365,8 +365,8 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                 TemplateInfraDeviceUpdate(
                     data: {
                         id: $id
-                        primary_address_from_resource_pool: null
-                        primary_address: { id: $address_id }
+                        primary_address_from_resource_pool: { peer: null }
+                        primary_address: { peer: { id: $address_id } }
                     }
                 ) {
                     ok
@@ -397,8 +397,8 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                 TemplateInfraDeviceUpdate(
                     data: {
                         id: $id
-                        primary_address: null
-                        primary_address_from_resource_pool: { id: $pool_id }
+                        primary_address: { peer: null }
+                        primary_address_from_resource_pool: { peer: { id: $pool_id } }
                     }
                 ) {
                     ok
@@ -480,7 +480,7 @@ class TestTemplateResourcePoolCreation(TestInfrahubApp):
                     TemplateInfraDeviceCreate(
                         data: {
                             template_name: { value: "device-from-pool-blocked" }
-                            primary_address: { from_pool: { id: $pool_id } }
+                            primary_address: { peer: { from_pool: { id: $pool_id } } }
                         }
                     ) {
                         ok
@@ -605,7 +605,7 @@ class TestTemplateNumberPoolAttributes(TestInfrahubApp):
                 InfraRackCreate(
                     data: {
                         name: { value: $name }
-                        object_template: { id: $template_id }
+                        object_template: { peer: { id: $template_id } }
                         slot_id: { value: $slot_id }
                     }
                 ) {
@@ -672,7 +672,7 @@ class TestTemplateNumberPoolAttributes(TestInfrahubApp):
                     data: {
                         id: $id
                         slot_id: { value: $slot_id }
-                        slot_id_from_resource_pool: null
+                        slot_id_from_resource_pool: { peer: null }
                     }
                 ) {
                     ok
@@ -708,7 +708,7 @@ class TestTemplateNumberPoolAttributes(TestInfrahubApp):
                     data: {
                         id: $id
                         slot_id: { value: null }
-                        slot_id_from_resource_pool: { id: $pool_id }
+                        slot_id_from_resource_pool: { peer: { id: $pool_id } }
                     }
                 ) {
                     ok

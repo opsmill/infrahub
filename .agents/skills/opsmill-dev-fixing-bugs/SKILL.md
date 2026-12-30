@@ -155,7 +155,7 @@ issues as separate commits (do NOT amend previous commits):
    `prettier --write`). If formatting changed source files, re-run the later phases.
 2. **Regenerate** any generated artifacts the project maintains (schemas, GraphQL/OpenAPI
    codegen, docs) if such tasks exist.
-3. **Lint** (e.g. `ruff`, `mypy`/`ty`, `eslint`/`biome`, markdown/yaml/prose linters) as the
+3. **Lint** (e.g. `ruff`, `ty`, `eslint`/`biome`, markdown/yaml/prose linters) as the
    project defines.
 4. **Unit tests** for the affected area (e.g. `uv run invoke backend.test-unit`,
    `npm run test`). Run the broader suite the project expects for a change of this size.

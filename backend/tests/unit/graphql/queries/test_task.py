@@ -16,6 +16,7 @@ from infrahub.task_manager.flow_run.models import (
     FlowRunQueryResult,
     RelatedNodeInfo,
 )
+from infrahub.workflows.constants import WorkflowType
 
 TIMESTAMP = DateTime(2024, 1, 2, 3, 4, 5, tzinfo=UTC)
 
@@ -66,6 +67,7 @@ class TestFlowRunConnectionSerializer:
             branch="main",
             related_nodes=related,
             workflow_name="my_workflow",
+            workflow_type=WorkflowType.INTERNAL,
             progress=0.42,
             logs=[log],
         )
@@ -83,6 +85,7 @@ class TestFlowRunConnectionSerializer:
             "branch": "main",
             "tags": ["t1", "t2"],
             "workflow": "my_workflow",
+            "workflow_type": WorkflowType.INTERNAL,
             "available_actions": [],
             "related_node": "node-1",
             "related_node_kind": "TestThing",
@@ -163,6 +166,7 @@ class TestFlowRunConnectionSerializer:
         ]
 
         assert node["conclusion"] == TaskConclusion.UNKNOWN.value
+        assert node["workflow_type"] is None
         assert node["related_node"] is None
         assert node["related_node_kind"] is None
         assert node["related_nodes"] == []

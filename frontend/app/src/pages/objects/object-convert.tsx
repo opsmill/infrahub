@@ -27,9 +27,7 @@ function ObjectConvertPage() {
 
   return (
     <RequireObjectPermissions objectKind={schema.kind!} loadingClassName="h-page-body">
-      {({ permission }) => {
-        return <ObjectConvert objectSchema={schema} objectId={objectId} permission={permission} />;
-      }}
+      {() => <ObjectConvert objectSchema={schema} objectId={objectId} />}
     </RequireObjectPermissions>
   );
 }

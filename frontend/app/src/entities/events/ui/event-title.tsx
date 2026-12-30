@@ -13,7 +13,7 @@ import { StandardEventTitle } from "@/entities/events/ui/standard-events/standar
 import { PROPOSED_CHANGE_EVENTS } from "@/entities/proposed-changes/domain/model/proposed-change-events";
 
 const EventName = ({ name }: { name: string }) => {
-  return <span className="flex items-center text-foreground-muted text-sm">{name}</span>;
+  return <span className="flex items-center text-sm text-foreground-muted">{name}</span>;
 };
 
 interface EventTitleProps {

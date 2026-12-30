@@ -95,7 +95,7 @@ const ListItems = ({
           <Badge
             key={item}
             className={classNames(
-              "gap-1.5 py-0 font-normal text-sm",
+              "gap-1.5 py-0 text-sm font-normal",
               disabled && "cursor-not-allowed opacity-70"
             )}
           >

@@ -13,6 +13,7 @@ import {
   type SeparatorProps as AriaSeparatorProps,
   SubmenuTrigger as AriaSubmenuTrigger,
   Collection,
+  Text,
 } from "react-aria-components";
 import { cn, tv, type VariantProps } from "tailwind-variants";
 
@@ -24,9 +25,9 @@ export const SubmenuTrigger = AriaSubmenuTrigger;
 
 const menuItemStyles = tv({
   base: [
-    "flex min-w-40 cursor-pointer select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-sm text-subtle outline-hidden",
+    "flex min-w-40 cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-sm text-subtle outline-hidden select-none",
     "data-disabled:pointer-events-none data-disabled:opacity-50",
-    "[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   ],
   variants: {
     variant: {
@@ -82,11 +83,14 @@ export function Menu<T extends object>({
 export interface MenuItemProps extends AriaMenuItemProps {
   tooltip?: TooltipProps["message"];
   side?: TooltipProps["placement"];
+  /** Show `tooltip` on an enabled item too, on hover and on keyboard focus; by default only a disabled item shows it. */
+  showTooltipWhenEnabled?: boolean;
 }
 
 export function MenuItem({
   tooltip,
   side,
+  showTooltipWhenEnabled,
   children,
   className,
   textValue,
@@ -97,6 +101,7 @@ export function MenuItem({
       <MenuItemWithTooltip
         tooltip={tooltip}
         side={side}
+        showTooltipWhenEnabled={showTooltipWhenEnabled}
         className={className}
         textValue={textValue ?? (typeof children === "string" ? children : undefined)}
         {...props}
@@ -142,7 +147,7 @@ export function MenuSection<T extends object>({
 }: MenuSectionProps<T>) {
   return (
     <AriaMenuSection className={cn("flex flex-col", className)} {...props}>
-      {title && <AriaHeader className="mb-0.5 px-1 text-subtle/80 text-xs">{title}</AriaHeader>}
+      {title && <AriaHeader className="mb-0.5 px-1 text-xs text-subtle/80">{title}</AriaHeader>}
       <Collection items={props.items}>{children}</Collection>
     </AriaMenuSection>
   );
@@ -153,11 +158,14 @@ interface MenuItemWithTooltipProps extends MenuItemProps {}
 function MenuItemWithTooltip({
   tooltip,
   side = "left",
+  showTooltipWhenEnabled,
   isDisabled,
   className,
   children,
   ...props
 }: MenuItemWithTooltipProps) {
+  const [isHoverOpen, setIsHoverOpen] = React.useState(false);
+
   return (
     <MenuItem
       isDisabled={isDisabled}
@@ -165,16 +173,27 @@ function MenuItemWithTooltip({
       {...props}
     >
       {(renderProps) => (
-        <Tooltip
-          message={isDisabled ? tooltip : undefined}
-          placement={side}
-          className="z-100001"
-          nonInteractiveTrigger
-        >
-          <span className="flex w-full items-center gap-[inherit]">
-            {typeof children === "function" ? children(renderProps) : children}
-          </span>
-        </Tooltip>
+        <>
+          <Tooltip
+            message={isDisabled || showTooltipWhenEnabled ? tooltip : undefined}
+            placement={side}
+            className="z-100001"
+            nonInteractiveTrigger
+            // Focus-visible, not focused: react-aria focuses an item on hover, which would skip the hover delay.
+            isOpen={showTooltipWhenEnabled ? isHoverOpen || renderProps.isFocusVisible : undefined}
+            onOpenChange={showTooltipWhenEnabled ? setIsHoverOpen : undefined}
+          >
+            <span className="flex w-full items-center gap-[inherit]">
+              {typeof children === "function" ? children(renderProps) : children}
+            </span>
+          </Tooltip>
+          {showTooltipWhenEnabled && (
+            // Hidden rather than visually hidden, so the text is read as the description and not appended to the item's name.
+            <Text slot="description" hidden>
+              {tooltip}
+            </Text>
+          )}
+        </>
       )}
     </MenuItem>
   );

@@ -72,9 +72,9 @@ class IPNodesToReconcile:
         if not node:
             return set()
         child_uuids = set()
-        child_prefix_rels = await node.children.get_relationships(db=db, force_refresh=False)  # type: ignore[attr-defined]
+        child_prefix_rels = await node.children.get_relationships(db=db, force_refresh=False)
         child_uuids |= {cpr.get_peer_id() for cpr in child_prefix_rels}
-        child_address_rels = await node.ip_addresses.get_relationships(db=db, force_refresh=False)  # type: ignore[attr-defined]
+        child_address_rels = await node.ip_addresses.get_relationships(db=db, force_refresh=False)
         child_uuids |= {car.get_peer_id() for car in child_address_rels}
         return child_uuids
 
@@ -158,9 +158,9 @@ class IpamReconciler:
         node_kinds = {node.get_kind()} | set(node.get_schema().inherit_from)
         is_prefix = False
         if InfrahubKind.IPADDRESS in node_kinds:
-            rel_manager: RelationshipManager = node.ip_prefix  # type: ignore[attr-defined]
+            rel_manager: RelationshipManager = node.ip_prefix
         elif InfrahubKind.IPPREFIX in node_kinds:
-            rel_manager = node.parent  # type: ignore[attr-defined]
+            rel_manager = node.parent
             is_prefix = True
         else:
             return
@@ -168,7 +168,7 @@ class IpamReconciler:
         await rel_manager.update(db=self.db, data=new_parent_uuid)
         if not is_prefix:
             return
-        node.is_top_level.value = new_parent_uuid is None  # type: ignore[attr-defined]
+        node.is_top_level.value = new_parent_uuid is None
 
     async def update_node(self, reconcile_nodes: IPNodesToReconcile) -> set[str]:
         await self._update_node_parent(

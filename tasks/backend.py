@@ -34,9 +34,12 @@ COMPONENT_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/component"
 # Shard names are labels, not a taxonomy: contents are balanced from measured CI
 # durations so the jobs finish together, which is why suites unrelated to a shard's
 # name sit in it. The catch-all is the one that grows; rebalance when it pulls ahead.
+#
+# Other repositories reuse these shards: announce any shard change to the Infrahub Enterprise maintainers.
 COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
     "graphql": ["graphql", "pools"],
-    "core-diff": ["core/diff", "core/migrations", "core/changelog", "merge_recompute_coalescing"],
+    "core-diff": ["core/diff", "core/changelog", "merge_recompute_coalescing", "api"],
+    "core-migrations": ["core/migrations", "core/ownership"],
     "core-schema": [
         "core/schema",
         "core/schema_manager",
@@ -48,7 +51,6 @@ COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
         "core/hierarchy",
         "core/graph",
         "core/merge",
-        "api",
         "computed_attribute",
     ],
     "resource-manager-git": ["core/resource_manager", "graphql/resource_manager", "git"],
@@ -175,21 +177,10 @@ def ty(context: Context) -> None:
 
 
 @task
-def mypy(context: Context) -> None:
-    """Run mypy type checking against backend Python files."""
-    print(f" - [{NAMESPACE}] Check code with mypy")
-    exec_cmd = f"uv run mypy --show-error-codes {MAIN_DIRECTORY}"
-
-    with context.cd(ESCAPED_REPO_PATH):
-        context.run(exec_cmd)
-
-
-@task
 def lint(context: Context) -> None:
-    """Run all backend linters (ruff, ty, mypy)."""
+    """Run all backend linters (ruff, ty)."""
     ruff(context)
     ty(context)
-    mypy(context)
 
     print(f" - [{NAMESPACE}] All tests have passed!")
 
@@ -249,10 +240,10 @@ def validate_component_shards(context: Context) -> None:
 
 @task(help={"coverage": "Measure code coverage; pass --no-coverage for a faster run that reports none."})
 def test_unit(context: Context, coverage: bool = True) -> Result | None:
-    """Run backend unit tests."""
+    """Run backend and Invoke task unit tests."""
     with context.cd(ESCAPED_REPO_PATH):
         coverage_option = " --cov=infrahub" if coverage else ""
-        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit"
+        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit tests/unit/tasks"
         print(f"{exec_cmd}")
         return execute_command(context=context, command=f"{exec_cmd}")
 
@@ -952,7 +943,14 @@ class SdkSchemaGenerator:
     def __init__(self, context: Context) -> None:
         from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-        from infrahub.core.constants import ComputedAttributeKind, UpdateSupport, Visibility
+        from infrahub.core.constants import (
+            NAME_REGEX,
+            NAMESPACE_REGEX,
+            NODE_NAME_REGEX,
+            ComputedAttributeKind,
+            UpdateSupport,
+            Visibility,
+        )
         from infrahub.core.schema.definitions.internal import (
             SchemaAttribute,
             attribute_schema,
@@ -1002,6 +1000,26 @@ class SdkSchemaGenerator:
         attribute_state = next(attribute for attribute in attribute_schema.attributes if attribute.name == "state")
         self.dropdown_choice_write_fields = [
             attribute_state.model_copy(update={"description": "Expected state of the choice after loading the schema"})
+        ]
+
+        self.kind_migrate_entry_fields = [
+            self._field(
+                "name",
+                "Text",
+                "Previous name of the node or generic; defaults to the current name when not set.",
+                optional=True,
+                regex=NODE_NAME_REGEX,
+            ),
+            self._field(
+                "namespace",
+                "Text",
+                "Previous namespace of the node or generic; defaults to the current namespace when not set.",
+                optional=True,
+                regex=NAMESPACE_REGEX,
+            ),
+        ]
+        self.element_migrate_entry_fields = [
+            self._field("name", "Text", "Previous name of the attribute or relationship.", regex=NAME_REGEX),
         ]
 
         self.list_parameters_fields = [
@@ -1308,6 +1326,16 @@ class SdkSchemaGenerator:
                 + (self.dropdown_choice_write_fields if minimum is Visibility.WRITE else []),
             },
             {
+                "class_name": f"KindMigrateEntry{suffix}",
+                "parent": "BaseModel",
+                "attributes": self.kind_migrate_entry_fields,
+            },
+            {
+                "class_name": f"ElementMigrateEntry{suffix}",
+                "parent": "BaseModel",
+                "attributes": self.element_migrate_entry_fields,
+            },
+            {
                 "class_name": f"ComputedAttributeUser{suffix}",
                 "parent": "BaseModel",
                 "attributes": self.computed_user_fields,
@@ -1401,7 +1429,7 @@ class SdkSchemaGenerator:
     def _value_model_read_only_fields(self, write_names: dict[str, set[str]]) -> dict[str, set[str]]:
         """Non-settable fields of the value models, taken from their internal counterparts.
 
-        The parameters, choice, computed-attribute and extension models are declared in this
+        The parameters, choice, migrate entry, computed-attribute and extension models are declared in this
         generator rather than derived from internal.py, so they omit the bookkeeping fields every
         internal schema model carries (``id``, ``state``; a choice declares ``state``, which removes
         it when set to absent) and each computed-attribute variant omits
@@ -1412,10 +1440,13 @@ class SdkSchemaGenerator:
         from infrahub.core.schema import attribute_parameters as parameters_module
         from infrahub.core.schema.computed_attribute import ComputedAttribute
         from infrahub.core.schema.dropdown import DropdownChoice
+        from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 
         suffix = "Write"
         internal_counterparts: dict[str, Any] = {
             f"DropdownChoice{suffix}": DropdownChoice,
+            f"KindMigrateEntry{suffix}": KindMigrateEntry,
+            f"ElementMigrateEntry{suffix}": ElementMigrateEntry,
             f"NumberPoolRange{suffix}": parameters_module.NumberPoolRangeParameters,
             f"SchemaExtension{suffix}": SchemaExtension,
             f"NodeExtension{suffix}": NodeExtensionSchema,

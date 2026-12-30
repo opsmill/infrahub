@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub_sdk.schema.repository import InfrahubGeneratorDefinitionConfig, InfrahubPythonTransformConfig
+from infrahub_sdk.schema.repository import (
+    InfrahubCheckDefinitionConfig,
+    InfrahubGeneratorDefinitionConfig,
+    InfrahubPythonTransformConfig,
+)
 
 from infrahub.git.closure_builder.canonicalizer import canonicalize_path
 from infrahub.git.closure_builder.result import ClosureResult
@@ -17,7 +21,7 @@ class PythonClosure:
     """Compute a Python source's dependency closure as the single file it points at.
 
     Handles any Python-backed config that exposes a ``file_path`` and a ``name``:
-    Python transforms and generator definitions alike. Only the file named by
+    Python transforms, generator definitions and check definitions alike. Only the file named by
     ``file_path`` is auto-detected. Sitting next to that file is not evidence of being
     an input to it - a directory commonly holds several unrelated sources, each with
     its own queries and helpers - so siblings stay out of the closure and editing one
@@ -32,11 +36,16 @@ class PythonClosure:
     """
 
     def supports(self, transform_config: TransformConfig) -> bool:
-        return isinstance(transform_config, (InfrahubPythonTransformConfig, InfrahubGeneratorDefinitionConfig))
+        return isinstance(
+            transform_config,
+            (InfrahubPythonTransformConfig, InfrahubGeneratorDefinitionConfig, InfrahubCheckDefinitionConfig),
+        )
 
     def build(
         self,
-        transform_config: InfrahubPythonTransformConfig | InfrahubGeneratorDefinitionConfig,
+        transform_config: InfrahubPythonTransformConfig
+        | InfrahubGeneratorDefinitionConfig
+        | InfrahubCheckDefinitionConfig,
         worktree_root: Path,  # noqa: ARG002
     ) -> ClosureResult:
         entry_path = canonicalize_path(str(transform_config.file_path))

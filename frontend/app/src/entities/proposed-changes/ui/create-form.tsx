@@ -30,8 +30,8 @@ import {
 import { Input } from "@/shared/components/ui/input";
 import { QSP } from "@/shared/config/qsp";
 
-import { branchesState } from "@/entities/branches/stores";
 import { branchesToSelectOptions } from "@/entities/branches/ui/branches-to-select-options";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import type { Node } from "@/entities/nodes/getObjectItemDisplayValue";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
 import {
@@ -45,7 +45,7 @@ import { PcStateButton } from "./action-button/pc-state-button";
 
 export const ProposedChangeCreateForm = () => {
   const [sourceBranch] = useQueryState(QSP.SOURCE_BRANCH);
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
   const defaultBranch = branches.find((branch) => branch.is_default);
   const sourceBranches = branches.filter(
     (branch) => !branch.is_default && branch.status !== BranchStatus.MERGED
@@ -138,7 +138,7 @@ export const ProposedChangeCreateForm = () => {
 
           <Icon
             icon="mdi:arrow-bottom"
-            className="shrink-0 text-subtle-muted text-xl md:mt-8 md:-rotate-90"
+            className="shrink-0 text-xl text-subtle-muted md:mt-8 md:-rotate-90"
           />
 
           <FormField
@@ -208,7 +208,7 @@ export const ProposedChangeCreateForm = () => {
       />
 
       {error && (
-        <div className="rounded-md bg-danger-surface p-4 text-danger text-sm">
+        <div className="rounded-md bg-danger-surface p-4 text-sm text-danger">
           {(error as Error).message}
         </div>
       )}

@@ -7,12 +7,13 @@ import yaml
 from infrahub_sdk import InfrahubClient
 from infrahub_sdk.exceptions import GraphQLError
 from infrahub_sdk.schema.main import AttributeKind, AttributeSchema, NodeSchema, SchemaRoot
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 from infrahub_sdk.testing.schemas.car_person import (
     NAMESPACE,
     TESTING_PERSON,
     SchemaCarPerson,
 )
+
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 
@@ -23,11 +24,22 @@ query {
       node {
         summary
         status
-        applications {
+        operations {
+          edges {
+            node {
+              position
+              operation_type
+              kind
+              migrations { count edges { cause node { migration_name schema_kind status } } }
+            }
+          }
+        }
+        steps {
           count
           edges {
             node {
               status
+              application { status }
               migrations { count edges { node { migration_name schema_kind status } } }
             }
           }
@@ -38,14 +50,10 @@ query {
 }
 """
 
-pytestmark = pytest.mark.shard_b
+CURRENT_DIRECTORY = Path(__file__).parent.resolve()
 
 
-class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
-    @pytest.fixture(scope="class")
-    def infrahub_version(self) -> str:
-        return "local"
-
+class TestSchemaMigrations(TestInfrahubSharedStack, SchemaCarPerson):
     @pytest.fixture(scope="class")
     def schema_person_mandatory_age(self, schema_person_base: NodeSchema) -> NodeSchema:
         schema_person = schema_person_base.model_copy(deep=True)
@@ -70,7 +78,6 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
         self, default_branch: str, client: InfrahubClient, schema_base: SchemaRoot
     ) -> None:
         await client.schema.wait_until_converged(branch=default_branch)
-        # Validate that the schema is in sync after initial startup
         assert await self.schema_in_sync(client=client, branch=default_branch)
         resp = await client.schema.load(
             schemas=[schema_base.to_schema_dict()], branch=default_branch, wait_until_converged=True
@@ -119,12 +126,37 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                 "node": {
                     "summary": "networkinterface_remove",
                     "status": "APPLIED",
-                    "applications": {
+                    "operations": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "NODE_REMOVE",
+                                    "kind": "NetworkInterface",
+                                    "migrations": {
+                                        "count": 1,
+                                        "edges": [
+                                            {
+                                                "cause": "STATED",
+                                                "node": {
+                                                    "migration_name": "node.remove",
+                                                    "schema_kind": "NetworkInterface",
+                                                    "status": "APPLIED",
+                                                },
+                                            }
+                                        ],
+                                    },
+                                }
+                            }
+                        ]
+                    },
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
                                     "status": "APPLIED",
+                                    "application": {"status": "APPLIED"},
                                     "migrations": {
                                         "count": 1,
                                         "edges": [
@@ -147,9 +179,37 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                 "node": {
                     "summary": "networkdevice_add_and_1_more",
                     "status": "APPLIED",
-                    "applications": {
+                    "operations": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "NODE_ADD",
+                                    "kind": "NetworkDevice",
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            },
+                            {
+                                "node": {
+                                    "position": 1,
+                                    "operation_type": "NODE_ADD",
+                                    "kind": "NetworkInterface",
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            },
+                        ]
+                    },
+                    "steps": {
                         "count": 1,
-                        "edges": [{"node": {"status": "APPLIED", "migrations": {"count": 0, "edges": []}}}],
+                        "edges": [
+                            {
+                                "node": {
+                                    "status": "APPLIED",
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            }
+                        ],
                     },
                 }
             },

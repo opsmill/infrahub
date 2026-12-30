@@ -7,6 +7,7 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.manager import NodeManager
+from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.ip_prefix_pool import CoreIPPrefixPool
 from infrahub.core.query.relationship import RelationshipGetPeerQuery
@@ -48,7 +49,6 @@ async def test_relationship_init_w_node_property(
     db: InfrahubDatabase,
     default_branch: Branch,
     first_account: Node,
-    second_account: Node,
     tag_blue_main: Node,
     person_jack_main: Node,
     branch: Branch,
@@ -62,7 +62,6 @@ async def test_relationship_init_w_node_property(
         source_kind=person_jack_main.get_kind(),
         node=person_jack_main,
         source=first_account,
-        owner=second_account,
     )
 
     assert rel.schema == rel_schema
@@ -71,7 +70,6 @@ async def test_relationship_init_w_node_property(
     assert rel.node_id == person_jack_main.id
     assert await rel.get_node(db=db) == person_jack_main
     assert rel.source_id == first_account.id
-    assert rel.owner_id == second_account.id
 
 
 @pytest.fixture
@@ -180,17 +178,100 @@ async def test_relationship_hash(
     assert hash1 != hash2
 
     # Update node property back and forth and check that hash is the same as well
-    rel.load(db=db, data={"_relation__owner": first_account})
+    rel.load(db=db, data={"_relation__source": first_account})
     hash4 = hash(rel)
 
-    rel.load(db=db, data={"_relation__owner": None})
+    rel.load(db=db, data={"_relation__source": None})
     hash5 = hash(rel)
 
-    rel.load(db=db, data={"_relation__owner": first_account})
+    rel.load(db=db, data={"_relation__source": first_account})
     hash6 = hash(rel)
 
     assert hash4 == hash6
     assert hash4 != hash5
+
+
+async def test_save_of_a_link_writes_its_source_and_no_owner(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    first_account: Node,
+    second_account: Node,
+    tag_blue_main: Node,
+    person_jack_main: Node,
+) -> None:
+    rel = Relationship(
+        schema=registry.schema.get(name="TestPerson").get_relationship("tags"),
+        branch=default_branch,
+        source_kind=person_jack_main.get_kind(),
+        node=person_jack_main,
+    )
+    await rel.new(
+        db=db,
+        data={"id": tag_blue_main.id, "_relation__source": first_account.id, "_relation__owner": second_account.id},
+    )
+    await rel.save(db=db)
+
+    result = await db.execute_query(
+        query="""
+        MATCH (:Relationship {uuid: $rel_id})-[edge:HAS_OWNER|HAS_SOURCE]->(peer:Node)
+        RETURN type(edge) AS edge_type, peer.uuid AS peer_id
+        """,
+        params={"rel_id": rel.id},
+    )
+    assert [(row["edge_type"], row["peer_id"]) for row in result] == [("HAS_SOURCE", first_account.id)]
+
+
+async def test_read_of_a_link_gives_its_source_and_no_owner(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    first_account: Node,
+    second_account: Node,
+    tag_blue_main: Node,
+    person_jack_main: Node,
+) -> None:
+    rel_schema = registry.schema.get(name="TestPerson").get_relationship("tags")
+    rel = Relationship(
+        schema=rel_schema, branch=default_branch, source_kind=person_jack_main.get_kind(), node=person_jack_main
+    )
+    await rel.new(db=db, data={"id": tag_blue_main.id, "_relation__source": first_account.id})
+    await rel.save(db=db)
+    # An open owner edge, as a link had before the upgrade.
+    await db.execute_query(
+        query="""
+        MATCH (link:Relationship {uuid: $rel_id}), (owner:Node {uuid: $owner_id})
+        CREATE (link)-[:HAS_OWNER {branch: $branch, branch_level: 1, status: "active", from: $at}]->(owner)
+        """,
+        params={
+            "rel_id": rel.id,
+            "owner_id": second_account.id,
+            "branch": default_branch.name,
+            "at": Timestamp().to_string(),
+        },
+    )
+    metadata = MetadataOptions.OWNER | MetadataOptions.SOURCE
+
+    query = await RelationshipGetPeerQuery.init(
+        db=db, source=person_jack_main, branch=default_branch, at=Timestamp(), rel=rel, include_metadata=metadata
+    )
+    await query.execute(db=db)
+    peers = list(query.get_peers())
+    assert {name: prop.value for name, prop in peers[0].properties.items()} == {"source": first_account.id}
+
+    for prefetch_relationships in (False, True):
+        person = await NodeManager.get_one(
+            db=db,
+            id=person_jack_main.id,
+            branch=default_branch,
+            include_metadata=MetadataQueryOptions.at_every_level(metadata),
+            prefetch_relationships=prefetch_relationships,
+            raise_on_error=True,
+        )
+        link = (await person.tags.get_relationships(db=db))[0]
+        response = await link.to_graphql(
+            db=db, fields={"_relation__source": {"id": None}, "_relation__owner": {"id": None}}
+        )
+        assert response["_relation__source"]["id"] == first_account.id
+        assert response.get("_relation__owner") is None
 
 
 async def test_relationship_validate_one_init_empty_success() -> None:

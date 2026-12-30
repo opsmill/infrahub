@@ -21,7 +21,7 @@ export function UnreachableBand({ repository, branchName }: UnreachableBandProps
         label: "Open repository",
       }}
     >
-      <p className="text-warning-strong text-xs leading-relaxed">
+      <p className="text-xs leading-relaxed text-warning-strong">
         Infrahub can't fetch new commits, so the commit shown may be out of date. Check the
         repository's credentials and location.
       </p>

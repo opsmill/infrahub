@@ -40,7 +40,7 @@ export const JsonEditor = ({ id, onChange, value, className, ref, ...props }: Js
       }}
       preClassName="break-all!"
       // biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: inherit is a CSS keyword, not a scale value
-      textareaClassName="break-all disabled:cursor-not-allowed disabled:opacity-60 rounded-[inherit]"
+      textareaClassName="rounded-[inherit] break-all disabled:cursor-not-allowed disabled:opacity-60"
       className={classNames(focusWithinStyle, inputStyle, className)}
       {...props}
       padding={10}

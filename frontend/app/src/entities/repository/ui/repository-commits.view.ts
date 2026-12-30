@@ -1,5 +1,3 @@
-import { ERROR_CODES } from "@/shared/api/errors";
-import { hasOnlyThrownCatalogueCode } from "@/shared/api/graphql/error-handling";
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { BadgeProps } from "@/shared/components/ui/badge";
 import { warnUnexpectedType } from "@/shared/utils/common";
@@ -245,9 +243,7 @@ export const BRANCH_MERGE_FAILED =
   "The merge of this branch failed. Recover the merge before changing the branch.";
 
 export type ActionAccess =
-  | { status: "allowed" }
-  | { status: "pending" }
-  | { status: "denied"; reason: string };
+  { status: "allowed" } | { status: "pending" } | { status: "denied"; reason: string };
 
 const ALLOWED: ActionAccess = { status: "allowed" };
 const PENDING: ActionAccess = { status: "pending" };
@@ -325,12 +321,7 @@ export function getRebaseAccess({
 export type CommitLogStatusTone = "success" | "info" | "warning" | "neutral";
 
 export type CommitLogStatusIcon =
-  | "in-sync"
-  | "pending-import"
-  | "behind"
-  | "warning"
-  | "unknown"
-  | "running";
+  "in-sync" | "pending-import" | "behind" | "warning" | "unknown" | "running";
 
 export type CommitLogActionKind = "import" | "rebase" | "check";
 
@@ -352,13 +343,6 @@ const CONDITIONS_WITHOUT_CURRENT_COMMIT: RepositoryGitCondition[] = [
 
 export function mayKeepOwnCommit(condition: RepositoryCommitLog["condition"] | null): boolean {
   return condition !== null && CONDITIONS_WITHOUT_CURRENT_COMMIT.includes(condition);
-}
-
-/** The client already shows a toast for any other GraphQL error. */
-export function isErrorNotToastedByClient(error: unknown): boolean {
-  if (hasOnlyThrownCatalogueCode(error, ERROR_CODES.PERMISSION_DENIED)) return true;
-  const cause = error instanceof Error ? error.cause : undefined;
-  return !(cause instanceof Error && "graphQLErrors" in cause);
 }
 
 export interface CommitLogStatus {

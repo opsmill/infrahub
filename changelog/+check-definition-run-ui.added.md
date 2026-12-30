@@ -1,0 +1,1 @@
+Added a "Run" button to the page of a check definition, which runs the check for every member of its target group or for the members you select, or runs it at once when the check definition has no target group.

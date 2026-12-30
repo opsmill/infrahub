@@ -3,6 +3,7 @@ import { Spinner } from "@infrahub/ui";
 import { Badge } from "@/shared/components/ui/badge";
 import { LinkTab } from "@/shared/components/ui/link";
 
+import { RelationshipMetadataTab } from "@/entities/nodes/object/ui/metadata/relationship-metadata-tab";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useGetRelationshipCount } from "@/entities/nodes/relationships/ui/queries/get-relationship-count.query";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
@@ -27,18 +28,26 @@ export function RelationshipTab({
     relationshipName: relationshipSchema.name,
   });
   const { schema: peerSchema } = useSchema(relationshipSchema.peer);
+  const label = getRelationshipLabel(relationshipSchema, peerSchema);
 
   return (
-    <LinkTab
+    <RelationshipMetadataTab
+      objectKind={objectKind}
+      objectId={objectId}
+      relationshipSchema={relationshipSchema}
       to={getObjectDetailsUrl(objectKind, objectId, undefined, relationshipSchema.name)}
       scrollIntoViewOnActive
+      label={label}
+      badge={
+        isPending ? (
+          <Spinner />
+        ) : (
+          <Badge className="rounded-full font-medium text-subtle">{relationshipCount}</Badge>
+        )
+      }
     >
-      {getRelationshipLabel(relationshipSchema, peerSchema)}
-      {isPending && <Spinner />}
-      {!isPending && (
-        <Badge className="rounded-full font-medium text-subtle">{relationshipCount}</Badge>
-      )}
-    </LinkTab>
+      {label}
+    </RelationshipMetadataTab>
   );
 }
 

@@ -13,9 +13,11 @@ from infrahub_sdk.schema.generated.write import (
     ComputedAttributeTransformPythonWrite,
     ComputedAttributeUserWrite,
     DropdownChoiceWrite,
+    ElementMigrateEntryWrite,
     GenericAttributeWrite,
     GenericSchemaWrite,
     InfrahubSchemaWrite,
+    KindMigrateEntryWrite,
     ListAttributeParametersWrite,
     ListAttributeWrite,
     NodeSchemaWrite,
@@ -38,6 +40,7 @@ from tests.helpers.schema.export_variations import (
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
     HIERARCHY,
     INHERITED_PROPERTIES,
+    MIGRATE_ENTRIES,
     NUMBER_POOL_RANGES,
     PROFILE_AND_TEMPLATE,
     RELATIONSHIP_SETTINGS,
@@ -86,6 +89,7 @@ TEXT_ATTRIBUTE_COVERAGE: dict[str, Coverage] = {
     "deprecation": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "display": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "parameters": CoveredBy(variation=ATTRIBUTE_SETTINGS),
+    "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
 }
 
 
@@ -115,6 +119,7 @@ NODE_AND_GENERIC_COVERAGE: dict[str, Coverage] = {
     "state": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "attributes": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     "relationships": CoveredBy(variation=RELATIONSHIP_SETTINGS),
+    "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
 }
 
 FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
@@ -186,6 +191,7 @@ FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
         "read_only": CoveredBy(variation=RELATIONSHIP_SETTINGS),
         "deprecation": CoveredBy(variation=RELATIONSHIP_SETTINGS),
         "display": CoveredBy(variation=RELATIONSHIP_SETTINGS),
+        "migrate": CoveredBy(variation=MIGRATE_ENTRIES),
     },
     AttributeParametersWrite: {},
     TextAttributeParametersWrite: {
@@ -217,6 +223,11 @@ FIELD_COVERAGE: dict[type[BaseModel], dict[str, Coverage]] = {
         "label": CoveredBy(variation=ATTRIBUTE_SETTINGS),
         "state": CoveredBy(variation=ATTRIBUTE_SETTINGS),
     },
+    KindMigrateEntryWrite: {
+        "name": CoveredBy(variation=MIGRATE_ENTRIES),
+        "namespace": CoveredBy(variation=MIGRATE_ENTRIES),
+    },
+    ElementMigrateEntryWrite: {"name": CoveredBy(variation=MIGRATE_ENTRIES)},
     ComputedAttributeUserWrite: {"kind": CoveredBy(variation=ATTRIBUTE_SETTINGS)},
     ComputedAttributeJinja2Write: {
         "kind": CoveredBy(variation=ATTRIBUTE_SETTINGS),

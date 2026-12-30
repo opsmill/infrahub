@@ -12,13 +12,13 @@ export interface AddRelationshipActionProps {
   peer: string;
   onSuccess?: ObjectFormProps["onSuccess"];
   // Pre-fills the create form (e.g. the common_parent so a created peer satisfies the constraint).
-  initialObject?: NodeFieldsWithMetadata;
+  currentObject?: NodeFieldsWithMetadata;
 }
 
 export const AddRelationshipAction: React.FC<AddRelationshipActionProps> = ({
   peer,
   onSuccess,
-  initialObject,
+  currentObject,
 }) => {
   const { schema } = useSchema(peer);
   const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ export const AddRelationshipAction: React.FC<AddRelationshipActionProps> = ({
         />
         <ObjectForm
           kind={peer}
-          currentObject={initialObject}
+          currentObject={currentObject}
           onSuccess={async (newNode) => {
             setOpen(false);
             if (!onSuccess) return;

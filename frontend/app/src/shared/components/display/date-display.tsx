@@ -33,7 +33,7 @@ export const DateDisplay = ({
   const wrap = (content: React.ReactNode) => (
     <span className={classNames("flex flex-wrap items-center", containerClassName)}>
       <Tooltip message={tooltipMessage} nonInteractiveTrigger>
-        <span className={classNames("truncate font-normal text-xs", className)}>{content}</span>
+        <span className={classNames("truncate text-xs font-normal", className)}>{content}</span>
       </Tooltip>
     </span>
   );

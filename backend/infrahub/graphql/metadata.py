@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.constants import POOL_TRACKED_ATTRIBUTE_KINDS, MetadataOptions
+from infrahub.core.constants import LINK_OWNER_KEY, LINK_SOURCE_KEY, POOL_TRACKED_ATTRIBUTE_KINDS, MetadataOptions
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.schema import GenericSchema
 
@@ -22,9 +22,9 @@ def get_metadata_options_from_fields(fields: dict[str, Any]) -> MetadataOptions:
         options |= MetadataOptions.UPDATED_AT
     if "updated_by" in fields:
         options |= MetadataOptions.UPDATED_BY
-    if "source" in fields or "_relation__source" in fields:
+    if "source" in fields or LINK_SOURCE_KEY in fields:
         options |= MetadataOptions.SOURCE
-    if "owner" in fields or "_relation__owner" in fields:
+    if "owner" in fields or LINK_OWNER_KEY in fields:
         options |= MetadataOptions.OWNER
     if "is_protected" in fields:
         options |= MetadataOptions.IS_PROTECTED
@@ -43,9 +43,10 @@ def _extract_attribute_metadata_from_node_fields(
             updated_at
         }
 
-    Where `updated_by` and `updated_at` are attribute-level metadata. A `source` selection on an attribute a
-    number pool can track also asks for the tracking pool. A field a generic does not declare is looked up on
-    its implementers through the schema branch; without a schema, any `source` selection asks for the pool.
+    Where `updated_by` and `updated_at` are attribute-level metadata. A `source` or a `sources` selection on an
+    attribute a number pool can track also asks for the tracking pool. A field a generic does not declare is looked up on
+    its implementers through the schema branch; without a schema, any `source` or `sources` selection asks for the
+    pool.
     """
     attribute_metadata_options = MetadataOptions.NONE
 
@@ -66,11 +67,15 @@ def _extract_attribute_metadata_from_node_fields(
             attribute_metadata_options |= MetadataOptions.CREATED_AT
         if "created_by" in metadata_properties_dict:
             attribute_metadata_options |= MetadataOptions.CREATED_BY
-        if "source" in metadata_properties_dict or "_relation__source" in metadata_properties_dict:
+        if "source" in metadata_properties_dict or LINK_SOURCE_KEY in metadata_properties_dict:
             attribute_metadata_options |= MetadataOptions.SOURCE
             if _may_be_pool_tracked(field_name=field_name, schema=schema, schema_branch=schema_branch):
                 attribute_metadata_options |= MetadataOptions.TRACKING_POOL
-        if "owner" in metadata_properties_dict or "_relation__owner" in metadata_properties_dict:
+        if "sources" in metadata_properties_dict and _may_be_pool_tracked(
+            field_name=field_name, schema=schema, schema_branch=schema_branch
+        ):
+            attribute_metadata_options |= MetadataOptions.TRACKING_POOL
+        if "owner" in metadata_properties_dict or LINK_OWNER_KEY in metadata_properties_dict:
             attribute_metadata_options |= MetadataOptions.OWNER
 
     return attribute_metadata_options

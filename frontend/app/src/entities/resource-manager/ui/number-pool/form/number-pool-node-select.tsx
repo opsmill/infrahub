@@ -40,7 +40,7 @@ export function NumberPoolNodeSelect({ value, onChange, isInvalid }: NumberPoolN
             {(item) => (
               <SelectItem textValue={`${item.label} ${item.kind}`} className="items-baseline">
                 <span className="min-w-0 truncate">{item.label}</span>
-                <span className="in-[button]:hidden min-w-0 truncate text-subtle-muted text-xs">
+                <span className="min-w-0 truncate text-xs text-subtle-muted in-[button]:hidden">
                   {item.kind}
                 </span>
               </SelectItem>
@@ -48,7 +48,7 @@ export function NumberPoolNodeSelect({ value, onChange, isInvalid }: NumberPoolN
           </ListBox>
         </Autocomplete>
 
-        <Row className="border-border-strong border-t px-2 py-1.5 text-subtle-muted text-xs">
+        <Row className="border-t border-border-strong px-2 py-1.5 text-xs text-subtle-muted">
           <InfoIcon className="size-3" />
           <span>Only nodes with an editable Number attribute are listed.</span>
         </Row>

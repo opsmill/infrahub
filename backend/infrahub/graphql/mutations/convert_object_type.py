@@ -5,17 +5,20 @@ from typing import TYPE_CHECKING, Any, Self
 from graphene import Boolean, InputObjectType, Mutation, String
 from graphene.types.generic import GenericScalar
 from graphql import GraphQLResolveInfo
+from infrahub_sdk.convert_object_type import ConversionFieldInput
 
 from infrahub import lock
 from infrahub.core import registry
 from infrahub.core.constants.infrahubkind import READONLYREPOSITORY, REPOSITORY
-from infrahub.core.convert_object_type.object_conversion import ConversionFieldInput, convert_and_validate_object_type
+from infrahub.core.convert_object_type.object_conversion import convert_and_validate_object_type
 from infrahub.core.convert_object_type.repository_conversion import convert_repository_type
 from infrahub.core.convert_object_type.schema_mapping import get_schema_mapping
 from infrahub.core.manager import NodeManager
 from infrahub.exceptions import ValidationError
 from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.repositories.create_repository import RepositoryFinalizer
+
+from .main import check_create, check_delete
 
 if TYPE_CHECKING:
     from infrahub.core.attribute import BaseAttribute
@@ -83,9 +86,17 @@ class ConvertObjectType(Mutation):
             if mapping_value.source_field_name is not None and field_name not in fields_mapping:
                 fields_mapping[field_name] = ConversionFieldInput(source_field=mapping_value.source_field_name)
 
+        # The fields that the auto-mapping adds are not in the change set, because the user did not send them.
+        before_delete = check_delete(
+            branch=graphql_context.branch, permissions=graphql_context.permissions, requested=node_to_convert
+        )
+        change_check = check_create(
+            branch=graphql_context.branch, permissions=graphql_context.permissions, fields=set(data.fields_mapping)
+        )
+
         if target_schema.kind in {REPOSITORY, READONLYREPOSITORY}:
             new_node = await convert_repository_type(
-                repository=node_to_convert,  # type: ignore[arg-type]
+                repository=node_to_convert,
                 target_schema=target_schema,
                 mapping=fields_mapping,
                 branch=graphql_context.branch,
@@ -101,6 +112,9 @@ class ConvertObjectType(Mutation):
                     default_branch=registry.get_branch_from_registry(branch=registry.default_branch),
                     clock=partial(datetime.now, tz=UTC),
                 ),
+                user_id=graphql_context.assigned_user_id,
+                before_delete=before_delete,
+                change_check=change_check,
             )
         else:
             new_node = await convert_and_validate_object_type(
@@ -109,6 +123,9 @@ class ConvertObjectType(Mutation):
                 mapping=fields_mapping,
                 branch=graphql_context.branch,
                 db=graphql_context.db,
+                user_id=graphql_context.assigned_user_id,
+                before_delete=before_delete,
+                change_check=change_check,
             )
 
         dict_node = await new_node.to_graphql(db=graphql_context.db, fields={})

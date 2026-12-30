@@ -174,7 +174,7 @@ async def test_create_with_uniqueness_constraint_violation(
             nbr_seats: { value: 1 },
             color: { value: "#123456" },
             is_electric: { value: true },
-            owner: { id: "Bruce Wayne" },
+            owner: { peer: { id: "Bruce Wayne" } },
         }) {
             ok
             object {

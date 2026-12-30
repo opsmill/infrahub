@@ -1,0 +1,1 @@
+Added a `migrate` block to schema files that renames a node, generic, attribute or relationship by listing its previous name, so one schema file renames the element and keeps its data on every instance. Once every instance has the rename, set `migrate: []` and load the file to remove the stored entries. Deleting the `migrate` key keeps them.

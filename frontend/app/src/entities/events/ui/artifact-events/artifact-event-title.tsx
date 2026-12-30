@@ -8,6 +8,7 @@ import {
   ARTIFACT_DEFINITION_KIND,
   ARTIFACT_OBJECT,
 } from "@/entities/artifacts/domain/model/artifact";
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
@@ -55,13 +56,13 @@ export const ARTIFACT_EVENTS_MAPPING: Record<string, (props: ArtifactEvent) => R
 };
 
 export const ArtifactEventTitle = (props: ArtifactEvent) => {
-  const { event, account_id } = props;
+  const { event, account_id, occurred_at } = props;
 
   return (
     <div className="flex w-full min-w-0 items-center gap-1 overflow-hidden text-sm">
       {account_id ? (
         <span className="max-w-50 shrink-0 truncate">
-          <NodeLabel id={account_id} kind="CoreAccount" />
+          <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
         </span>
       ) : (
         "-"

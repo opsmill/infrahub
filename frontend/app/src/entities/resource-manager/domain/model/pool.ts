@@ -1,4 +1,5 @@
 export const RESOURCE_GENERIC_KIND = "CoreResourcePool";
+export const FROM_RESOURCE_POOL_SUFFIX = "_from_resource_pool";
 export const IP_ADDRESS_POOL = "CoreIPAddressPool";
 export const IP_PREFIX_POOL = "CoreIPPrefixPool";
 export const NUMBER_POOL_KIND = "CoreNumberPool";

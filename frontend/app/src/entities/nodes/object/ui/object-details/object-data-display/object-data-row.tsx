@@ -7,28 +7,32 @@ import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
 import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
-import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 import { FieldSchemaIcon } from "@/entities/schema/ui/field-schema-icon";
+import { useFieldLabel } from "@/entities/schema/ui/hooks/use-field-label";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import { SchemaViewerModal } from "@/entities/schema/ui/schema-viewer-modal";
 
 interface ObjectDataRowProps {
   fieldSchema: AttributeSchema | RelationshipSchema;
   value: React.ReactNode;
+  /** Shown under the value, at the full width of the value column. */
+  details?: React.ReactNode;
   objectKind: string;
   className?: string;
 }
 
-export function ObjectDataRow({ value, className, objectKind, fieldSchema }: ObjectDataRowProps) {
+export function ObjectDataRow({
+  value,
+  details,
+  className,
+  objectKind,
+  fieldSchema,
+}: ObjectDataRowProps) {
   const { schema } = useSchema(objectKind);
   const isRelationship = isRelationshipSchema(fieldSchema);
-  const { schema: peerSchema } = useSchema(isRelationship ? fieldSchema.peer : undefined);
   const { labelRef, tooltipProps } = useTruncationTooltip();
-
-  const fieldName = isRelationship
-    ? getRelationshipLabel(fieldSchema, peerSchema)
-    : (fieldSchema.label ?? fieldSchema.name);
+  const fieldName = useFieldLabel(fieldSchema);
   const defaultTab = isRelationship ? "relationships" : "attributes";
 
   return (
@@ -59,7 +63,10 @@ export function ObjectDataRow({ value, className, objectKind, fieldSchema }: Obj
           </Row>
         )}
       </dt>
-      <dd className="flex items-center gap-2 text-foreground">{value}</dd>
+      <dd className="min-w-0 text-foreground">
+        <Row className="min-h-8">{value}</Row>
+        {details}
+      </dd>
     </div>
   );
 }

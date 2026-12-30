@@ -37,7 +37,7 @@ export const Alert = (props: AlertProps) => {
         return <CircleCheckIcon className="h-4 w-4 text-green-400" aria-hidden="true" />;
       }
       case ALERT_TYPES.INFO: {
-        return <InfoIcon className="h-4 w-4 text-custom-blue-500" aria-hidden="true" />;
+        return <InfoIcon className="text-custom-blue-500 h-4 w-4" aria-hidden="true" />;
       }
       case ALERT_TYPES.WARNING: {
         return <TriangleAlertIcon className="h-4 w-4 text-yellow-400" aria-hidden="true" />;
@@ -124,7 +124,7 @@ export const Alert = (props: AlertProps) => {
             <button
               type="button"
               className={classNames(
-                "inline-flex rounded-md focus:outline-hidden focus:ring-2 focus:ring-offset-2",
+                "inline-flex rounded-md focus:ring-2 focus:ring-offset-2 focus:outline-hidden",
                 alertClasses?.button
               )}
               onClick={handleDismiss}

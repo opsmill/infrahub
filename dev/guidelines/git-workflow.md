@@ -144,13 +144,7 @@ Add changelog fragments to `changelog/` using Towncrier. Use the `creating-chang
 
 ## Pull Requests
 
-**PR title pattern:** `<type>: <short description> [<issue reference>]`
-
-**PR description should include:**
-
-- What was changed and why
-- Any notable implementation details
-- Testing performed
+Write the title and description as [Pull Request Descriptions](pull-requests.md) describes.
 
 Before resolving conflicts, fetch the PR's current target branch and verify that the local base
 ref matches the remote tip. A limited fetch configuration can leave a remote-tracking ref stale.
@@ -168,6 +162,27 @@ annotating, don't fix the bug in the same PR — keep the diff limited to the an
 the bug separately. The justification comment may record what you found (see
 [Exception Handling](backend/exceptions.md)), but the fix belongs in its own PR.
 
+## Skipping CI on Draft Pull Requests
+
+CI runs on draft pull requests by default. Contributors with write access who prefer to iterate on
+drafts without triggering CI can add their GitHub login to the `DRAFT_CI_SKIP_USERS` repository
+Actions variable (comma-separated logins, no spaces):
+
+```bash
+gh variable set DRAFT_CI_SKIP_USERS --repo opsmill/infrahub --body "DharmaBytesX,saltas888"
+```
+
+- **Effect:** on draft pull requests authored by a listed user, the `CI` workflow skips all its
+  jobs (no runner starts and trace export skips). Matching is case-insensitive. Users not listed,
+  or when the variable is unset, keep CI enabled on drafts.
+- **Getting CI back:** mark the pull request as ready for review. The `CI` workflow triggers on
+  `ready_for_review` and runs directly with its normal check names, replacing the skipped draft
+  checks without needing a new commit.
+- **Ready pull requests and forks:** `DRAFT_CI_SKIP_USERS` has no effect on ready pull requests,
+  and repository variables are not exposed to pull requests from public forks (so CI runs there).
+- **Scope:** lightweight GitHub-hosted workflows (Trivy, Chromatic, keyword scan, labeler) still
+  run on drafts.
+
 ## Stacked Pull Requests
 
 When a change ships as a
@@ -182,6 +197,12 @@ commit of the stack, so one run there covers all levels.
   Skipped jobs count as passing for required status checks.
 - **Adding a level:** pushing a new pull request on top of a stack turns the previous top into an
   intermediate pull request; its next CI run skips the huge-runner jobs.
+- **Top without backend changes:** CI compares a pull request with the one below it to decide which tests to
+  run. When the top changes only documentation, CI skips every huge-runner job on it, so those tests run on no
+  level. Use the override below on the highest level that changes the backend and, when a higher level changes
+  the frontend or `tests/e2e/`, on that level too.
+- **Cancelled jobs:** a push that updates several levels can start two runs for one commit, and CI cancels one
+  of them. Look for the other run before you investigate a cancelled job.
 - **Override:** to run the huge-runner jobs on an intermediate pull request, add the
   `ci/run-huge-runners` label, then push a commit: adding the label does not start a run, and
   re-running an existing run does not see it.

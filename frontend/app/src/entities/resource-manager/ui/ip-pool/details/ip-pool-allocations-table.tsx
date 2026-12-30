@@ -16,6 +16,7 @@ import { Collection } from "react-aria-components";
 import { Col, Row } from "@/shared/components/container";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import ErrorScreen from "@/shared/components/errors/error-screen";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 
@@ -23,7 +24,6 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 import type { IpPoolResource } from "@/entities/resource-manager/domain/model/ip-pool";
 import { IP_ADDRESS_POOL, type IpPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import { KindLabel } from "@/entities/resource-manager/ui/pool/kind-label";
-import { PoolAllocationsError } from "@/entities/resource-manager/ui/pool/pool-allocations-error";
 import { useGetIpPoolAllocations } from "@/entities/resource-manager/ui/queries/get-ip-pool-allocations.query";
 
 export interface IpPoolAllocationsTableProps {
@@ -66,11 +66,11 @@ export function IpPoolAllocationsTable({
   return (
     <Col className="min-h-0 min-w-0 flex-1 gap-0">
       <Row className="border-b px-3 py-2">
-        <h2 id={titleId} className="font-semibold text-sm">
+        <h2 id={titleId} className="text-sm font-semibold">
           {title}
         </h2>
         {count !== undefined && <CountBadge variant="pill" count={count} />}
-        <span className="min-w-0 truncate text-foreground-muted text-sm">
+        <span className="min-w-0 truncate text-sm text-foreground-muted">
           in{" "}
           <Link
             to={getObjectDetailsUrl(resource.__typename, resource.id)}
@@ -88,9 +88,8 @@ export function IpPoolAllocationsTable({
       <Table aria-labelledby={titleId}>
         <TableHeader>
           <TableColumn isRowHeader>{isAddressPool ? "Address" : "Prefix"}</TableColumn>
-          <TableColumn width="2fr">Identifier</TableColumn>
+          <TableColumn>Identifier</TableColumn>
           <TableColumn>Kind</TableColumn>
-          <TableColumn>ID</TableColumn>
         </TableHeader>
 
         <TableBody
@@ -110,7 +109,6 @@ export function IpPoolAllocationsTable({
                 <TableCell>
                   <KindLabel kind={allocation.__typename} />
                 </TableCell>
-                <TableCell>{allocation.id}</TableCell>
               </TableRow>
             )}
           </Collection>
@@ -120,14 +118,14 @@ export function IpPoolAllocationsTable({
         </TableBody>
       </Table>
       {isFetchNextPageError && (
-        <PoolAllocationsError
+        <RetryNotice
           message={`More ${noun} could not be loaded.`}
           isRetrying={isFetchingNextPage}
           onRetry={loadNextPage}
         />
       )}
       {isRefetchError && (
-        <PoolAllocationsError
+        <RetryNotice
           message={`The ${noun} could not be refreshed.`}
           isRetrying={isRefetching}
           onRetry={() => refetch()}

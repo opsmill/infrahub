@@ -48,11 +48,14 @@ from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFou
 from infrahub.utilities.chunks import chunked
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Awaitable, Callable, Iterable
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
+    from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
     from infrahub.database import InfrahubDatabase
+
+    type BeforeDelete = Callable[[InfrahubDatabase, list[Node]], Awaitable[None]]
 
 SchemaProtocol = TypeVar("SchemaProtocol")
 
@@ -109,6 +112,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
     ) -> list[Node]: ...
 
     @overload
@@ -128,6 +132,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
     ) -> list[SchemaProtocol]: ...
 
     @classmethod
@@ -146,6 +151,7 @@ class NodeManager:
         partial_match: bool = False,
         branch_agnostic: bool = False,
         order: OrderModel | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> list[Node] | list[SchemaProtocol]:
         """Query one or multiple nodes of a given type based on filter arguments.
 
@@ -204,6 +210,7 @@ class NodeManager:
             db=db,
             prefetch_relationships=prefetch_relationships,
             branch_agnostic=branch_agnostic,
+            grouped_attribute_read_policy=grouped_attribute_read_policy,
         )
 
         return list(response.values()) if node_ids else []
@@ -293,6 +300,7 @@ class NodeManager:
         fetch_peers: bool = False,
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         order: OrderModel | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> list[Relationship]:
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
@@ -333,6 +341,7 @@ class NodeManager:
                 branch=branch,
                 branch_agnostic=branch_agnostic,
                 include_metadata=include_metadata,
+                grouped_attribute_read_policy=grouped_attribute_read_policy,
             )
 
         results = []
@@ -427,6 +436,50 @@ class NodeManager:
             branch=branch,
             include_metadata=include_metadata,
         )
+
+    @classmethod
+    async def query_hierarchies(
+        cls,
+        db: InfrahubDatabase,
+        ids: list[str],
+        direction: RelationshipHierarchyDirection,
+        node_schema: NodeSchema,
+        filters: dict,
+        include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.LINKED_NODES,
+        fields: dict | None = None,
+        at: Timestamp | str | None = None,
+        branch: Branch | str | None = None,
+        order: OrderModel | None = None,
+    ) -> dict[str, list[Node]]:
+        """Return the ancestors or the descendants of each of these nodes, read with one query for all of them."""
+        branch = await registry.get_branch(branch=branch, db=db)
+        at = Timestamp(at)
+
+        query = await NodeGetHierarchyQuery.init(
+            db=db,
+            direction=direction,
+            node_ids=ids,
+            node_schema=node_schema,
+            filters=filters,
+            at=at,
+            branch=branch,
+            order=order,
+        )
+        await query.execute(db=db)
+        peer_ids_by_source = query.get_peer_ids_by_source()
+
+        all_peer_ids = list(dict.fromkeys(peer_id for peer_ids in peer_ids_by_source.values() for peer_id in peer_ids))
+        peers = (
+            await cls.get_many(
+                db=db, ids=all_peer_ids, fields=fields, at=at, branch=branch, include_metadata=include_metadata
+            )
+            if all_peer_ids
+            else {}
+        )
+        return {
+            source_id: [peers[peer_id] for peer_id in peer_ids if peer_id in peers]
+            for source_id, peer_ids in peer_ids_by_source.items()
+        }
 
     @overload
     @classmethod
@@ -1124,6 +1177,7 @@ class NodeManager:
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
 
@@ -1161,18 +1215,32 @@ class NodeManager:
             tracking_pool_attribute_names = cls._pool_tracked_attribute_names(
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
-        query = await NodeListGetAttributeQuery.init(
-            db=db,
-            ids=list(nodes_info_by_id.keys()),
-            fields=fields,
-            branch=branch,
-            include_metadata=attribute_metadata_options,
-            tracking_pool_attribute_names=tracking_pool_attribute_names,
-            at=at,
-            branch_agnostic=branch_agnostic,
+
+        async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:
+            return await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=list(nodes_info_by_id.keys()),
+                fields=fields,
+                branch=branch,
+                include_metadata=attribute_metadata_options,
+                tracking_pool_attribute_names=tracking_pool_attribute_names,
+                at=at,
+                branch_agnostic=branch_agnostic,
+                group_values=group_values,
+            )
+
+        use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
+            fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
+
+        query = await build_attribute_query(group_values=use_grouped_attributes)
         await query.execute(db=db)
-        node_attributes = query.get_attributes_group_by_node()
+        node_attributes = query.get_grouped_attribute_values() if query.group_values else None
+        if node_attributes is None:
+            if query.group_values:
+                query = await build_attribute_query()
+                await query.execute(db=db)
+            node_attributes = {node_id: node.attrs for node_id, node in query.get_attributes_group_by_node().items()}
 
         nodes: dict[str, Node] = {}
 
@@ -1197,12 +1265,12 @@ class NodeManager:
             # Attributes
             # --------------------------------------------------------
             if node_id in node_attributes:
-                new_node_data.update(node_attributes[node_id].attrs)
+                new_node_data.update(node_attributes[node_id])
 
             node_class = identify_node_class(node=node)
             node_branch = await registry.get_branch(db=db, branch=node.branch)
             item = await node_class.init(schema=node.schema, branch=node_branch, at=at, db=db)
-            await item.load(**new_node_data, db=db)  # type: ignore[arg-type]  # mypy cannot match a heterogeneous **dict splat against load()'s typed params
+            await item.load(**new_node_data, db=db)
             item._set_created_at(node.created_at)
             item._set_created_by(node.created_by)
             item._set_updated_at(node.updated_at)
@@ -1437,7 +1505,6 @@ class NodeManager:
                 peer_with_metadata.updated_at = metadata_map.get(MetadataOptions.UPDATED_AT)
                 peer_with_metadata.updated_by = metadata_map.get(MetadataOptions.UPDATED_BY)
                 peer_with_metadata.source_id = metadata_map.get(MetadataOptions.SOURCE)
-                peer_with_metadata.owner_id = metadata_map.get(MetadataOptions.OWNER)
                 peer_with_metadata.is_protected = metadata_map.get(MetadataOptions.IS_PROTECTED)
                 rel_peers_with_metadata.append(peer_with_metadata)
 
@@ -1453,8 +1520,13 @@ class NodeManager:
         at: Timestamp | None = None,
         cascade_delete: bool = True,
         user_id: str = SYSTEM_USER_ID,
+        before_delete: BeforeDelete | None = None,
     ) -> list[Node]:
-        """Returns list of deleted nodes because of cascading deletes."""
+        """Returns list of deleted nodes because of cascading deletes.
+
+        `before_delete` gets the database handle and every node that the delete removes, before the first node is
+        deleted.
+        """
         branch = await registry.get_branch(branch=branch, db=db)
         nodes_to_delete = copy(nodes)
         if cascade_delete:
@@ -1466,6 +1538,8 @@ class NodeManager:
                 node_map = await cls.get_many(db=db, ids=list(missing_ids_to_delete), branch=branch, at=at)
                 nodes_to_delete += list(node_map.values())
 
+        if before_delete:
+            await before_delete(db, nodes_to_delete)
         for node in nodes_to_delete:
             await node.delete(db=db, at=at, user_id=user_id)
 

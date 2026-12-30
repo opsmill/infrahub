@@ -981,15 +981,6 @@ KIND_UPDATE_READS: list[tuple[str, str, str]] = [
 ]
 
 
-# Not strict: which of the two tied edges the read elects depends on the query plan, so the test sometimes passes.
-@pytest.mark.xfail(
-    strict=False,
-    raises=AssertionError,
-    reason=(
-        "the kind update writes the deleted and the new value edge with the same branch level and timestamp, and the "
-        "attribute read does not prefer the active edge, so the branch can read the attribute's default value"
-    ),
-)
 @pytest.mark.parametrize(
     ("case", "kind", "attribute_name"),
     [

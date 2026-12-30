@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 
 class ComputedAttributeAutomations(BaseModel):
-    data: dict[str, dict[str, Automation]] = Field(default_factory=lambda: defaultdict(dict))  # type: ignore[arg-type]
+    data: dict[str, dict[str, Automation]] = Field(default_factory=lambda: defaultdict(dict))
 
     @classmethod
     def from_prefect(cls, automations: list[Automation], prefix: str = "") -> Self:
@@ -92,6 +92,7 @@ class PythonTransformComputedAttribute(BaseModel):
     branch_commit: dict[str, str | None] = field(default_factory=dict)
 
     @computed_field
+    @property
     def repository_commit(self) -> str | None:
         return self.branch_commit[self.branch_name]
 

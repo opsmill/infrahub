@@ -134,15 +134,12 @@ ENV PATH="/.venv/bin:${PATH}" \
     INFRAHUB_FRONTEND_DIRECTORY="/opt/infrahub/frontend/app" \
     INFRAHUB_DOCS_DIRECTORY="/opt/infrahub/docs"
 
+# Prefect runs Infrahub's plugin, which sets Prefect's settings from Infrahub's configuration in every
+# process, and stops a process whose plugin fails.
 # The default UI build directory is inside the virtualenv, which only root can write to.
-ENV PREFECT_UI_STATIC_DIRECTORY="/opt/infrahub/prefect-ui" \
-    PREFECT_WORKER_QUERY_SECONDS="2" \
-    PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES=500 \
-    PREFECT_API_DATABASE_TIMEOUT=60 \
-    PREFECT_FLOWS_HEARTBEAT_FREQUENCY=30 \
-    PREFECT_SERVER_API_MAX_PARAMETER_SIZE=0 \
-    PREFECT_SERVER_DATABASE_SQLALCHEMY_POOL_SIZE=15 \
-    PREFECT_SERVER_DATABASE_SQLALCHEMY_MAX_OVERFLOW=0
+ENV PREFECT_PLUGINS_ENABLED=1 \
+    PREFECT_PLUGINS_STRICT=1 \
+    PREFECT_UI_STATIC_DIRECTORY="/opt/infrahub/prefect-ui"
 
 # Runtime-only OS packages: tini (init/entrypoint), git (repository sync), curl (healthcheck),
 # procps (GitPython runs `ps --ppid` to stop a Git command at its time limit).
@@ -168,7 +165,7 @@ RUN mkdir /prom_shared /remote && \
 # --------------------------------------------
 # Configure Git
 # --------------------------------------------
-# In $HOME/.gitconfig, which the task worker replaces with its own file at startup (git.global_config_file).
+# In $HOME/.gitconfig, the task worker's default git config file, so a worker that cannot write it keeps the credential helper.
 RUN git config --global user.name "Infrahub" && \
     git config --global user.email "infrahub@opsmill.com" && \
     git config --global --add safe.directory '*' && \

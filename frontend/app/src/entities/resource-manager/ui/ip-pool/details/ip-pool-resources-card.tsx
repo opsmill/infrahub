@@ -80,7 +80,7 @@ export function IpPoolResourcesCard({
         <TotalUsage usage={usage} />
       </CardHeader>
       {areWeightsUnavailable && (
-        <p role="status" className="mx-1 px-2.5 pb-1 text-foreground-muted text-xs">
+        <p role="status" className="mx-1 px-2.5 pb-1 text-xs text-foreground-muted">
           The weights could not be loaded, so the list is sorted by prefix, not in the order the
           pool fills them.
         </p>
@@ -108,7 +108,7 @@ export function IpPoolResourcesCard({
                 {resource.display_label}
               </Text>
               {resource.allocationWeight !== null && (
-                <Text slot="description" className="shrink-0 text-foreground-muted text-xs">
+                <Text slot="description" className="shrink-0 text-xs text-foreground-muted">
                   Weight {resource.allocationWeight}
                 </Text>
               )}

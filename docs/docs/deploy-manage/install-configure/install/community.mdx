@@ -12,6 +12,10 @@ Infrahub Community is deployed as a container-based architecture and can be inst
 
 Before you install, review the [hardware requirements](../hardware-requirements.mdx), including the local development and evaluation sizing.
 
+:::info Database edition
+Infrahub Community is available under the [Apache License 2.0](https://github.com/opsmill/infrahub/blob/stable/LICENSE.txt). Its database, [Neo4j Community Edition](https://neo4j.com/licensing/), is available under the GNU General Public License v3.
+:::
+
 <Tabs groupId="install-method" queryString>
 <TabItem value="Docker compose via curl" default>
 
@@ -22,7 +26,7 @@ To quickly spin up the latest Infrahub locally, retrieve the Docker Compose file
 You can also specify a specific version or the `develop` branch in the URL:
 
 - [https://infrahub.opsmill.io/develop](https://infrahub.opsmill.io/develop)
-- [https://infrahub.opsmill.io/1.3.3](https://infrahub.opsmill.io/1.3.3)
+- [https://infrahub.opsmill.io/1.12.6](https://infrahub.opsmill.io/1.12.6)
 
 ### Prerequisites
 
@@ -197,7 +201,7 @@ On OpenShift, the default security policy refuses the chart's default values. Us
 
 :::warning Storage persistence for testing and lab environments
 
-By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, RabbitMQ, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
+By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Valkey) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
 
 However, if pods get rescheduled on the Kubernetes cluster for any reason, all data will be lost. This can happen unexpectedly due to node maintenance, resource pressure, or cluster updates.
 
@@ -212,7 +216,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` and `rabbitmq` sections are optional but recommended.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 neo4j:
@@ -230,19 +234,15 @@ prefect-server:
         enabled: true
         size: 20Gi
 
-redis:
-  master:
-    persistence:
-      enabled: true
-      size: 8Gi
-
-rabbitmq:
+valkey:
   persistence:
     enabled: true
     size: 8Gi
 ```
 
-To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL, Redis, and RabbitMQ, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
+Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, which reads these settings under `redis.master.persistence` instead.
+
+To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Valkey, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
 
 ### Production deployment requirements
 
@@ -254,7 +254,7 @@ The following are required for production deployments using Helm:
 
 :::warning
 
-We do not recommend using the included dependencies (Neo4j, PostgreSQL, RabbitMQ, Redis) for production.
+We do not recommend using the included dependencies (Neo4j, PostgreSQL, Valkey) for production.
 They are present to ease deployment on non-production environments.
 
 :::
@@ -335,6 +335,12 @@ Be sure to replace the placeholder values with your actual values. See the [conf
 
 :::
 
+:::info Upgrading from a chart version before 5.0.0
+
+From chart version 5.0.0, the task manager runs the image that you select for Infrahub, and its Deployment and its Service are named `infrahub-task-manager` instead of `prefect-server`. You still set its values under `prefect-server`, and the upgrade keeps its PostgreSQL database with its volume. Before you upgrade, update your `values.yml` file as the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) describe.
+
+:::
+
 ### Step 2: install the chart
 
 Install using a local chart:
@@ -354,7 +360,7 @@ helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infr
 Verify the installation by checking that all pods are running:
 
 ```bash
-kubectl get pods -l app=infrahub
+kubectl get pods
 ```
 
 :::

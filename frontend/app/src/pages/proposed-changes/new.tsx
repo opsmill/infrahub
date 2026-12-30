@@ -10,7 +10,11 @@ import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model
 import { ProposedChangeCreateForm } from "@/entities/proposed-changes/ui/create-form";
 
 function ProposedChangeCreatePage() {
-  const { isPending, data: permission, error } = useGetObjectPermissions(PROPOSED_CHANGE_OBJECT);
+  const {
+    isPending,
+    data: permission,
+    error,
+  } = useGetObjectPermissions({ objectKind: PROPOSED_CHANGE_OBJECT });
 
   if (isPending) {
     return <LoadingIndicator className="h-full" message="checking permissions..." />;
@@ -28,8 +32,8 @@ function ProposedChangeCreatePage() {
     <Content>
       <Card className="m-auto mt-0 max-w-2xl md:mt-4">
         <CardContent className="px-8 py-4">
-          <h1 className="font-semibold text-foreground text-xl">Create a proposed change</h1>
-          <p className="mb-6 text-foreground-muted text-xs">
+          <h1 className="text-xl font-semibold text-foreground">Create a proposed change</h1>
+          <p className="mb-6 text-xs text-foreground-muted">
             A proposed change lets you compare two branches, run tests, and finally merge one branch
             into another.
           </p>

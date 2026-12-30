@@ -1,0 +1,1 @@
+Added pre-merge schema checks on the source branch. Read the latest result and validation failures with `InfrahubSchemaChangeBeforeMergeResult` and run the checks again with `SchemaChangeBeforeMergeResultCalculate`.

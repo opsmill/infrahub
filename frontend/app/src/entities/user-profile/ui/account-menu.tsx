@@ -38,6 +38,7 @@ import { useLogoutMutation } from "@/entities/authentication/ui/queries/logout.m
 import { AboutModal } from "@/entities/config/ui/about-modal";
 import { AppInfo } from "@/entities/config/ui/app-info";
 import { ThemeMenuItem } from "@/entities/config/ui/theme-menu-item";
+import { LicenseStatusMenuItem } from "@/entities/license/ui/license-status-menu-item";
 import { MANAGE_GLOBAL_PREFERENCES } from "@/entities/permission/domain/model/permission";
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-account-profile.query";
@@ -62,6 +63,8 @@ const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
   return (
     <>
       <ThemeMenuItem />
+
+      <LicenseStatusMenuItem />
 
       <MenuSeparator />
 
@@ -99,7 +102,7 @@ const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
 };
 
 const AppInfoFooter = () => (
-  <div className="border-border-strong border-t px-2.5 py-1">
+  <div className="border-t border-border-strong px-2.5 py-1">
     <AppInfo />
   </div>
 );
@@ -121,8 +124,8 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
         </div>
 
         <div className="overflow-hidden group-data-[state=collapsed]:hidden">
-          <div className="truncate font-medium leading-4">Log in</div>
-          <div className="truncate text-subtle-muted text-xs">anonymous</div>
+          <div className="truncate leading-4 font-medium">Log in</div>
+          <div className="truncate text-xs text-subtle-muted">anonymous</div>
         </div>
       </LinkButton>
 
@@ -190,7 +193,7 @@ const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }
         <Avatar name={profile?.name?.value} className="size-6" />
 
         <div className="overflow-hidden group-data-[state=collapsed]:hidden">
-          <div className="truncate font-medium text-sm">{profile?.label?.value}</div>
+          <div className="truncate text-sm font-medium">{profile?.label?.value}</div>
         </div>
 
         <EllipsisVerticalIcon className="ml-auto group-data-[state=collapsed]:hidden" />

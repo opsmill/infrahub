@@ -24,6 +24,7 @@ operations_without_flows = [
     "event.node.mutated",
     "refresh.registry.branches",
     "refresh.registry.rebased_branch",
+    "refresh.registry.staged_schema",
     "refresh.settings.response_delay",
     "refresh.settings.trace_sample_ratio",
     "trigger.webhook.actions",

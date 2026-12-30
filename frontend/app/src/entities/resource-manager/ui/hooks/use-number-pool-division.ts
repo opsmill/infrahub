@@ -9,8 +9,7 @@ import type {
 } from "@/entities/resource-manager/domain/model/number-pool";
 
 export type NumberPoolDivisionInvalidCause =
-  | { reason: "unreadable" }
-  | { reason: "count"; count: number };
+  { reason: "unreadable" } | { reason: "count"; count: number };
 
 export type NumberPoolDivisionState =
   | { status: "none" }

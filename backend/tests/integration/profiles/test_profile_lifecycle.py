@@ -351,7 +351,7 @@ class TestProfileLifecycle(TestInfrahubApp):
             source=PERSON_UPDATE_QUERY,
             context_value=gql_params.context,
             root_value=None,
-            variable_values={"update_data": {"id": person_1.id, "profiles": [{"id": person_profile_1.id}]}},
+            variable_values={"update_data": {"id": person_1.id, "profiles": {"peers": [{"id": person_profile_1.id}]}}},
         )
 
         assert result.errors is None
@@ -488,7 +488,7 @@ class TestProfileLifecycle(TestInfrahubApp):
                     weight: {value: 85},
                     size: {value: "bigger human"}
                     shape: {value: "bipedal"}
-                    profiles: [{ id: "%(profile_id)s"}]
+                    profiles: { peers: [{ id: "%(profile_id)s"}] }
                 }) {
                     ok
                     %(person_values)s
@@ -752,7 +752,7 @@ class TestProfileLifecycle(TestInfrahubApp):
             source=PERSON_UPDATE_QUERY,
             context_value=gql_params.context,
             root_value=None,
-            variable_values={"update_data": {"id": person_2.id, "profiles": []}},
+            variable_values={"update_data": {"id": person_2.id, "profiles": {"peers": []}}},
         )
 
         assert result.errors is None

@@ -33,6 +33,10 @@ def validate_namespace(data: InputObjectType) -> None:
 
 class InfrahubCoreMenuMutation(InfrahubMutationMixin, Mutation):
     @classmethod
+    def change_check_gets_every_write(cls) -> bool:
+        return False
+
+    @classmethod
     def __init_subclass_with_meta__(
         cls, schema: NodeSchema, _meta: Any | None = None, **options: dict[str, Any]
     ) -> None:
@@ -80,8 +84,8 @@ class InfrahubCoreMenuMutation(InfrahubMutationMixin, Mutation):
         if obj.protected.value:
             raise ValidationError(input_value="This object is protected, it can't be modified.")
 
-        obj, result = await super().mutate_update(info=info, data=data, branch=branch, node=obj)  # type: ignore[assignment]
-        return obj, result  # type: ignore[return-value]
+        obj, result = await super().mutate_update(info=info, data=data, branch=branch, node=obj)
+        return obj, result
 
     @classmethod
     async def mutate_delete(

@@ -154,7 +154,7 @@ def _new_device(two_range_pool: TwoRangePool, vlan: dict[str, Any]) -> dict[str,
             "name": {"value": DEVICE_NAME},
             "tags": {"value": ["red"]},
             "role": {"value": "leaf"},
-            "site": {"id": two_range_pool.site.get_id()},
+            "site": {"peer": {"id": two_range_pool.site.get_id()}},
             SCOPED_ATTRIBUTE_NAME: vlan,
         }
     }

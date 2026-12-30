@@ -46,7 +46,8 @@ The user docs tell operators to append the public roots when one of these must r
 | Git | `git.tls_ca_file`, `git.tls_insecure` | `git/global_config.py::apply_git_tls_config` writes `http.sslCAInfo` / `http.sslVerify` into the global gitconfig at task-worker startup |
 | Neo4j | `database.tls_ca_file` | `database/__init__.py` (`TrustCustomCAs`) |
 | Cache (Redis) | `cache.tls_ca_file` | `redis_connection.py::build_cache_connection_string`, the one URL the cache adapter, the lock registry and Prefect's result storage connect with |
-| Broker (RabbitMQ) | `broker.tls_ca_file` | `services/adapters/message_bus/rabbitmq.py` |
+| Broker (Redis, the default driver) | `broker.tls_ca_file` | `redis_connection.py::build_broker_connection_string` |
+| Broker (RabbitMQ, deprecated) | `broker.tls_ca_file` | `services/adapters/message_bus/rabbitmq.py` |
 | S3 object storage | `storage.s3.tls_ca_file` (alias `AWS_CA_BUNDLE`), `storage.s3.tls_insecure` (dumped as `AWS_S3_TLS_INSECURE`) | `storage.py::InfrahubS3ObjectStorage` passes `verify=` to boto3, `False` when insecure; inherits the global bundle only when `use_ssl` is on |
 | OTLP trace exporter | `trace.tls_ca_bundle` | `trace.py`; inherits the global bundle only when `TraceSettings.uses_tls` |
 | Log forwarding | `tls_ca_bundle`, `tls_insecure` per destination; `tls_insecure` is rejected without `tls_enabled` | Infrahub Enterprise; this repo only defines the settings |
@@ -85,18 +86,29 @@ The user docs tell operators to append the public roots when one of these must r
 - **Git runs only in the task worker**, but `GitSettings` is validated in every process. With the shared
   Compose env anchor the API server also needs the file mounted, or it refuses to start.
 - **Persisted gitconfig.** The file, `git.global_config_file` (`INFRAHUB_GIT_GLOBAL_CONFIG_FILE`,
-  default `/opt/infrahub/.gitconfig`), can outlive a container, so `apply_git_tls_config`
+  default `/home/infrahub/.gitconfig`), can outlive a container, so `apply_git_tls_config`
   unsets `http.sslCAInfo` / `http.sslVerify` when the settings are absent instead of leaving old values.
   Infrahub owns those two keys the same way it already owns `user.name`, `user.email`, `safe.directory`
   and `credential.*`: every task-worker startup rewrites them, so a hand edit to the file does not
   survive a restart. The old Dockerfile recipe `git config --global http.sslVerify false` wrote
   `/root/.gitconfig`, which the worker stopped reading when it started exporting `GIT_CONFIG_GLOBAL`
   (1.6.0); `git.tls_insecure` replaces that recipe.
-- **`--global` lies in an exec shell.** The worker selects the configured gitconfig by exporting
+- **The default is the image's own gitconfig.** The image sets `HOME=/home/infrahub` and writes the git
+  user, `safe.directory` and the credential helper to `$HOME/.gitconfig` at build time, and the default
+  `git.global_config_file` is that same file. On a read-only root filesystem the worker logs one
+  `Failed to set git ...` or `Failed to unset git ...` error per key and keeps the build-time values, so
+  credentials still resolve; only the TLS keys and a non-default `git.user_name` / `git.user_email` are
+  missing. The worker cannot remove a key either: `http.sslVerify = false` written to that file by a
+  derived image stays active there, even with `git.tls_insecure` off. Another path in an existing directory that the worker cannot write leaves git with no credential
+  helper, and every authenticated fetch fails as `RepositoryCredentialsError`. A path whose directory the
+  worker cannot create is different: the worker logs one error, exports no `GIT_CONFIG_GLOBAL` and writes
+  no setting, so git keeps reading `$HOME/.gitconfig` with the image's credential helper.
+- **`--global` can lie in an exec shell.** The worker selects the configured gitconfig by exporting
   `GIT_CONFIG_GLOBAL` in its own process; `docker compose exec task-worker git config --global ...` does
-  not inherit it and reads `$HOME/.gitconfig`, which only holds what the Dockerfile baked in. Inspect
-  the file directly, expanding the path inside the container rather than on the host:
-  `docker compose exec task-worker sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/opt/infrahub/.gitconfig}" --get http.sslCAInfo'`.
+  not inherit it and reads `$HOME/.gitconfig`, which is the worker's file only when
+  `git.global_config_file` keeps its default. Inspect the file directly, expanding the path inside the
+  container rather than on the host:
+  `docker compose exec task-worker sh -c 'git config --file "${INFRAHUB_GIT_GLOBAL_CONFIG_FILE:-/home/infrahub/.gitconfig}" --get http.sslCAInfo'`.
 - **The TLS failure wording depends on the git build.** git's HTTPS helper reports an untrusted
   certificate with the wording of the TLS backend libcurl is linked against, and curl rewords those
   messages between releases: OpenSSL says "SSL certificate problem: ...", "SSL certificate verification

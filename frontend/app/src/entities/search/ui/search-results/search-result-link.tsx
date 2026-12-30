@@ -1,53 +1,46 @@
 import { Link } from "react-router";
 
-import { Icon } from "@/shared/components/display/icon";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import {
-  SearchResultNodeSummary,
+  SearchResultNodeContent,
   SearchResultNodeSummarySkeleton,
-  useGetSearchResultObject,
 } from "@/entities/search/ui/search-result-node";
 
-const rowStyle = "flex items-center gap-2 rounded-md px-2 py-1.5";
+// The transparent border carries the focus ring, and the minimum height fits a loaded row so it does not grow.
+const rowStyle =
+  "flex min-h-16.5 items-center gap-2 rounded-md border border-transparent px-2 py-1.5";
 
+// A slow or failing details request does not keep the user from opening the node, because the row is a link from the start.
 export function SearchResultLink({ node }: { node: ObjectResult }) {
-  const { schema, object, isPending, error } = useGetSearchResultObject(node);
+  const { schema } = useSchema(node.kind);
 
   if (!schema) return null;
-
-  if (isPending) {
-    return (
-      <li className={rowStyle}>
-        <SearchResultNodeSummarySkeleton />
-      </li>
-    );
-  }
-
-  if (error || !object) {
-    return (
-      <li className={classNames(rowStyle, "text-foreground-muted text-sm")}>
-        <Icon icon="mdi:alert-circle-outline" className="px-2 text-lg" />
-        Could not load {schema.label ?? schema.kind} {node.id}.
-      </li>
-    );
-  }
 
   return (
     <li>
       <Link
-        to={getObjectDetailsUrl(object.__typename, object.id)}
+        to={getObjectDetailsUrl(node.kind, node.id)}
         className={classNames(
           rowStyle,
           focusVisibleStyle,
-          "hover:bg-highlight hover:text-highlight-foreground"
+          "hover:bg-highlight hover:text-highlight-foreground focus-visible:bg-highlight"
         )}
       >
-        <SearchResultNodeSummary schema={schema} object={object} attributeLayout="columns" />
+        <SearchResultNodeContent node={node} schema={schema} />
       </Link>
+    </li>
+  );
+}
+
+export function SearchResultLinkSkeleton() {
+  return (
+    <li className={rowStyle}>
+      <SearchResultNodeSummarySkeleton />
     </li>
   );
 }

@@ -148,6 +148,7 @@ export interface EnumProps {
   fieldSchema?: AttributeSchema;
   schema?: ModelSchema;
   className?: string;
+  isRequired?: boolean;
   onChange: (value: string | number | null) => void;
   defaultOpen?: boolean;
   fitTriggerWidth?: boolean;
@@ -159,6 +160,7 @@ export const Enum = ({
   value,
   fieldSchema,
   schema,
+  isRequired = false,
   onChange,
   defaultOpen = false,
   fitTriggerWidth = false,
@@ -195,7 +197,7 @@ export const Enum = ({
               value={item.toString()}
               selectedValue={value?.toString()}
               onSelect={() => {
-                onChange(item === value ? null : item);
+                onChange(item === value && !isRequired ? null : item);
                 setOpen(false);
               }}
               {...props}

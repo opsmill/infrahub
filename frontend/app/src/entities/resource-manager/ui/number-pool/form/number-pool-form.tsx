@@ -72,7 +72,7 @@ export function NumberPoolForm({ form, onSubmit, onCancel, isUpdate }: NumberPoo
         <Row
           ref={revealServerError}
           role="alert"
-          className="scroll-mb-24 items-start rounded-lg border border-danger bg-danger-surface px-2.5 py-2 text-danger text-sm"
+          className="scroll-mb-24 items-start rounded-lg border border-danger bg-danger-surface px-2.5 py-2 text-sm text-danger"
         >
           <CircleXIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span className="text-pretty">{serverError}</span>

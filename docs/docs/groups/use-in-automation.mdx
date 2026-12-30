@@ -34,7 +34,7 @@ See [Transformations](../transformations/overview) for Jinja2 and Python Transfo
 
 ## Scope a Check to a group
 
-A Check Definition can be scoped to a group so the check runs across every member. This lets you write one check and apply it consistently.
+A Check Definition can be scoped to a group so the check runs across every member. This lets you write one check and apply it consistently. In a proposed change, Infrahub runs the check only for the members that the branch affects; see [When a check runs](../checks/overview#when-a-check-runs).
 
 ```yaml
 # .infrahub.yml excerpt

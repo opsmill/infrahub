@@ -10,7 +10,7 @@ from infrahub.workers.dependencies import build_workflow
 from tests.helpers.dependency_override import override_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from fast_depends import Provider
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 @contextmanager
 def override_workflow[WorkflowT: InfrahubWorkflow](
     workflow: WorkflowT, dependency_provider: Provider
-) -> Iterator[WorkflowT]:
+) -> Generator[WorkflowT]:
     """Route both workflow lookups to ``workflow`` for the duration of the block.
 
     Both lookups go back to their previous values when the block ends, normally or through an

@@ -10,8 +10,7 @@ import {
 import { IP_ADDRESS_POOL, IP_PREFIX_POOL } from "@/entities/resource-manager/domain/model/pool";
 
 type NamespaceNode =
-  | IpPrefixPoolNode["ip_namespace"]["node"]
-  | IpAddressPoolNode["ip_namespace"]["node"];
+  IpPrefixPoolNode["ip_namespace"]["node"] | IpAddressPoolNode["ip_namespace"]["node"];
 
 const mapToNamespace = (node: NamespaceNode): IpPoolNamespace => ({
   id: node?.id ?? "",

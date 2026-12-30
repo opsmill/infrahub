@@ -41,7 +41,7 @@ export const Logs = ({ logs }: LogsProps) => {
     values: {
       message: {
         value: log.message,
-        display: <span className="whitespace-pre-wrap break-words">{log.message}</span>,
+        display: <span className="break-words whitespace-pre-wrap">{log.message}</span>,
       },
       severity: {
         value: log.severity,

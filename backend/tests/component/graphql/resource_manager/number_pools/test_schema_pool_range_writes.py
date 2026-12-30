@@ -37,7 +37,9 @@ from .helpers import (
 
 CREATE_RANGE_BY_POOL_HFID = """
 mutation CreateRangeByPoolHfid($pool_name: String!, $start: BigInt!, $end: BigInt!) {
-    CoreNumberPoolRangeCreate(data: { start: { value: $start }, end: { value: $end }, pool: { hfid: [$pool_name] } }) {
+    CoreNumberPoolRangeCreate(
+        data: { start: { value: $start }, end: { value: $end }, pool: { peer: { hfid: [$pool_name] } } }
+    ) {
         ok
     }
 }
@@ -45,7 +47,7 @@ mutation CreateRangeByPoolHfid($pool_name: String!, $start: BigInt!, $end: BigIn
 
 UPDATE_POOL_RANGES_BY_HFID = """
 mutation UpdatePoolRangesByHfid($pool_name: String!, $ranges: [NumberPoolRangeInput!]) {
-    CoreNumberPoolUpdate(data: { hfid: [$pool_name], ranges: $ranges }) {
+    CoreNumberPoolUpdate(data: { hfid: [$pool_name], ranges: { peers: $ranges } }) {
         ok
     }
 }
@@ -53,7 +55,7 @@ mutation UpdatePoolRangesByHfid($pool_name: String!, $ranges: [NumberPoolRangeIn
 
 UPSERT_POOL_RANGES_BY_ID = """
 mutation UpsertPoolRangesById($pool_id: String!, $ranges: [NumberPoolRangeInput!]) {
-    CoreNumberPoolUpsert(data: { id: $pool_id, ranges: $ranges }) {
+    CoreNumberPoolUpsert(data: { id: $pool_id, ranges: { peers: $ranges } }) {
         ok
     }
 }
@@ -61,7 +63,7 @@ mutation UpsertPoolRangesById($pool_id: String!, $ranges: [NumberPoolRangeInput!
 
 UPSERT_POOL_RANGES_BY_HFID = """
 mutation UpsertPoolRangesByHfid($pool_name: String!, $ranges: [NumberPoolRangeInput!]) {
-    CoreNumberPoolUpsert(data: { hfid: [$pool_name], ranges: $ranges }) {
+    CoreNumberPoolUpsert(data: { hfid: [$pool_name], ranges: { peers: $ranges } }) {
         ok
     }
 }

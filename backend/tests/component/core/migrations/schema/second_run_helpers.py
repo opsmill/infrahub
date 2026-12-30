@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.shared import MigrationInput
+from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import GraphValidationError, collect_graph_violations, verify_graph
 from tests.db_snapshot import DbSnapshotter
@@ -106,7 +107,9 @@ async def run_migrations(
     db: InfrahubDatabase, branch: Branch, migrations: Sequence[SchemaMigration], at: Timestamp, user_id: str
 ) -> int:
     """Run the migrations in order and return the number of migrations they report executed."""
-    migration_input = MigrationInput(db=db, at=at, user_id=user_id)
+    migration_input = MigrationInput(
+        db=db, at=at, user_id=user_id, new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+    )
     executed = 0
     for migration in migrations:
         result = await migration.execute(migration_input=migration_input, branch=branch)

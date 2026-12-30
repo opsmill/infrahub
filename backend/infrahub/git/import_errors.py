@@ -20,7 +20,7 @@ from infrahub.exceptions import CommitNotFoundError, RepositoryError
 from infrahub.log import suppress_traceback_in_logs
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 
 @suppress_traceback_in_logs
@@ -107,7 +107,7 @@ def prefix_with_notes(exc: BaseException, description: str) -> str:
 
 
 @contextmanager
-def import_entry(label: str, worktree_directory: Path | None = None) -> Iterator[None]:
+def import_entry(label: str, worktree_directory: Path | None = None) -> Generator[None]:
     """Add the label of the `.infrahub.yml` entry being imported as a note to any exception raised inside.
 
     With a worktree directory, the file of a syntax error raised inside is rewritten relative to it,

@@ -10,6 +10,8 @@ import type { MetadataDateFilterDefinition } from "@/entities/nodes/object/domai
 import {
   FILTER_CONDITION,
   type FilterCondition,
+  FilterConditionSelect,
+  METADATA_DATE_FILTER_CONDITION_OPTIONS,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 
@@ -75,10 +77,14 @@ export function DateMetadataFilterForm({ definition, onSuccess }: DateMetadataFi
 
   return (
     <FilterFormLayout
-      filterType="metadata-date"
       label={definition.label}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={METADATA_DATE_FILTER_CONDITION_OPTIONS}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="metadata-date-filter-form"
       onSubmit={handleSubmit}
     >
@@ -89,7 +95,7 @@ export function DateMetadataFilterForm({ definition, onSuccess }: DateMetadataFi
             defaultValue={afterFilter?.value ?? undefined}
             render={({ field }) => (
               <div className="flex flex-col gap-1">
-                {isBetween && <span className="text-foreground-muted text-xs">After</span>}
+                {isBetween && <span className="text-xs text-foreground-muted">After</span>}
                 <DateTimePicker
                   selected={field.value ? new Date(field.value as string) : null}
                   onChange={field.onChange}
@@ -111,7 +117,7 @@ export function DateMetadataFilterForm({ definition, onSuccess }: DateMetadataFi
             defaultValue={beforeFilter?.value ?? undefined}
             render={({ field }) => (
               <div className="flex flex-col gap-1">
-                {isBetween && <span className="text-foreground-muted text-xs">Before</span>}
+                {isBetween && <span className="text-xs text-foreground-muted">Before</span>}
                 <DateTimePicker
                   selected={field.value ? new Date(field.value as string) : null}
                   onChange={field.onChange}

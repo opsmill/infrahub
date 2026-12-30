@@ -3,6 +3,7 @@ import React from "react";
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
 
+import { isErrorNotToastedByClient } from "@/shared/api/graphql/error-handling";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -10,11 +11,13 @@ import { QSP } from "@/shared/config/qsp";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { findSelectedBranch } from "@/entities/branches/domain/rules/find-selected-branch";
+import { getActiveMergeStatus } from "@/entities/branches/domain/rules/get-active-merge-status";
 import { useConfirmBranchIsGone } from "@/entities/branches/ui/hooks/use-confirm-branch-is-gone";
 import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
 
 type BranchContext = {
   currentBranch: BranchListItem;
+  mergeProtection?: ReturnType<typeof getActiveMergeStatus>;
   setCurrentBranch: (branch: BranchListItem) => void;
 };
 
@@ -30,7 +33,7 @@ export function useCurrentBranch() {
 }
 
 export const BranchesProvider = ({ children }: { children?: React.ReactNode }) => {
-  const { data: branches, isPending, error } = useGetBranches();
+  const { data: branches, isPending, error } = useGetBranches({ watchMerge: true });
   const [branchInQueryString, setBranchInQueryString] = useQueryState(QSP.BRANCH);
 
   const currentBranch = branches ? findSelectedBranch(branches, branchInQueryString) : null;
@@ -55,6 +58,21 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     );
   }, [goneBranchName]);
 
+  const reloadErrorMessage =
+    error && currentBranch && isErrorNotToastedByClient(error) ? error.message : null;
+
+  React.useEffect(() => {
+    if (reloadErrorMessage === null) return;
+
+    toast(
+      <Alert
+        type={ALERT_TYPES.ERROR}
+        message={`The branch list could not be reloaded. ${reloadErrorMessage}`}
+      />,
+      { toastId: "alert-branch-list-reload" }
+    );
+  }, [reloadErrorMessage]);
+
   // The branch QSP is the source of truth: the default branch is represented by its absence
   const setCurrentBranch = (branch: BranchListItem) => {
     setBranchInQueryString(branch.is_default ? null : branch.name);
@@ -75,7 +93,7 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     return <InfrahubLoading>Loading branches...</InfrahubLoading>;
   }
 
-  if (error) {
+  if (error && !currentBranch) {
     return <ErrorScreen message={error.message} />;
   }
 
@@ -83,5 +101,11 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
     return <InfrahubLoading>Loading branches...</InfrahubLoading>;
   }
 
-  return <BranchContext value={{ currentBranch, setCurrentBranch }}>{children}</BranchContext>;
+  const mergeProtection =
+    currentBranch.is_default && branches ? getActiveMergeStatus(branches) : undefined;
+  return (
+    <BranchContext value={{ currentBranch, setCurrentBranch, mergeProtection }}>
+      {children}
+    </BranchContext>
+  );
 };

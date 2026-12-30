@@ -12,6 +12,8 @@ import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-me
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
+import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import type { IpPoolData } from "@/entities/resource-manager/domain/model/ip-pool";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { IpPoolDefaultFields } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-default-fields";
@@ -40,7 +42,7 @@ export function IpPoolHeader({ pool, schema, permission }: IpPoolHeaderProps) {
       <Row className="mb-3 items-start">
         <Col className="min-w-0 grow gap-0">
           <Row className="gap-1">
-            <h1 className="truncate font-bold text-xl" title={pool.name.value}>
+            <h1 className="truncate text-xl font-bold" title={pool.name.value}>
               {pool.name.value}
             </h1>
             <NodeMetadataPopover objectKind={pool.__typename} objectId={pool.id} />
@@ -56,8 +58,9 @@ export function IpPoolHeader({ pool, schema, permission }: IpPoolHeaderProps) {
           pool={pool}
           poolKind={pool.__typename}
           schema={schema}
-          updateDecision={permission.update}
-          deleteDecision={permission.delete}
+          updateDecision={getNodeDecision({ permission, action: "update" })}
+          groupsDecision={getFieldDecision({ permission, fieldName: "member_of_groups" })}
+          deleteDecision={getNodeDecision({ permission, action: "delete" })}
           onDeleted={() => navigate(getObjectDetailsUrl(RESOURCE_GENERIC_KIND))}
         />
       </Row>

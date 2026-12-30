@@ -16,8 +16,12 @@ from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.attribute_schema import AttributeSchema
-from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
+from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -25,7 +29,9 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
+CAR_PERSON_KINDS = ["TestCar", "TestPerson"]
 FINAL_STEP_ERROR = "The final step of the schema update failed"
+MISSING_CONTEXT_ERROR = "A context is required to run the migrations through the workflow service"
 
 
 class TestSchemaUpdateAndRollback:
@@ -62,9 +68,11 @@ class TestSchemaUpdateAndRollback:
         assert owner is not None, "Car should have an owner"
         assert owner.id == person_john_main.id, "Owner should be John"
 
-        # Save schema to DB and reload to ensure IDs are set (fixtures may only register in memory)
+        # The core schema is already stored, and storing it again reads every field of every kind back from the database.
         current_schema = registry.schema.get_schema_branch(name=default_branch.name)
-        await registry.schema.load_schema_to_db(schema=current_schema, branch=default_branch, db=db, at=Timestamp())
+        await registry.schema.load_schema_to_db(
+            schema=current_schema, branch=default_branch, db=db, at=Timestamp(), limit=CAR_PERSON_KINDS
+        )
         # reloaded_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
         # registry.schema.set_schema_branch(name=default_branch.name, schema=reloaded_schema)
 
@@ -126,22 +134,17 @@ class TestSchemaUpdateAndRollback:
         # Steps 3 & 4: Apply schema update and run migrations using SchemaUpdateCoordinator
         schema_update_at = Timestamp()
 
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-        )
+        coordinator = build_direct_coordinator(db=db)
         await coordinator.execute(
             branch=default_branch,
             origin_schema=original_schema_copy,
             rollback_schema=original_schema_copy,
             candidate_schema=updated_schema_branch,
             at=schema_update_at,
-            migration_executor=MigrationExecutor.DIRECT,
             diff=diff,
             migrations=validation_result.migrations,
             update_db=True,
-            application_id=None,
+            step_id=None,
         )
 
         # Step 5: Verify changes applied
@@ -261,16 +264,13 @@ class TestSchemaUpdateAndRollback:
         }
         candidate_schema = original_schema_branch.duplicate()
         candidate_schema.load_schema(schema=SchemaRoot(**absent_generic_dict))
-        candidate_schema.process()
+        # Validation refuses this candidate, which the test needs to reach the write to the database.
+        candidate_schema.process(validate_schema=False)
 
         diff = original_schema_branch.diff(other=candidate_schema)
         assert "TestingParent" in diff.removed
 
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-        )
+        coordinator = build_direct_coordinator(db=db)
         with pytest.raises(ValueError, match="Unable to find the generic"):
             await coordinator.execute(
                 branch=default_branch,
@@ -278,10 +278,9 @@ class TestSchemaUpdateAndRollback:
                 rollback_schema=origin_schema_copy,
                 candidate_schema=candidate_schema,
                 at=Timestamp(),
-                migration_executor=MigrationExecutor.DIRECT,
                 diff=diff,
                 update_db=True,
-                application_id=None,
+                step_id=None,
             )
 
         try:
@@ -308,7 +307,9 @@ class TestSchemaUpdateAndRollback:
         car_accord_main: Node,
     ) -> None:
         current_schema = registry.schema.get_schema_branch(name=default_branch.name)
-        await registry.schema.load_schema_to_db(schema=current_schema, branch=default_branch, db=db, at=Timestamp())
+        await registry.schema.load_schema_to_db(
+            schema=current_schema, branch=default_branch, db=db, at=Timestamp(), limit=CAR_PERSON_KINDS
+        )
         original_schema = registry.schema.get_schema_branch(name=default_branch.name)
         original_car_attributes = {attribute.name for attribute in original_schema.get(name="TestCar").attributes}
         origin_schema = original_schema.duplicate()
@@ -330,7 +331,7 @@ class TestSchemaUpdateAndRollback:
             final_step_calls.append("final_step")
             raise RuntimeError(FINAL_STEP_ERROR)
 
-        coordinator = SchemaUpdateCoordinator(db=db, schema_manager=registry.schema, rollbacker=GraphRollbacker(db=db))
+        coordinator = build_direct_coordinator(db=db)
         with pytest.raises(RuntimeError, match=rf"^{FINAL_STEP_ERROR}$"):
             await coordinator.execute(
                 branch=default_branch,
@@ -338,12 +339,11 @@ class TestSchemaUpdateAndRollback:
                 rollback_schema=origin_schema,
                 candidate_schema=candidate_schema,
                 at=Timestamp(),
-                migration_executor=MigrationExecutor.DIRECT,
                 diff=diff,
                 migrations=validation_result.migrations,
                 limit=diff.all,
                 update_db=True,
-                application_id=None,
+                step_id=None,
                 final_step=failing_final_step,
             )
 
@@ -358,3 +358,62 @@ class TestSchemaUpdateAndRollback:
         assert loaded_car is not None
         with pytest.raises(ValueError, match=r"^status is not an attribute of TestCar$"):
             loaded_car.get_attribute(name="status")
+
+    async def test_schema_update_whose_workflow_migrations_have_no_context_is_refused_before_any_write(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_schema_db: None,
+        car_accord_main: Node,
+    ) -> None:
+        current_schema = registry.schema.get_schema_branch(name=default_branch.name)
+        await registry.schema.load_schema_to_db(
+            schema=current_schema, branch=default_branch, db=db, at=Timestamp(), limit=CAR_PERSON_KINDS
+        )
+        original_schema = registry.schema.get_schema_branch(name=default_branch.name)
+        original_car_attributes = {attribute.name for attribute in original_schema.get(name="TestCar").attributes}
+        origin_schema = original_schema.duplicate()
+
+        candidate_schema = original_schema.duplicate()
+        new_car_schema = candidate_schema.get_node(name="TestCar").duplicate()
+        new_car_schema.attributes.append(
+            AttributeSchema(name="status", kind="Text", optional=True, default_value="available")
+        )
+        candidate_schema.set(name="TestCar", schema=new_car_schema)
+        candidate_schema.process()
+        diff = original_schema.diff(other=candidate_schema)
+        validation_result = original_schema.validate_update(other=candidate_schema, diff=diff)
+        assert [migration.migration_name for migration in validation_result.migrations] == ["node.attribute.add"]
+        workflow = WorkflowRecorder()
+        coordinator = SchemaUpdateCoordinator(
+            db=db,
+            schema_manager=registry.schema,
+            rollbacker=GraphRollbacker(db=db),
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.WORKFLOW,
+                record_store=build_schema_change_repository(db=db),
+                workflow=workflow,
+            ),
+        )
+
+        with pytest.raises(RuntimeError, match=rf"^{MISSING_CONTEXT_ERROR}$"):
+            await coordinator.execute(
+                branch=default_branch,
+                origin_schema=origin_schema,
+                rollback_schema=origin_schema,
+                candidate_schema=candidate_schema,
+                at=Timestamp(),
+                diff=diff,
+                migrations=validation_result.migrations,
+                limit=diff.all,
+                update_db=True,
+                step_id=None,
+            )
+
+        assert workflow.calls == []
+        registry_car_schema = registry.schema.get_schema_branch(name=default_branch.name).get(name="TestCar")
+        assert {attribute.name for attribute in registry_car_schema.attributes} == original_car_attributes
+        reloaded_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+        assert {
+            attribute.name for attribute in reloaded_schema.get(name="TestCar").attributes
+        } == original_car_attributes

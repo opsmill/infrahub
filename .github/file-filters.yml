@@ -2,6 +2,7 @@
 ci_config: &ci_config
   - ".github/workflows/ci.yml"
   - ".github/file-filters.yml"
+  - ".github/codecov.yaml"
 
 github_workflows: &github_workflows
   - ".github/workflows/*.yml"
@@ -12,18 +13,47 @@ version_upgrade_workflow:
 development_files: &development_files
   - "development/**"
   - "tasks/**"
+  - "!development/**/{AGENTS,CLAUDE}.md"
 
 dev_guidelines:
   - "dev/**"
 
 backend_files: &backend_files
   - "backend/**"
+  - "!backend/{AGENTS,CLAUDE}.md"
+  - "!backend/tests/benchmark/README.md"
+  # Helpers and fixtures can be imported across suites, even from inside a suite directory.
+  - "!backend/tests/{unit,component,integration,integration_docker,functional,benchmark}/**/test_*.py"
+
+backend_unit:
+  - "backend/tests/unit/**"
+
+backend_component:
+  - "backend/tests/component/**"
+
+backend_integration:
+  - "backend/tests/integration/**"
+
+backend_docker:
+  - "backend/tests/integration_docker/**"
+
+backend_functional:
+  - "backend/tests/functional/**"
+
+backend_benchmark:
+  - "backend/tests/benchmark/**"
+  - "!backend/tests/benchmark/README.md"
 
 sdk_files: &sdk_files
   - "python_sdk" # Catch updates to the submodule commit
 
 testcontainers_files: &testcontainers_files
   - "python_testcontainers/**"
+
+testcontainers_unit:
+  - *testcontainers_files
+  - *ci_config
+  - ".github/workflows/define-versions.yml"
 
 infrahub_uv_files: &infrahub_uv_files
   - "**/pyproject.toml"
@@ -32,9 +62,18 @@ infrahub_uv_files: &infrahub_uv_files
 frontend_files: &frontend_files
   - "frontend/app/**"
   - "frontend/packages/**"
+  - "!frontend/**/*.md"
   - "frontend/package.json"
   - "frontend/pnpm-workspace.yaml"
   - "frontend/pnpm-lock.yaml"
+
+frontend_lint:
+  - "frontend/**"
+  - "!frontend/**/*.md"
+  - ".editorconfig"
+  - ".gitignore"
+  - ".gitmodules"
+  - *ci_config
 
 openapi_schema_files: &openapi_schema_files
   - "schema/openapi.json"
@@ -51,23 +90,25 @@ error_catalogue_files: &error_catalogue_files
 
 e2e_pytest_test_files: &e2e_pytest_test_files
   - "tests/e2e/**"
+  - "!tests/e2e/README.md"
 
 demo_files: &demo_files
   - "models/**"
 
-vale_files: &vale_files
-  - ".vale/**"
-  - ".vale.ini"
-
-doc_files: &doc_files
+documentation_all:
   - "docs/**"
+  - "!docs/**/AGENTS.md"
+  - "!docs/{CLAUDE,README}.md"
   - package.json
   - package-lock.json
-
-release_files: &release_files
-  - "changelog/*.md"
-  - CHANGELOG.md
-  - "docs/docs/release-notes/infrahub/*.mdx"
+  - "tasks/docs.py"
+  - *sdk_files
+  # Pages import these files directly. Keep in sync with the docs stage in development/Dockerfile.
+  - "models/base/**"
+  - "models/examples/extension_rack.yml"
+  - "development/deploy.tf"
+  - "development/k8s/**"
+  - "utilities/benchmark/infrahub-bench.yml"
 
 python_all: &python_all
   - "**/*.py"
@@ -78,12 +119,12 @@ javascript_all: &javascript_all
 yaml_all: &yaml_all
   - "**/*.{yml,yaml}"
 
-markdown_all: &markdown_all
-  - "**/*.{md,mdx}"
-
 infrahub_reference_generated: &infrahub_reference_generated
   - "docs/docs/reference/infrahub-cli/*.mdx"
   - "docs/docs/reference/schema/*.mdx"
+  - "docs/docs/reference/infrahub-events/*.mdx"
+  - "docs/docs/reference/configuration.mdx"
+  - "docs/docs/reference/error-catalogue.mdx"
   - "docs/docs/reference/dotinfrahub.mdx"
   - "docs/docs/python-sdk/reference/config.mdx"
   - "docs/docs/reference/message-bus-events.mdx"
@@ -91,26 +132,28 @@ infrahub_reference_generated: &infrahub_reference_generated
 infrahub_ctl_generated: &infrahub_ctl_generated
   - "docs/docs/infrahubctl/*.mdx"
 
-backend_all:
+backend_all: &backend_all
   - *backend_files
   - *ci_config
   - *development_files
+  - "tests/unit/tasks/**"
   - *infrahub_uv_files
   - *sdk_files
 
-documentation_all:
-  - *development_files
-  - *doc_files
-  - *markdown_all
-  - *vale_files
-  - *sdk_files
+backend_generated:
+  - *backend_all
+  - "schema/schema.graphql"
+  - "schema/error-catalogue.json"
 
 documentation_generated_all:
+  - *backend_files
+  - *sdk_files
+  - *infrahub_uv_files
+  - "tasks/**"
+  - "docs/_templates/**"
+  - "schema/error-catalogue.json"
   - *infrahub_reference_generated
   - *infrahub_ctl_generated
-
-release_all:
-  - *release_files
 
 frontend_all:
   - *frontend_files
@@ -135,6 +178,15 @@ observability_standalone_all:
   - "development/grafana/**"
   - "development/loki/**"
   - "development/tempo/**"
+
+# The Grafana version of the Compose stack is in docker-compose-observability.yml.
+grafana_mcp_service_account_all:
+  - "development/grafana-mcp/**"
+  - "development/docker-compose-observability.yml"
+  - "backend/tests/observability/**"
+  - "backend/tests/helpers/**"
+  - *ci_config
+  - *infrahub_uv_files
 
 e2e_all:
   - *backend_files

@@ -20,10 +20,12 @@ import { classNames } from "@/shared/utils/common";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
 import { useGetProfiles } from "@/entities/nodes/profiles/ui/queries/get-profiles.query";
+import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
 import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 
 type ProfilesSelectorProps = {
   schema: NodeSchema;
+  profilesDecision?: PermissionDecision;
   value?: ProfileData[];
   defaultValue?: ProfileData[];
   onChange: (item: ProfileData[]) => void;
@@ -33,6 +35,7 @@ export const ProfilesSelector = ({
   schema,
   value,
   defaultValue,
+  profilesDecision,
   onChange,
 }: ProfilesSelectorProps) => {
   const id = useId();
@@ -58,6 +61,20 @@ export const ProfilesSelector = ({
 
   if (error) return <ErrorScreen message={error.message} />;
 
+  if (profilesDecision && !profilesDecision.isAllowed) {
+    return (
+      <div className="p-4">
+        <div>Profiles</div>
+        {defaultValue?.map((profile) => (
+          <Badge key={profile.id}>{getNodeLabel(profile)}</Badge>
+        ))}
+        <p className="text-xs text-foreground-muted">
+          You cannot change profiles. {profilesDecision.message}
+        </p>
+      </div>
+    );
+  }
+
   if (!profiles || profiles.length === 0) return null;
 
   const selectedValues = value ?? [];
@@ -73,7 +90,7 @@ export const ProfilesSelector = ({
   return (
     <div className="bg-surface/70 p-4">
       <Label htmlFor={id}>
-        Select profiles <span className="ml-1 text-foreground-muted text-xs italic">optional</span>
+        Select profiles <span className="ml-1 text-xs text-foreground-muted italic">optional</span>
       </Label>
 
       <Combobox>
@@ -81,7 +98,7 @@ export const ProfilesSelector = ({
           <div
             className={classNames(
               inputStyle,
-              "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
+              "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo has-[>:last-child:focus]:outline-hidden",
               "cursor-pointer"
             )}
           >

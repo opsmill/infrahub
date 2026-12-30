@@ -100,9 +100,9 @@ This dependency management ensures that all resources have what they need when t
 
 ### Declaring extra dependencies with `watch`
 
-Infrahub automatically detects the files a Transformation or Generator reads: a Python Transformation's or a Generator's own source file, and the templates a Jinja2 Transformation statically includes, imports, or extends. When a file in that detected set changes in a proposed change, only the artifacts of the affected Transformation regenerate, or the instances of the affected Generator re-run. A file that merely sits in the same directory as a Python source is not a detected dependency of it.
+Infrahub automatically detects the files a Transformation, Generator or check reads: the source file of a Python Transformation, a Generator or a check, and the templates a Jinja2 Transformation statically includes, imports, or extends. When a file in that detected set changes in a proposed change, only the artifacts of the affected Transformation regenerate, the instances of the affected Generator re-run, or the members of the affected check definition run. A file that merely sits in the same directory as a Python source is not a detected dependency of it.
 
-Some dependencies cannot be detected automatically, such as a template pulled in through a dynamic `{% include some_variable %}`, or any module a Python Transformation or Generator imports - Infrahub does not analyze imports. Declare these with the optional `watch` key on a `jinja2_transforms`, `python_transforms`, or `generator_definitions` entry. Watched files are added to the definition's auto-detected dependencies; they never replace them.
+Some dependencies cannot be detected automatically, such as a template pulled in through a dynamic `{% include some_variable %}`, or any module a Python Transformation, Generator or check imports - Infrahub does not analyze imports. Declare these with the optional `watch` key on a `jinja2_transforms`, `python_transforms`, `generator_definitions`, or `check_definitions` entry. Watched files are added to the definition's auto-detected dependencies; they never replace them.
 
 `watch` is a strict object. Today it accepts a single key, `files`:
 
@@ -156,13 +156,28 @@ generator_definitions:
         - common/constants.py
 ```
 
-Declaring any `watch.files` entry also marks the definition's dependency closure as complete, which suppresses the conservative regenerate-on-any-change fallback that an incomplete Jinja2 auto-detection would otherwise trigger. On a Python Transformation or Generator, where auto-detection has no references to fail on, the declaration earns its precision the way described in the next section instead. The one exception is a closure that ends up empty, because every entry you declared matched no tracked file and auto-detection found nothing either: an empty closure is never trusted, and the definition keeps the regenerate-on-any-change fallback. See [the proposed changes overview](../proposed-changes/overview#understanding-artifact-regeneration) for what an incomplete closure means and how to resolve it.
+Check example, where a check imports helpers from a sibling top-level package. The `watch` key behaves identically on a `check_definitions` entry:
+
+```yaml
+check_definitions:
+  - name: check_device
+    file_path: checks/check_device.py
+    class_name: CheckDevice
+    targets: devices
+    watch:
+      files:
+        - checks/helpers/
+```
+
+For when a check definition runs in a proposed change and on the default branch, see [When a check runs](../checks/overview.mdx#when-a-check-runs).
+
+Declaring any `watch.files` entry also marks the definition's dependency closure as complete, which suppresses the conservative regenerate-on-any-change fallback that an incomplete Jinja2 auto-detection would otherwise trigger. On a Python Transformation, Generator or check definition, where auto-detection has no references to fail on, the declaration earns its precision the way described in the next section instead. The one exception is a closure that ends up empty, because every entry you declared matched no tracked file and auto-detection found nothing either: an empty closure is never trusted, and the definition keeps the regenerate-on-any-change fallback. See [the proposed changes overview](../proposed-changes/overview#understanding-artifact-regeneration) for what an incomplete closure means and how to resolve it.
 
 The manifest itself is not in any closure by default, so for a definition with a complete closure, editing the manifest regenerates only the definitions whose own configuration the edit changed. Listing the manifest under `watch.files` is allowed and puts it in that definition's closure like any other file, which means every manifest edit - including one that only touches an unrelated entry, or only a comment - regenerates that definition. Spell the entry the way your repository spells the file, `.infrahub.yml` or `.infrahub.yaml`: a `watch.files` entry that matches no tracked file is only logged as a warning, so the wrong spelling silently leaves the manifest out of the closure.
 
 #### Declaring `watch` with no extra files
 
-On a Python Transformation or a Generator, declare `watch` with an empty list when the source depends on nothing but its own file:
+On a Python Transformation, a Generator or a check definition, declare `watch` with an empty list when the source depends on nothing but its own file:
 
 ```yaml
 python_transforms:

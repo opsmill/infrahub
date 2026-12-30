@@ -52,7 +52,7 @@ from .metrics import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Coroutine
+    from collections.abc import AsyncGenerator, Callable, Coroutine
     from types import TracebackType
 
     # neo4j only exports the concrete trust stores, not the base class the driver accepts.
@@ -65,6 +65,12 @@ if TYPE_CHECKING:
 
 validated_database: dict[str, bool] = {}
 R = TypeVar("R")
+
+# The server timings that Neo4j returns, in whole milliseconds, in the metadata of each result.
+NEO4J_TIMING_SPAN_ATTRIBUTES: tuple[tuple[str, str], ...] = (
+    ("t_first", "neo4j.result_available_after_ms"),
+    ("t_last", "neo4j.result_consumed_after_ms"),
+)
 
 log = get_logger()
 
@@ -497,6 +503,11 @@ class InfrahubDatabase:
                     get_reference_query_load_tracker().record(time.monotonic() - execution_start)
                 metadata = response._metadata or {}
                 span.set_attribute("rows", len(results))
+                if span.is_recording():
+                    for metadata_key, attribute in NEO4J_TIMING_SPAN_ATTRIBUTES:
+                        timing = metadata.get(metadata_key)
+                        if isinstance(timing, int):
+                            span.set_attribute(attribute, timing)
                 return results, metadata
 
     async def _run_and_fetch(
@@ -717,7 +728,7 @@ def is_retriable_db_error(exc: BaseException) -> bool:
 
 
 @asynccontextmanager
-async def within_transaction(db: InfrahubDatabase) -> AsyncIterator[InfrahubDatabase]:
+async def within_transaction(db: InfrahubDatabase) -> AsyncGenerator[InfrahubDatabase]:
     """Yield a database running a transaction, joining the one already open rather than nesting a second one."""
     if db.is_transaction:
         yield db

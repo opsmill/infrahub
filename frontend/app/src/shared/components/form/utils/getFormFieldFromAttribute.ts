@@ -1,5 +1,5 @@
+import type { BranchStatus } from "@/shared/api/graphql/generated/types";
 import type { components } from "@/shared/api/rest/types.generated";
-import { FROM_RESOURCE_POOL_SUFFIX } from "@/shared/components/form/constants";
 import type { ProfileData } from "@/shared/components/form/object-form";
 import type {
   DynamicAttributeFieldProps,
@@ -9,16 +9,17 @@ import type {
   DynamicNumberFieldProps,
   FormFieldValue,
 } from "@/shared/components/form/type";
-import { getFieldDefaultValue } from "@/shared/components/form/utils/getFieldDefaultValue";
-import { isFieldDisabled } from "@/shared/components/form/utils/isFieldDisabled";
+import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { isRequired } from "@/shared/components/form/utils/validation";
 
-import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import type {
   NodeAttributeWithMetadata,
+  NodeFieldsWithMetadata,
   NodeObject,
 } from "@/entities/nodes/object/domain/model/node";
+import { getTemplatePoolRelationshipName } from "@/entities/nodes/object/domain/rules/get-template-pool-relationship-name";
+import { canEditField } from "@/entities/permission/domain/rules/can-edit-field";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { getPoolKindFromSchema } from "@/entities/resource-manager/domain/rules/get-pool-kind-from-schema";
@@ -35,8 +36,8 @@ import { validateNumberAttribute } from "@/entities/schema/domain/rules/validati
 import { validateTextAttribute } from "@/entities/schema/domain/rules/validation/validate-text-attribute";
 
 export const getFormFieldFromAttribute = ({
-  auth,
   isDefaultBranch,
+  branchStatus,
   attributeSchema,
   currentObject,
   objectTemplate,
@@ -47,8 +48,8 @@ export const getFormFieldFromAttribute = ({
   pools,
   profiles,
 }: {
-  auth: AuthContextType | undefined;
-  isDefaultBranch: boolean | undefined;
+  isDefaultBranch: boolean;
+  branchStatus?: BranchStatus;
   attributeSchema: AttributeSchema;
   currentObject: Record<string, AttributeType> | undefined;
   objectTemplate: NodeObject | null | undefined;
@@ -59,14 +60,14 @@ export const getFormFieldFromAttribute = ({
   pools?: Array<NumberPool>;
   profiles?: Array<ProfileData>;
 }): DynamicAttributeFieldProps => {
-  const attributeData = currentObject?.[attributeSchema.name];
+  const objectData = currentObject as NodeFieldsWithMetadata | undefined;
 
   const basicFormFieldProps: DynamicFieldProps = {
     name: attributeSchema.name,
     label: attributeSchema.label ?? undefined,
-    defaultValue: getFieldDefaultValue({
-      fieldSchema: attributeSchema,
-      initialObject: currentObject as Record<string, NodeAttributeWithMetadata> | undefined,
+    defaultValue: getAttributeDefaultValue({
+      attributeSchema,
+      objectData,
       objectTemplate,
       profiles,
       isFilterForm,
@@ -74,13 +75,11 @@ export const getFormFieldFromAttribute = ({
     description: attributeSchema.description ?? undefined,
     isBulkUpdate,
     attribute: attributeSchema,
-    disabled: isFieldDisabled({
-      auth,
+    disabled: !canEditField({
+      fieldSchema: attributeSchema,
+      fieldData: objectData?.[attributeSchema.name] as NodeAttributeWithMetadata | undefined,
       isDefaultBranch,
-      owner: attributeData?.owner,
-      isProtected: !!attributeData?.is_protected,
-      permissions: { update: attributeData?.permissions?.update_value },
-      isReadOnly: attributeSchema.read_only,
+      branchStatus,
     }),
     type:
       schema.namespace === "Core" && attributeSchema.name === "node_kind"
@@ -171,8 +170,10 @@ export const getFormFieldFromAttribute = ({
   if (attributeSchema.kind === ATTRIBUTE_KIND.NUMBER) {
     const numberPools = pools?.filter((pool) => pool.attributeName === attributeSchema.name) ?? [];
 
-    const fromPoolName = `${attributeSchema.name}${FROM_RESOURCE_POOL_SUFFIX}`;
-    const hasFromPoolRelationship = schema.relationships?.some((r) => r.name === fromPoolName);
+    const fromPoolRelationshipName = getTemplatePoolRelationshipName({
+      schema,
+      fieldName: attributeSchema.name,
+    });
 
     // A number attribute reaches a pool two ways: a template's `<name>_from_resource_pool`, or a
     // CoreNumberPool for this kind and attribute. Only the relationship decides where it is submitted.
@@ -180,11 +181,11 @@ export const getFormFieldFromAttribute = ({
       ...basicFormFieldProps,
       type: "Number",
       pool:
-        hasFromPoolRelationship || numberPools.length
+        fromPoolRelationshipName || numberPools.length
           ? {
               kind: NUMBER_POOL_KIND,
               defaultAllocatedObjectKind: schema.kind!,
-              fromPoolRelationshipName: hasFromPoolRelationship ? fromPoolName : undefined,
+              fromPoolRelationshipName,
               // Narrowing CoreNumberPool to this kind and attribute is the caller's job, so a
               // supplied list that matches nothing means none apply. Only an absent list queries.
               options: pools === undefined ? undefined : numberPools,

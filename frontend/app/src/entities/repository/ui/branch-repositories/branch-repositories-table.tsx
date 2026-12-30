@@ -46,7 +46,7 @@ interface HeaderCellProps {
 
 function HeaderCell({ children, className, icon }: HeaderCellProps) {
   return (
-    <th scope="col" className={classNames("h-10 px-3 font-medium text-xs", className)}>
+    <th scope="col" className={classNames("h-10 px-3 text-xs font-medium", className)}>
       <Row className="gap-1.5">
         {icon && <span aria-hidden>{icon}</span>}
         {children}

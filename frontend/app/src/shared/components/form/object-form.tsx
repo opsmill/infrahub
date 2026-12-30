@@ -11,6 +11,10 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { FILE_OBJECT_KIND } from "@/entities/nodes/object/domain/model/object-kinds";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
+import type {
+  ObjectMetadataPermissions,
+  PermissionDecision,
+} from "@/entities/permission/domain/model/permission";
 import {
   GLOBAL_PERMISSION_OBJECT,
   OBJECT_PERMISSION_OBJECT,
@@ -61,12 +65,16 @@ export interface ObjectFormProps extends Omit<DynamicFormProps, "fields" | "onSu
   onSubmit?: NodeFormProps["onSubmit"];
   onSuccess?: NodeFormProps["onSuccess"];
   currentObject?: NodeFieldsWithMetadata;
+  currentObjectLineageMetadata?: NodeFormProps["currentObjectLineageMetadata"];
+  currentTargetLineageMetadata?: NodeFormProps["currentTargetLineageMetadata"];
   objectTemplate?: NodeObject | null;
+  metadataPermissions?: ObjectMetadataPermissions;
+  profilesDecision?: PermissionDecision;
   currentProfiles?: ProfileData[];
   isUpdate?: boolean;
 }
 
-const ObjectForm = ({ kind, currentProfiles, ...props }: ObjectFormProps) => {
+const ObjectForm = ({ kind, currentProfiles, profilesDecision, ...props }: ObjectFormProps) => {
   const { schema, isNode, isGeneric, isTemplate } = useSchema(kind);
 
   if (!schema) {
@@ -143,7 +151,14 @@ const ObjectForm = ({ kind, currentProfiles, ...props }: ObjectFormProps) => {
   }
 
   if (isNode && schema.generate_profile && isOfKind(FILE_OBJECT_KIND, schema)) {
-    return <FileWithProfileForm schema={schema} profiles={currentProfiles} {...props} />;
+    return (
+      <FileWithProfileForm
+        profilesDecision={profilesDecision}
+        schema={schema}
+        profiles={currentProfiles}
+        {...props}
+      />
+    );
   }
 
   if (isGeneric) {
@@ -159,7 +174,14 @@ const ObjectForm = ({ kind, currentProfiles, ...props }: ObjectFormProps) => {
   }
 
   if ((isNode && schema.generate_profile) || isTemplate) {
-    return <NodeWithProfileForm schema={schema} profiles={currentProfiles} {...props} />;
+    return (
+      <NodeWithProfileForm
+        profilesDecision={profilesDecision}
+        schema={schema}
+        profiles={currentProfiles}
+        {...props}
+      />
+    );
   }
 
   return <NodeForm schema={schema} profiles={currentProfiles} {...props} />;

@@ -41,6 +41,7 @@ from infrahub.core.graph.index import node_indexes, rel_indexes
 from infrahub.core.graph.schema import (
     GRAPH_SCHEMA,
     GraphAttributeProperties,
+    GraphLineageSetProperties,
     GraphNodeProperties,
     GraphRelationshipDefault,
     GraphRelationshipIsPartOf,
@@ -59,12 +60,18 @@ from infrahub.core.migrations.shared import (
 )
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.enums import SchemaChangeSource
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_application_runner,
+    build_schema_change_repository,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import count_nodes, delete_all_nodes
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
@@ -77,8 +84,10 @@ from infrahub.exceptions import ValidationError
 from infrahub.lock import initialize_lock
 
 from .constants import APPLIED_BADGE, ERROR_BADGE, FAILED_BADGE, SUCCESS_BADGE
+from .db_commands.account_group_tree_report import account_group_tree_report
 from .db_commands.check_inheritance import check_inheritance
 from .db_commands.clean_duplicate_schema_fields import clean_duplicate_schema_fields
+from .db_commands.ownership_report import ownership_report
 from .db_commands.reset import (
     get_configured_task_manager_database_url,
     get_task_manager_database_dialect,
@@ -157,7 +166,7 @@ async def do_migrate(
     check: bool = False,
     migration_number: int | None = None,
     verbose: bool = False,
-) -> None:
+) -> bool:
     """Core migration logic that can be called independently of CLI.
 
     Args:
@@ -168,31 +177,33 @@ async def do_migrate(
         verbose: If True, leave the internal infrahub/prefect loggers unsuppressed.
             Per-migration progress is printed either way.
 
+    Returns:
+        False if a migration failed, True otherwise, including when no migration ran.
+
     """
     migrations = await detect_migration_to_run(
         current_graph_version=root_node.graph_version, migration_number=migration_number
     )
 
     if check or not migrations:
-        return
+        return True
 
     if verbose:
-        await migrate_database(
+        return await migrate_database(
             db=db,
             migrations=migrations,
             initialize=True,
             update_graph_version=(migration_number is None),
             verbose=verbose,
         )
-    else:
-        with suppress_internal_logs():
-            await migrate_database(
-                db=db,
-                migrations=migrations,
-                initialize=True,
-                update_graph_version=(migration_number is None),
-                verbose=verbose,
-            )
+    with suppress_internal_logs():
+        return await migrate_database(
+            db=db,
+            migrations=migrations,
+            initialize=True,
+            update_graph_version=(migration_number is None),
+            verbose=verbose,
+        )
 
 
 @app.command(name="migrate")
@@ -214,7 +225,12 @@ async def migrate_cmd(
         None, help="Apply a specific migration by number, regardless of current database version"
     ),
 ) -> None:
-    """Check the current format of the internal graph and apply the necessary migrations."""
+    """Check the current format of the internal graph and apply the necessary migrations.
+
+    Raises:
+        typer.Exit: If a migration fails.
+
+    """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
     logging.getLogger("neo4j").setLevel(logging.ERROR)
     logging.getLogger("prefect").setLevel(logging.ERROR)
@@ -235,9 +251,15 @@ async def migrate_cmd(
         await dbdriver.close()
         return
 
-    await do_migrate(db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose)
+    try:
+        migrated = await do_migrate(
+            db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose
+        )
+    finally:
+        await dbdriver.close()
 
-    await dbdriver.close()
+    if not migrated:
+        raise typer.Exit(1)
 
 
 def display_migration_plan(migrations: Sequence[BaseMigration]) -> None:
@@ -692,6 +714,66 @@ async def check_duplicate_schema_fields_cmd(
     await dbdriver.close()
 
 
+@app.command(name="ownership-report")
+async def ownership_report_cmd(
+    ctx: typer.Context,
+    config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
+) -> None:
+    """List the data that the upgrade to node owners changes.
+
+    The report lists the attributes that a repository owns, the attributes whose owner is not an account, an
+    account group or a repository, the relationships whose links have owners, and the attributes with values that
+    have `is_protected` set. It counts only open edges: an edge that the default branch closed after the start of
+    a branch is not in the report, but that branch can still read it. Run this command before the upgrade. It
+    changes no data.
+    """
+    logging.getLogger("infrahub").setLevel(logging.WARNING)
+    logging.getLogger("neo4j").setLevel(logging.ERROR)
+    logging.getLogger("prefect").setLevel(logging.ERROR)
+
+    config.load_and_exit(config_file_name=config_file)
+
+    context: CliContext = ctx.obj
+    dbdriver = await context.init_db(retry=1)
+
+    await ownership_report(db=dbdriver)
+
+    await dbdriver.close()
+
+
+@app.command(name="account-group-tree-report")
+async def account_group_tree_report_cmd(
+    ctx: typer.Context,
+    config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
+) -> None:
+    """List the roles that accounts gain when the account group tree setting is on.
+
+    With the setting `security.account_group_tree` on, a member of an account group also gets the roles of every
+    account group above it. The report lists each account, each role that it gains and the parent group that gives
+    the role. Run this command before you turn the setting on. It reads the default branch, it gives the same result
+    with the setting on or off, and it changes no data.
+    """
+    logging.getLogger("infrahub").setLevel(logging.WARNING)
+    logging.getLogger("neo4j").setLevel(logging.ERROR)
+    logging.getLogger("prefect").setLevel(logging.ERROR)
+
+    config.load_and_exit(config_file_name=config_file)
+
+    context: CliContext = ctx.obj
+    dbdriver = await context.init_db(retry=1)
+    await initialize_registry(db=dbdriver)
+    await initialize_internal_schema()
+    default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
+    registry.schema.set_schema_branch(
+        name=default_branch.name,
+        schema=await registry.schema.load_schema_from_db(db=dbdriver, branch=default_branch),
+    )
+
+    await account_group_tree_report(db=dbdriver)
+
+    await dbdriver.close()
+
+
 @app.command(name="update-core-schema")
 async def update_core_schema_cmd(
     ctx: typer.Context,
@@ -967,12 +1049,16 @@ async def check_core_schema_diff(db: InfrahubDatabase, candidate_builder: Schema
 
 async def get_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
     """Return branches that need rebase without modifying their status."""
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
     return [b for b in branches if b.graph_version != GRAPH_VERSION]
 
 
 async def mark_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
 
     branches_needing_rebase: list[Branch] = []
     for branch in branches:
@@ -1051,6 +1137,7 @@ def build_core_schema_candidate(
             schema_root=build_core_schema_root(),
             default_branch_schema=branch_schema,
             enforce_update_support=False,
+            clears=SchemaFieldClears(),
         )
     except Exception as exc:  # noqa: BLE001
         console.log(f"{ERROR_BADGE} | Unable to update the schema: {escape(error_text(exc))}")
@@ -1116,7 +1203,7 @@ async def update_core_schema(
         is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
-    error_messages = [violation.message for response in responses for violation in response.violations]
+    error_messages = [message for response in responses for message in response.get_messages()]
     if error_messages:
         get_migration_console().log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
         for message in error_messages:
@@ -1137,6 +1224,9 @@ async def update_core_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+        ),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch
@@ -1259,7 +1349,12 @@ RETURN vertices, edges
     edge_path = export_dir / Path("edges.csv")
     edge_path.touch(exist_ok=True)
 
-    graph_node_schemas = (GraphNodeProperties, GraphRelationshipProperties, GraphAttributeProperties)
+    graph_node_schemas = (
+        GraphNodeProperties,
+        GraphRelationshipProperties,
+        GraphAttributeProperties,
+        GraphLineageSetProperties,
+    )
     graph_vertex_properties = set()
     for graph_node_schema in graph_node_schemas:
         for field_name, field_info in graph_node_schema.model_fields.items():

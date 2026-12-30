@@ -1,0 +1,1 @@
+Changed artifact checks in a proposed change to show "Rendering artifact" while their artifact renders, so a webhook that receives artifact check events now gets two events for each rendered artifact: one when rendering starts and one with the result.

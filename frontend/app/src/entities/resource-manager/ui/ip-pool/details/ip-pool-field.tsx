@@ -12,7 +12,7 @@ export interface IpPoolFieldProps {
 export function IpPoolField({ label, children }: IpPoolFieldProps) {
   return (
     <div className="contents">
-      <dt className="whitespace-nowrap text-foreground-muted text-xs">{label}</dt>
+      <dt className="text-xs whitespace-nowrap text-foreground-muted">{label}</dt>
       <dd className="-m-0.5 truncate p-0.5 font-medium text-foreground">{children}</dd>
     </div>
   );

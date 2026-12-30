@@ -20,6 +20,7 @@ from infrahub.core.migrations.schema.attribute_name_update import AttributeNameU
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
+from infrahub.core.ownership.fields import owner_list_value
 from infrahub.core.path import SchemaPath
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -1500,7 +1501,7 @@ async def test_cleared_attribute_property_with_target_branch_kind_migration(
     assert has_source_props, "branch diff for name attribute should include a HAS_SOURCE property change"
     prop = has_source_props[0]
     assert prop.action is DiffAction.REMOVED, f"expected HAS_SOURCE action=REMOVED, got {prop.action}"
-    assert prop.previous_value == person_alfred_main.id, (
+    assert prop.previous_value == owner_list_value(owner_ids=(person_alfred_main.id,)), (
         f"expected HAS_SOURCE previous_value=alfred, got {prop.previous_value}"
     )
     assert prop.new_value is None, f"expected HAS_SOURCE new_value=None, got {prop.new_value}"

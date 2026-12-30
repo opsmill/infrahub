@@ -1,7 +1,7 @@
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { QSP } from "@/shared/config/qsp";
 
-import { DIFF_STATUS } from "@/entities/diff/ui/node-diff/types";
+import { DIFF_STATUS } from "@/entities/diff/domain/model/diff-node";
 import { useGetDiffSummary } from "@/entities/diff/ui/queries/get-diff-summary.query";
 import { DiffSummarySkeleton } from "@/entities/proposed-changes/ui/diff-summary/diff-summary-skeleton";
 import {
@@ -32,7 +32,7 @@ export function ProposedChangeDiffSummary({
       <ErrorScreen
         message={error?.message ?? "No diff summary available."}
         hideIcon
-        className="items-start p-0 text-foreground-muted text-sm"
+        className="items-start p-0 text-sm text-foreground-muted"
       />
     );
   }

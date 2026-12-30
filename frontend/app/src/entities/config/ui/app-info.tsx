@@ -6,7 +6,7 @@ import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 
 export function AppInfo() {
   return (
-    <div className="inline-flex w-full items-center justify-end text-subtle-muted text-xs">
+    <div className="inline-flex w-full items-center justify-end text-xs text-subtle-muted">
       Infrahub - <AppInstallationType /> - <AppVersion />
     </div>
   );
@@ -19,11 +19,12 @@ export function AppInstallationType() {
 }
 
 export function AppVersion() {
-  const { data, isPending, isError } = useGetAppInfo();
+  const { data, isPending } = useGetAppInfo();
 
   if (isPending) return <Skeleton className="h-4 w-14" />;
 
-  if (isError) return "N/A";
+  // A failed refresh keeps the version loaded before, so only a first load that failed shows N/A.
+  if (!data) return "N/A";
 
   return `v${data.version}`;
 }

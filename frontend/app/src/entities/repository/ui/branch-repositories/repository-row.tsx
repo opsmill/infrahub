@@ -34,7 +34,7 @@ export function RepositoryRow({ repository, branchName }: RepositoryRowProps) {
             {name}
           </Link>
           {isReadOnly && (
-            <span className="shrink-0 rounded bg-content-strong px-1 text-foreground-muted text-xs">
+            <span className="shrink-0 rounded bg-content-strong px-1 text-xs text-foreground-muted">
               Read-only
             </span>
           )}

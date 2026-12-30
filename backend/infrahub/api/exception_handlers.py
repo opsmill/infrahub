@@ -12,6 +12,7 @@ from infrahub.log_forwarding.models import LogForwardingContext
 from infrahub.services import InfrahubServices
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
     from starlette.requests import Request
 
 
@@ -32,7 +33,7 @@ def _graphql_envelope(exc: Exception, messages: list[str], http_code: int) -> di
 
 
 def _rest_envelope(
-    messages: list[str], http_code: int, error_extensions: list[dict[str, str]] | None = None
+    messages: list[str], http_code: int, error_extensions: list[dict[str, JsonValue]] | None = None
 ) -> dict[str, Any]:
     """Preserve the legacy REST response shape (integer ``extensions.code``).
 
@@ -66,7 +67,7 @@ async def generic_api_exception_handler(request: Request, exc: Exception, http_c
     GraphQL resolver are wrapped by graphql-core and formatted at the GraphQL layer, so
     they never reach this handler.
     """
-    error_extensions: list[dict[str, str]] | None = None
+    error_extensions: list[dict[str, JsonValue]] | None = None
     if isinstance(exc, Error):
         if exc.HTTP_CODE:
             http_code = exc.HTTP_CODE

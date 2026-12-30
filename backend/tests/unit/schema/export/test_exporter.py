@@ -8,7 +8,7 @@ import pytest
 from infrahub_sdk.schema.generated.write import NodeSchemaWrite
 
 from infrahub.core.constants import RelationshipKind
-from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema import GenericSchema, NodeSchema, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.exceptions import SchemaNamespaceNotFoundError
 from infrahub.schema.export.exporter import (
@@ -22,6 +22,7 @@ from infrahub.schema.export.exporter import (
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
     HIERARCHY,
+    MIGRATE_ENTRIES,
     OWNER_DEFINED_GENERATED_RELATIONSHIPS,
     PROFILE_AND_TEMPLATE,
     USER_RELATIONSHIP_OF_A_GENERATED_KIND,
@@ -569,3 +570,64 @@ def test_brief_export_of_a_branch_without_user_kinds_does_not_process_the_core_s
     )
 
     assert (document.nodes, document.generics, built_baselines) == ([], [], [])
+
+
+def _fields_with_migrate_entries(schema_branch: SchemaBranch, kinds: list[str]) -> set[tuple[str, str | None]]:
+    fields: set[tuple[str, str | None]] = set()
+    for kind in kinds:
+        element = schema_branch.get(name=kind, duplicate=False)
+        if isinstance(element, NodeSchema | GenericSchema) and element.migrate is not None:
+            fields.add((kind, None))
+        fields.update((kind, attribute.name) for attribute in element.attributes if attribute.migrate is not None)
+        fields.update(
+            (kind, relationship.name) for relationship in element.relationships if relationship.migrate is not None
+        )
+    return fields
+
+
+def _exported_migrate_entries(document: dict[str, Any]) -> dict[tuple[str, str | None], list[dict[str, str]]]:
+    entries: dict[tuple[str, str | None], list[dict[str, str]]] = {}
+    for element in document["generics"] + document["nodes"]:
+        kind = f"{element['namespace']}{element['name']}"
+        if "migrate" in element:
+            entries[kind, None] = element["migrate"]
+        for field in element.get("attributes", []) + element.get("relationships", []):
+            if "migrate" in field:
+                entries[kind, field["name"]] = field["migrate"]
+    return entries
+
+
+@pytest.mark.parametrize("mode", [SchemaExportMode.BRIEF, SchemaExportMode.FULL])
+def test_export_writes_the_stored_migrate_entries_and_none_of_the_copies_processing_makes(
+    schema_exporter: SchemaExporter, mode: SchemaExportMode
+) -> None:
+    source = load_on_new_baseline(MIGRATE_ENTRIES.schema)
+
+    document = schema_exporter.export(schema_branch=source, mode=mode, namespaces=None).model_dump(
+        mode="json", exclude_unset=True
+    )
+
+    assert _fields_with_migrate_entries(source, ["MovedRouter", "ProfileMovedRouter", "TemplateMovedRouter"]) == {
+        ("MovedRouter", None),
+        ("MovedRouter", "hostname"),
+        ("MovedRouter", "name"),
+        ("MovedRouter", "uplink"),
+        ("MovedRouter", "rack"),
+        ("ProfileMovedRouter", "hostname"),
+        ("TemplateMovedRouter", "hostname"),
+    }
+    assert sorted(
+        f"{element['namespace']}{element['name']}" for element in document["generics"] + document["nodes"]
+    ) == [
+        "MovedEquipment",
+        "MovedRack",
+        "MovedRouter",
+    ]
+    assert _exported_migrate_entries(document) == {
+        ("MovedEquipment", None): [{"name": "Hardware"}],
+        ("MovedEquipment", "name"): [{"name": "title"}],
+        ("MovedEquipment", "rack"): [{"name": "cabinet"}],
+        ("MovedRouter", None): [{"namespace": "Former"}, {"name": "Gateway", "namespace": "Former"}],
+        ("MovedRouter", "hostname"): [{"name": "fqdn"}],
+        ("MovedRouter", "uplink"): [{"name": "site"}],
+    }

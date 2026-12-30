@@ -2,16 +2,11 @@ import {
   type SearchAnywhereFromApiParams,
   searchAnywhereFromApi,
 } from "@/entities/search/api/search-from-api";
+import type { SearchResultBatch } from "@/entities/search/domain/model/search-result";
 
 export type SearchAnywhereParams = SearchAnywhereFromApiParams;
 
-export type ObjectResult = { id: string; kind: string };
-
-export type SearchAnywhereResult = {
-  matchingObjects: Array<ObjectResult>;
-  hasMore: boolean;
-  parentPrefixes: Array<ObjectResult> | null;
-};
+export type SearchAnywhereResult = SearchResultBatch;
 
 export type SearchAnywhere = (params: SearchAnywhereParams) => Promise<SearchAnywhereResult>;
 

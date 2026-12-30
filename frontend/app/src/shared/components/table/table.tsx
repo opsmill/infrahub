@@ -7,6 +7,8 @@ import { classNames } from "@/shared/utils/common";
 type tRowValue = {
   value: unknown;
   display: ReactNode;
+  /** Opens this cell's own page instead of the row's. */
+  link?: string;
 };
 
 export type tColumn = {
@@ -34,13 +36,13 @@ export const Table = ({ columns, rows, className }: TableProps) => {
           className
         )}
       >
-        <thead className="rounded-md border-border-strong border-b bg-table-cell-pinned text-left">
+        <thead className="rounded-md border-b border-border-strong bg-table-cell-pinned text-left">
           <tr>
             {columns.map((column) => (
               <th
                 key={column.name}
                 scope="col"
-                className="p-2 font-semibold text-foreground text-xs"
+                className="p-2 text-xs font-semibold text-foreground"
               >
                 {column.label}
               </th>
@@ -58,19 +60,20 @@ export const Table = ({ columns, rows, className }: TableProps) => {
               )}
             >
               {columns.map((column, index) => {
+                const cellLink = getCellLink(row.values[column.name]) ?? row.link;
                 return (
                   <td key={index} className="p-0">
-                    {row.link && (
+                    {cellLink && (
                       <Link
-                        className="whitespace-wrap flex items-center px-2 py-1 text-foreground text-xs"
-                        to={row.link}
+                        className="whitespace-wrap flex items-center px-2 py-1 text-xs text-foreground"
+                        to={cellLink}
                       >
                         {renderRowValue(row.values[column.name])}
                       </Link>
                     )}
 
-                    {!row.link && (
-                      <div className="whitespace-wrap flex items-center px-2 py-1 text-foreground text-xs">
+                    {!cellLink && (
+                      <div className="whitespace-wrap flex items-center px-2 py-1 text-xs text-foreground">
                         {renderRowValue(row.values[column.name])}
                       </div>
                     )}
@@ -85,6 +88,11 @@ export const Table = ({ columns, rows, className }: TableProps) => {
       {!rows?.length && <NoDataFound message="No items" />}
     </>
   );
+};
+
+const getCellLink = (data: string | number | tRowValue | undefined): string | undefined => {
+  if (!data || typeof data !== "object") return undefined;
+  return data.link;
 };
 
 const renderRowValue = (data: string | number | tRowValue): ReactNode => {

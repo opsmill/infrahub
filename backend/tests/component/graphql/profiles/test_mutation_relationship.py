@@ -174,7 +174,9 @@ async def _create_with_profile(
         schema=gql_params.schema,
         source=f"""
         mutation Create($profile: String!) {{
-            {kind}Create(data: {{name: {{value: "node-1"}}, profiles: [{{id: $profile}}]}}) {{ object {{ id }} }}
+            {kind}Create(data: {{name: {{value: "node-1"}}, profiles: {{peers: [{{id: $profile}}]}}}}) {{
+                object {{ id }}
+            }}
         }}
         """,
         context_value=gql_params.context,
@@ -291,6 +293,7 @@ async def test_profile_peer_change_submits_the_refresh_of_the_changed_peers(
                 "branch_name": default_branch.name,
                 "node_ids": sorted(peer.id for peer in changed),
                 "context": expected_context,
+                "profile_id": profile.id,
             },
             [
                 WorkflowTag.BRANCH.render(identifier=default_branch.name),

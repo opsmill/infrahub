@@ -3,12 +3,16 @@ import { useState } from "react";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { isFieldValueFilter } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
+import { upsertFilter } from "@/entities/nodes/filters/domain/rules/upsert-filter";
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
   FILTER_CONDITION,
   type FilterCondition,
-  type FilterConditionSelectProps,
+  FilterConditionSelect,
+  getAvailableFilterConditions,
+  type SupportedFilterConditions,
 } from "@/entities/nodes/object/ui/filters/filter-condition-select";
 import { FilterFormLayout } from "@/entities/nodes/object/ui/filters/filter-form-layout";
 import { RelationshipFilterCombobox } from "@/entities/nodes/object/ui/filters/relationship-filter-combobox";
@@ -19,7 +23,7 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface RelationshipFilterFormProps {
   relationshipSchema: RelationshipSchema;
-  filterConditions?: FilterConditionSelectProps["filterConditions"];
+  filterConditions?: SupportedFilterConditions;
   onSuccess?: () => void;
 }
 
@@ -34,10 +38,17 @@ export function RelationshipFilterForm({
 }: RelationshipFilterFormProps) {
   const [filters, setFilters] = useFilters();
   const { schema: peerSchema } = useSchema(relationshipSchema.peer);
-  const currentFilter = filters.find((filter) => filter.name.startsWith(relationshipSchema.name));
-  const [condition, setCondition] = useState<FilterCondition>(
-    getCurrentFilterCondition(currentFilter) ?? FILTER_CONDITION.IS_ANY_OF
+  const currentFilter = filters.find((filter) =>
+    isFieldValueFilter(filter, relationshipSchema.name)
   );
+  const availableConditions = getAvailableFilterConditions("relationship", filterConditions);
+  const currentCondition = getCurrentFilterCondition(currentFilter);
+  const visibleCondition = availableConditions.find(({ key }) => key === currentCondition)?.key;
+  const [condition, setCondition] = useState<FilterCondition>(
+    visibleCondition ?? availableConditions[0]?.key ?? FILTER_CONDITION.IS_ANY_OF
+  );
+
+  if (!availableConditions.length) return null;
 
   const handleSubmit = (data: FormData) => {
     if (condition === FILTER_CONDITION.IS_EMPTY) {
@@ -64,7 +75,8 @@ export function RelationshipFilterForm({
       const { relationships } = data;
 
       if (!relationships?.length) {
-        return setFilters(filters.filter((f) => !f.name.startsWith(relationshipSchema.name)));
+        if (!visibleCondition) return;
+        return setFilters(filters.filter((f) => !isFieldValueFilter(f, relationshipSchema.name)));
       }
 
       const newFilter: Filter = {
@@ -72,23 +84,22 @@ export function RelationshipFilterForm({
         value: relationships,
       };
 
-      if (currentFilter) {
-        return setFilters(
-          filters.map((f) => (f.name.startsWith(relationshipSchema.name) ? newFilter : f))
-        );
-      } else {
-        return setFilters([...filters, newFilter]);
-      }
+      return setFilters(
+        upsertFilter(filters, newFilter, (f) => isFieldValueFilter(f, relationshipSchema.name))
+      );
     }
   };
 
   return (
     <FilterFormLayout
-      filterConditions={filterConditions}
-      filterType="relationship"
       label={getRelationshipLabel(relationshipSchema, peerSchema)}
-      condition={condition}
-      onConditionChange={setCondition}
+      condition={
+        <FilterConditionSelect
+          options={availableConditions}
+          value={condition}
+          onChange={setCondition}
+        />
+      }
       testId="relationship-filter-form"
       onSubmit={(formData) => {
         handleSubmit(formData as FormData);
@@ -99,7 +110,7 @@ export function RelationshipFilterForm({
         <FormField
           name="relationships"
           defaultValue={
-            currentFilter && getCurrentFilterCondition(currentFilter) === FILTER_CONDITION.IS_ANY_OF
+            currentFilter && currentCondition === FILTER_CONDITION.IS_ANY_OF
               ? currentFilter.value
               : undefined
           }

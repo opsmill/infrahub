@@ -90,17 +90,17 @@ export function IpPoolNoResourceSelected({ poolKind }: IpPoolNoResourceSelectedP
   const allocatedItems = poolKind === IP_ADDRESS_POOL ? "IP addresses" : "IP prefixes";
 
   return (
-    <Col className="@container min-h-64 grow items-center justify-center gap-6 self-stretch rounded-2xl border border-border-strong border-dashed p-6">
-      <Row aria-hidden className="pointer-events-none select-none gap-3">
-        <Row className="@xl:flex hidden gap-3">
+    <Col className="@container min-h-64 grow items-center justify-center gap-6 self-stretch rounded-2xl border border-dashed border-border-strong p-6">
+      <Row aria-hidden className="pointer-events-none gap-3 select-none">
+        <Row className="hidden gap-3 @xl:flex">
           <ResourceListSketch />
           <ArrowRightIcon className="size-4 shrink-0 text-foreground-muted" />
         </Row>
         <AllocationsTableSketch />
       </Row>
       <Col className="items-center gap-1 text-center">
-        <h2 className="font-medium text-sm">Select a resource prefix</h2>
-        <p className="max-w-72 text-balance text-foreground-muted text-sm">
+        <h2 className="text-sm font-medium">Select a resource prefix</h2>
+        <p className="max-w-72 text-sm text-balance text-foreground-muted">
           See all {allocatedItems} allocated from it.
         </p>
       </Col>

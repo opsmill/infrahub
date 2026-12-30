@@ -113,7 +113,7 @@ async def test_update_simple_object_with_enum(
                 name: { value: "JetTricycle"},
                 nbr_seats: { value: 1 },
                 is_electric: { value: false },
-                owner: { id: "John" }
+                owner: { peer: { id: "John" } }
             }) {
             ok
             object {
@@ -449,7 +449,7 @@ async def test_update_single_relationship(
 ) -> None:
     query = """
     mutation {
-        TestCarUpdate(data: {id: "%s", owner: { id: "%s" }}) {
+        TestCarUpdate(data: {id: "%s", owner: { peer: { id: "%s" } }}) {
             ok
             object {
                 id
@@ -637,7 +637,7 @@ async def test_update_new_single_relationship_flag_property(
 ) -> None:
     query = """
     mutation {
-        TestCarUpdate(data: {id: "%s", owner: { id: "%s", _relation__is_protected: true }}) {
+        TestCarUpdate(data: {id: "%s", owner: { peer: { id: "%s", _relation__is_protected: true } }}) {
             ok
             object {
                 id
@@ -682,7 +682,7 @@ async def test_update_delete_optional_relationship_cardinality_one(
 ) -> None:
     query = """
     mutation {
-        TestCarUpdate(data: {id: "%s", owner: { id: "%s" }}) {
+        TestCarUpdate(data: {id: "%s", owner: { peer: { id: "%s" } }}) {
             ok
             object {
                 id
@@ -723,7 +723,7 @@ async def test_update_delete_optional_relationship_cardinality_one(
     assert car_peer.id == person_jim_main.id
     query = """
     mutation {
-        TestCarUpdate(data: {id: "%s", owner: null}) {
+        TestCarUpdate(data: {id: "%s", owner: { peer: null }}) {
             ok
             object {
                 id
@@ -762,7 +762,7 @@ async def test_update_existing_single_relationship_flag_property(
 ) -> None:
     query = """
     mutation {
-        TestCarUpdate(data: {id: "%s", owner: { id: "%s", _relation__is_protected: true }}) {
+        TestCarUpdate(data: {id: "%s", owner: { peer: { id: "%s", _relation__is_protected: true } }}) {
             ok
             object {
                 id
@@ -833,7 +833,7 @@ async def test_update_existing_single_relationship_node_property(
 ) -> None:
     query = """
     mutation {
-        TestCarUpdate(data: {id: "%s", owner: { id: "%s", _relation__source: "%s" }}) {
+        TestCarUpdate(data: {id: "%s", owner: { peer: { id: "%s", _relation__source: "%s" } }}) {
             ok
             object {
                 id
@@ -886,7 +886,7 @@ async def test_update_relationship_many(
 ) -> None:
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" } ] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" } ] } }) {
             ok
             object {
                 id
@@ -927,7 +927,7 @@ async def test_update_relationship_many(
     # Replace the current value (t1) with t2 and t3
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" }, { id: "%s" }] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" }, { id: "%s" }] } }) {
             ok
             object {
                 id
@@ -971,7 +971,7 @@ async def test_update_relationship_many(
     # Replace the current value (t2, t3) with t1 and t3
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" }, { id: "%s" }] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" }, { id: "%s" }] } }) {
             ok
             object {
                 id
@@ -1023,7 +1023,7 @@ async def test_update_relationship_many2(
 ) -> None:
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" } ] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" } ] } }) {
             ok
             object {
                 id
@@ -1064,7 +1064,7 @@ async def test_update_relationship_many2(
     # Replace the current value (t1) with t2 and t3
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" }, { id: "%s" }] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" }, { id: "%s" }] } }) {
             ok
             object {
                 id
@@ -1117,7 +1117,7 @@ async def test_update_relationship_previously_deleted(
 ) -> None:
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" } ] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" } ] } }) {
             ok
             object {
                 id
@@ -1154,7 +1154,7 @@ async def test_update_relationship_previously_deleted(
     # Replace the current value (t1) with t2 and t3
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" }, { id: "%s" }] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" }, { id: "%s" }] } }) {
             ok
             object {
                 id
@@ -1193,7 +1193,7 @@ async def test_update_relationship_previously_deleted(
     # Replace the current value (t2, t3) with t1 and t3
     query = """
     mutation {
-        TestPersonUpdate(data: {id: "%s", tags: [ { id: "%s" }, { id: "%s" }] }) {
+        TestPersonUpdate(data: {id: "%s", tags: { peers: [ { id: "%s" }, { id: "%s" }] } }) {
             ok
             object {
                 id
@@ -1280,7 +1280,7 @@ async def test_update_for_node_with_migrated_kind(
     mutation ($group_id: String!, $members: [RelatedNodeInput]) {
         CoreStandardGroupUpdate(data: {
             id: $group_id,
-            members: $members,
+            members: { peers: $members },
         }) {
             ok
         }
@@ -1537,7 +1537,7 @@ async def test_incorrect_peer_type_prevented(
     mutation {
         TestPersonUpdate(data: {
             id: "%(person_id)s",
-            animals: [{ id: "%(animal_id)s" }],
+            animals: { peers: [{ id: "%(animal_id)s" }] },
         }) {
             ok
         }
@@ -1568,7 +1568,7 @@ async def test_incorrect_peer_type_prevented(
     mutation {
         TestDogUpdate(data: {
             id: "%(dog_id)s",
-            owner: { id: "%(owner_id)s" },
+            owner: { peer: { id: "%(owner_id)s" } },
         }) {
             ok
         }
@@ -1611,7 +1611,7 @@ async def test_removing_mandatory_relationship_not_allowed(
     mutation {
         TestDogUpdate(data: {
             id: "%(animal_id)s",
-            owner: null,
+            owner: { peer: null },
             breed: {value: "mixed"}
         }) {
             ok
@@ -1682,10 +1682,12 @@ async def test_updating_relationship_when_peer_side_is_required(
     mutation {
         TestPersonUpdate(data: {
             id: "%(person_id)s",
-            animals: [
-                {id: "%(animal1_id)s"},
-                {id: "%(animal2_id)s"},
-            ]
+            animals: {
+                peers: [
+                    {id: "%(animal1_id)s"},
+                    {id: "%(animal2_id)s"},
+                ]
+            }
         }) {
             ok
         }
@@ -1729,10 +1731,12 @@ async def test_updating_relationship_when_peer_side_is_optional(
     mutation {
         TestPersonUpdate(data: {
             id: "%(person_id)s",
-            best_friends: [
-                {id: "%(animal1_id)s"},
-                {id: "%(animal2_id)s"},
-            ]
+            best_friends: {
+                peers: [
+                    {id: "%(animal1_id)s"},
+                    {id: "%(animal2_id)s"},
+                ]
+            }
         }) {
             ok
         }

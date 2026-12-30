@@ -122,6 +122,7 @@ Infrahub's
 infrahubasync
 infrahubctl
 infrahubops
+init
 inlines
 inlined
 inlining
@@ -206,7 +207,10 @@ pre
 prebuilt
 precomputed
 prefilled
+prek
 pseudocode
+PVC
+PVCs
 pydantic
 Pydantic
 pytest
@@ -238,6 +242,7 @@ reusability
 ROADM
 ROADMs
 rollout
+rumdl
 Ryuk
 Schema
 schema_mapping
@@ -253,6 +258,7 @@ Sigstore
 Slurp'it
 snapshotting
 SPDX
+StatefulSet
 Streamlit
 Syft
 string_type
@@ -304,6 +310,7 @@ uv
 validator
 Validator
 validators
+Valkey
 Viptela
 Vitest
 VLANs
@@ -340,3 +347,8 @@ Streamable
 streamable
 syslog
 Syslog
+glibc
+Trivy
+uid
+userland
+Wolfi

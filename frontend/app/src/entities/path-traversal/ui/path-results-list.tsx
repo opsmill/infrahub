@@ -73,14 +73,14 @@ export function PathResultsList({
   return (
     <div className="border-t p-4">
       <div className={classNames("mb-3 flex items-center justify-between", v.headerBanner)}>
-        <h3 className={classNames("font-medium text-sm", v.headerText)}>{countLabel}</h3>
+        <h3 className={classNames("text-sm font-medium", v.headerText)}>{countLabel}</h3>
         {paths.length > 0 && copyAllText && (
           <Tooltip message="Copy all to clipboard">
             <Button
               variant="ghost"
               size="xs"
               onPress={() => copyToClipboard(copyAllText())}
-              className="px-2 py-0.5 text-accent text-xs data-hovered:bg-highlight"
+              className="px-2 py-0.5 text-xs text-accent data-hovered:bg-highlight"
             >
               {isCopied ? "Copied!" : "Copy all"}
             </Button>
@@ -89,7 +89,7 @@ export function PathResultsList({
       </div>
 
       {warning && (
-        <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-800 text-xs dark:border-amber-400/30 dark:bg-amber-200/10 dark:text-amber-200">
+        <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-400/30 dark:bg-amber-200/10 dark:text-amber-200">
           <TriangleAlertIcon className="mt-px size-4 shrink-0 text-amber-500" aria-hidden="true" />
           <div>{warning}</div>
         </div>
@@ -122,13 +122,13 @@ export function PathResultsList({
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       <span
                         className={classNames(
-                          "truncate font-medium text-xs",
+                          "truncate text-xs font-medium",
                           isExpanded ? v.selectedTitle : "text-subtle"
                         )}
                       >
                         {getItemTitle(path, index)}
                       </span>
-                      <span className="shrink-0 rounded-full bg-gray-200 px-1.5 py-0.5 text-subtle-muted text-xxs dark:bg-white/10">
+                      <span className="shrink-0 rounded-full bg-gray-200 px-1.5 py-0.5 text-xxs text-subtle-muted dark:bg-white/10">
                         {path.depth} hop{path.depth !== 1 ? "s" : ""}
                       </span>
                     </div>
@@ -139,7 +139,7 @@ export function PathResultsList({
                           e.stopPropagation();
                           copyToClipboard(copyItemText(index));
                         }}
-                        className="shrink-0 rounded p-0.5 text-subtle-muted opacity-0 transition-opacity hover:text-subtle focus-visible:opacity-100 group-hover:opacity-100"
+                        className="shrink-0 rounded p-0.5 text-subtle-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-subtle focus-visible:opacity-100"
                         title="Copy this entry"
                       >
                         copy
@@ -147,14 +147,14 @@ export function PathResultsList({
                     )}
                   </div>
                   {subtitle && !isExpanded && (
-                    <div className="truncate px-3 pb-2 text-subtle-muted text-xxs">{subtitle}</div>
+                    <div className="truncate px-3 pb-2 text-xxs text-subtle-muted">{subtitle}</div>
                   )}
                   {isExpanded && (
                     <ul className="space-y-1 px-3 pb-2">
                       {path.hops.map((hop, hopIndex) => (
                         <li
                           key={`${hop.node.id}-${hopIndex}`}
-                          className="flex items-center gap-2 text-subtle text-xxs"
+                          className="flex items-center gap-2 text-xxs text-subtle"
                         >
                           <span
                             className="size-1.5 shrink-0 rounded-full"

@@ -9,6 +9,7 @@ from neo4j.exceptions import DriverError
 from infrahub.core.constants import SYSTEM_USER_ID, MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.recompute.bulk_write import WrittenNode, send_node_updated_event
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import is_retriable_db_error, retry_db_transaction
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.exceptions import DatabaseError, QueryTimeoutError
@@ -18,6 +19,8 @@ from infrahub.utilities.chunks import chunked
 from .data_reader import ProfileDataReader
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from infrahub.core.branch import Branch
     from infrahub.core.merge.recompute_coalescing import RecomputeChainSubmitter
     from infrahub.core.node import Node
@@ -60,8 +63,13 @@ class NodeProfilesRefresher:
         self.applier_class = applier_class
         self.transaction_chunk_size = transaction_chunk_size
 
-    async def refresh(self, branch: Branch, node_ids: list[str], context: EventContext) -> list[str]:
+    async def refresh(
+        self, branch: Branch, node_ids: list[str], context: EventContext, known_profile_ids: Collection[str] = ()
+    ) -> list[str]:
         """Refresh the profiles of ``node_ids`` and return the ids of the nodes that could not be refreshed.
+
+        ``known_profile_ids`` are profiles that the nodes can have lost, so that the lists of sources that hold one of
+        them are cleared.
 
         Raises:
             DatabaseError: If the database cannot be reached.
@@ -77,7 +85,7 @@ class NodeProfilesRefresher:
             async with self.db.start_session() as session:
                 for chunk in chunked(node_ids, self.transaction_chunk_size):
                     result = await self._apply_chunk_or_each_node(
-                        db=session, branch=branch, node_ids=chunk, user_id=user_id
+                        db=session, branch=branch, node_ids=chunk, user_id=user_id, known_profile_ids=known_profile_ids
                     )
                     failed_node_ids.extend(result.failed_node_ids)
                     # Record the committed chunk before its events, so a failed send still recomputes its readers.
@@ -100,11 +108,18 @@ class NodeProfilesRefresher:
         return failed_node_ids
 
     async def _apply_chunk_or_each_node(
-        self, db: InfrahubDatabase, branch: Branch, node_ids: list[str], user_id: str
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        node_ids: list[str],
+        user_id: str,
+        known_profile_ids: Collection[str],
     ) -> AppliedChunk:
         log = get_run_logger()
         try:
-            return await self._apply_in_transaction(db=db, branch=branch, node_ids=node_ids, user_id=user_id)
+            return await self._apply_in_transaction(
+                db=db, branch=branch, node_ids=node_ids, user_id=user_id, known_profile_ids=known_profile_ids
+            )
         # The transaction rolled back, so the chunk can be applied again without the nodes that fail.
         except Exception as exc:
             # One node at a time cannot clear these, and the transaction already retried the retriable ones.
@@ -121,14 +136,21 @@ class NodeProfilesRefresher:
         applied: list[AppliedNode] = []
         failed_node_ids: list[str] = []
         for node_id in node_ids:
-            result = await self._apply_chunk_or_each_node(db=db, branch=branch, node_ids=[node_id], user_id=user_id)
+            result = await self._apply_chunk_or_each_node(
+                db=db, branch=branch, node_ids=[node_id], user_id=user_id, known_profile_ids=known_profile_ids
+            )
             applied.extend(result.applied)
             failed_node_ids.extend(result.failed_node_ids)
         return AppliedChunk(applied=applied, failed_node_ids=failed_node_ids)
 
     @retry_db_transaction(name="profile_refresh")
     async def _apply_in_transaction(
-        self, db: InfrahubDatabase, branch: Branch, node_ids: list[str], user_id: str
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        node_ids: list[str],
+        user_id: str,
+        known_profile_ids: Collection[str],
     ) -> AppliedChunk:
         applied: list[AppliedNode] = []
         async with db.start_transaction() as dbt:
@@ -146,11 +168,16 @@ class NodeProfilesRefresher:
                     schema=node.get_schema(), profile_ids=[rel.peer_id for rel in profile_rels if rel.peer_id]
                 )
             applier = self.applier_class(db=dbt, branch=branch, profile_data_reader=reader)
+            await applier.read_stored_sources(node_ids=list(nodes))
             for node in nodes.values():
-                profile_fields = await applier.apply_profiles(node=node)
+                profile_fields = await applier.apply_profiles(
+                    node=node, check_sources=True, known_profile_ids=known_profile_ids
+                )
                 if not profile_fields:
                     continue
-                await node.save(db=dbt, user_id=user_id, fields=profile_fields)
+                saved_at = Timestamp()
+                await node.save(db=dbt, user_id=user_id, fields=profile_fields, at=saved_at)
+                await applier.store_sources(node=node, user_id=user_id, at=saved_at)
                 fields = tuple(sorted(set(profile_fields) | set(node.node_changelog.updated_fields)))
                 applied.append(AppliedNode(node=node, fields=fields))
 

@@ -70,6 +70,7 @@ def test_repository_cascade_reaches_exactly_expected_kinds(case: RepositoryCase)
         InfrahubKind.ARTIFACTVALIDATOR,
         InfrahubKind.CHECK,
         InfrahubKind.CHECKDEFINITION,
+        InfrahubKind.CHECKINSTANCE,
         InfrahubKind.DATACHECK,
         InfrahubKind.FILECHECK,
         InfrahubKind.GENERATORCHECK,

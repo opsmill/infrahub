@@ -3,6 +3,7 @@ import { AlertCircleIcon } from "lucide-react";
 import React from "react";
 
 import { Row } from "@/shared/components/container";
+import { Notice } from "@/shared/components/ui/notice";
 
 import type { BranchRepository } from "@/entities/repository/domain/model/branch-repository";
 import { getFailureKind } from "@/entities/repository/domain/rules/repository-failures";
@@ -51,7 +52,11 @@ export function RepositoryErrorBands({
       )}
 
       {hidden.length > 0 && (
-        <Row className="justify-between border-danger/30 border-t bg-danger-surface px-4 py-2 text-danger-strong text-xs">
+        <Notice
+          variant="danger"
+          icon={null}
+          className="items-center justify-between border-t px-4 text-xs text-danger-strong"
+        >
           <span className="tabular-nums">
             {isExpanded
               ? `${repositories.length} repositories with errors${andMore}`
@@ -60,7 +65,7 @@ export function RepositoryErrorBands({
           <Button variant="ghost" size="xs" onPress={() => setIsExpanded((value) => !value)}>
             {isExpanded ? "Collapse" : "Show all"}
           </Button>
-        </Row>
+        </Notice>
       )}
     </>
   );
@@ -68,7 +73,7 @@ export function RepositoryErrorBands({
 
 export function RepositoryHealthFailedBand() {
   return (
-    <Row role="alert" className="border-t px-4 py-2 text-danger text-xs">
+    <Row role="alert" className="border-t px-4 py-2 text-xs text-danger">
       <AlertCircleIcon className="size-4 shrink-0" aria-hidden />
       Repository health couldn't be checked.
     </Row>

@@ -64,7 +64,7 @@ function Task({ task }) {
         </div>
 
         {!!task?.logs?.edges?.length && (
-          <Accordion title={<div className="font-normal text-xs">Logs</div>}>
+          <Accordion title={<div className="text-xs font-normal">Logs</div>}>
             <div className="mt-2 flex flex-col gap-2">
               {task?.logs?.edges?.map((edge, index) => (
                 <Log key={index} {...edge.node} />
@@ -128,7 +128,7 @@ function Log({ message, severity, timestamp }: tLog) {
         <DateDisplay date={timestamp} />
       </div>
 
-      <pre className="whitespace-pre-wrap text-xs">{message}</pre>
+      <pre className="text-xs whitespace-pre-wrap">{message}</pre>
     </div>
   );
 }

@@ -17,6 +17,7 @@ $ infrahub recover [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `merge`: Recover a failed branch merge.
+* `apply`: Recover the apply of a staged schema...
 
 ## `infrahub recover merge`
 
@@ -43,4 +44,30 @@ $ infrahub recover merge [OPTIONS] [BRANCH] [CONFIG_FILE]
 
 * `-y, --yes`: Skip the confirmation prompt.
 * `-f, --force`: Recover even when the merge lock is absent/ambiguous, not just when the worker is confirmed dead.
+* `--help`: Show this message and exit.
+
+## `infrahub recover apply`
+
+Recover the apply of a staged schema change whose worker stopped.
+
+Roll back the writes of the apply on its branch, restore the schema hash of the branch, and set the apply to
+failed; the schema change stays staged. A run with nothing to recover reports so and makes no changes. By default
+only an apply whose lock is held by a worker that is no longer active is recovered, and not while a migration of
+the apply is waiting or running; pass --force to recover it anyway.
+
+**Usage**:
+
+```console
+$ infrahub recover apply [OPTIONS] [BRANCH] [CONFIG_FILE]
+```
+
+**Arguments**:
+
+* `[BRANCH]`: Name of the branch whose stopped apply to recover; if omitted, the stopped applies of every branch.
+* `[CONFIG_FILE]`: [env var: INFRAHUB_CONFIG; default: infrahub.toml]
+
+**Options**:
+
+* `-y, --yes`: Skip the confirmation prompt.
+* `-f, --force`: Recover even when no worker holds the lock of the apply, or a migration of the apply is waiting or running.
 * `--help`: Show this message and exit.

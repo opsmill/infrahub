@@ -39,7 +39,7 @@ You have many options to quickly try out Infrahub, please refer to the [Explore 
 Here are some quick ways to get started:
 
 - [Infrahub Sandbox](https://sandbox.infrahub.app/) - Instantly login to the UI of a demo environment of Infrahub with sample data pre-loaded.
-- [Getting Started Lab](https://docs.infrahub.app/labs) - Online lab to see all Infrahub fundamentals in action.
+- [First Tour of Infrahub](https://docs.infrahub.app/labs#section-standalone-infrahub-labs) - Online lab to see all Infrahub fundamentals in action.
 
 ### What are the deployment options for Infrahub?
 
@@ -98,7 +98,7 @@ If you want to evaluate Infrahub against your own schema and dataset size, reach
 
 ### What does a high-availability Infrahub deployment look like?
 
-Infrahub Enterprise runs every component redundantly, so an individual component failure does not take the platform down. A highly available deployment uses a Neo4j cluster with automatic failover, Redis Sentinel for cache failover, a RabbitMQ cluster for the message bus, PostgreSQL replication for the task manager database, several API server and worker replicas, and redundant load balancers in front of the API layer. Kubernetes is the recommended topology for it, and the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) page describes the HA tiers.
+Infrahub Enterprise runs every component redundantly, so an individual component failure does not take the platform down. A highly available deployment uses a Neo4j cluster with automatic failover, Valkey or Redis with Sentinel for the failover of the cache and the message bus, PostgreSQL replication for the task manager database, several API server and worker replicas, and redundant load balancers in front of the API layer. Kubernetes is the recommended topology for it, and the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) page describes the HA tiers.
 
 A highly available deployment is still one logical instance: one schema, one resource allocation authority for IPs, prefixes, and identifiers, and one target for monitoring and upgrades. See [High availability](../deploy-manage/install-configure/production-deployment/high-availability.mdx) for the architecture and for Terraform and Helm deployment examples.
 
@@ -139,9 +139,9 @@ Upgrading is a routine operation, not a major project. The schema is stored in I
 
 Upgrades are supported from the previous minor version, so anything further behind moves one version at a time. A minor release can also include breaking changes that need work first, such as renaming a schema element or updating a GraphQL query. Check the release notes for each version in between.
 
-On Kubernetes, the Helm chart can run the upgrade as a pre-upgrade hook job, which you enable with `upgrade.enabled`. On Docker Compose, the sequence is stop the instance, fetch the new compose file, run the upgrade, and start again. Neither path is zero downtime, so plan a maintenance window. [Bare metal deployments](../deploy-manage/install-configure/install/enterprise.mdx) are supported, and we provide the upgrade procedure on request.
+On Kubernetes, the Helm chart can run the upgrade as a pre-upgrade hook job, which you enable with `upgrade.enabled`. Stop the Infrahub server and the task workers before you upgrade the release. On Docker Compose, the sequence is stop the instance, fetch the new compose file, run the upgrade, and start again. Neither path is zero downtime, so plan a maintenance window. [Bare metal deployments](../deploy-manage/install-configure/install/enterprise.mdx) are supported, and we provide the upgrade procedure on request.
 
-We recommend a full database backup before every upgrade and validation in a staging environment that mirrors production topology. The [upgrade guide](../deploy-manage/maintain-upgrade/upgrade/overview) has the detailed steps for each edition and deployment method.
+We recommend a full database backup before every upgrade and validation in a staging environment that mirrors production topology. The [upgrade guide](../deploy-manage/maintain-upgrade/upgrade/overview) has the detailed steps for each edition and deployment method, and [Return to the previous version](../deploy-manage/maintain-upgrade/upgrade/return-to-previous-version.mdx) describes how to restore the version and the data from before an upgrade.
 
 ### What monitoring and observability does Infrahub provide?
 
@@ -161,7 +161,7 @@ The RBAC model provides pre-configured roles (Admin, Standard User, Anonymous Us
 
 ### If I start with Community, can I move to Enterprise later?
 
-Yes. Community and Enterprise share the same core engine, data model, and APIs, so moving from one to the other does not require a data migration or re-architecture — your schema, data, integrations, and Generators carry over. Enterprise capabilities are enabled on top of the same platform.
+Yes. Community and Enterprise share the same core engine, data model, and APIs. For a Docker Compose or Helm deployment, follow [Migrate from Community to Enterprise](../deploy-manage/maintain-upgrade/upgrade/community-to-enterprise.mdx) to back up the data, replace the services with their Enterprise equivalents, and check the data afterwards. For a bare metal deployment, plan the migration with [OpsMill](https://cal.com/team/opsmill/meet).
 
 See the [Community vs Enterprise](../overview/community-vs-enterprise.mdx) comparison for the full breakdown of what each edition includes.
 
@@ -186,6 +186,10 @@ If you need assistance with Infrahub, you can reach out to the community and the
 
 - Discord: Join the Infrahub [Discord](https://discord.gg/opsmill) server to ask questions, get support, and engage with other users.
 - GitHub Issues: Submit issues or questions on [GitHub](https://github.com/opsmill/infrahub/issues).
+
+### How do I find why my Infrahub instance is slow?
+
+Deploy the [observability stack](../deploy-manage/install-configure/install/observability-stack.mdx) and open its Grafana dashboards. To let an AI assistant search the metrics, traces and logs for you, turn on the [Grafana MCP server](../deploy-manage/install-configure/install/observability-stack.mdx#connect-an-ai-assistant) and install the `infrahub-diagnosing-performance` skill.
 
 ### Is Infrahub free? Is there a paid support option or an Enterprise version of Infrahub?
 
@@ -241,6 +245,7 @@ The following information is included in telemetry:
   - Logins, branch operations, and webhook deliveries
   - Validation checks, and the number of validators that started per validator kind
   - Runs of Generators, artifact generations, checks, Transformations rendered through the API, and proposed change pipelines: the number of runs and the time they ran, for each end state (completed, failed, crashed, or cancelled)
+- For an edition of Infrahub that requires accepting the license agreement: the license status, the type of license, such as an evaluation, and its start and end times. Infrahub Community sends no license information.
 
 This information is used as aggregated analysis to better understand what and how to improve the project. All information collected is anonymous and the implementation is open source on GitHub.
 

@@ -125,11 +125,11 @@ async def test_graphql_order_by_updated_at(
 
     # Update in different order: gamma first, then alpha
     obj3_updated = await NodeManager.get_one(db=db, id=obj3.id)
-    obj3_updated.level.value = 30  # type: ignore[attr-defined]
+    obj3_updated.level.value = 30
     await obj3_updated.save(db=db)
 
     obj1_updated = await NodeManager.get_one(db=db, id=obj1.id)
-    obj1_updated.level.value = 10  # type: ignore[attr-defined]
+    obj1_updated.level.value = 10
     await obj1_updated.save(db=db)
 
     # Expected order by updated_at DESC: alpha (most recent), gamma, beta (never updated)
@@ -279,7 +279,7 @@ async def test_graphql_order_by_metadata_on_user_branch(
 
     # Update a main node on the user branch to make it the most recently updated
     main_obj1_on_branch = await NodeManager.get_one(db=db, id=main_obj1.id, branch=user_branch)
-    main_obj1_on_branch.level.value = 100  # type: ignore[attr-defined]
+    main_obj1_on_branch.level.value = 100
     await main_obj1_on_branch.save(db=db)
 
     # Test updated_at DESC on user branch
@@ -444,13 +444,13 @@ async def metadata_filter_data(
 
     # Update node1 (by Bob) on default branch
     node1_refreshed = await NodeManager.get_one(db=db, id=node1.id)
-    node1_refreshed.level.value = 10  # type: ignore[attr-defined]
+    node1_refreshed.level.value = 10
     await node1_refreshed.save(db=db, user_id=user_bob)
     ts_after_node1_update = Timestamp()
 
     # Update node3 (by Charlie) on default branch
     node3_refreshed = await NodeManager.get_one(db=db, id=node3.id)
-    node3_refreshed.level.value = 30  # type: ignore[attr-defined]
+    node3_refreshed.level.value = 30
     await node3_refreshed.save(db=db, user_id=user_charlie)
 
     # ========== CREATE USER BRANCH ==========
@@ -470,7 +470,7 @@ async def metadata_filter_data(
 
     # Update node2 (by Diana) on user branch - modifies a main branch node on the branch
     node2_branch = await NodeManager.get_one(db=db, id=node2.id, branch=user_branch)
-    node2_branch.level.value = 20  # type: ignore[attr-defined]
+    node2_branch.level.value = 20
     await node2_branch.save(db=db, user_id=user_diana)
 
     return MetadataFilterTestData(

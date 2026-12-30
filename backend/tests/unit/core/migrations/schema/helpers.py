@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData, SchemaMigrationPathResponseData
+from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import GenericSchema, MainSchemaTypes
@@ -80,11 +81,13 @@ class RecordingMigrator:
     def __init__(self, errors_by_field: dict[str, list[str]]) -> None:
         self.errors_by_field = errors_by_field
         self.events: list[tuple[str, str, str | None]] = []
+        self.node_ids_by_field: dict[str | None, list[str] | None] = {}
 
     async def migrate(
-        self, migration: SchemaUpdateMigrationInfo, data: SchemaApplyMigrationData
+        self, migration: SchemaUpdateMigrationInfo, data: SchemaApplyMigrationData, node_ids: list[str] | None
     ) -> SchemaMigrationPathResponseData:
         path = migration.path
+        self.node_ids_by_field[path.field_name] = node_ids
         self.events.append((START, path.schema_kind, path.field_name))
         await asyncio.sleep(0)
         self.events.append((END, path.schema_kind, path.field_name))
@@ -104,14 +107,26 @@ class FailingMigrator(RecordingMigrator):
         self.failing_fields = failing_fields
 
     async def migrate(
-        self, migration: SchemaUpdateMigrationInfo, data: SchemaApplyMigrationData
+        self, migration: SchemaUpdateMigrationInfo, data: SchemaApplyMigrationData, node_ids: list[str] | None
     ) -> SchemaMigrationPathResponseData:
         path = migration.path
         if path.field_name in self.failing_fields:
             self.events.append((START, path.schema_kind, path.field_name))
             await asyncio.sleep(0)
             raise RuntimeError(f"migration failed: {path.field_name}")
-        return await super().migrate(migration=migration, data=data)
+        return await super().migrate(migration=migration, data=data, node_ids=node_ids)
+
+
+class RecordingNodeScopeResolver:
+    """Return the same node IDs for every scope, and keep the scopes it was asked to resolve."""
+
+    def __init__(self, node_ids: list[str]) -> None:
+        self.node_ids = node_ids
+        self.scopes: list[MigrationNodeScope] = []
+
+    async def resolve(self, *, scope: MigrationNodeScope) -> list[str]:
+        self.scopes.append(scope)
+        return list(self.node_ids)
 
 
 AUTO_KINDS = frozenset({"TestingAuto", "ProfileTestingAuto", "TemplateTestingAuto"})

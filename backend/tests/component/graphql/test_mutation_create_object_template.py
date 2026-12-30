@@ -58,7 +58,7 @@ async def test_components_created_from_an_object_template_get_only_their_created
         schema=gql_params.schema,
         source="""
         mutation NewDevice($template_id: String!) {
-          TestingDeviceCreate(data: {object_template: {id: $template_id}, name: {value: "th2.par.asbr01"}}) { ok }
+          TestingDeviceCreate(data: {object_template: {peer: {id: $template_id}}, name: {value: "th2.par.asbr01"}}) { ok }
         }
         """,
         context_value=gql_params.context,
@@ -82,7 +82,7 @@ async def test_create_with_object_template(
     query = """
     mutation NewDevice($device_name: String!, $template_id: String!) {
       TestingDeviceCreate(data: {
-        object_template: {id: $template_id}
+        object_template: {peer: {id: $template_id}}
         name: {value: $device_name}
       }) {
         ok
@@ -311,7 +311,7 @@ async def test_create_with_object_template_and_real_object(
     mutation CreateManufacturerWithTemplate($manufacturer_name: String!, $template_id: String!) {
       TestingManufacturerCreate(data: {
         name: {value: $manufacturer_name}
-        object_template: {id: $template_id}
+        object_template: {peer: {id: $template_id}}
       }) {
         ok
         object {
@@ -416,7 +416,7 @@ async def test_create_sub_object_template_by_hfid(
       TemplateTestingPhysicalInterfaceCreate(
         data:{
           template_name: {value: $template_name}
-          device: {hfid: $device_template_hfid}
+          device: {peer: {hfid: $device_template_hfid}}
           name: {value: $name}
           phys_type: {value: $phys_type}
         }

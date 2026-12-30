@@ -14,7 +14,7 @@ allowed-tools:
   - Bash(uv run ruff check:*)
   - Bash(uv run ruff format:*)
   - Bash(uv run ty check:*)
-  - Bash(uv run yamllint:*)
+  - Bash(uv run invoke yamllint:*)
   - Bash(uv run --directory python_testcontainers pytest:*)
   - Bash(uv lock --check:*)
   - Bash(uv lock:*)
@@ -36,7 +36,7 @@ never `cd frontend/app && ...`.
 
 **Options:**
 
-- `--fast` — Formatting and fast lint only (~20s). Skips mypy, Betterer, docs lint,
+- `--fast` — Formatting and fast lint only (~20s). Skips Betterer, docs lint,
   generated-file and doc validation, schema validation, and all unit tests.
 - `--all` — Skip detection and run every phase regardless of what changed.
 
@@ -55,24 +55,26 @@ that *lost* the file is never flagged.
 Run only the phases for the areas that changed, plus those marked always-run. **When unsure about
 the base, or whether a path counts, include it.** Over-running is cheap; a missed area is a red PR.
 
-Classify the paths using the globs from `.github/file-filters.yml`, so local gating matches the
-`files-changed` outputs CI branches on. Two rows are intentional exceptions — do not "correct"
-them: **python** is narrowed to keep the slow phases off `models/` and root-script changes, and
-**schema** is local-only, since `backend_all` has no `schema/**` entry for it to mirror.
+Use the named filters in `.github/file-filters.yml`. Evaluate exclusions per file. A path
+matches a filter if a positive glob includes it and no negative glob excludes it. Combine the
+matches across all paths. A Markdown edit must never hide a code edit in the same diff.
 
 | Area | Paths | Enables |
 |---|---|---|
-| **frontend** | `frontend/app/**`, `frontend/packages/**`, `frontend/package.json`, `frontend/pnpm-workspace.yaml`, `frontend/pnpm-lock.yaml`, `schema/openapi.json`, `frontend/app/src/shared/api/rest/types.generated.ts`, `development/**`, `tasks/**`, `.github/workflows/ci.yml`, `.github/file-filters.yml` | Phases 1A, 3B |
-| **backend** | `backend/**`, `python_sdk`, `development/**`, `tasks/**`, `**/pyproject.toml`, `**/uv.lock`, `.github/workflows/ci.yml`, `.github/file-filters.yml` | Phases 1B, 2B, 4B, 4C.2, 4D, 5.1 |
-| **python** | any other `**/*.py` — `models/`, `utilities/`, `python_testcontainers/`, `tests/`, root scripts | Phases 1B, 2B, 4C.2 |
-| **testcontainers** | `python_testcontainers/**`, `.github/workflows/*.yml` (any workflow, not just `ci.yml`) | Phase 5.2 |
-| **docs** | `docs/**`, `**/*.{md,mdx}`, `.vale/**`, `.vale.ini`, `package.json`, `package-lock.json`, `development/**`, `tasks/**`, `python_sdk` | Phases 1C, 4C |
+| **frontend lint** | `frontend_lint` | Phases 1A, 3A |
+| **frontend** | `frontend_all` | Phases 3B, 3D |
+| **backend** | `backend_all` | Phases 1B, 2B, 4B, 4D, 5.1 |
+| **backend unit tests** | `backend_unit` | Phase 5.1 |
+| **backend generation** | `backend_generated` | Phase 4B generation check |
+| **python** | `python_all` | Phases 1B, 2B |
+| **testcontainers** | `testcontainers_unit` | Phase 5.2 |
+| **docs** | `documentation_all`, `.vale/**`, `.vale.ini` | Phases 1C, 4C.1 |
+| **generated docs** | `documentation_generated_all` | Phase 4C.2 |
 | **schema** | `schema/**` | Phase 4D |
 | **release** | `changelog/*.md`, `CHANGELOG.md`, `docs/docs/release-notes/infrahub/*.mdx` | Phase 4E |
 | **yaml** | `**/*.{yml,yaml}`, `**/pyproject.toml`, `**/uv.lock` | Phase 2C |
 
-Three frontend validation jobs gate on their own narrow filters rather than the whole frontend
-area — check these paths separately:
+Check these paths separately for frontend validation jobs.
 
 | Trigger paths | Enables |
 |---|---|
@@ -87,17 +89,13 @@ Sub-step letters are stable per area — **A** frontend, **B** backend or python
 in Phase 2), **D** schema, **E** release — so a phase omits letters where an area has nothing to do. Phase 3 is
 entirely frontend: `3A`–`3E` enumerate its individual CI jobs.
 
-> **Phase 3A always runs, even with no frontend changes.** The `frontend-lint` job has **no path
-> filter** — a backend-only change still fails CI if frontend lint is broken on your branch. Only
-> the frontend *tests* (Phase 3B) are path-gated.
-
 ---
 
 ## Phase 1 — Auto-fix formatting (sequential)
 
 These modify files and must complete before any lint check.
 
-**1A. Frontend** — *if frontend changed*
+**1A. Frontend** — *if the frontend lint filter matched*
 
 ```bash
 pnpm --dir frontend run biome:fix
@@ -140,9 +138,10 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 
 **2C. YAML** — *if yaml changed*
 
-1. `uv run yamllint -s .` — CI's `yaml-lint` job. Call it directly, not via
+1. `uv run invoke yamllint` — runs `prek run yamllint --all-files`, the same hook (version and
+   exclusions from `prek.toml`) that CI's `lint` job runs. Call this focused task, not
    `uv run invoke lint`, which bundles unrelated steps.
-2. `uv run invoke ci.validate-huge-runner-gate` — the `yaml-lint` job's second step. Every
+2. `uv run invoke ci.validate-huge-runner-gate` — the `lint` job's step after the prek hooks. Every
    huge-runner job in `ci.yml` must depend on `huge-runner-gate`, and the gate on every
    GitHub-hosted job; this fails when a new job is not wired in.
 
@@ -157,8 +156,7 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 The **complete** set of frontend checks CI runs. If dependencies are stale, first run
 `pnpm --dir frontend/app install --frozen-lockfile` (CI always does).
 
-**3A. Lint trio — ALWAYS run, regardless of detected areas** (job `frontend-lint`). Send as
-parallel Bash calls:
+**3A. Lint trio** — *if the frontend lint filter matched* (job `frontend-lint`). Run in parallel.
 
 1. `pnpm --dir frontend exec biome ci .` — from the workspace root, so the app and
    `packages/*` are both gated, matching the `frontend-lint` job. `biome ci`, **not**
@@ -182,7 +180,7 @@ parallel Bash calls:
 pnpm --dir frontend/app run codegen:openapi && git diff --exit-code frontend/app/src/shared/api/rest/types.generated.ts
 ```
 
-**3D. GraphQL types** — *if the GraphQL trigger paths changed* (job
+**3D. GraphQL types** — *if the frontend or GraphQL trigger paths changed* (job
 `frontend-validate-graphql-types`). On a non-empty diff, commit both generated files:
 
 ```bash
@@ -203,18 +201,15 @@ pnpm --dir frontend/app run check:error-bindings
 
 **Send all applicable commands in a SINGLE message as parallel Bash calls.**
 
-**4B. Backend** — *if backend changed*
+**4B. Backend** — *run the checks selected in Phase 0*
 
-1. `uv run invoke backend.lint` — call this task directly, not `uv run invoke lint`, which
-   bundles `main.lint`, `backend.lint` and `yamllint`. **mypy is what this phase adds** over
-   Phase 2.
-2. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
+1. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
    and report the regenerated files.
 
-**4C. Docs** — *if docs changed; step 2 also if any Python changed*
+**4C. Docs** — *run step 1 for docs changes and step 2 for generated docs inputs*
 
-1. `uv run invoke docs.lint` — markdownlint + vale, mirroring `markdown-lint` and
-   `validate-documentation-style`. Pre-existing errors in `docs/docs/` may exist; only flag those
+1. `uv run invoke docs.lint` — rumdl and Vale, matching the documentation hooks in `lint`.
+   Pre-existing errors in `docs/docs/` may exist; only flag those
    in changed files. Does **not** cover the `documentation` job, which runs
    `uv run invoke docs.build` — run that manually if you touched the Docusaurus config.
 2. `uv run invoke docs.validate` — reference docs generated from Python source (CLI, schema,
@@ -227,15 +222,11 @@ pnpm --dir frontend/app run check:error-bindings
    diffs. On failure the correct file is already on disk; stage and commit it.
 2. `uv run invoke schema.validate-jsonschema` — same, for `schema/openapi.json`.
 
-**4E. Release notes** — *if release changed* (job `validate-release-notes-style`)
+**4E. Release notes** — *if release changed* (job `lint`)
 
-1. `uv run invoke release.vale` — vale over `changelog/`, the release-notes pages and
-   `CHANGELOG.md`. A fragment's text becomes the release notes, and `docs.lint` does not cover
+1. `uv run invoke release.vale` — Vale over tracked files under `changelog/` and the Infrahub
+   release-notes pages. A fragment's text becomes the release notes, and `docs.lint` does not cover
    `changelog/`. Errors fail the check; warnings do not.
-
-When `vale` is not installed, `release.vale` and `docs.lint` print `Warning, Vale is not installed`
-and exit 0 without checking anything. Report those rows as `not run (vale not installed)`, not as
-passed.
 
 ---
 
@@ -243,7 +234,7 @@ passed.
 
 Run after all lint and validation checks pass.
 
-**5.1** — *if backend changed* (job `backend-tests-unit`):
+**5.1** — *if backend or backend unit tests changed* (job `backend-tests-unit`)
 
 ```bash
 uv run invoke backend.test-unit
@@ -255,7 +246,10 @@ uv run invoke backend.test-unit
 uv run --directory python_testcontainers pytest --rootdir=. -c pyproject.toml -vs tests
 ```
 
-CI runs this as a Python 3.10–3.14 matrix; one interpreter is enough locally.
+CI runs this on each Python version of the job's matrix in `.github/workflows/ci.yml`; one
+interpreter is enough locally. When the change uses a name of the standard library that the lowest
+supported version may not have, also run it on that version, as
+`dev/guidelines/backend/supported-python-versions.md` describes.
 
 ---
 
@@ -278,15 +272,14 @@ Summarize in a table. Include **every** row; mark rows as `skipped (no <area> ch
 | Main Python lint | python-lint | ... |
 | Ruff (CI parity) | python-lint | ... |
 | Lockfiles (root + testcontainers) | infrahub-uv-check, infrahub-testcontainers-uv-check | ... |
-| YAML lint (`yamllint -s .`) | yaml-lint | ... |
+| YAML lint (`invoke yamllint`) | lint | ... |
 | Type check (`ty check .`) | python-lint | ... |
-| Backend lint (mypy) | backend-tests-integration, backend-tests-functional | ... |
 | Generated files | backend-validate-generated | ... |
 | GraphQL schema validation | graphql-schema | ... |
 | JSON schema validation | json-schema | ... |
-| Docs lint (markdownlint + vale) | markdown-lint, validate-documentation-style | ... |
+| Docs lint (rumdl + Vale) | lint | ... |
 | Generated docs validation | validate-generated-documentation | ... |
-| Release notes style (vale) | validate-release-notes-style | ... |
+| Release notes style (Vale) | lint | ... |
 | Backend unit tests | backend-tests-unit | ... |
 | Testcontainers unit tests | backend-testcontainers-unit | ... |
 

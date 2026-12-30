@@ -8,8 +8,8 @@ const countBadgeVariants = cva(
     variants: {
       variant: {
         raised:
-          "inset-shadow-raised h-5 min-w-5 border border-cyan-600/30 bg-gradient-to-b from-cyan-50 to-white px-1 text-cyan-700 text-xs shadow-xs dark:border-cyan-400/25 dark:from-cyan-400/15 dark:to-cyan-400/5 dark:text-cyan-300 dark:shadow-none",
-        pill: "h-4 min-w-4 bg-content-strong px-1.5 text-foreground-muted text-xxs leading-none",
+          "h-5 min-w-5 border border-cyan-600/30 bg-gradient-to-b from-cyan-50 to-white px-1 text-xs text-cyan-700 shadow-xs inset-shadow-raised dark:border-cyan-400/25 dark:from-cyan-400/15 dark:to-cyan-400/5 dark:text-cyan-300 dark:shadow-none",
+        pill: "h-4 min-w-4 bg-content-strong px-1.5 text-xxs leading-none text-foreground-muted",
       },
     },
     defaultVariants: {

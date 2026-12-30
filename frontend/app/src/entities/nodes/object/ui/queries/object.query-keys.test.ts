@@ -143,6 +143,54 @@ describe("objectQueryKeys", () => {
     ]);
   });
 
+  it("returns a query key for the target lineage under the node, on its branch and date", () => {
+    // GIVEN
+    const params = {
+      branchName: "branchName",
+      atDate: new Date("2024-01-01"),
+      objectKind: "ProfileInfraDevice",
+      objectId: "profile-1",
+    };
+
+    // WHEN
+    const result = objectQueryKeys.targetLineageMetadata(params);
+
+    // THEN
+    expect(result).toEqual([
+      "objects",
+      "branchName",
+      params.atDate,
+      "ProfileInfraDevice",
+      "profile-1",
+      "target-lineage",
+    ]);
+  });
+
+  it("returns a query key for the lineage of a relationship under the node, on its branch and date", () => {
+    // GIVEN
+    const params = {
+      branchName: "branchName",
+      atDate: new Date("2024-01-01"),
+      objectKind: "InfraDevice",
+      objectId: "device-1",
+      relationshipName: "interfaces",
+    };
+
+    // WHEN
+    const result = objectQueryKeys.relationshipLineageMetadata(params);
+
+    // THEN
+    expect(result).toEqual([
+      "objects",
+      "branchName",
+      params.atDate,
+      "InfraDevice",
+      "device-1",
+      "interfaces",
+      "lineage",
+    ]);
+  });
+
   it("returns query key for detail", () => {
     // GIVEN
     const params = {

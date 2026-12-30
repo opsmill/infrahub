@@ -128,7 +128,7 @@ class TestTemplateProfileIntegration(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingDeviceUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
                 object {
@@ -235,7 +235,7 @@ class TestTemplateProfileIntegration(TestInfrahubApp):
         mutation($template_id: String!) {
             TestingDeviceCreate(data: {
                 name: {value: "router-01"},
-                object_template: {id: $template_id}
+                object_template: {peer: {id: $template_id}}
             }) {
                 ok
                 object {
@@ -342,7 +342,7 @@ class TestTemplateProfileIntegration(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingDeviceUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
                 object {
@@ -446,7 +446,7 @@ class TestTemplateProfileIntegration(TestInfrahubApp):
         mutation($template_id: String!, $profile1_id: String!, $profile2_id: String!) {
             TemplateTestingDeviceUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile1_id}, {id: $profile2_id}]
+                profiles: {peers: [{id: $profile1_id}, {id: $profile2_id}]}
             }) {
                 ok
                 object {
@@ -551,7 +551,7 @@ class TestTemplateProfileIntegration(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingDeviceUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
                 object {
@@ -852,8 +852,8 @@ class TestTemplateProfileWithComponents(TestInfrahubApp):
                 template_name: {value: "eth0_template"},
                 name: {value: "eth0"},
                 description: {value: "Management Interface"},
-                profiles: [{id: $profile_id}],
-                device: {id: $device_template}
+                profiles: {peers: [{id: $profile_id}]},
+                device: {peer: {id: $device_template}}
             }) {
                 ok
                 object {
@@ -936,7 +936,7 @@ class TestTemplateProfileWithComponents(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingInterfaceUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
             }
@@ -979,7 +979,7 @@ class TestTemplateProfileWithComponents(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingDeviceWithInterfacesUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
             }
@@ -1060,7 +1060,7 @@ class TestTemplateProfileWithComponents(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingInterfaceUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
             }
@@ -1103,7 +1103,7 @@ class TestTemplateProfileWithComponents(TestInfrahubApp):
         mutation($template_id: String!, $profile_id: String!) {
             TemplateTestingDeviceWithInterfacesUpdate(data: {
                 id: $template_id,
-                profiles: [{id: $profile_id}]
+                profiles: {peers: [{id: $profile_id}]}
             }) {
                 ok
             }
@@ -1127,7 +1127,7 @@ class TestTemplateProfileWithComponents(TestInfrahubApp):
         mutation($template_id: String!) {
             TestingDeviceWithInterfacesCreate(data: {
                 name: {value: "spine-01"},
-                object_template: {id: $template_id}
+                object_template: {peer: {id: $template_id}}
             }) {
                 ok
                 object {

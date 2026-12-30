@@ -38,7 +38,7 @@ export function ObjectDetailsHeader({
 
   return (
     <HeaderContainer>
-      <h1 className="truncate font-bold text-xl">{getNodeLabel(objectData)}</h1>
+      <h1 className="truncate text-xl font-bold">{getNodeLabel(objectData)}</h1>
       <CopyToClipboardButton data={getNodeLabel(objectData)} />
       <NodeMetadataPopover objectId={objectId} objectKind={objectSchema.kind!} />
 

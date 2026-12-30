@@ -1,7 +1,13 @@
 import { Button } from "@infrahub/ui";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import React from "react";
-import { useController, useFieldArray, useFormContext, useWatch } from "react-hook-form";
+import {
+  useController,
+  useFieldArray,
+  useFormContext,
+  useFormState,
+  useWatch,
+} from "react-hook-form";
 
 import { Col, Row } from "@/shared/components/container";
 import { usePreventScrollOnNumberInput } from "@/shared/components/form/fields/usePreventScrollOnNumber";
@@ -201,7 +207,7 @@ function NumberPoolRangeRowInput({
         </Button>
       </Row>
       {message && (
-        <p id={messageId} className="text-danger text-xs">
+        <p id={messageId} className="text-xs text-danger">
           {message}
         </p>
       )}
@@ -210,7 +216,8 @@ function NumberPoolRangeRowInput({
 }
 
 export function NumberPoolRangesInput() {
-  const { control, formState, trigger } = useFormContext<NumberPoolFormData>();
+  const { control, trigger } = useFormContext<NumberPoolFormData>();
+  const { isSubmitted } = useFormState({ control });
   const { fields, append, remove } = useFieldArray({ control, name: "ranges" });
   const [nodeKind, nodeAttribute] = useWatch({
     control,
@@ -223,20 +230,20 @@ export function NumberPoolRangesInput() {
   const removeRow = (index: number) => {
     remove(index);
     // Removing a row can clear another row's overlap, and a row only re-renders on errors under its own field names.
-    if (formState.isSubmitted) trigger(getRangeBoundNames(fields.length - 1));
+    if (isSubmitted) trigger(getRangeBoundNames(fields.length - 1));
   };
 
   return (
     <Col>
       <Col className="gap-0.5">
-        <h3 className="font-medium text-sm">Ranges</h3>
-        <p className="text-foreground-muted text-xs">
+        <h3 className="text-sm font-medium">Ranges</h3>
+        <p className="text-xs text-foreground-muted">
           Highest weight is used first. Ranges with equal weight are used from the lowest start.
         </p>
       </Col>
 
       {fields.length > 0 && (
-        <Row className="px-0.5 font-medium text-foreground-muted text-xs">
+        <Row className="px-0.5 text-xs font-medium text-foreground-muted">
           <span className={boundClassName}>Start</span>
           <span className={boundClassName}>End</span>
           <span className={weightClassName}>Weight</span>
@@ -255,7 +262,7 @@ export function NumberPoolRangesInput() {
       ))}
 
       {fields.length === 0 && (
-        <p className="rounded-lg border border-dashed px-3 py-2.5 text-foreground-muted text-sm">
+        <p className="rounded-lg border border-dashed px-3 py-2.5 text-sm text-foreground-muted">
           No ranges. The pool can't hand out numbers until you add one.
         </p>
       )}

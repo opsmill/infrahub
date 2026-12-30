@@ -29,7 +29,12 @@ async def submit_profile_refresh(
         await workflow.submit_workflow(
             workflow=PROFILE_REFRESH_MULTIPLE,
             context=context,
-            parameters={"branch_name": branch_name, "node_ids": chunk, "context": context},
+            parameters={
+                "branch_name": branch_name,
+                "node_ids": chunk,
+                "context": context,
+                **({"profile_id": profile_id} if profile_id is not None else {}),
+            },
             # Must be creation tags: in-flow tag updates drop tags added mid-run.
             tags=tags,
         )

@@ -148,7 +148,9 @@ async def test_query_default_branch_generic_with_override(
         new_node_schema=car_schema,
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
     )
-    query = await NodeAttributeRemoveMigrationQuery01.init(db=db, branch=default_branch, migration=migration)
+    query = await NodeAttributeRemoveMigrationQuery01.init(
+        db=db, branch=default_branch, migration=migration, new_schema_branch=schema
+    )
     await query.execute(db=db)
     assert query.get_nbr_migrations_executed() == 1
 
@@ -157,7 +159,9 @@ async def test_query_default_branch_generic_with_override(
     assert await count_nodes(db=db, label="Attribute") == count_attr_node
 
     # Re-execute the query once to ensure that it won't change anything
-    query = await NodeAttributeRemoveMigrationQuery01.init(db=db, branch=default_branch, migration=migration)
+    query = await NodeAttributeRemoveMigrationQuery01.init(
+        db=db, branch=default_branch, migration=migration, new_schema_branch=schema
+    )
     await query.execute(db=db)
     assert query.get_nbr_migrations_executed() == 0
     assert await count_nodes(db=db, label="Attribute") == count_attr_node

@@ -85,10 +85,10 @@ class TestClosureFailureIsolation(TestInfrahubApp):
         assert config_file
 
         # Queries must exist before the Jinja2 transforms that reference them are imported.
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
 
         with caplog.at_level(logging.INFO, logger=TASK_RUN_LOGGER):
-            await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+            await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transforms = {transform.name.value: transform for transform in await client.all(kind=CoreTransformJinja2)}
 

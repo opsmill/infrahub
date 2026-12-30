@@ -36,7 +36,6 @@ from graphql.language.ast import (
     ValueNode,
     VariableNode,
 )
-from infrahub_sdk.analyzer import GraphQLOperation as SdkGraphQLOperation
 from infrahub_sdk.analyzer import GraphQLQueryAnalyzer
 from infrahub_sdk.utils import extract_fields
 
@@ -189,6 +188,7 @@ class GraphQLQueryModel:
 @dataclass
 class GraphQLQueryNode:
     path: str
+    mutation_name: str | None = field(default=None)
     operation: GraphQLOperation = field(default=GraphQLOperation.UNDEFINED)
     arguments: list[GraphQLArgument] = field(default_factory=list)
     variables: list[GraphQLVariable] = field(default_factory=list)
@@ -796,44 +796,6 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         return [operation.name for operation in self.operations if operation.name is not None]
 
     @cached_property
-    def operations(self) -> list[SdkGraphQLOperation]:
-        """Every top-level operation field, resolved through inline fragments and fragment spreads.
-
-        A field selected through ``... on Type { field }``, ``... { field }`` or a fragment spread
-        is executed as if it were a direct child of the operation, so it is reported here too.
-        """
-        return [
-            SdkGraphQLOperation(operation_type=definition.operation, name=field_node.name.value)
-            for definition in self._operation_definitions
-            for field_node in self._iter_operation_fields(selection_set=definition.selection_set)
-        ]
-
-    def _iter_operation_fields(
-        self, selection_set: SelectionSetNode, visited_fragments: set[str] | None = None
-    ) -> Iterator[FieldNode]:
-        """Yield the field nodes of a selection set, descending into inline fragments and fragment spreads.
-
-        A fragment is expanded once per operation, so a fragment reached through two paths -- a cycle or
-        a diamond -- neither loops nor repeats its fields.
-        """
-        if visited_fragments is None:
-            visited_fragments = set()
-        for selection in selection_set.selections:
-            if isinstance(selection, FieldNode):
-                yield selection
-            elif isinstance(selection, InlineFragmentNode):
-                yield from self._iter_operation_fields(
-                    selection_set=selection.selection_set, visited_fragments=visited_fragments
-                )
-            elif isinstance(selection, FragmentSpreadNode) and selection.name.value not in visited_fragments:
-                visited_fragments.add(selection.name.value)
-                fragment = self._fragment_definition_by_name.get(selection.name.value)
-                if fragment is not None:
-                    yield from self._iter_operation_fields(
-                        selection_set=fragment.selection_set, visited_fragments=visited_fragments
-                    )
-
-    @cached_property
     def _fragment_definitions(self) -> list[FragmentDefinitionNode]:
         return [
             definition for definition in self.document.definitions if isinstance(definition, FragmentDefinitionNode)
@@ -892,9 +854,9 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         for graphql_type_name in graphql_types:
             try:
                 graphql_type = types.get(graphql_type_name)
-                if not hasattr(graphql_type, "_meta") or not hasattr(graphql_type._meta, "schema"):  # type: ignore[union-attr]
+                if not hasattr(graphql_type, "_meta") or not hasattr(graphql_type._meta, "schema"):
                     continue
-                models.add(graphql_type._meta.schema.kind)  # type: ignore[union-attr]
+                models.add(graphql_type._meta.schema.kind)
             except ValueError:
                 continue
 
@@ -930,6 +892,9 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
                 operational_node = GraphQLQueryNode(
                     operation=GraphQLOperation.from_operation(operation=operation_definition.operation),
                     path=schema_model.kind,
+                    mutation_name=field_node.name.value
+                    if operation_definition.operation == OperationType.MUTATION
+                    else None,
                     infrahub_model=schema_model,
                     infrahub_node_models=infrahub_node_models,
                     mutate_actions=self._get_model_mutations(

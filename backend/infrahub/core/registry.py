@@ -234,7 +234,7 @@ class Registry:
         self, db: InfrahubDatabase, active_branches: list[Branch] | None = None
     ) -> set[str]:
         """Return a list of branches that were purged from the registry."""
-        active_branches = active_branches or await self.branch_object.get_list(db=db)
+        active_branches = active_branches or await self.branch_object.get_list(db=db, limit=None)
         active_branch_names = [branch.name for branch in active_branches]
         purged_branches: set[str] = set()
 

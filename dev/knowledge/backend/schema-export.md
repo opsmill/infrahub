@@ -100,6 +100,15 @@ On top of that, both modes remove:
   these kinds that the set does not hold. The schema does not record whether processing added a relationship,
   so the set is kept by hand.
 
+`migrate` on nodes, generics, attributes and relationships has `WRITE` visibility and the
+`keep_in_export` mark, so both `BRIEF` and `FULL` write the stored entries. A `None` list is left out as
+any other unset value is, and a load stores `None` for `migrate: []`, so an element without entries
+writes no `migrate` key. Processing copies the entries of a generic's field to the nodes that inherit it,
+and the entries of a node's attributes to its profile and template schemas. The rules above leave those copies out,
+because inherited fields and the restricted namespaces are not exported, so a loaded export stores the
+entries only on the elements that held them. Keep the copies out: a node-level `migrate` on an
+inherited field refuses the load.
+
 Deprecated forms are converted, not removed, by `exporter.py::convert_deprecated_attribute_fields`: top-level
 `regex`, `min_length` and `max_length` move under `parameters` when the parameters model of the kind has the
 field (Text and TextArea have all three, List has only `regex`, so List keeps top-level `min_length` and
@@ -231,9 +240,10 @@ no longer validates. These fields are marked in the schema definitions, next to
 
 | Element | Marked fields |
 |---------|---------------|
-| Node | `inherit_from` |
-| Attribute | `read_only`, `choices`, `unique` |
-| Relationship | `identifier`, `cardinality`, `optional` |
+| Node | `inherit_from`, `migrate` |
+| Generic | `migrate` |
+| Attribute | `read_only`, `choices`, `unique`, `migrate` |
+| Relationship | `identifier`, `cardinality`, `optional`, `migrate` |
 
 The fields other than `inherit_from` were marked because a `BRIEF` export of `models/base/` reached the
 fallback without them. A marked field is still removed when its value equals the write-model default,

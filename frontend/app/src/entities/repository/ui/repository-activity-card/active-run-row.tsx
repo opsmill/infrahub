@@ -19,7 +19,7 @@ export function ActiveRunRow({ run }: { run: RepositoryActiveRun }) {
           <span className="shrink-0 font-medium">{getOperationLabel(run.operation)}</span>
           {progress && <span className="min-w-0 truncate text-foreground-muted">{progress}</span>}
         </span>
-        <span className="min-w-0 text-foreground-muted text-xs">
+        <span className="min-w-0 text-xs text-foreground-muted">
           Started{" "}
           <DateDisplay
             date={run.startedAt}

@@ -47,8 +47,12 @@ async def objects_profiles_refresh_multiple(
     branch_name: str,
     node_ids: list[str],
     context: EventContext | None = None,
+    profile_id: str | None = None,
 ) -> None:
     """Refresh the profiles of a chunk of nodes and templates, then recompute the values that read them.
+
+    `profile_id` is the profile whose change started the refresh. The nodes can have lost it, so the refresh clears the
+    lists of sources that it gave them.
 
     Raises:
         ProfileRefreshError: If the refresh of one or more nodes fails, after the refresh of all the other
@@ -75,7 +79,12 @@ async def objects_profiles_refresh_multiple(
         ),
         applier_class=NodeProfilesApplier,
     )
-    failed_node_ids = await refresher.refresh(branch=branch, node_ids=node_ids, context=event_context)
+    failed_node_ids = await refresher.refresh(
+        branch=branch,
+        node_ids=node_ids,
+        context=event_context,
+        known_profile_ids=[profile_id] if profile_id is not None else [],
+    )
 
     log.info(f"Profiles refreshed for {len(node_ids) - len(failed_node_ids)} of {len(node_ids)} nodes")
     if failed_node_ids:

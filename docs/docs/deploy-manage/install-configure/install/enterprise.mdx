@@ -16,7 +16,36 @@ Infrahub Enterprise is based on the Community version, with several enhancements
 - Better performance
 - Security hardening (Docker image, etc.)
 
+## Before you start
+
+Infrahub Enterprise is under a commercial license from OpsMill, so request access and review the license terms before you deploy it.
+
+- **Request access from OpsMill.** Contact OpsMill on [Discord](https://discord.gg/opsmill), by email at [contact@opsmill.com](mailto:contact@opsmill.com), or [schedule a meeting](https://cal.com/team/opsmill/meet).
+- **Review the OpsMill agreements.** OpsMill publishes its End User License Agreement on the [legal page](https://opsmill.com/legal/).
+- **Review the Neo4j software evaluation agreement.** Infrahub Enterprise runs on Neo4j Enterprise Edition, which has its own license terms. The settings on this page accept the [Neo4j software evaluation agreement](https://neo4j.com/legal-terms/software-eval-agreement/), so read it first.
+- **Check the hardware requirements.** Size the host or cluster against the [hardware requirements](../hardware-requirements.mdx) for your sizing plan.
+
+:::info Accept the license agreements
+
+Starting with Infrahub Enterprise 1.13, the API server and every task worker need an accepted Infrahub license agreement to start. The bundled Neo4j database requires its own agreement. Review each agreement before you choose a value.
+
+- For Docker Compose, set [both values in `.env`](#start-an-infrahub-enterprise-environment).
+- For Helm, set [`infrahub.licenseAgreement`](#accept-the-infrahub-license-agreement) and, when the chart installs Neo4j, [`infrahub.neo4j.neo4j.acceptLicenseAgreement`](#accept-the-neo4j-software-evaluation-agreement).
+- For bare metal, agree on the settings with OpsMill.
+
+To move an existing Community deployment to Enterprise, follow [Migrate from Community to Enterprise](../../maintain-upgrade/upgrade/community-to-enterprise.mdx).
+
+If you already run a licensed Neo4j Enterprise instance, see [Install Infrahub Enterprise with your own Neo4j](./enterprise-own-neo4j.mdx).
+
+:::
+
 Infrahub Enterprise can be deployed using the same methods as Infrahub Community.
+
+:::info Container image variants
+
+Infrahub Enterprise is published as a default Debian-based image and a hardened image built on Wolfi, each with an AVD variant. The hardened image has fewer OS vulnerabilities and fewer OS packages. It is opt-in and uses the `-hardened` tag suffix. Choose between them, and see the compatibility changes to review before switching, in [Container image variants](../production-deployment/container-image-variants.mdx).
+
+:::
 
 <Tabs groupId="install-method" queryString>
 <TabItem value="Docker compose via curl" default>
@@ -27,12 +56,12 @@ To quickly spin up the latest Infrahub Enterprise locally, retrieve the Docker C
 
 You can also specify a specific version in the URL:
 
-- [https://infrahub.opsmill.io/enterprise/1.3.5](https://infrahub.opsmill.io/enterprise/1.3.5)
+- [https://infrahub.opsmill.io/enterprise/1.12.6](https://infrahub.opsmill.io/enterprise/1.12.6)
 
 You can also specify a sizing preset in the URL. This will automatically configure replica count for each component according to your sizing plan:
 
 - [https://infrahub.opsmill.io/enterprise?size=small](https://infrahub.opsmill.io/enterprise?size=small) (requires 16 GB of RAM)
-- [https://infrahub.opsmill.io/enterprise/1.3.5?size=medium](https://infrahub.opsmill.io/enterprise/1.3.5?size=medium) (requires 32 GB of RAM)
+- [https://infrahub.opsmill.io/enterprise/1.12.6?size=medium](https://infrahub.opsmill.io/enterprise/1.12.6?size=medium) (requires 32 GB of RAM)
 - [https://infrahub.opsmill.io/enterprise/stable?size=large](https://infrahub.opsmill.io/enterprise/stable?size=large) (requires 64 GB of RAM)
 
 | Size        | Total required memory | API workers | Task workers | Task manager API workers | Task manager background workers | DB heap size | DB page cache size |
@@ -49,6 +78,15 @@ You can also specify a sizing preset in the URL. This will automatically configu
 - [Docker Compose](https://docs.docker.com/compose/install/)
 
 ### Start an Infrahub Enterprise environment
+
+To evaluate both products after accepting the [terms](#before-you-start), copy these two lines into `.env` next to `docker-compose.yml`. If a variable already exists, edit its value in place.
+
+```dotenv title=".env"
+INFRAHUB_LICENSE_AGREEMENT=eval
+NEO4J_ACCEPT_LICENSE_AGREEMENT=eval
+```
+
+Choose the values independently. If you have an Infrahub contract, use the value OpsMill provided. For a licensed Neo4j Enterprise deployment, set `NEO4J_ACCEPT_LICENSE_AGREEMENT=yes`. Check for exported shell variables that override `.env`.
 
 <Tabs groupId="os" queryString>
 <TabItem value="macOS" default>
@@ -123,10 +161,12 @@ The following are required for production deployments using Helm:
 
 :::warning
 
-We do not recommend using the included dependencies (Neo4j, PostgreSQL, RabbitMQ, Redis) for production.
+We do not recommend using the included dependencies (Neo4j, PostgreSQL, Valkey) for production.
 They are present to ease deployment on non-production environments.
 
 :::
+
+To connect Infrahub to a licensed Neo4j Enterprise instance that you already run, instead of the Neo4j that the chart installs, see [Install Infrahub Enterprise with your own Neo4j](./enterprise-own-neo4j.mdx).
 
 ### Prerequisites
 
@@ -135,7 +175,7 @@ They are present to ease deployment on non-production environments.
 
 :::warning Storage persistence for testing and lab environments
 
-By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, RabbitMQ, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
+By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, Valkey) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.
 
 However, if pods get rescheduled on the Kubernetes cluster for any reason, all data will be lost. This can happen unexpectedly due to node maintenance, resource pressure, or cluster updates.
 
@@ -150,7 +190,7 @@ The PostgreSQL database is used by the task manager (Prefect) and stores task ex
 
 #### Enable storage persistence
 
-Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `redis` and `rabbitmq` sections are optional but recommended.
+Add the following to your `values.yml` file to store the data of the bundled components on persistent volumes provisioned from the default storage class of your cluster. The `neo4j` and `prefect-server` sections are the minimum; the `valkey` section, which sets the volume of the Valkey cache, is optional but recommended, because the cache also holds the messages of the message bus.
 
 ```yaml
 infrahub:
@@ -169,19 +209,15 @@ infrahub:
           enabled: true
           size: 20Gi
 
-  redis:
-    master:
-      persistence:
-        enabled: true
-        size: 8Gi
-
-  rabbitmq:
+  valkey:
     persistence:
       enabled: true
       size: 8Gi
 ```
 
-To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL, Redis, and RabbitMQ, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
+Helm charts earlier than 5.0.0 install Redis from the Bitnami Redis chart, which reads these settings under `redis.master.persistence` instead.
+
+To use a storage class other than the cluster default, add `storageClass: <name>` to the `persistence` sections of PostgreSQL and Valkey, and set Neo4j to `mode: dynamic`, as shown in the example in [Step 1](#step-1-fill-in-the-values-file). See [Task manager database (PostgreSQL) storage](../hardware-requirements.mdx#task-manager-database-postgresql-storage) to size the PostgreSQL volume.
 
 ### Step 1: Fill in the values file
 
@@ -189,6 +225,7 @@ Create a `values.yml` file with the following configuration:
 
 ```yaml
 infrahub:
+  licenseAgreement: "eval"
   infrahubServer:
     replicas: 3
     affinity:
@@ -234,6 +271,9 @@ infrahub:
             topologyKey: topology.kubernetes.io/zone
 
   neo4j:
+    neo4j:
+      edition: "enterprise"
+      acceptLicenseAgreement: "eval"
     services:
       admin:
         enabled: true
@@ -258,15 +298,38 @@ infrahub:
 Be sure to replace the placeholder values with your actual values. See the [configuration reference](/reference/configuration) for details on all available environment variables.
 :::
 
+#### Accept the Infrahub license agreement
+
+After you review the [terms](#before-you-start), set `infrahub.licenseAgreement` in your values file. The chart passes it to the API server, the task workers and the upgrade job. The chart checks only the Helm values, so the installation fails if you set the agreement only in a Kubernetes Secret. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
+
+```yaml
+infrahub:
+  licenseAgreement: "eval"
+```
+
+#### Accept the Neo4j software evaluation agreement
+
+For bundled Neo4j, review the [terms](#before-you-start) and set `infrahub.neo4j.neo4j.acceptLicenseAgreement` to `"eval"` for evaluation or `"yes"` if you have a Neo4j Enterprise license. Quote the value so YAML reads it as a string.
+
+```yaml
+infrahub:
+  neo4j:
+    neo4j:
+      edition: "enterprise"
+      acceptLicenseAgreement: "eval"
+```
+
+If you [use your own Neo4j instance](./enterprise-own-neo4j.mdx), omit this setting.
+
 Starting with version 4.0.0 of the Helm chart, you can use flavored Helm charts that come pre-configured with sizing presets. These charts automatically configure replica counts and resource allocations for each component according to your sizing plan:
 
 | Flavor      | Chart version example | Required memory |
 |-------------|-----------------------|-----------------|
-| small       | 4.0.0-small           | 16 GB           |
-| medium      | 4.0.0-medium          | 32 GB           |
-| medium-data | 4.0.0-medium-data     | 32 GB           |
-| large       | 4.0.0-large           | 64 GB           |
-| large-data  | 4.0.0-large-data      | 64 GB           |
+| small       | 5.0.0-small           | 16 GB           |
+| medium      | 5.0.0-medium          | 32 GB           |
+| medium-data | 5.0.0-medium-data     | 32 GB           |
+| large       | 5.0.0-large           | 64 GB           |
+| large-data  | 5.0.0-large-data      | 64 GB           |
 
 You can review the configuration values for each sizing preset here:
 
@@ -276,52 +339,34 @@ You can review the configuration values for each sizing preset here:
 <ReferenceLink title="Large size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large.yaml" openInNewTab />
 <ReferenceLink title="Large (data) size config preset" url="https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/values.large-data.yaml" openInNewTab />
 
-:::info Redis host configuration for flavored charts
+#### Migrating from chart versions before 5.0.0
 
-When using a flavored chart (sizing preset), you must also configure the Redis host for the Prefect background services. Add the following to your `values.yml`:
+From chart version 5.0.0, the task manager runs the image that you select for Infrahub and uses the cache server of Infrahub. You still set its values under `infrahub.prefect-server`, and the upgrade keeps its PostgreSQL database with its volume. If you are upgrading from an earlier chart version, update your `values.yml` file before you upgrade:
 
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache-master"
-```
+1. Remove `infrahub.prefect-server.backgroundServices.messaging.redis.host` when it names the cache that the chart installs. If you run your own cache server, set its `INFRAHUB_CACHE_*` variables in `infrahub.global.env`, so that the Infrahub server, the task workers and the task manager all read them.
 
-The `host` value should match your Redis service name. If you deployed Redis using the bundled dependency, this defaults to `infrahub-cache-master`. This configuration is only required when using sizing presets — the base chart (for example, `4.0.0`) does not require it.
+2. Remove `infrahub.prefect-server.global.prefect.image.prefectTag`, so that the task manager follows the version of Infrahub. Also remove the `command` and `args` values of `infrahub.prefect-server.server` and `infrahub.prefect-server.backgroundServices`, because the chart sets them.
 
-:::
+3. Replace the Prefect variables that Infrahub now derives. See [Move task manager settings to the Infrahub configuration](../../../release-notes/deprecation-guides/task-manager-settings.mdx).
 
-#### Migrating from chart versions before 4.0.0
+4. Replace the host name `prefect-server` with `infrahub-task-manager` wherever you use it, for example in your own Ingress. The Deployment and the Service of the task manager have this name from chart version 5.0.0. Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from your `env` values, unless the task manager runs outside the release, because the chart now sets its address.
 
-If you are upgrading from a Helm chart version earlier than 4.0.0, update your `values.yml` file:
+5. Check that your cluster has capacity for one more pod if you use no sizing preset. The background services of the task manager now run in their own Deployment, `infrahub-task-manager-background-services`, also without a preset.
 
-1. **Remove old configuration preset values:** Delete any environment variables and settings that were previously copied from sizing presets (for example, `INFRAHUB_CACHE_ADDRESS`, `PREFECT_REDIS_MESSAGING_HOST`, replica counts, resource limits). The flavored charts now handle these automatically.
-
-2. **Add the Redis host configuration:** Add the following to your `values.yml` file:
-
-```yaml
-infrahub:
-  prefect-server:
-    backgroundServices:
-      messaging:
-        redis:
-          host: "infrahub-cache-master" # Use the value previously set in INFRAHUB_CACHE_ADDRESS or PREFECT_REDIS_MESSAGING_HOST
-```
+The [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub-enterprise/README.md#upgrading-from-a-chart-version-before-500) list every change, such as the values of the cache, which move from `redis` to `valkey`.
 
 ### Step 2: install the chart
 
 Install using a flavored chart from the OpsMill registry (recommended for production):
 
 ```bash
-helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.0.0-medium
+helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 5.0.0-medium
 ```
 
 Or install the base chart and provide your own sizing configuration:
 
 ```bash
-helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 4.0.0
+helm install infrahub -f values.yml oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise --version 5.0.0
 ```
 
 Install using a local chart:
@@ -335,7 +380,7 @@ helm install infrahub -f values.yml path/to/infrahub-enterprise/chart
 Verify the installation by checking that all pods are running:
 
 ```bash
-kubectl get pods -l app=infrahub
+kubectl get pods
 ```
 
 :::

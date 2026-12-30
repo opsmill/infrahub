@@ -43,13 +43,13 @@ export const TabsTrigger = ({
   <TabsPrimitive.Trigger
     ref={ref}
     className={classNames(
-      "inline-flex items-center justify-center whitespace-nowrap px-3 py-1.5 font-medium text-sm transition-all",
+      "inline-flex items-center justify-center px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-all",
       "outline-hidden",
       "disabled:pointer-events-none disabled:opacity-50",
       variant === "field"
         ? [
             // 1px reserved on all four sides so switching tabs cannot shift the strip's height.
-            "flex-1 rounded-t-md border border-transparent text-foreground-muted text-xs",
+            "flex-1 rounded-t-md border border-transparent text-xs text-foreground-muted",
             "data-[state=inactive]:border-b-border",
             "data-[state=active]:border-x-border data-[state=active]:border-t-border",
             "data-[state=active]:text-foreground",

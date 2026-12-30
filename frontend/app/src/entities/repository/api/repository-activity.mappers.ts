@@ -1,4 +1,5 @@
-import { toDateTime, toDateTimeOrNull } from "@/entities/repository/api/date-time.mappers";
+import { toDateTime, toDateTimeOrNull } from "@/shared/api/graphql/date-time.mappers";
+
 import type { RepositoryActivityWire } from "@/entities/repository/api/get-repository-activity-from-api";
 import type { RepositoryActivity } from "@/entities/repository/domain/model/repository-activity";
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -19,13 +20,31 @@ from constants import AUTHENTICATED_MENU_TRIGGER
 from playwright.async_api import expect
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from infrahub_sdk import InfrahubClient
-    from playwright.async_api import Locator, Page
+    from playwright.async_api import Locator, Page, Response
 
 # docs/docs/media relative to the repo root (helpers.py is tests/e2e/helpers.py).
 _DOCS_MEDIA_DIR = Path(__file__).resolve().parents[2] / "docs" / "docs" / "media"
 
 _RESPONSE_DELAY = int(os.environ.get("INFRAHUB_TESTING_RESPONSE_DELAY") or "0")
+
+_TASK_FINAL_STATES = {"COMPLETED", "FAILED", "CRASHED", "CANCELLED"}
+# The link keeps the page's branch query parameter after the task id.
+_TASK_HREF = re.compile(r"/tasks/([0-9a-f-]+)(?:\?|$)")
+
+_TASK_STATE_QUERY = """
+query TaskState($id: String!) {
+  InfrahubTask(ids: [$id]) {
+    edges {
+      node {
+        state
+      }
+    }
+  }
+}
+"""
 
 
 class Deadline:
@@ -84,8 +103,38 @@ async def save_screenshot_for_docs(page: Page, filename: str) -> None:
     # The flip re-renders every theme consumer (diagrams and the sandbox rebuild whole subtrees),
     # so settle the network and let two frames paint before capturing.
     await page.wait_for_load_state("networkidle")
-    await page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    await wait_for_two_frames(page)
     await page.screenshot(path=str(_DOCS_MEDIA_DIR / f"{filename}.png"), animations="disabled")
+
+
+async def wait_for_two_frames(page: Page) -> None:
+    """Wait until the page has painted twice, so the renders and effects that pending updates start have run."""
+    await page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+
+
+def graphql_operation(name: str) -> Callable[[Response], bool]:
+    """Match the response of the GraphQL request that names the operation."""
+
+    def matches(response: Response) -> bool:
+        return "/graphql" in response.url and name in (response.request.post_data or "")
+
+    return matches
+
+
+async def open_actions_menu(page: Page, after_operation: str | None = None) -> None:
+    """Open a node's Actions menu, waiting for the named GraphQL operation the menu sends when given.
+
+    Waiting for the request that decides whether a section of the menu renders keeps an absence check
+    from passing before the section had a chance to render.
+    """
+    menu_button = page.get_by_test_id("object-details-menu")
+    if after_operation is None:
+        await menu_button.click()
+    else:
+        async with page.expect_response(graphql_operation(after_operation)) as response_info:
+            await menu_button.click()
+        await (await response_info.value).finished()
+    await expect(page.get_by_role("menuitem", name="Copy ID")).to_be_visible()
 
 
 def get_data_table_row(page: Page, name: str) -> Locator:
@@ -166,3 +215,66 @@ class BranchAPI:
 
     async def delete(self, name: str) -> bool:
         return await self._client.branch.delete(branch_name=name)
+
+
+async def get_group_member_ids(client: InfrahubClient, group_name: str, branch: str) -> dict[str, str]:
+    """Return the ID of each device in a standard group, keyed by device name."""
+    group = await client.get(kind="CoreStandardGroup", name__value=group_name, branch=branch)
+    devices = await client.filters(kind="InfraDevice", member_of_groups__ids=[group.id], branch=branch)
+    return {device.name.value: device.id for device in devices}
+
+
+async def get_check_last_runs(
+    client: InfrahubClient, definition_name: str, branch: str
+) -> dict[str | None, str | None]:
+    """Return when each check instance of a check definition last ran, keyed by the ID of the node it checks.
+
+    The instance of a global check checks no node, so its key is None.
+    """
+    definition = await client.get(kind="CoreCheckDefinition", name__value=definition_name, branch=branch)
+    instances = await client.filters(
+        kind="CoreCheckInstance", definition__ids=[definition.id], include=["object"], branch=branch
+    )
+    return {instance.object.id: instance.last_run_at.value for instance in instances}
+
+
+async def wait_for_new_runs(
+    client: InfrahubClient,
+    definition_name: str,
+    branch: str,
+    before: dict[str | None, str | None],
+    keys: tuple[str | None, ...],
+) -> dict[str | None, str | None]:
+    """Wait until the check instance of each key has a `last_run_at` that differs from the one in `before`.
+
+    Return the `last_run_at` of every check instance of the definition once they all have.
+    """
+    deadline = Deadline(f"a new run of {definition_name} for {sorted(map(str, keys))} on {branch}")
+    while True:
+        after = await get_check_last_runs(client, definition_name, branch)
+        if all(after.get(key) and after.get(key) != before.get(key) for key in keys):
+            return after
+        await deadline.tick(pause=2)
+
+
+async def read_task_id(link: Locator) -> str:
+    """Return the ID of the task that the task link of a run notification opens."""
+    await expect(link).to_have_attribute("href", _TASK_HREF)
+    match = _TASK_HREF.search(await link.get_attribute("href") or "")
+    assert match is not None
+    return match.group(1)
+
+
+async def wait_for_task_end(client: InfrahubClient, task_id: str) -> str:
+    """Wait until the task reaches a final state and return that state."""
+    deadline = Deadline(f"task {task_id} to end")
+    while (state := await _read_task_state(client, task_id)) not in _TASK_FINAL_STATES:
+        await deadline.tick(pause=2)
+    return state
+
+
+async def _read_task_state(client: InfrahubClient, task_id: str) -> str:
+    response = await client.execute_graphql(
+        query=_TASK_STATE_QUERY, variables={"id": task_id}, tracker="query-task-state"
+    )
+    return response["InfrahubTask"]["edges"][0]["node"]["state"]

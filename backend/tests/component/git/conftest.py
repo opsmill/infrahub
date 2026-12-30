@@ -32,6 +32,12 @@ from tests.helpers.test_client import dummy_async_request
 
 
 @pytest.fixture
+def no_import_sync_filter(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every remote branch is a candidate for import, whatever the environment configures."""
+    monkeypatch.setattr(config.SETTINGS.git, "import_sync_branch_names", [])
+
+
+@pytest.fixture
 def client() -> InfrahubClient:
     return InfrahubClient(config=Config(address="http://mock", insert_tracker=True))
 
@@ -650,6 +656,14 @@ async def mock_check_create(helper: TestHelper, httpx_mock: HTTPXMock) -> HTTPXM
         }
     }
 
+    relationship_input = {
+        "data": {"relationship_input": {"inputFields": [{"name": "members", "type": {"kind": "LIST"}}]}}
+    }
+    httpx_mock.add_response(
+        method="POST",
+        json=relationship_input,
+        match_headers={"X-Infrahub-Tracker": "query-relationship-input"},
+    )
     httpx_mock.add_response(method="POST", url=re.compile(r"http(.*){3}mock\/graphql\/.*"), json=response)
     return httpx_mock
 
@@ -706,6 +720,9 @@ async def check_definition_data_01() -> dict:
                 },
                 "owner": None,
             },
+            "fingerprint": {"value": "fingerprint-01", "is_protected": True, "source": None, "owner": None},
+            "dependencies": {"value": ["checks/check01/check.py"], "is_protected": True, "source": None, "owner": None},
+            "dependencies_complete": {"value": True, "is_protected": True, "source": None, "owner": None},
             "repository": {
                 "node": {
                     "id": "0b843de7-9a5e-4330-acee-9991c359f40a",
@@ -1186,14 +1203,6 @@ async def mock_update_artifact(httpx_mock: HTTPXMock) -> HTTPXMock:
 def import_sync_branch_names() -> Generator[None]:
     initial_import_sync_branch_names = config.SETTINGS.git.import_sync_branch_names
     config.SETTINGS.git.import_sync_branch_names = ["branch.*"]
-    yield
-    config.SETTINGS.git.import_sync_branch_names = initial_import_sync_branch_names
-
-
-@pytest.fixture
-def no_import_sync_branch_names() -> Generator[None]:
-    initial_import_sync_branch_names = config.SETTINGS.git.import_sync_branch_names
-    config.SETTINGS.git.import_sync_branch_names = []
     yield
     config.SETTINGS.git.import_sync_branch_names = initial_import_sync_branch_names
 

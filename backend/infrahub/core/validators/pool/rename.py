@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE
 from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.exceptions import SchemaNotFoundError
 
@@ -30,7 +31,6 @@ class NumberPoolSource(Protocol):
 KIND_NAME_CONSTRAINT = "node.name.update"
 KIND_NAMESPACE_CONSTRAINT = "node.namespace.update"
 ATTRIBUTE_NAME_CONSTRAINT = "attribute.name.update"
-INHERIT_FROM_CONSTRAINT = "node.inherit_from.update"
 
 KIND_RENAME_REASON = "a kind cannot be renamed while a number pool allocates numbers for it"
 ATTRIBUTE_RENAME_REASON = "an attribute cannot be renamed while a number pool allocates numbers for it"
@@ -64,7 +64,7 @@ class NumberPoolRenameChecker(ConstraintCheckerInterface):
             KIND_NAME_CONSTRAINT,
             KIND_NAMESPACE_CONSTRAINT,
             ATTRIBUTE_NAME_CONSTRAINT,
-            INHERIT_FROM_CONSTRAINT,
+            SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
         }
 
     async def check(self, request: SchemaConstraintValidatorRequest) -> list[GroupedDataPaths]:
@@ -78,7 +78,7 @@ class NumberPoolRenameChecker(ConstraintCheckerInterface):
         """
         field_name = request.schema_path.field_name
         # The schema diff raises the inheritance change twice, once without a field, so the pool is reported once.
-        if request.constraint_name == INHERIT_FROM_CONSTRAINT and not field_name:
+        if request.constraint_name == SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE and not field_name:
             return []
         if not field_name:
             raise ValueError("field_name is not defined")
@@ -90,7 +90,7 @@ class NumberPoolRenameChecker(ConstraintCheckerInterface):
             return []
 
         previous_kinds = self._previous_kinds(request=request, kind_id=kind_schema.id)
-        if request.constraint_name == INHERIT_FROM_CONSTRAINT:
+        if request.constraint_name == SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE:
             refusals = await self._inheritance_refusals(
                 candidate_schema=request.schema_branch, kind_schema=kind_schema, previous_kinds=previous_kinds
             )

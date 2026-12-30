@@ -202,7 +202,7 @@ async def test_count_started_validators_keeps_the_other_kinds_when_one_count_fai
 def _answer_validator_count_with_unexpected_shapes(request: httpx.Request) -> httpx.Response:
     """Answer 200 for every kind: a body that is not a list, a bucket with no count, and three events."""
     kind = json.loads(request.content)["filter"]["resource"]["labels"]["infrahub.node.kind"][0]
-    if kind == "CoreSchemaValidator":
+    if kind == "CoreArtifactValidator":
         return httpx.Response(status_code=200, json={"detail": "not a list of buckets"})
     if kind == "CoreUserValidator":
         return httpx.Response(status_code=200, json=[{"label": "a bucket with no count"}])
@@ -211,7 +211,7 @@ def _answer_validator_count_with_unexpected_shapes(request: httpx.Request) -> ht
 
 async def test_count_started_validators_reports_null_for_a_response_with_an_unexpected_shape() -> None:
     def read_kinds() -> list[str]:
-        return ["CoreSchemaValidator", "CoreUserValidator", "CoreDataValidator"]
+        return ["CoreArtifactValidator", "CoreUserValidator", "CoreDataValidator"]
 
     async with _task_manager_client(answer=_answer_validator_count_with_unexpected_shapes) as client:
         counts = await count_started_validators(
@@ -222,4 +222,4 @@ async def test_count_started_validators_reports_null_for_a_response_with_an_unex
             read_deadline_seconds=READ_DEADLINE_SECONDS,
         )
 
-    assert counts == {"CoreSchemaValidator": None, "CoreUserValidator": None, "CoreDataValidator": 3}
+    assert counts == {"CoreArtifactValidator": None, "CoreUserValidator": None, "CoreDataValidator": 3}

@@ -127,7 +127,7 @@ Readability of the raw query outranks deduplication. Do not extract repeated Cyp
 
 The bar for a shared fragment constant is a substantial body with several consumers: a predicate of dozens of lines composed into three or four queries earns a named constant, while a few-line `MATCH` used twice is pasted into both call sites — especially when the copies are not quite identical anyway.
 
-A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py` and used by every query that answers across live branches (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
+A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py`, and a new query that answers across live branches uses it (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
 
 ### Return Labels
 
@@ -166,7 +166,7 @@ class MyQuery(Query):
 
 Pagination (`LIMIT`/`OFFSET`) is automatically appended based on constructor parameters, with the bounds bound as the `$query_limit` and `$query_offset` parameters rather than written into the text, so every page of a query shares one cached plan (`Query.render()` returns the text together with the parameters it needs, leaving `self.params` untouched); a query that keeps automatic pagination must not use those two parameter names for anything else. Pass `limit` and `offset` through to `super().__init__()`: `render()` appends the clause from the base `self.limit`/`self.offset`, so a subclass that keeps its own copies gets no clause.
 
-Automatic pagination is only correct over a total order: give the query an `ORDER BY` on a unique key (add `elementId(n)` as a tiebreaker when the sort property is not unique). Neo4j does not guarantee disjoint pages otherwise, so chunked reads can skip or repeat rows.
+For automatic pagination, set `order_by` on `Query` to a unique key (add `elementId(n)` as a tiebreaker when the sort property is not unique). `Query.render()` appends `ORDER BY` after `RETURN` and before the automatic `SKIP`/`LIMIT`. Without a total order, pages can skip or repeat rows. For pagination in the query text, sort directly before the relevant `SKIP`/`LIMIT`; later clauses can change an earlier order.
 
 `CoreValidator.checks(failed_first: true)` puts failed results before other results before pagination, retaining UUID order within each group. The resolver passes an internal `OrderModel.priority` to the relationship query, which resolves the conclusion through the usual branch/time-aware attribute lookup. The argument is available on the shared validator interface and every concrete validator type. It defaults to `false` and cannot be combined with an explicit `order`; other relationship reads retain their existing ordering.
 
@@ -323,6 +323,21 @@ visible = render_window_filter(edge="r")  # use inside any(window IN branch_wind
 
 Read `_build_allocated_values_in_windows_query` in `backend/infrahub/core/query/ipam.py` for a complete query built this way.
 
+### Keep a collected list out of the keys of a `DISTINCT`, a `UNION` or a grouping
+
+Keep the list of branch windows, and any other list you collect, out of the keys of a `DISTINCT`, a `UNION` or a grouping that has many distinct rows or groups. Neo4j counts the memory of all the keys for each of them, so the memory grows with their number times the length of the list. Make the rows distinct in a subquery that does not import the list, or leave the list out of the `WITH DISTINCT` and read it again later. Inside a `COLLECT` subquery, leaving the list out is not enough: the subquery can read every outer variable, and Neo4j can add the list to the keys of a `DISTINCT` or a grouping, depending on the statistics of the graph. Make the rows distinct there in a `CALL` subquery that does not import the list, and group them with list expressions. A `UNION` in a subquery compares its rows on the imported variables too, so use `UNION ALL` there and make the rows distinct afterwards.
+
+```cypher
+// ❌ the list is a key of the DISTINCT
+MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+WITH DISTINCT n, attr, branch_windows
+// ✅ the list stays available after the subquery, and no row is compared on it
+CALL () {
+    MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+    RETURN DISTINCT n, attr
+}
+```
+
 ### Query performance
 
 `AttributeValueIndexed` values are stored natively typed (a number attribute's `av.value` is an integer). Compare `av.value` directly in `WHERE` predicates — wrapping the property in a function (`toInteger(av.value) >= $x`) prevents Neo4j from using the index, so the query scans every row of the kind instead of seeking the matching range.
@@ -334,6 +349,8 @@ Every attribute with the same value and the same `is_default` flag links to one 
 When writing or modifying a query that selects vertices or edges by a property, follow [Database Indexes](database-indexes.md): check the existing indexes for each label or edge type and property, and declare only the missing indexes in the same change. Adding an index needs no migration. For selective reads across several labels, edge types, or properties, use separate hinted reads and verify their execution plans.
 
 A read that can start from every node of a kind or from the indexed vertex of a filter chooses between them with a count: see [Start a filtered read from the filter only when a count shows it reads less](query-shape-from-data.md#start-a-filtered-read-from-the-filter-only-when-a-count-shows-it-reads-less).
+
+A write query that writes under a condition for each row writes with `FOREACH`, not with one `CALL` subquery per condition, and keeps the `Eager` operators of its plan few: see [What write subqueries and `Eager` operators cost on the pipelined runtime](cypher-runtimes.md#what-write-subqueries-and-eager-operators-cost-on-the-pipelined-runtime).
 
 ### Cypher Variable Shadowing (Neo4j 5+)
 
@@ -426,7 +443,7 @@ shape and let it do the typing, rather than indexing the raw record and casting:
 |---|---|
 | A scalar | `get_as_type("uuid", str)` |
 | A scalar that may be absent | `get_as_optional_type("description", str)` |
-| A string (shorthand, returns `str | None`) | `get_as_str("node_uuid")` |
+| A string (shorthand, returns `str \| None`) | `get_as_str("node_uuid")` |
 | A `collect(...)` list | `get_as_list_of_type("related_uuids", str)` |
 | A list whose elements the caller checks one by one | `get_list("attributes")` |
 | A whole node | `get_node("n")` |
@@ -453,7 +470,6 @@ def get_data(self) -> Generator[NodeWithPeers, None, None]:
             peer_uuids=tuple(result.get_as_list_of_type("peer_uuids", str)),
         )
 ```
-
 
 For a query expected to yield at most one row, return `MyQueryResult | None` from a
 `self.get_result()` check instead of a generator.

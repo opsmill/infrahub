@@ -12,9 +12,10 @@ import { DiffComments } from "./comments";
 
 type tDiffThread = {
   path: string;
+  existingOnly?: boolean;
 };
 
-export const DiffThread = ({ path }: tDiffThread) => {
+export const DiffThread = ({ path, existingOnly }: tDiffThread) => {
   const { proposedChangeId } = useParams();
   const [showThread, setShowThread] = useState(false);
 
@@ -27,7 +28,7 @@ export const DiffThread = ({ path }: tDiffThread) => {
 
   const permission = data && getPermission(data?.permissions?.edges);
 
-  if (!proposedChangeId || isLoading || error) {
+  if (!proposedChangeId || isLoading || error || (existingOnly && !thread?.comments?.count)) {
     return null;
   }
 
@@ -68,7 +69,7 @@ export const DiffThread = ({ path }: tDiffThread) => {
       </div>
 
       <Sheet isOpen={showThread} onOpenChange={setShowThread}>
-        <div className="mb-2 font-semibold text-lg">Conversation</div>
+        <div className="mb-2 text-lg font-semibold">Conversation</div>
         {getThreadTitle(thread, getThreadLabel(path))}
         <DiffComments path={path} refetch={refetch} />
       </Sheet>

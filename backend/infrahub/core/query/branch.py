@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES, BranchStatus
@@ -11,6 +12,7 @@ from infrahub.core.query.standard_node import StandardNodeGetListQuery
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from datetime import datetime
 
     from infrahub.database import InfrahubDatabase
@@ -179,6 +181,8 @@ WITH s, d
 UNWIND [s, d] AS v
 WITH DISTINCT v
 WHERE NOT v:Root
+// every "no owner" write on any branch ends at this vertex
+AND NOT v:NoOwner
 AND NOT EXISTS { MATCH (v)--() }
 DELETE v
         """ % {"edge_type": self.edge_type.value}
@@ -264,11 +268,52 @@ UNWIND [s, d] AS n
 WITH DISTINCT n
 CALL (n) {
     MATCH (n)
-    WHERE NOT exists((n)--())
+    // every "no owner" write on any branch ends at the NoOwner vertex
+    WHERE NOT exists((n)--()) AND NOT n:NoOwner
     DELETE n
 }
         """ % {"edge_reads": "    UNION ALL".join(edge_reads)}
         self.add_to_query(query=query)
+
+
+@dataclass(frozen=True)
+class BranchGetIdsByNameQueryResult:
+    name: str
+    uuid: str
+
+
+class BranchGetIdsByNameQuery(Query):
+    """Read one branch ID per name, preferring a branch whose deletion has not started.
+
+    A delete that fails partway leaves its branch in DELETING under the same name as a branch created afterwards.
+    """
+
+    name: str = "branch_get_ids_by_name"
+    type: QueryType = QueryType.READ
+
+    def __init__(self, names: list[str], **kwargs: Any) -> None:
+        self.names = names
+        super().__init__(**kwargs)
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params["names"] = self.names
+        self.params["deleting_status"] = BranchStatus.DELETING.value
+        query = """
+        MATCH (n:Branch)
+        WHERE n.name IN $names
+        WITH n
+        ORDER BY CASE n.status WHEN $deleting_status THEN 1 ELSE 0 END, n.uuid DESC
+        WITH n.name AS name, head(collect(n.uuid)) AS uuid
+        """
+        self.add_to_query(query)
+        self.return_labels = ["name", "uuid"]
+
+    def get_data(self) -> Generator[BranchGetIdsByNameQueryResult]:
+        for result in self.get_results():
+            yield BranchGetIdsByNameQueryResult(
+                name=result.get_as_type("name", str),
+                uuid=result.get_as_type("uuid", str),
+            )
 
 
 class BranchNodeGetListQuery(StandardNodeGetListQuery):

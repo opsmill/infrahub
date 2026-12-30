@@ -3,9 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from infrahub.core.attribute import gives_only_owners_or_sources
 from infrahub.core.constants import (
+    LINK_SOURCE_KEY,
     OBJECT_TEMPLATE_NAME_ATTR,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+    TEMPLATE_COPIED_RELATIONSHIP_KINDS,
     RelationshipCardinality,
     RelationshipKind,
 )
@@ -102,7 +105,10 @@ class NodeTemplateApplier:
 
     async def _apply_attributes(self, template: CoreObjectTemplate, fields: dict[str, Any]) -> None:
         for attr_name in template.get_schema().attribute_names:
-            if attr_name in fields or attr_name == OBJECT_TEMPLATE_NAME_ATTR:
+            given = fields.get(attr_name)
+            if attr_name == OBJECT_TEMPLATE_NAME_ATTR or (
+                attr_name in fields and not gives_only_owners_or_sources(value=given)
+            ):
                 continue
 
             attr = template.get_attribute(name=attr_name)
@@ -112,7 +118,7 @@ class NodeTemplateApplier:
             field_data: dict[str, Any] = {"value": attr.value, "source": attr.source_id or template.id}
             if attr.is_from_profile:
                 field_data["is_from_profile"] = True
-            fields[attr_name] = field_data
+            fields[attr_name] = {**field_data, **(given or {})}
 
     async def _apply_relationships(
         self, template: CoreObjectTemplate, target_schema: MainSchemaTypes, target_id: str, fields: dict[str, Any]
@@ -143,7 +149,7 @@ class NodeTemplateApplier:
             if rel_name in fields:
                 continue
 
-            if rel_schema.kind not in {RelationshipKind.ATTRIBUTE, RelationshipKind.GENERIC, RelationshipKind.PROFILE}:
+            if rel_schema.kind not in TEMPLATE_COPIED_RELATIONSHIP_KINDS:
                 continue
 
             if rel_name == OBJECT_TEMPLATE_RELATIONSHIP_NAME:
@@ -184,13 +190,15 @@ class NodeTemplateApplier:
         draws within its division.
         """
         original_name = pool_rel_name.removesuffix(RESOURCE_POOL_REL_SUFFIX)
+        given = fields.get(original_name)
+        is_attribute = original_name in target_schema.attribute_names
 
-        if original_name in fields:
+        if original_name in fields and not (is_attribute and gives_only_owners_or_sources(value=given)):
             return
 
         pool_relationship = template.get_relationship(name=pool_rel_name)
 
-        if original_name in target_schema.attribute_names:
+        if is_attribute:
             pool = await pool_relationship.get_peer(db=self.db)
             # if this pool has an allocation_scope, set {from_pool:...} and count on object creation
             # to handle the correct scope after all template values are set
@@ -200,7 +208,7 @@ class NodeTemplateApplier:
                     value=pool.get_attribute("allocation_scope").value, pool=pool.get_id()
                 ).is_empty
             ):
-                fields[original_name] = {"from_pool": {"id": pool.get_id()}}
+                fields[original_name] = {"from_pool": {"id": pool.get_id()}, **(given or {})}
                 return
             # Number pool: allocate a value for the attribute
             allocated_value = await self.pool_allocator.allocate_for_attribute(
@@ -210,7 +218,7 @@ class NodeTemplateApplier:
                 identifier=target_id,
             )
             if allocated_value is not None and pool is not None:
-                fields[original_name] = {"value": allocated_value}
+                fields[original_name] = {"value": allocated_value, **(given or {})}
                 self._allocated_attribute_pools[original_name] = pool.get_id()
             elif pool is not None:
                 self._pool_pending_fields.add(original_name)
@@ -221,6 +229,6 @@ class NodeTemplateApplier:
         )
         if allocated:
             pool_node = await pool_relationship.get_peer(db=self.db, raise_on_error=True)
-            fields[original_name] = {"peer": allocated, "_relation__source": pool_node.id}
+            fields[original_name] = {"peer": allocated, LINK_SOURCE_KEY: pool_node.id}
         elif await pool_relationship.get_peer(db=self.db):
             self._pool_pending_fields.add(original_name)

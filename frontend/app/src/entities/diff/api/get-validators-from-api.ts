@@ -20,15 +20,17 @@ const GET_VALIDATORS = graphql(`
             value
           }
           checks {
-            edges {
-              node {
-                conclusion {
-                  value
-                }
-                severity {
-                  value
-                }
-              }
+            count
+          }
+          failed_checks: checks(conclusion__values: ["failure", "unknown"]) {
+            count
+          }
+          unknown_checks: checks(conclusion__values: ["unknown"]) {
+            count
+          }
+          ... on CoreRepositoryValidator {
+            git_conflicts: checks(kind__value: "MergeConflictCheck", conclusion__value: "failure") {
+              count
             }
           }
           ... on CoreArtifactValidator {
@@ -36,6 +38,9 @@ const GET_VALIDATORS = graphql(`
               node {
                 id
                 display_label
+                artifact_name {
+                  value
+                }
                 __typename
               }
             }

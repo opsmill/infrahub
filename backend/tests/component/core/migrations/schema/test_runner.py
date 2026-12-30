@@ -8,11 +8,9 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.constants import BranchSupportType, RelationshipStatus, SchemaPathType
-from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData, SchemaMigrationPathResponseData
 from infrahub.core.models import SchemaUpdateMigrationInfo
-from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.rollback import GraphRollbacker
@@ -28,6 +26,7 @@ from tests.adapters.migration_recorder import (
     MigrationRecorderCall,
     RecordingMigrationRecorder,
 )
+from tests.component.core.migrations.schema.metadata_helpers import VertexMetadata, get_node_vertex_metadata
 from tests.component.core.migrations.schema.schema_load_helpers import (
     build_migration_runner,
     load_schema_change,
@@ -47,6 +46,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from infrahub.core.branch import Branch
+    from infrahub.core.node import Node
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
@@ -120,78 +120,6 @@ async def test_a_migration_reports_that_it_started_before_it_reports_its_result(
     ]
 
 
-async def test_an_attribute_renamed_while_a_new_attribute_takes_its_name(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_schema_db: None,
-    car_person_schema: SchemaBranch,
-    car_accord_main: Node,
-) -> None:
-    assert await _car_ids(db=db, branch=default_branch, filters={"color__value": "#444444"}) == [car_accord_main.id]
-    await store_schema_ids(db=db, default_branch=default_branch)
-
-    await _load_car_change(
-        db=db,
-        branch=default_branch,
-        change_car=_rename_color_and_add_a_new_color,
-        expected_migration_names=["attribute.name.update", "node.attribute.add"],
-    )
-
-    assert await _car_ids(db=db, branch=default_branch, filters={"paint__value": "#444444"}) == [car_accord_main.id]
-    assert await _car_ids(db=db, branch=default_branch, filters={"color__value": "red"}) == [car_accord_main.id]
-    await verify_graph(db=db, kinds=["TestCar"])
-
-
-async def test_an_attribute_renamed_while_a_new_attribute_takes_its_name_on_a_branch(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_schema_db: None,
-    car_person_schema: SchemaBranch,
-    car_accord_main: Node,
-) -> None:
-    await store_schema_ids(db=db, default_branch=default_branch)
-    branch = await create_branch(db=db, branch_name="rename-and-reuse")
-
-    await _load_car_change(
-        db=db,
-        branch=branch,
-        change_car=_rename_color_and_add_a_new_color,
-        expected_migration_names=["attribute.name.update", "node.attribute.add"],
-    )
-
-    assert await _car_ids(db=db, branch=branch, filters={"paint__value": "#444444"}) == [car_accord_main.id]
-    assert await _car_ids(db=db, branch=branch, filters={"color__value": "red"}) == [car_accord_main.id]
-    assert await _car_ids(db=db, branch=default_branch, filters={"color__value": "#444444"}) == [car_accord_main.id]
-    await verify_graph(db=db, kinds=["TestCar"])
-
-
-async def test_an_attribute_removed_while_another_attribute_is_renamed_onto_its_name(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_schema_db: None,
-    car_person_schema: SchemaBranch,
-    person_john_main: Node,
-) -> None:
-    car = await Node.init(db=db, schema="TestCar", branch=default_branch)
-    await car.new(db=db, name="civic", nbr_seats=4, is_electric=False, transmission="manual", owner=person_john_main.id)
-    await car.save(db=db)
-    await store_schema_ids(db=db, default_branch=default_branch)
-
-    def remove_color_and_rename_transmission(car_schema: NodeSchema) -> None:
-        car_schema.attributes = [attribute for attribute in car_schema.attributes if attribute.name != "color"]
-        car_schema.get_attribute(name="transmission").name = "color"
-
-    await _load_car_change(
-        db=db,
-        branch=default_branch,
-        change_car=remove_color_and_rename_transmission,
-        expected_migration_names=["attribute.name.update", "node.attribute.remove"],
-    )
-
-    assert await _car_ids(db=db, branch=default_branch, filters={"color__value": "manual"}) == [car.id]
-    await verify_graph(db=db, kinds=["TestCar"])
-
-
 @dataclass(frozen=True)
 class RenameData:
     car: str
@@ -217,6 +145,8 @@ def _rename_and_change_schema() -> SchemaRoot:
             AttributeSchema(name="trim", kind="Text", optional=True),
             AttributeSchema(name="badge", kind="Text", optional=True),
             AttributeSchema(name="engine", kind="Text", optional=True),
+            AttributeSchema(name="decal", kind="Text", optional=True),
+            AttributeSchema(name="sticker", kind="Text", optional=True),
         ]
     )
     car.uniqueness_constraints = [["name__value"], ["plate__value", "name__value"]]
@@ -315,6 +245,8 @@ async def rename_data(
         "trim": "sport",
         "badge": "chrome",
         "engine": "v6",
+        "decal": "flames",
+        "sticker": "stripes",
     }
     car = await create_node(
         db=db, branch=branch, kind="TestCar", name="civic", plate="plate-1", owner=john.id, **car_values
@@ -626,6 +558,43 @@ class TestSchemaLoadsThatRenameAndChange:
                 db=db, node_label=node_label, attribute_name="motor", branch_name=target_branch.name
             ) == {node_id: ([active], [active])}
 
+    async def test_an_attribute_renamed_while_a_new_attribute_takes_its_name(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, target_branch: Branch, rename_data: RenameData
+    ) -> None:
+        assert await _car_ids(db=db, branch=target_branch, filters={"color__value": "#444444"}) == [rename_data.car]
+
+        await _load_car_change(
+            db=db,
+            branch=target_branch,
+            change_car=_rename_color_and_add_a_new_color,
+            expected_migration_names=["attribute.name.update", "node.attribute.add"],
+        )
+
+        assert await _car_ids(db=db, branch=target_branch, filters={"paint__value": "#444444"}) == [rename_data.car]
+        assert await _car_ids(db=db, branch=target_branch, filters={"color__value": "red"}) == [rename_data.car]
+        default_branch_color = "red" if target_branch.name == default_branch_scope_class.name else "#444444"
+        assert await _car_ids(
+            db=db, branch=default_branch_scope_class, filters={"color__value": default_branch_color}
+        ) == [rename_data.car]
+        await verify_graph(db=db, kinds=["TestCar"])
+
+    async def test_an_attribute_removed_while_another_attribute_is_renamed_onto_its_name(
+        self, db: InfrahubDatabase, target_branch: Branch, rename_data: RenameData
+    ) -> None:
+        def remove_sticker_and_rename_decal(car_schema: NodeSchema) -> None:
+            car_schema.attributes = [attribute for attribute in car_schema.attributes if attribute.name != "sticker"]
+            car_schema.get_attribute(name="decal").name = "sticker"
+
+        await _load_car_change(
+            db=db,
+            branch=target_branch,
+            change_car=remove_sticker_and_rename_decal,
+            expected_migration_names=["attribute.name.update", "node.attribute.remove"],
+        )
+
+        assert await _car_ids(db=db, branch=target_branch, filters={"sticker__value": "flames"}) == [rename_data.car]
+        await verify_graph(db=db, kinds=["TestCar"])
+
     async def test_an_attribute_renamed_and_made_unique_is_restored_by_the_rollback(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, target_branch: Branch, rename_data: RenameData
     ) -> None:
@@ -696,3 +665,71 @@ class TestSchemaLoadsThatRenameAndChange:
                 "TemplateTestGarage",
             ],
         )
+
+
+async def _add_car_attribute(
+    db: InfrahubDatabase, branch: Branch, name: str, at: Timestamp, operation_ats: list[Timestamp]
+) -> None:
+    """Add a text attribute to `TestCar` at `at`, as a schema application that was given the earlier timestamps."""
+    previous_schema = registry.schema.get_schema_branch(name=branch.name)
+    new_car_schema = previous_schema.get_node(name="TestCar", duplicate=False).duplicate()
+    new_car_schema.attributes.append(AttributeSchema(name=name, kind="Text", branch=BranchSupportType.AWARE))
+    new_schema = previous_schema.duplicate()
+    new_schema.set(name="TestCar", schema=new_car_schema)
+    registry.schema.set_schema_branch(name=branch.name, schema=new_schema)
+
+    errors = await build_migration_runner(db=db, recorder=RecordingMigrationRecorder()).run(
+        data=SchemaApplyMigrationData(
+            branch=branch,
+            previous_schema=previous_schema,
+            new_schema=new_schema,
+            migrations=[
+                SchemaUpdateMigrationInfo(
+                    path=SchemaPath(schema_kind="TestCar", path_type=SchemaPathType.ATTRIBUTE, field_name=name),
+                    migration_name="node.attribute.add",
+                )
+            ],
+            at=at,
+            user_id="migration-user",
+            operation_ats=operation_ats,
+        )
+    )
+
+    assert errors == []
+
+
+async def test_migrations_given_an_earlier_timestamp_keep_the_metadata_from_before_that_timestamp(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, car_accord_main: Node
+) -> None:
+    before = await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id)
+    first_at = Timestamp()
+    await _add_car_attribute(db=db, branch=default_branch, name="smell", at=first_at, operation_ats=[])
+    second_at = Timestamp()
+
+    await _add_car_attribute(db=db, branch=default_branch, name="taste", at=second_at, operation_ats=[first_at])
+
+    assert await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id) == VertexMetadata(
+        updated_at=second_at.to_string(),
+        updated_by="migration-user",
+        previous_updated_at=before.updated_at,
+        previous_updated_by=before.updated_by,
+    )
+    await verify_graph(db=db, kinds=["TestCar"])
+
+
+async def test_migrations_given_no_earlier_timestamp_keep_the_metadata_of_the_write_before_them(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, car_accord_main: Node
+) -> None:
+    first_at = Timestamp()
+    await _add_car_attribute(db=db, branch=default_branch, name="smell", at=first_at, operation_ats=[])
+    second_at = Timestamp()
+
+    await _add_car_attribute(db=db, branch=default_branch, name="taste", at=second_at, operation_ats=[])
+
+    assert await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id) == VertexMetadata(
+        updated_at=second_at.to_string(),
+        updated_by="migration-user",
+        previous_updated_at=first_at.to_string(),
+        previous_updated_by="migration-user",
+    )
+    await verify_graph(db=db, kinds=["TestCar"])

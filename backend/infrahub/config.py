@@ -23,7 +23,13 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from infrahub.constants.database import DatabaseType
 from infrahub.exceptions import InitializationError, ProcessingError
@@ -31,6 +37,10 @@ from infrahub.exceptions import ValidationError as InfrahubValidationError
 from infrahub.instance_identity import InstanceColor, validate_instance_label
 from infrahub.log import get_logger
 from infrahub.redis_connection import pool_size_from_url, validate_redis_url
+from infrahub.task_manager.settings import (
+    TaskManagerRetentionSettings,  # noqa: F401 - re-exported with the other settings models
+    TaskManagerSettings,
+)
 from infrahub.tls.bundle import resolve_ca_bundle
 from infrahub.workflows.constants import (
     WorkflowPriority,  # noqa: TC001  (pydantic needs it at runtime for the writer_read_priorities field)
@@ -48,6 +58,7 @@ log = get_logger()
 # Neo4j naming rules: 3-63 chars, alphanumeric start/end, dots and dashes allowed within.
 VALID_DATABASE_NAME_REGEX = r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
 THIRTY_DAYS_IN_SECONDS = 3600 * 24 * 30
+REDIS_DEFAULT_PORT = 6379
 
 
 def default_cors_allow_methods() -> list[str]:
@@ -130,6 +141,7 @@ class SSOInfo(BaseModel):
     providers: list[SSOProviderInfo] = Field(default_factory=list)
 
     @computed_field
+    @property
     def enabled(self) -> bool:
         return bool(self.providers)
 
@@ -141,10 +153,12 @@ class SSOProviderInfo(BaseModel):
     protocol: SSOProtocol
 
     @computed_field
+    @property
     def authorize_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/authorize"
 
     @computed_field
+    @property
     def token_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/token"
 
@@ -169,18 +183,23 @@ class TraceTransportProtocol(StrEnum):
 
 class BrokerDriver(StrEnum):
     RabbitMQ = "rabbitmq"
+    Redis = "redis"
 
     @property
     def driver_module_path(self) -> str:
         match self:
             case BrokerDriver.RabbitMQ:
                 return "infrahub.services.adapters.message_bus.rabbitmq"
+            case BrokerDriver.Redis:
+                return "infrahub.services.adapters.message_bus.redis"
 
     @property
     def driver_class_name(self) -> str:
         match self:
             case BrokerDriver.RabbitMQ:
                 return "RabbitMQMessageBus"
+            case BrokerDriver.Redis:
+                return "RedisMessageBus"
 
 
 class BrokerQueueType(StrEnum):
@@ -204,6 +223,14 @@ class CacheDriver(StrEnum):
                 return "RedisCache"
 
 
+class InfrahubSize(StrEnum):
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+    MEDIUM_DATA = "medium-data"
+    LARGE_DATA = "large-data"
+
+
 class WorkflowDriver(StrEnum):
     LOCAL = "local"
     WORKER = "worker"
@@ -219,6 +246,15 @@ class ExtraLogLevel(StrEnum):
 
 class MainSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_")
+    size: InfrahubSize = Field(
+        default=InfrahubSize.SMALL,
+        description=(
+            "Size of the deployment: `small`, `medium`, `large`, `medium-data` or `large-data`, as in the "
+            "Enterprise size presets. Infrahub tunes itself for this size. It sets how many events and task runs "
+            "the background services of the task manager read and store in one batch, where a Prefect batch size "
+            "variable takes precedence when set. Set the same value on every Infrahub component."
+        ),
+    )
     docs_index_path: Path = Field(
         default=Path("/opt/infrahub/docs/build/search-index.json"),
         description="Full path of saved json containing pre-indexed documentation",
@@ -255,14 +291,17 @@ class MainSettings(BaseSettings):
     )
     selective_execution_after_merge: bool = Field(
         default=True,
-        description="When enabled, only the generators and artifact definitions affected by a merge "
-        "are re-executed; when disabled, every generator and artifact definition is re-executed.",
+        description="When enabled, only the generators, artifact definitions and check definitions affected by a "
+        "merge are re-executed; when disabled, every generator and artifact definition is re-executed, and so is "
+        "every check definition that has a query.",
     )
     merge_failure_grace_period_seconds: int = Field(
         default=180,
         ge=0,
         description="How long a branch may stay in MERGING with a dead merge-lock holder before it is "
-        "flagged MERGE_FAILED.",
+        "flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it "
+        "started, before a lock held by no active worker reports it as stopped. This is also how long a pre-merge "
+        "calculation waits for a worker before a new request can replace it.",
     )
 
     @field_validator("docs_index_path", mode="before")
@@ -454,7 +493,9 @@ class DatabaseSettings(BaseSettings):
             "policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no "
             "other member is present. Write sessions run on the leader for every priority. API requests that "
             "send no priority are medium. While the cluster has no leader, the reads of the listed priorities run "
-            "on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol."
+            "on a reader instead. API backpressure does not shed the requests of the listed priorities for "
+            "database stress, but still sheds them when they wait too long for a slot or when too many are "
+            "waiting. Requires the 'neo4j' database type and the 'neo4j' protocol."
         ),
     )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
@@ -628,18 +669,54 @@ class DevelopmentSettings(BaseSettings):
     )
 
 
+def _superseded_scalar_settings(settings: BaseSettings, names: frozenset[str]) -> list[str]:
+    """Return the settings among ``names`` that were set to a value other than their default."""
+    fields = type(settings).model_fields
+    return sorted(
+        name for name in settings.model_fields_set & names if getattr(settings, name) != fields[name].get_default()
+    )
+
+
+# tls_ca_file is absent because a TLS URL that names no CA bundle still verifies against it.
+BROKER_URL_SUPERSEDED_FIELDS = frozenset({"address", "port", "username", "password", "tls_enabled", "tls_insecure"})
+
+
 class BrokerSettings(BaseSettings):
     """Configuration settings for the message bus."""
 
-    model_config = SettingsConfigDict(env_prefix="INFRAHUB_BROKER_")
+    # hide_input_in_errors keeps a connection URL (which may embed credentials) out of any
+    # ValidationError raised for this section.
+    model_config = SettingsConfigDict(env_prefix="INFRAHUB_BROKER_", hide_input_in_errors=True)
+    url: Annotated[SecretStr | None, BeforeValidator(_blank_setting_as_unset)] = Field(
+        default=None,
+        description=(
+            "Full Redis connection URL for the redis driver, authoritative over the scalar connection settings "
+            "when set. Accepts the same redis://, rediss://, redis+sentinel:// and rediss+sentinel:// URLs as "
+            "INFRAHUB_CACHE_URL; with a Sentinel URL the message bus discovers the current master through the "
+            "Sentinel nodes and follows failover. A TLS URL without ?ssl_ca_certs= verifies against "
+            "broker.tls_ca_file, which the global tls.ca_bundle fills. Requires the redis driver."
+        ),
+    )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
     tls_insecure: bool = Field(default=False, description="Indicates if TLS certificates are verified")
     tls_ca_file: CaBundleSetting = Field(
         default=None,
         description="File path to a CA cert or bundle in PEM format, or the PEM text itself.",
     )
-    username: str = "infrahub"
-    password: str = "infrahub"
+    username: str = Field(
+        default="",
+        description=(
+            "Username to authenticate with. Empty by default, like the cache username: RabbitMQ needs it set, and the "
+            "redis driver sends it only when it is set."
+        ),
+    )
+    password: str = Field(
+        default="",
+        description=(
+            "Password to authenticate with. Empty by default, like the cache password: RabbitMQ needs it set, and the "
+            "redis driver sends it only when it is set."
+        ),
+    )
     address: str = "localhost"
     port: int | None = Field(default=None, ge=1, le=65535, description="Specified if running on a non default port.")
     rabbitmq_http_port: int | None = Field(default=None, ge=1, le=65535)
@@ -655,8 +732,8 @@ class BrokerSettings(BaseSettings):
         default=120, ge=1, description="The maximum number of seconds to wait for a worker to answer an RPC request"
     )
     driver: BrokerDriver = Field(
-        default=BrokerDriver.RabbitMQ,
-        description="Message bus implementation. RabbitMQ is the only supported value.",
+        default=BrokerDriver.Redis,
+        description="Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later.",
     )
     queue_type: BrokerQueueType = Field(
         default=BrokerQueueType.CLASSIC,
@@ -673,9 +750,33 @@ class BrokerSettings(BaseSettings):
             self.tls_ca_file = _resolve_ca_bundle_setting("broker.tls_ca_file", self.tls_ca_file)
         return self
 
+    @model_validator(mode="after")
+    def validate_url(self) -> Self:
+        url = self.url
+        if url is None:
+            return self
+
+        if self.driver != BrokerDriver.Redis:
+            raise ValueError(
+                f"INFRAHUB_BROKER_URL is set but INFRAHUB_BROKER_DRIVER is {self.driver.value}, and only the redis "
+                "driver reads the URL. Set INFRAHUB_BROKER_DRIVER to redis or unset INFRAHUB_BROKER_URL."
+            )
+
+        superseded = _superseded_scalar_settings(self, BROKER_URL_SUPERSEDED_FIELDS)
+        if superseded:
+            log.warning(
+                "INFRAHUB_BROKER_URL is set and supersedes the scalar broker connection settings",
+                superseded_settings=[f"INFRAHUB_BROKER_{name.upper()}" for name in superseded],
+            )
+
+        validate_redis_url(url.get_secret_value())
+        return self
+
     @property
     def service_port(self) -> int:
         default_ports: dict[bool, int] = {True: 5671, False: 5672}
+        if self.driver == BrokerDriver.Redis:
+            return self.port or REDIS_DEFAULT_PORT
         return self.port or default_ports[self.tls_enabled]
 
 
@@ -772,8 +873,7 @@ class CacheSettings(BaseSettings):
 
     @property
     def service_port(self) -> int:
-        default_ports: int = 6379
-        return self.port or default_ports
+        return self.port or REDIS_DEFAULT_PORT
 
     @model_validator(mode="after")
     def validate_url(self) -> Self:
@@ -784,19 +884,13 @@ class CacheSettings(BaseSettings):
         validate_redis_url(url.get_secret_value())
 
         # The URL supersedes rather than excludes the scalars because the shipped Compose files set every one of them.
-        fields = type(self).model_fields
-        superseded = {
-            name
-            for name in self.model_fields_set & CACHE_URL_SUPERSEDED_FIELDS
-            if getattr(self, name) != fields[name].get_default()
-        }
+        superseded = _superseded_scalar_settings(self, CACHE_URL_SUPERSEDED_FIELDS)
         # The pool size is superseded only when the URL sets one, so the check reads the pool that redis-py builds.
         if (
-            "max_connections" in self.model_fields_set
-            and self.max_connections != fields["max_connections"].get_default()
+            _superseded_scalar_settings(self, frozenset({"max_connections"}))
             and pool_size_from_url(url.get_secret_value(), max_connections=self.max_connections) != self.max_connections
         ):
-            superseded.add("max_connections")
+            superseded.append("max_connections")
         if superseded:
             log.warning(
                 "INFRAHUB_CACHE_URL is set and supersedes the scalar cache connection settings",
@@ -1025,7 +1119,7 @@ class GitSettings(BaseSettings):
         ),
     )
     global_config_file: str = Field(
-        default="/opt/infrahub/.gitconfig",
+        default="/home/infrahub/.gitconfig",
         description=(
             "The location of the git config file. "
             "This will be set as the system `GIT_CONFIG_GLOBAL` environment variable "
@@ -1415,6 +1509,14 @@ class SecuritySettings(BaseSettings):
     restrict_untrusted_jinja2_filters: bool = Field(
         default=True, description="Indicates if untrusted Jinja2 filters should be disallowed for computed attributes"
     )
+    account_group_tree: bool = Field(
+        default=False,
+        description="Indicates if a member of an account group also counts as a member of every account group "
+        "above it, for roles and for owners. A member of a parent group gets nothing from its subgroups. "
+        "A group of another kind between two account groups stops the search. "
+        "The search for parent groups stops after `database.max_depth_search_hierarchy` levels. "
+        "Run `infrahub db account-group-tree-report` before you turn it on.",
+    )
     _oauth2_settings: dict[str, SecurityOAuth2Settings] = PrivateAttr(default_factory=dict)
     _oidc_settings: dict[str, SecurityOIDCSettings] = PrivateAttr(default_factory=dict)
     sso_user_default_group: str | None = Field(
@@ -1496,27 +1598,6 @@ class SecuritySettings(BaseSettings):
     def auto_create_groups_enabled(self) -> bool:
         """True iff at least one usable filter pattern is configured."""
         return len(self._auto_create_groups_filter_patterns) > 0
-
-    sso_account_name_fallback: bool = Field(
-        default=False,
-        description=(
-            "When enabled, an SSO login that has no linked identity and matches an existing account by "
-            "display name claims that account, as long as it has not already been linked to another "
-            "identity. When disabled, such a login always provisions a separate account instead of "
-            "reusing an existing one. Deprecated: this setting will be removed in Infrahub 1.13."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def warn_when_sso_account_name_fallback_enabled(self) -> Self:
-        if self.sso_account_name_fallback:
-            log.warning(
-                "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
-                "a first SSO login can claim an existing "
-                "unlinked account whose name matches the display name sent by the identity provider. "
-                "This setting is deprecated and will be removed in Infrahub 1.13."
-            )
-        return self
 
     @model_validator(mode="after")
     def check_oauth2_provider_settings(self) -> Self:
@@ -2189,6 +2270,27 @@ class LDAPSettings(BaseSettings):
         return []
 
 
+LICENSE_SETTINGS_ENV_PREFIX = "INFRAHUB_LICENSE_"
+LICENSE_AGREEMENT_ENV_VAR = f"{LICENSE_SETTINGS_ENV_PREFIX}AGREEMENT"
+
+
+class LicenseSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix=LICENSE_SETTINGS_ENV_PREFIX)
+    agreement: Annotated[str | None, BeforeValidator(_blank_setting_as_unset)] = Field(
+        default=None,
+        description=(
+            "Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. "
+            "Set it on every API server and task worker, which do not start without it in such an edition, and "
+            "where `infrahub upgrade` runs. Infrahub Community ignores it."
+        ),
+    )
+
+
+# The top-level settings never read these sections whole from the environment, because a variable named after
+# one, such as `LICENSE`, can hold unrelated text that would stop the settings from loading.
+_SECTIONS_NOT_READ_FROM_ENVIRONMENT = frozenset({"license"})
+
+
 @dataclass
 class Override:
     message_bus: InfrahubMessageBus | None = None
@@ -2310,8 +2412,16 @@ class ConfiguredSettings:
         return self.active_settings.experimental_features
 
     @property
+    def task_manager(self) -> TaskManagerSettings:
+        return self.active_settings.task_manager
+
+    @property
     def instance(self) -> InstanceSettings:
         return self.active_settings.instance
+
+    @property
+    def license(self) -> LicenseSettings:
+        return self.active_settings.license
 
     @property
     def enterprise_features(self) -> list[EnterpriseFeatures]:
@@ -2342,15 +2452,47 @@ class Settings(BaseSettings):
     analytics: AnalyticsSettings = AnalyticsSettings()
     initial: InitialSettings = InitialSettings()
     policy: PolicySettings = PolicySettings()
-    # A factory so the account-name fallback warning reflects the loaded settings rather than the environment at import.
+    # A factory so the security environment variables are read when the settings load rather than on import.
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     ldap: LDAPSettings = LDAPSettings()
     storage: StorageSettings = StorageSettings()
     trace: TraceSettings = TraceSettings()
     experimental_features: ExperimentalFeaturesSettings = ExperimentalFeaturesSettings()
     log_forwarding: LogForwardingSettings = LogForwardingSettings()
+    # Built when the configuration loads, so an invalid retention fails the load instead of the module import.
+    task_manager: TaskManagerSettings = Field(default_factory=TaskManagerSettings)
     # A factory so an invalid label or color is reported when the settings load rather than on import.
     instance: InstanceSettings = Field(default_factory=InstanceSettings)
+    # A factory so the section reads its environment variables when the settings load rather than on import.
+    license: LicenseSettings = Field(default_factory=LicenseSettings)
+
+    @field_validator("license", mode="before")
+    @classmethod
+    def _omit_blank_license_agreement(cls, value: object) -> object:
+        """Drop a blank file value before LicenseSettings gives it priority over the environment."""
+        if not isinstance(value, dict):
+            return value
+        agreement = value.get("agreement")
+        if isinstance(agreement, str) and not agreement.strip():
+            return {key: item for key, item in value.items() if key != "agreement"}
+        return value
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],  # noqa: ARG003
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        if isinstance(env_settings, EnvSettingsSource):
+            env_settings.env_vars = {
+                name: value
+                for name, value in env_settings.env_vars.items()
+                if name.lower() not in _SECTIONS_NOT_READ_FROM_ENVIRONMENT
+            }
+        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     @model_validator(mode="after")
     def validate_git_branch_deletion_requires_branch_deletion(self) -> Self:
@@ -2388,8 +2530,10 @@ class Settings(BaseSettings):
         for component, field_name in components:
             if getattr(component, field_name) is not None:
                 continue
-            # A cache URL supersedes cache.tls_insecure, so only the URL's own ssl_cert_reqs turns verification off.
-            superseded = component is self.cache and self.cache.url is not None
+            # A cache or broker URL supersedes tls_insecure, so only the URL's own ssl_cert_reqs turns verification off.
+            superseded = (component is self.cache and self.cache.url is not None) or (
+                component is self.broker and self.broker.url is not None
+            )
             if getattr(component, "tls_insecure", False) and not superseded:
                 continue
             setattr(component, field_name, ca_bundle)
@@ -2421,6 +2565,14 @@ def load(config_file_name: Path | str = "infrahub.toml", config_data: dict[str, 
     return Settings()
 
 
+def print_configuration_errors(error: ValidationError) -> None:
+    """Print each error of an invalid configuration with its location."""
+    print(f"Configuration not valid, found {len(error.errors())} error(s)")
+    for details in error.errors():
+        error_locations = [str(location) for location in details["loc"]]
+        print(f"  {'/'.join(error_locations)} | {details['msg']} ({details['type']})")
+
+
 def load_and_exit(config_file_name: Path | str = "infrahub.toml", config_data: dict[str, Any] | None = None) -> None:
     """Calls load, but wraps it in a try except block.
 
@@ -2435,10 +2587,7 @@ def load_and_exit(config_file_name: Path | str = "infrahub.toml", config_data: d
     try:
         SETTINGS.settings = load(config_file_name=config_file_name, config_data=config_data)
     except ValidationError as err:
-        print(f"Configuration not valid, found {len(err.errors())} error(s)")
-        for error in err.errors():
-            error_locations = [str(location) for location in error["loc"]]
-            print(f"  {'/'.join(error_locations)} | {error['msg']} ({error['type']})")
+        print_configuration_errors(error=err)
         sys.exit(1)
 
 

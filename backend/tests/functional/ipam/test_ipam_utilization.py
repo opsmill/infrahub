@@ -35,9 +35,6 @@ class Step02DatasetType(TypedDict):
     branch_addresses: list[Node]
 
 
-# mypy: disable-error-code="union-attr"
-
-
 POOL_UTILIZATION_QUERY = """
 query GetPool($pool_id: String!) {
   InfrahubResourcePoolUtilization(pool_id: $pool_id) {

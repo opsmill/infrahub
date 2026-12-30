@@ -7,6 +7,7 @@ React 19 with React Compiler enabled.
 The compiler automatically memoizes components and values.
 
 **Do NOT use:**
+
 - `memo()`
 - `useMemo()`
 - `useCallback()`
@@ -18,6 +19,11 @@ across renders cannot verify a `useMemo`.** The compiler re-adds the memoization
 whether or not the hook is there. Mutation-test a stability assertion by removing the thing it claims
 to protect; if it still passes, it does not test that thing. Keep identity assertions that cover
 behavior other code owns, such as a function that reuses unchanged data across refetches.
+
+**`useDeferredValue` needs the slow part in its own component.** The compiler can group JSX that
+reads the urgent value and JSX that reads the deferred value into one cached block, which then
+rebuilds on every update. Render the slow part from a child component that receives only the deferred
+value; the compiler caches that child's element, so React skips it on the urgent render.
 
 ## React 19: No forwardRef
 
@@ -60,17 +66,44 @@ Anything a user might bookmark, share, or refresh-and-resume (filters, current s
 
 The page component reads URL params and passes them down. Children should not read `searchParams` for state the page already owns. See `dev/guidelines/frontend/page-architecture.md` for the full state-ownership rules.
 
-## A failed refetch keeps the previous data — resolve one state, with `error` first
+## A failed refetch keeps the previous data
 
 TanStack Query retains the last successful `data` when a background refetch fails, so `data` and
-`error` are set at once. A component that derives display booleans from `data` alone then shows a
-stale verdict next to its own error treatment. Resolve a single state value in which pending and
-error outrank the retained data, and drive every rendered detail from it:
+`error` are set at once. What the component shows decides which of the two it renders.
+
+**Loaded content** (a list, a menu, a popover, a page) stays on screen. Return the error screen only
+when nothing was loaded:
+
+```tsx
+// ❌ One failed refetch replaces the owners that the user is reading
+if (error) return <ErrorScreen message={error.message} />;
+
+// ✅
+if (error && data === undefined) return <ErrorScreen message={error.message} />;
+```
+
+**A verdict that the user acts on** (whether a check passes) must not outlive a failed check. Resolve
+a single state value in which pending and error outrank the retained data, and drive every rendered
+detail from it:
 
 ```ts
 const state = isPending ? "pending" : error || (data === undefined) ? "check-failed" : data;
 ```
 
+## A failed next page is not a failed list
+
+An infinite query keeps its loaded pages when `fetchNextPage` fails. Read `isFetchNextPageError` for
+that case, not `error`, which a failed background refetch also sets.
+
+- After a failed `fetchNextPage`, render the loaded rows and return the empty or error state only when
+  no row is loaded. A failed refetch follows the section above.
+- Stop the scroll trigger while `isFetchNextPageError` is set, or it requests the failed page again
+  on every scroll.
+
+## Queries do not retry by default
+
+The query client sets `retry: false` app-wide (`shared/api/rest/client.ts`), so do not repeat it in the options of a query. A failed query stays failed until something re-triggers it, unless the query sets its own `retry`, as the repository commits query does (see [repository-commits.md](repository-commits.md)). A 429 load-shed is replayed in the transport below the cache (see `dev/knowledge/frontend/request-priority.md`).
+
 ## An effect-driven retry needs a dependency that changes on failure
 
-The REST client sets `retry: false` app-wide (`shared/api/rest/client.ts`), so a failed query stays failed until something re-triggers it. The one exception is a 429 load-shed, replayed in the transport below the cache (see `dev/knowledge/frontend/request-priority.md`). An effect that launches a must-eventually-succeed step re-runs only when a dependency changes; if every dependency is stable after a failure (same name, same boolean, a stable `refetch`), the step never retries and the screen wedges until reload. Give such an effect a fetch-identity dependency — TanStack Query's `dataUpdatedAt` — so each fresh response re-arms it.
+An effect that launches a must-eventually-succeed step re-runs only when a dependency changes; if every dependency is stable after a failure (same name, same boolean, a stable `refetch`), the step never retries and the screen wedges until reload. Give such an effect a fetch-identity dependency — TanStack Query's `dataUpdatedAt` — so each fresh response re-arms it.

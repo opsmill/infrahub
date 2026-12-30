@@ -9,20 +9,8 @@ from infrahub.api import router as top_level_router
 from infrahub.api.dependencies import get_db
 from infrahub.api.exception_handlers import generic_api_exception_handler
 from infrahub.api.ldap import LDAPCredentials, login_ldap
-from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import EnterpriseRequiredError, Error
-
-
-class UnusableDatabase(InfrahubDatabase):
-    """Placeholder injected where a real database would go.
-
-    The community LDAP stub must raise EnterpriseRequiredError before any DB access,
-    so this instance is never touched. Skipping the base __init__ leaves the object
-    without a driver - any accidental DB call fails loudly with AttributeError.
-    """
-
-    def __init__(self) -> None:
-        pass
+from tests.helpers.unusable_database import UnusableDatabase
 
 
 @pytest.fixture

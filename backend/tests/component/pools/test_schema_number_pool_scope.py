@@ -13,6 +13,7 @@ from infrahub.core.protocols import CoreNumberPool as CoreNumberPoolProtocol
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.exceptions import ValidationError
 from infrahub.pools.number_pool_locker import NumberPoolLock
@@ -243,6 +244,7 @@ async def test_loading_a_kind_new_on_a_branch_whose_pool_the_default_branch_scop
             branch_schema=registry.schema.get_schema_branch(name=branch.name),
             schema_root=_schema(device=branch_device),
             default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
+            clears=SchemaFieldClears(),
         )
 
     assert exc_info.value.message == (
@@ -267,6 +269,7 @@ async def test_loading_on_a_branch_a_declaration_of_an_existing_kind_leaving_out
         branch_schema=registry.schema.get_schema_branch(name=branch.name),
         schema_root=_schema(device=branch_device),
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
+        clears=SchemaFieldClears(),
     )
 
     assert candidate.validation.errors == []

@@ -158,7 +158,7 @@ async def _consume_dropped_scenario_pool_allocations(client: InfrahubClient) -> 
     device1_name, device2_name = DROPPED_REPLACE_IP_DEVICES
     # NB: `kind` is typing-only sugar on allocate_next_ip_prefix (unused at runtime); mirrored from the script.
     await client.allocate_next_ip_prefix(
-        kind="IpamIPPrefix",  # type: ignore[call-overload]
+        kind="IpamIPPrefix",
         resource_pool=interconnection_pool,
         identifier=f"{device1_name}__{device2_name}",
         branch=BRANCH,

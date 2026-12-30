@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,12 +22,12 @@ from infrahub.database import InfrahubDatabaseMode
 from tests.unit.core.schema_change.helpers import TRANSIENT_ERROR, TransientFailingDatabase
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from infrahub.core.schema_change.repository import SchemaChangeRepository
 
 SCHEMA_CHANGE_ID = "0c6f3e1a-9b2d-4e57-a8f4-3d1b7c9e2a60"
-APPLICATION_ID = "6e2a8d41-1f7c-4b93-b5e0-8c4d2f9a1b37"
+STEP_ID = "6e2a8d41-1f7c-4b93-b5e0-8c4d2f9a1b37"
 PARENT_ID = "a3d95b72-4c1e-4f80-9e26-7b1f0c8d5e49"
 
 
@@ -47,7 +47,7 @@ def _create_schema_change(repository: SchemaChangeRepository) -> Awaitable[objec
 def _mark_applied(repository: SchemaChangeRepository) -> Awaitable[object]:
     return repository.mark_applied(
         schema_change_id=SCHEMA_CHANGE_ID,
-        application_id=APPLICATION_ID,
+        step_id=STEP_ID,
         version=2,
         parent_id=PARENT_ID,
         applied_at=Timestamp(),
@@ -57,7 +57,7 @@ def _mark_applied(repository: SchemaChangeRepository) -> Awaitable[object]:
 
 def _mark_failed(repository: SchemaChangeRepository) -> Awaitable[object]:
     return repository.mark_failed(
-        schema_change_id=SCHEMA_CHANGE_ID, application_id=APPLICATION_ID, error="failed", user_id=SYSTEM_USER_ID
+        schema_change_id=SCHEMA_CHANGE_ID, step_id=STEP_ID, error="failed", user_id=SYSTEM_USER_ID
     )
 
 
@@ -66,12 +66,12 @@ def _create_migration_records(repository: SchemaChangeRepository) -> Awaitable[o
         migration_name="node.attribute.add",
         path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
     )
-    return repository.create_migration_records(application_id=APPLICATION_ID, migrations=[migration])
+    return repository.create_migration_records(step_id=STEP_ID, migrations=[migration])
 
 
 def _set_migration_records_status(repository: SchemaChangeRepository) -> Awaitable[object]:
     return repository.set_migration_records_status(
-        application_id=APPLICATION_ID,
+        step_id=STEP_ID,
         positions=[0],
         status=SchemaChangeMigrationStatus.RUNNING,
         nbr_migrations_executed=None,
@@ -79,11 +79,16 @@ def _set_migration_records_status(repository: SchemaChangeRepository) -> Awaitab
     )
 
 
+def _delete_branch_schema_changes(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.delete_branch_schema_changes(branch="branch-1", batch_size=100)
+
+
 @dataclass(frozen=True)
 class RecordWriteCase:
     name: str
     query_name: str
     write: Callable[[SchemaChangeRepository], Awaitable[object]]
+    row: Mapping[str, object] = field(default_factory=dict)
 
 
 RECORD_WRITE_CASES = [
@@ -98,13 +103,19 @@ RECORD_WRITE_CASES = [
         query_name="schema-change-migration-status-update",
         write=_set_migration_records_status,
     ),
+    RecordWriteCase(
+        name="delete_branch_schema_changes",
+        query_name="schema-change-delete-by-branch",
+        write=_delete_branch_schema_changes,
+        row={"nbr_deleted": 0},
+    ),
 ]
 
 
 @pytest.mark.usefixtures("fast_record_write_retries")
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RECORD_WRITE_CASES])
 async def test_a_write_outside_a_transaction_runs_again_after_a_transient_error(test_case: RecordWriteCase) -> None:
-    db = TransientFailingDatabase(failing_query_name=test_case.query_name, nbr_failures=1)
+    db = TransientFailingDatabase(failing_query_name=test_case.query_name, nbr_failures=1, row=test_case.row)
 
     await test_case.write(build_schema_change_repository(db=db))
 
@@ -117,7 +128,10 @@ async def test_a_write_in_a_transaction_raises_a_transient_error_without_running
     test_case: RecordWriteCase,
 ) -> None:
     db = TransientFailingDatabase(
-        failing_query_name=test_case.query_name, nbr_failures=1, mode=InfrahubDatabaseMode.TRANSACTION
+        failing_query_name=test_case.query_name,
+        nbr_failures=1,
+        mode=InfrahubDatabaseMode.TRANSACTION,
+        row=test_case.row,
     )
 
     with pytest.raises(TransientError, match=rf"^{TRANSIENT_ERROR}$"):

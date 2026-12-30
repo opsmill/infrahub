@@ -54,7 +54,7 @@ from infrahub.log import get_logger
 from infrahub.workers.dependencies import get_client
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub_sdk.branch import BranchData
 
@@ -123,7 +123,7 @@ def operational_status_for_error(error: RepositoryError) -> RepositoryOperationa
 
 
 @contextlib.contextmanager
-def stalled_transfer_limit(repo: Repo, timeout_seconds: float | None) -> Iterator[None]:
+def stalled_transfer_limit(repo: Repo, timeout_seconds: float | None) -> Generator[None]:
     """Make Git end an HTTP(S) transfer of the repo that sends no data for ``timeout_seconds``; ``None`` sets no limit."""
     if timeout_seconds is None:
         yield

@@ -59,12 +59,10 @@ export function ModalDeleteBranch({
 }: ModalDeleteBranchProps) {
   const [scope, setScope] = useState<DeleteBranchScope>(DELETE_BRANCH_SCOPE.LOCAL);
 
-  const handleOpenChange = (open: boolean) => {
-    if (!open) {
-      setScope(DELETE_BRANCH_SCOPE.LOCAL);
-    }
-    onOpenChange(open);
-  };
+  // Deleting the remote Git branch is chosen each time the dialog opens, never carried over.
+  if (!isOpen && scope !== DELETE_BRANCH_SCOPE.LOCAL) {
+    setScope(DELETE_BRANCH_SCOPE.LOCAL);
+  }
 
   const { data: repositoryCount, isLoading: isLoadingRepoCount } = useObjectsCount({
     objectKind: REPOSITORY_KIND,
@@ -81,7 +79,7 @@ export function ModalDeleteBranch({
         description={description}
         onConfirm={() => onDelete(DELETE_BRANCH_SCOPE.LOCAL)}
         isOpen={isOpen}
-        onOpenChange={handleOpenChange}
+        onOpenChange={onOpenChange}
         isLoading={isLoading}
       />
     );
@@ -91,7 +89,7 @@ export function ModalDeleteBranch({
     <Modal
       isDismissable={!isLoading}
       isOpen={isOpen}
-      onOpenChange={handleOpenChange}
+      onOpenChange={onOpenChange}
       data-testid="modal-delete"
     >
       <Col className="gap-4 p-3">
@@ -102,7 +100,7 @@ export function ModalDeleteBranch({
           Delete
         </Heading>
 
-        <p className="px-8 text-foreground-muted text-sm">{description}</p>
+        <p className="px-8 text-sm text-foreground-muted">{description}</p>
 
         <RadioGroup
           value={scope}
@@ -118,8 +116,8 @@ export function ModalDeleteBranch({
             )}
           >
             <div>
-              <div className="font-medium text-sm">Local only</div>
-              <div className="text-foreground-muted text-xs">
+              <div className="text-sm font-medium">Local only</div>
+              <div className="text-xs text-foreground-muted">
                 Remove the branch from Infrahub. The remote Git repository will not be affected.
               </div>
             </div>
@@ -134,8 +132,8 @@ export function ModalDeleteBranch({
             )}
           >
             <div>
-              <div className="font-medium text-sm">Local and remote</div>
-              <div className="text-foreground-muted text-xs">
+              <div className="text-sm font-medium">Local and remote</div>
+              <div className="text-xs text-foreground-muted">
                 Remove the branch from Infrahub and delete it from the remote Git repository.
               </div>
             </div>
@@ -144,7 +142,7 @@ export function ModalDeleteBranch({
       </Col>
 
       <Row className="justify-end bg-content-muted p-3">
-        <Button variant="outline" onPress={() => handleOpenChange(false)} isDisabled={isLoading}>
+        <Button variant="outline" onPress={() => onOpenChange(false)} isDisabled={isLoading}>
           Cancel
         </Button>
         <Button

@@ -38,18 +38,10 @@ interface DatePickerProps {
   date?: Date | null;
   onChange: (date: Date | null) => void;
   disabled?: boolean;
-  isProtected?: boolean;
   className?: string;
 }
 
-export const DatePicker = ({
-  id,
-  date,
-  onChange,
-  disabled,
-  isProtected,
-  className,
-}: DatePickerProps) => {
+export const DatePicker = ({ id, date, onChange, disabled, className }: DatePickerProps) => {
   const currentDate = date && isValid(date) ? date : null;
 
   const handleChangeDate = (newDate: Date | null) => {
@@ -62,14 +54,12 @@ export const DatePicker = ({
     onChange(null);
   };
 
-  const isDisabled = disabled || isProtected;
-
   return (
     <div className="relative w-full" data-testid="date-picker">
       <DateTimePicker
         selected={currentDate}
         onChange={handleChangeDate}
-        customInput={<CustomInput id={id} disabled={isDisabled} className={className} />}
+        customInput={<CustomInput id={id} disabled={disabled} className={className} />}
         wrapperClassName="w-full"
         calendarClassName="flex!"
         showTimeSelect
@@ -78,7 +68,7 @@ export const DatePicker = ({
         dateFormat={DATE_TIME_FORMAT}
       />
 
-      {currentDate && !isDisabled && (
+      {currentDate && !disabled && (
         <div className="absolute top-0 right-1 bottom-0 flex items-center">
           <Button
             variant="ghost"

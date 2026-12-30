@@ -26,7 +26,7 @@ export function Card({ className, ref, variant, ...props }: CardProps) {
 }
 
 const cardHeaderVariants = tv({
-  base: "rounded-t-[inherit] px-3 py-2 font-medium text-card-header-foreground text-sm tracking-tight",
+  base: "rounded-t-[inherit] px-3 py-2 text-sm font-medium tracking-tight text-card-header-foreground",
   variants: {
     variant: {
       default: "border-b bg-card-header shadow-card-header",

@@ -847,8 +847,8 @@ async def test_state_lock_has_its_time_to_live(subject: StoreUnderTest, monkeypa
     created: dict[str, InfrahubLock] = {}
     create_lock = subject.lock_registry._create_lock
 
-    def create_and_keep(name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
-        created[name] = create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl)
+    def create_and_keep(name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
+        created[name] = create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
         return created[name]
 
     monkeypatch.setattr(subject.lock_registry, "_create_lock", create_and_keep)

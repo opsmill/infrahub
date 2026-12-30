@@ -15,7 +15,7 @@ export const LinkToggleButton = ({ className, to, matchPath, ...props }: LinkTog
     <Link
       to={to}
       className={classNames(
-        "flex cursor-pointer items-center gap-1.5 rounded-sm px-3 py-1.5 font-medium text-sm outline-hidden transition-colors",
+        "flex cursor-pointer items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-medium outline-hidden transition-colors",
         isActive
           ? "bg-selected text-foreground shadow-xs"
           : "text-foreground-muted hover:text-foreground",

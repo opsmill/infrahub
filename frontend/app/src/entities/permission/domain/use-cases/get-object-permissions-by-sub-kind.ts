@@ -7,7 +7,9 @@ import {
   getPermission,
 } from "@/entities/permission/domain/rules/get-permission";
 
-export interface GetObjectPermissionsBySubKindArgs extends ContextParams, GetPermissionOptions {
+export interface GetObjectPermissionsBySubKindArgs
+  extends ContextParams,
+    Pick<GetPermissionOptions, "branch"> {
   kind: string;
 }
 

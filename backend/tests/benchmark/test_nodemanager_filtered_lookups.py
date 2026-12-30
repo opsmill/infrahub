@@ -8,7 +8,12 @@ import pytest
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import BranchSupportType
-from infrahub.core.initialization import create_default_branch, create_global_branch, create_root_node
+from infrahub.core.initialization import (
+    create_default_branch,
+    create_global_branch,
+    create_no_owner_vertex,
+    create_root_node,
+)
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
@@ -36,6 +41,7 @@ async def reset_environment(db: InfrahubDatabase) -> None:
     registry.delete_all()
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture(scope="module")
@@ -137,6 +143,25 @@ def test_lookup_by_exact_name(
         branch=default_branch,
         filters={"name__value": filtered_lookup_data.car_name},
         expected=1,
+    )
+
+
+def test_count_of_nodes_without_owner(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    filtered_lookup_data: FilteredLookupData,
+) -> None:
+    """No account group owns a car, so the filter keeps every car."""
+    _run_lookup(
+        exec_async=exec_async,
+        aio_benchmark=aio_benchmark,
+        lookup=NodeManager.count,
+        db=db,
+        branch=default_branch,
+        filters={"node_metadata__owners__isnull": True},
+        expected=CAR_COUNT,
     )
 
 

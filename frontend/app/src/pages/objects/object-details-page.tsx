@@ -30,7 +30,11 @@ function ObjectDetailsPage() {
 
   return (
     <Content.Card className="grow">
-      <RequireObjectPermissions objectKind={schema.kind!} loadingClassName="h-full">
+      <RequireObjectPermissions
+        objectKind={schema.kind!}
+        objectId={objectId}
+        loadingClassName="h-full"
+      >
         {({ permission }) => (
           <>
             <ObjectDetailsHeader
@@ -40,11 +44,7 @@ function ObjectDetailsPage() {
             />
 
             {objectKind === GRAPHQL_QUERY_OBJECT ? (
-              <GraphqlQueryDetails
-                graphqlQuerySchema={schema}
-                graphqlQueryId={objectId}
-                permission={permission}
-              />
+              <GraphqlQueryDetails graphqlQuerySchema={schema} graphqlQueryId={objectId} />
             ) : (
               <ObjectDetailsBody
                 objectSchema={schema}

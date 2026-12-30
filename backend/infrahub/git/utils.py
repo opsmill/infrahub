@@ -1,12 +1,12 @@
 import itertools
 from collections import defaultdict
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from infrahub_sdk import InfrahubClient
-from infrahub_sdk.node import RelationshipManager
+from infrahub_sdk.node import InfrahubNode, RelationshipManager
 from infrahub_sdk.protocols import (
     CoreArtifactDefinition,
-    CoreCheckDefinition,
     CoreGroup,
     CoreReadOnlyRepository,
     CoreRepository,
@@ -171,8 +171,34 @@ async def _prefetch_group_member_nodes(
         if peer.id and peer.typename:
             ids_per_kind[peer.typename].add(peer.id)
 
+    await _fetch_nodes_with_fields(
+        client=client, branch=branch, ids_per_kind=ids_per_kind, required_fields=required_fields
+    )
+
+
+async def fetch_nodes_for_parameters(
+    client: InfrahubClient,
+    branch: str,
+    ids_per_kind: Mapping[str, Collection[str]],
+    parameters: Any,
+) -> list[InfrahubNode]:
+    """Load the nodes with only the attributes and relationships that the parameters read, in one batch."""
+    return await _fetch_nodes_with_fields(
+        client=client,
+        branch=branch,
+        ids_per_kind=ids_per_kind,
+        required_fields=_collect_parameter_first_segments(parameters),
+    )
+
+
+async def _fetch_nodes_with_fields(
+    client: InfrahubClient,
+    branch: str,
+    ids_per_kind: Mapping[str, Collection[str]],
+    required_fields: set[str],
+) -> list[InfrahubNode]:
     if not ids_per_kind:
-        return
+        return []
 
     batch = await client.create_batch()
 
@@ -198,8 +224,10 @@ async def _prefetch_group_member_nodes(
 
         batch.add(task=client.filters, **kwargs)
 
-    async for _ in batch.execute():
-        pass
+    nodes: list[InfrahubNode] = []
+    async for _, kind_nodes in batch.execute():
+        nodes.extend(kind_nodes)
+    return nodes
 
 
 async def _fetch_definition_targets(
@@ -230,16 +258,6 @@ async def fetch_artifact_definition_targets(
     client: InfrahubClient,
     branch: str,
     definition: CoreArtifactDefinition,
-) -> CoreGroup:
-    return await _fetch_definition_targets(
-        client=client, branch=branch, group_id=definition.targets.id, parameters=definition.parameters.value
-    )
-
-
-async def fetch_check_definition_targets(
-    client: InfrahubClient,
-    branch: str,
-    definition: CoreCheckDefinition,
 ) -> CoreGroup:
     return await _fetch_definition_targets(
         client=client, branch=branch, group_id=definition.targets.id, parameters=definition.parameters.value

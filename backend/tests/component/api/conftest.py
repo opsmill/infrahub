@@ -14,25 +14,37 @@ from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
+from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_database, build_message_bus
+from infrahub.workers.dependencies import build_database, build_message_bus, clear_singletons
 from tests.adapters.message_bus import BusRecorder
 from tests.conftest import TestHelper
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.lock_registry import lock_registry_restored
 from tests.helpers.task_manager import setup_task_manager_once
 from tests.helpers.workflow_override import override_workflow
 
 
 @pytest.fixture
-def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Generator[TestClient]:
+def client(
+    dependency_provider: Provider, redis: dict[int, int] | None, stress_tracker: ReferenceQueryLoadTracker
+) -> Generator[TestClient]:
+    """Return a client of the application whose admission reads a stress signal fed only by this test.
+
+    The stress signal is process-global, so the slow queries of earlier tests in the worker would otherwise shed
+    the requests of this test with a 429.
+    """
     # In order to mock some methods later we can't load app by default because it will automatically load all import in main.py as well
     from infrahub.server import app  # noqa: PLC0415
 
     async def _db(singleton: bool = True) -> InfrahubDatabase:
         return await build_database(singleton=False)
 
-    with override_dependency(build_database, _db, dependency_provider=dependency_provider):
+    # The worker singletons can hold the database or the cache of an earlier module, which the application would reuse.
+    clear_singletons()
+    with lock_registry_restored(), override_dependency(build_database, _db, dependency_provider=dependency_provider):
         yield TestClient(app)
+    clear_singletons()
 
 
 @pytest.fixture

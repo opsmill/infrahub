@@ -14,7 +14,7 @@ interface CheckConnectivityLayoutProps {
 function CheckConnectivityLayout({ title, description, actions }: CheckConnectivityLayoutProps) {
   return (
     <Col className="gap-4 p-2">
-      <Heading slot="title" className="font-semibold text-lg">
+      <Heading slot="title" className="text-lg font-semibold">
         {title}
       </Heading>
       <p>{description}</p>

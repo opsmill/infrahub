@@ -10,6 +10,7 @@ from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import SchemaRoot, internal_schema
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
 from infrahub.core.validators.node_diff_index import NodeDiffIndex
@@ -380,7 +381,7 @@ class TestConstraintDeterminer:
         # internal schema kinds are absent from the diff, so none contribute constraints
         assert set(constraints) == constraint_info_set
 
-        internal_kinds = {"SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"}
+        internal_kinds = set(INTERNAL_SCHEMA_NODE_KINDS)
         determiner = _build_determiner()
         constraints = await determiner.get_constraints(
             schema_branch=schema_branch,

@@ -67,7 +67,7 @@ export function ObjectTableSchemaSelector() {
   return (
     <Combobox open={isOpen} onOpenChange={setIsOpen}>
       <ComboboxTrigger
-        className="min-h-8 w-auto whitespace-nowrap rounded-xl py-0"
+        className="min-h-8 w-auto rounded-xl py-0 whitespace-nowrap"
         data-testid="object-schema-schema-selector"
       >
         <RenderItem schema={selectedSchema ?? baseSchema} />

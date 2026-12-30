@@ -76,7 +76,7 @@ function SortListContainer({ schema, children }: SortListContainerProps) {
   if (isDefaultOrder) {
     return (
       <Card variant="secondary" className="rounded-lg">
-        <Row className="h-6 pl-2 font-medium text-subtle text-xs">
+        <Row className="h-6 pl-2 text-xs font-medium text-subtle">
           <CheckIcon className="size-3.5 text-cyan-600" />
           Default order · applied now
         </Row>
@@ -87,7 +87,7 @@ function SortListContainer({ schema, children }: SortListContainerProps) {
 
   return (
     <div className="border border-transparent">
-      <Row className="h-6 pl-2 font-medium text-subtle text-xs">
+      <Row className="h-6 pl-2 text-xs font-medium text-subtle">
         <SlidersHorizontalIcon className="size-3.5" />
         Custom order
         <Button

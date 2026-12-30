@@ -1,3 +1,5 @@
+from collections.abc import Generator
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -5,14 +7,16 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
+from tests.helpers.lock_registry import lock_registry_restored
 
 
 @pytest.fixture
-def client(redis: dict[int, int] | None) -> TestClient:
+def client(redis: dict[int, int] | None) -> Generator[TestClient]:
     # In order to mock some methods later we can't load app by default because it will automatically load all import in main.py as well
     from infrahub.server import app  # noqa: PLC0415
 
-    return TestClient(app)
+    with lock_registry_restored():
+        yield TestClient(app)
 
 
 @pytest.mark.xfail(reason="This test is flaky, disabling as we hardly use the GraphQL subscriptions at this time.")

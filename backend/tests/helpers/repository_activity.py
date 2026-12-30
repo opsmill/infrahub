@@ -11,7 +11,7 @@ from infrahub.git.activity.models import RepositoryActivityOperation
 from tests.adapters.cache import MemoryCache
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from infrahub.git.activity.recorder import ActivityRun
     from infrahub.services.adapters.cache import InfrahubCache
@@ -23,7 +23,7 @@ async def activity_run(
     repository_id: str = "repository",
     operation: RepositoryActivityOperation = RepositoryActivityOperation.SYNC,
     cache: InfrahubCache | None = None,
-) -> AsyncIterator[ActivityRun]:
+) -> AsyncGenerator[ActivityRun]:
     """Track a run in the process-wide table, so a subflow given its id finds it."""
     async with build_repository_activity(cache=cache or MemoryCache()).track(
         repository_id=repository_id, operation=operation

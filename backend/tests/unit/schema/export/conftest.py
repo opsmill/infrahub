@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 from infrahub_sdk.schema.generated.write import GenericSchemaWrite, NodeSchemaWrite
@@ -56,7 +56,7 @@ class ProcessingFailsSchemaBranch(SchemaBranch):
         super().__init__(cache={}, name=name)
         self._error = error
 
-    def process(self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None) -> None:
+    def process(self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None) -> NoReturn:
         raise self._error
 
 

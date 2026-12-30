@@ -95,7 +95,7 @@ function EntryValue({ entry }: EntryValueProps) {
         {label || "No value"}
       </span>
       {entry?.peerKind && (
-        <span className="truncate font-mono text-foreground-muted text-xxs">{entry.peerKind}</span>
+        <span className="truncate font-mono text-xxs text-foreground-muted">{entry.peerKind}</span>
       )}
     </Col>
   );
@@ -163,7 +163,7 @@ export function NumberPoolDivisionsTable({
                 const entry = division.entries.find(({ path }) => path === field.name);
 
                 return (
-                  <td key={field.name} className="h-11 max-w-64 whitespace-nowrap px-3 text-sm">
+                  <td key={field.name} className="h-11 max-w-64 px-3 text-sm whitespace-nowrap">
                     {index === 0 ? (
                       <Link to={url} className="block font-medium no-underline hover:underline">
                         <EntryValue entry={entry} />

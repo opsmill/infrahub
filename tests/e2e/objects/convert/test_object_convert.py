@@ -89,7 +89,7 @@ class TestObjectDetailsConvert:
         await admin_page.get_by_text("10000Speed").click()
         await expect(
             admin_page.locator("div")
-            .filter(has_text=re.compile(r"^LACP Priority Number10000• SpeedFrom sourceCustom value$"))
+            .filter(has_text=re.compile(r"^LACP PriorityNumber10000• SpeedFrom sourceCustom value$"))
             .get_by_role("combobox")
         ).to_be_visible()
 

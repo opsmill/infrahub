@@ -73,11 +73,11 @@ function ResourceSelector({
     <Breadcrumb>
       <Row className="items-end gap-0.5 pr-1 pl-2">
         <Col className="gap-0 py-0.5">
-          <div className="truncate text-foreground-muted text-xs leading-3.5">Resources</div>
+          <div className="truncate text-xs leading-3.5 text-foreground-muted">Resources</div>
 
           <Link
             to={getIpPoolResourceUrl(resourcePoolId, resourceId)}
-            className="truncate font-medium text-sm leading-4 hover:underline"
+            className="truncate text-sm leading-4 font-medium hover:underline"
           >
             {currentResource.display_label}
           </Link>
@@ -94,8 +94,13 @@ function ResourceSelector({
                 <Autocomplete>
                   <ListBox virtualized items={data.resources} onAction={close}>
                     {(resource) => (
-                      <ListBoxItem href={getIpPoolResourceUrl(resourcePoolId, resource.id)}>
-                        {resource.display_label}
+                      <ListBoxItem
+                        textValue={resource.display_label}
+                        href={getIpPoolResourceUrl(resourcePoolId, resource.id)}
+                      >
+                        <span className="truncate" title={resource.display_label}>
+                          {resource.display_label}
+                        </span>
                       </ListBoxItem>
                     )}
                   </ListBox>

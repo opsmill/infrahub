@@ -57,7 +57,7 @@ export const MarkdownEditorHeader: FC<EditorHeaderProps> = ({
   <Row className="justify-between overflow-auto border-b pr-2">
     <Button
       onClick={onPreviewToggle}
-      className="rounded-tl-md px-2 py-1.5 font-semibold text-sm data-hovered:bg-highlight"
+      className="rounded-tl-md px-2 py-1.5 text-sm font-semibold data-hovered:bg-highlight"
     >
       {previewMode ? (editLabel ?? "Continue editing") : (previewLabel ?? "Preview")}
     </Button>

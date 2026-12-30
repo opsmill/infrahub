@@ -5,6 +5,13 @@ import type { SelectOption } from "@/shared/components/inputs/select-old";
 import type { FormField } from "@/shared/components/ui/form";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+import type {
+  EditableLineageMetadata,
+  EditableOwners,
+  LineageMetadataNodes,
+  Ownership,
+} from "@/entities/nodes/object/domain/model/node-metadata";
+import type { ObjectMetadataPermissions } from "@/entities/permission/domain/model/permission";
 import type { IpPoolKind, NumberPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import type {
   AttributeKind,
@@ -112,12 +119,70 @@ export type AttributeValueFromTemplate = {
   value: string | string[] | number | boolean | null;
 };
 
-export type FormAttributeValue =
+export type FormOwnersValue = EditableOwners;
+export type FormLineageMetadataValue = EditableLineageMetadata;
+
+export type OwnerChoiceId = Exclude<FormOwnersValue["status"], "has-owners">;
+
+export interface OwnerChoices {
+  labels: Record<OwnerChoiceId, string>;
+  offered: OwnerChoiceId[];
+  notSetDescription: string;
+  inheritsWhenUnset: boolean;
+}
+
+export interface LineageMetadataChoices {
+  owners: OwnerChoices;
+}
+
+export interface FormLineageMetadataChange {
+  initial: FormLineageMetadataValue;
+  submitted: FormLineageMetadataValue;
+}
+
+export interface FormLineageMetadataSettings {
+  metadataPermissions?: ObjectMetadataPermissions;
+  labelPrefix?: string;
+  ownership: Ownership | null;
+  lineageMetadataChoices: LineageMetadataChoices;
+}
+
+export type BulkEdit<TValue> =
+  { operation: "leave-unchanged" } | { operation: "set"; value: TValue };
+
+export interface FormBulkLineageMetadataValue {
+  owners: BulkEdit<FormOwnersValue>;
+  sources: BulkEdit<LineageMetadataNodes>;
+}
+
+export type LineageMetadataScope = "own" | "target";
+
+export type FormFieldBulkLineageMetadata = Partial<
+  Record<LineageMetadataScope, FormBulkLineageMetadataValue>
+>;
+
+export interface FormBulkLineageMetadata {
+  object: FormBulkLineageMetadataValue;
+  target?: FormBulkLineageMetadataValue;
+  fields: Record<string, FormFieldBulkLineageMetadata>;
+}
+
+export type FormFieldLineageMetadata = Partial<
+  Record<LineageMetadataScope, FormLineageMetadataValue>
+>;
+
+type FormFieldWithLineageMetadata = {
+  metadata?: FormFieldLineageMetadata;
+};
+
+export type FormAttributeValue = (
   | AttributeValueFromUser
   | AttributeValueFromProfile
   | AttributeValueFromPool
   | AttributeValueFromTemplate
-  | EmptyFieldValue;
+  | EmptyFieldValue
+) &
+  FormFieldWithLineageMetadata;
 
 export type RelationshipOneValueFromUser = {
   source: {
@@ -159,23 +224,22 @@ export type RelationshipManyValueFromProfile = {
 };
 
 export type RelationshipValueFromUser =
-  | RelationshipOneValueFromUser
-  | RelationshipManyValueFromUser;
+  RelationshipOneValueFromUser | RelationshipManyValueFromUser;
 
 export type RelationshipValueFromTemplate =
-  | RelationshipOneValueFromTemplate
-  | RelationshipManyValueFromTemplate;
+  RelationshipOneValueFromTemplate | RelationshipManyValueFromTemplate;
 
 export type RelationshipValueFromProfile =
-  | RelationshipOneValueFromProfile
-  | RelationshipManyValueFromProfile;
+  RelationshipOneValueFromProfile | RelationshipManyValueFromProfile;
 
-export type FormRelationshipValue =
+export type FormRelationshipValue = (
   | RelationshipValueFromUser
   | RelationshipValueFromPool
   | RelationshipValueFromTemplate
   | RelationshipValueFromProfile
-  | EmptyFieldValue;
+  | EmptyFieldValue
+) &
+  FormFieldWithLineageMetadata;
 
 export type FormFieldValue = FormAttributeValue | FormRelationshipValue;
 
@@ -193,7 +257,7 @@ export type FormFieldPool = {
 export type FormFieldProps = {
   attribute?: AttributeSchema;
   defaultValue?: FormAttributeValue;
-  description?: string;
+  description?: string | null;
   disabled?: boolean;
   label?: string;
   name: string;
@@ -258,7 +322,22 @@ export interface DynamicRelationshipFieldProps
   filterQuery?: Record<string, string | number | boolean | string[]>;
 }
 
-export type DynamicFieldProps = DynamicAttributeFieldProps | DynamicRelationshipFieldProps;
+export type FormFieldLineageMetadataSettings = Partial<
+  Record<LineageMetadataScope, FormLineageMetadataSettings>
+>;
+
+export interface FormMetadataField {
+  name: string;
+  label: string;
+}
+
+interface FieldLineageMetadataSettingsProps {
+  lineageMetadataSettings?: FormFieldLineageMetadataSettings;
+  metadataField?: FormMetadataField;
+}
+
+export type DynamicFieldProps = (DynamicAttributeFieldProps | DynamicRelationshipFieldProps) &
+  FieldLineageMetadataSettingsProps;
 
 export const isFormFieldValueFromPool = (
   fieldData: FormFieldValue

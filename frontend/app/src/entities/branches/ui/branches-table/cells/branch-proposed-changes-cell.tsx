@@ -64,7 +64,7 @@ export function BranchProposedChangesCell({ branchName }: BranchProposedChangesC
         {remainingCount > 0 && (
           <Link
             to={listUrl}
-            className="shrink-0 whitespace-nowrap text-foreground-muted text-sm hover:underline"
+            className="shrink-0 text-sm whitespace-nowrap text-foreground-muted hover:underline"
           >
             +{remainingCount} more
           </Link>

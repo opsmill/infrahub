@@ -47,7 +47,7 @@ export const RelationshipHierarchicalContent = ({
     return (
       <ComboboxContent>
         <RelationshipComboboxList {...props} />
-        <AddRelationshipAction {...props} initialObject={addNewInitialObject} />
+        <AddRelationshipAction {...props} currentObject={addNewInitialObject} />
       </ComboboxContent>
     );
   }
@@ -62,7 +62,7 @@ export const RelationshipHierarchicalContent = ({
 
         <PopoverTabsContent value="list">
           <RelationshipComboboxList {...props} />
-          <AddRelationshipAction {...props} initialObject={addNewInitialObject} />
+          <AddRelationshipAction {...props} currentObject={addNewInitialObject} />
         </PopoverTabsContent>
 
         <PopoverTabsContent value="tree">
@@ -148,6 +148,14 @@ export const RelationshipHierarchicalManyInput = ({
 }: RelationshipHierarchicalManyInputProps) => {
   const [open, setOpen] = React.useState(false);
 
+  if (props.disabled) {
+    return (
+      <button {...props} type="button" ref={ref} className={classNames(inputStyle, className)}>
+        {value?.map(getNodeLabel).join(", ")}
+      </button>
+    );
+  }
+
   const handleSelect = (relationship: Node) => {
     onChange(value ? [...value, relationship] : [relationship]);
   };
@@ -159,7 +167,7 @@ export const RelationshipHierarchicalManyInput = ({
           data-testid="relationship-hierarchical-many-input"
           className={classNames(
             inputStyle,
-            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
+            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo has-[>:last-child:focus]:outline-hidden",
             "cursor-pointer",
             className
           )}

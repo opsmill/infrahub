@@ -26,6 +26,8 @@ const GET_TASK_DETAILS = graphql(`
           }
           state
           progress
+          workflow
+          workflow_type
           created_at
           updated_at
           logs {

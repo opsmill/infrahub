@@ -18,7 +18,7 @@ export function GitStatePill({ syncStatus }: GitStatePillProps) {
       color={pillColor}
       description={description}
       className={classNames(
-        "min-h-0 whitespace-nowrap py-0.5 text-xs",
+        "min-h-0 py-0.5 text-xs whitespace-nowrap",
         !pillColor && "bg-content-strong text-foreground"
       )}
     />

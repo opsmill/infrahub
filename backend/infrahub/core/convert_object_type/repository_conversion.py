@@ -1,24 +1,32 @@
+from __future__ import annotations
+
 from contextlib import nullcontext
+from typing import TYPE_CHECKING
 
 from infrahub import lock
-from infrahub.core.branch import Branch
-from infrahub.core.constants import InfrahubKind, RepositoryDeliveryStatus
+from infrahub.core.constants import SYSTEM_USER_ID, InfrahubKind, RepositoryDeliveryStatus
 from infrahub.core.convert_object_type.object_conversion import (
-    ConversionFieldInput,
     convert_object_type,
     validate_conversion,
 )
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreReadOnlyRepository, CoreRepository, CoreRepositoryValidator, CoreUserValidator
-from infrahub.core.schema import NodeSchema
 from infrahub.core.timestamp import Timestamp
-from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import DeliveryPendingError, ValidationError
-from infrahub.git.writeback.ports import DeliveryStatePort
 from infrahub.message_bus.messages import RefreshRegistryBranches
-from infrahub.repositories.create_repository import RepositoryFinalizer
 from infrahub.workers.dependencies import get_message_bus
+
+if TYPE_CHECKING:
+    from infrahub_sdk.convert_object_type import ConversionFieldInput
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.manager import BeforeDelete
+    from infrahub.core.node.create import AfterSave
+    from infrahub.core.schema import NodeSchema
+    from infrahub.database import InfrahubDatabase
+    from infrahub.git.writeback.ports import DeliveryStatePort
+    from infrahub.repositories.create_repository import RepositoryFinalizer
 
 
 async def convert_repository_type(
@@ -29,10 +37,16 @@ async def convert_repository_type(
     db: InfrahubDatabase,
     repository_post_creator: RepositoryFinalizer,
     delivery_state: DeliveryStatePort,
+    user_id: str = SYSTEM_USER_ID,
+    before_delete: BeforeDelete | None = None,
+    change_check: AfterSave | None = None,
 ) -> Node:
     """Delete the node and return the new created one. If creation fails, the node is not deleted, and raise an error.
 
     An extra check is performed on input node peers relationships to make sure they are still valid.
+    `user_id` is the user of the write of the owner states that the new repository takes. `before_delete` runs with
+    the repository before it is deleted, and `change_check` runs after the new repository and its owner states are
+    saved, both in the transaction of the conversion.
 
     Raises:
         ValidationError: The mapping sets a read-only attribute of the target kind.
@@ -85,11 +99,14 @@ async def convert_repository_type(
                     filters={"repository__id": repository.id},
                 )
                 new_repository = await convert_object_type(
-                    node=repository,  # type: ignore[arg-type]
+                    node=repository,
                     target_schema=target_schema,
                     mapping=mapping,
                     branch=branch,
                     db=dbt,
+                    user_id=user_id,
+                    before_delete=before_delete,
+                    change_check=change_check,
                 )
 
                 for user_validator in user_validators:
@@ -101,7 +118,7 @@ async def convert_repository_type(
                     await repository_validator.repository.save(db=dbt)
 
                 await validate_conversion(
-                    deleted_node=repository,  # type: ignore[arg-type]
+                    deleted_node=repository,
                     branch=branch,
                     db=dbt,
                     timestamp_before_conversion=timestamp_before_conversion,
@@ -117,7 +134,7 @@ async def convert_repository_type(
         # after having updating other branches status to NEEDS_REBASE.
         await repository_post_creator.post_create(
             branch=branch,
-            obj=new_repository,  # type: ignore[arg-type]
+            obj=new_repository,
             db=db,
             delete_on_connectivity_failure=False,
         )

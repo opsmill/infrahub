@@ -9,7 +9,7 @@
 | `.tsx` | React component | ui/ or shared/components/ | `user-profile.tsx` |
 | `.ts` | TypeScript module | any | `format-date.ts` |
 | `.field.tsx` | Form field component | shared/components/form/fields/ | `input.field.tsx` |
-| `.atom.ts` | Jotai atom | shared/stores/ | `time.atom.ts` |
+| `.atom.ts` | Jotai atom | shared/stores/ or ui/stores/ | `time.atom.ts` |
 | `.mappers.ts` | Wire → domain mappers (optional) | api/ | `branch.mappers.ts` |
 | `.query.ts` | queryOptions + useQuery hook | ui/queries/ | `get-branches.query.ts` |
 | `.mutation.ts` | useMutation hook | ui/queries/ | `create-branch.mutation.ts` |
@@ -35,6 +35,7 @@
 | `entities/{name}/ui/queries/` | `verb-noun.mutation.ts` | `create-branch.mutation.ts` |
 | `entities/{name}/ui/queries/` | `{noun}.query-keys.ts` (singular file, plural export — `branchesQueryKeys`) | `branch.query-keys.ts` |
 | `entities/{name}/ui/hooks/` | `use-kebab-case.ts` | `use-branch-exists.ts` |
+| `entities/{name}/ui/stores/` | `kebab-case.atom.ts` | `listed-branches.atom.ts` |
 | `entities/{name}/ui/routing/` | `{noun}-urls.ts`, `use-{noun}-outlet.ts` | `branch-urls.ts` |
 | `entities/{name}/ui/` | `kebab-case.tsx` | `branches-table.tsx` |
 | `pages/` | `kebab-case.tsx` | `login.tsx` |
@@ -109,6 +110,28 @@ traverse: (sourceId, destinationId, maxDepth) =>
 Partial invalidation works naturally with the object form: `queryClient.invalidateQueries({ queryKey: pathTraversalKeys.all })`.
 
 The params hold each of `branchName` and `atDate` that the request sends, as `traverse` does above; without them the cache serves the rows of the previous branch or date. Test the key, not only the first request: render the hook, change the branch, and assert a new request on the new branch (for a GraphQL query, the `context` argument of `graphqlClient.query` holds the branch and the date); then do the same for the date. A test that changes both at once passes when one of them is missing from the key.
+
+Put every value the `queryFn` uses in the key. `lint/nursery/useTanstackQueryExhaustiveDependencies` reports a missing one. Pass the whole `params` to both the key helper and the request, or, when the key lists the values one by one, destructure the params and pass the same names to both:
+
+```ts
+// ✅ Good
+export function getBranchActionStateQueryOptions({
+  branchName,
+  workflow,
+  state,
+}: GetBranchActionStateParams) {
+  return queryOptions({
+    queryKey: branchesQueryKeys.actionState({ branchName, workflow, state }),
+    queryFn: () => getBranchActionState({ branchName, workflow, state }),
+  });
+}
+
+// ❌ Bad: a param added later reaches the request but not the key
+queryKey: branchesQueryKeys.actionState({ branchName: params.branchName, workflow: params.workflow, state: params.state }),
+queryFn: () => getBranchActionState(params),
+```
+
+When a value stays out of the key on purpose, put a `biome-ignore` with the reason above `queryKey`. The rule does not check what a key helper does with its arguments, nor whether a mutation refreshes the key.
 
 ## Mutation Invalidation
 

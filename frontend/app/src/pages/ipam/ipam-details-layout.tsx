@@ -1,3 +1,4 @@
+import { ScrollArea } from "@infrahub/ui";
 import { IdCardIcon } from "lucide-react";
 import { Outlet, useParams } from "react-router";
 
@@ -29,23 +30,25 @@ function IpamDetailsTabs({ objectSchema, objectData }: IpamDetailsTabsProps) {
   const relationshipVisible = getRelationshipsVisibleInTab(objectSchema.relationships ?? []);
 
   return (
-    <Row className="border-b">
-      <LinkTab to={constructPathForIpam("details")}>
-        <IdCardIcon className="size-4" />
-        Details
-      </LinkTab>
+    <ScrollArea type="auto" scrollX scrollY={false} className="shrink-0 border-b">
+      <Row>
+        <LinkTab to={constructPathForIpam("details")}>
+          <IdCardIcon className="size-4" />
+          Details
+        </LinkTab>
 
-      {relationshipVisible.map((relationship) => {
-        return (
-          <ObjectDetailsTab
-            key={relationship.name}
-            parentKind={objectSchema.kind as string}
-            parentId={objectData.id}
-            relationship={relationship}
-          />
-        );
-      })}
-    </Row>
+        {relationshipVisible.map((relationship) => {
+          return (
+            <ObjectDetailsTab
+              key={relationship.name}
+              parentKind={objectSchema.kind as string}
+              parentId={objectData.id}
+              relationship={relationship}
+            />
+          );
+        })}
+      </Row>
+    </ScrollArea>
   );
 }
 
@@ -69,7 +72,7 @@ function IpamDetailsLayout({ objectSchema, objectId, permission }: IpamDetailsPa
   return (
     <FormContext value={{ parentSchema: objectSchema, parentData: data }}>
       <Col className="gap-0 overflow-hidden pt-2">
-        <Row className="gap-1.5 px-2.5 text-custom-blue-800 text-xs">
+        <Row className="text-custom-blue-800 gap-1.5 px-2.5 text-xs">
           <Icon icon={getSchemaIcon(objectSchema)} />
           {objectSchema.label}
         </Row>
@@ -97,7 +100,7 @@ export const Component = () => {
   }
 
   return (
-    <RequireObjectPermissions objectKind={schema.kind!}>
+    <RequireObjectPermissions objectKind={schema.kind!} objectId={objectId}>
       {({ permission }) => {
         return (
           <IpamDetailsLayout objectSchema={schema} objectId={objectId} permission={permission} />

@@ -1,0 +1,29 @@
+---
+replica:
+  enabled: true
+  replicas: 3
+persistence:
+  enabled: true # the chart requires a persistent volume when it runs replicas
+  size: 8Gi
+podLabels:
+  infrahub/service: cache
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: cache
+            app.kubernetes.io/component: valkey
+        topologyKey: kubernetes.io/hostname
+sentinel:
+  enabled: true
+  # The chart always protects Sentinel with a password. The URLs of infrahub-values.yaml repeat it.
+  password: sentinel-password
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: cache
+              app.kubernetes.io/component: sentinel
+          topologyKey: kubernetes.io/hostname

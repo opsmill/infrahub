@@ -34,9 +34,8 @@ from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynch
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
 from infrahub.pools.scoped_number_pool_reader import ScopedNumberPoolReader
 from infrahub.schema.read_schema import build_read_schema
-from tests.helpers.schema import load_schema
+from tests.helpers.schema import save_schema
 from tests.helpers.schema.snow import SNOW_INCIDENT, SNOW_REQUEST, SNOW_TASK
-from tests.helpers.schema.ticket import TICKET
 
 
 def build_synchronizer(db: InfrahubDatabase) -> SchemaNumberPoolSynchronizer:
@@ -661,21 +660,63 @@ async def test_list_attribute_regex_parameter_validation(
 class DeclaredScopeCase:
     name: str
     attribute: str
+    scope_parameters: dict[str, Any]
     expected_scope: list[str] | None
-    """The scope the reloaded parameters carry; None when the attribute must read back as unscoped."""
+    """The scope that the read model gives back; none and an empty list both leave the pool unscoped."""
 
 
 DECLARED_SCOPE_CASES: list[DeclaredScopeCase] = [
-    DeclaredScopeCase(name="site", attribute="site_index", expected_scope=["title"]),
-    DeclaredScopeCase(name="absent", attribute="plain_index", expected_scope=None),
-    DeclaredScopeCase(name="empty", attribute="empty_index", expected_scope=None),
+    DeclaredScopeCase(
+        name="relationship",
+        attribute="site_number",
+        scope_parameters={"allocation_scope": ["site"]},
+        expected_scope=["site"],
+    ),
+    DeclaredScopeCase(
+        name="attribute",
+        attribute="role_number",
+        scope_parameters={"allocation_scope": ["role"]},
+        expected_scope=["role"],
+    ),
+    DeclaredScopeCase(name="absent", attribute="plain_number", scope_parameters={}, expected_scope=None),
+    DeclaredScopeCase(
+        name="empty", attribute="empty_number", scope_parameters={"allocation_scope": []}, expected_scope=[]
+    ),
 ]
+
+SCOPED_NUMBER_POOLS_PAYLOAD: dict[str, Any] = {
+    "version": "1.0",
+    "nodes": [
+        {"name": "Site", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]},
+        {
+            "name": "Device",
+            "namespace": "Testing",
+            "attributes": [
+                {"name": "name", "kind": "Text", "unique": True},
+                {"name": "role", "kind": "Text"},
+                *(
+                    {
+                        "name": case.attribute,
+                        "kind": "NumberPool",
+                        "optional": False,
+                        "read_only": True,
+                        "parameters": {"start_range": 1, "end_range": 100} | case.scope_parameters,
+                    }
+                    for case in DECLARED_SCOPE_CASES
+                ),
+            ],
+            "relationships": [
+                {"name": "site", "peer": "TestingSite", "cardinality": "one", "optional": False},
+            ],
+        },
+    ],
+}
 
 
 class TestNumberPoolAllocationScopeParameters:
-    """A NumberPool attribute's allocation_scope survives the write to and the reload from the database.
+    """The allocation scope of a NumberPool attribute survives its submission, its write to and its reload from the database.
 
-    The schema is loaded once for the class, with one pooled attribute per declaration shape.
+    The schema is loaded once for the class, with one pooled attribute for each way to declare the scope.
     """
 
     @pytest.fixture(scope="class")
@@ -685,33 +726,8 @@ class TestNumberPoolAllocationScopeParameters:
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
     ) -> SchemaBranch:
-        ticket = deepcopy(TICKET)
-        ticket.attributes.extend(
-            [
-                AttributeSchema(
-                    name="site_index",
-                    kind="NumberPool",
-                    optional=False,
-                    read_only=True,
-                    parameters=NumberPoolParameters(start_range=1, end_range=100, allocation_scope=["title"]),
-                ),
-                AttributeSchema(
-                    name="plain_index",
-                    kind="NumberPool",
-                    optional=False,
-                    read_only=True,
-                    parameters=NumberPoolParameters(start_range=1, end_range=100),
-                ),
-                AttributeSchema(
-                    name="empty_index",
-                    kind="NumberPool",
-                    optional=False,
-                    read_only=True,
-                    parameters=NumberPoolParameters(start_range=1, end_range=100, allocation_scope=[]),
-                ),
-            ]
-        )
-        await load_schema(db=db, schema=SchemaRoot(nodes=[ticket]), update_db=True)
+        submitted = SchemaLoadAPI.model_validate(SCOPED_NUMBER_POOLS_PAYLOAD)
+        await save_schema(db=db, schema=submitted.internal_schema)
         return await registry.schema.load_schema_from_db(db=db, branch=default_branch_scope_class)
 
     @pytest.mark.parametrize("case", DECLARED_SCOPE_CASES, ids=lambda case: case.name)
@@ -719,69 +735,22 @@ class TestNumberPoolAllocationScopeParameters:
         self, reloaded_schema: SchemaBranch, case: DeclaredScopeCase
     ) -> None:
         parameters = (
-            reloaded_schema.get_node(name=TICKET.kind, duplicate=False).get_attribute(case.attribute).parameters
+            reloaded_schema.get_node(name="TestingDevice", duplicate=False).get_attribute(case.attribute).parameters
         )
 
         assert isinstance(parameters, NumberPoolParameters)
-        if case.expected_scope is None:
-            assert not parameters.allocation_scope
-        else:
+        if case.expected_scope:
             assert parameters.allocation_scope == case.expected_scope
+        else:
+            assert not parameters.allocation_scope
 
+    @pytest.mark.parametrize("case", DECLARED_SCOPE_CASES, ids=lambda case: case.name)
+    async def test_read_model_gives_back_the_submitted_scope(
+        self, reloaded_schema: SchemaBranch, case: DeclaredScopeCase
+    ) -> None:
+        read = build_read_schema(
+            model=NodeSchemaRead, schema=reloaded_schema.get_node(name="TestingDevice", duplicate=False)
+        )
 
-@dataclass(frozen=True)
-class SchemaApiScopeCase:
-    name: str
-    scope_parameters: dict[str, Any]
-    expected_scope: list[str] | None
-
-
-ALLOCATION_SCOPE_CASES = [
-    SchemaApiScopeCase(name="scoped", scope_parameters={"allocation_scope": ["site"]}, expected_scope=["site"]),
-    SchemaApiScopeCase(name="absent", scope_parameters={}, expected_scope=None),
-    SchemaApiScopeCase(name="empty", scope_parameters={"allocation_scope": []}, expected_scope=[]),
-]
-
-
-def _scoped_number_pool_payload(scope_parameters: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "version": "1.0",
-        "nodes": [
-            {"name": "Site", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]},
-            {
-                "name": "Device",
-                "namespace": "Testing",
-                "attributes": [
-                    {"name": "name", "kind": "Text", "unique": True},
-                    {
-                        "name": "number",
-                        "kind": "NumberPool",
-                        "optional": False,
-                        "read_only": True,
-                        "parameters": {"start_range": 1, "end_range": 100} | scope_parameters,
-                    },
-                ],
-                "relationships": [
-                    {"name": "site", "peer": "TestingSite", "cardinality": "one", "optional": False},
-                ],
-            },
-        ],
-    }
-
-
-@pytest.mark.parametrize("case", ALLOCATION_SCOPE_CASES, ids=lambda case: case.name)
-async def test_number_pool_allocation_scope_round_trips_through_schema_api(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    register_core_models_schema: SchemaBranch,
-    case: SchemaApiScopeCase,
-) -> None:
-    submitted = SchemaLoadAPI.model_validate(_scoped_number_pool_payload(case.scope_parameters))
-    await load_schema(db=db, schema=submitted.internal_schema, update_db=True)
-
-    reloaded = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
-    read = build_read_schema(model=NodeSchemaRead, schema=reloaded.get_node(name="TestingDevice", duplicate=False))
-
-    number = next(attribute for attribute in read.attributes if attribute.name == "number")
-    read_scope = number.model_dump()["parameters"]["allocation_scope"]
-    assert read_scope == case.expected_scope
+        number = next(attribute for attribute in read.attributes if attribute.name == case.attribute)
+        assert number.model_dump()["parameters"]["allocation_scope"] == case.expected_scope

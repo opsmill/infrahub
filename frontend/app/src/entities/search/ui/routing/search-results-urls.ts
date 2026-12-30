@@ -1,23 +1,21 @@
-import { createSerializer, parseAsBoolean, parseAsInteger, parseAsString } from "nuqs";
+import { createSerializer, parseAsBoolean, parseAsString } from "nuqs";
 
 import { constructPath } from "@/shared/api/rest/fetch";
 
 export const SEARCH_RESULTS_PATH = "/search";
 
-export const SEARCH_RESULTS_PARAMS = {
+export const SearchResultsParsers = {
   search: parseAsString.withDefault(""),
   caseSensitive: parseAsBoolean.withDefault(false),
-  page: parseAsInteger.withDefault(1),
 } as const;
 
-export const SEARCH_RESULTS_URL_KEYS = {
+export const SearchResultsUrlKeys = {
   search: "q",
   caseSensitive: "case_sensitive",
-  page: "page",
 } as const;
 
-const serializeSearchResultsParams = createSerializer(SEARCH_RESULTS_PARAMS, {
-  urlKeys: SEARCH_RESULTS_URL_KEYS,
+const serializeSearchResultsParams = createSerializer(SearchResultsParsers, {
+  urlKeys: SearchResultsUrlKeys,
 });
 
 interface SearchResultsUrlParams {
@@ -29,4 +27,13 @@ export function getSearchResultsUrl({ search, caseSensitive }: SearchResultsUrlP
   return constructPath(
     serializeSearchResultsParams(SEARCH_RESULTS_PATH, { search, caseSensitive })
   );
+}
+
+const OPENED_FROM_SEARCH_DIALOG_KEY = "openedFromSearchDialog";
+
+// History state of a search page opened from the search dialog, so that closing the page can return to the page below the dialog.
+export const OpenedFromSearchDialogState = { [OPENED_FROM_SEARCH_DIALOG_KEY]: true } as const;
+
+export function isOpenedFromSearchDialog(state: unknown): boolean {
+  return typeof state === "object" && state !== null && OPENED_FROM_SEARCH_DIALOG_KEY in state;
 }

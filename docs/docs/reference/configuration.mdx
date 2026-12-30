@@ -27,6 +27,7 @@ Here are a few common methods of setting configuration:
 
 | Name | Description | Type | Default |
 |------|-------------|------|---------|
+| `INFRAHUB_SIZE` | Size of the deployment: `small`, `medium`, `large`, `medium-data` or `large-data`, as in the Enterprise size presets. Infrahub tunes itself for this size. It sets how many events and task runs the background services of the task manager read and store in one batch, where a Prefect batch size variable takes precedence when set. Set the same value on every Infrahub component. | string (small, medium, large, medium-data, large-data) | small |
 | `INFRAHUB_DOCS_INDEX_PATH` | Full path of saved json containing pre-indexed documentation | string | /opt/infrahub/docs/build/search-index.json |
 | `INFRAHUB_INTERNAL_ADDRESS` | None | string | None |
 | `INFRAHUB_ALLOW_ANONYMOUS_ACCESS` | Indicates if the system allows anonymous read access | boolean | True |
@@ -38,8 +39,8 @@ Here are a few common methods of setting configuration:
 | `INFRAHUB_SCHEMA_STRICT_MODE` | Enable strict schema validation. When set to `False`, `human_friendly_id` schema fields should not necessarily target a unique combination of peer attributes. | boolean | True |
 | `INFRAHUB_DIFF_UPDATE_AFTER_MERGE` | When enabled, diff updates are triggered for active branches after a branch merge. | boolean | True |
 | `INFRAHUB_DELETE_BRANCH_AFTER_MERGE` | When enabled, the Infrahub branch is automatically deleted after a successful merge. | boolean | False |
-| `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE` | When enabled, only the generators and artifact definitions affected by a merge are re-executed; when disabled, every generator and artifact definition is re-executed. | boolean | True |
-| `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` | How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED. | integer | 180 |
+| `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE` | When enabled, only the generators, artifact definitions and check definitions affected by a merge are re-executed; when disabled, every generator and artifact definition is re-executed, and so is every check definition that has a query. | boolean | True |
+| `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` | How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped. This is also how long a pre-merge calculation waits for a worker before a new request can replace it. | integer | 180 |
 
 ## Tls
 
@@ -88,7 +89,7 @@ Global TLS defaults shared by every component that opens outbound TLS connection
 | `INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES` | Names or regex of branches to be created in infrahub during import e.g. 'infrahub/.*', 'release/.*', '^branch-'. Note: other branches created with sync with git will be imported also | array[string] | [] |
 | `INFRAHUB_GIT_USER_NAME` | User name of the git user. This will be used as the user name when Infrahub commits code to a repository | string | Infrahub |
 | `INFRAHUB_GIT_USER_EMAIL` | Email of the git user. This will be used as the user email when Infrahub commits code to a repository | string | infrahub@opsmill.com |
-| `INFRAHUB_GIT_GLOBAL_CONFIG_FILE` | The location of the git config file. This will be set as the system `GIT_CONFIG_GLOBAL` environment variable if the environment variable is not initially set | string | /opt/infrahub/.gitconfig |
+| `INFRAHUB_GIT_GLOBAL_CONFIG_FILE` | The location of the git config file. This will be set as the system `GIT_CONFIG_GLOBAL` environment variable if the environment variable is not initially set | string | /home/infrahub/.gitconfig |
 | `INFRAHUB_GIT_USE_EXPLICIT_MERGE_COMMIT` | Whether to allow explicit merge commits when infrahub merges branches | boolean | False |
 | `INFRAHUB_GIT_DELETE_GIT_BRANCH_AFTER_MERGE` | When enabled, the corresponding Git branch is deleted after the Infrahub branch is deleted. Requires delete_branch_after_merge to be enabled. | boolean | False |
 | `INFRAHUB_GIT_READ_ONLY_REFS_CHECK_INTERVAL_MINS` | Time (in minutes) between two checks of a read-only repository's remote for movement of its tracked refs. | integer | 15 |
@@ -127,7 +128,7 @@ The HTTP settings control how Infrahub interacts with external HTTP servers. Thi
 | `INFRAHUB_DB_PORT` | None | integer | 7687 |
 | `INFRAHUB_DB_DATABASE` | Name of the database | string | None |
 | `INFRAHUB_DB_POLICY` | Routing policy for database connections | string | None |
-| `INFRAHUB_DB_WRITER_READ_PRIORITIES` | Comma-separated list of priorities (high, medium, low) whose read sessions run on the writer of the database, the cluster leader. The read sessions of the other priorities, and all read sessions when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no other member is present. Write sessions run on the leader for every priority. API requests that send no priority are medium. While the cluster has no leader, the reads of the listed priorities run on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol. | array[string] | [] |
+| `INFRAHUB_DB_WRITER_READ_PRIORITIES` | Comma-separated list of priorities (high, medium, low) whose read sessions run on the writer of the database, the cluster leader. The read sessions of the other priorities, and all read sessions when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no other member is present. Write sessions run on the leader for every priority. API requests that send no priority are medium. While the cluster has no leader, the reads of the listed priorities run on a reader instead. API backpressure does not shed the requests of the listed priorities for database stress, but still sheds them when they wait too long for a slot or when too many are waiting. Requires the 'neo4j' database type and the 'neo4j' protocol. | array[string] | [] |
 | `INFRAHUB_DB_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_DB_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_DB_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
@@ -152,11 +153,12 @@ Configuration settings for the message bus.
 
 | Name | Description | Type | Default |
 |------|-------------|------|---------|
+| `INFRAHUB_BROKER_URL` | Full Redis connection URL for the redis driver, authoritative over the scalar connection settings when set. Accepts the same redis://, rediss://, redis+sentinel:// and rediss+sentinel:// URLs as INFRAHUB_CACHE_URL; with a Sentinel URL the message bus discovers the current master through the Sentinel nodes and follows failover. A TLS URL without ?ssl_ca_certs= verifies against broker.tls_ca_file, which the global tls.ca_bundle fills. Requires the redis driver. | string | None |
 | `INFRAHUB_BROKER_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_BROKER_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_BROKER_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
-| `INFRAHUB_BROKER_USERNAME` | None | string | infrahub |
-| `INFRAHUB_BROKER_PASSWORD` | None | string | infrahub |
+| `INFRAHUB_BROKER_USERNAME` | Username to authenticate with. Empty by default, like the cache username: RabbitMQ needs it set, and the redis driver sends it only when it is set. | string |  |
+| `INFRAHUB_BROKER_PASSWORD` | Password to authenticate with. Empty by default, like the cache password: RabbitMQ needs it set, and the redis driver sends it only when it is set. | string |  |
 | `INFRAHUB_BROKER_ADDRESS` | None | string | localhost |
 | `INFRAHUB_BROKER_PORT` | Specified if running on a non default port. | integer | None |
 | `INFRAHUB_BROKER_RABBITMQ_HTTP_PORT` | None | integer | None |
@@ -165,7 +167,7 @@ Configuration settings for the message bus.
 | `INFRAHUB_BROKER_MAXIMUM_CONCURRENT_MESSAGES` | The maximum number of concurrent messages fetched by each worker | integer | 2 |
 | `INFRAHUB_BROKER_VIRTUALHOST` | The virtual host to connect to | string | / |
 | `INFRAHUB_BROKER_RPC_TIMEOUT` | The maximum number of seconds to wait for a worker to answer an RPC request | integer | 120 |
-| `INFRAHUB_BROKER_DRIVER` | Message bus implementation. RabbitMQ is the only supported value. | string (rabbitmq) | rabbitmq |
+| `INFRAHUB_BROKER_DRIVER` | Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later. | string (rabbitmq, redis) | redis |
 | `INFRAHUB_BROKER_QUEUE_TYPE` | RabbitMQ type of the durable queues. Use quorum on a RabbitMQ cluster to replicate these queues across nodes; a classic queue is stored on a single node. RabbitMQ does not change the type of an existing queue, so the durable queues must be deleted before this setting is changed. | string (classic, quorum) | classic |
 
 ## Cache
@@ -248,10 +250,10 @@ Configuration settings for the message bus.
 | `INFRAHUB_SECURITY_OIDC_PROVIDERS` | The selected OIDC providers | array[string] | [] |
 | `INFRAHUB_SECURITY_OIDC_PROVIDER_SETTINGS` | None | object | Check nested parameters |
 | `INFRAHUB_SECURITY_RESTRICT_UNTRUSTED_JINJA2_FILTERS` | Indicates if untrusted Jinja2 filters should be disallowed for computed attributes | boolean | True |
+| `INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE` | Indicates if a member of an account group also counts as a member of every account group above it, for roles and for owners. A member of a parent group gets nothing from its subgroups. A group of another kind between two account groups stops the search. The search for parent groups stops after `database.max_depth_search_hierarchy` levels. Run `infrahub db account-group-tree-report` before you turn it on. | boolean | False |
 | `INFRAHUB_SECURITY_SSO_USER_DEFAULT_GROUP` | Name of the group assigned to an SSO user on their first login when the identity provider supplies no group claims. Applied only when the account is first created; it is not re-applied on subsequent logins, so removing a user from this group is not undone. | string | None |
 | `INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_FILTER` | Regex(es) that decide which external identity-provider group claims become Infrahub groups. Accepts one regex or a list; the first matching pattern wins. Use a named capture group `(?P<name>...)` to set the group name; otherwise the full claim is used. Leave empty to disable auto-creation. | None | None |
 | `INFRAHUB_SECURITY_AUTO_CREATE_GROUPS_MAX_PER_LOGIN` | Maximum number of groups that can be auto-created during a single login. Once reached, further new groups are skipped (with a warning) but the login still succeeds. Adding the user to groups that already exist is not limited. | integer | 50 |
-| `INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK` | When enabled, an SSO login that has no linked identity and matches an existing account by display name claims that account, as long as it has not already been linked to another identity. When disabled, such a login always provisions a separate account instead of reusing an existing one. Deprecated: this setting will be removed in Infrahub 1.13. | boolean | False |
 
 ### INFRAHUB_SECURITY_OAUTH2_PROVIDER_SETTINGS
 
@@ -444,6 +446,23 @@ LDAP authentication configuration.
 | `FORWARD_APPLICATION_LOGS` | Forward application log messages to this destination. | boolean | False |
 | `MIN_LOG_SEVERITY` | Minimum Python log severity to forward when application log forwarding is enabled. | string (CRITICAL, ERROR, WARNING, INFO, DEBUG) | WARNING |
 
+## Task manager
+
+How the task manager runs, and how long it keeps its task history and activity log.
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_DISTRIBUTED` | Set to `true` when the background services of the task manager run as a separate process, started with `infrahub tasks background-services`. The API processes of the task manager then only answer requests, one of them migrates the task manager database when it starts, and every process of the task manager exchanges events through the Redis server of the `cache` section, on databases 1 and 2. Set the same value on every Infrahub component. | boolean | False |
+| `INFRAHUB_TASK_MANAGER_RETENTION` | How long each kind of record is kept. | object | Check nested parameters |
+
+### INFRAHUB_TASK_MANAGER_RETENTION
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | How long finished task runs are kept, with their logs and artifacts, as a number of days (`30d`) or an ISO 8601 duration (`P30D`), from 1 to 365 days. `PREFECT_SERVER_SERVICES_DB_VACUUM_RETENTION_PERIOD` takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `flow_runs`, old task runs are not deleted. | string | 30d |
+| `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | How long the events of the activity log are kept, as a number of days (`7d`) or an ISO 8601 duration (`P7D`), from 1 to 365 days, and at least `prefect_own_events`. The default is 7 days in Community and 30 days in Enterprise. `PREFECT_SERVER_EVENTS_RETENTION_PERIOD`, or its legacy name `PREFECT_EVENTS_RETENTION_PERIOD`, takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old events are not deleted. | string | 7d |
+| `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | How long known internal Prefect event types are kept, as a number of days (`2d`) or an ISO 8601 duration (`P2D`), from 1 to 365 days, and at most `activity_log`. Unlisted types follow the activity log retention. `PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES` takes precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old events are not deleted. | string | 2d |
+
 ## Instance
 
 Default instance label and color, used when no value is saved in the global preferences.
@@ -452,6 +471,12 @@ Default instance label and color, used when no value is saved in the global pref
 |------|-------------|------|---------|
 | `INFRAHUB_INSTANCE_LABEL` | Default instance label, shown when no label is saved in the global preferences. | string | None |
 | `INFRAHUB_INSTANCE_COLOR` | Default instance color, used when no color is saved in the global preferences. | string (RED, AMBER, GREEN, BLUE, INDIGO, PURPLE, GRAY) | None |
+
+## License
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_LICENSE_AGREEMENT` | Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. Set it on every API server and task worker, which do not start without it in such an edition, and where `infrahub upgrade` runs. Infrahub Community ignores it. | string | None |
 
 ## Logging
 

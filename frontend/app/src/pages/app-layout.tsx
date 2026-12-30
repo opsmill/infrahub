@@ -1,8 +1,10 @@
 import { Outlet } from "react-router";
 
+import { LicenseBanner } from "@/entities/license/ui/license-banner";
 import { AppHeader } from "@/entities/navigation/ui/app-header";
 import { AppSidebar } from "@/entities/navigation/ui/sidebar/app-sidebar";
 import { InstanceColorBar } from "@/entities/preferences/ui/instance-color-bar";
+import { StagedSchemaChangeBanner } from "@/entities/schema-changes/ui/staged-schema-change-banner";
 
 function AppLayout() {
   return (
@@ -14,7 +16,11 @@ function AppLayout() {
           <AppSidebar />
 
           <div className="flex h-full grow flex-col gap-0.5 overflow-hidden">
+            <LicenseBanner />
+
             <AppHeader />
+
+            <StagedSchemaChangeBanner />
 
             <Outlet />
           </div>

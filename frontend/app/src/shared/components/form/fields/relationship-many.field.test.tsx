@@ -10,6 +10,7 @@ import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 import { TestForm } from "../../../../../tests/components/form.story";
 import { render } from "../../../../../tests/components/render";
 import { generateNodeSchema, generateRelationshipSchema } from "../../../../../tests/fake/schema";
+import RelationshipHierarchicalField from "./relationships/relationship-hierarchical.field";
 import RelationshipManyField from "./relationships/relationship-many.field";
 
 vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationships");
@@ -31,12 +32,36 @@ describe("RelationshipMany - Field", () => {
     vi.mocked(getRelationships).mockResolvedValue(mockNodes);
   });
 
-  const defaultProps: Omit<DynamicRelationshipFieldProps, "type"> = {
+  const defaultProps: DynamicRelationshipFieldProps = {
+    type: "relationship",
     name: "testField",
     label: "Test Field",
     peer: "TestNode",
     relationship: relationshipSchema,
   };
+
+  test.each([
+    { kind: "regular", Field: RelationshipManyField },
+    { kind: "hierarchical", Field: RelationshipHierarchicalField },
+  ])("a denied $kind relationship cannot be opened, cleared or reset", async ({ Field }) => {
+    const component = await render(
+      <TestForm>
+        <Field
+          {...defaultProps}
+          relationship={{ ...relationshipSchema, cardinality: "many" }}
+          disabled
+          defaultValue={{
+            source: { type: "user" },
+            value: [{ id: "1", display_label: "Node 1", __typename: "TestNode" }],
+          }}
+        />
+      </TestForm>
+    );
+    await expect.element(component.getByText("1", { exact: true })).toBeVisible();
+    expect(component.getByTestId("remove-option").query()).toBeNull();
+    await expect.element(component.getByLabelText("Test Field")).toBeDisabled();
+    expect(component.getByRole("listbox").query()).toBeNull();
+  });
 
   test("renders with default props", async () => {
     // GIVEN

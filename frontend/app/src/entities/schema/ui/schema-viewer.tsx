@@ -1,5 +1,4 @@
 import { Button, LinkButton, Tooltip } from "@infrahub/ui";
-import { useAtomValue } from "jotai";
 import { parseAsNativeArrayOf, parseAsString, useQueryState } from "nuqs";
 import type { CSSProperties } from "react";
 import { TabList, Tabs } from "react-aria-components";
@@ -13,12 +12,7 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isGenericSchema } from "@/entities/schema/domain/rules/is-generic-schema";
 import { isNodeSchema } from "@/entities/schema/domain/rules/is-node-schema";
 import { isProfileSchema } from "@/entities/schema/domain/rules/is-profile-schema";
-import {
-  genericSchemasAtom,
-  nodeSchemasAtom,
-  profileSchemasAtom,
-  templateSchemasAtom,
-} from "@/entities/schema/stores/schema.atom";
+import { useAllSchemas } from "@/entities/schema/ui/hooks/use-all-schemas";
 
 import { AttributeDisplay } from "./attribute-display";
 import { RelationshipDisplay } from "./relationship-display";
@@ -27,14 +21,9 @@ import { PropertyRow, SchemaKindDisplay, TabPanelStyled, TabStyled } from "./sty
 
 export const SchemaViewerStack = ({ className = "" }: { className: string }) => {
   const [selectedKind, setKinds] = useQueryState(QSP.KIND, parseAsNativeArrayOf(parseAsString));
-  const nodes = useAtomValue(nodeSchemasAtom);
-  const generics = useAtomValue(genericSchemasAtom);
-  const profiles = useAtomValue(profileSchemasAtom);
-  const templates = useAtomValue(templateSchemasAtom);
+  const schemas = useAllSchemas();
 
   if (!selectedKind) return null;
-
-  const schemas = [...nodes, ...generics, ...profiles, ...templates];
 
   return (
     <div className={classNames("relative z-1", className)}>
@@ -147,13 +136,13 @@ const SchemaViewerTitle = ({ schema }: { schema: ModelSchema }) => {
       {schema.icon && (
         <Icon
           icon={schema.icon}
-          className="self-start rounded-sm border border-accent/20 p-2 text-accent text-xl"
+          className="self-start rounded-sm border border-accent/20 p-2 text-xl text-accent"
         />
       )}
 
       <div>
         <h1 className="font-semibold">{schema.label}</h1>
-        <p className="text-foreground-muted text-sm">{schema.description}</p>
+        <p className="text-sm text-foreground-muted">{schema.description}</p>
       </div>
     </header>
   );

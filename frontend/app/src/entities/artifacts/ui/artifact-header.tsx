@@ -16,7 +16,7 @@ interface ArtifactHeaderProps {
 export function ArtifactHeader({ artifact }: ArtifactHeaderProps) {
   return (
     <div className="flex items-center gap-2">
-      <h1 className="font-bold text-xl">{getNodeLabel(artifact)}</h1>
+      <h1 className="text-xl font-bold">{getNodeLabel(artifact)}</h1>
       <NodeMetadataPopover objectKind={artifact.__typename} objectId={artifact.id} />
       <ArtifactStatusBadge status={artifact.status.value} />
       <ArtifactEncryptionBadge artifact={artifact} />

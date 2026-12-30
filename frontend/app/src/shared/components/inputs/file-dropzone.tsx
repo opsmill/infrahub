@@ -66,8 +66,8 @@ function DropzoneIdleContent() {
       <CloudUploadIcon className="size-9 text-subtle-muted" />
       <Col className="gap-0.5">
         <p className="text-sm text-subtle">Drag and drop a file here, or click to select</p>
-        <p className="text-subtle-muted text-xs">PDF, YAML, JSON, TXT, CSV, images, and more</p>
-        <p className="text-subtle-muted text-xs">Max file size: 10MB</p>
+        <p className="text-xs text-subtle-muted">PDF, YAML, JSON, TXT, CSV, images, and more</p>
+        <p className="text-xs text-subtle-muted">Max file size: 10MB</p>
       </Col>
     </Col>
   );
@@ -76,7 +76,7 @@ function DropzoneIdleContent() {
 function DropzoneActiveContent() {
   return (
     <Col className="items-center">
-      <FileUpIcon className="size-6 text-custom-blue-500" />
+      <FileUpIcon className="text-custom-blue-500 size-6" />
       <p className="text-sm text-subtle">Drop the file here...</p>
     </Col>
   );

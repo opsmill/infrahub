@@ -5,6 +5,9 @@
   "files": {
     "includes": ["!dist", "!storybook-static"]
   },
+  "tailwind": {
+    "stylesheet": "./src/index.css"
+  },
   "linter": {
     "rules": {
       "performance": {

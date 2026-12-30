@@ -119,7 +119,7 @@ function EditableAllocationScope({
           isDisabled={isDisabled}
           isInvalid={isInvalid}
           className={classNames(
-            "flex min-h-8 w-full flex-col rounded-lg border border-border-strong bg-input p-0.5 shadow-input data-disabled:cursor-not-allowed data-invalid:border-danger data-disabled:opacity-60",
+            "flex min-h-8 w-full flex-col rounded-xl border border-input-border bg-input p-0.5 shadow-input data-disabled:cursor-not-allowed data-disabled:opacity-60 data-invalid:border-danger",
             isEmpty && "border-dashed"
           )}
         >
@@ -176,7 +176,7 @@ function EditableAllocationScope({
       </Select>
 
       {!canHaveAllocationScope && (
-        <p className="text-pretty text-subtle-muted text-xs">
+        <p className="text-xs text-pretty text-subtle-muted">
           {getFieldLabel(attribute)} is unique across all nodes, so it cannot have a scope.
         </p>
       )}

@@ -10,6 +10,7 @@ import { classNames } from "@/shared/utils/common";
 
 import type { IpPrefixNode } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { EMPTY_LINEAGE_METADATA_NODES } from "@/entities/nodes/object/domain/model/node-metadata";
 import { useObjectTableContext } from "@/entities/nodes/object/ui/object-table/object-table-context";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 
@@ -71,11 +72,14 @@ export function IpPrefixAvailableIdentifier({
               value: ipPrefixNode.display_label ?? null,
               is_default: false,
               is_from_profile: false,
-              is_protected: false,
               is_visible: true,
               owner: null,
               source: null,
               updated_at: new Date().toISOString(),
+              updated_by: null,
+              ownership: null,
+              sources: EMPTY_LINEAGE_METADATA_NODES,
+              permissions: null,
             } satisfies NodeAttributeWithMetadata,
           }}
           onCancel={() => setIsCreateFormOpen(false)}

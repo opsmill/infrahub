@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
@@ -8,11 +9,12 @@ from infrahub.core import registry
 from infrahub.core.branch.models import Branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.proposed_change.constants import ProposedChangeState
 from tests.constants import TestKind
-from tests.helpers.schema import DEVICE_SCHEMA, LOCATION_SCHEMA, load_schema
+from tests.helpers.schema import DEVICE_SCHEMA, LOCATION_SCHEMA
 from tests.helpers.test_app import TestInfrahubApp
 
 PROPOSED_CHANGE_CREATE = """
@@ -175,19 +177,129 @@ query GetDiffTree($branch: String){
 """
 
 
+@dataclass(frozen=True)
+class SchemaDifference:
+    path: str
+    """The kind, then the section and the name of the attribute or relationship when the property is on one."""
+
+    property_name: str
+    action: str
+
+
+def _model_differences(path: str, diff: HashableModelDiff) -> list[SchemaDifference]:
+    differences: list[SchemaDifference] = []
+    for action, entries in (("added", diff.added), ("changed", diff.changed), ("removed", diff.removed)):
+        for name, nested in entries.items():
+            if nested is None:
+                differences.append(SchemaDifference(path=path, property_name=name, action=action))
+            else:
+                differences.extend(_model_differences(path=f"{path}/{name}", diff=nested))
+    return differences
+
+
+def _schema_differences(diff: SchemaDiff) -> list[SchemaDifference]:
+    """Return each property that differs between two schemas, and each kind that only one of them holds."""
+    differences = [
+        SchemaDifference(path=kind, property_name="", action=action)
+        for action, kinds in (("added", diff.added), ("removed", diff.removed))
+        for kind in kinds
+    ]
+    for kind, kind_diff in diff.changed.items():
+        differences.extend(_model_differences(path=kind, diff=kind_diff))
+    return differences
+
+
+MERGED_SCHEMA_PATHS: list[str] = [
+    "TestingContinent",
+    "TestingContinent/relationships/children",
+    "TestingContinent/relationships/member_of_groups",
+    "TestingContinent/relationships/parent",
+    "TestingContinent/relationships/subscriber_of_groups",
+    "TestingCountry",
+    "TestingCountry/attributes/code",
+    "TestingCountry/attributes/slug",
+    "TestingCountry/relationships/children",
+    "TestingCountry/relationships/member_of_groups",
+    "TestingCountry/relationships/parent",
+    "TestingCountry/relationships/subscriber_of_groups",
+    "TestingDevice",
+    "TestingDevice/attributes/airflow",
+    "TestingDevice/attributes/height",
+    "TestingDevice/attributes/manufacturer",
+    "TestingDevice/attributes/name",
+    "TestingDevice/attributes/part_number",
+    "TestingDevice/attributes/weight",
+    "TestingDevice/relationships/member_of_groups",
+    "TestingDevice/relationships/subscriber_of_groups",
+    "TestingInterface",
+    "TestingInterface/attributes/enabled",
+    "TestingInterface/attributes/name",
+    "TestingInterface/relationships/device",
+    "TestingInterface/relationships/member_of_groups",
+    "TestingInterface/relationships/subscriber_of_groups",
+    "TestingInterfaceHolder",
+    "TestingInterfaceHolder/relationships/interfaces",
+    "TestingInterfaceHolder/relationships/member_of_groups",
+    "TestingInterfaceHolder/relationships/subscriber_of_groups",
+    "TestingLocation",
+    "TestingLocation/attributes/code",
+    "TestingLocation/attributes/description",
+    "TestingLocation/attributes/name",
+    "TestingLocation/attributes/shortname",
+    "TestingLocation/relationships/children",
+    "TestingLocation/relationships/member_of_groups",
+    "TestingLocation/relationships/parent",
+    "TestingLocation/relationships/subscriber_of_groups",
+    "TestingPhysicalInterface",
+    "TestingPhysicalInterface/attributes/phys_type",
+    "TestingPhysicalInterface/relationships/member_of_groups",
+    "TestingPhysicalInterface/relationships/sfp",
+    "TestingPhysicalInterface/relationships/subscriber_of_groups",
+    "TestingSfp",
+    "TestingSfp/attributes/part_number",
+    "TestingSfp/attributes/phys_type",
+    "TestingSfp/attributes/serial_number",
+    "TestingSfp/relationships/interface",
+    "TestingSfp/relationships/member_of_groups",
+    "TestingSfp/relationships/subscriber_of_groups",
+    "TestingSite",
+    "TestingSite/attributes/slug",
+    "TestingSite/relationships/children",
+    "TestingSite/relationships/member_of_groups",
+    "TestingSite/relationships/parent",
+    "TestingSite/relationships/subscriber_of_groups",
+    "TestingVirtualInterface",
+    "TestingVirtualInterface/relationships/member_of_groups",
+    "TestingVirtualInterface/relationships/subscriber_of_groups",
+]
+"""Each kind, attribute and relationship that the merge saves on the default branch, whose ID differs from the branch."""
+
+
 class TestProposedChangeOnEmptyMain(TestInfrahubApp):
     """Test adding schema and data on branch and merging it into a fresh default branch."""
 
     @pytest.fixture(scope="class")
-    async def branch(self, db: InfrahubDatabase) -> Branch:
+    async def stored_core_schema(self, db: InfrahubDatabase, default_branch: Branch, initialize_registry: None) -> None:
+        """Store the schema of the default branch in the database, as an installed instance holds it."""
+        schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
+        await registry.schema.update_schema_branch(
+            db=db, schema=schema_branch.duplicate(), branch=default_branch.name, update_db=True
+        )
+
+    @pytest.fixture(scope="class")
+    async def branch(self, db: InfrahubDatabase, stored_core_schema: None) -> Branch:
         return await create_branch(db=db, branch_name="branch")
 
     @pytest.fixture(scope="class")
-    async def branch_schema(self, db: InfrahubDatabase, branch: Branch) -> None:
+    async def branch_schema(self, client: InfrahubClient, branch: Branch) -> None:
         combined_schema = DEVICE_SCHEMA.model_copy(deep=True)
         combined_schema.nodes.extend(LOCATION_SCHEMA.nodes)
         combined_schema.generics.extend(LOCATION_SCHEMA.generics)
-        await load_schema(db=db, schema=combined_schema, branch_name=branch.name, update_db=True)
+        combined_schema.version = "1.0"
+        response = await client.schema.load(
+            schemas=[combined_schema.model_dump(exclude_unset=True)], branch=branch.name
+        )
+        assert response.errors == {}
 
     @pytest.fixture(scope="class")
     async def branch_data(self, db: InfrahubDatabase, branch: Branch, branch_schema: None) -> dict[str, Node]:
@@ -376,12 +488,13 @@ class TestProposedChangeOnEmptyMain(TestInfrahubApp):
         )
         assert result["CoreProposedChangeUpdate"]["ok"]
 
-        # verify schema hashes match
+        # verify the schemas match: the merge saves the schema by kind and name, so only the vertex IDs differ
         branch_schema_branch = await registry.schema.load_schema_from_db(db=db, branch=branch)
-        branch_schema_hash = branch_schema_branch.get_hash()
         default_schema_branch = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
-        default_schema_hash = default_schema_branch.get_hash()
-        assert branch_schema_hash == default_schema_hash
+        schema_differences = _schema_differences(branch_schema_branch.diff(other=default_schema_branch))
+        assert sorted(schema_differences, key=lambda difference: difference.path) == [
+            SchemaDifference(path=path, property_name="id", action="changed") for path in MERGED_SCHEMA_PATHS
+        ]
 
         # verify data on main
         node_uuids = [n.id for n in branch_data.values()]

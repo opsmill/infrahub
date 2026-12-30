@@ -1,0 +1,1 @@
+Changed `CoreProposedChangeRunCheck` to refuse a proposed change whose source branch has the status `MERGE_FAILED`, whatever branch the request is sent to: the request returns the `MERGE_RECOVERY_REQUIRED` error until an administrator runs `infrahub recover merge`. Before, a request sent to a branch other than the default branch and the source branch started the checks.

@@ -40,9 +40,13 @@ INFRAHUB_DEBUG_TRACE: bool = str_to_bool(value=os.getenv("INFRAHUB_DEBUG_TRACE",
 
 DATABASE_DOCKER_IMAGE = os.getenv("DATABASE_DOCKER_IMAGE", None)
 MEMGRAPH_DOCKER_IMAGE = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
-NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", "neo4j:2026.10.1-enterprise")
+DEFAULT_NEO4J_DOCKER_IMAGE = "neo4j:2026.10.1-community"
+NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", DEFAULT_NEO4J_DOCKER_IMAGE)
 MESSAGE_QUEUE_DOCKER_IMAGE = os.getenv("MESSAGE_QUEUE_DOCKER_IMAGE", "rabbitmq:4.2.1-management")
-CACHE_DOCKER_IMAGE = os.getenv("CACHE_DOCKER_IMAGE", "redis:8.4.0")
+# The stack runs the message bus on the cache service. INFRAHUB_BROKER_DRIVER=rabbitmq starts the RabbitMQ service
+# instead, for example to run an Infrahub release that does not have the Redis driver.
+RABBITMQ_ENABLED = os.getenv("INFRAHUB_BROKER_DRIVER") == "rabbitmq"
+CACHE_DOCKER_IMAGE = os.getenv("CACHE_DOCKER_IMAGE", "valkey/valkey:9.2.2")
 
 here = Path(__file__).parent.resolve()
 TOP_DIRECTORY_NAME = here.parent.name
@@ -62,10 +66,11 @@ AVAILABLE_SERVICES = [
     SERVICE_SERVER_NAME,
     SERVICE_WORKER_NAME,
     "database",
-    "message-queue",
     SERVICE_TASK_MANAGER_NAME,
     "cache",
 ]
+if RABBITMQ_ENABLED:
+    AVAILABLE_SERVICES.append("message-queue")
 
 SUPPORTED_DATABASES = [DatabaseType.MEMGRAPH.value, DatabaseType.NEO4J.value]
 
@@ -188,6 +193,9 @@ def get_compose_cmd(namespace: Namespace) -> str:
     elif namespace == Namespace.TEST:
         options.append("--profile test")
 
+    if RABBITMQ_ENABLED:
+        options.append("--profile rabbitmq")
+
     if INFRAHUB_DEBUG:
         options.append("--profile debug")
         if INFRAHUB_DEBUG_TRACE:
@@ -234,6 +242,12 @@ def get_env_vars(context: Context, namespace: Namespace = Namespace.DEFAULT) -> 
     if namespace == Namespace.DEV and not REQUESTED_IMAGE_VER:
         ENV_VARS_DICT["IMAGE_VER"] = "local"
 
+    if RABBITMQ_ENABLED:
+        # The RabbitMQ service creates the infrahub user, and the broker settings default to the cache and to no user.
+        ENV_VARS_DICT["INFRAHUB_BROKER_ADDRESS"] = os.getenv("INFRAHUB_BROKER_ADDRESS", "message-queue")
+        ENV_VARS_DICT["INFRAHUB_BROKER_USERNAME"] = os.getenv("INFRAHUB_BROKER_USERNAME", "infrahub")
+        ENV_VARS_DICT["INFRAHUB_BROKER_PASSWORD"] = os.getenv("INFRAHUB_BROKER_PASSWORD", "infrahub")
+
     if DATABASE_DOCKER_IMAGE:
         ENV_VARS_DICT["DATABASE_DOCKER_IMAGE"] = DATABASE_DOCKER_IMAGE
     elif DatabaseType.NEO4J.value == INFRAHUB_DATABASE:
@@ -243,6 +257,12 @@ def get_env_vars(context: Context, namespace: Namespace = Namespace.DEFAULT) -> 
     return " ".join([f"{key}={value}" for key, value in ENV_VARS_DICT.items()])
 
 
+def _neo4j_edition_file() -> Path:
+    image = DATABASE_DOCKER_IMAGE or NEO4J_DOCKER_IMAGE
+    edition = "enterprise" if "enterprise" in image else "community"
+    return Path(f"development/docker-compose-database-neo4j-{edition}.yml")
+
+
 def build_compose_files_cmd(database: str, namespace: Namespace = Namespace.DEFAULT) -> str:
     if database not in SUPPORTED_DATABASES:
         sys.exit(f"{database} is not a valid database ({SUPPORTED_DATABASES})")
@@ -250,7 +270,7 @@ def build_compose_files_cmd(database: str, namespace: Namespace = Namespace.DEFA
     if database == DatabaseType.MEMGRAPH.value:
         COMPOSE_FILES = COMPOSE_FILES_MEMGRAPH.copy()
     elif database == DatabaseType.NEO4J.value:
-        COMPOSE_FILES = COMPOSE_FILES_NEO4J.copy()
+        COMPOSE_FILES = [*COMPOSE_FILES_NEO4J, _neo4j_edition_file()]
 
     if OVERRIDE_FILE.exists():
         print("!! Found an override file for docker-compose !!")
@@ -275,7 +295,7 @@ def build_dev_compose_files_cmd(database: str) -> str:
     if database == DatabaseType.MEMGRAPH.value:
         DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_MEMGRAPH.copy()
     elif database == DatabaseType.NEO4J.value:
-        DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_NEO4J.copy()
+        DEV_COMPOSE_FILES = [*DEV_COMPOSE_FILES_NEO4J, _neo4j_edition_file()]
 
     if DEV_OVERRIDE_FILE.exists():
         print("!! Found a dev override file for docker-compose !!")

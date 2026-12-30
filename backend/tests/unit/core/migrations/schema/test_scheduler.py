@@ -95,6 +95,24 @@ def test_positions_sort_by_schema_path_within_a_phase() -> None:
     )
 
 
+def test_order_gives_the_positions_of_the_schedule_and_keeps_them_when_the_ordered_migrations_are_scheduled() -> None:
+    migrations = [
+        path_migration(migration_name="attribute.kind.update", schema_kind="TestCar", field_name="color"),
+        path_migration(migration_name="node.attribute.add", schema_kind="TestCar", field_name="color"),
+        path_migration(
+            migration_name="node.name.update",
+            schema_kind="TestCar",
+            path_type=SchemaPathType.NODE,
+            property_name="name",
+        ),
+    ]
+
+    ordered = SCHEDULER.order(migrations=migrations)
+
+    assert ordered == _schedule(migrations=migrations).migrations
+    assert _schedule(migrations=[positioned.migration for positioned in ordered]).migrations == ordered
+
+
 def test_a_migration_without_a_class_is_refused() -> None:
     migration = path_migration(
         migration_name="relationship.direction.update",

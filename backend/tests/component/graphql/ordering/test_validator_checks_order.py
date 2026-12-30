@@ -40,7 +40,7 @@ ARTIFACT_CHECKS = (
 @dataclass(frozen=True)
 class ValidatorChecksDataset:
     artifact_validator_id: str
-    schema_validator_id: str
+    repository_validator_id: str
 
 
 class TestValidatorChecksOrder:
@@ -84,9 +84,9 @@ class TestValidatorChecksOrder:
         artifact_validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
         await artifact_validator.new(db=db, proposed_change=proposed_change, definition=definition)
         await artifact_validator.save(db=db)
-        schema_validator = await Node.init(db=db, schema=InfrahubKind.SCHEMAVALIDATOR)
-        await schema_validator.new(db=db, proposed_change=proposed_change)
-        await schema_validator.save(db=db)
+        repository_validator = await Node.init(db=db, schema=InfrahubKind.REPOSITORYVALIDATOR)
+        await repository_validator.new(db=db, proposed_change=proposed_change, repository=repository)
+        await repository_validator.save(db=db)
 
         for setup in reversed(ARTIFACT_CHECKS):
             check = await Node.init(db=db, schema=InfrahubKind.ARTIFACTCHECK)
@@ -114,18 +114,18 @@ class TestValidatorChecksOrder:
                 assert conclusion.value == NULL_VALUE
 
         for setup in (
-            CheckSetup(name="schema-failure", node_id="00000000-0000-4000-8000-000000000012", conclusion="failure"),
-            CheckSetup(name="schema-success", node_id="00000000-0000-4000-8000-000000000011", conclusion="success"),
+            CheckSetup(name="repository-failure", node_id="00000000-0000-4000-8000-000000000012", conclusion="failure"),
+            CheckSetup(name="repository-success", node_id="00000000-0000-4000-8000-000000000011", conclusion="success"),
         ):
-            check = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
+            check = await Node.init(db=db, schema=InfrahubKind.FILECHECK)
             await check.new(
                 db=db,
                 id=setup.node_id,
                 name=setup.name,
                 origin=repository.id,
-                kind="Schema",
+                kind="Repository",
                 conclusion=setup.conclusion,
-                validator=schema_validator,
+                validator=repository_validator,
             )
             await check.save(db=db)
 
@@ -153,7 +153,7 @@ class TestValidatorChecksOrder:
         default_branch_scope_class.update_schema_hash()
         return ValidatorChecksDataset(
             artifact_validator_id=artifact_validator.id,
-            schema_validator_id=schema_validator.id,
+            repository_validator_id=repository_validator.id,
         )
 
     async def test_failed_first_orders_all_checks_before_taking_each_page(
@@ -252,7 +252,7 @@ class TestValidatorChecksOrder:
     async def test_non_artifact_checks_support_failed_first_through_shared_and_concrete_queries(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: ValidatorChecksDataset
     ) -> None:
-        for kind in ("CoreValidator", "CoreSchemaValidator"):
+        for kind in ("CoreValidator", "CoreRepositoryValidator"):
             query = f"""
             query($id: ID!) {{
                 {kind}(ids: [$id]) {{
@@ -278,7 +278,7 @@ class TestValidatorChecksOrder:
                 schema=gql_params.schema,
                 source=query,
                 context_value=gql_params.context,
-                variable_values={"id": dataset.schema_validator_id},
+                variable_values={"id": dataset.repository_validator_id},
             )
             assert result.errors is None
             assert result.data is not None
@@ -289,10 +289,10 @@ class TestValidatorChecksOrder:
                 alias: [edge["node"]["name"]["value"] for edge in connection["edges"]]
                 for alias, connection in validator.items()
             } == {
-                "failed": ["schema-failure"],
-                "next": ["schema-success"],
-                "default": ["schema-success", "schema-failure"],
-                "disabled": ["schema-success", "schema-failure"],
+                "failed": ["repository-failure"],
+                "next": ["repository-success"],
+                "default": ["repository-success", "repository-failure"],
+                "disabled": ["repository-success", "repository-failure"],
             }
 
     async def test_failed_first_is_available_on_every_validator_type(
@@ -308,7 +308,6 @@ class TestValidatorChecksOrder:
                         ... on CoreDataValidator { checks(failed_first: true) { count } }
                         ... on CoreGeneratorValidator { checks(failed_first: true) { count } }
                         ... on CoreRepositoryValidator { checks(failed_first: true) { count } }
-                        ... on CoreSchemaValidator { checks(failed_first: true) { count } }
                         ... on CoreUserValidator { checks(failed_first: true) { count } }
                     }
                 }

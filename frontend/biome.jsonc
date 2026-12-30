@@ -71,6 +71,14 @@
         "useButtonType": "off",
         "useKeyWithClickEvents": "off",
         "useSemanticElements": "off",
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": {
+            // FormLabel and React Aria link a Label to its field at runtime, which the rule cannot follow.
+            "inputComponents": [],
+            "labelComponents": []
+          }
+        },
         "noNoninteractiveElementInteractions": "off",
         "noStaticElementInteractions": "off"
       },
@@ -87,10 +95,15 @@
         "useOptionalChain": "off",
         "useSimplifiedLogicExpression": "off",
         "noArguments": "off",
-        "noUselessReturn": "off"
+        "noUselessReturn": "off",
+        "noVoid": "error",
+        "useArraySome": "off",
+        "useMathMinMax": "off",
+        "useRegexpTest": "off"
       },
       "correctness": {
         "useImageSize": "off",
+        "noComponentHookFactories": "off",
         "noUndeclaredDependencies": "error",
         "noUndeclaredVariables": "off",
         "noUnusedFunctionParameters": "error",
@@ -108,15 +121,22 @@
         "useUniqueElementIds": "off"
       },
       "nursery": {
-        "useExhaustiveSwitchCases": "off"
+        "useExhaustiveSwitchCases": "off",
+        "useTailwindSortedClasses": "error",
+        "useTanstackQueryExhaustiveDependencies": "error"
       },
       "performance": {
         "noAccumulatingSpread": "off",
+        "noBarrelFile": "error",
         "noImgElement": "off",
         "useTopLevelRegex": "off",
         "noNamespaceImport": "off",
         "noAwaitInLoops": "off",
-        "noJsxPropsBind": "off"
+        "noJsxPropsBind": "off",
+        "useDomNodeTextContent": "off"
+      },
+      "security": {
+        "useIframeSandbox": "off"
       },
       "style": {
         "noDefaultExport": "off",
@@ -136,10 +156,18 @@
         "useConsistentTypeDefinitions": "off",
         "useConst": "off",
         "useDefaultSwitchClause": "off",
+        "useDomQuerySelector": "off",
         "useEnumInitializers": "off",
         "useExplicitLengthCheck": "off",
         "useFilenamingConvention": "off",
-        "useImportType": "error",
+        "useImportsFirst": "off",
+        "useImportType": {
+          "level": "error",
+          "options": {
+            "style": "auto"
+          }
+        },
+        "useNamedCaptureGroup": "off",
         "useNamingConvention": "off",
         "useNumberNamespace": "off",
         "noSubstr": "off",
@@ -148,7 +176,9 @@
         "useTemplate": "off",
         "noIncrementDecrement": "off",
         "useConsistentMethodSignatures": "off",
-        "useDestructuring": "off"
+        "useDestructuring": "off",
+        "useReduceTypeParameter": "off",
+        "useUnicodeRegex": "off"
       },
       "suspicious": {
         "noArrayIndexKey": "off",
@@ -166,6 +196,7 @@
         "noEvolvingTypes": "off",
         "noExplicitAny": "off",
         "noGlobalIsNan": "off",
+        "noImportCycles": "off",
         "noImplicitAnyLet": "off",
         "noReactSpecificProps": "off",
         "noShadow": "off",
@@ -175,7 +206,8 @@
         "useAwait": "off",
         "noEqualsToNull": "off",
         "noLeakedRender": "off",
-        "noReturnAssign": "off"
+        "noReturnAssign": "off",
+        "useBaseline": "off"
       }
     }
   },
@@ -204,6 +236,11 @@
     "formatter": {
       "enabled": true
     }
+  },
+  "tailwind": {
+    // The Tailwind helpers in use here: classNames (app), cn (packages/ui) and the libraries they wrap.
+    "mergeFunctions": ["classNames", "clsx", "cn", "twMerge"],
+    "variantFunctions": ["cva", "tv"]
   },
   "extends": ["ultracite/biome/core", "ultracite/biome/react"]
 }

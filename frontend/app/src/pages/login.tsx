@@ -31,14 +31,14 @@ function LoginPage() {
 
           <InfrahubLogo className="h-12" />
 
-          <h1 className="font-semibold text-foreground text-xl">Log in to your account</h1>
+          <h1 className="text-xl font-semibold text-foreground">Log in to your account</h1>
 
           <LoginMethodPicker />
 
           {errors?.map((error, index) => (
             <p
               key={`${index}-${error.extensions.code}-${error.message}`}
-              className="mt-2 text-danger text-sm"
+              className="mt-2 text-sm text-danger"
             >
               ({error.extensions.code}) {error.message}
             </p>

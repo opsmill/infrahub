@@ -7,6 +7,7 @@ import httpx
 from infrahub.core.constants import InfrahubKind
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 from infrahub.task_manager.flow_run.reader import FlowRunReader
+from infrahub.task_manager.limits import prefect_api_page_limit
 from infrahub.webhook.tasks import webhook_process
 from infrahub.workers.dependencies import build_http_service
 from tests.adapters.http import MemoryHTTP
@@ -29,7 +30,7 @@ SHARED_KEY = "1234567890"
 
 
 async def _latest_capture(prefect_client: PrefectClient, run_id: Any) -> dict[str, Any]:
-    reader = FlowRunReader(client=PrefectClientAdapter(prefect_client))
+    reader = FlowRunReader(client=PrefectClientAdapter(prefect_client), page_limit=prefect_api_page_limit())
     captures = await reader.read_http(flow_ids=[run_id])
     assert run_id in captures.data, "expected an http capture for the delivery"
     return captures.data[run_id]

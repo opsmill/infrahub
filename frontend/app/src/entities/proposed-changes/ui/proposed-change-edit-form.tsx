@@ -3,10 +3,11 @@ import { toast } from "react-toastify";
 
 import DynamicForm from "@/shared/components/form/dynamic-form";
 import type { DynamicFieldProps, FormFieldValue } from "@/shared/components/form/type";
-import { getUpdateMutationFromFormData } from "@/shared/components/form/utils/mutations/getUpdateMutationFromFormData";
+import { getUpdateObjectPayload } from "@/shared/components/form/utils/mutations/object-payload";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import type { FormSubmitContext } from "@/shared/components/ui/form";
 
-import { branchesState } from "@/entities/branches/stores";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
@@ -26,7 +27,7 @@ export const ProposedChangeEditForm = ({
   onCancel,
 }: ProposedChangeEditFormProps) => {
   const nodes = useAtomValue(nodeSchemasAtom);
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
   const updateObject = useUpdateObjectMutation();
   const proposedChangeSchema = nodes.find(({ kind }) => kind === PROPOSED_CHANGE_OBJECT);
 
@@ -98,8 +99,15 @@ export const ProposedChangeEditForm = ({
     },
   ];
 
-  async function onSubmit(formData: any) {
-    const updatedObject = getUpdateMutationFromFormData({ formData, fields });
+  const onSubmit = async (
+    submittedValues: Record<string, FormFieldValue>,
+    { initialValues }: FormSubmitContext
+  ) => {
+    const updatedObject = getUpdateObjectPayload({
+      objectSchema: proposedChangeSchema,
+      initialValues,
+      submittedValues,
+    });
 
     if (Object.keys(updatedObject).length) {
       await updateObject.mutateAsync(
@@ -132,7 +140,7 @@ export const ProposedChangeEditForm = ({
         }
       );
     }
-  }
+  };
 
   return <DynamicForm onSubmit={onSubmit} onCancel={onCancel} fields={fields} />;
 };

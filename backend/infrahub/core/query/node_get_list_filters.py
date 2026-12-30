@@ -8,6 +8,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import NODE_METADATA_PREFIX as _NODE_METADATA_PREFIX
+from infrahub.core.ownership.filter import OWNERSHIP_FILTERS
 from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import extract_field_filters
@@ -207,6 +208,8 @@ def get_filter_requirements(
     index = start_index
 
     for filter_key, filter_value in filters.items():
+        if filter_key in OWNERSHIP_FILTERS:
+            continue
         metadata_details = _get_metadata_field_details(filter_key)
         if metadata_details:
             field_name, operator = metadata_details

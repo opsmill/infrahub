@@ -36,7 +36,7 @@ export function ProcessingGroupsPanel({
   }, [allDone]);
 
   return (
-    <div className="flex max-h-48 min-w-60 max-w-sm flex-col" data-testid="processing-groups-panel">
+    <div className="flex max-h-48 max-w-sm min-w-60 flex-col" data-testid="processing-groups-panel">
       <GroupPanelHeader>
         {successCount} / {pluralize(selectedGroups.length, "group")} updated successfully
       </GroupPanelHeader>

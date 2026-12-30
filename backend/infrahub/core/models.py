@@ -9,11 +9,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich import print as rprint
 
 from infrahub.core.constants import (
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+    SCHEMA_UPDATE_NODE_REMOVE,
     HashableModelState,
+    SchemaOperationCause,
     SchemaPathType,
     UpdateSupport,
     UpdateValidationErrorType,
 )
+from infrahub.core.constants.schema import INHERIT_FROM_PROPERTY
 from infrahub.core.path import SchemaPath
 
 if TYPE_CHECKING:
@@ -22,6 +30,9 @@ if TYPE_CHECKING:
 
 GENERIC_ATTRIBUTES_TO_IGNORE = ["namespace", "name", "branch"]
 PROPERTY_NAMES_TO_IGNORE = ["regex", "min_length", "max_length"]
+
+SCHEMA_UPDATE_TARGET_PROPERTIES: dict[str, str] = {SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE: INHERIT_FROM_PROPERTY}
+"""The property of the kind that a migration or a validation acts on, by name, when its path can name the kind only."""
 
 
 class NodeKind(BaseModel):
@@ -101,7 +112,8 @@ class SchemaDiff(BaseModel):
     model_config = ConfigDict(extra="forbid")
     added: dict[str, HashableModelDiff] = Field(default_factory=dict)
     changed: dict[str, HashableModelDiff] = Field(default_factory=dict)
-    removed: dict[str, HashableModelDiff] = Field(default_factory=dict)
+    removed: dict[str, HashableModelDiff | None] = Field(default_factory=dict)
+    """The removed kinds; a kind that the other schema still holds with the state `absent` has `None`."""
 
     @property
     def all(self) -> list[str]:
@@ -119,6 +131,8 @@ class SchemaDiff(BaseModel):
         for node_action, node_info in data.items():
             for node_name, elements in node_info.items():
                 print(f"{str(node_name).ljust(column_size)} | {str(node_action).title()}")
+                if elements is None:
+                    continue
                 for element_action, element_info in elements.items():
                     for element_name, element_children in element_info.items():
                         print(
@@ -142,14 +156,38 @@ class SchemaUpdateValidationError(BaseModel):
         return f"{self.error.value!r}: {self.path.schema_kind} {self.path.field_name} {self.message}"
 
 
+class SchemaItemCause(BaseModel):
+    """One operation of a schema change that caused a migration or a validation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    operation_position: int = Field(ge=0)
+    """The position of the operation in the operations of the schema change, from 0."""
+
+    cause: SchemaOperationCause
+
+
+def _target_path(name: str, path: SchemaPath) -> SchemaPath:
+    property_name = SCHEMA_UPDATE_TARGET_PROPERTIES.get(name)
+    if property_name is None:
+        return path
+    return path.model_copy(update={"property_name": property_name})
+
+
 class SchemaUpdateMigrationInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: SchemaPath
     migration_name: str
+    causes: list[SchemaItemCause] = Field(default_factory=list)
+    """The operations that caused this migration, ordered by position, each once; empty when none is known."""
 
     @property
     def routing_key(self) -> str:
         return "schema.migration.path"
+
+    @property
+    def target_path(self) -> SchemaPath:
+        """The schema path of the value that this migration acts on, which can name a property that `path` leaves out."""
+        return _target_path(name=self.migration_name, path=self.path)
 
 
 class SchemaUpdateConstraintInfo(BaseModel):
@@ -162,9 +200,17 @@ class SchemaUpdateConstraintInfo(BaseModel):
     node_uuids=None indicates that all possible matching objects must be checked
     """
 
+    causes: list[SchemaItemCause] = Field(default_factory=list)
+    """The operations that caused this validation, ordered by position, each once; empty when none is known."""
+
     @property
     def routing_key(self) -> str:
         return "schema.validator.path"
+
+    @property
+    def target_path(self) -> SchemaPath:
+        """The schema path of the value that this validation acts on, which can name a property that `path` leaves out."""
+        return _target_path(name=self.constraint_name, path=self.path)
 
     def __hash__(self) -> int:
         return hash((type(self),) + tuple(self.constraint_name + self.path.get_path()))
@@ -189,7 +235,7 @@ class SchemaUpdateValidationResult(BaseModel):
             self.migrations.append(
                 SchemaUpdateMigrationInfo(
                     path=SchemaPath(schema_kind=schema_name, path_type=SchemaPathType.NODE),
-                    migration_name="node.remove",
+                    migration_name=SCHEMA_UPDATE_NODE_REMOVE,
                 )
             )
 
@@ -199,7 +245,7 @@ class SchemaUpdateValidationResult(BaseModel):
                 self.migrations.append(
                     SchemaUpdateMigrationInfo(
                         path=SchemaPath(schema_kind=schema_name, path_type=SchemaPathType.NODE),
-                        migration_name="node.inherit_from.update",
+                        migration_name=SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
                     )
                 )
 
@@ -231,22 +277,27 @@ class SchemaUpdateValidationResult(BaseModel):
                 self.migrations.append(
                     SchemaUpdateMigrationInfo(
                         path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
-                        migration_name="node.attribute.add",
+                        migration_name=SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
                     )
                 )
             elif path_type == SchemaPathType.RELATIONSHIP:
                 self.constraints.append(
                     SchemaUpdateConstraintInfo(
                         path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
-                        constraint_name="node.relationship.add",
+                        constraint_name=SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
                     )
                 )
 
+        remove_name = (
+            SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE
+            if path_type == SchemaPathType.ATTRIBUTE
+            else SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE
+        )
         for field_name in node_field_diff.removed:
             self.migrations.append(
                 SchemaUpdateMigrationInfo(
                     path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
-                    migration_name=f"node.{path_type.value}.remove",
+                    migration_name=remove_name,
                 )
             )
 
@@ -264,7 +315,7 @@ class SchemaUpdateValidationResult(BaseModel):
                     continue
 
                 field_info = field.__class__.model_fields[prop_name]
-                field_update = str(field_info.json_schema_extra.get("update"))  # type: ignore[union-attr]
+                field_update = str(field_info.json_schema_extra.get("update"))
 
                 if isinstance(prop_diff, HashableModelDiff):
                     for param_field_name in prop_diff.changed:
@@ -303,7 +354,7 @@ class SchemaUpdateValidationResult(BaseModel):
 
     def _process_node_attributes(self, schema: MainSchemaTypes, node_field_name: str) -> None:
         field_info = schema.__class__.model_fields[node_field_name]
-        field_update = str(field_info.json_schema_extra.get("update"))  # type: ignore[union-attr]
+        field_update = str(field_info.json_schema_extra.get("update"))
 
         # No need to execute a migration for generic nodes attributes because they are not stored in the database
         if schema.is_generic_schema and node_field_name in GENERIC_ATTRIBUTES_TO_IGNORE:

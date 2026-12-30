@@ -1,0 +1,1 @@
+Updated the merge task message to name the schema change, the validation, and the number of affected objects when a proposed change cannot merge because objects violate a schema change on the source branch.

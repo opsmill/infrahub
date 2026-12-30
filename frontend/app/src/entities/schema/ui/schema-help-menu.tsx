@@ -29,7 +29,7 @@ export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
       <Popover placement="bottom end">
         <Menu data-testid="schema-help-menu-content">
           <MenuItem isDisabled={!schema.documentation} href={documentationUrl} target="_blank">
-            <Icon icon="mdi:book-open-variant-outline" className="text-accent text-lg" />
+            <Icon icon="mdi:book-open-variant-outline" className="text-lg text-accent" />
             Documentation
             <Icon icon="mdi:open-in-new" />
           </MenuItem>
@@ -38,7 +38,7 @@ export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
             isDisabled={isListViewDisabled}
             href={getObjectDetailsUrl(schema.kind as string)}
           >
-            <Icon icon="mdi:table-eye" className="text-accent text-lg" />
+            <Icon icon="mdi:table-eye" className="text-lg text-accent" />
             Open list view
           </MenuItem>
         </Menu>

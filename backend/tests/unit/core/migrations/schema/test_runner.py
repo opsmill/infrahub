@@ -8,14 +8,17 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData, SchemaMigrationPathResponseData
+from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, MigrationNodeScope
 from infrahub.core.migrations.schema.runner import SchemaMigrationRunner, SchemaPathMigrator
 from infrahub.core.migrations.schema.scheduler import MigrationScheduler
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import SchemaChangeStepNotRunningError
 from tests.adapters.migration_recorder import (
     MIGRATION_ENDED,
     MIGRATION_STARTED,
     REGISTER,
+    EndedStepMigrationRecorder,
     FailingMigrationRecorder,
     MigrationRecorderCall,
     RecordingMigrationRecorder,
@@ -25,11 +28,13 @@ from tests.unit.core.migrations.schema.helpers import (
     START,
     FailingMigrator,
     RecordingMigrator,
+    RecordingNodeScopeResolver,
     full_schema_branch,
     path_migration,
 )
 
 LOG = logging.getLogger(__name__)
+ENDED_STEP_ID = "5b0e9c3d-2a71-4f86-9d14-7c3e8a6f1b20"
 MAX_CONCURRENT_GROUPS = 5
 
 INTERFACE_SERIAL_ADD = path_migration(
@@ -75,13 +80,16 @@ PHYSICAL_SPEED_REMOVE = path_migration(
 )
 
 
-def _data(migrations: list[SchemaUpdateMigrationInfo]) -> SchemaApplyMigrationData:
+def _data(
+    migrations: list[SchemaUpdateMigrationInfo], node_scope: MigrationNodeScope | None = None
+) -> SchemaApplyMigrationData:
     return SchemaApplyMigrationData(
         branch=Branch(name="main", uuid=uuid4()),
         previous_schema=full_schema_branch(),
         new_schema=full_schema_branch(),
         migrations=migrations,
         at=Timestamp(),
+        node_scope=node_scope,
     )
 
 
@@ -89,11 +97,13 @@ def _runner(
     migrator: SchemaPathMigrator,
     recorder: RecordingMigrationRecorder | None = None,
     max_concurrent_groups: int = MAX_CONCURRENT_GROUPS,
+    scope_resolver: RecordingNodeScopeResolver | None = None,
 ) -> SchemaMigrationRunner:
     return SchemaMigrationRunner(
         scheduler=MigrationScheduler(migration_classes=MIGRATION_MAP),
         migrator=migrator,
         recorder=recorder or RecordingMigrationRecorder(),
+        scope_resolver=scope_resolver or RecordingNodeScopeResolver(node_ids=[]),
         max_concurrent_groups=max_concurrent_groups,
         log=LOG,
     )
@@ -313,3 +323,59 @@ async def test_a_recorder_exception_starts_no_new_migration_in_other_groups() ->
         (END, "TestingCar", "owner"),
         (END, "TestingPhysicalInterface", "duplex"),
     ]
+
+
+async def test_a_step_that_is_no_longer_running_resolves_no_scope_and_starts_no_migration() -> None:
+    migrator = RecordingMigrator(errors_by_field={})
+    recorder = EndedStepMigrationRecorder(step_id=ENDED_STEP_ID)
+    scope_resolver = RecordingNodeScopeResolver(node_ids=[])
+
+    with pytest.raises(SchemaChangeStepNotRunningError, match=rf"^The step {ENDED_STEP_ID} is no longer running"):
+        await _runner(migrator=migrator, recorder=recorder, scope_resolver=scope_resolver).run(
+            data=_data(migrations=[CAR_COLOR_ADD], node_scope=BranchDiffNodesScope(diff_branch="branch2"))
+        )
+
+    assert [call.method for call in recorder.calls] == [REGISTER]
+    assert scope_resolver.scopes == []
+    assert migrator.events == []
+
+
+SCOPE_NODE_IDS = ["17d6a2a0-0000-4000-8000-000000000001", "17d6a2a0-0000-4000-8000-000000000002"]
+
+
+async def test_scope_is_resolved_once_and_its_nodes_are_given_to_each_migration() -> None:
+    migrator = RecordingMigrator(errors_by_field={})
+    scope_resolver = RecordingNodeScopeResolver(node_ids=SCOPE_NODE_IDS)
+    node_scope = BranchDiffNodesScope(diff_branch="branch-1")
+
+    errors = await _runner(migrator=migrator, scope_resolver=scope_resolver).run(
+        data=_data(migrations=[CAR_COLOR_ADD, PHYSICAL_SPEED_ADD, CAR_OWNER_REMOVE], node_scope=node_scope)
+    )
+
+    assert errors == []
+    assert scope_resolver.scopes == [node_scope]
+    assert migrator.node_ids_by_field == {"color": SCOPE_NODE_IDS, "speed": SCOPE_NODE_IDS, "owner": SCOPE_NODE_IDS}
+
+
+async def test_no_scope_is_resolved_and_each_migration_is_given_no_node_without_a_scope() -> None:
+    migrator = RecordingMigrator(errors_by_field={})
+    scope_resolver = RecordingNodeScopeResolver(node_ids=SCOPE_NODE_IDS)
+
+    errors = await _runner(migrator=migrator, scope_resolver=scope_resolver).run(
+        data=_data(migrations=[CAR_COLOR_ADD, PHYSICAL_SPEED_ADD])
+    )
+
+    assert errors == []
+    assert scope_resolver.scopes == []
+    assert migrator.node_ids_by_field == {"color": None, "speed": None}
+
+
+async def test_no_scope_is_resolved_without_a_migration() -> None:
+    scope_resolver = RecordingNodeScopeResolver(node_ids=SCOPE_NODE_IDS)
+
+    errors = await _runner(migrator=RecordingMigrator(errors_by_field={}), scope_resolver=scope_resolver).run(
+        data=_data(migrations=[], node_scope=BranchDiffNodesScope(diff_branch="branch-1"))
+    )
+
+    assert errors == []
+    assert scope_resolver.scopes == []

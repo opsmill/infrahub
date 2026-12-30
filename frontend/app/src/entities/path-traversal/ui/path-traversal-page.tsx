@@ -69,7 +69,7 @@ export function PathTraversalPage() {
                   variant="ghost"
                   size="xs"
                   onPress={() => setMode(m)}
-                  className={`flex-1 font-medium text-xs ${
+                  className={`flex-1 text-xs font-medium ${
                     mode === m ? MODE_META[m].activeClass : "text-subtle-muted"
                   }`}
                 >

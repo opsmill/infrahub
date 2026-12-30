@@ -43,7 +43,7 @@ To turn off the task worker endpoint, set `INFRAHUB_METRICS_PORT=0`.
 
 ## Scrape the metrics
 
-The [observability stack](../install-configure/install/observability-stack.mdx) scrapes the API server, the task workers and the Prefect exporter, plus Neo4j and RabbitMQ, and includes Grafana dashboards for them. If you deploy it, there is nothing to configure.
+The [observability stack](../install-configure/install/observability-stack.mdx) scrapes the API server, the task workers and the Prefect exporter, plus Neo4j, and includes Grafana dashboards for them. If you deploy it, there is nothing to configure.
 
 To scrape Infrahub from your own Prometheus, add a job per source. Scrape each task worker directly rather than through a shared address, so that every worker is collected:
 

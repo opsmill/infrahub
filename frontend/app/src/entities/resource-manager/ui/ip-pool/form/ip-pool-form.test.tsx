@@ -16,6 +16,7 @@ import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import { generateFieldMetadata } from "../../../../../../tests/fake/node";
 import {
   generateAttributeSchema,
   generateGenericSchema,
@@ -127,9 +128,12 @@ function attributeValue(value: string | null): NodeAttributeWithMetadata {
   return {
     value,
     updated_at: "2024-01-01T00:00:00Z",
+    updated_by: null,
+    ownership: null,
+    sources: { nodes: [], deletedIds: [] },
+    permissions: null,
     is_default: false,
     is_from_profile: false,
-    is_protected: false,
     is_visible: true,
     source: null,
     owner: null,
@@ -400,13 +404,13 @@ describe("IpPoolForm", () => {
       // THEN
       await expect.poll(() => onSubmit).toHaveBeenCalledTimes(1);
       expect(onSubmit).toHaveBeenCalledWith({
-        formData: expect.objectContaining({
+        submittedValues: expect.objectContaining({
           name: { source: { type: "user" }, value: "pool-1" },
           [poolCase.fieldName]: { source: { type: "user" }, value: poolCase.resource.kind },
         }),
-        fields: expect.arrayContaining([
-          expect.objectContaining({ name: poolCase.fieldName, type: "select" }),
-        ]),
+        initialValues: expect.objectContaining({
+          [poolCase.fieldName]: { source: { type: "user" }, value: poolCase.resource.kind },
+        }),
       });
       expect(create).not.toHaveBeenCalled();
       expect(update).not.toHaveBeenCalled();
@@ -432,14 +436,15 @@ describe("IpPoolForm", () => {
           }),
         ],
       });
-      const initialObject: NodeFieldsWithMetadata = {
+      const currentObject: NodeFieldsWithMetadata = {
         site: {
           node: { id: "site-id", display_label: "atl1", __typename: "LocationSite" },
-          properties: { is_protected: null, updated_at: null, source: null, owner: null },
+          properties: { updated_at: null, source: null, owner: null },
+          ...generateFieldMetadata(),
         },
       };
       const component = await render(
-        <AddRelationshipAction peer={poolCase.poolKind} initialObject={initialObject} />
+        <AddRelationshipAction peer={poolCase.poolKind} currentObject={currentObject} />
       );
       await component
         .getByRole("button", { name: `+ Add new ${poolCase.poolSchemaLabel}` })
@@ -456,7 +461,7 @@ describe("IpPoolForm", () => {
       expect(create).toHaveBeenCalledTimes(1);
       expect(create.mock.calls[0]![0]).toMatchObject({
         objectKind: poolCase.poolKind,
-        data: { name: { value: "pool-1" }, site: { id: "site-id" } },
+        data: { name: { value: "pool-1" }, site: { peer: { id: "site-id" } } },
       });
       expect(update).not.toHaveBeenCalled();
     }

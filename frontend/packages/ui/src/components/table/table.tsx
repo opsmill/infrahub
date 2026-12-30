@@ -93,7 +93,7 @@ export function TableColumn({ className, width, minWidth, ...props }: TableColum
       className={composeAriaClassName(
         className,
         cn(
-          "flex h-full items-center px-3 text-left font-medium text-foreground-muted text-xs",
+          "flex h-full items-center px-3 text-left text-xs font-medium text-foreground-muted",
           focusRingStyle
         )
       )}
@@ -108,7 +108,7 @@ export function TableSkeleton() {
       {SKELETON_WIDTHS.map((width, index) => (
         <div
           key={index}
-          className="flex items-center border-border/50 border-b px-3"
+          className="flex items-center border-b border-border/50 px-3"
           style={{ height: ROW_HEIGHT }}
         >
           <div className={cn("h-3 animate-skeleton rounded-md bg-content-strong", width)} />
@@ -125,7 +125,7 @@ export interface TableEmptyMessageProps {
 export function TableEmptyMessage({ children }: TableEmptyMessageProps) {
   return (
     <div
-      className="flex items-center justify-center gap-2 text-foreground-muted text-sm"
+      className="flex items-center justify-center gap-2 text-sm text-foreground-muted"
       style={{ height: SKELETON_HEIGHT }}
     >
       {children}
@@ -147,7 +147,7 @@ export function TableRow<T extends object>({ className, ...props }: TableRowProp
       className={composeAriaClassName(
         className,
         cn(
-          "h-full border-border/50 border-b transition-colors duration-100 hover:bg-content-muted",
+          "h-full border-b border-border/50 transition-colors duration-100 hover:bg-content-muted",
           focusRingStyle
         )
       )}
@@ -157,7 +157,7 @@ export function TableRow<T extends object>({ className, ...props }: TableRowProp
 }
 
 const expandedCellStyle = cn(
-  "focus-within:h-auto focus-within:min-h-full focus-within:w-max focus-within:min-w-full focus-within:max-w-md focus-within:py-2",
+  "focus-within:h-auto focus-within:min-h-full focus-within:w-max focus-within:max-w-md focus-within:min-w-full focus-within:py-2",
   "focus-within:data-truncated:bg-table-cell-raised focus-within:data-truncated:shadow-lg",
   "focus-within:data-grows-left:absolute focus-within:data-grows-left:right-0",
   "focus-within:data-grows-up:absolute focus-within:data-grows-up:bottom-0"
@@ -212,7 +212,7 @@ export function TableCell({ className, children, textValue, ...props }: TableCel
       className={composeAriaClassName(
         className,
         cn(
-          "group/cell flex h-full min-w-0 items-center px-3 text-foreground-muted text-sm tabular-nums",
+          "group/cell flex h-full min-w-0 items-center px-3 text-sm text-foreground-muted tabular-nums",
           "[&[role=rowheader]]:font-medium",
           cellFocusRingStyle,
           expandedCellStyle
@@ -223,7 +223,7 @@ export function TableCell({ className, children, textValue, ...props }: TableCel
       {composeRenderProps(children, (resolvedChildren) => (
         <div
           ref={trackExpansion}
-          className="group-focus-within/cell:wrap-anywhere min-w-0 truncate group-focus-within/cell:whitespace-normal"
+          className="min-w-0 truncate group-focus-within/cell:wrap-anywhere group-focus-within/cell:whitespace-normal"
         >
           {resolvedChildren}
         </div>

@@ -129,7 +129,7 @@ class TriggerType(StrEnum):
 
 
 def _match_related_dict() -> dict:
-    # Make Mypy happy as match related is a dict[str, Any] | list[dict[str, Any]]
+    # Narrow the type, as match related is a dict[str, Any] | list[dict[str, Any]]
     return {}
 
 

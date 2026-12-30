@@ -123,7 +123,7 @@ async def _prepare_permissions(client: InfrahubClient, batch: InfrahubBatch) -> 
             obj = await client.get(
                 branch=BRANCH,
                 kind="CoreObjectPermission",
-                hfid=[perm["namespace"], perm["name"], perm["action"], str(perm["decision"])],
+                hfid=[perm["namespace"], perm["name"], perm["action"], str(perm["decision"]), "all_objects"],
             )
         except NodeNotFoundError:
             obj = await client.create(branch=BRANCH, kind="CoreObjectPermission", data=dict(perm))

@@ -32,11 +32,12 @@ class RecordingLock(InfrahubLock):
         in_multi: bool = False,
         metrics: bool = True,
         ttl: int | None = None,
+        renew: bool = False,
         *,
         timeline: LockTimeline,
         gates: dict[str, LockGate],
     ) -> None:
-        super().__init__(name=name, connection=connection, in_multi=in_multi, metrics=metrics, ttl=ttl)
+        super().__init__(name=name, connection=connection, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
         self._timeline = timeline
         self._gates = gates
 
@@ -118,14 +119,14 @@ class RecordingSharedLock(InfrahubSharedLock):
             self._timeline.record(f"{self.name}:shared", LockAction.RELEASE)
 
     async def acquire_exclusive(self) -> None:
-        if self._mutex.held_by_current_task():
+        if self._mutex.is_held_by_current_task():
             await super().acquire_exclusive()
             return
         await self._record_acquire(name=f"{self.name}:exclusive", acquire=super().acquire_exclusive())
 
     async def release_exclusive(self) -> None:
         await super().release_exclusive()
-        if not self._mutex.held_by_current_task():
+        if not self._mutex.is_held_by_current_task():
             self._timeline.record(f"{self.name}:exclusive", LockAction.RELEASE)
 
     async def _record_acquire(self, name: str, acquire: Coroutine[Any, Any, None]) -> None:
@@ -166,13 +167,14 @@ class RecordingLockRegistry(InfrahubLockRegistry):
             gates=self.gates,
         )
 
-    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
         return RecordingLock(
             name=name,
             connection=self.connection,
             in_multi=in_multi,
             metrics=metrics,
             ttl=ttl,
+            renew=renew,
             timeline=self.timeline,
             gates=self.gates,
         )

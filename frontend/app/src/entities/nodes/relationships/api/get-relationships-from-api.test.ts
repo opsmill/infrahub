@@ -36,6 +36,7 @@ describe("getRelationshipsFromApi", () => {
     expect(generatedQuery()).toContain("$limit: Int");
     expect(generatedQuery()).toContain("$offset: Int");
     expect(generatedQuery()).toContain("$search: String");
+    expect(generatedQuery()).toContain("any__value: $search");
     expect(generatedQuery()).not.toContain("limit: 10");
     expect(generatedQuery()).not.toContain("offset: 20");
     expect(generatedQuery()).not.toContain('any__value: "blue"');
@@ -63,15 +64,33 @@ describe("getRelationshipsFromApi", () => {
     expect(sentVariables()).not.toHaveProperty("name__value");
   });
 
-  it("keeps sending the zero bounds when the caller omits pagination and search", async () => {
+  it("sends the zero bounds and no search when the caller omits pagination and search", async () => {
+    // GIVEN
+    const params = { peer: "BuiltinTag", branchName: "main", atDate: null };
+
     // WHEN
-    await getRelationshipsFromApi({
-      peer: "BuiltinTag",
-      branchName: "main",
-      atDate: null,
-    });
+    await getRelationshipsFromApi(params);
 
     // THEN
-    expect(sentVariables()).toMatchObject({ limit: 0, offset: 0, search: "" });
+    expect(sentVariables()).toEqual({ limit: 0, offset: 0 });
+  });
+
+  it("sends the page and the id filters without a search when the search is empty", async () => {
+    // GIVEN
+    const params = {
+      peer: "BuiltinTag",
+      limit: 10,
+      offset: 20,
+      search: "",
+      branchName: "main",
+      atDate: null,
+      filterQuery: { ids: ["tag-1"] },
+    };
+
+    // WHEN
+    await getRelationshipsFromApi(params);
+
+    // THEN
+    expect(sentVariables()).toEqual({ limit: 10, offset: 20, ids: ["tag-1"] });
   });
 });

@@ -26,13 +26,13 @@ export function AccountTokenCreateAction() {
       <Sheet isOpen={isFormOpen} onOpenChange={setIsFormOpen}>
         <Col className="mb-4">
           <Row>
-            <h3 className="font-semibold text-lg">Create a new token</h3>
+            <h3 className="text-lg font-semibold">Create a new token</h3>
             <ObjectHelpButton
               documentationUrl="/deploy-manage/user-management/managing-api-tokens"
               className="ml-auto"
             />
           </Row>
-          <span className="text-foreground-muted text-sm">
+          <span className="text-sm text-foreground-muted">
             These tokens provide full access to your account. Please keep them secure.
           </span>
         </Col>
@@ -54,8 +54,8 @@ export function AccountTokenCreateAction() {
       >
         <Col className="p-3">
           <Heading slot="title" className="flex items-center gap-2 font-semibold">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-custom-blue-600 dark:bg-custom-blue-500/30">
-              <Icon icon="mdi:key-variant" className="text-white dark:text-custom-blue-300" />
+            <div className="bg-custom-blue-600 dark:bg-custom-blue-500/30 flex size-8 shrink-0 items-center justify-center rounded-full">
+              <Icon icon="mdi:key-variant" className="dark:text-custom-blue-300 text-white" />
             </div>
             Token created
           </Heading>

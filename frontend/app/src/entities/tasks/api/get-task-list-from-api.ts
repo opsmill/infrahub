@@ -8,6 +8,10 @@ export const GET_TASK_LIST = graphql(`
     $branchName: String
     $state: [StateType]
     $relatedNodeIds: [String]
+    $workflowType: [WorkflowType]
+    $workflow: [String]
+    $expectedStartAfter: DateTime
+    $expectedStartBefore: DateTime
   ) {
     InfrahubTask(
       offset: $offset
@@ -16,6 +20,10 @@ export const GET_TASK_LIST = graphql(`
       branch: $branchName
       state: $state
       related_node__ids: $relatedNodeIds
+      workflow_type: $workflowType
+      workflow: $workflow
+      expected_start_after: $expectedStartAfter
+      expected_start_before: $expectedStartBefore
     ) {
       count
       edges {
@@ -31,6 +39,7 @@ export const GET_TASK_LIST = graphql(`
           state
           progress
           workflow
+          workflow_type
         }
       }
     }

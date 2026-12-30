@@ -18,7 +18,7 @@ export function PoolItemNotFound({ title, description, href, linkLabel }: PoolIt
       </span>
       <Col className="max-w-sm items-center gap-1.5">
         <p className="font-medium">{title}</p>
-        <p className="text-pretty text-foreground-muted text-sm">{description}</p>
+        <p className="text-sm text-pretty text-foreground-muted">{description}</p>
       </Col>
       <LinkButton variant="outline" size="sm" href={href}>
         {linkLabel}

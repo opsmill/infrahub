@@ -10,6 +10,7 @@ class FingerprintKind(StrEnum):
     TRANSFORMATION = "transformation"
     ARTIFACT_DEFINITION = "artifact_definition"
     GENERATOR_DEFINITION = "generator_definition"
+    CHECK_DEFINITION = "check_definition"
 
 
 class FingerprintRegistry:

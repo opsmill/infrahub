@@ -1,8 +1,11 @@
 import uuid
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from infrahub.checks.models import ProposedChangeCheckDefinition
 from infrahub.core.constants import CheckType
+from infrahub.core.regeneration.models import RegenerationTrigger
 from infrahub.generators.models import ProposedChangeGeneratorDefinition
 from infrahub.message_bus import InfrahubMessage
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition, ProposedChangeBranchDiff
@@ -36,9 +39,8 @@ class RequestProposedChangeRunGenerators(BaseProposedChangeWithDiffMessage):
 class RequestProposedChangeRepositoryChecks(BaseProposedChangeWithDiffMessage):
     """Sent when a proposed change is created to trigger additional checks."""
 
-
-class RequestProposedChangeSchemaIntegrity(BaseProposedChangeWithDiffMessage):
-    """Sent trigger schema integrity checks for a proposed change."""
+    run_internal_checks: bool = Field(..., description="Whether to run the internal checks of each repository")
+    run_user_checks: bool = Field(..., description="Whether to run the user checks of the repositories")
 
 
 class RequestProposedChangeUserTests(BaseProposedChangeWithDiffMessage):
@@ -56,6 +58,37 @@ class RequestArtifactDefinitionCheck(BaseModel):
     source_branch: str = Field(..., description="The source branch")
     source_branch_sync_with_git: bool = Field(..., description="Indicates if the source branch should sync with git")
     destination_branch: str = Field(..., description="The target branch")
+    retry_failed_only: bool = False
+    validator_id: str | None = None
+    check_ids: list[str] | None = None
+
+
+class RequestProposedChangeUserChecks(BaseProposedChangeWithDiffMessage):
+    """Sent to select the check definitions a proposed change affects and run their checks."""
+
+
+class RequestUserCheckDefinitionCheck(BaseProposedChangeWithDiffMessage):
+    """Sent to run the checks of one check definition selected for a proposed change."""
+
+    request_type: Literal["definition_check"] = "definition_check"
+    check_definition: ProposedChangeCheckDefinition = Field(..., description="The check definition to run")
+    selection_reasons: list[RegenerationTrigger] = Field(
+        ..., description="Why the check definition was selected for this proposed change"
+    )
+
+
+class RequestUserCheckValidatorDeletion(BaseModel):
+    """Sent to delete the validator of a check definition that a proposed change no longer runs."""
+
+    request_type: Literal["validator_deletion"] = "validator_deletion"
+    check_definition_id: str = Field(..., description="The ID of the check definition")
+    validator_id: str = Field(..., description="The ID of the validator to delete")
+    proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
+
+
+type UserCheckDefinitionRequest = Annotated[
+    RequestUserCheckDefinitionCheck | RequestUserCheckValidatorDeletion, Field(discriminator="request_type")
+]
 
 
 class RunGeneratorAsCheckModel(BaseModel):
@@ -104,7 +137,14 @@ class RequestProposedChangePipeline(BaseModel):
     pipeline_id: uuid.UUID = Field(
         default_factory=uuid.uuid4, description="The unique ID of the execution of this pipeline"
     )
+    retry_failed_only: bool = False
+    validator_id: str | None = None
+    check_ids: list[str] | None = None
 
 
 class RequestProposedChangeRefreshArtifacts(BaseProposedChangeWithDiffMessage):
     """Sent trigger the refresh of artifacts that are impacted by the proposed change."""
+
+    retry_failed_only: bool = False
+    validator_id: str | None = None
+    check_ids: list[str] | None = None

@@ -105,7 +105,7 @@ describe("NumberPoolCreateForm", () => {
         node: { value: "InfraSubinterface" },
         node_attribute: { value: "unit_id" },
         allocation_scope: { value: ["device"] },
-        ranges: [{ start: 100, end: 199, allocation_weight: 10 }],
+        ranges: { peers: [{ start: 100, end: 199, allocation_weight: 10 }] },
       },
       processErrorMessage: expect.any(Function),
     });

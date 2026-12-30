@@ -1,0 +1,1 @@
+Added `POST /api/schema/stage`, which stores the changes of schema files on a branch without applying them and calculates the migrations that they would run and the objects that would fail their validations, and `staged=true` on `GET /api/schema`, `GET /api/schema/summary` and `GET /api/schema/{schema_kind}`, which returns the schema that the staged schema change would produce.
