@@ -325,9 +325,9 @@ You can also rename an element by giving its internal identifier in `id`, a UUID
 
 When you rename an attribute of a generic, with `migrate` or with an `id`, Infrahub renames the attribute on the objects of every node that inherits it, and on the Profiles and the object templates of those nodes.
 
-A node that inherits the generic can define its own attribute with the name that the generic's attribute had. Infrahub leaves that attribute unchanged: the objects, the Profiles and the object templates of the node keep its name and its values. The node also gets the renamed attribute of the generic as a new attribute, and its objects hold the default value of that attribute. When the renamed attribute is mandatory and has no default value, Infrahub refuses the load while the node has objects, because those objects would have no value for the new attribute. To make the rename, give the attribute a default value or make it optional.
+A node that inherits the generic can define its own attribute with the name that the generic's attribute had. Infrahub leaves that attribute unchanged: the objects, the Profiles and the object templates of the node keep its name and its values. Unless the node also defines its own attribute with the new name, the node gets the renamed attribute of the generic as a new attribute, and its objects hold the default value of that attribute. When the renamed attribute is mandatory and has no default value, Infrahub refuses the load while the node has objects, because those objects would have no value for the new attribute. To make the rename, give the attribute a default value or make it optional.
 
-Infrahub refuses a load that renames an attribute of a generic to a name that a node inheriting the generic uses for its own attribute, because each object of that node would then have two attributes with that name. The error names the node:
+Infrahub refuses a load that renames an attribute of a generic to a name that a node inheriting that attribute uses for its own attribute, because each object of that node would then have two attributes with that name. The error names the node:
 
 ```text
 The schema load renames an attribute of the generic <generic> to '<name>', which the kind <kind> uses for its own attribute. Rename or remove the attribute '<name>' of <kind> in a separate load first.

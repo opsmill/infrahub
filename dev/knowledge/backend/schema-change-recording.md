@@ -171,8 +171,8 @@ record. A mutation whose diff is empty stores nothing.
   migrations, including the ones that move or close owners, take the kinds to select and to skip
   from the migration and read no registry, because while the migrations run the registry of a task
   worker can hold either schema.
-- A kind that the rename skips still inherits the renamed attribute, and the load lists
-  `node.attribute.add` for it. That migration runs no query for an inherited attribute, because an
+- A kind that the rename skips still inherits the renamed attribute, unless it also defines its
+  own attribute with the new name, and the load lists `node.attribute.add` for it. That migration runs no query for an inherited attribute, because an
   addition on the generic adds the attribute to the nodes of every inheriting kind.
   `NodeAttributeAddMigration.from_schemas` (`core/migrations/schema/node_attribute_add.py`) forces
   the addition when the generic held the attribute before the load and the kind did not hold it,
@@ -192,10 +192,11 @@ record. A mutation whose diff is empty stores nothing.
   themselves. The profile and template schemas of a kind that defines the attribute itself follow
   its own attribute, so the addition leaves their nodes unchanged.
 - A generated profile or template kind never counts as a kind that defines an attribute itself.
-  `SchemaBranch.get_kinds_overriding_attribute` leaves these kinds out, because each one holds a
-  copy, not marked as inherited, of the attributes of its core generic (`profile_name` and
-  `profile_priority` of `CoreProfile`, `template_name` of `CoreObjectTemplate`). A rename or a
-  removal of one of these attributes therefore changes the nodes of every generated kind.
+  `SchemaBranch.get_kinds_overriding_attribute` and the read of the schema before the load in
+  `GenericAttributeMigration` leave these kinds out, because each one holds a copy, not marked as
+  inherited, of the attributes of its core generic (`profile_name` and `profile_priority` of
+  `CoreProfile`, `template_name` of `CoreObjectTemplate`). A rename or a removal of one of these
+  attributes therefore changes the nodes of every generated kind.
 - The removal of a kind (`node.remove`) selects the nodes of the kind together with its profile
   and template nodes. A `Relationship` vertex between two selected nodes, such as the one between
   a node and its profile, is reached from both of them, and the outbound query closes each edge
