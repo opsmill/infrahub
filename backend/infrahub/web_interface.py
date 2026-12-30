@@ -6,7 +6,7 @@ from fastapi import Request, Response  # noqa: TC002  # FastAPI reads the annota
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from infrahub.http_caching import DO_NOT_KEEP, HashedStaticFiles
+from infrahub.http_caching import DO_NOT_KEEP, AssetStaticFiles
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,7 +18,7 @@ def add_web_interface(app: FastAPI, build_directory: Path) -> None:
     """Serve a build of the web interface, whose page is the response to every path that no earlier route handles."""
     assets_directory = build_directory / "assets"
     if assets_directory.is_dir():
-        app.mount("/assets", HashedStaticFiles(directory=assets_directory), "assets")
+        app.mount("/assets", AssetStaticFiles(directory=assets_directory), "assets")
 
     favicons_directory = build_directory / "favicons"
     if favicons_directory.is_dir():
