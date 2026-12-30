@@ -21,7 +21,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from infrahub.exceptions import ValidationError
 from tests.helpers.merge_recompute.dataset import PROFILE_NODE_KIND, build_profile_schema
-from tests.helpers.schema.item import build_item_schema_branch, build_item_schema_root
+from tests.helpers.schema.item import build_item_schema_branch, build_item_schema_branch_with_generated_kinds
 
 
 def test_single_relationship_uniqueness_constraint(car_person_schema_root: SchemaRoot) -> None:
@@ -1197,10 +1197,7 @@ def test_get_kinds_overriding_attribute(item_schema_branch: SchemaBranch, case: 
 
 @pytest.fixture(scope="module")
 def item_schema_branch_with_generated_kinds() -> SchemaBranch:
-    schema_root = build_item_schema_root()
-    for node_schema in schema_root.nodes:
-        node_schema.generate_template = True
-    return _load_processed_branch(schema_root=schema_root)
+    return build_item_schema_branch_with_generated_kinds()
 
 
 @dataclass

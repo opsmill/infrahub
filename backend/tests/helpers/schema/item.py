@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.schema_branch import SchemaBranch
 
 ITEM_ID = "item-generic-id"
@@ -92,5 +92,21 @@ def build_item_schema_branch(
             memo_attribute_names=memo_attribute_names,
         )
     )
+    schema_branch.process()
+    return schema_branch
+
+
+def build_item_schema_branch_with_generated_kinds() -> SchemaBranch:
+    """Return the processed schema of the default schema file on top of the core schema, with an object template kind for each kind.
+
+    The schema holds the profile kind and the template kind that processing generates for each kind of the schema file.
+    """
+    schema_root = build_item_schema_root()
+    for node_schema in schema_root.nodes:
+        node_schema.generate_template = True
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=SchemaRoot(**internal_schema))
+    schema_branch.load_schema(schema=SchemaRoot(**core_models))
+    schema_branch.load_schema(schema=schema_root)
     schema_branch.process()
     return schema_branch

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 
 from infrahub.core import registry
-from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
+from infrahub.core.constants import PROFILE_NAMESPACE, SYSTEM_USER_ID, TEMPLATE_NAMESPACE, SchemaPathType
 from infrahub.core.migrations.schema.phases import MigrationPhase  # noqa: TC001
 from infrahub.core.path import SchemaPath
 from infrahub.core.query import Query  # noqa: TC001
@@ -516,13 +516,17 @@ class GenericAttributeMigration(AttributeSchemaMigration):
     def _has_own_attribute_before_the_load(
         cls, kind: str, attribute_name: str, previous_schema_branch: SchemaBranch, new_schema_branch: SchemaBranch
     ) -> bool:
-        """Return whether the kind defined its own attribute with the name before the load, whatever it inherited then."""
+        """Return whether the kind defined its own attribute with the name before the load, whatever it inherited then.
+
+        A generated profile or template kind never did: it holds a copy, not marked as inherited, of the attributes of
+        its core generic.
+        """
         previous_kind_schema = cls.get_previous_node_schema(
             schema_path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind),
             previous_schema=previous_schema_branch,
             new_schema=new_schema_branch,
         )
-        if previous_kind_schema is None:
+        if previous_kind_schema is None or previous_kind_schema.namespace in {PROFILE_NAMESPACE, TEMPLATE_NAMESPACE}:
             return False
         previous_attribute = previous_kind_schema.get_attribute_or_none(name=attribute_name)
         return previous_attribute is not None and not previous_attribute.inherited

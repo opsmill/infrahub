@@ -8,7 +8,7 @@ from infrahub.core.migrations.schema.node_attribute_remove import NodeAttributeR
 from infrahub.core.migrations.shared import GenericAttributeMigration
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.schema_branch import SchemaBranch
-from tests.helpers.schema.item import build_item_schema_branch
+from tests.helpers.schema.item import build_item_schema_branch, build_item_schema_branch_with_generated_kinds
 
 
 @pytest.fixture(scope="module")
@@ -273,3 +273,77 @@ def test_a_generic_attribute_migration_skips_the_kinds_that_define_the_attribute
     )
 
     assert migration.kinds_overriding_attribute == case.expected
+
+
+@pytest.fixture(scope="module")
+def schema_branch_with_generated_kinds() -> SchemaBranch:
+    return build_item_schema_branch_with_generated_kinds()
+
+
+@dataclass
+class CoreGenericAttributeCase:
+    name: str
+    migration_class: type[GenericAttributeMigration]
+    generic_kind: str
+    attribute_name: str
+    attribute_name_after: str | None
+    generated_kind: str
+
+
+CORE_GENERIC_ATTRIBUTE_CASES: list[CoreGenericAttributeCase] = [
+    CoreGenericAttributeCase(
+        name="profile_priority_removed",
+        migration_class=NodeAttributeRemoveMigration,
+        generic_kind="CoreProfile",
+        attribute_name="profile_priority",
+        attribute_name_after=None,
+        generated_kind="ProfileTestingMemo",
+    ),
+    CoreGenericAttributeCase(
+        name="profile_name_renamed",
+        migration_class=AttributeNameUpdateMigration,
+        generic_kind="CoreProfile",
+        attribute_name="profile_name",
+        attribute_name_after="profile_label",
+        generated_kind="ProfileTestingMemo",
+    ),
+    CoreGenericAttributeCase(
+        name="template_name_removed",
+        migration_class=NodeAttributeRemoveMigration,
+        generic_kind="CoreObjectTemplate",
+        attribute_name="template_name",
+        attribute_name_after=None,
+        generated_kind="TemplateTestingMemo",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CORE_GENERIC_ATTRIBUTE_CASES])
+def test_a_core_generic_attribute_migration_skips_no_generated_kind(
+    schema_branch_with_generated_kinds: SchemaBranch, case: CoreGenericAttributeCase
+) -> None:
+    previous_schema_branch = schema_branch_with_generated_kinds.duplicate()
+    previous_generic = previous_schema_branch.get(name=case.generic_kind, duplicate=True)
+    previous_generic.get_attribute(name=case.attribute_name).id = "core-generic-attribute-id"
+    previous_schema_branch.set(name=case.generic_kind, schema=previous_generic)
+    new_schema_branch = previous_schema_branch.duplicate()
+    new_generic = new_schema_branch.get(name=case.generic_kind, duplicate=True)
+    if case.attribute_name_after is None:
+        new_generic.attributes = [
+            attribute for attribute in new_generic.attributes if attribute.name != case.attribute_name
+        ]
+    else:
+        new_generic.get_attribute(name=case.attribute_name).name = case.attribute_name_after
+    new_schema_branch.set(name=case.generic_kind, schema=new_generic)
+    schema_path = SchemaPath(
+        path_type=SchemaPathType.ATTRIBUTE,
+        schema_kind=case.generic_kind,
+        field_name=case.attribute_name_after or case.attribute_name,
+    )
+
+    migration = case.migration_class.from_schemas(
+        schema_path=schema_path, previous_schema=previous_schema_branch, new_schema=new_schema_branch
+    )
+
+    assert case.generated_kind in new_generic.used_by
+    assert migration.kinds_overriding_attribute == frozenset()
