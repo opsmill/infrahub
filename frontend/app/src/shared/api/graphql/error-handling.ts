@@ -34,6 +34,13 @@ export function hasOnlyThrownCatalogueCode(error: unknown, code: string): boolea
   );
 }
 
+/** The client already shows a toast for any other GraphQL error. */
+export function isErrorNotToastedByClient(error: unknown): boolean {
+  if (hasOnlyThrownCatalogueCode(error, ERROR_CODES.PERMISSION_DENIED)) return true;
+  const cause = error instanceof Error ? error.cause : undefined;
+  return !hasGraphQLErrors(cause);
+}
+
 // The transport rethrows the GraphQL detail as a bare `Error` carrying it on `.cause`, so anything
 // caught outside this module has to be unwrapped before its catalogue code can be read.
 export function hasThrownCatalogueCode(error: unknown, code: string): boolean {

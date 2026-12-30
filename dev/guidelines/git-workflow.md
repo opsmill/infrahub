@@ -162,6 +162,27 @@ annotating, don't fix the bug in the same PR — keep the diff limited to the an
 the bug separately. The justification comment may record what you found (see
 [Exception Handling](backend/exceptions.md)), but the fix belongs in its own PR.
 
+## Skipping CI on Draft Pull Requests
+
+CI runs on draft pull requests by default. Contributors with write access who prefer to iterate on
+drafts without triggering CI can add their GitHub login to the `DRAFT_CI_SKIP_USERS` repository
+Actions variable (comma-separated logins, no spaces):
+
+```bash
+gh variable set DRAFT_CI_SKIP_USERS --repo opsmill/infrahub --body "DharmaBytesX,saltas888"
+```
+
+- **Effect:** on draft pull requests authored by a listed user, the `CI` workflow skips all its
+  jobs (no runner starts and trace export skips). Matching is case-insensitive. Users not listed,
+  or when the variable is unset, keep CI enabled on drafts.
+- **Getting CI back:** mark the pull request as ready for review. The `CI` workflow triggers on
+  `ready_for_review` and runs directly with its normal check names, replacing the skipped draft
+  checks without needing a new commit.
+- **Ready pull requests and forks:** `DRAFT_CI_SKIP_USERS` has no effect on ready pull requests,
+  and repository variables are not exposed to pull requests from public forks (so CI runs there).
+- **Scope:** lightweight GitHub-hosted workflows (Trivy, Chromatic, keyword scan, labeler) still
+  run on drafts.
+
 ## Stacked Pull Requests
 
 When a change ships as a

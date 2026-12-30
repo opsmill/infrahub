@@ -1,9 +1,9 @@
 import { useAtomValue } from "jotai";
 
-import { branchesState } from "@/entities/branches/stores";
+import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
 export function useBranchExists(branchName?: string): boolean {
-  const branches = useAtomValue(branchesState);
+  const branches = useAtomValue(listedBranchesState);
   if (!branchName) return false;
   return branches.some((b) => b.name === branchName);
 }

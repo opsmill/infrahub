@@ -1,0 +1,6 @@
+---
+services:
+  infrahub-alloy:
+    environment:
+      # Neo4j Community has no metrics endpoint. An empty target disables the scrape.
+      NEO4J_METRICS_TARGET: "${INFRAHUB_NEO4J_METRICS_TARGET-}"

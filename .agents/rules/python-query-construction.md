@@ -11,5 +11,6 @@ Applies when writing or changing a `Query` class or the code that creates one.
 - Build the text of a new query in `__init__`; `query_init()` is for the older queries that already have one.
 - For automatic pagination, set `order_by` on `Query` to a unique key; `render()` places `ORDER BY` after `RETURN` and before `SKIP`/`LIMIT`. A read that pages in its own text sorts directly before its `SKIP`/`LIMIT`; without a total order a page can skip or repeat rows.
 - Do not add a caller of `AttributeSchema.get_query_filter` or `RelationshipSchema.get_query_filter`; write the Cypher pattern in the query module.
+- Keep a list you `collect()`, such as `branch_windows` or a list of ids, out of the keys of a `DISTINCT`, a `UNION` or a grouping with many rows: Neo4j counts the memory of the list for each distinct row, and the query runs out of memory at scale. Make the rows distinct in a subquery that does not import the list, and use `UNION ALL` in a subquery that does.
 
-Full reference: `dev/knowledge/backend/query-shape-from-data.md`, `dev/knowledge/backend/query-pattern.md` §"Initialization" and §"Pagination".
+Full reference: `dev/knowledge/backend/query-shape-from-data.md`, `dev/knowledge/backend/query-pattern.md` §"Initialization", §"Pagination" and §"Keep a collected list out of the keys of a `DISTINCT`, a `UNION` or a grouping".

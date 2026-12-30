@@ -12,6 +12,7 @@ on:
 jobs:
   otel-export-trace:
     name: OpenTelemetry Export Trace
+    if: github.event.workflow_run.conclusion != 'skipped'
     runs-on:
       group: huge-runners
     steps:

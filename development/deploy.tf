@@ -41,6 +41,7 @@ resource "helm_release" "infrahub_ha" {
   values = [
     <<EOT
 infrahub:
+  licenseAgreement: "eval" # accepts the Infrahub license agreement for an evaluation, see https://opsmill.com/legal
   global:
     infrahubTag: ${local.infrahub_version}
     # Every Infrahub pod reads these settings: the server, the task workers, the task manager and its background services.

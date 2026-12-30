@@ -1,8 +1,10 @@
 # Neo4j Modern Cypher Syntax Reference
 
-## Critical Removed Features
+## Removed and Unsafe Forms
 
-### 1. id() Function (REMOVED)
+### 1. id() Function (DEPRECATED)
+
+`id()` still runs. Do not use it in a new query.
 
 **Old syntax:**
 
@@ -18,19 +20,27 @@ MATCH (n) WHERE elementId(n) = "4:abc123:456"
 
 **Note:** elementId() returns a string, not an integer. The format includes database id, node/relationship id, and other metadata.
 
-### 2. Pattern Expressions for Path Lists (REMOVED)
+### 2. Pattern Expressions Used as Values (REMOVED)
 
 **Old syntax:**
 
 ```cypher
-RETURN [(n)-[r]->(m) | m.name]
+MATCH (n:Person)
+RETURN size((n)-[:KNOWS]->())
 ```
 
-**Note:** Pattern expressions can still be used as predicates in WHERE clauses, but not for producing lists
+**Replacement:** Count with `COUNT {}`, or build a list with a pattern comprehension
+
+```cypher
+MATCH (n:Person)
+RETURN count{(n)-[:KNOWS]->()} AS friends, [(n)-[:KNOWS]->(m) | m.name] AS names
+```
+
+**Note:** Pattern expressions can still be used as predicates in WHERE clauses
 
 ### 3. Implicit Grouping Keys (REMOVED)
 
-**Problem:** Mixing aggregating and non-aggregating expressions without explicit grouping
+**Problem:** One expression combines an aggregate with a value that is not projected. `RETURN n.name, count(*)` is valid
 
 ```cypher
 // This will fail in modern Neo4j
@@ -46,9 +56,10 @@ WITH n.age AS age, n.name AS name, count(*) AS cnt
 RETURN age + cnt, name
 ```
 
-### 4. Repeated Relationship Variables (REMOVED)
+### 4. Repeated Relationship Variables (NO ROWS)
 
-**Old syntax:**
+One `MATCH` uses each relationship at most once, so repeating its variable returns no rows and raises
+no error:
 
 ```cypher
 MATCH ()-[r*]->(), ()-[r*]->()  // Using same 'r' variable

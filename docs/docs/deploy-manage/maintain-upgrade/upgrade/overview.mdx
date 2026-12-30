@@ -12,7 +12,7 @@ Upgrading Infrahub involves pulling the latest container images, running databas
 
 **Upgrade path**: Upgrades are supported only from the previous minor version (N-1), for example from Infrahub 1.3 to 1.4. If you need to upgrade from N-2 or older, upgrade sequentially one minor version at a time.
 
-**Backup first**: Even though a smooth migration is anticipated, we strongly recommend creating a backup before upgrading. See [Backup and restore](../database-backup/backup-and-restore.mdx).
+**Backup first**: Even though a smooth migration is anticipated, we strongly recommend creating a backup before upgrading. See [Backup and restore](../database-backup/backup-and-restore.mdx). Also save your configuration: you need both to [return to the previous version](./return-to-previous-version.mdx).
 
 **Release notes**: Review the [release notes](../../../release-notes/infrahub/) for any version-specific upgrade instructions. In Infrahub 1.2 and later, the upgrade process was streamlined with a unified upgrade command. For earlier versions, refer to the release notes for specific instructions.
 
@@ -201,7 +201,9 @@ Select the guide for your edition and deployment:
 
 - [Upgrade Community](./community.mdx) — Docker Compose, Helm, and Dev/Demo deployments
 - [Upgrade Enterprise](./enterprise.mdx) — Docker Compose and Helm deployments
+- [Migrate from Community to Enterprise](./community-to-enterprise.mdx) — Convert an existing Community deployment to Enterprise in place, on Docker Compose or Helm
 - [Upgrade the observability stack](./observability-stack.mdx) — Force-recreate observability services after compose file changes
+- [Return to the previous version](./return-to-previous-version.mdx) — Restore the version, the data and the configuration from before an upgrade
 
 ## Known issues
 

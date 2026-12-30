@@ -126,24 +126,22 @@ RETURN p
 
 ## Sorting Best Practices
 
-### IMPORTANT: Always Filter NULL Values When Sorting
+### Choose What Happens to NULL Values
+
+`null` sorts last in ascending order and first in descending order. With `LIMIT`, rows without the
+value take the first places of a descending sort.
 
 ```cypher
-// WRONG - May include null values in results
+// Keeps every person, and lists the ones without an age last
 MATCH (p:Person)
 RETURN p.name, p.age
-ORDER BY p.age
+ORDER BY p.age IS NULL, p.age DESC
 
-// CORRECT - Filter out null values before sorting
+// Drops the people without an age
 MATCH (p:Person)
 WHERE p.age IS NOT NULL
 RETURN p.name, p.age
-ORDER BY p.age
-
-// Alternative - Handle nulls explicitly
-MATCH (p:Person)
-RETURN p.name, p.age
-ORDER BY p.age DESC NULLS LAST
+ORDER BY p.age DESC
 ```
 
 ## Aggregation Best Practices
@@ -192,7 +190,7 @@ RETURN d.name, avgSalary
 MATCH (d:Department)
 CALL (d) {
   MATCH (d)<-[:WORKS_IN]-(p:Person)
-  WHERE p.salary IS NOT NULL  // Always filter nulls when sorting
+  WHERE p.salary IS NOT NULL  // Otherwise nulls take the first places
   WITH p ORDER BY p.salary DESC
   LIMIT 3
   RETURN collect(p.name) AS topThree
