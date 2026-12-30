@@ -25,7 +25,7 @@ What this means in practice for contributing to Infrahub is:
 
 1. Any PR to the `develop` (or `stable`) branch that closes an issue should contain at least one Markdown formatted "Newsfragment" file in the related `changelog` directory
     - `changelog/` for Infrahub changes
-    - `python-sdk/changelog` for Infrahub SDK changes
+    - `python_sdk/changelog` for Infrahub SDK changes
 1. This file should be named with the format `<github issue id>.<change type>.md`. For example:
     - A Newsfragment file named `1234.fixed.md` represents a bug fix PR closing GitHub Issue #1234
     - This allows `towncrier` to populate the correct section of the Changelog with the relevant information

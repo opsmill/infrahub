@@ -1,40 +1,43 @@
-# Changelog Fragments
+# Changelog fragments
 
 > Part of: `dev/guidelines/` | Related: [Git Workflow](git-workflow.md),
 > [Pull Request Descriptions](pull-requests.md)
 
 Infrahub's own rules for changelog fragments. The `opsmill-product-creating-changelog-entries` skill
 covers what every towncrier project shares: how to run `towncrier create`, where the fragment goes
-and how to write the message. Where the two differ, this file wins.
+and how to write the message. The [changelog guide](../../docs/docs/development/changelog.mdx) lists the
+fragment types. Where either differs from this file, this file wins.
 
-## When a Change Gets a Fragment
+## When a change gets a fragment
 
-Add a fragment for any change a user can see. Three cases need more care:
+Add a fragment for any change a user can see, unless the team has decided that the change does not
+need one. Three cases need more care:
 
 - **An input that Infrahub now refuses**: when a change makes Infrahub refuse an input that released
   versions accept, also as a side effect of a feature, add a `changed` fragment that names the
   refused input and what the user does instead
 - **An unreleased feature**: a fix or follow-up to a feature that has not shipped in any release gets
   no fragment. The feature's own `added` fragment already covers everything a user will ever see
-- **A stacked PR series**: only the top PR carries the fragment. Fragments on each PR collide on the
+- **A stacked PR series**: only the top PR has the fragment. Fragments on each PR collide on the
   same issue number and describe a surface the later PRs change again. State the deliberate skip in
   the intermediate PR's checklist instead of leaving the box silently unticked
 
-**`housekeeping` is not a catch-all.** It covers internal work a user could still notice — a build,
-tooling, or CI change. A change with no user-facing effect at all (an internal type annotation, a
-behavior-preserving refactor, a lint or type-checker config cleanup that touches no source code,
-cleanup of internal docs or spec scaffolding) gets no fragment. When it is unclear whether a change
-is user-facing, ask instead of adding one by default.
+Use `housekeeping` only for internal work a user could still notice, such as a new base Python
+version in the container image. A change with no user-facing effect at all (a CI configuration change, an internal type
+annotation, a behavior-preserving refactor, a lint or type-checker config cleanup that touches no
+source code, cleanup of internal docs or spec scaffolding) gets no fragment. When it is unclear
+whether a change is user-facing, ask instead of adding one by default.
 
-A dependency-version bump is `changed`, not `housekeeping`. The
-[changelog guide](../../docs/docs/development/changelog.mdx) lists the types.
+A dependency-version bump is `changed`, not `housekeeping`.
 
-**Check for an existing fragment first.** On a feature branch spanning multiple PRs, list `changelog/`
-before you create a fragment: numbered and `+`-prefixed fragments all render into the changelog. If a
-fragment already describes the same user-visible change, extend or reconcile it instead of adding an
-overlapping one.
+A change in `python_sdk/` gets its fragment in `python_sdk/changelog/`: the SDK is a separate
+repository with its own towncrier configuration.
 
-## File Name
+On a feature branch spanning multiple PRs, list `changelog/` before you create a fragment: numbered
+and `+`-prefixed fragments all render into the changelog. If a fragment already describes the same
+user-visible change, extend or reconcile it instead of adding an overlapping one.
+
+## File name
 
 The name is `<issue number>.<type>.md`, or `+<slug>.<type>.md` when the release note should not link
 an issue. Towncrier does not pick up a file without the type segment.
@@ -50,8 +53,8 @@ Everything before the type becomes a GitHub issue link unless it starts with `+`
 
 - Use an issue number only when the release note should link that GitHub issue. A change merely related
   to an issue — a follow-up, a separate fix found along the way — takes a `+` slug
-- Spend the slug on a description, not on a ticket ID: the slug never appears in the output. It
-  carries no metadata, so there is nothing to "fix" in a `+` name that lacks an issue ID
+- Describe the change in the slug. The slug never appears in the output, so a ticket ID in it is valid
+  but has no effect, and a `+` name without one needs no fix
 - Run `uv run towncrier build --draft` to check the rendered link when unsure
 
 ## Message
@@ -64,7 +67,7 @@ Everything before the type becomes a GitHub issue link unless it starts with `+`
   Terminology* in `docs/AGENTS.md`
 - **Keep it to one sentence**, plus the credit sentence below when it applies
 
-## Crediting External Contributors
+## Crediting external contributors
 
 End the fragment with a credit sentence for every external contributor who wrote part of the
 change, including when a maintainer took over their pull request and finished it in a new one.

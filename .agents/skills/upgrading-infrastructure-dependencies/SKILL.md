@@ -6,7 +6,7 @@ description: >-
   TRIGGER when: the user wants to upgrade or bump one of these services, the prefect package, or
   the Neo4j image or Helm chart, or to check or finish such an upgrade. DO NOT TRIGGER when:
   bumping an ordinary Python or JavaScript package that is not one of these services; analyzing
-  what a dependency-bump pull request breaks → analyzing-dependency-bumps.
+  what a dependency-bump pull request breaks → opsmill-product-analyzing-dependency-bumps.
 argument-hint: <service and target version, for example "neo4j 2026.09.0">
 compatibility: Requires push access to opsmill/infrahub, opsmill/infrahub-private and opsmill/infrahub-helm, GitHub access to open pull requests, and network access to the release notes and Docker Hub.
 metadata:

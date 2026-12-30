@@ -92,12 +92,13 @@ cd frontend/app && pnpm run test
 If any check fails, fix the issue and re-run that check before proceeding.
 
 **Phase 4 -- Changelog entry:**
-Create a changelog fragment for this bug fix. Use the issue number and the `fixed` type:
+Read `dev/guidelines/changelog.md`, then create the fragment with the
+`opsmill-product-creating-changelog-entries` skill. A bug that shipped in a release normally takes the
+issue number and the `fixed` type:
 ```bash
 uv run towncrier create -c "<user-facing description of what was fixed>" <issue_number>.fixed.md
 ```
-Write the message from the user's perspective, in past tense, one sentence, no technical
-jargon (use the `opsmill-product-creating-changelog-entries` skill). Commit the generated file.
+Commit the generated file.
 
 ## Step 7: Scope check
 
