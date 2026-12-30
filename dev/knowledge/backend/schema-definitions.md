@@ -116,6 +116,8 @@ The value of an attribute of kind `Any` or `JSON` can be a list or a dict, and t
 
 Each worker keeps per-branch `SchemaBranch` objects cached in `registry.schema`. The codebase relies on this cache being kept up-to-date, so read the current schema of a branch via `registry.schema.get_schema_branch(name=...)` — do not add defensive `load_schema_from_db` reloads "just in case". One caveat: `get_schema_branch` silently creates an *empty* `SchemaBranch` for a name it has never seen rather than raising, so it is only valid for branches the process has loaded or registered.
 
+Do not change an object returned by `get(..., duplicate=False)`: other branches can share it, and its stored hash, which identifies the schema and is returned by `GET /api/schema`, would no longer match its content.
+
 In branch merge/rebase tasks, schema loads needed only for migrations (common-ancestor baseline, pre-rebase rollback schema) belong inside the `obj.has_schema_changes` guard so data-only operations skip them.
 
 ## Field Visibility and the Write / Read / Internal Models

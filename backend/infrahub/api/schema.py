@@ -252,22 +252,30 @@ async def get_schema(
     return SchemaReadAPI(
         main=registry.schema.get_schema_branch(name=branch.name).get_hash(),
         nodes=[
-            build_read_schema(model=NodeSchemaRead, schema=value)
+            build_read_schema(
+                model=NodeSchemaRead, schema=value, schema_hash=schema_branch.get_stored_hash(schema=value)
+            )
             for value in all_schemas
             if isinstance(value, NodeSchema) and value.namespace != "Internal"
         ],
         generics=[
-            build_read_schema(model=GenericSchemaRead, schema=value)
+            build_read_schema(
+                model=GenericSchemaRead, schema=value, schema_hash=schema_branch.get_stored_hash(schema=value)
+            )
             for value in all_schemas
             if isinstance(value, GenericSchema) and value.namespace != "Internal"
         ],
         profiles=[
-            build_read_schema(model=ProfileSchemaRead, schema=value)
+            build_read_schema(
+                model=ProfileSchemaRead, schema=value, schema_hash=schema_branch.get_stored_hash(schema=value)
+            )
             for value in all_schemas
             if isinstance(value, ProfileSchema) and value.namespace != "Internal"
         ],
         templates=[
-            build_read_schema(model=TemplateSchemaRead, schema=value)
+            build_read_schema(
+                model=TemplateSchemaRead, schema=value, schema_hash=schema_branch.get_stored_hash(schema=value)
+            )
             for value in all_schemas
             if isinstance(value, TemplateSchema) and value.namespace != "Internal"
         ],
