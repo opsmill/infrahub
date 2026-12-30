@@ -42,13 +42,13 @@ async def test_run_all_replaces_the_pre_merge_result_on_an_empty_branch(
 
         previous = await completed_result()
         await admin_page.goto(f"/proposed-changes/{pc.id}/checks")
-        await admin_page.get_by_role("button", name="Pre-merge schema checks Passed").click()
+        await admin_page.get_by_role("button", name="Pre-merge schema checks Passes").click()
         summary = admin_page.get_by_role("region", name="Pre-merge schema checks")
-        await expect(summary).to_contain_text("Merging into main passes")
+        await expect(summary).to_contain_text("The merge into main would pass")
         await admin_page.get_by_role("button", name="Run all checks again").click()
         await completed_result(previous)
-        await expect(summary).to_contain_text("Merging into main passes")
+        await expect(summary).to_contain_text("The merge into main would pass")
         await summary.get_by_role("link", name="Schema Migrations").click()
         await expect(admin_page.get_by_role("region", name="Merge into main")).to_contain_text(
-            "Merging into main passes"
+            "The merge into main would pass"
         )

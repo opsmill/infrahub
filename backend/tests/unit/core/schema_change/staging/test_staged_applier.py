@@ -149,33 +149,33 @@ MIGRATION_FAILURE = "The migration node.attribute.add failed on 2 nodes"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 CALCULATION_ERROR = "The calculation failed while running the validations. The log of its task holds the details."
 REBASE_ERROR = f"Branch {BRANCH_NAME} must be rebased before any updates can be made"
-NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
+NO_STAGED_CHANGE = f"Branch '{BRANCH_NAME}' has no staged schema."
 REPLACED_CHANGE = (
-    f"The schema change staged on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
-    "Read the staged schema change of the branch again, and review it before you apply it."
+    f"The staged schema on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
+    "Review the new staged schema before you apply it."
 )
-APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. Wait until the apply task ends, then retry."
+APPLY_RUNNING = (
+    f"Infrahub is applying the staged schema on branch '{BRANCH_NAME}'. Wait until the apply task ends, then retry."
+)
 APPLY_STOPPED_WITHOUT_LOCK = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+    f"The apply of the staged schema on branch '{BRANCH_NAME}' stopped, "
     f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
 APPLY_LEFT_RUNNING = (
-    f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as running, "
+    f"An earlier apply of the staged schema on branch '{BRANCH_NAME}' is still recorded as running, "
     f"but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
 APPLY_CANCELLED = "The apply was cancelled before it changed the schema of the branch. Apply again when you are ready."
 APPLY_ENDED = (
     "The records of the apply were ended or deleted before its update started, so the schema of the branch was not "
-    "changed. Read the staged schema change of the branch again, then apply it if it is still staged."
+    "changed. Check which schema is staged on the branch before trying again."
 )
 NOT_CALCULATED = (
-    "The impact of the staged schema change could not be calculated. Read the error in the task log, then apply again."
+    "Infrahub could not calculate the impact of the staged schema. Read the error in the task log, then apply again."
 )
 FAILING_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
-STAGE_AGAIN_ADVICE = "Stage the schema change again."
-VALIDATION_ERRORS_ADVICE = (
-    "Apply again; when a validation still cannot run, read its error in the task log of the apply."
-)
+STAGE_AGAIN_ADVICE = "Stage the schema files again or discard the staged schema."
+VALIDATION_ERRORS_ADVICE = "Apply again. If a validation still cannot run, check the apply task log for the error."
 CANCELLED_APPLY_FAILURE_EVENT = "The apply of a staged schema change failed after it was cancelled"
 UNRECORDED_END_EVENT = (
     "The end of the apply of a staged schema change was not recorded, because its application is no longer running"
@@ -624,12 +624,12 @@ REFUSED_BY_IMPACT_CASES: list[RefusedByImpactCase] = [
             ),
         ),
         expected_text=(
-            "The operation at position 0 of the staged schema change no longer fits the schema of the branch: the "
+            "The operation at position 0 of the staged schema no longer fits the schema of the branch: the "
             "kind, attribute or relationship that it adds, or the name that it renames a kind to, is already in the "
             "schema.\n"
-            "The operation at position 1 of the staged schema change no longer fits the schema of the branch: the "
+            "The operation at position 1 of the staged schema no longer fits the schema of the branch: the "
             "kind, attribute or relationship that it changes is no longer in the schema.\n"
-            "The operation at position 2 of the staged schema change no longer fits the schema of the branch: the "
+            "The operation at position 2 of the staged schema no longer fits the schema of the branch: the "
             "property that it changes no longer has the previous value stored in the operation.\n"
             f"{STAGE_AGAIN_ADVICE}"
         ),
@@ -640,7 +640,7 @@ REFUSED_BY_IMPACT_CASES: list[RefusedByImpactCase] = [
             is_stored=True, schema_error="Unable to find the schema 'TestingRack' in the registry"
         ),
         expected_text=(
-            "The schema that the staged schema change produces is not valid: "
+            "The staged schema is invalid: "
             "Unable to find the schema 'TestingRack' in the registry\n"
             f"{STAGE_AGAIN_ADVICE}"
         ),

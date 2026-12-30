@@ -34,10 +34,10 @@ if TYPE_CHECKING:
 REPLACING_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
 NOW = Timestamp("2026-03-02T10:00:00.000000Z")
 REBASE_ERROR = f"Branch '{BRANCH_NAME}' must be rebased before you change it."
-NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
+NO_STAGED_CHANGE = f"Branch '{BRANCH_NAME}' has no staged schema."
 REPLACED = (
-    f"The schema change staged on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
-    "Read the staged schema change of the branch again, and review it before you apply it."
+    f"The staged schema on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
+    "Review the new staged schema before you apply it."
 )
 
 

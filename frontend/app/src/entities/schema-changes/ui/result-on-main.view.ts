@@ -62,10 +62,12 @@ export function getRevisionOnMainView(
     case "REFUSED":
       return {
         ...MERGE_CHECK_LOOK[state],
-        text: historical ? `Blocked on ${main} at last check` : `Blocked on ${main}`,
+        text: historical ? `Blocked on ${main} at the last check` : `Blocked on ${main}`,
       };
     case "WOULD_FAIL": {
-      const title = historical ? `Failed on ${main} at last check` : `Would fail on ${main}`;
+      const title = historical
+        ? `Would have failed on ${main} at the last check`
+        : `Would fail on ${main}`;
       return {
         ...MERGE_CHECK_LOOK[state],
         text: failedValidations
@@ -77,7 +79,11 @@ export function getRevisionOnMainView(
       return { ...getStatusLook("SKIPPED"), text: `Left out on ${main}` };
     case "PASSES":
       return historical
-        ? { ...MERGE_CHECK_LOOK[state], tone: "muted", text: `Passed on ${main} at last check` }
+        ? {
+            ...MERGE_CHECK_LOOK[state],
+            tone: "muted",
+            text: `Would have passed on ${main} at the last check`,
+          }
         : { ...MERGE_CHECK_LOOK[state], text: `Schema revision passes on ${main}` };
   }
 }
@@ -116,7 +122,7 @@ export function getOperationOnMainText(
       }
       if (outcome === "DATA_NOT_COUNTED") {
         return {
-          text: `passes on ${main}, its data changes not counted`,
+          text: `passes on ${main} · data changes not counted`,
           className: "text-foreground-muted",
         };
       }
@@ -136,19 +142,19 @@ export function getMergeCheckTitle(
       return `Not checked against ${main}`;
     case "CHECKING":
       return result?.status === SchemaChangeImpactStatus.WAITING
-        ? `Waiting for a worker to check the merge into ${main}…`
-        : `Checking the merge into ${main}…`;
+        ? `Waiting for a worker to run the pre-merge schema checks for ${main}…`
+        : `Running pre-merge schema checks for ${main}…`;
     case "CHECK_FAILED":
       return `The pre-merge schema checks for ${main} could not finish`;
     case "REFUSED":
       return getCalculationWarning(result)
-        ? `The last check blocked the merge into ${main}`
+        ? `At the last check, the merge into ${main} was blocked`
         : `Merge into ${main} is blocked`;
     case "WOULD_FAIL": {
       const failed = result ? countResultFailedValidations(result) : 0;
       const title = getCalculationWarning(result)
-        ? `The last merge check for ${main} failed`
-        : `Merging into ${main} would fail`;
+        ? `At the last check, the merge into ${main} would have failed`
+        : `The merge into ${main} would fail`;
       return failed > 0
         ? `${title} · ${result && !isEveryItemRead(result) ? "at least " : ""}${getFailedValidationsText(failed)}`
         : title;
@@ -157,8 +163,8 @@ export function getMergeCheckTitle(
       return `Could not load all pre-merge schema check results for ${main}`;
     case "PASSES":
       return getCalculationWarning(result)
-        ? `The last merge check for ${main} passed`
-        : `Merging into ${main} passes`;
+        ? `At the last check, the merge into ${main} would have passed`
+        : `The merge into ${main} would pass`;
   }
 }
 
@@ -200,9 +206,9 @@ export function getMergeStopVersion({ step }: MergeStop): string | null {
   return version === null || version === undefined ? null : formatSchemaChangeVersion(version);
 }
 
-/** The place of the schema change where the merge would stop, such as "5 of 6", or "schema change 5" without a total. */
+/** The place of the schema change where the merge would stop, such as "5 of 6", or "at position 5" without a total. */
 export function getMergeStopPlace({ place }: MergeStop, total: number | null): string {
-  return total === null ? `schema change ${place}` : `${place} of ${total}`;
+  return total === null ? `at position ${place}` : `${place} of ${total}`;
 }
 
 /** The events after which the API marks a check of the merge out of date, for the explanation of the out-of-date notice. */
@@ -218,13 +224,13 @@ export function getOutOfDateReasons(here: string, mainBranchName: string): strin
 
 /** Why pressing the button started no new check of the merge. */
 export function getCheckNotStartedReason(here: string): string {
-  return `A check of ${here} is already waiting or running, or ${here} is merging.`;
+  return `Pre-merge schema checks for ${here} are already waiting or running, or ${here} is merging.`;
 }
 
 /** What the check left after the schema change where the merge would stop, or null when it checked all of them. */
-export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string | null {
+export function getNotCheckedAfterText(notCheckedAfter: number): string | null {
   if (notCheckedAfter === 0) return null;
-  return `${pluralize(notCheckedAfter, "schema revision")} after it ${notCheckedAfter === 1 ? "isn't" : "aren't"} checked`;
+  return `Infrahub did not check ${pluralize(notCheckedAfter, "later schema revision")}`;
 }
 
 /** The name of an operation group: its operations and their outcome. */
@@ -265,11 +271,11 @@ export function getDataEffectText(
 export function getMergeCheckNotice(result: BeforeMergeResult | null) {
   switch (getCalculationWarning(result)) {
     case "OUT_OF_DATE":
-      return "This check is out of date. Check again to refresh the results.";
+      return "The pre-merge schema checks are out of date. Check again to refresh the results.";
     case "UNKNOWN":
-      return "Could not confirm whether data changed after this check.";
+      return "Infrahub could not confirm whether data changed since the last pre-merge schema checks. Check again to refresh the results.";
     case "DATA_CHANGED":
-      return "Data changed since the calculation. Check again to refresh the results.";
+      return "Data changed since the last pre-merge schema checks. Check again to refresh the results.";
     default:
       return null;
   }

@@ -650,12 +650,12 @@ MERGE_FAILED_TEXT = (
     "and merge again."
 )
 STEP_FAILED_TEXT = (
-    "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
+    "Failed to merge branch 'feature': the schema revision 'testcar_color_add' (version 2) failed in the "
     "migration node.attribute.add on schema/TestCar/color. The merge was rolled back and the default branch is "
     "unchanged. Fix the cause and merge again."
 )
 STEP_FAILED_NOT_ROLLED_BACK_TEXT = (
-    "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
+    "Failed to merge branch 'feature': the schema revision 'testcar_color_add' (version 2) failed in the "
     "migration node.attribute.add on schema/TestCar/color. The merge could not be rolled back. An administrator "
     "runs `infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover."
 )
@@ -669,9 +669,9 @@ MERGE_FAILED_NOT_ROLLED_BACK_TEXT = (
 )
 CONSTRAINT_REFUSAL_TEXT = (
     "Cannot merge because data constraints failed. "
-    "See the pre-merge results on the source branch for details you have permission to view."
+    "Review the pre-merge schema checks on the source branch for details you have permission to view."
 )
-SCHEMA_CHANGE_REFUSAL_TEXT = "Schema change 'testcar_color_add' (version 2): refused"
+SCHEMA_CHANGE_REFUSAL_TEXT = "Schema revision 'testcar_color_add' (version 2): refused"
 
 
 def _stored_application(

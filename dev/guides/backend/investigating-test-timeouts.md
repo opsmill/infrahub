@@ -64,6 +64,33 @@ Then find out what kind of cost it is:
   first run is slow, Neo4j spends the time on planning and compiling the query, not on reading data. Less
   test data does not help then. A deployment also prepares each new query text, so report it as a product
   problem.
+- **A query that repeats thousands of times**: pass `CountingInfrahubDatabase.from_db(db=db)` from
+  `backend/tests/helpers/db_query_counter.py` to the slow step in place of `db`, and print its `query_counts`. Look
+  for a loop that writes a whole schema again. Each repeat is fast, so only the count shows it.
+
+### Compare the durations of many runs
+
+When a test passes in most runs, list its durations in the last runs of `develop` before you study one log. A
+phase is in the log only when it is one of the 20 slowest phases of its job:
+
+```bash
+JOB=<part of the job name> TEST=<test name>
+gh run list --workflow ci.yml --branch develop --limit 20 --json databaseId -q '.[].databaseId' |
+  while read -r run; do
+    gh api --paginate "repos/opsmill/infrahub/actions/runs/$run/jobs?per_page=100" \
+      -q ".jobs[] | select(.conclusion != null and (.name | contains(\"$JOB\"))) | .id"
+  done |
+  while read -r job; do
+    gh api --allow-escape-sequences "repos/opsmill/infrahub/actions/jobs/$job/logs" |
+      grep -oE "[0-9.]+s (setup|call) .*$TEST.*" | sed "s/^/$job /"
+  done
+```
+
+- **Durations spread evenly**: the speed or the load of the runner explains them. Reduce the work of the test.
+- **Two distinct speeds**: most runs are close together, a few are several times slower, and nothing is in
+  between. When the other tests of a slow job take their usual time, a slow query plan is the likely cause. The CI
+  log holds no query plans, so continue with
+  [Reproduce a plan for the emptied graph](#reproduce-a-plan-for-the-emptied-graph).
 
 ### Compare attempts
 
@@ -117,17 +144,51 @@ graph has when it plans the query:
 drops every cached plan:
 
 - A full write of the core schema through `load_schema_to_db`, outside a transaction, refreshes the
-  statistics by itself. A write with `limit` or with a schema diff does not.
-- Call `refresh_planner_statistics` before the first read when a test or a fixture fills a large graph
-  in another way. When it writes the graph in a transaction, call it after the commit, because the
-  statistics leave out uncommitted changes. Do not call it after a small write.
+  statistics by itself. A write of a schema without the core schema, a write with `limit` and a write with a
+  schema diff do not.
+- Call `refresh_planner_statistics` before the first read when a test or a fixture fills the graph in
+  another way: with a large dataset, or with the internal schema without the core schema. When it
+  writes the graph in a transaction, call it after the commit, because the statistics leave out
+  uncommitted changes. Do not call it after a write of a few kinds or nodes.
 - Do not set the interpreted operator engine of Neo4j to save compilation time: a query can then return
   a different result.
 
-When a test that reads the full core schema times out in some CI runs and passes in others, look for a
-write that fills the graph without a refresh. Which plan the test gets depends on the tests that ran
-before it on the same worker, so a local run of one module rarely shows the problem. For the same
-reason, measure a change to how plans are cached on every shard in CI, at least twice.
+When a test times out in some CI runs and passes in others, look for a write that fills the graph
+without a refresh. Which plan the test gets depends on the tests that ran before it on the same worker, and
+on when Neo4j last sampled the indexes in the background, so a local run rarely shows the problem. For the
+same reason, measure a change to how plans are cached on every shard in CI, at least twice.
+
+### Reproduce a plan for the emptied graph
+
+To get the slow plan in every run, sample the indexes while the graph is empty and stop Neo4j from sampling them
+again. Make both of these temporary changes, and do not commit them. With only the second one, Neo4j can sample
+the indexes again during the write, and the test then stays fast:
+
+1. Add `"NEO4J_db_index__sampling_background__enabled": "false"` to the settings that the
+   `neo4j_query_planning_settings` fixture in `backend/tests/conftest.py` returns.
+2. Call `refresh_planner_statistics` right before the first schema write of the test:
+
+```python
+await refresh_planner_statistics(db=db)
+await registry.schema.load_schema_to_db(db=db, branch=default_branch, schema=schema_branch)
+```
+
+Run the test with and without these changes, one run at a time, with `-n 0 --durations=0`.
+
+- **Several times slower with the changes**: the test depends on a refresh that it does not make. Fix it as
+  described below.
+- **The same speed**: the statistics of the emptied graph are not the cause. Return to
+  [Locate the time spent](#locate-the-time-spent).
+
+### Fix a test that gets a plan for the emptied graph
+
+1. Call `refresh_planner_statistics` right after the first write that fills the graph, and keep this call.
+2. Remove the repeats of the slow query. A test that writes a whole schema again after a change of one kind
+   passes that kind as `limit`, as described in
+   [Keep a component test cheap](choosing-tests.md#keep-a-component-test-cheap).
+3. Run the test again with the two temporary changes. It now takes about as long as without them.
+4. Undo the temporary changes.
+5. Disable each step of the tested code in turn, and check that the test fails for the same steps as before.
 
 ## Avoid wrong conclusions about a saving
 

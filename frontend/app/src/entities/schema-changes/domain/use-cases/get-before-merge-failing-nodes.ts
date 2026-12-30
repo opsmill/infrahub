@@ -34,7 +34,7 @@ export const getBeforeMergeFailingNodes: GetBeforeMergeFailingNodes = async ({
   const page = data ? mapToBeforeMergeFailingNodes(data) : null;
   if (page?.resultId !== resultId) throw new BeforeMergeResultReplacedError();
   if (!page.failingNodes) {
-    throw new Error("The check of the merge no longer has this validation. Check again.");
+    throw new Error("The pre-merge schema checks no longer include this validation. Check again.");
   }
   return page.failingNodes;
 };

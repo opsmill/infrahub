@@ -8,7 +8,7 @@ import type { OperationOnMain } from "@/entities/schema-changes/domain/rules/bef
 import { getOperationPath } from "@/entities/schema-changes/domain/rules/schema-operation";
 import { PagedFailingObjects } from "@/entities/schema-changes/ui/paged-failing-objects";
 import {
-  formatEnumValue,
+  getLeftOutReason,
   getMigrationLabel,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
@@ -17,6 +17,7 @@ import { LoadedMigrationList } from "@/entities/schema-changes/ui/schema-change-
 export interface MergeOperationLocation {
   branchName: string;
   targetLabel: string;
+  mainBranchName: string;
   historical?: boolean;
   resultId: string;
   step: BeforeMergeStep;
@@ -38,24 +39,28 @@ export function MergeOperationDetails({ location, result, operation }: MergeOper
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h4 id={headingId} className="text-sm font-medium">
         On {target}
-        {location.historical && " at last check"}
+        {location.historical && " at the last check"}
       </h4>
 
       {result.state === "NOT_CHECKED" && (
         <p className="text-sm text-foreground-muted">
-          Not checked against {target}: the merge would be refused before this operation.
+          Not checked because the merge would stop before this operation.
         </p>
       )}
 
       {result.leftOut && (
         <p className="text-sm">
-          The merge would leave this operation out on {target}:{" "}
-          <span className="text-foreground-muted">{formatEnumValue(result.leftOut.reason)}</span>
+          The merge would leave this operation out.{" "}
+          <span className="text-foreground-muted">
+            {getLeftOutReason(result.leftOut.reason, location.mainBranchName)}
+          </span>
         </p>
       )}
 
       {incomplete && result.state !== "NOT_CHECKED" && (
-        <p className="text-sm text-foreground-muted">Only part of this check is available.</p>
+        <p className="text-sm text-foreground-muted">
+          Only some pre-merge schema check results are available.
+        </p>
       )}
 
       {result.failedValidations.map((validation) => (

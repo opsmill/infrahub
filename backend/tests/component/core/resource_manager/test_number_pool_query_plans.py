@@ -23,6 +23,7 @@ from infrahub.core.query.resource_manager import (
 )
 from infrahub.pools.scope import Division, division_element_path
 from tests.helpers.number_pool import SCOPED_ATTRIBUTE_NAME, SCOPED_DEVICE, scoped_pool
+from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators, operators_comparing
 
 if TYPE_CHECKING:
@@ -86,7 +87,11 @@ CASES = [
 class TestNumberPoolQueryPlans:
     @pytest.fixture(scope="class")
     async def pool(self, db: InfrahubDatabase, scoped_schema_scope_class: None) -> CoreNumberPool:
-        return await scoped_pool(db=db, name="vlan-per-site-and-role", allocation_scope=["site", "role"])
+        pool = await scoped_pool(db=db, name="vlan-per-site-and-role", allocation_scope=["site", "role"])
+        # With index statistics from the data of an earlier test, Neo4j can join two index reads with a `Distinct` on
+        # every variable, the list of branches included.
+        await refresh_planner_statistics(db=db)
+        return pool
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CASES])
     async def test_no_row_is_compared_on_the_list_of_branches(

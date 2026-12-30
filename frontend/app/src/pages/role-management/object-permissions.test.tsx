@@ -128,9 +128,9 @@ describe("Object permissions page", () => {
     const component = await renderPage(installationType);
 
     // THEN
-    await expect.element(component.getByText("All nodes", { exact: true })).toBeVisible();
-    await expect.element(component.getByText("Nodes their groups own")).toBeVisible();
-    await expect.element(component.getByText("Nodes without owners")).toBeVisible();
+    await expect.element(component.getByText("All objects", { exact: true })).toBeVisible();
+    await expect.element(component.getByText("Objects their groups own")).toBeVisible();
+    await expect.element(component.getByText("Objects without owners")).toBeVisible();
     const headers = component
       .getByRole("button", { name: /^(Action|Applies to|Decision|Roles)$/ })
       .elements()
@@ -144,7 +144,7 @@ describe("Object permissions page", () => {
     await component.getByRole("button", { name: "Applies to" }).click();
     await component.getByRole("menuitem", { name: "Filter" }).click();
     await component.getByRole("button", { name: "select nodes" }).click();
-    await component.getByRole("option", { name: "Nodes without owners" }).click();
+    await component.getByRole("option", { name: "Objects without owners" }).click();
 
     // WHEN
     await component.getByRole("button", { name: "Apply" }).click();
@@ -154,7 +154,7 @@ describe("Object permissions page", () => {
       .poll(() => vi.mocked(useObjects).mock.lastCall?.[0].filters)
       .toEqual([{ name: "applies_to__value", value: "objects_without_owners" }]);
     await expect
-      .element(component.getByRole("row", { name: /Applies to.*Nodes without owners/ }))
+      .element(component.getByRole("row", { name: /Applies to.*Objects without owners/ }))
       .toBeVisible();
   });
 

@@ -69,7 +69,7 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
         name="first_step",
         fail_at=fail_after_the_save_of_a_step(failing_step=1),
         expected_message=(
-            "Failed to merge branch 'widget-finish': the schema change "
+            "Failed to merge branch 'widget-finish': the schema revision "
             "'testingwidget_description_update_and_1_more' (version 2) failed in the save of the schema. The merge "
             "was rolled back and the default branch is unchanged. Fix the cause and merge again."
         ),
@@ -80,7 +80,7 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
         name="second_step",
         fail_at=fail_after_the_save_of_a_step(failing_step=2),
         expected_message=(
-            "Failed to merge branch 'widget-finish': the schema change "
+            "Failed to merge branch 'widget-finish': the schema revision "
             "'testingwidget_description_update_and_1_more' (version 3) failed in the save of the schema. The merge "
             "was rolled back and the default branch is unchanged. Fix the cause and merge again."
         ),

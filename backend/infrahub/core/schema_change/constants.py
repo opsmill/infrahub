@@ -53,8 +53,7 @@ SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
 """The namespace of the lock that the apply of a staged schema change holds on its branch until it ends."""
 
 SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard, or retry with force set to true."
+    "Branch '{branch}' has a staged schema. Apply or discard the staged schema, or retry with force set to true."
 )
 """The refusal of a schema load or a dropdown or enum change of a branch that holds a staged schema change.
 
@@ -62,20 +61,17 @@ It names no detail of the staged schema change, which the refused user may not b
 """
 
 SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard before you merge the branch."
+    "Branch '{branch}' has a staged schema. Apply or discard the staged schema before you merge the branch."
 )
 """The refusal of a merge of a branch that holds a staged schema change."""
 
 SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard before you merge the proposed change."
+    "Branch '{branch}' has a staged schema. Apply or discard the staged schema before you merge the proposed change."
 )
 """The refusal of a merge of a proposed change whose source branch holds a staged schema change."""
 
 SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR = (
-    "An apply of the schema change staged on branch '{branch}' was running when this request ran, and has ended since. "
-    "Retry the request."
+    "The apply on branch '{branch}' ended during this request. Retry the request."
 )
 """The refusal of a request whose write found a running apply of the staged schema change that no longer runs."""
 
@@ -113,17 +109,17 @@ SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = (
     "The apply was cancelled before it changed the schema of the branch. Apply again when you are ready."
 )
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = (
-    "The impact of the staged schema change could not be calculated. Read the error in the task log, then apply again."
+    "Infrahub could not calculate the impact of the staged schema. Read the error in the task log, then apply again."
 )
 SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR = (
-    "The schema change staged on branch '{branch}' was replaced after the apply was requested. "
-    "Read the staged schema change of the branch again, and review it before you apply it."
+    "The staged schema on branch '{branch}' was replaced after the apply was requested. "
+    "Review the new staged schema before you apply it."
 )
 """The refusal of an apply whose branch holds another staged schema change than the one the request named."""
 
 SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (
     "The records of the apply were ended or deleted before its update started, so the schema of the branch was not "
-    "changed. Read the staged schema change of the branch again, then apply it if it is still staged."
+    "changed. Check which schema is staged on the branch before trying again."
 )
 
 SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS = 5

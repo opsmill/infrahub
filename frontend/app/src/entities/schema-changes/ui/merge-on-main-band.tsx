@@ -107,7 +107,7 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
           Loading pre-merge schema checks for {main}…
         </div>
       );
-      label = "Loading check…";
+      label = "Loading checks…";
     }
     return (
       <MergeOverview
@@ -186,8 +186,8 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
             role: "status" as const,
             text: (
               <>
-                No new check started{" "}
-                <Explanation label="Why no new check started">
+                No new pre-merge schema checks started{" "}
+                <Explanation label="Why no new pre-merge schema checks started">
                   {getCheckNotStartedReason(here)}
                 </Explanation>
               </>
@@ -224,7 +224,7 @@ export function MergeOnMainBand({ branchName, rebaseAction }: MergeOnMainBandPro
             isReadingVerdict
               ? "Reading the remaining pre-merge schema check results…"
               : unconfirmed
-                ? `The last check passed, but the staged schema on ${branchName} could not be verified`
+                ? `The pre-merge schema checks passed, but Infrahub could not verify whether ${branchName} has a staged schema`
                 : getMergeCheckTitle(displayState, displayState === state ? result : null, main)
           }
           badge={warning === "OUT_OF_DATE" && <OutOfDateText here={here} mainBranchName={main} />}

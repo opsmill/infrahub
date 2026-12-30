@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from infrahub.config import InfrahubSize
@@ -15,6 +15,8 @@ from infrahub.prefect_server.retention import (
 from infrahub.redis_connection import build_cache_connection_string
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from infrahub.config import CacheSettings, Settings, WorkflowSettings
     from infrahub.task_manager.settings import TaskManagerRetentionSettings, TaskManagerSettings
 
@@ -41,15 +43,15 @@ TASK_RUN_RECORDER_READ_BATCH_SIZE = "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_R
 TASK_RUN_RECORDER_BATCH_SIZE = "PREFECT_SERVER_SERVICES_TASK_RUN_RECORDER_BATCH_SIZE"
 TRIGGERS_READ_BATCH_SIZE = "PREFECT_SERVER_SERVICES_TRIGGERS_READ_BATCH_SIZE"
 
-# A discrete connection setting of Prefect's Redis messaging replaces the URL only when no URL is set, so each one counts as set by the operator.
-REDIS_MESSAGING_CONNECTION = (
-    "PREFECT_REDIS_MESSAGING_HOST",
-    "PREFECT_REDIS_MESSAGING_PORT",
-    "PREFECT_REDIS_MESSAGING_DB",
-    "PREFECT_REDIS_MESSAGING_USERNAME",
-    "PREFECT_REDIS_MESSAGING_PASSWORD",
-    "PREFECT_REDIS_MESSAGING_SSL",
-)
+REDIS_MESSAGING_HOST = "PREFECT_REDIS_MESSAGING_HOST"
+REDIS_MESSAGING_DB = "PREFECT_REDIS_MESSAGING_DB"
+# Each of these settings with the cache setting that gives the same detail of the connection.
+REDIS_MESSAGING_CACHE_SETTINGS = {
+    "PREFECT_REDIS_MESSAGING_PORT": "cache.port",
+    "PREFECT_REDIS_MESSAGING_USERNAME": "cache.username",
+    "PREFECT_REDIS_MESSAGING_PASSWORD": "cache.password",
+    "PREFECT_REDIS_MESSAGING_SSL": "cache.tls_enabled",
+}
 
 # Events that carry more related resources than the task manager accepts close its event stream, and an event of a large diff carries hundreds.
 EVENTS_MAXIMUM_RELATED_RESOURCES_DEFAULT = 500
@@ -122,6 +124,7 @@ class DerivedVariable:
     Attributes:
         setting: The Infrahub setting the value comes from, or None for a value that Infrahub fixes.
         also_replaced_by: Other Prefect variables that replace this one when a Prefect source sets them.
+        overrides: Other Prefect variables that Prefect ignores while this one is set, each with what Infrahub uses instead.
 
     """
 
@@ -129,6 +132,7 @@ class DerivedVariable:
     value: str
     setting: str | None = None
     also_replaced_by: tuple[str, ...] = ()
+    overrides: Mapping[str, str] = field(default_factory=dict)
 
 
 def _workflow_variables(workflow: WorkflowSettings) -> list[DerivedVariable]:
@@ -168,6 +172,14 @@ def _batch_size_variables(size: InfrahubSize) -> list[DerivedVariable]:
     ]
 
 
+def _overridden_by_messaging_url(cache: CacheSettings) -> dict[str, str]:
+    """Return the settings that Prefect would apply to its default server, localhost, if Infrahub did not set the URL."""
+    return {REDIS_MESSAGING_DB: f"database {MESSAGING_REDIS_DATABASE}"} | {
+        name: "cache.url" if cache.url is not None else setting
+        for name, setting in REDIS_MESSAGING_CACHE_SETTINGS.items()
+    }
+
+
 def _distributed_variables(cache: CacheSettings) -> list[DerivedVariable]:
     setting = "task_manager.distributed"
     return [
@@ -181,7 +193,8 @@ def _distributed_variables(cache: CacheSettings) -> list[DerivedVariable]:
             name=REDIS_MESSAGING_URL,
             value=build_cache_connection_string(cache=cache, database=MESSAGING_REDIS_DATABASE),
             setting="cache",
-            also_replaced_by=REDIS_MESSAGING_CONNECTION,
+            also_replaced_by=(REDIS_MESSAGING_HOST,),
+            overrides=_overridden_by_messaging_url(cache=cache),
         ),
         DerivedVariable(
             name=DOCKET_URL,

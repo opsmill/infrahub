@@ -2712,7 +2712,7 @@ BRANCH_ROLLED_BACK = "branch-rolled-back"
 BRANCH_MERGED_AND_DELETED = "branch-merged-and-deleted"
 BRANCH_WAITING_FOR_ITS_REBASE = "branch-waiting-for-its-rebase"
 BRANCH_NEVER_MERGED = "branch-never-merged"
-REFUSAL_ERROR = "The merge of the branch was refused: the schema change 'testcar_color_update' (version 2) fails"
+REFUSAL_ERROR = "The merge of the branch was refused: the schema revision 'testcar_color_update' (version 2) fails"
 FAILURE_ERROR = "Failed to merge branch 'branch-failed': the final check failed"
 
 

@@ -36,6 +36,14 @@ import { Col, Row } from "@/shared/components/container";
 
 **Why**: Consistent layout primitives, less repetition, easier to maintain.
 
+Keep flex classes on a semantic element (`header`, `nav`, `ul`, `li`), because `Row` and `Col` render a
+`div`.
+
+## Long text in a row
+
+Give the fixed parts of a row or list item, such as icons, badges and labels, `shrink-0`. Truncate long
+user text with `min-w-0 truncate`, and put the full text in its `title`.
+
 ## classNames Utility
 
 ```tsx
@@ -46,6 +54,7 @@ className={classNames("base", isActive && "active", className)}
 
 Use for: conditionals, CVA merging, className prop override.
 Skip for: static class strings.
+Do not build a class string with concatenation or a template literal.
 
 ## CVA (Class Variance Authority)
 

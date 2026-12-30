@@ -7,7 +7,12 @@ import pytest
 
 from infrahub.config import Settings
 from infrahub.prefect_plugin.sources import PrefectSources, UnknownPrefectVariableError
-from infrahub.prefect_plugin.variables import REDIS_MESSAGING_CONNECTION, derive_prefect_variables
+from infrahub.prefect_plugin.variables import (
+    REDIS_MESSAGING_CACHE_SETTINGS,
+    REDIS_MESSAGING_DB,
+    REDIS_MESSAGING_HOST,
+    derive_prefect_variables,
+)
 from tests.helpers.task_manager_retention import (
     EVENT_RETENTION_OVERRIDES,
     EVENTS_RETENTION_PERIOD,
@@ -121,7 +126,9 @@ REDIS_SOURCE_TEST_CASES: list[RedisSourceTestCase] = [
 REDIS_VARIABLES = (
     "PREFECT_REDIS_MESSAGING_URL",
     "PREFECT_REDIS_MESSAGING_PUBLISHER_BATCH_SIZE",
-    *REDIS_MESSAGING_CONNECTION,
+    REDIS_MESSAGING_HOST,
+    REDIS_MESSAGING_DB,
+    *REDIS_MESSAGING_CACHE_SETTINGS,
 )
 
 
@@ -248,5 +255,7 @@ def test_every_variable_that_infrahub_derives_is_a_setting_of_the_installed_pref
     derived = derive_prefect_variables(settings=settings, events_retention_set_in_prefect=False)
 
     PrefectSources.read().check(
-        variables=[name for variable in derived for name in (variable.name, *variable.also_replaced_by)]
+        variables=[
+            name for variable in derived for name in (variable.name, *variable.also_replaced_by, *variable.overrides)
+        ]
     )

@@ -290,7 +290,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
 
         assert attempt.state.is_failed()
         assert attempt.state.message == (
-            "Schema change 'testingwidget_name_update_and_1_more' (version 2): The validation "
+            "Schema revision 'testingwidget_name_update_and_1_more' (version 2): The validation "
             "attribute.parameters.max_length.update of the attribute 'name' of 'TestingWidget' failed for 1 object. "
             "Cause: the change of 'parameters.max_length' on the attribute 'name' of 'TestingWidget'.\n"
             "Fix the objects that fail these validations, and merge again."
@@ -322,7 +322,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
         assert attempt.state.is_failed()
         assert attempt.state.message == (
             "Cannot merge because data constraints failed. "
-            "See the pre-merge results on the source branch for details you have permission to view."
+            "Review the pre-merge schema checks on the source branch for details you have permission to view."
         )
         assert attempt.proposed_change_state_before == "merging"
         assert await _proposed_change_state(db=db, proposed_change_id=attempt.proposed_change_id) == "open"
@@ -344,7 +344,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
 
         assert attempt.state.is_failed()
         assert attempt.state.message == (
-            "Failed to merge branch 'widget-color': the schema change 'testingwidget_color_add' (version 2) failed "
+            "Failed to merge branch 'widget-color': the schema revision 'testingwidget_color_add' (version 2) failed "
             "in the migration node.attribute.add on schema/TestingWidget/color. The merge was rolled back and the "
             "default branch is unchanged. Fix the cause and merge again."
         )

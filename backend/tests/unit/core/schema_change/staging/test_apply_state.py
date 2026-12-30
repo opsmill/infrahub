@@ -199,24 +199,24 @@ UNFINISHED_APPLY_TEXT_CASES: list[UnfinishedApplyTextCase] = [
     UnfinishedApplyTextCase(
         name="running",
         state=StagedApplyState.RUNNING,
-        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. Wait until the apply task ends, then retry.",
+        expected=f"Infrahub is applying the staged schema on branch '{BRANCH_NAME}'. Wait until the apply task ends, then retry.",
     ),
     UnfinishedApplyTextCase(
         name="stopped",
         state=StagedApplyState.STOPPED,
-        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+        expected=f"The apply of the staged schema on branch '{BRANCH_NAME}' stopped. "
         f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back.",
     ),
     UnfinishedApplyTextCase(
         name="stopped_without_lock",
         state=StagedApplyState.STOPPED_WITHOUT_LOCK,
-        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+        expected=f"The apply of the staged schema on branch '{BRANCH_NAME}' stopped, "
         f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back.",
     ),
     UnfinishedApplyTextCase(
         name="left_running",
         state=StagedApplyState.LEFT_RUNNING,
-        expected=f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as "
+        expected=f"An earlier apply of the staged schema on branch '{BRANCH_NAME}' is still recorded as "
         f"running, but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' "
         "to roll it back.",
     ),

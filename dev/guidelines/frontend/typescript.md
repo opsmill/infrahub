@@ -49,6 +49,9 @@ if (isUserData(response)) {
 }
 ```
 
+A test may use `as` for a double whose type it cannot build in full, such as a mocked query or mutation
+result. Build domain data with the `tests/fake/` generators instead.
+
 ### `optional?.x!` is always wrong
 
 `?.` says "this might be undefined" and `!` says "this is definitely defined" — they contradict on the same expression. The `!` silences the compiler but leaves the runtime trap. Fix by narrowing first:
@@ -141,7 +144,8 @@ Resolve each remaining hit (or explicitly note it as out-of-scope in the PR desc
 Follow [Constants and literals](../constants.md) when creating or reusing values that encode a rule.
 
 - Module-level: `SCREAMING_SNAKE_CASE`
-- Object/array constants: `PascalCase` with `as const`
+- Enum-like value sets and lookup tables: `SCREAMING_SNAKE_CASE` with `as const`
+- Value sets generated from the GraphQL schema: keep the `PascalCase` name that the generator gives them
 
 ## The TypeScript gate is `betterer`, not `tsc`
 

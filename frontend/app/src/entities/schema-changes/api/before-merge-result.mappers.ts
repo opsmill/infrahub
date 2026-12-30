@@ -79,7 +79,10 @@ export function mapToBeforeMergeResult(wire: ResultWire): BeforeMergeResult {
     error: wire.error ?? null,
     task_id: wire.task_id ?? null,
     refusals: wire.refusals.map((message) =>
-      message.includes("SchemaChangeStagedApply") && message.includes("SchemaChangeStagedDiscard")
+      message.endsWith(
+        "has a staged schema. Apply or discard the staged schema before you merge the branch."
+      ) ||
+      (message.includes("SchemaChangeStagedApply") && message.includes("SchemaChangeStagedDiscard"))
         ? { kind: "STAGED_SCHEMA" }
         : { kind: "OTHER", message }
     ),

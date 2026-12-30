@@ -176,7 +176,7 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
 
         # Each direction refuses its own schema change with the same line, which the refusal lists once.
         refusal = (
-            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
+            "Schema revision 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
             "'TestingCar'. Remove it on the branch, or rename it on the branch."
         )
         assert messages == [refusal]

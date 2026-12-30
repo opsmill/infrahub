@@ -31,6 +31,10 @@ The current branch lives in the URL, and the default branch is represented by th
 branch parameter — so its pages keep clean, shareable URLs. Writing the branch means writing that
 parameter; there is no separate client-side store to keep in step.
 
+A request without branch context goes to the default branch, so do not look up the default branch only
+to send it with a request. Pass the branch context when a request must run on the user's current branch,
+which can differ from the default branch.
+
 ## A branch being deleted
 
 A deletion runs as a background task. The server keeps listing the branch until that task sets its

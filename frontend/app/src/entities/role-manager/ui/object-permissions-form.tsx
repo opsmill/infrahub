@@ -153,7 +153,7 @@ export const ObjectPermissionForm = ({
           name={APPLIES_TO_ATTRIBUTE}
           label="Applies to"
           defaultValue={defaultValues.applies_to}
-          description="Limit the permission to nodes by their owners."
+          description="Limit the permission to objects by their owners."
           items={objectPermissionAppliesTo}
           rules={{ required: true, validate: { required: isRequired } }}
         />

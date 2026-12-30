@@ -5,6 +5,7 @@ import re
 import time
 from subprocess import CalledProcessError  # noqa: S404 - the error a failed command in a container raises
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import pytest
 from infrahub_sdk.testing.docker import TestInfrahubDockerClient
@@ -46,7 +47,6 @@ RUNS_DELETED_BEFORE_THE_CLEANUP = 2000
 RUNS_AFTER_THE_DELETED_ONES = 20
 # Small enough that a runs table of the test's inserted runs is measured from a sample of its pages.
 EXACT_MEASURE_PAGES = 100
-FILLER_LOG_NAME = "task-history-cleanup-test-filler"
 REFUSE_REWRITE_FUNCTION = "task_history_cleanup_test_refuse_rewrite"
 REFUSE_REWRITE_INDEX = "task_history_cleanup_test_refuse_rewrite_index"
 REFUSED_REWRITE_LOG_NAME = "task-history-cleanup-test-refused-rewrite"
@@ -121,21 +121,21 @@ async def main(time_limit_milliseconds, tables):
 asyncio.run(main(time_limit_milliseconds=int(sys.argv[1]), tables=tuple(sys.argv[2:])))
 """
 
-_INSERT_FILLER_LOGS_SCRIPT = f"""
+_INSERT_FILLER_LOGS_SCRIPT = """
 import asyncio, sys
 from datetime import UTC, datetime
 import sqlalchemy as sa
 from prefect.server.database import provide_database_interface
 
-async def main(logs):
+async def main(name, logs):
     db = provide_database_interface()
     now = datetime.now(UTC)
-    row = {{"name": "{FILLER_LOG_NAME}", "level": 20, "message": "x" * 500, "timestamp": now}}
+    row = {"name": name, "level": 20, "message": "x" * 500, "timestamp": now}
     async with db.session_context(begin_transaction=True) as session:
         await session.execute(sa.insert(db.Log), [row] * logs)
     print(logs)
 
-asyncio.run(main(logs=int(sys.argv[1])))
+asyncio.run(main(name=sys.argv[1], logs=int(sys.argv[2])))
 """
 
 _SEED_LOCKED_RUN_SCRIPT = f"""
@@ -381,7 +381,6 @@ _ALL_TABLE_NAMES = f"ARRAY[{', '.join(f"'{table}'" for table in TASK_HISTORY_TAB
 _FILE_NODES_QUERY = (
     f"SELECT relname || '=' || relfilenode FROM pg_class WHERE relkind = 'r' AND relname = ANY({_ALL_TABLE_NAMES})"  # noqa: S608
 )
-_DELETE_FILLER_LOGS_QUERY = f"DELETE FROM log WHERE name = '{FILLER_LOG_NAME}'"  # noqa: S608
 _LOG_LOCK_QUERY = (
     "SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid) "  # noqa: S608
     f"WHERE application_name = '{LOG_LOCK_HOLDER}' AND relation = 'log'::regclass AND granted"
@@ -492,11 +491,19 @@ def _free_most_of_the_runs_table(compose: InfrahubDockerCompose) -> None:
 
 
 def _free_most_of_the_log_table(compose: InfrahubDockerCompose) -> None:
-    """Insert and delete filler logs that take three times the space the log table already takes."""
+    """Insert filler logs that take three times the space the log table already takes, and delete all but the last one.
+
+    The kept log is stored after the deleted ones, so a vacuum cannot cut the space they freed off the end of the table.
+    """
     [log_bytes] = _query_task_manager_database(compose=compose, query="SELECT pg_relation_size('log')")
     logs = max(1000, 3 * int(log_bytes) // FILLER_LOG_BYTES)
-    _python_in_task_manager(compose=compose, script=_INSERT_FILLER_LOGS_SCRIPT, arguments=(str(logs),))
-    assert _query_task_manager_database(compose=compose, query=_DELETE_FILLER_LOGS_QUERY) == [f"DELETE {logs}"]
+    name = f"task-history-cleanup-test-filler-{uuid4()}"
+    _python_in_task_manager(compose=compose, script=_INSERT_FILLER_LOGS_SCRIPT, arguments=(name, str(logs + 1)))
+    deleted = _query_task_manager_database(
+        compose=compose,
+        query=f"DELETE FROM log WHERE name = '{name}' AND ctid < (SELECT max(ctid) FROM log WHERE name = '{name}')",  # noqa: S608 - a name of the test's own
+    )
+    assert deleted == [f"DELETE {logs}"]
 
 
 def _rewrite_outcomes(stdout: str) -> dict[str, list[str]]:

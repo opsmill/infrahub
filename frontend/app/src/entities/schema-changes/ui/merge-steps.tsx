@@ -63,17 +63,17 @@ function MergeStep({
     if (checkStateLabel) return checkStateLabel;
     if (!result) return "Not checked yet";
     if (result.status === SchemaChangeImpactStatus.FAILED) return "The checks could not finish";
-    if (!steps) return "Awaiting check result";
+    if (!steps) return "Waiting for pre-merge schema checks";
     if (result.steps.items.length < result.steps.count) {
       return steps.length
         ? `At least ${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema revision")}`
         : loadingSteps
-          ? "Loading remaining steps…"
-          : "Some steps could not be loaded";
+          ? "Loading remaining schema revisions…"
+          : "Some schema revisions could not be loaded";
     }
     if (!steps.length) {
       return result.refusals.length
-        ? "Merge blocked before this step"
+        ? "The merge is blocked. No schema revisions are listed."
         : `No schema revisions from ${source}`;
     }
     return `${formatNumberDisplay(steps.length)} ${plural(steps.length, "schema revision")}`;

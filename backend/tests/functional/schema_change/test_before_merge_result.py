@@ -94,7 +94,7 @@ class TestBeforeMergeResult(TestInfrahubApp):
             await change.save()
         (error,) = refusal.value.errors
         assert error["message"] == (
-            f"Schema change '{step['summary']}' (version 2): The validation {validation['constraint_name']} "
+            f"Schema revision '{step['summary']}' (version 2): The validation {validation['constraint_name']} "
             "of the attribute 'serial' of 'DcimDevice' failed for 1 object. "
             "Cause: the change of 'optional' on the attribute 'serial' of 'DcimDevice'.\n"
             "Fix the objects that fail these validations, and merge again."

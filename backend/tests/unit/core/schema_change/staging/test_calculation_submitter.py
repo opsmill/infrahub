@@ -34,9 +34,7 @@ BRANCH_TAG = "infrahub.app/branch/device-serials"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 NOT_STARTED_ERROR = "The calculation could not be started."
-NOT_STARTED_MESSAGE = (
-    f"Could not submit the impact calculation of the schema change staged on the branch '{BRANCH_NAME}'."
-)
+NOT_STARTED_MESSAGE = f"Could not start the impact calculation for the staged schema on branch '{BRANCH_NAME}'."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 
@@ -120,8 +118,7 @@ async def test_submission_that_raises_tells_that_the_impact_was_replaced_when_it
         await submission.run()
 
     assert raised.value.message == (
-        f"{NOT_STARTED_MESSAGE} Another request replaced or discarded this impact meanwhile. Query the staged schema "
-        "change of the branch to read its current impact."
+        f"{NOT_STARTED_MESSAGE} Another request replaced or discarded this impact. Check the branch for the latest staged schema and its impact."
     )
     assert (raised.value.is_impact_left_waiting, raised.value.__cause__) == (False, error)
     assert submission.store.failures == []

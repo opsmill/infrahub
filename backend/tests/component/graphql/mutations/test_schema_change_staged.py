@@ -96,7 +96,7 @@ NOT_STARTED_ERROR = "The calculation could not be started."
 NOT_STAGED_SCHEMA_CHANGE_ID = "0b6f2c1e-4d3a-4e5f-9a8b-7c6d5e4f3a2b"
 """The schema change that a request names on a branch that stages none."""
 APPLY_STOPPED_ERROR = (
-    "An apply of the schema change staged on branch '{branch}' stopped before it ended. "
+    "The apply of the staged schema on branch '{branch}' stopped. "
     "Run 'infrahub recover apply {branch}' to roll it back."
 )
 
@@ -298,7 +298,7 @@ WITHOUT_MANAGE_SCHEMA = RefusalCase(
     name="without-manage-schema", requester=Requester.EDITOR, expected_error="You are not allowed to manage the schema"
 )
 NO_STAGED_CHANGE = RefusalCase(
-    name="no-staged-change", staged=False, expected_error="No schema change is staged on branch '{branch}'."
+    name="no-staged-change", staged=False, expected_error="Branch '{branch}' has no staged schema."
 )
 MERGED_BRANCH = RefusalCase(
     name="merged-branch",
@@ -314,7 +314,7 @@ REPLACED = RefusalCase(
     replaced=True,
     expected_error=(
         "The schema change '{schema_change_id}' is not the one staged on branch '{branch}'. "
-        "Read the staged schema change of the branch again, and review it before you apply or discard it."
+        "Review the current staged schema before you apply or discard it."
     ),
 )
 
@@ -461,7 +461,7 @@ class TestSchemaChangeStagedImpactCalculate:
 
         impact = await environment.read_impact(schema_change_id=staged.schema_change_id)
         assert outcome.errors == [
-            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"Could not start the impact calculation for the staged schema on branch '{branch_name}'. "
             "The impact is marked as failed. Try again later."
         ]
         assert outcome.data == {"SchemaChangeStagedImpactCalculate": None}
