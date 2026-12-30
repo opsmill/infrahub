@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
+from graphql import GraphQLError
 from graphql.error.graphql_error import format_error
 
 from infrahub.errors.catalogue import CATALOGUE, EXCEPTION_TO_CODE
@@ -46,12 +47,13 @@ from infrahub.exceptions import (
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from graphql import GraphQLError, GraphQLFormattedError
+    from graphql import GraphQLFormattedError
     from pydantic import BaseModel
 
 
 UNDEFINED_ERROR_CODE = "UNDEFINED_ERROR"
 UNDEFINED_ERROR_HTTP_STATUS = 500
+REFUSED_REQUEST_HTTP_STATUS = 422
 
 # Substring in an AuthorizationError message that signals an expired JWT.
 _EXPIRED_SIGNATURE_MARKER = "Expired Signature"
@@ -156,10 +158,21 @@ def build_catalogue_extensions(exc: BaseException | None) -> dict[str, Any]:
     }
 
 
+def _is_refused_request(error: GraphQLError) -> bool:
+    """Return whether graphql-core refused the request before it executed any field.
+
+    An error raised while a field executes carries the path of that field. A refused request has no path and wraps
+    either nothing or, for a variable value of the wrong type, another GraphQLError.
+    """
+    return error.path is None and (error.original_error is None or isinstance(error.original_error, GraphQLError))
+
+
 def catalogue_error_formatter(error: GraphQLError) -> GraphQLFormattedError:
     """graphql-core ``error_formatter`` that adds catalogue ``code``/``http_status``/``data``."""
     formatted: dict[str, Any] = dict(format_error(error))
     extensions = build_catalogue_extensions(error.original_error)
+    if _is_refused_request(error):
+        extensions["http_status"] = REFUSED_REQUEST_HTTP_STATUS
 
     base_extensions: dict[str, Any] = dict(formatted.get("extensions") or {})
     base_extensions.update(extensions)

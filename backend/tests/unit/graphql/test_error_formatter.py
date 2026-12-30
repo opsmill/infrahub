@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-from graphql import GraphQLError
+from graphql import GraphQLError, build_schema, graphql_sync
 
 from infrahub.errors.catalogue import CATALOGUE
 from infrahub.errors.exceptions import (
@@ -257,6 +257,78 @@ def test_undefined_error_for_missing_original_error_defaults_to_500() -> None:
     extensions = build_catalogue_extensions(None)
     assert extensions["code"] == UNDEFINED_ERROR_CODE
     assert extensions["http_status"] == 500
+
+
+@dataclass(frozen=True)
+class RefusedRequestCase:
+    name: str
+    query: str
+    message: str
+    variables: dict[str, Any] = field(default_factory=dict)
+    operation_name: str | None = None
+
+
+REFUSED_REQUEST_CASES = [
+    RefusedRequestCase(name="syntax_error", query="query {", message="Syntax Error: Expected Name, found <EOF>."),
+    RefusedRequestCase(
+        name="unknown_field", query="query { colour }", message="Cannot query field 'colour' on type 'Query'."
+    ),
+    RefusedRequestCase(
+        name="undeclared_variable", query="query { tag(name: $name) }", message="Variable '$name' is not defined."
+    ),
+    RefusedRequestCase(
+        name="missing_variable",
+        query="query ($name: String!) { tag(name: $name) }",
+        message="Variable '$name' of required type 'String!' was not provided.",
+    ),
+    RefusedRequestCase(
+        name="variable_of_wrong_type",
+        query="query ($name: String!) { tag(name: $name) }",
+        variables={"name": 1},
+        message="Variable '$name' got invalid value 1; String cannot represent a non string value: 1",
+    ),
+    RefusedRequestCase(
+        name="unknown_operation",
+        query='query A { tag(name: "red") }',
+        operation_name="C",
+        message="Unknown operation named 'C'.",
+    ),
+    RefusedRequestCase(
+        name="ambiguous_operation",
+        query='query A { tag(name: "red") } query B { tag(name: "red") }',
+        message="Must provide operation name if query contains multiple operations.",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", REFUSED_REQUEST_CASES, ids=lambda case: case.name)
+def test_catalogue_error_formatter_reports_refused_request_as_client_error(case: RefusedRequestCase) -> None:
+    result = graphql_sync(
+        build_schema("type Query { tag(name: String!): String }"),
+        case.query,
+        variable_values=case.variables,
+        operation_name=case.operation_name,
+    )
+    assert result.errors
+
+    formatted = catalogue_error_formatter(result.errors[0])
+
+    assert formatted["message"] == case.message
+    assert formatted["extensions"] == {"code": UNDEFINED_ERROR_CODE, "http_status": 422, "data": {}}
+
+
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), GraphQLError("boom")], ids=["exception", "graphql_error"])
+def test_catalogue_error_formatter_keeps_resolver_failure_as_server_error(exc: Exception) -> None:
+    def resolve_tag(*_: Any, **__: Any) -> str:
+        raise exc
+
+    result = graphql_sync(build_schema("type Query { tag: String }"), "query { tag }", root_value={"tag": resolve_tag})
+    assert result.errors
+
+    formatted = catalogue_error_formatter(result.errors[0])
+
+    assert formatted["path"] == ["tag"]
+    assert formatted["extensions"] == {"code": UNDEFINED_ERROR_CODE, "http_status": 500, "data": {}}
 
 
 def test_catalogue_error_formatter_preserves_baseline_fields() -> None:
