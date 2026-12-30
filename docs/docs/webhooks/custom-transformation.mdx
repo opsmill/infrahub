@@ -146,7 +146,7 @@ mutation CreateCustomWebhook {
       url: {value: "https://hooks.slack.com/services/XXX/YYY/ZZZ"}
       event_type: {value: "infrahub.node.updated"}
       branch_scope: {value: "default_branch"}
-      transformation: {id: "<transform-id-from-query>"}
+      transformation: {peer: {id: "<transform-id-from-query>"}}
     }
   ) {
     object {

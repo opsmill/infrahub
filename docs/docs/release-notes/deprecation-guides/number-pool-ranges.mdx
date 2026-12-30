@@ -80,8 +80,10 @@ end_range: {value: 1000}
 After:
 
 ```graphql
-ranges: [{start: 100, end: 1000}]
+ranges: {peers: [{start: 100, end: 1000}]}
 ```
+
+On Infrahub 1.12, send the list without `peers`: `ranges: [{start: 100, end: 1000}]`.
 
 In `CoreNumberPoolUpdate` and `CoreNumberPoolUpsert`, `ranges` replaces all the ranges of the pool, so send both bounds. When the old mutation set only one bound, read the stored bounds of the pool first and send the stored value for the other bound.
 
@@ -333,8 +335,10 @@ end_range: {value: 1000}
 After:
 
 ```graphql
-ranges: [{start: 100, end: 1000}]
+ranges: {peers: [{start: 100, end: 1000}]}
 ```
+
+On Infrahub 1.12, send the list without `peers`: `ranges: [{start: 100, end: 1000}]`.
 
 In `CoreNumberPoolUpdate` and `CoreNumberPoolUpsert`, `ranges` replaces all the ranges of the pool, so send both bounds. When the old mutation set only one bound, read the stored bounds of the pool first and send the stored value for the other bound.
 
@@ -387,6 +391,8 @@ For code that sets `start_range.value` or `end_range.value` on an existing pool,
 
 ### In GraphQL
 
+The examples below use the format of Infrahub 1.13, with the ranges in `peers`. On Infrahub 1.12, send the list without `peers`: `ranges: [{start: 100, end: 1000}]`. To change other mutations for 1.13, see [How to migrate GraphQL mutations to Infrahub 1.13](./relationship-input.mdx).
+
 #### Create a pool
 
 **Before:**
@@ -416,7 +422,7 @@ mutation {
       name: {value: "VLAN ID pool"}
       node: {value: "IpamVLAN"}
       node_attribute: {value: "vlan_id"}
-      ranges: [{start: 100, end: 1000}]
+      ranges: {peers: [{start: 100, end: 1000}]}
     }
   ) {
     ok
@@ -424,7 +430,7 @@ mutation {
 }
 ```
 
-A range can leave out `start` or `end`, for example `ranges: [{start: 100}]`. Infrahub then reads the missing bound from the attribute the pool allocates for:
+A range can leave out `start` or `end`, for example `ranges: {peers: [{start: 100}]}`. Infrahub then reads the missing bound from the attribute the pool allocates for:
 
 - A range without a `start` begins at the `min_value` of the attribute, or at `1` when the attribute has no `min_value` or a `min_value` below `1`.
 - A range without an `end` stops at the `max_value` of the attribute, or at the largest number Infrahub supports when the attribute has no `max_value`.
@@ -455,7 +461,7 @@ mutation {
   CoreNumberPoolUpdate(
     data: {
       id: "<POOL-ID>"
-      ranges: [{start: 100, end: 2000}]
+      ranges: {peers: [{start: 100, end: 2000}]}
     }
   ) {
     ok
@@ -465,7 +471,7 @@ mutation {
 
 ### With the Python SDK and in Generators
 
-The SDK takes the same fields as GraphQL. Each range is a dictionary with `start`, `end` and `allocation_weight`, and each of them can be left out.
+The SDK takes `ranges` as a list, without `peers`, for 1.12 and 1.13. Infrahub 1.13 needs a version of the SDK later than 1.25.0. Each range is a dictionary with `start`, `end` and `allocation_weight`, and each of them can be left out.
 
 #### Create a pool
 

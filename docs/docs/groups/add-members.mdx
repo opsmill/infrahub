@@ -66,11 +66,13 @@ mutation AppendMembers {
   CoreStandardGroupUpdate(
     data: {
       hfid: ["<group-name>"],
-      members: [
-        {id: "<existing-member-id>"},
-        {id: "<new-member-id-1>"},
-        {id: "<new-member-id-2>"}
-      ]
+      members: {
+        peers: [
+          {id: "<existing-member-id>"},
+          {id: "<new-member-id-1>"},
+          {id: "<new-member-id-2>"}
+        ]
+      }
     }
   ) {
     ok

@@ -16,8 +16,8 @@ mutation {
     name: {value: "Management IP Pool"},
     default_address_type: {value: "IpamIPAddress"},
     default_prefix_length: {value: 24},
-    resources: [{id: "<IpamIPPrefix-id>"}],
-    ip_namespace: {id: "default"}
+    resources: {peers: [{id: "<IpamIPPrefix-id>"}]},
+    ip_namespace: {peer: {id: "default"}}
   }) {
     ok
     object {

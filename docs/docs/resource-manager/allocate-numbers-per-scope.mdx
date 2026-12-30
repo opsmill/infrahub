@@ -73,7 +73,7 @@ mutation {
       node: {value: "IpamVLAN"}
       node_attribute: {value: "vlan_id"}
       allocation_scope: {value: ["site"]}
-      ranges: [{start: 100, end: 199}]
+      ranges: {peers: [{start: 100, end: 199}]}
     }
   ) {
     ok
@@ -119,7 +119,7 @@ mutation {
   IpamVLANCreate(
     data: {
       name: {value: "users-site-a"}
-      site: {id: "<SITE-A-ID>"}
+      site: {peer: {id: "<SITE-A-ID>"}}
       vlan_id: {from_pool: {id: "<POOL-ID>"}}
     }
   ) {

@@ -184,7 +184,7 @@ All template-related records can be found in the menu under the dedicated sectio
   ```graphql
   mutation {
     TemplateInfraDeviceCreate(
-      data: {template_name: {value: "Template-SwitchModel123"}, device_type: {hfid: ["SwitchModel123"]}}
+      data: {template_name: {value: "Template-SwitchModel123"}, device_type: {peer: {hfid: ["SwitchModel123"]}}}
     ) {
       ok
     }
@@ -226,17 +226,17 @@ Ensure you **reference the device template created in the previous step**. For d
   ```graphql
   mutation {
     CreateTemplateEthernet1: TemplateInfraInterfaceCreate(
-      data: {name: {value: "Ethernet1"}, template_name: {value: "Template-SwitchModel123-Ethernet1"}, device: {hfid: ["Template-SwitchModel123"]}}
+      data: {name: {value: "Ethernet1"}, template_name: {value: "Template-SwitchModel123-Ethernet1"}, device: {peer: {hfid: ["Template-SwitchModel123"]}}}
     ) {
       ok
     }
     CreateTemplateEthernet2: TemplateInfraInterfaceCreate(
-      data: {name: {value: "Ethernet2"}, template_name: {value: "Template-SwitchModel123-Ethernet2"}, device: {hfid: ["Template-SwitchModel123"]}}
+      data: {name: {value: "Ethernet2"}, template_name: {value: "Template-SwitchModel123-Ethernet2"}, device: {peer: {hfid: ["Template-SwitchModel123"]}}}
     ) {
       ok
     }
     CreateTemplateEthernet3: TemplateInfraInterfaceCreate(
-      data: {name: {value: "Ethernet3"}, template_name: {value: "Template-SwitchModel123-Ethernet3"}, device: {hfid: ["Template-SwitchModel123"]}}
+      data: {name: {value: "Ethernet3"}, template_name: {value: "Template-SwitchModel123-Ethernet3"}, device: {peer: {hfid: ["Template-SwitchModel123"]}}}
     ) {
       ok
     }
@@ -290,7 +290,7 @@ Heading back to the main menu we will create a device object.
     ```graphql
     mutation {
       InfraDeviceCreate(
-        data: {object_template: {hfid: ["Template-SwitchModel123"]}, serial: {value: "OWI62IUHQ"}, description: {value: "This is a Core Switch"}}
+        data: {object_template: {peer: {hfid: ["Template-SwitchModel123"]}}, name: {value: "my-device"}, serial: {value: "OWI62IUHQ"}, description: {value: "This is a Core Switch"}}
       ) {
         ok
       }

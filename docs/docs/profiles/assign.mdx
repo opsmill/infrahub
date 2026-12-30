@@ -31,14 +31,14 @@ When you select the Profile, attribute fields are automatically populated with t
 </TabItem>
 <TabItem value="graphql" label="GraphQL">
 
-Pass the Profile's HFID in the `profiles` array:
+Pass the Profile's HFID in the `peers` list of `profiles`:
 
 ```graphql
 mutation {
   <Kind>Create(
     data: {
       name: { value: "<object-name>" }
-      profiles: [{ hfid: ["<profile-name>"] }]
+      profiles: { peers: [{ hfid: ["<profile-name>"] }] }
     }
   ) {
     ok

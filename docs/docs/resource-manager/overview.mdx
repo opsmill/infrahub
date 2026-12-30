@@ -116,7 +116,7 @@ mutation {
 
 ### Relationship resource allocation
 
-Relationship allocation assigns a resource to a relationship while you create an object. Pass `from_pool` with the pool's ID instead of the peer's ID, and Infrahub allocates the value while it creates the object, in the same request.
+Relationship allocation assigns a resource to a relationship while you create an object. In `peer`, pass `from_pool` with the pool's ID instead of the peer's ID, and Infrahub allocates the value while it creates the object, in the same request.
 
 Example: Creating a device with automatic IP allocation:
 
@@ -125,8 +125,10 @@ mutation {
   InfraDeviceCreate(data: {
     name: {value: "spine-01"},
     primary_ip: {
-      from_pool: {
-        id: "<pool-id>"
+      peer: {
+        from_pool: {
+          id: "<pool-id>"
+        }
       }
     }
   }) {
