@@ -1,34 +1,22 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE
 from infrahub.core.migrations.schema.phases import MigrationPhase
+from infrahub.core.schema.derived_kinds import get_kind_with_derived_kinds, get_object_template_kind, get_profile_kind
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 
-from ..query import AttributeMigrationQuery, MigrationBaseQuery
+from ..query import AttributeMigrationQuery
 from ..query.attribute_remove import AttributeRemoveQuery
 from ..query.lineage_set_attribute import LineageSetKeyMigrationQuery, profile_and_template_kinds
-from ..shared import AttributeSchemaMigration
+from ..shared import GenericAttributeMigration
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
+    from infrahub.core.path import SchemaPath
     from infrahub.core.schema import MainSchemaTypes
-    from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.database import InfrahubDatabase
-
-    from ..shared import MigrationInput
-
-
-@dataclass(frozen=True)
-class AttributeRemoveKinds:
-    node_kinds: list[str]
-    """The kinds whose nodes lose the attribute."""
-    kinds_to_ignore: list[str]
-    """The kinds that keep the attribute because they define it themselves."""
 
 
 class NodeAttributeRemoveMigrationQuery01(AttributeMigrationQuery, AttributeRemoveQuery):
@@ -37,56 +25,33 @@ class NodeAttributeRemoveMigrationQuery01(AttributeMigrationQuery, AttributeRemo
 
     def __init__(
         self,
-        migration: AttributeSchemaMigration,
-        new_schema_branch: SchemaBranch | None = None,
+        migration: NodeAttributeRemoveMigration,
         **kwargs: Any,
     ) -> None:
-        """Build the query that removes the attribute from the nodes of the kind and from their profiles and templates.
+        new_schema = migration.new_schema
+        node_kinds = [new_schema.kind]
+        kinds_to_ignore: list[str] = []
+        if isinstance(new_schema, NodeSchema):
+            node_kinds = list(get_kind_with_derived_kinds(node_kind=new_schema.kind))
+        elif isinstance(new_schema, GenericSchema):
+            # Profile and template nodes carry no label of the generic, so each inheriting kind's are selected by name
+            profile_kinds: list[str] = [get_profile_kind(node_kind=new_schema.kind)]
+            template_kinds: list[str] = []
+            for inheriting_kind in new_schema.used_by:
+                if inheriting_kind in migration.kinds_overriding_attribute:
+                    kinds_to_ignore.extend((inheriting_kind, get_object_template_kind(node_kind=inheriting_kind)))
+                else:
+                    profile_kinds.append(get_profile_kind(node_kind=inheriting_kind))
+                    template_kinds.append(get_object_template_kind(node_kind=inheriting_kind))
+            node_kinds += profile_kinds + template_kinds
 
-        Args:
-            new_schema_branch: The schema of the branch after the change, read for the kinds that inherit from a generic.
-
-        Raises:
-            ValueError: When the kind is a generic with inheriting kinds and `new_schema_branch` is not given.
-
-        """
-        attribute_name = migration.previous_attribute_schema.name
-        kinds = self._get_kinds(
-            schema=migration.new_schema, attribute_name=attribute_name, new_schema_branch=new_schema_branch
-        )
         super().__init__(
             migration=migration,
-            attribute_name=attribute_name,
-            node_kinds=kinds.node_kinds,
-            kinds_to_ignore=kinds.kinds_to_ignore,
+            attribute_name=migration.previous_attribute_schema.name,
+            node_kinds=node_kinds,
+            kinds_to_ignore=kinds_to_ignore,
             **kwargs,
         )
-
-    def _get_kinds(
-        self, schema: MainSchemaTypes, attribute_name: str, new_schema_branch: SchemaBranch | None
-    ) -> AttributeRemoveKinds:
-        node_kinds = [schema.kind]
-        kinds_to_ignore: list[str] = []
-        if isinstance(schema, NodeSchema):
-            node_kinds.extend([f"Profile{schema.kind}", f"Template{schema.kind}"])
-        if isinstance(schema, GenericSchema) and schema.used_by:
-            if new_schema_branch is None:
-                raise ValueError(
-                    f"The removal of {schema.kind}.{attribute_name} reads the kinds that inherit from {schema.kind},"
-                    " and it is given no schema"
-                )
-            profile_kinds: list[str] = []
-            template_kinds: list[str] = []
-            for inheriting_kind in schema.used_by:
-                inheriting_schema = new_schema_branch.get_node(name=inheriting_kind, duplicate=False)
-                attribute = inheriting_schema.get_attribute_or_none(name=attribute_name)
-                if attribute and not attribute.inherited:
-                    kinds_to_ignore.extend((inheriting_kind, f"Template{inheriting_kind}"))
-                else:
-                    profile_kinds.append(f"Profile{inheriting_kind}")
-                    template_kinds.append(f"Template{inheriting_kind}")
-            node_kinds.extend([*profile_kinds, *template_kinds])
-        return AttributeRemoveKinds(node_kinds=node_kinds, kinds_to_ignore=kinds_to_ignore)
 
 
 class NodeAttributeRemoveMigrationQuery02(AttributeMigrationQuery, LineageSetKeyMigrationQuery):
@@ -94,29 +59,20 @@ class NodeAttributeRemoveMigrationQuery02(AttributeMigrationQuery, LineageSetKey
 
     name = "migration_node_attribute_remove_02"
 
-    def __init__(
-        self, migration: AttributeSchemaMigration, new_schema_branch: SchemaBranch | None = None, **kwargs: Any
-    ) -> None:
+    def __init__(self, migration: NodeAttributeRemoveMigration, **kwargs: Any) -> None:
+        node_kinds, kinds_to_skip = profile_and_template_kinds(
+            schema=migration.new_schema, kinds_overriding_attribute=migration.kinds_overriding_attribute
+        )
         super().__init__(
             migration=migration,
-            node_kinds=[],
+            node_kinds=node_kinds,
+            kinds_to_skip=kinds_to_skip,
             set_key={"attribute": migration.previous_attribute_schema.name},
             **kwargs,
         )
-        self.new_schema_branch = new_schema_branch
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
-        self.node_kinds, self.kinds_to_skip = profile_and_template_kinds(
-            db=db,
-            branch=self.branch,
-            node_kind=self.migration.new_schema.kind,
-            attribute_name=self.set_key["attribute"],
-            schema_branch=self.new_schema_branch,
-        )
-        await super().query_init(db=db, **kwargs)
 
 
-class NodeAttributeRemoveMigration(AttributeSchemaMigration):
+class NodeAttributeRemoveMigration(GenericAttributeMigration):
     phase: ClassVar[MigrationPhase] = MigrationPhase.FIELD_REMOVE
     name: str = SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE
     queries: Sequence[type[AttributeMigrationQuery]] = [
@@ -124,19 +80,16 @@ class NodeAttributeRemoveMigration(AttributeSchemaMigration):
         NodeAttributeRemoveMigrationQuery02,
     ]
 
-    async def build_query(
-        self,
-        migration_query: type[MigrationBaseQuery],
-        migration_input: MigrationInput,
-        branch: Branch,
-    ) -> MigrationBaseQuery:
-        return await migration_query.init(
-            db=migration_input.db,
-            branch=branch,
-            at=migration_input.at,
-            migration=self,
-            user_id=migration_input.user_id,
-            operation_ats=migration_input.operation_ats,
-            node_ids=migration_input.node_ids,
-            new_schema_branch=migration_input.new_schema_branch,
-        )
+    @classmethod
+    @override
+    def _previous_attribute_name(
+        cls,
+        schema_path: SchemaPath,
+        previous_node_schema: MainSchemaTypes,
+        new_node_schema: MainSchemaTypes | None,
+    ) -> str | None:
+        """Return the name of the removed attribute when the schema before the load holds it."""
+        field_name = schema_path.field_name
+        if not field_name or previous_node_schema.get_attribute_or_none(name=field_name) is None:
+            return None
+        return field_name

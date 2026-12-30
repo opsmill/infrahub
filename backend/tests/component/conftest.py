@@ -1368,6 +1368,17 @@ async def car_person_manufacturer_schema(db: InfrahubDatabase, default_branch: B
 async def car_person_schema_generics_unregistered(
     register_core_models_schema: SchemaBranch, data_schema: None
 ) -> dict[str, Any]:
+    return _car_person_schema_generics()
+
+
+@pytest.fixture(scope="class")
+async def car_person_schema_generics_unregistered_scope_class(
+    register_core_models_schema_scope_class: SchemaBranch, data_schema_scope_class: None
+) -> dict[str, Any]:
+    return _car_person_schema_generics()
+
+
+def _car_person_schema_generics() -> dict[str, Any]:
     return {
         "generics": [
             {

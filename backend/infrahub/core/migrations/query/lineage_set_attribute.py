@@ -1,47 +1,43 @@
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
 from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.core.ownership.queries import lineage_set_key_filter
 from infrahub.core.query import QueryType
+from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.generic_schema import GenericSchema
 
 from .selection import MigrationSelectionQuery
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
-    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema import MainSchemaTypes
     from infrahub.database import InfrahubDatabase
 
 
 def profile_and_template_kinds(
-    db: InfrahubDatabase,
-    branch: Branch,
-    node_kind: str,
-    attribute_name: str,
-    schema_branch: SchemaBranch | None = None,
+    schema: MainSchemaTypes, kinds_overriding_attribute: frozenset[str]
 ) -> tuple[list[str], list[str]]:
     """Return the profile and template kinds of the kinds that get an attribute from a kind, and the kinds to skip.
 
     For a generic, these are the kind itself and each kind that inherits the attribute. The template of a kind that
     declares its own attribute with this name also has the label of the template of the generic, so it is a kind to
-    skip. The kinds are read in `schema_branch` when it is given, else in the schema of `branch`.
+    skip.
     """
-    get_schema = schema_branch.get if schema_branch else partial(db.schema.get, branch=branch)
-    kinds = [node_kind]
+    kinds = [schema.kind]
     kinds_to_skip = []
-    schema = get_schema(name=node_kind, duplicate=False)
     if isinstance(schema, GenericSchema):
         for inheriting_kind in schema.used_by:
-            attribute = get_schema(name=inheriting_kind, duplicate=False).get_attribute_or_none(name=attribute_name)
-            if attribute is None or attribute.inherited:
-                kinds.append(inheriting_kind)
+            if inheriting_kind in kinds_overriding_attribute:
+                kinds_to_skip.append(get_object_template_kind(node_kind=inheriting_kind))
             else:
-                kinds_to_skip.append(f"Template{inheriting_kind}")
-    return [f"{prefix}{kind}" for kind in kinds for prefix in ("Profile", "Template")], kinds_to_skip
+                kinds.append(inheriting_kind)
+    return [
+        derived_kind
+        for kind in kinds
+        for derived_kind in (get_profile_kind(node_kind=kind), get_object_template_kind(node_kind=kind))
+    ], kinds_to_skip
 
 
 class LineageSetKeyMigrationQuery(MigrationSelectionQuery):

@@ -1,0 +1,1 @@
+Fixed renaming an attribute on a generic so that it also renames the attribute on the Profiles of the inheriting kinds that do not define their own attribute with that name, so those Profiles keep their values.

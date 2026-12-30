@@ -139,18 +139,17 @@ async def test_query_default_branch_generic_with_override(
     car_schema = candidate_schema.get(name="TestCar")
     attr = car_schema.get_attribute(name="color")
     attr.state = HashableModelState.ABSENT
+    candidate_schema.set(name="TestCar", schema=car_schema)
 
     count_attr_node = await count_nodes(db=db, label="Attribute")
     count_rels = await count_relationships(db=db)
 
-    migration = NodeAttributeRemoveMigration(
-        previous_node_schema=schema.get(name="TestCar"),
-        new_node_schema=car_schema,
+    migration = NodeAttributeRemoveMigration.from_schemas(
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
+        previous_schema=schema,
+        new_schema=candidate_schema,
     )
-    query = await NodeAttributeRemoveMigrationQuery01.init(
-        db=db, branch=default_branch, migration=migration, new_schema_branch=schema
-    )
+    query = await NodeAttributeRemoveMigrationQuery01.init(db=db, branch=default_branch, migration=migration)
     await query.execute(db=db)
     assert query.get_nbr_migrations_executed() == 1
 
@@ -159,9 +158,7 @@ async def test_query_default_branch_generic_with_override(
     assert await count_nodes(db=db, label="Attribute") == count_attr_node
 
     # Re-execute the query once to ensure that it won't change anything
-    query = await NodeAttributeRemoveMigrationQuery01.init(
-        db=db, branch=default_branch, migration=migration, new_schema_branch=schema
-    )
+    query = await NodeAttributeRemoveMigrationQuery01.init(db=db, branch=default_branch, migration=migration)
     await query.execute(db=db)
     assert query.get_nbr_migrations_executed() == 0
     assert await count_nodes(db=db, label="Attribute") == count_attr_node

@@ -8,7 +8,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from tests.constants import TestKind
 from tests.unit.core.schema_change.equivalence_cases_fields import FIELD_EQUIVALENCE_CASES
-from tests.unit.core.schema_change.equivalence_cases_kinds import KIND_EQUIVALENCE_CASES, rename_attribute_on_generic
+from tests.unit.core.schema_change.equivalence_cases_kinds import KIND_EQUIVALENCE_CASES
 from tests.unit.core.schema_change.equivalence_cases_relationships import RELATIONSHIP_EQUIVALENCE_CASES
 from tests.unit.core.schema_change.helpers import (
     DEVICE_SPARE_SFPS_RELATIONSHIP,
@@ -59,18 +59,11 @@ CHANGE_RELATIONSHIP_TO_COMPONENT_WITH_ON_DELETE = CombinedLoadCase(
     base_kinds=INTERFACE_KINDS,
     schema_file=_change_relationship_to_component_with_on_delete,
 )
-RENAME_ATTRIBUTE_ON_GENERIC_WITH_PROFILES = CombinedLoadCase(
-    name="rename_attribute_on_generic_with_profiles",
-    namespace="Inheritedrename",
-    base_kinds=INTERFACE_KINDS,
-    schema_file=rename_attribute_on_generic,
-)
 
 KNOWN_BUG_CASES: list[CombinedLoadCase] = [
     TURN_UNIQUE_OFF,
     CHANGE_RELATIONSHIP_TO_COMPONENT,
     CHANGE_RELATIONSHIP_TO_COMPONENT_WITH_ON_DELETE,
-    RENAME_ATTRIBUTE_ON_GENERIC_WITH_PROFILES,
 ]
 """Cases whose result the known-bug tests read.
 

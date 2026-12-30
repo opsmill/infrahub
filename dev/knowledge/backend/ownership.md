@@ -351,8 +351,8 @@ The reserved names of the holders that are not attributes are in `core/ownership
   that key, with their owner edges and their source edges (`LineageSetKeyMigrationQuery`). The key is a vertex property that all branches share, so a rename gives the
   branch an edge to another set and changes no key. For an attribute of a generic, the query also reads the
   profiles and the templates of each kind that inherits the attribute (`profile_and_template_kinds`). It skips the
-  template of a kind that declares its own attribute with the same name, because that template also has the label of
-  the template of the generic.
+  template of a kind that declares its own attribute with the same name before or after the load, because that template also has
+  the label of the template of the generic.
   The query ends an edge of the branch of the migration. An edge of another branch, the global branch included,
   stays open and gets a `deleted` edge on the branch of the migration, as `AttributeRemoveQuery` does. So a branch
   with the schema before the change still reads the owners of the field. For a rename on the default branch, the
@@ -361,8 +361,9 @@ The reserved names of the holders that are not attributes are in `core/ownership
   branch.
   When the migration has a node scope (`MigrationInput.node_ids`), the query reads only the nodes in the scope, and
   its count of changes reads the same nodes as its write.
-- The removal of a kind (`core/migrations/schema/node_remove.py`) closes the owner edges and the source edges that
-  start at each node of the kind, at its attributes and at its `LineageSet` vertices. For the edges that end at a node
+- The removal of a kind (`core/migrations/schema/node_remove.py`) selects the nodes of the kind and the nodes of
+  its profile kind and its template kind. It closes the owner edges and the source edges that
+  start at each of these nodes, at its attributes and at its `LineageSet` vertices. For the edges that end at a node
   of the kind, it does what a delete of the node does: it closes each `HAS_OWNER_SOURCE` edge, and the `HAS_OWNER`
   and `HAS_SOURCE` edges from a node, an attribute or a `LineageSet` stay, so a removed owner or source stays in the
   list. It closes the `HAS_SOURCE` edges from a `Relationship` vertex.
