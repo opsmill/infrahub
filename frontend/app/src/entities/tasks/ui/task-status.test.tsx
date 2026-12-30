@@ -1,10 +1,22 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
+import { createBrowserRouter, Link, RouterProvider } from "react-router";
 import { describe, expect, test, vi } from "vitest";
+import { render } from "vitest-browser-react";
 
+import { QSP } from "@/shared/config/qsp";
+import { SelectionNavigationProvider, useSelectionQuery } from "@/shared/routing/navigation";
+
+import { branchesState } from "@/entities/branches/stores";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { getBranchTaskStatusFromApi } from "@/entities/tasks/api/get-branch-task-status-from-api";
+import { useBranchTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 import { renderOnWorkingBranch } from "../../../../tests/components/render";
 import { initPointerTracking } from "../../../../tests/components/utils";
 import { generateBranch } from "../../../../tests/fake/branch";
+import { deferred } from "../../../../tests/helpers/deferred";
 import { TaskStatus } from "./task-status";
 
 vi.mock("@/entities/tasks/api/get-branch-task-status-from-api");
@@ -109,3 +121,86 @@ describe("TaskStatus", () => {
       .toBeVisible();
   });
 });
+
+test.each(["next", null])(
+  "uses the pending branch %s for the task shortcut and its filter",
+  async (next) => {
+    const initialUrl = window.location.href;
+    window.history.replaceState(null, "", "/home?branch=work");
+    const work = generateBranch({ name: "work" });
+    const primary = generateBranch({ name: "primary", is_default: true });
+    const store = createStore();
+    store.set(branchesState, [work, generateBranch({ name: "next" })]);
+    const pending = deferred<null>();
+    vi.mocked(getBranchTaskStatusFromApi, { partial: true }).mockResolvedValue({
+      data: { InfrahubTaskBranchStatus: { count: 0 } },
+    });
+    function Home() {
+      const [, setBranch] = useSelectionQuery(QSP.BRANCH);
+      const viewed = useBranchTaskUrls("work");
+      return (
+        <>
+          <Link to="/slow?branch=work">Slow</Link>
+          <button type="button" onClick={() => setBranch(next)}>
+            Switch
+          </button>
+          <Link to={viewed.list()}>Viewed branch</Link>
+          <TaskStatus />
+        </>
+      );
+    }
+    const router = createBrowserRouter([
+      {
+        path: "/home",
+        element: (
+          <CurrentBranchProvider value={{ currentBranch: work, setCurrentBranch: vi.fn() }}>
+            <Home />
+          </CurrentBranchProvider>
+        ),
+      },
+      { path: "/slow", loader: () => pending.promise, element: <div /> },
+    ]);
+    const client = new QueryClient();
+    try {
+      const page = await render(
+        <NuqsAdapter>
+          <Provider store={store}>
+            <QueryClientProvider client={client}>
+              <SelectionNavigationProvider router={router}>
+                <RouterProvider router={router} />
+              </SelectionNavigationProvider>
+            </QueryClientProvider>
+          </Provider>
+        </NuqsAdapter>
+      );
+      await page.getByText("Slow").click();
+      await expect.poll(() => router.state.navigation.state).toBe("loading");
+      await page.getByText("Switch").click();
+      if (next === null) {
+        await expect
+          .element(page.getByRole("link", { name: "View branch tasks" }))
+          .not.toBeInTheDocument();
+        store.set(branchesState, [primary, work]);
+      }
+      const expected = next ?? primary.name;
+      await expect.poll(() => getBranchTaskStatusFromApi).toHaveBeenCalledWith(expected);
+      for (const [label, branch, filter] of [
+        ["View branch tasks", next, expected],
+        ["Viewed branch", "work", "work"],
+      ] as const) {
+        const link = page.getByRole("link", { name: label });
+        await expect.element(link).toBeVisible();
+        const url = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
+        expect(url.searchParams.get(QSP.BRANCH)).toBe(branch);
+        expect(url.searchParams.get(QSP.FILTER)).toBe(
+          JSON.stringify([{ name: "branch__value", value: filter }])
+        );
+      }
+    } finally {
+      pending.resolve(null);
+      router.dispose();
+      client.clear();
+      window.history.replaceState(null, "", initialUrl);
+    }
+  }
+);

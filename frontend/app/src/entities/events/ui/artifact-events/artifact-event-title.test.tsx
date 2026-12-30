@@ -96,6 +96,9 @@ test.each(["source", "another"])(
     };
     await component.rerender(<Rows more={next} />);
     await expect.poll(() => fetchAllBranches).toHaveBeenCalledTimes(2);
+    await expect
+      .element(component.getByRole("link", { name: "artifact", exact: true }))
+      .toHaveAttribute("href", "/objects/CoreArtifact/artifact?branch=work");
     expect(getNodeLabelFromApi).not.toHaveBeenCalledWith(
       expect.objectContaining({ objectId: "another-artifact" })
     );

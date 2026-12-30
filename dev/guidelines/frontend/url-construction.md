@@ -63,7 +63,8 @@ const onBranch = href("/schema", { branch: branchName, query: { kind } });
 - Pass only deletions accepted by the server to `onBranchesDeleted` from
   `useNavigateAfterBranchRemoval`. It checks the current location at completion.
 - Use `useLoginReturnPath` for the login return target. It combines React Router’s
-  pathname and fragment with the current search parameters from nuqs.
+  pathname and fragment with the current search parameters from nuqs and any
+  selection made during a pending navigation.
 - Read the historical date with `useTimeFrameDate()` in queries. The selector
   and `TimeFrameProvider` use `useTimeFrameQuery()` to parse the same URL value.
   Links inherit the original timestamp so they keep submillisecond precision.
@@ -78,8 +79,11 @@ values with a destination and preserves its fragment.
 Test links after switching away from a branch and back with cached data. Check both the
 rendered `href` and the result of clicking it. While a tab loads, switch branches and
 click another link. It should carry the new branch without copying the tab’s filters.
-During Back, change both the branch and time and check that Forward still works. See [route architecture](route-architecture.md)
-for tab bars and redirects.
+Check the task filter after switching while a route loads. Switch before and after
+opening Login and check the return path and the next link while Login loads.
+During Back, change both the branch and time and check that Forward still works.
+After a replacement redirect, Back should skip the replaced page.
+See [route architecture](route-architecture.md) for tab bars and redirects.
 
 ## Build Links to the Server from `INFRAHUB_API_SERVER_URL`
 

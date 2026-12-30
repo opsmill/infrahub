@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
+import type React from "react";
 import { BrowserRouter, createBrowserRouter, RouterProvider } from "react-router";
 import { Slide, ToastContainer } from "react-toastify";
 import { afterEach, expect, test, vi } from "vitest";
@@ -7,6 +8,8 @@ import { page } from "vitest/browser";
 import { render, renderHook } from "vitest-browser-react";
 
 import { queryClient } from "@/shared/api/rest/client";
+import { QSP } from "@/shared/config/qsp";
+import { SelectionNavigationProvider, useSelectionQuery } from "@/shared/routing/navigation";
 import { store } from "@/shared/stores";
 
 import { branchesState } from "@/entities/branches/stores";
@@ -24,12 +27,12 @@ function respondWith(body: unknown) {
 }
 
 vi.mock("@/entities/tasks/ui/queries/wait-for-task-end", () => ({
-  waitForTaskEnd: async () => "interrupted",
+  waitForTaskResult: async () => "interrupted",
 }));
 
 const work = { id: "active", name: "work" };
 const other = { id: "second", name: "other" };
-const wrapper = ({ children }: { children: ReactNode }) => (
+const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       {children}
@@ -185,3 +188,101 @@ test("keeps the selected branch available until the destination finishes loading
     router.dispose();
   }
 });
+
+test("switching while leaving a deleted branch keeps the replacement history entry", async () => {
+  window.history.replaceState(null, "", "/home");
+  window.history.pushState(null, "", "/branches/work?branch=work");
+  respondWith({ data: { BranchDelete: { ok: true } } });
+  const wait = deferred<null>();
+  function Details() {
+    const { mutate } = useDeleteBranchesMutation();
+    const [, select] = useSelectionQuery(QSP.BRANCH);
+    return (
+      <>
+        <button type="button" onClick={() => mutate({ branches: [work] })}>
+          Remove
+        </button>
+        <button type="button" onClick={() => select("other")}>
+          Switch
+        </button>
+      </>
+    );
+  }
+  const router = createBrowserRouter([
+    { path: "/home", element: <p>Home</p> },
+    { path: "/branches/:name", Component: Details },
+    { path: "/branches", loader: () => wait.promise, element: <p>List</p> },
+  ]);
+  try {
+    const component = await render(
+      <NuqsAdapter>
+        <QueryClientProvider client={queryClient}>
+          <SelectionNavigationProvider router={router}>
+            <RouterProvider router={router} />
+          </SelectionNavigationProvider>
+        </QueryClientProvider>
+      </NuqsAdapter>
+    );
+    await component.getByText("Remove").click();
+    await expect.poll(() => router.state.navigation.state).toBe("loading");
+    await component.getByText("Switch").click();
+    wait.resolve(null);
+    await expect.element(component.getByText("List")).toBeVisible();
+    expect(window.location.search).toBe("?branch=other");
+    await expect.poll(() => store.get(deletingBranchIdsState)).toContain(work.id);
+    window.history.back();
+    await expect.element(component.getByText("Home")).toBeVisible();
+  } finally {
+    wait.resolve(null);
+    router.dispose();
+  }
+});
+
+test.each(["other", "work"])(
+  "waits for pending navigation to tasks on %s before clearing a deleted branch",
+  async (selected) => {
+    window.history.replaceState(null, "", "/branches/work?branch=work");
+    const response = deferred<Response>();
+    const request = vi.fn(() => response.promise);
+    vi.stubGlobal("fetch", request);
+    const wait = deferred<null>();
+    function Details() {
+      const { mutate } = useDeleteBranchesMutation();
+      return (
+        <button type="button" onClick={() => mutate({ branches: [work] })}>
+          Remove
+        </button>
+      );
+    }
+    const router = createBrowserRouter([
+      { path: "/branches/:name", Component: Details },
+      { path: "/branches", element: <p>List</p> },
+      { path: "/tasks", loader: () => wait.promise, element: <p>Tasks</p> },
+    ]);
+    try {
+      const component = await render(
+        <QueryClientProvider client={queryClient}>
+          <SelectionNavigationProvider router={router}>
+            <RouterProvider router={router} />
+          </SelectionNavigationProvider>
+        </QueryClientProvider>
+      );
+      await component.getByText("Remove").click();
+      await expect.poll(() => request).toHaveBeenCalledOnce();
+      const navigation = router.navigate("/tasks?branch=" + selected + "&tag=a&tag=b#logs");
+      await expect.poll(() => router.state.navigation.state).toBe("loading");
+      response.resolve(Response.json({ data: { BranchDelete: { ok: true } } }));
+      await expect.poll(() => response.promise.then((body) => body.bodyUsed)).toBe(true);
+      expect(router.state.navigation.location?.pathname).toBe("/tasks");
+      wait.resolve(null);
+      await navigation;
+      await expect.poll(() => store.get(deletingBranchIdsState)).toContain(work.id);
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+        selected === "work" ? "/tasks?tag=a&tag=b#logs" : "/tasks?branch=other&tag=a&tag=b#logs"
+      );
+    } finally {
+      wait.resolve(null);
+      router.dispose();
+    }
+  }
+);

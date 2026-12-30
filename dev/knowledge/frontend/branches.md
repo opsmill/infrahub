@@ -54,8 +54,10 @@ because a cached page with one branch less than the page size passes for the las
 Keep the source branch in links to branch-aware objects when the cached branch list
 omits it. A colleague may have created that branch since the list loaded.
 `SourceBranchesProvider` batches missing names into one list request. Names that
-appear during a request wait for a fresh read. If a later read fails, all rows
-keep the named source even when the cache still holds the previous response.
+appear during a request wait for a fresh read. When another row names the same
+source, existing rows keep their links and labels until that read finishes.
+If a later read fails, all rows keep the named source even when the cache
+still holds the previous response.
 Both reads exclude ids being deleted. When a nonempty response also omits the
 source, links inherit the working branch.
 A branch that reappears in the provider’s full branch list takes precedence over

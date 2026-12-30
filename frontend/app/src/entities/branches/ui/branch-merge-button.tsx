@@ -1,7 +1,9 @@
 import { Button } from "@infrahub/ui";
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import React from "react";
 import { toast } from "react-toastify";
 
+import { isErrorNotToastedByClient } from "@/shared/api/graphql/error-handling";
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -9,24 +11,22 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchDetail } from "@/entities/branches/domain/model/branch";
 import { useNavigateAfterBranchRemoval } from "@/entities/branches/ui/hooks/use-navigate-after-branch-removal";
-import {
-  buildGitStatusRefreshNavigationState,
-  useRefreshBranchGitStatusOnTaskEnd,
-} from "@/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end";
 import { useGetBranchActionState } from "@/entities/branches/ui/queries/get-branch-action-state.query";
+import { isCurrentBranchAction } from "@/entities/branches/ui/queries/is-current-branch-action";
 import { useMergeBranch } from "@/entities/branches/ui/queries/merge-branch.mutation";
 import { useConfig } from "@/entities/config/ui/config-provider";
 import { BRANCH_MERGE_WORKFLOW, TASK_ONGOING_STATES } from "@/entities/tasks/domain/model/task";
 
-type BranchMergeButtonProps = {
+interface BranchMergeButtonProps {
   branch: BranchDetail;
-};
+}
 
 export const BranchMergeButton = ({ branch }: BranchMergeButtonProps) => {
   const { isAuthenticated } = useAuth();
   const config = useConfig();
-  const { navigateToPage } = useNavigateAfterBranchRemoval();
-  const [isMergeRequested, setIsMergeRequested] = useState(false);
+  const queryClient = useQueryClient();
+  const { onBranchesDeleted } = useNavigateAfterBranchRemoval();
+  const [isMergeRequested, setIsMergeRequested] = React.useState(false);
 
   const { isPending, data } = useGetBranchActionState({
     branchName: branch.name,
@@ -35,7 +35,6 @@ export const BranchMergeButton = ({ branch }: BranchMergeButtonProps) => {
   });
 
   const mergeMutation = useMergeBranch();
-  useRefreshBranchGitStatusOnTaskEnd(mergeMutation.data?.taskId ?? null);
 
   const hasOngoingTask = (data?.ongoingTaskCount ?? 0) > 0;
   const isDisabled =
@@ -49,8 +48,14 @@ export const BranchMergeButton = ({ branch }: BranchMergeButtonProps) => {
   const handleSubmit = async () => {
     setIsMergeRequested(true);
 
+    const params = { branchName: branch.name };
+    const current = () => isCurrentBranchAction(queryClient, params);
     try {
-      const { taskId } = await mergeMutation.mutateAsync({ branchName: branch.name });
+      await mergeMutation.mutateAsync(params);
+      if (!current()) {
+        setIsMergeRequested(false);
+        return;
+      }
 
       const deleteBranchAfterMerge = config.main.delete_branch_after_merge;
 
@@ -63,18 +68,18 @@ export const BranchMergeButton = ({ branch }: BranchMergeButtonProps) => {
       });
 
       if (deleteBranchAfterMerge) {
-        // Leaving the page unmounts the refresh above, so the task id travels with the navigation.
-        navigateToPage("/branches", branch.name, {
-          state: taskId ? buildGitStatusRefreshNavigationState(taskId) : undefined,
-        });
+        await onBranchesDeleted([branch.name], current);
       }
-      // No manual refetch needed: `useMergeBranch` invalidates
-      // `branchesQueryKeys.all`, which covers the action-state query above.
     } catch (error) {
-      console.error(error);
       setIsMergeRequested(false);
+      if (!current() || !isErrorNotToastedByClient(error)) return;
       toast(
-        <Alert type={ALERT_TYPES.ERROR} message="An error occurred while merging the branch" />
+        <Alert
+          type={ALERT_TYPES.ERROR}
+          message={
+            error instanceof Error ? error.message : "An error occurred while merging the branch"
+          }
+        />
       );
     }
   };

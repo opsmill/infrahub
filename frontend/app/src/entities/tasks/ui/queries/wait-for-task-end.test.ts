@@ -26,6 +26,15 @@ describe("waitForTaskEnd", () => {
     expect(isTaskFinished).toHaveBeenCalledExactlyOnceWith({ taskId: "task-1" });
   });
 
+  test("recognizes an already completed task without starting a second poll", async () => {
+    const client = new QueryClient();
+    const taskId = "completed";
+    client.setQueryData(isTaskFinishedQueryOptions({ taskId }).queryKey, true);
+
+    await expect(waitForTaskEnd(client, taskId)).resolves.toBe("ended");
+    expect(isTaskFinished).not.toHaveBeenCalled();
+  });
+
   test("keeps waiting while the task runs", async () => {
     // GIVEN
     vi.mocked(isTaskFinished).mockResolvedValue(false);

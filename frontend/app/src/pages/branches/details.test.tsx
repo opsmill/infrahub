@@ -12,20 +12,28 @@ import { queryClient } from "@/shared/api/rest/client";
 import { store } from "@/shared/stores";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { clearSessionCache } from "@/entities/authentication/ui/queries/clear-session-cache";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { deleteBranches } from "@/entities/branches/domain/use-cases/delete-branches";
+import { getBranchActionState } from "@/entities/branches/domain/use-cases/get-branch-action-state";
 import { getBranchDetails } from "@/entities/branches/domain/use-cases/get-branch-details";
 import { fetchAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
+import { mergeBranch } from "@/entities/branches/domain/use-cases/merge-branch";
 import { branchesState } from "@/entities/branches/stores";
 import { BranchDetails } from "@/entities/branches/ui/branch-details";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
+import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+import { useBranchDetailsOutlet } from "@/entities/branches/ui/routing/use-branch-details-outlet";
 import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
+import { ConfigContext } from "@/entities/config/ui/config-provider";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 
 import { render } from "../../../tests/components/render";
 import { generateBranch } from "../../../tests/fake/branch";
+import { generateConfig } from "../../../tests/fake/config";
+import { deferred } from "../../../tests/helpers/deferred";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/domain/use-cases/delete-branches");
@@ -34,7 +42,8 @@ vi.mock("@/entities/branches/domain/use-cases/get-branches");
 vi.mock("@/entities/branches/ui/branch-details/branch-details-header", () => ({
   BranchDetailsHeader: () => null,
 }));
-vi.mock("@/entities/branches/ui/branch-merge-button", () => ({ BranchMergeButton: () => null }));
+vi.mock("@/entities/branches/domain/use-cases/merge-branch");
+vi.mock("@/entities/branches/domain/use-cases/get-branch-action-state");
 vi.mock("@/entities/branches/ui/branch-propose-change-button", () => ({
   BranchProposeChangeButton: () => null,
 }));
@@ -63,23 +72,32 @@ const currentUrl = () => window.location.pathname + window.location.search;
 const SERVER_DELAY_MS = 20;
 const wait = (duration: number) => new Promise((resolve) => setTimeout(resolve, duration));
 
+function DetailsTab() {
+  const { branch } = useBranchDetailsOutlet();
+  return <BranchDetails branchName={branch.name} />;
+}
+
 const renderBranchDetailsPage = async () => {
+  const config = generateConfig();
+  config.main.delete_branch_after_merge = true;
   const router = createBrowserRouter([
     {
       path: "",
       element: (
         <>
           <ToastContainer transition={Slide} />
-          <BranchesProvider>
-            <Outlet />
-          </BranchesProvider>
+          <ConfigContext value={config}>
+            <BranchesProvider>
+              <Outlet />
+            </BranchesProvider>
+          </ConfigContext>
         </>
       ),
       children: [
         {
           path: "/branches/:branchName",
           element: <BranchDetailsPage />,
-          children: [{ index: true, element: <BranchDetails branchName="feature" /> }],
+          children: [{ index: true, element: <DetailsTab /> }],
         },
         {
           path: "/branches",
@@ -122,6 +140,7 @@ describe("Branch details page", () => {
       return serverBranches;
     });
     vi.mocked(getBranchDetails).mockResolvedValue(feature);
+    vi.mocked(getBranchActionState).mockResolvedValue({ ongoingTaskCount: 0 });
     vi.mocked(isTaskFinished).mockResolvedValue(true);
     vi.mocked(hasTaskFailed).mockResolvedValue(false);
     window.history.replaceState(null, "", "/branches/feature?branch=feature");
@@ -133,6 +152,81 @@ describe("Branch details page", () => {
     store.set(deletingBranchIdsState, []);
     vi.resetAllMocks();
     window.history.replaceState(null, "", initialUrl);
+  });
+
+  test("replaces the merged branch page when automatic deletion is enabled", async () => {
+    vi.mocked(mergeBranch).mockResolvedValue({ ok: true, taskId: "task-1" });
+    const historyLength = window.history.length;
+    const { component, router } = await renderBranchDetailsPage();
+    try {
+      await component.getByRole("button", { name: "Merge" }).click();
+      await expect.element(component.getByRole("heading", { name: "Branch list" })).toBeVisible();
+      expect(currentUrl()).toBe("/branches");
+      expect(window.history.length).toBe(historyLength);
+      await expect.poll(() => hasTaskFailed).toHaveBeenCalledOnce();
+    } finally {
+      router.dispose();
+    }
+  });
+
+  test("does not leave the page when the server refuses a merge", async () => {
+    vi.mocked(mergeBranch).mockResolvedValue({ ok: false, taskId: null });
+    const { component, router } = await renderBranchDetailsPage();
+    try {
+      const merge = component.getByRole("button", { name: "Merge" });
+      await merge.click();
+      await expect
+        .element(component.getByText("The server did not accept the branch merge."))
+        .toBeVisible();
+      await expect.element(merge).toBeEnabled();
+      expect(currentUrl()).toBe("/branches/feature?branch=feature");
+    } finally {
+      router.dispose();
+    }
+  });
+
+  test("a merge accepted after sign-out cannot redirect or show the old request", async () => {
+    const accepted = deferred<Awaited<ReturnType<typeof mergeBranch>>>();
+    vi.mocked(mergeBranch).mockReturnValue(accepted.promise);
+    const { component, router } = await renderBranchDetailsPage();
+    try {
+      const merge = component.getByRole("button", { name: "Merge" });
+      await merge.click();
+      await expect.poll(() => mergeBranch).toHaveBeenCalledOnce();
+      clearSessionCache(queryClient);
+      accepted.resolve({ ok: true, taskId: "previous-task" });
+      await expect.element(merge).toBeEnabled();
+      expect(currentUrl()).toBe("/branches/feature?branch=feature");
+      expect(component.getByText(/Branch merge requested/).query()).toBeNull();
+      expect(isTaskFinished).not.toHaveBeenCalled();
+    } finally {
+      router.dispose();
+    }
+  });
+
+  test("a delayed merge leaves a different cached branch open and ready to merge", async () => {
+    const other = generateBranch({ id: "other", name: "other" });
+    serverBranches.push(other);
+    store.set(branchesState, [...serverBranches]);
+    vi.mocked(getBranchDetails).mockImplementation(async ({ branchName }) =>
+      branchName === "other" ? other : feature
+    );
+    queryClient.setQueryData(branchesQueryKeys.details({ branchName: "other" }), other);
+    const accepted = deferred<Awaited<ReturnType<typeof mergeBranch>>>();
+    vi.mocked(mergeBranch).mockReturnValue(accepted.promise);
+    const { component, router } = await renderBranchDetailsPage();
+    try {
+      const merge = component.getByRole("button", { name: "Merge" });
+      await merge.click();
+      await expect.poll(() => mergeBranch).toHaveBeenCalledOnce();
+      await router.navigate("/branches/other?branch=other");
+      accepted.resolve({ ok: true, taskId: "task-1" });
+      await expect.poll(() => hasTaskFailed).toHaveBeenCalledOnce();
+      await expect.element(merge).toBeEnabled();
+      expect(currentUrl()).toBe("/branches/other?branch=other");
+    } finally {
+      router.dispose();
+    }
   });
 
   test("replaces the page with the branch list once the server accepts the deletion", async () => {

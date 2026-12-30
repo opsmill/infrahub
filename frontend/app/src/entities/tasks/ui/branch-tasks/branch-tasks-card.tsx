@@ -12,7 +12,7 @@ import {
   useGetBranchFailedTaskCount,
   useGetBranchTasks,
 } from "@/entities/tasks/ui/queries/get-branch-tasks.query";
-import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
+import { useBranchTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import { TasksTable } from "@/entities/tasks/ui/tasks-table/tasks-table";
 
 const TASKS_URL_PREFIX = "tasks";
@@ -22,7 +22,7 @@ interface BranchTasksCardProps {
 }
 
 export function BranchTasksCard({ branchName }: BranchTasksCardProps) {
-  const taskUrls = useTaskUrls();
+  const taskUrls = useBranchTaskUrls(branchName);
 
   const { page, setPage, pageSize } = useTablePagination({ urlPrefix: TASKS_URL_PREFIX });
   const query = useGetBranchTasks({ branchName, page, pageSize });
@@ -41,9 +41,7 @@ export function BranchTasksCard({ branchName }: BranchTasksCardProps) {
           {!!failedCount && (
             <Tooltip message="Failed tasks on this branch, including runs retried since.">
               <LinkButton
-                href={taskUrls.forBranch(branchName, [
-                  { name: "state__value", value: TASK_STATE_FAILED },
-                ])}
+                href={taskUrls.list([{ name: "state__value", value: TASK_STATE_FAILED }])}
                 variant="ghost"
                 size="xs"
                 className="text-xs font-normal text-danger tabular-nums"
@@ -52,12 +50,7 @@ export function BranchTasksCard({ branchName }: BranchTasksCardProps) {
               </LinkButton>
             </Tooltip>
           )}
-          <LinkButton
-            href={taskUrls.forBranch(branchName)}
-            variant="ghost"
-            size="xs"
-            className="ml-auto text-xs"
-          >
+          <LinkButton href={taskUrls.list()} variant="ghost" size="xs" className="ml-auto text-xs">
             Open in Tasks <ExternalLinkIcon className="size-3" aria-hidden />
           </LinkButton>
         </>

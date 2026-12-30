@@ -1,7 +1,12 @@
+import { useAtomValue } from "jotai";
+import React from "react";
+
 import { QSP } from "@/shared/config/qsp";
+import { SelectionNavigationContext } from "@/shared/routing/navigation";
 import { type AppHrefOptions, useAppHref } from "@/shared/routing/use-app-href";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { defaultBranchNameAtom } from "@/entities/branches/ui/stores/listed-branches.atom";
 import {
   EXPECTED_START_AFTER_FILTER,
   EXPECTED_START_BEFORE_FILTER,
@@ -18,20 +23,11 @@ export function getTaskPath(id: string) {
 
 export function useTaskUrls() {
   const href = useAppHref();
-  const { currentBranch } = useCurrentBranch();
   const list = (options?: AppHrefOptions) => href("/tasks", options);
   return {
     list,
     details: (id: string) => href(getTaskPath(id)),
     scheduled: () => href("/tasks/scheduled"),
-    forBranch(branchName: string, filters: TaskFilter[] = []) {
-      return list({
-        branch: branchName === currentBranch.name ? undefined : branchName,
-        query: {
-          [QSP.FILTER]: JSON.stringify([{ name: "branch__value", value: branchName }, ...filters]),
-        },
-      });
-    },
     scheduledRuns(workflowName: string, since: string, until: string) {
       return list({
         query: {
@@ -41,6 +37,29 @@ export function useTaskUrls() {
             { name: EXPECTED_START_AFTER_FILTER, value: since },
             { name: EXPECTED_START_BEFORE_FILTER, value: until },
           ]),
+        },
+      });
+    },
+  };
+}
+
+export function useBranchTaskUrls(viewedBranch?: string) {
+  const { list } = useTaskUrls();
+  const { currentBranch } = useCurrentBranch();
+  const defaultName = useAtomValue(defaultBranchNameAtom);
+  const selected = React.use(SelectionNavigationContext)?.edits?.[QSP.BRANCH];
+  const branchName =
+    viewedBranch ?? (selected === null ? defaultName : (selected ?? currentBranch.name));
+
+  return {
+    branchName,
+    list(filters: TaskFilter[] = []) {
+      return list({
+        branch: viewedBranch && viewedBranch === defaultName ? null : viewedBranch,
+        query: {
+          [QSP.FILTER]: branchName
+            ? JSON.stringify([{ name: "branch__value", value: branchName }, ...filters])
+            : undefined,
         },
       });
     },

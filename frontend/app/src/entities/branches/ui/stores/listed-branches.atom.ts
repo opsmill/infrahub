@@ -20,3 +20,7 @@ export function indexBranches(branches: BranchListItem[]) {
 }
 
 export const branchesByNameAtom = atom((get) => indexBranches(get(listedBranchesState)));
+
+export const defaultBranchNameAtom = atom(
+  (get) => get(listedBranchesState).find((branch) => branch.is_default)?.name
+);

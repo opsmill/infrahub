@@ -33,6 +33,7 @@ import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-
 import { showTaskStartedToast } from "@/entities/tasks/ui/toast-task-started";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
+import { deferred } from "../../../../../tests/helpers/deferred";
 
 const { onBranchesDeleted } = vi.hoisted(() => ({ onBranchesDeleted: vi.fn() }));
 
@@ -268,6 +269,24 @@ describe("useDeleteBranchesMutation", () => {
       ]);
   });
 
+  test("ignores a deletion accepted after the session cache was cleared", async () => {
+    const response = deferred<Awaited<ReturnType<typeof deleteBranches>>>();
+    vi.mocked(deleteBranches).mockReturnValue(response.promise);
+    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+    const pending = result.current.mutateAsync({ branches: [listedBranch("feature-1")] });
+    await expect.poll(() => deleteBranches).toHaveBeenCalledOnce();
+    clearSessionCache(queryClient);
+    response.resolve({
+      accepted: [{ id: "id-of-feature-1", name: "feature-1", taskId: "previous-task" }],
+      refused: [],
+    });
+    await pending;
+    expect(onBranchesDeleted).not.toHaveBeenCalled();
+    expect(showTaskStartedToast).not.toHaveBeenCalled();
+    expect(isTaskFinished).not.toHaveBeenCalled();
+    expect(listedNames()).toEqual(["feature-1", "feature-2"]);
+  });
+
   test("shows no result to the next user when the session ends during the deletion", async () => {
     // GIVEN
     vi.mocked(isTaskFinished).mockResolvedValue(false);
@@ -341,7 +360,7 @@ describe("useDeleteBranchesMutation", () => {
     });
 
     // THEN
-    expect(onBranchesDeleted).toHaveBeenCalledExactlyOnceWith(["feature-1"]);
+    expect(onBranchesDeleted).toHaveBeenCalledExactlyOnceWith(["feature-1"], expect.any(Function));
     expect(listedWhenLeaving).toEqual([["feature-1", "feature-2"]]);
     expect(listedNames()).toEqual(["feature-2"]);
     expect(toastedMessages()).toEqual(["Failed to delete branch: feature-2. Deletion refused"]);

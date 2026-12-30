@@ -6,29 +6,29 @@ import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 import { Icon } from "@/shared/components/display/icon";
 import { Pulse } from "@/shared/components/ui/pulse";
 
-import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { isTaskRunningOnBranchQueryOptions } from "@/entities/tasks/ui/queries/is-task-running-on-branch.query";
-import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
+import { useBranchTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 export function TaskStatus() {
-  const taskUrls = useTaskUrls();
-
-  const { currentBranch } = useCurrentBranch();
+  const taskUrls = useBranchTaskUrls();
 
   const {
     error,
     isPending,
     data: isTaskRunningOnBranch,
   } = useQuery({
-    ...isTaskRunningOnBranchQueryOptions(currentBranch.name),
+    ...isTaskRunningOnBranchQueryOptions(taskUrls.branchName ?? ""),
+    enabled: !!taskUrls.branchName,
     refetchInterval: 10_000,
   });
+
+  if (!taskUrls.branchName) return <Spinner />;
 
   const commonButtonProps: LinkButtonProps = {
     shape: "square",
     variant: "outline",
     size: "sm",
-    href: taskUrls.forBranch(currentBranch.name),
+    href: taskUrls.list(),
   };
 
   if (error) {

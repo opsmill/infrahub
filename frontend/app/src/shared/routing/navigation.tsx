@@ -1,30 +1,45 @@
 import { useQueryState } from "nuqs";
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
+import React from "react";
 import { type createBrowserRouter, createPath, type To, useNavigate } from "react-router";
 
 import type { QSP } from "@/shared/config/qsp";
-import { buildHref } from "@/shared/routing/build-href";
+import { buildHref, mergeSearch } from "@/shared/routing/build-href";
 
 type SelectionKey = typeof QSP.BRANCH | typeof QSP.DATETIME;
 type Edits = Partial<Record<SelectionKey, string | null>>;
 
-export const SelectionNavigationContext = createContext<{
+export const SelectionNavigationContext = React.createContext<{
   edits: Edits | undefined;
   isPending: () => boolean;
+  waitForIdle: () => Promise<void>;
   selectPending: (key: SelectionKey, value: string | null) => boolean;
 } | null>(null);
+
+function hasReturnPath(state: unknown): state is { from: { search: string } } {
+  if (!state || typeof state !== "object" || !("from" in state)) return false;
+  const { from } = state;
+  return !!from && typeof from === "object" && "search" in from && typeof from.search === "string";
+}
+
+function updateReturnPath(state: unknown, edits: Edits) {
+  if (!hasReturnPath(state)) return state;
+  const { from } = state;
+  return { ...state, from: { ...from, search: mergeSearch(from.search, {}, edits) } };
+}
+
+interface SelectionNavigationProviderProps {
+  router: ReturnType<typeof createBrowserRouter>;
+  children: React.ReactNode;
+}
 
 export function SelectionNavigationProvider({
   router,
   children,
-}: {
-  router: ReturnType<typeof createBrowserRouter>;
-  children: ReactNode;
-}) {
-  const [edits, setEdits] = useState<Edits>();
-  const last = useRef<{ key: string; replace: boolean; edits: Edits } | null>(null);
+}: SelectionNavigationProviderProps) {
+  const [edits, setEdits] = React.useState<Edits>();
+  const last = React.useRef<{ key: string; edits: Edits } | null>(null);
 
-  useEffect(
+  React.useEffect(
     () =>
       router.subscribe(({ navigation }) => {
         const previous = last.current;
@@ -32,14 +47,16 @@ export function SelectionNavigationProvider({
         if (!previous || previous.key === pending?.key) return;
 
         // Another slow link can inherit a selection before either route commits.
-        const params = new URLSearchParams(pending?.search);
+        // Login carries the selection in its return path.
+        const params = new URLSearchParams(
+          hasReturnPath(pending?.state) ? pending.state.from.search : pending?.search
+        );
         const inherited = Object.fromEntries(
           Object.entries(previous.edits).filter(([key, value]) => params.get(key) === value)
         );
         if (pending && Object.keys(inherited).length) {
           last.current = {
             key: pending.key,
-            replace: createPath(pending) === createPath(window.location),
             edits: inherited,
           };
           setEdits(inherited);
@@ -53,26 +70,42 @@ export function SelectionNavigationProvider({
 
   // A lazy route can start loading before React renders the pending navigation.
   function selectPending(key: SelectionKey, value: string | null) {
-    const pending = router.state.navigation.location;
+    const { location: pending, historyAction } = router.state.navigation;
     if (!pending) return false;
 
     const destination = createPath(pending);
     // Back and Forward already moved the address bar before the first edit.
-    const replace = last.current?.replace ?? destination === createPath(window.location);
+    const replace = historyAction !== "PUSH";
     const next = { ...last.current?.edits, [key]: value };
     const to = buildHref(destination, {}, next);
-    router.navigate(to, { state: pending.state, replace });
+    router.navigate(to, { state: updateReturnPath(pending.state, next), replace });
     const target = router.state.navigation.location;
     if (target) {
-      last.current = { key: target.key, replace, edits: next };
+      last.current = { key: target.key, edits: next };
       setEdits(next);
     }
     return true;
   }
 
+  function waitForIdle() {
+    if (!router.state.navigation.location) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const unsubscribe = router.subscribe(({ navigation }) => {
+        if (navigation.location) return;
+        unsubscribe();
+        resolve();
+      });
+    });
+  }
+
   return (
     <SelectionNavigationContext
-      value={{ edits, selectPending, isPending: () => !!router.state.navigation.location }}
+      value={{
+        edits,
+        selectPending,
+        waitForIdle,
+        isPending: () => !!router.state.navigation.location,
+      }}
     >
       {children}
     </SelectionNavigationContext>
@@ -81,7 +114,7 @@ export function SelectionNavigationProvider({
 
 export function useSelectionQuery(key: SelectionKey) {
   const [value, setValue] = useQueryState(key);
-  const navigation = use(SelectionNavigationContext);
+  const navigation = React.use(SelectionNavigationContext);
 
   function select(next: string | null) {
     if (!navigation?.selectPending(key, next)) setValue(next);
@@ -91,7 +124,7 @@ export function useSelectionQuery(key: SelectionKey) {
 }
 
 export function usePrepareRedirect() {
-  const navigation = use(SelectionNavigationContext);
+  const navigation = React.use(SelectionNavigationContext);
   const navigate = useNavigate();
 
   return () => {

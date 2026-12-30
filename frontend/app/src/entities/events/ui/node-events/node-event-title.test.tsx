@@ -7,6 +7,10 @@ import { store } from "@/shared/stores";
 import { fetchAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
 import { branchesState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
+import {
+  SourceBranchesProvider,
+  useSourceBranch,
+} from "@/entities/branches/ui/queries/source-branch.query";
 import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
@@ -199,6 +203,49 @@ describe("NodeEventTitle", () => {
     expect(fetchAllBranches).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a confirmed fallback stable while another row checks the same source", async () => {
+    window.history.replaceState(null, "", "/activities?branch=feature");
+    store.set(branchesState, [primary, feature]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestObject", branch: "aware" })]);
+    const pending = deferred<Awaited<ReturnType<typeof fetchAllBranches>>>();
+    vi.mocked(fetchAllBranches)
+      .mockResolvedValueOnce([primary, feature, source])
+      .mockReturnValue(pending.promise);
+    const rendered = vi.fn();
+    function KnownRow() {
+      const known = useSourceBranch("feature");
+      const confirmed = useSourceBranch("source");
+      rendered(known.status, confirmed.status);
+      return null;
+    }
+    const known = <KnownRow />;
+    function Rows({ more = false }: { more?: boolean }) {
+      return (
+        <>
+          {known}
+          <NodeEventTitle {...buildEvent("TestObject", "gone")} />
+          {more && <NodeEventTitle {...buildEvent("TestObject", "gone")} />}
+        </>
+      );
+    }
+    const component = await render(<Rows />);
+    const links = component.getByRole("link");
+    const fallback = "/objects/TestObject/node-id?branch=feature";
+    await expect.element(links.first()).toHaveAttribute("href", fallback);
+    await expect.poll(() => rendered).toHaveBeenLastCalledWith("available", "available");
+    rendered.mockClear();
+
+    await component.rerender(<Rows more />);
+    await expect.poll(() => fetchAllBranches).toHaveBeenCalledTimes(2);
+    expect(links.first().element().getAttribute("href")).toBe(fallback);
+    expect(links.nth(1).element().getAttribute("href")).toBe(
+      "/objects/TestObject/node-id?branch=gone"
+    );
+    pending.resolve([primary, feature, { ...source }]);
+    await expect.element(links.nth(1)).toHaveAttribute("href", fallback);
+    expect(rendered).not.toHaveBeenCalled();
+  });
+
   it("keeps both rows on the named source when a later confirmation fails", async () => {
     window.history.replaceState(null, "", "/activities?branch=feature");
     store.set(branchesState, [primary, feature]);
@@ -241,6 +288,59 @@ describe("NodeEventTitle", () => {
     );
     await expect.element(component.getByText("Node")).toBeVisible();
     expect(fetchAllBranches).not.toHaveBeenCalled();
+  });
+
+  it("requires a fresh list after remounting during an older request", async () => {
+    window.history.replaceState(null, "", "/activities?branch=feature");
+    store.set(branchesState, [primary, feature]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestObject", branch: "aware" })]);
+    const oldList = deferred<Awaited<ReturnType<typeof fetchAllBranches>>>();
+    const nextList = deferred<Awaited<ReturnType<typeof fetchAllBranches>>>();
+    vi.mocked(fetchAllBranches)
+      .mockReturnValueOnce(oldList.promise)
+      .mockReturnValue(nextList.promise);
+    const component = await render(
+      <SourceBranchesProvider key="first">
+        <NodeEventTitle {...buildEvent("TestObject", "gone")} />
+      </SourceBranchesProvider>
+    );
+    await expect.poll(() => fetchAllBranches).toHaveBeenCalledTimes(1);
+    await component.rerender(
+      <SourceBranchesProvider key="second">
+        <NodeEventTitle {...buildEvent("TestObject", "new")} />
+      </SourceBranchesProvider>
+    );
+    oldList.resolve([primary, feature]);
+    await expect.poll(() => fetchAllBranches).toHaveBeenCalledTimes(2);
+    const link = component.getByRole("link");
+    expect(link.element().getAttribute("href")).toBe("/objects/TestObject/node-id?branch=new");
+    nextList.resolve([primary, feature]);
+    await expect
+      .element(link)
+      .toHaveAttribute("href", "/objects/TestObject/node-id?branch=feature");
+  });
+
+  it("treats a list containing only deleting branches as inconclusive", async () => {
+    window.history.replaceState(null, "", "/activities?branch=feature");
+    store.set(branchesState, [primary, feature]);
+    store.set(nodeSchemasAtom, [generateNodeSchema({ kind: "TestObject", branch: "aware" })]);
+    store.set(deletingBranchIdsState, ["deleting"]);
+    vi.mocked(fetchAllBranches).mockResolvedValue([
+      generateBranch({ id: "deleting", name: "other" }),
+    ]);
+    function Status() {
+      return <output>{useSourceBranch("source").status}</output>;
+    }
+    const component = await render(
+      <>
+        <Status />
+        <NodeEventTitle {...buildEvent("TestObject", "source")} />
+      </>
+    );
+    await expect.element(component.getByRole("status")).toHaveTextContent("failed");
+    await expect
+      .element(component.getByRole("link"))
+      .toHaveAttribute("href", "/objects/TestObject/node-id?branch=source");
   });
 
   it("shares a fresh confirmation for rows that appear during an older request", async () => {

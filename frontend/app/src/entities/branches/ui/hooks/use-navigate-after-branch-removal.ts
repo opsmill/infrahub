@@ -1,3 +1,4 @@
+import React from "react";
 import {
   matchRoutes,
   type NavigateFunction,
@@ -7,6 +8,7 @@ import {
 
 import { QSP } from "@/shared/config/qsp";
 import { buildHref } from "@/shared/routing/build-href";
+import { SelectionNavigationContext } from "@/shared/routing/navigation";
 
 // A merge can finish after the user switches branches.
 export function buildNavigateToPage(navigate: NavigateFunction) {
@@ -43,20 +45,31 @@ export function buildClearBranchIfCurrent(navigate: NavigateFunction) {
 }
 
 export function useNavigateAfterBranchRemoval() {
+  const navigation = React.use(SelectionNavigationContext);
   const navigate = useNavigate();
   const navigateToPage = buildNavigateToPage(navigate);
-  const clearBranchIfCurrent = buildClearBranchIfCurrent(navigate);
+  const clearBranch = buildClearBranchIfCurrent(navigate);
 
-  function onBranchesDeleted(names: string[]) {
+  async function clearBranchIfCurrent(name?: string) {
+    if (navigation?.isPending()) await navigation.waitForIdle();
+    return clearBranch(name);
+  }
+
+  async function onBranchesDeleted(names: string[], isCurrent: () => boolean) {
+    // The address bar still points at the old page while a lazy route loads.
+    if (navigation?.isPending()) await navigation.waitForIdle();
+    if (!isCurrent()) return;
     const viewed = matchRoutes([{ path: "/branches/:name/*" }], window.location.pathname)?.[0]
       ?.params.name;
     const current = new URLSearchParams(window.location.search).get(QSP.BRANCH);
     const removed = current && names.includes(current) ? current : undefined;
     if (viewed && names.includes(viewed)) {
-      return navigateToPage("/branches", removed);
+      await navigateToPage("/branches", removed);
+    } else {
+      await clearBranch(removed);
     }
-    return clearBranchIfCurrent(removed);
+    if (navigation?.isPending()) await navigation.waitForIdle();
   }
 
-  return { navigateToPage, clearBranchIfCurrent, onBranchesDeleted };
+  return { clearBranchIfCurrent, onBranchesDeleted };
 }

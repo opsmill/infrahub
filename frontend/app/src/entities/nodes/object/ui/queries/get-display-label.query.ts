@@ -8,11 +8,13 @@ import { useSourceBranch } from "@/entities/branches/ui/queries/source-branch.qu
 import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
+export type NodeLabelBranch = string | ReturnType<typeof useSourceBranch>["labelBranch"];
+
 type NodeLabelProps = {
   objectId?: string | null;
   kind: string;
   enabled?: boolean;
-  branch?: string | null;
+  branch?: NodeLabelBranch;
   atDate?: Date | null;
 };
 
@@ -52,7 +54,11 @@ export const useNodeLabel = ({
 }: NodeLabelProps): NodeLabelResult => {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useTimeFrameDate();
-  const { status } = useSourceBranch(enabled === false ? undefined : branch);
+  const lookup = useSourceBranch(
+    enabled !== false && typeof branch === "string" ? branch : undefined
+  );
+  const status = typeof branch === "string" ? lookup.status : branch?.status;
+  const branchName = typeof branch === "string" ? branch : branch?.name;
 
   // A historical record can name a branch deleted since; querying it would only return a 404.
   const isBranchMissing = !!branch && status !== "available";
@@ -62,7 +68,7 @@ export const useNodeLabel = ({
       objectId,
       kind,
       enabled: (enabled ?? true) && !isBranchMissing,
-      branchName: branch ?? currentBranch.name,
+      branchName: branchName ?? currentBranch.name,
       atDate: atDate ?? timeMachineDate,
     })
   );
@@ -72,7 +78,7 @@ export const useNodeLabel = ({
     return {
       data: null,
       isPending: false,
-      error: new Error(`Branch ${branch} is unavailable`),
+      error: new Error(`Branch ${branchName} is unavailable`),
     };
   }
 
