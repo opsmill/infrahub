@@ -39,6 +39,8 @@ For earlier versions, please refer to the [release notes](../../../release-notes
 
 From Infrahub 1.13, you configure the task manager with Infrahub settings. If your deployment sets `PREFECT_*` variables, [move them to Infrahub settings](../../../release-notes/deprecation-guides/task-manager-settings.mdx) before you upgrade. If you deploy with Helm, also update your values file as the [chart upgrade notes](https://github.com/opsmill/infrahub-helm/blob/stable/charts/infrahub/README.md#upgrading-from-a-chart-version-before-500) describe.
 
+Infrahub 1.13 also refuses the earlier format of relationships in GraphQL mutations. If you run scripts, the Python SDK or `infrahubctl` against Infrahub, [migrate your mutations and upgrade the SDK](../../../release-notes/deprecation-guides/relationship-input.mdx).
+
 ## Upgrading to Infrahub 1.2 and after
 
 <Tabs groupId="deployment" queryString>
