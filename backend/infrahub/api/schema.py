@@ -316,11 +316,14 @@ async def get_schema(
 ) -> SchemaReadAPI | Response:
     log.debug("schema_request", branch=branch.name, staged=staged)
     schema_branch = await _read_schema_branch(branch=branch, staged=staged, db=db, service=service)
-    all_schemas = schema_branch.get_schemas_for_namespaces(namespaces=namespaces)
     schema_hash = schema_branch.get_hash()
 
     entity_tag = build_read_schema_entity_tag(
-        schema_hash=schema_hash, schemas=all_schemas, infrahub_version=__version__
+        schema_hash=schema_hash,
+        profile_hashes=schema_branch.profiles,
+        template_hashes=schema_branch.templates,
+        namespaces=namespaces,
+        infrahub_version=__version__,
     )
     caching_headers = {"ETag": entity_tag, "Cache-Control": ASK_BEFORE_PRIVATE_REUSE}
     if if_none_match and matches_entity_tag(if_none_match=",".join(if_none_match), entity_tag=entity_tag):
@@ -329,6 +332,7 @@ async def get_schema(
         return Response(status_code=304, headers=caching_headers)
     response.headers.update(caching_headers)
 
+    all_schemas = schema_branch.get_schemas_for_namespaces(namespaces=namespaces)
     return SchemaReadAPI(
         main=schema_hash,
         nodes=[

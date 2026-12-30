@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import TYPE_CHECKING
 
 from infrahub_sdk.schema.generated.read import BaseNodeSchemaRead
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
     from infrahub.core.schema import MainSchemaTypes
 
 
@@ -21,16 +20,15 @@ def build_read_schema[TApiSchema: BaseNodeSchemaRead](model: type[TApiSchema], s
     return model(**data)
 
 
-def build_read_schema_entity_tag(schema_hash: str, schemas: Iterable[MainSchemaTypes], infrahub_version: str) -> str:
-    """Return a weak entity tag that changes with everything a response with these schemas is built from.
-
-    The order of the schemas, their attributes and their relationships does not change the tag, because it can differ
-    between the processes that serve the same schema.
-    """
-    # The content is included because the schema hash stays the same when only the order of a list such as order_by changes.
-    digest = hashlib.sha256(f"{infrahub_version}:{schema_hash}".encode())
-    for schema in sorted(schemas, key=lambda schema: schema.kind):
-        digest.update(schema.model_dump_json(exclude={"attributes", "relationships"}).encode())
-        for element in sorted([*schema.attributes, *schema.relationships], key=lambda element: element.name):
-            digest.update(element.model_dump_json().encode())
+def build_read_schema_entity_tag(
+    schema_hash: str,
+    profile_hashes: dict[str, str],
+    template_hashes: dict[str, str],
+    namespaces: list[str] | None,
+    infrahub_version: str,
+) -> str:
+    """Build a weak tag from stored hashes, which ignore changes to list order alone."""
+    # SchemaBranch.get_hash() covers only nodes and generics.
+    inputs = (infrahub_version, schema_hash, profile_hashes, template_hashes, sorted(set(namespaces or [])))
+    digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode())
     return f'W/"{digest.hexdigest()}"'

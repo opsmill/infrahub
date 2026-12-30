@@ -62,11 +62,12 @@ The API server tells the browser what it can reuse, with the values in `http_cac
 | `index.html` | Ask before each reuse | It names the files under `/assets`, which an upgrade replaces |
 | `GET /api/schema` | Ask before each reuse, in the browser only | Infrahub can require authentication to read the schema, so no shared cache may keep it. While the entity tag matches, the API server returns status 304 without a body |
 
-`build_read_schema_entity_tag` calculates the tag from the content of the schemas, the schema hash and the Infrahub version:
+After authentication, `get_schema` resolves the requested branch or [staged view](schema-change-staged-view.md).
+`build_read_schema_entity_tag` uses the branch hash for nodes and generics, the stored hashes of profiles and templates,
+the set of requested namespaces and the Infrahub version. A match lets the server return 304 before it collects or serializes the schema objects.
 
-- **The schema hash alone is not enough.** It stays the same when only the order of a list such as `order_by` changes.
-- **The order of attributes and relationships does not count.** Two processes can read them from the database in a different order, and they must return the same tag for the same schema.
-- **The tag must cover everything in the response.** When `get_schema` starts to return something that is not part of those inputs, add it to the tag. Otherwise browsers keep the old response.
+Schema hashes ignore list order. This keeps the tag stable when server processes read attributes or relationships in different orders.
+It also means that if only the order of `order_by` changes, a browser can keep the previous order until the tag changes or the browser fetches a fresh copy.
 
 GraphQL requests use `POST`, which a browser does not cache. The web interface keeps their data in memory instead.
 
