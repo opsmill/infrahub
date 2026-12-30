@@ -407,7 +407,7 @@ KIND_CASES: list[GivenSchemaCase] = [
         name="node_remove",
         migration_name="node.remove",
         change=_remove_kind,
-        expected={NODE: None, PROFILE: BASE[PROFILE], TEMPLATE: BASE[TEMPLATE]},
+        expected={NODE: None, PROFILE: None, TEMPLATE: None},
     ),
     GivenSchemaCase(
         name="attribute_add",
@@ -616,7 +616,7 @@ GENERIC_CASES: list[GivenSchemaCase] = [
         expected={
             NODE: BASE[NODE],
             PROFILE: _with_attributes(PROFILE, without=("serial",)),
-            TEMPLATE: BASE[TEMPLATE],
+            TEMPLATE: _with_attributes(TEMPLATE, without=("serial",)),
         },
     ),
 ]

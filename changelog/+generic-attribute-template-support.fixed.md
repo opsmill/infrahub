@@ -1,0 +1,1 @@
+Fixed a schema load that changes whether object templates support an attribute of a generic, by making the attribute read-only or unique or by reversing that change: the load now removes the attribute from, or adds it to, the object templates of the kinds that inherit the attribute and do not define their own attribute with that name.
