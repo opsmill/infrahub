@@ -57,6 +57,10 @@ class FieldAttributeRequirement:
         return FieldAttributeRequirementType.ORDER in self.types
 
     @property
+    def is_first_sort_key(self) -> bool:
+        return self.is_order and self.schema_order_position == 0
+
+    @property
     def is_metadata_order(self) -> bool:
         return self.is_metadata and FieldAttributeRequirementType.ORDER in self.types
 
