@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,15 +14,18 @@ from infrahub.core.schema_change.replay.renamed_field_detector import (
     RenamedFieldChangeDetector,
     RenamedFieldRefusal,
 )
+from tests.unit.core.schema_change.helpers import with_physical_interface_attributes
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     RELATIONSHIPS,
     DiffRequest,
     FakeBranchDiffReader,
+    add_element,
     attribute_key,
     plan_two_sides,
     relationship_key,
     rename_element,
+    rename_kind,
     set_element_property,
 )
 
@@ -36,6 +40,7 @@ BRANCH_NAME = "branch-1"
 DEVICE = "TestingDevice"
 INTERFACE = "TestingInterface"
 PHYSICAL_INTERFACE = "TestingPhysicalInterface"
+VIRTUAL_INTERFACE = "TestingVirtualInterface"
 SFP = "TestingSfp"
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 BOSTON_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
@@ -441,3 +446,146 @@ async def test_field_that_the_branch_renamed_on_a_generic_is_refused_for_a_node_
     assert refusal.field == attribute_key(INTERFACE, "enabled")
     assert refusal.renamed_by == ConflictSide.BRANCH
     assert refusal.node_ids == (ATLANTA_ID,)
+
+
+@pytest.fixture(scope="module")
+def own_enabled_base_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema in which the physical interface defines its own `enabled`, built once for the module, so no test may change it."""
+    return with_physical_interface_attributes(equivalence_base_schema, ["enabled"])
+
+
+PORT = "TestingPort"
+RENAME_ENABLED = [rename_element(kind=INTERFACE, section=ATTRIBUTES, name="enabled", new_name="is_enabled")]
+RENAME_PHYSICAL_INTERFACE_TO_PORT = [
+    rename_kind(kind=PHYSICAL_INTERFACE, namespace="Testing", name="Port"),
+    set_element_property(kind=SFP, section=RELATIONSHIPS, name="interface", property_name="peer", value=PORT),
+]
+
+
+def _add_own_enabled(kind: str) -> list[SchemaOperation]:
+    return [
+        add_element(kind=kind, section=ATTRIBUTES, definition={"name": "enabled", "kind": "Boolean", "optional": True})
+    ]
+
+
+@dataclass(frozen=True)
+class OwnAttributeSequence:
+    """The schema changes of the side that renames `enabled` on the generic, in order."""
+
+    name: str
+    has_own_attribute_before_the_rename: bool
+    """Whether the physical interface defines its own `enabled` in the schema that both sides start from."""
+
+    schema_changes: list[list[SchemaOperation]]
+
+
+OWN_ATTRIBUTE_SEQUENCES: list[OwnAttributeSequence] = [
+    OwnAttributeSequence(
+        name="kind_inherits_the_attribute",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_ENABLED],
+    ),
+    OwnAttributeSequence(
+        name="kind_inherits_the_attribute_and_is_renamed_before",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_PHYSICAL_INTERFACE_TO_PORT, RENAME_ENABLED],
+    ),
+    OwnAttributeSequence(
+        name="kind_inherits_the_attribute_and_is_renamed_after",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_ENABLED, RENAME_PHYSICAL_INTERFACE_TO_PORT],
+    ),
+    OwnAttributeSequence(
+        name="kind_defines_the_attribute",
+        has_own_attribute_before_the_rename=True,
+        schema_changes=[RENAME_ENABLED],
+    ),
+    OwnAttributeSequence(
+        name="kind_defines_the_attribute_and_is_renamed_before",
+        has_own_attribute_before_the_rename=True,
+        schema_changes=[RENAME_PHYSICAL_INTERFACE_TO_PORT, RENAME_ENABLED],
+    ),
+    OwnAttributeSequence(
+        name="kind_defines_the_attribute_and_is_renamed_after",
+        has_own_attribute_before_the_rename=True,
+        schema_changes=[RENAME_ENABLED, RENAME_PHYSICAL_INTERFACE_TO_PORT],
+    ),
+    OwnAttributeSequence(
+        name="kind_defines_the_attribute_after_the_rename",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_ENABLED, _add_own_enabled(PHYSICAL_INTERFACE)],
+    ),
+    OwnAttributeSequence(
+        name="kind_is_renamed_then_defines_the_attribute_after_the_rename",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_PHYSICAL_INTERFACE_TO_PORT, RENAME_ENABLED, _add_own_enabled(PORT)],
+    ),
+    OwnAttributeSequence(
+        name="kind_is_renamed_after_the_rename_then_defines_the_attribute",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_ENABLED, RENAME_PHYSICAL_INTERFACE_TO_PORT, _add_own_enabled(PORT)],
+    ),
+    OwnAttributeSequence(
+        name="kind_defines_the_attribute_after_the_rename_then_is_renamed",
+        has_own_attribute_before_the_rename=False,
+        schema_changes=[RENAME_ENABLED, _add_own_enabled(PHYSICAL_INTERFACE), RENAME_PHYSICAL_INTERFACE_TO_PORT],
+    ),
+]
+
+
+@dataclass(frozen=True)
+class OwnAttributeCase:
+    """One side renames `enabled` on the generic, and the other side changes its value on a physical and a virtual interface.
+
+    The rename changes the nodes of the physical interface unless the kind defined its own `enabled` before the
+    rename, so only then is its node not refused.
+    """
+
+    name: str
+    renamed_by: ConflictSide
+    sequence: OwnAttributeSequence
+
+    @property
+    def physical_interface_kind_on_branch(self) -> str:
+        is_renamed_on_branch = (
+            self.renamed_by == ConflictSide.BRANCH and RENAME_PHYSICAL_INTERFACE_TO_PORT in self.sequence.schema_changes
+        )
+        return PORT if is_renamed_on_branch else PHYSICAL_INTERFACE
+
+    @property
+    def expected_node_ids(self) -> tuple[str, ...]:
+        return (BOSTON_ID,) if self.sequence.has_own_attribute_before_the_rename else (ATLANTA_ID, BOSTON_ID)
+
+
+OWN_ATTRIBUTE_CASES: list[OwnAttributeCase] = [
+    OwnAttributeCase(name=f"{renamed_by.value}_renames_and_{sequence.name}", renamed_by=renamed_by, sequence=sequence)
+    for renamed_by in (ConflictSide.DEFAULT_BRANCH, ConflictSide.BRANCH)
+    for sequence in OWN_ATTRIBUTE_SEQUENCES
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in OWN_ATTRIBUTE_CASES])
+async def test_field_renamed_on_a_generic_is_refused_for_the_nodes_of_the_kinds_that_the_rename_changed(
+    case: OwnAttributeCase, equivalence_base_schema: SchemaBranch, own_enabled_base_schema: SchemaBranch
+) -> None:
+    schema_changes = case.sequence.schema_changes
+    plan = build_plan(
+        base_schema=(
+            own_enabled_base_schema if case.sequence.has_own_attribute_before_the_rename else equivalence_base_schema
+        ),
+        default_branch_changes=schema_changes if case.renamed_by == ConflictSide.DEFAULT_BRANCH else [],
+        branch_changes=schema_changes if case.renamed_by == ConflictSide.BRANCH else [],
+    )
+    diff_reader = FakeBranchDiffReader(
+        conflicts=[value_conflict(ATLANTA_ID, "enabled"), value_conflict(BOSTON_ID, "enabled")],
+        field_summaries=[
+            changed_attribute(case.physical_interface_kind_on_branch, "enabled", [ATLANTA_ID]),
+            changed_attribute(VIRTUAL_INTERFACE, "enabled", [BOSTON_ID]),
+        ],
+    )
+
+    refusals = await detect(plan, diff_reader)
+
+    assert [(refusal.field, refusal.renamed_by, refusal.node_ids) for refusal in refusals] == [
+        (attribute_key(INTERFACE, "enabled"), case.renamed_by, case.expected_node_ids)
+    ]
