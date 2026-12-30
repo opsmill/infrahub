@@ -148,7 +148,7 @@ class TestSchemaMigrations:
         discard = admin_page.get_by_role("button", name="Discard staged schema")
         await discard.click()
         dialog = admin_page.get_by_role("dialog")
-        await expect(dialog).to_contain_text(f"The schema and data on {branch} stay unchanged.")
+        await expect(dialog).to_contain_text(f"The schema and data on {branch} stay unchanged")
         await save_screenshot_for_docs(admin_page, "schema_migration_discard")
         await dialog.get_by_role("button", name="Keep it staged").click()
         await expect(dialog).to_be_hidden()
