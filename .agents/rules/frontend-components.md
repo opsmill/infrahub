@@ -13,7 +13,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Do not add `useMemo`, `useCallback`, `memo()` or `React.memo`: React Compiler memoizes automatically.
 - Do not use `forwardRef`; in React 19 `ref` is a regular prop.
 - Do not copy props or query data into `useState` through a `useEffect`, or derive a value in an effect. Derive it during render, or use form `defaultValues`.
-- An effect that runs a step which must succeed (a fetch, a redirect) needs a dependency that changes after a failure, such as `dataUpdatedAt`; otherwise it never retries, because queries run with `retry: false`.
+- An effect that runs a step which must succeed (a fetch, a redirect) needs the `dataUpdatedAt` of the query it reads as a dependency, so each new response runs the step again; otherwise a step that failed once never runs again. `dataUpdatedAt` does not change when that query itself fails, so give the query a retry action or a `refetchInterval`.
 - Import React as `import React from "react"` and call `React.useState`, not named imports.
 - Do not read IDs, counts or state from a `keepPreviousData` query while `isPlaceholderData` is true: the data still belongs to the previous key.
 
@@ -23,7 +23,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
   - A styled bordered `<section>` is a `Card`, a focus-trapped dialog is a `Modal`, a styled `<button>` is a `Button`.
   - A kind and object combobox wraps `PeerInput` or `PeerField`; a kind select is `NodeKindSelect`, `NodeKindField` or `KindMultiSelect`.
 - Copy to the clipboard with `useCopyToClipboard`, not `navigator.clipboard` and a hand-made "Copied!" state.
-- Build a paginated table in a card with `DataTable` and the shared table pagination. Render the denied, failed and empty states with `UnauthorizedScreen`, `ErrorScreen` and `NoDataFound` from `shared/components/errors/`, not with local components.
+- Build a card with a server-paged table with `PagedTableCard`, which renders the pagination and the loading, denied, failed and empty states. Elsewhere, render the denied, failed and empty states with `UnauthorizedScreen`, `LoadFailedScreen` and `NoDataFound` from `shared/components/errors/`, not with local components.
 - Use a `.field.tsx` component only inside a `<Form>`; outside one, use the primitive in `shared/components/inputs/`.
 
 ## Page and component structure
@@ -52,7 +52,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 
 ## Forms
 
-- Form fields use the `{ source, value }` shape: empty defaults are `DEFAULT_FORM_FIELD_VALUE`, and changes go through `updateFormFieldValue`, `updateAttributeFieldValue` or `updateRelationshipFieldValue`.
+- Form fields use the `{ source, value }` shape: empty defaults are `DEFAULT_FORM_FIELD_VALUE`, and every new value comes from `formFieldValueFactory` (`fromUser`, `fromPool`, `fromDefault` or `empty`).
 - Style focus rings with `focus-visible` or `focusVisibleStyle`, not `focus:`. Do not use `autoFocus` in long forms.
 
 ## Not violations

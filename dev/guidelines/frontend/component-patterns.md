@@ -138,17 +138,23 @@ error before `data`, so that the last verdict does not stay on screen after a fa
 
 // ✅ Good: the error replaces the content only when nothing was loaded
 if (isPending) return <Loading />;
-if (!data) return <Error />;
+if (error && data === undefined) return <Error />;
 
 return (
   <Col>
-    {isRefetchError && <RefreshFailed onRetry={() => refetch()} />}
     <Rows rows={data} />
+    {isRefetchError && (
+      <RetryNotice
+        message="The rows could not be refreshed."
+        isRetrying={isRefetching}
+        onRetry={() => refetch()}
+      />
+    )}
   </Col>
 );
 ```
 
-`PagedTableCard` follows this order for server-paged tables.
+`PagedTableCard` also keeps the loaded rows after a failed refetch, but it shows no notice.
 
 ### Inactive states: dim, don't disable
 
