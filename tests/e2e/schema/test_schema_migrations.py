@@ -26,7 +26,7 @@ PRE_MERGE_CHECK_TIMEOUT_MS = 90_000
 
 async def run_pre_merge_checks(merge: Locator) -> None:
     await merge.get_by_role("button", name="Run pre-merge schema checks").click()
-    await expect(merge).to_contain_text("Merging into main passes", timeout=PRE_MERGE_CHECK_TIMEOUT_MS)
+    await expect(merge).to_contain_text("The merge into main would pass", timeout=PRE_MERGE_CHECK_TIMEOUT_MS)
 
 
 def asset_schema(**serial_options: bool | str) -> dict[str, object]:
@@ -148,7 +148,7 @@ class TestSchemaMigrations:
         discard = admin_page.get_by_role("button", name="Discard staged schema")
         await discard.click()
         dialog = admin_page.get_by_role("dialog")
-        await expect(dialog).to_contain_text(f"The schema and data of {branch} do not change")
+        await expect(dialog).to_contain_text(f"The schema and data on {branch} stay unchanged.")
         await save_screenshot_for_docs(admin_page, "schema_migration_discard")
         await dialog.get_by_role("button", name="Keep it staged").click()
         await expect(dialog).to_be_hidden()
