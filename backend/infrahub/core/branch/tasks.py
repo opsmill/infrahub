@@ -616,10 +616,10 @@ async def _do_merge_branch(
 @flow(name="branch-delete", flow_run_name="Delete branch {branch}")
 async def delete_branch(
     branch: str,
+    branch_id: str,
     context: InfrahubContext,
     delete_from_git: bool = False,
     proposed_change_id: str | None = None,
-    branch_id: str | None = None,
 ) -> None:
     # No branch tag: deleting the branch purges its settled runs, and a caller can still be waiting on this one.
     await add_tags(nodes=[proposed_change_id] if proposed_change_id else None)
@@ -629,7 +629,7 @@ async def delete_branch(
     async with database.start_session() as db:
         # ignore_deleting=False so that a delete which failed part way through can be run again:
         obj = await Branch.get_by_name(db=db, name=str(branch), ignore_deleting=False)
-        if branch_id is not None and str(obj.uuid) != branch_id:
+        if str(obj.uuid) != branch_id:
             raise BranchNotFoundError(
                 identifier=branch,
                 message=f"Branch: {branch} was already deleted, and another branch now has the same name.",

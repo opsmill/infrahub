@@ -29,6 +29,9 @@ class RecordingDataDeleter:
         self.deleted: list[str] = []
         self.actors: list[str] = []
 
+    async def branch_exists(self, branch: Branch) -> bool:
+        return self.result.branch_deleted
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
         self.deleted.append(branch.name)
         self.actors.append(user_id)
@@ -36,10 +39,16 @@ class RecordingDataDeleter:
 
 
 class InterleavingDataDeleter:
-    """Gives way to the other deletions while it runs, and records when each one starts and ends."""
+    """Gives way to the other deletions while it runs, and records each freeze and when each deletion starts and ends."""
 
     def __init__(self) -> None:
         self.steps: list[str] = []
+
+    async def branch_exists(self, branch: Branch) -> bool:
+        return True
+
+    async def freeze_diffs_for_branch(self, branch_name: str) -> None:
+        self.steps.append(f"freeze {branch_name}")
 
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
         self.steps.append(f"start {branch.name}")
@@ -156,12 +165,13 @@ async def test_delete_names_the_system_actor_when_the_request_has_no_account() -
 
 async def test_delete_skips_post_delete_work_when_another_attempt_won(context: InfrahubContext) -> None:
     """An attempt that removed nothing must not repeat what belongs to the one that did."""
-    orchestrator, _, _, workflow, events, log = _build(branch_deleted=False)
+    orchestrator, _, diff_freezer, workflow, events, log = _build(branch_deleted=False)
     branch = _branch()
 
     result = await orchestrator.delete(branch=branch, context=context, delete_from_git=False)
 
     assert result.branch_deleted is False
+    assert diff_freezer.frozen == []
     assert events.events == []
     assert workflow.submit_calls == []
     assert log.info_logs == [f"Branch '{branch.name}' was already deleted"]
@@ -215,10 +225,14 @@ class ConcurrentDeletionCase:
 
 CONCURRENT_DELETION_CASES = [
     ConcurrentDeletionCase(
-        name="same_branch", branch_names=["one", "one"], steps=["start one", "end one", "start one", "end one"]
+        name="same_branch",
+        branch_names=["one", "one"],
+        steps=["freeze one", "start one", "end one", "freeze one", "start one", "end one"],
     ),
     ConcurrentDeletionCase(
-        name="different_branches", branch_names=["one", "two"], steps=["start one", "start two", "end one", "end two"]
+        name="different_branches",
+        branch_names=["one", "two"],
+        steps=["freeze one", "start one", "freeze two", "start two", "end one", "end two"],
     ),
 ]
 
@@ -230,6 +244,7 @@ async def test_only_deletions_of_the_same_branch_wait_for_each_other(
     orchestrator, _, _, _, _, _ = _build(branch_deleted=True)
     data_deleter = InterleavingDataDeleter()
     orchestrator.data_deleter = data_deleter
+    orchestrator.diff_freezer = data_deleter
 
     await asyncio.gather(
         *(orchestrator.delete(branch=_branch(name=name), context=context) for name in case.branch_names)

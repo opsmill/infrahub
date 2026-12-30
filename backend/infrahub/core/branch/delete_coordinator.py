@@ -70,12 +70,12 @@ class BranchDeleteOrchestrator:
         if branch.is_global:
             raise ValidationError(f"Unable to delete {branch.name} this is an internal branch.")
 
-        # Freezing has to precede the deletion, which takes away the branch name they are found by.
-        await self.diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
-
         # A concurrent delete that outlived this one would remove the data of a new branch with the same name.
         # The work that follows stays under the lock, because a failed release raises and a retry finds no branch.
         async with self.lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
+            # Diffs are found by branch name, so they belong to this branch only until its deletion frees the name.
+            if await self.data_deleter.branch_exists(branch=branch):
+                await self.diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
             return await self._delete_and_submit_follow_ups(
                 branch=branch, context=context, delete_from_git=delete_from_git, proposed_change_id=proposed_change_id
             )

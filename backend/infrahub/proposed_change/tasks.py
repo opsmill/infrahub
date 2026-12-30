@@ -65,7 +65,7 @@ from infrahub.core.regeneration.predicates import (
     transform_changed,
 )
 from infrahub.core.regeneration.profiles import SchemaProfileExpander
-from infrahub.core.timestamp import Timestamp, current_timestamp
+from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.checks_runner import run_checks_and_update_validator
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -373,13 +373,12 @@ async def merge_proposed_change(
     flow_run_name="Cancel all proposed change associated with branch {branch_name}",
     description="Cancel all Proposed change associated with a branch.",
 )
-async def cancel_proposed_changes_branch(branch_name: str, created_before: str | None = None) -> None:
+async def cancel_proposed_changes_branch(branch_name: str, created_before: str) -> None:
     await add_tags(branches=[branch_name])
 
     client = get_client()
-    # The name can belong to a new branch by now, whose proposed changes have to stay open.
-    created_before = created_before or current_timestamp()
 
+    # The name can belong to a new branch by now, whose proposed changes have to stay open.
     proposed_changed_opened = await client.filters(
         kind=CoreProposedChange,
         include=["id", "source_branch"],

@@ -9,15 +9,23 @@ from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.data_deleter import BranchDataDeleter, BranchDeleteResult
+from infrahub.core.branch.delete_coordinator import BranchDeleteOrchestrator
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import delete_branch
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.registry import registry
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import BranchNotFoundError
+from infrahub.lock import InfrahubLockRegistry
 from infrahub.workers.dependencies import build_database
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.log import FakeLogger
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.dependency_override import override_dependency
 
@@ -69,7 +77,10 @@ async def test_deletion_that_starts_after_the_branch_was_created_again_is_refuse
 
 
 async def test_deletion_that_loaded_the_branch_before_another_one_completed_keeps_the_new_branch(
-    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
 ) -> None:
     requested = await _create_branch_with_person(db=db, person_name="Requested")
     requested.status = BranchStatus.DELETING
@@ -78,8 +89,27 @@ async def test_deletion_that_loaded_the_branch_before_another_one_completed_keep
     deleter = BranchDataDeleter(db=db, batch_size=5)
     await deleter.delete(branch=requested)
     recreated = await _create_branch_with_person(db=db, person_name="Recreated")
+    component_registry = get_component_registry()
+    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=recreated)
+    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=recreated)
+    diff = await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=recreated)
+    orchestrator = BranchDeleteOrchestrator(
+        data_deleter=deleter,
+        diff_freezer=diff_repository,
+        lock_registry=InfrahubLockRegistry(local_only=True),
+        event_service=MemoryInfrahubEvent(),
+        workflow=WorkflowRecorder(),
+        log=FakeLogger(),
+        global_branch=registry.get_global_branch(),
+        delete_git_branch_after_merge=False,
+    )
+    context = InfrahubContext.init(
+        branch=default_branch, account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE)
+    )
 
-    result = await deleter.delete(branch=loaded_by_second_deletion)
+    result = await orchestrator.delete(branch=loaded_by_second_deletion, context=context)
 
     assert result == BranchDeleteResult(branch_deleted=False, edges_removed=0)
     assert await _get_person_names(db=db, branch=recreated) == ["Recreated"]
+    [stored_diff] = await diff_repository.get_roots_metadata(diff_ids=[diff.uuid])
+    assert (stored_diff.is_frozen, stored_diff.tracking_id) == (False, diff.tracking_id)

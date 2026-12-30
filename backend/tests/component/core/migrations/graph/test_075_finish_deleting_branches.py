@@ -25,6 +25,9 @@ class FailingBranchDeleter:
         self.failing_branch_name = failing_branch_name
         self.attempted: list[str] = []
 
+    async def branch_exists(self, branch: Branch) -> bool:
+        return await self.deleter.branch_exists(branch=branch)
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
         self.attempted.append(branch.name)
         if branch.name == self.failing_branch_name:

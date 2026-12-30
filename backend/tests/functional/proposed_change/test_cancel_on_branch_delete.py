@@ -37,7 +37,7 @@ class TestCancelProposedChangesOfDeletedBranch(TestInfrahubApp):
         await _open_proposed_change(client=client, branch_name=branch.name, name="before the deletion")
         await BranchDataDeleter(db=db, batch_size=100).delete(branch=branch)
 
-        await cancel_proposed_changes_branch(branch_name=branch.name)
+        await cancel_proposed_changes_branch(branch_name=branch.name, created_before=current_timestamp())
 
         assert await _get_states(client=client, branch_name=branch.name) == {"before the deletion": "canceled"}
 

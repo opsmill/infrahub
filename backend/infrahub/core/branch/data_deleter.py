@@ -43,6 +43,8 @@ class BranchDeleteResult:
 class BranchDataDeleterInterface(Protocol):
     """The database side of a branch delete."""
 
+    async def branch_exists(self, branch: Branch) -> bool: ...
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult: ...
 
 
@@ -65,6 +67,10 @@ class BranchDataDeleter:
         self.batch_size = batch_size
         self.log = log or get_logger()
 
+    async def branch_exists(self, branch: Branch) -> bool:
+        """Tell whether this branch is still stored, and not a new one that took its name."""
+        return await Branch.get(id=str(branch.uuid), db=self.db) is not None
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
         """Remove the branch's data and then the branch itself.
 
@@ -82,7 +88,7 @@ class BranchDataDeleter:
             raise ValidationError(f"Unable to delete {branch.name} this is an internal branch.")
 
         # Once this branch is gone, the data stored under its name belongs to a new branch.
-        if await Branch.get(id=str(branch.uuid), db=self.db) is None:
+        if not await self.branch_exists(branch=branch):
             return BranchDeleteResult(branch_deleted=False, edges_removed=0)
 
         if branch.status != BranchStatus.DELETING:
