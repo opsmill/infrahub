@@ -52,6 +52,22 @@ git diff HEAD origin/develop -- <failing file>
 A fix that exists on `develop` is cherry-picked onto the stack, not documented as a known
 failure.
 
+### CI Failures the Pull Request May Not Have Caused
+
+When CI fails in a file or configuration the pull request does not touch, the failure can come from
+the base branch. Before you report it as inherited, or push a fix for it:
+
+- **Fetch and count again.** The base can receive the fix while you wait, so a count from earlier in
+  the session proves nothing: `git fetch origin && git rev-list --count HEAD..origin/<base-branch>`.
+  The same applies when a reviewer says the branch needs a rebase: count again before you disagree
+- **Reproduce the failure on the current tip of the base**, not on the commit the branch started from.
+  When the tip does not fail, update the branch from its base
+- **Name the run that proves it.** Find a run of the same job on the base branch that failed the same
+  way, and give its ID:
+  `gh run list --branch <base-branch> --json databaseId,conclusion,headSha,createdAt`
+- **Run the failed job again on the same commit before you push a fix**, to find out whether it fails
+  every time: `gh run rerun <run-id> --failed`. A push cancels the run in progress
+
 ## Versioning
 
 `infrahub-server` and `infrahub-testcontainers` derive their version from the `infrahub-v*` git tags

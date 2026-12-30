@@ -18,17 +18,18 @@ need one. Three cases need more care:
   refused input and what the user does instead
 - **An unreleased feature**: a fix or follow-up to a feature that has not shipped in any release gets
   no fragment. The feature's own `added` fragment already covers everything a user will ever see
-- **A stacked PR series**: only the top PR has the fragment. Fragments on each PR collide on the
-  same issue number and describe a surface the later PRs change again. State the deliberate skip in
-  the intermediate PR's checklist instead of leaving the box silently unticked
+- **A stacked PR series**: only the top PR has the fragment. A fragment on each PR renders as a
+  separate entry for the same issue and describes a surface the later PRs change again. State the
+  deliberate skip in the intermediate PR's checklist instead of leaving the box silently unticked
 
 Use `housekeeping` only for internal work a user could still notice, such as a new base Python
-version in the container image. A change with no user-facing effect at all (a CI configuration change, an internal type
-annotation, a behavior-preserving refactor, a lint or type-checker config cleanup that touches no
-source code, cleanup of internal docs or spec scaffolding) gets no fragment. When it is unclear
-whether a change is user-facing, ask instead of adding one by default.
+version in the container image. A change with no user-facing effect at all (a CI configuration
+change, an internal type annotation, a behavior-preserving refactor, a lint or type-checker config
+cleanup that touches no source code, cleanup of internal docs or spec scaffolding) gets no fragment.
+When it is unclear whether a change is user-facing, ask instead of adding one by default.
 
-A dependency-version bump is `changed`, not `housekeeping`.
+A dependency-version bump is `changed`, or `security` when it fixes a published vulnerability. It is
+never `housekeeping`.
 
 A change in `python_sdk/` gets its fragment in `python_sdk/changelog/`: the SDK is a separate
 repository with its own towncrier configuration.

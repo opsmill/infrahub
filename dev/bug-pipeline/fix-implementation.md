@@ -92,7 +92,8 @@ cd frontend/app && pnpm run test
 If any check fails, fix the issue and re-run that check before proceeding.
 
 **Phase 4 -- Changelog entry:**
-Read `dev/guidelines/changelog.md`, then create the fragment with the
+Read `dev/guidelines/changelog.md`. When it gives this change no fragment, such as a fix to a feature
+that has not shipped in any release, skip this phase. Otherwise create the fragment with the
 `opsmill-product-creating-changelog-entries` skill. A bug that shipped in a release normally takes the
 issue number and the `fixed` type:
 ```bash

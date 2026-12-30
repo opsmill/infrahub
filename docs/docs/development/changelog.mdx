@@ -17,7 +17,7 @@ Infrahub follows the best practices from [Keep a Changelog](https://keepachangel
     - **Removed** for now removed features
     - **Fixed** for any bug fixes
     - **Security** in case of vulnerabilities
-    - **Housekeeping** for internal maintenance and tooling (build, CI, dev scripts) — an Infrahub addition beyond the Keep a Changelog set
+    - **Housekeeping** for internal maintenance that a user could still notice — an Infrahub addition beyond the Keep a Changelog set
 
 ## Creating changelog entries
 
@@ -29,7 +29,7 @@ What this means in practice for contributing to Infrahub is:
 1. This file should be named with the format `<github issue id>.<change type>.md`. For example:
     - A Newsfragment file named `1234.fixed.md` represents a bug fix PR closing GitHub Issue #1234
     - This allows `towncrier` to populate the correct section of the Changelog with the relevant information
-    - *Note*: If a PR doesn't close (or at least reference) a specific issue, you can utilize plain-text for the prefix by appending `+` to the filename.
+    - *Note*: If a PR doesn't close (or at least reference) a specific issue, you can use plain text for the prefix by starting the filename with `+`.
         - For example: `+this_is_not_a_github_issue.fixed.md`
     - *Note*: Use the GitHub issue number, or `+` if there is no GitHub issue — never an internal ticket ID. `towncrier`'s `issue_format` turns the fragment name directly into a GitHub issue URL, so an internal ID ships as a broken link in the changelog.
 1. Available Newsfragment suffixes are:
@@ -40,7 +40,7 @@ What this means in practice for contributing to Infrahub is:
     - `fixed`
     - `security`
     - `housekeeping`
-    - *Note*: dependency-version bumps are recorded as `changed` (see the `upgrading-infrastructure-dependencies` skill), not `housekeeping`. Reserve `housekeeping` for tooling, build, and CI maintenance.
+    - *Note*: dependency-version bumps are recorded as `changed` (see the `upgrading-infrastructure-dependencies` skill), or as `security` when they fix a published vulnerability, not as `housekeeping`. Use `housekeeping` only for internal work that a user could still notice, such as a new base Python version in the container image. A CI configuration change gets no fragment.
 1. Upon release of a new version, maintainers (and eventually CI) will execute `towncrier build` in each package directory which will do the following:
     1. Consolidate all Newsfragment files in each `changelog` directories into a respective file each named `CHANGELOG.md`, and automatically prepend the changelog into the relevant release section
     1. `git rm` all individual Newsfragment files

@@ -117,7 +117,7 @@ When restructuring, merging, or deleting existing pages (on any branch, not only
 - **Add redirects.** Every deleted or renamed published URL needs an entry in `docs/redirects-pending/` in the same PR.
 - **Close every spoke.** In hub+spokes feature docs, each spoke ends with a `## Next` section linking to adjacent spokes.
 
-The `migrate-feature-page` skill documents the full workflow.
+The `opsmill-product-writing-infrahub-docs` skill documents the full workflow.
 
 ## Boundaries
 
