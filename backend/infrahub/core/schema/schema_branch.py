@@ -1759,21 +1759,22 @@ class SchemaBranch:
         return True, None
 
     def process_dropdowns(self) -> None:
+        """Sort the choices of each dropdown attribute and complete their colors, labels and descriptions."""
         for name in self.all_names:
-            node = self.get(name=name, duplicate=False)
+            stored_node = self.get(name=name, duplicate=False)
 
-            attributes = [attr for attr in node.attributes if attr.kind == "Dropdown"]
-            if not attributes:
+            if not any(attr.kind == "Dropdown" and attr.choices for attr in stored_node.attributes):
                 continue
 
-            node = node.duplicate()
+            node = stored_node.duplicate()
             changed = False
 
-            for attr in attributes:
-                if not attr.choices:
+            for attr in node.attributes:
+                if attr.kind != "Dropdown" or not attr.choices:
                     continue
 
-                sorted_choices = sorted(attr.choices or [], key=lambda x: x.name, reverse=True)
+                previous_choices = [choice.duplicate() for choice in attr.choices]
+                sorted_choices = sorted(attr.choices, key=lambda x: x.name, reverse=True)
                 defined_colors = [choice.color for choice in sorted_choices if choice.color]
                 for choice in sorted_choices:
                     if not choice.color:
@@ -1783,12 +1784,28 @@ class SchemaBranch:
                     if not choice.description:
                         choice.description = ""
 
-                if attr.choices != sorted_choices:
+                if previous_choices != sorted_choices:
                     attr.choices = sorted_choices
                     changed = True
 
             if changed:
-                self.set(name=name, schema=node)
+                schema_hash = self.set(name=name, schema=node)
+                # The hash leaves out the order of the choices, so the sorted copy replaces a cached node that differs only in that order.
+                if self._differs_only_in_choice_order(cached_node=self._cache[schema_hash], node=node):
+                    self._cache[schema_hash] = node
+
+    @staticmethod
+    def _differs_only_in_choice_order(cached_node: MainSchemaTypes, node: MainSchemaTypes) -> bool:
+        if cached_node is node:
+            return False
+        without_choices: dict[str, Any] = {"attributes": {"__all__": {"choices"}}}
+        if cached_node.model_dump(exclude=without_choices) != node.model_dump(exclude=without_choices):
+            return False
+        return all(
+            sorted(cached_attr.choices or [], key=lambda choice: choice.name)
+            == sorted(node_attr.choices or [], key=lambda choice: choice.name)
+            for cached_attr, node_attr in zip(cached_node.attributes, node.attributes, strict=True)
+        )
 
     def process_labels(self) -> None:
         def check_if_need_to_update_label(node: MainSchemaTypes) -> bool:
