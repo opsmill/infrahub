@@ -24,6 +24,7 @@ from infrahub.core.schema import (
     SchemaWarning,
     SchemaWarningKind,
     SchemaWarningType,
+    internal_schema,
 )
 from infrahub.core.schema.attribute_parameters import TextAttributeParameters
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
@@ -41,6 +42,7 @@ from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.exceptions import (
     SchemaDerivationError,
+    SchemaInheritedNameTakenError,
     SchemaNameReusedError,
     SchemaNotFoundError,
     SchemaOperationsRebuildError,
@@ -48,6 +50,7 @@ from infrahub.exceptions import (
     SchemaOperationTargetNotFoundError,
 )
 from tests.constants import TestKind
+from tests.helpers.schema.item import build_item_schema_root
 from tests.unit.core.schema_change.helpers import (
     BASE_NAMESPACE,
     BOUNDS_POOL_ATTRIBUTE,
@@ -67,10 +70,14 @@ from tests.unit.core.schema_change.helpers import (
     base_generic_definition,
     base_node_definition,
     build_base_schema_root,
+    build_core_generics_schema_root,
     build_direct_load_result,
+    build_processed_schema,
     node_file_payload,
     schema_file_with_nulls,
+    stated_base_node,
     summarize_load_result,
+    with_physical_interface_attributes,
 )
 
 UNKNOWN_KIND_ID = "0e7b5c2a-91d4-4f6e-b3a8-5d2c7f10e946"
@@ -445,27 +452,15 @@ def test_a_record_that_breaks_its_rules_is_raised_as_itself_and_not_as_a_fault_o
         )
 
 
-def _stated_node(schema: SchemaBranch, kind: str) -> NodeSchema:
-    """Return a base node as a schema file states it, with the IDs that the branch schema holds for it and its fields."""
-    stored = schema.get(name=kind, duplicate=False)
-    node = base_node_definition(kind)
-    node.id = stored.id
-    for attribute in node.attributes:
-        attribute.id = stored.get_attribute(name=attribute.name).id
-    for relationship in node.relationships:
-        relationship.id = stored.get_relationship(name=relationship.name).id
-    return node
-
-
 def _chain_attribute_renames(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
+    tag = stated_base_node(schema, TestKind.TAG)
     tag.get_attribute(name=TAG_STATUS_ATTRIBUTE).name = "state"
     tag.get_attribute(name="description").name = TAG_STATUS_ATTRIBUTE
     return SchemaRoot(nodes=[tag])
 
 
 def _swap_attribute_names(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
+    tag = stated_base_node(schema, TestKind.TAG)
     status = tag.get_attribute(name=TAG_STATUS_ATTRIBUTE)
     description = tag.get_attribute(name="description")
     status.name, description.name = "description", TAG_STATUS_ATTRIBUTE
@@ -473,22 +468,22 @@ def _swap_attribute_names(schema: SchemaBranch) -> SchemaRoot:
 
 
 def _rename_attribute_and_add_one_under_its_name(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
+    tag = stated_base_node(schema, TestKind.TAG)
     tag.get_attribute(name="description").name = "notes"
     tag.attributes.append(AttributeSchema(name="description", kind="TextArea", optional=True))
     return SchemaRoot(nodes=[tag])
 
 
 def _remove_attribute_and_rename_another_onto_it(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
+    tag = stated_base_node(schema, TestKind.TAG)
     tag.get_attribute(name=TAG_STATUS_ATTRIBUTE).state = HashableModelState.ABSENT
     tag.get_attribute(name="description").name = TAG_STATUS_ATTRIBUTE
     return SchemaRoot(nodes=[tag])
 
 
 def _swap_kind_names(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
-    sfp = _stated_node(schema, TestKind.SFP)
+    tag = stated_base_node(schema, TestKind.TAG)
+    sfp = stated_base_node(schema, TestKind.SFP)
     tag.name, sfp.name = "Sfp", "Tag"
     return SchemaRoot(nodes=[tag, sfp])
 
@@ -503,13 +498,13 @@ def _new_tag_kind() -> NodeSchema:
 
 
 def _rename_kind_and_add_a_kind_under_its_name_after_it(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
+    tag = stated_base_node(schema, TestKind.TAG)
     tag.name = "Label"
     return SchemaRoot(nodes=[tag, _new_tag_kind()])
 
 
 def _rename_kind_and_add_a_kind_under_its_name_before_it(schema: SchemaBranch) -> SchemaRoot:
-    tag = _stated_node(schema, TestKind.TAG)
+    tag = stated_base_node(schema, TestKind.TAG)
     tag.name = "Label"
     return SchemaRoot(nodes=[_new_tag_kind(), tag])
 
@@ -529,14 +524,22 @@ def _stated_generic(schema: SchemaBranch, kind: str) -> GenericSchema:
 def _rename_generic_attribute_and_inheriting_node_attribute_onto_it(schema: SchemaBranch) -> SchemaRoot:
     interface = _stated_generic(schema, TestKind.INTERFACE)
     interface.get_attribute(name=INTERFACE_ENABLED_ATTRIBUTE).name = "admin_enabled"
-    physical_interface = _stated_node(schema, TestKind.PHYSICAL_INTERFACE)
+    physical_interface = stated_base_node(schema, TestKind.PHYSICAL_INTERFACE)
     physical_interface.get_attribute(name=PHYSICAL_INTERFACE_TYPE_ATTRIBUTE).name = INTERFACE_ENABLED_ATTRIBUTE
     return SchemaRoot(generics=[interface], nodes=[physical_interface])
 
 
 def _rename_inheriting_node_attribute_and_generic_attribute_onto_it(schema: SchemaBranch) -> SchemaRoot:
-    physical_interface = _stated_node(schema, TestKind.PHYSICAL_INTERFACE)
+    physical_interface = stated_base_node(schema, TestKind.PHYSICAL_INTERFACE)
     physical_interface.get_attribute(name=PHYSICAL_INTERFACE_TYPE_ATTRIBUTE).name = "port_type"
+    interface = _stated_generic(schema, TestKind.INTERFACE)
+    interface.get_attribute(name=INTERFACE_ENABLED_ATTRIBUTE).name = PHYSICAL_INTERFACE_TYPE_ATTRIBUTE
+    return SchemaRoot(generics=[interface], nodes=[physical_interface])
+
+
+def _remove_inheriting_node_attribute_and_rename_generic_attribute_onto_it(schema: SchemaBranch) -> SchemaRoot:
+    physical_interface = stated_base_node(schema, TestKind.PHYSICAL_INTERFACE)
+    physical_interface.get_attribute(name=PHYSICAL_INTERFACE_TYPE_ATTRIBUTE).state = HashableModelState.ABSENT
     interface = _stated_generic(schema, TestKind.INTERFACE)
     interface.get_attribute(name=INTERFACE_ENABLED_ATTRIBUTE).name = PHYSICAL_INTERFACE_TYPE_ATTRIBUTE
     return SchemaRoot(generics=[interface], nodes=[physical_interface])
@@ -614,6 +617,13 @@ REUSED_NAME_CASES = [
             "attribute", PHYSICAL_INTERFACE_TYPE_ATTRIBUTE, TestKind.PHYSICAL_INTERFACE
         ),
     ),
+    ReusedNameCase(
+        name="inheriting_node_attribute_removed_and_a_generic_attribute_renamed_onto_its_name",
+        schema_file=_remove_inheriting_node_attribute_and_rename_generic_attribute_onto_it,
+        expected_message=_reused_field_name_message(
+            "attribute", PHYSICAL_INTERFACE_TYPE_ATTRIBUTE, TestKind.PHYSICAL_INTERFACE
+        ),
+    ),
 ]
 
 
@@ -633,6 +643,172 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
         )
 
     assert applier.calls == []
+
+
+PHYSICAL_INTERFACE_ADMIN_ENABLED_ATTRIBUTE = "admin_enabled"
+PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE = "port_speed"
+
+
+@pytest.fixture(scope="module")
+def admin_enabled_base_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema in which the physical interface defines `admin_enabled` and inherits `enabled`."""
+    return with_physical_interface_attributes(equivalence_base_schema, [PHYSICAL_INTERFACE_ADMIN_ENABLED_ATTRIBUTE])
+
+
+def _stated_physical_interface(schema: SchemaBranch) -> NodeSchema:
+    """Return the physical interface as a schema file states it, with the attributes of its own that `schema` adds."""
+    stored = schema.get(name=TestKind.PHYSICAL_INTERFACE, duplicate=False)
+    physical_interface = stated_base_node(schema, TestKind.PHYSICAL_INTERFACE)
+    stated_names = set(physical_interface.attribute_names)
+    physical_interface.attributes.extend(
+        AttributeSchema(name=attribute.name, kind=attribute.kind, optional=True, id=attribute.id)
+        for attribute in stored.attributes
+        if not attribute.inherited and attribute.name not in stated_names
+    )
+    return physical_interface
+
+
+def _rename_generic_attribute(schema: SchemaBranch, new_name: str) -> GenericSchema:
+    interface = _stated_generic(schema, TestKind.INTERFACE)
+    interface.get_attribute(name=INTERFACE_ENABLED_ATTRIBUTE).name = new_name
+    return interface
+
+
+def _rename_generic_attribute_onto_an_inheriting_node_attribute(schema: SchemaBranch) -> SchemaRoot:
+    return SchemaRoot(generics=[_rename_generic_attribute(schema, PHYSICAL_INTERFACE_ADMIN_ENABLED_ATTRIBUTE)])
+
+
+def _rename_generic_attribute_onto_an_attribute_the_inheriting_node_adds(schema: SchemaBranch) -> SchemaRoot:
+    physical_interface = _stated_physical_interface(schema)
+    physical_interface.attributes.append(
+        AttributeSchema(name=PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE, kind="Boolean", optional=True)
+    )
+    return SchemaRoot(
+        generics=[_rename_generic_attribute(schema, PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE)],
+        nodes=[physical_interface],
+    )
+
+
+def _rename_generic_attribute_onto_a_name_the_inheriting_node_renames_its_attribute_to(
+    schema: SchemaBranch,
+) -> SchemaRoot:
+    physical_interface = _stated_physical_interface(schema)
+    physical_interface.get_attribute(
+        name=PHYSICAL_INTERFACE_ADMIN_ENABLED_ATTRIBUTE
+    ).name = PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE
+    return SchemaRoot(
+        generics=[_rename_generic_attribute(schema, PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE)],
+        nodes=[physical_interface],
+    )
+
+
+@dataclass(frozen=True)
+class InheritedNameTakenCase:
+    name: str
+    schema_file: Callable[[SchemaBranch], SchemaRoot]
+    taken_name: str
+    in_same_load: bool
+
+
+INHERITED_NAME_TAKEN_CASES = [
+    InheritedNameTakenCase(
+        name="inheriting_kind_already_owns_the_name",
+        schema_file=_rename_generic_attribute_onto_an_inheriting_node_attribute,
+        taken_name=PHYSICAL_INTERFACE_ADMIN_ENABLED_ATTRIBUTE,
+        in_same_load=False,
+    ),
+    InheritedNameTakenCase(
+        name="inheriting_kind_adds_the_name_in_the_same_load",
+        schema_file=_rename_generic_attribute_onto_an_attribute_the_inheriting_node_adds,
+        taken_name=PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE,
+        in_same_load=True,
+    ),
+    InheritedNameTakenCase(
+        name="inheriting_kind_renames_its_own_attribute_to_the_name_in_the_same_load",
+        schema_file=_rename_generic_attribute_onto_a_name_the_inheriting_node_renames_its_attribute_to,
+        taken_name=PHYSICAL_INTERFACE_PORT_SPEED_ATTRIBUTE,
+        in_same_load=True,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", INHERITED_NAME_TAKEN_CASES, ids=lambda case: case.name)
+def test_a_generic_attribute_renamed_onto_an_inheriting_kinds_own_attribute_name_is_refused(
+    admin_enabled_base_schema: SchemaBranch, test_case: InheritedNameTakenCase
+) -> None:
+    builder, applier = _builder_with_recording_applier()
+    if test_case.in_same_load:
+        expected_message = (
+            f"The schema load renames an attribute of the generic {TestKind.INTERFACE} to '{test_case.taken_name}', "
+            f"which the kind {TestKind.PHYSICAL_INTERFACE} also gets as its own attribute in the same load. Use a "
+            "different name for one of the two attributes."
+        )
+    else:
+        expected_message = (
+            f"The schema load renames an attribute of the generic {TestKind.INTERFACE} to '{test_case.taken_name}', "
+            f"which the kind {TestKind.PHYSICAL_INTERFACE} uses for its own attribute. Rename or remove the "
+            f"attribute '{test_case.taken_name}' of {TestKind.PHYSICAL_INTERFACE} in a separate load first."
+        )
+
+    with pytest.raises(SchemaInheritedNameTakenError, match=rf"^{re.escape(expected_message)}$"):
+        builder.from_schema_root(
+            branch_schema=admin_enabled_base_schema,
+            schema_root=test_case.schema_file(admin_enabled_base_schema),
+            default_branch_schema=admin_enabled_base_schema,
+            clears=SchemaFieldClears(),
+        )
+
+    assert applier.calls == []
+
+
+def _migrations(candidate: SchemaCandidate) -> list[tuple[str, str]]:
+    return sorted(
+        (migration.migration_name, migration.path.get_path()) for migration in candidate.validation.migrations
+    )
+
+
+def test_a_generic_attribute_rename_onto_a_name_of_a_kind_that_the_load_removes_is_accepted() -> None:
+    """The interface kinds do not fit, because another kind has a relationship to the kind that would be removed."""
+    item_base_schema = build_processed_schema(
+        [
+            SchemaRoot(**internal_schema),
+            build_core_generics_schema_root(),
+            build_item_schema_root(note_revision_name="version"),
+        ]
+    )
+    schema_file = build_item_schema_root(revision_name="version", note_revision_name="version")
+    next(node for node in schema_file.nodes if node.kind == "TestingNote").state = HashableModelState.ABSENT
+
+    candidate = build_schema_candidate_builder().from_schema_root(
+        branch_schema=item_base_schema,
+        schema_root=schema_file,
+        default_branch_schema=item_base_schema,
+        clears=SchemaFieldClears(),
+    )
+
+    assert candidate.validation.errors == []
+    assert _migrations(candidate) == [
+        ("attribute.name.update", "schema/TestingItem/version/name"),
+        ("node.remove", "schema/TestingNote"),
+    ]
+
+
+def test_a_generic_attribute_rename_onto_a_name_of_a_kind_that_overrides_the_old_attribute_is_accepted(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    branch_schema = with_physical_interface_attributes(
+        equivalence_base_schema, [INTERFACE_ENABLED_ATTRIBUTE, PHYSICAL_INTERFACE_ADMIN_ENABLED_ATTRIBUTE]
+    )
+
+    candidate = build_schema_candidate_builder().from_schema_root(
+        branch_schema=branch_schema,
+        schema_root=_rename_generic_attribute_onto_an_inheriting_node_attribute(branch_schema),
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
+    )
+
+    assert candidate.validation.errors == []
+    assert _migrations(candidate) == [("attribute.name.update", "schema/TestingInterface/admin_enabled/name")]
 
 
 def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_before_any_operation_is_applied(
@@ -1016,6 +1192,19 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
             value={"name": "color", "kind": "Text", "optional": True, "order_weight": 1000},
         )
     ]
+
+
+def test_a_generic_attribute_rename_that_no_inheriting_kind_uses_is_accepted(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_schema_candidate_builder().from_schema_root(
+        branch_schema=equivalence_base_schema,
+        schema_root=SchemaRoot(generics=[_rename_generic_attribute(equivalence_base_schema, "admin_enabled")]),
+        default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
+    )
+
+    assert candidate.validation.errors == []
 
 
 def _builder_with_recording_applier() -> tuple[SchemaCandidateBuilder, RecordingSchemaChangeApplier]:

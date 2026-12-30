@@ -533,6 +533,30 @@ class SchemaNameReusedError(Error):
         super().__init__(self.message)
 
 
+class SchemaInheritedNameTakenError(Error):
+    """A schema load renames an attribute of a generic to a name that an inheriting kind uses for its own attribute."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, kind: str, generic_kind: str, name: str, in_same_load: bool = False) -> None:
+        self.kind = kind
+        self.generic_kind = generic_kind
+        self.name = name
+        if in_same_load:
+            self.message = (
+                f"The schema load renames an attribute of the generic {generic_kind} to '{name}', which the kind "
+                f"{kind} also gets as its own attribute in the same load. Use a different name for one of the two "
+                "attributes."
+            )
+        else:
+            self.message = (
+                f"The schema load renames an attribute of the generic {generic_kind} to '{name}', which the kind "
+                f"{kind} uses for its own attribute. Rename or remove the attribute '{name}' of {kind} in a separate "
+                "load first."
+            )
+        super().__init__(self.message)
+
+
 class SchemaAttributeRenameChainError(Error):
     """Attributes of a kind were renamed so that one takes the name that another one had, as in a swap or a chain."""
 

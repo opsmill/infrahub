@@ -193,6 +193,32 @@ def base_generic_definition(kind: str) -> GenericSchema:
     return definition
 
 
+def stated_base_node(schema: SchemaBranch, kind: str) -> NodeSchema:
+    """Return a base node as a schema file states it, with the IDs that the branch schema holds for it and its fields."""
+    stored = schema.get(name=kind, duplicate=False)
+    node = base_node_definition(kind)
+    node.id = stored.id
+    for attribute in node.attributes:
+        attribute.id = stored.get_attribute(name=attribute.name).id
+    for relationship in node.relationships:
+        relationship.id = stored.get_relationship(name=relationship.name).id
+    return node
+
+
+def with_physical_interface_attributes(schema: SchemaBranch, attribute_names: list[str]) -> SchemaBranch:
+    """Return a processed copy of `schema` in which the physical interface also defines Boolean attributes of its own."""
+    physical_interface = stated_base_node(schema, TestKind.PHYSICAL_INTERFACE)
+    physical_interface.attributes.extend(
+        AttributeSchema(name=attribute_name, kind="Boolean", optional=True) for attribute_name in attribute_names
+    )
+    schema_root = SchemaRoot(nodes=[physical_interface])
+    schema_root.generate_uuid()
+    changed = schema.duplicate()
+    changed.load_schema(schema=schema_root)
+    changed.process()
+    return changed
+
+
 def build_base_schema_root() -> SchemaRoot:
     """Return a new copy of the base schema of the equivalence suite, without IDs.
 

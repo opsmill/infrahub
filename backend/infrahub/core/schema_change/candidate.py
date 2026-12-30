@@ -9,6 +9,7 @@ from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOper
 from infrahub.core.schema_change.operation_builder import LaidOverSchema
 from infrahub.core.schema_change.operations import read_kind_name
 from infrahub.exceptions import (
+    SchemaInheritedNameTakenError,
     SchemaNameReusedError,
     SchemaNotFoundError,
     SchemaOperationsRebuildError,
@@ -95,6 +96,9 @@ class SchemaCandidateBuilder:
             SchemaNameReusedError: When the schema file frees a kind and gives it to another kind, including a new
                 kind, or frees an attribute name of a kind, including one the kind inherits from a generic, and gives
                 it to another attribute of that kind.
+            SchemaInheritedNameTakenError: When the schema file renames an attribute of a generic to a name that a
+                kind inheriting that attribute has, or gets in the same load, as an attribute of its own, unless the
+                same load removes the kind.
             SchemaOperationsRebuildError: When the operations cannot be applied, including a malformed operation or
                 a built schema that processing refuses, or when the schema they build differs from the schema file
                 laid over the branch schema.
@@ -120,6 +124,9 @@ class SchemaCandidateBuilder:
                 warnings=clear_result.warnings,
             )
         self._refuse_a_reused_name(branch_schema=branch_schema, operations=build_result.operations)
+        self._refuse_a_generic_rename_onto_an_inheriting_kinds_own_name(
+            branch_schema=branch_schema, operations=build_result.operations
+        )
         try:
             applied = self.applier.apply(
                 target_schema=branch_schema,
@@ -311,8 +318,55 @@ class SchemaCandidateBuilder:
             if reused_names := sorted(freed_attributes[kind] & taken_attributes[kind]):
                 raise SchemaNameReusedError(kind=kind, section=SchemaOperationSection.ATTRIBUTES, name=reused_names[0])
 
+    def _refuse_a_generic_rename_onto_an_inheriting_kinds_own_name(
+        self, *, branch_schema: SchemaBranch, operations: Sequence[SchemaOperation]
+    ) -> None:
+        # The rename of a generic's attribute reaches each kind that inherits it and that the load keeps, so on a kind that
+        # has its own attribute under the new name, each node would end up with two attributes of that name.
+        own_names_given: dict[str, set[str]] = defaultdict(set)
+        generic_renames: list[tuple[str, str, str]] = []
+        removed_kinds: set[str] = set()
+        for operation in operations:
+            match operation.operation_type:
+                case SchemaOperationType.NODE_REMOVE:
+                    removed_kinds.add(operation.kind)
+                case SchemaOperationType.ELEMENT_ADD if (
+                    operation.section == SchemaOperationSection.ATTRIBUTES and operation.element_name
+                ):
+                    own_names_given[operation.kind].add(operation.element_name)
+                case SchemaOperationType.ELEMENT_PROPERTY if (
+                    operation.section == SchemaOperationSection.ATTRIBUTES
+                    and operation.element_name
+                    and operation.property_name == SCHEMA_ELEMENT_NAME_PROPERTY
+                    and isinstance(operation.value, str)
+                ):
+                    if operation.kind in branch_schema.generics:
+                        generic_renames.append((operation.kind, operation.element_name, operation.value))
+                    else:
+                        own_names_given[operation.kind].add(operation.value)
+                case _:
+                    pass
+
+        for generic_kind, old_name, new_name in generic_renames:
+            overriding_kinds = branch_schema.get_kinds_overriding_attribute(
+                generic_kind=generic_kind, attribute_name=old_name
+            )
+            for kind in sorted(branch_schema.get_generic(name=generic_kind, duplicate=False).used_by):
+                if kind in overriding_kinds or kind in removed_kinds or not branch_schema.has(name=kind):
+                    continue
+                own_attribute = branch_schema.get(name=kind, duplicate=False).get_attribute_or_none(name=new_name)
+                owned_before_the_load = own_attribute is not None and not own_attribute.inherited
+                if owned_before_the_load or new_name in own_names_given[kind]:
+                    raise SchemaInheritedNameTakenError(
+                        kind=kind,
+                        generic_kind=generic_kind,
+                        name=new_name,
+                        in_same_load=not owned_before_the_load,
+                    )
+
     def _kinds_with_the_attributes_of(self, *, branch_schema: SchemaBranch, kind: str) -> list[str]:
-        # The data migration of an attribute of a generic changes the attribute on the nodes of every inheriting kind.
+        # Counting a kind that overrides the attribute changes no verdict except when the load replaces that kind's own
+        # attribute with the inherited one, which gets no data migration and must be refused.
         return [kind, *branch_schema.get_kinds_inheriting(name=kind)]
 
     def _validate(

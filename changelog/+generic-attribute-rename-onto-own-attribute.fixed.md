@@ -1,0 +1,1 @@
+Fixed a schema load that renames an attribute on a generic to a name that a kind inheriting the attribute uses for its own attribute: the load is now refused with an error that names the kind, instead of giving the objects of that kind two attributes with that name. The load is still accepted when it also removes that kind.
