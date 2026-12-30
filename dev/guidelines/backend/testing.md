@@ -27,7 +27,8 @@ transaction behavior require component coverage. SQLite is a real database even 
 
 Remove unused database fixtures from a policy test instead of moving an expensive fixture into the
 unit suite. Keep one real integration path when it verifies wiring that the adapters cannot prove.
-For a worked decision process, see [Choosing tests](../../guides/backend/choosing-tests.md).
+For a worked decision process, see [Choosing tests](../../guides/backend/choosing-tests.md). Before you write a
+component test that stores a schema, read [Keep a component test cheap](../../guides/backend/choosing-tests.md#keep-a-component-test-cheap).
 
 ### Where a test goes
 

@@ -123,9 +123,16 @@ from running.
 Most component tests take well under a second. The few that build a full scenario for one check take most of
 the time of the suite, so apply these rules when you add one:
 
-- **Save only the kinds that the test reads.** `save_schema` in `backend/tests/helpers/schema/` saves the kinds
-  of the schema you pass. `load_schema` with `update_db=True` and no `limit` saves every kind registered on the
-  branch, usually the core schema too, with a query for each kind, attribute and relationship.
+- **Save only the kinds that the test reads or changes.** `save_schema` in `backend/tests/helpers/schema/` saves
+  the kinds of the schema you pass. `load_schema` with `update_db=True` and no `limit` saves every kind registered
+  on the branch, usually the core schema too, with a query for each kind, attribute and relationship. When a test
+  changes a stored kind and saves it with `load_schema_to_db`, pass that kind as `limit`. Without it, the write
+  reads every field of every kind back from the database, one query per field.
+- **Refresh the statistics after the first write of a schema without the core schema.** Only a full write of the
+  core schema refreshes them by itself. When a test writes the internal schema, alone or with a few test kinds,
+  call `refresh_planner_statistics` right after that write. Without it, Neo4j can plan the next reads for the
+  emptied graph, and the test is then several times slower in some CI runs only. See
+  [Keep query plans and refresh them when the graph grows](investigating-test-timeouts.md#keep-query-plans-and-refresh-them-when-the-graph-grows).
 - **Start the application only for a test that uses it.** `TestInfrahubApp` starts it for every class that
   inherits from it, even when no test requests the client, the service or an account.
 - **Merge a branch only to test the merge.** Each case creates a branch, calculates a diff and merges it. Cover
@@ -146,6 +153,12 @@ await load_schema(db=db, schema=SchemaRoot(nodes=[TICKET]), update_db=True)
 
 # ✅ Good - saves TICKET only
 await save_schema(db=db, schema=SchemaRoot(nodes=[TICKET]))
+
+# ❌ Bad - writes every kind of the branch again after a change of one kind
+await registry.schema.load_schema_to_db(db=db, branch=branch, schema=schema_branch)
+
+# ✅ Good - writes the changed kind only
+await registry.schema.load_schema_to_db(db=db, branch=branch, schema=schema_branch, limit=[TICKET.kind])
 ```
 
 ## Check what the doubles prove
