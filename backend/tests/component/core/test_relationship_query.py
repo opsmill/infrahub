@@ -988,6 +988,66 @@ async def test_query_RelationshipGetPeerQuery_with_ids(
     assert query.get_peer_ids() == sorted([car_prius_main.id, car_accord_main.id])
 
 
+async def test_query_RelationshipGetPeerQuery_with_the_id_of_the_source_returns_no_peer(
+    db: InfrahubDatabase, car_volt_main: Node, branch: Branch
+) -> None:
+    profile = await Node.init(db=db, schema="ProfileTestCar", branch=branch)
+    await profile.new(db=db, profile_name="electric", profile_priority=100)
+    await profile.save(db=db)
+    car = await NodeManager.get_one(db=db, id=car_volt_main.id, branch=branch, raise_on_error=True)
+    await car.get_relationship("profiles").update(db=db, data=[profile.id])
+    await car.save(db=db)
+    schema = registry.schema.get(name="TestCar").get_relationship("profiles")
+    # Only a relationship without a direction also leads from the source back to itself.
+    assert schema.direction is RelationshipDirection.BIDIR
+
+    query = await RelationshipGetPeerQuery.init(
+        db=db,
+        source_ids=[car.id],
+        schema=schema,
+        filters={"profiles__ids": [car.id]},
+        rel=Relationship,
+        branch=branch,
+        at=Timestamp(),
+    )
+    await query.execute(db=db)
+
+    assert query.get_peer_ids() == []
+
+
+@pytest.mark.parametrize("include_profile_peers", [True, False])
+async def test_query_RelationshipGetPeerQuery_with_ids_can_keep_the_peers_from_a_profile(
+    db: InfrahubDatabase,
+    person_john_main: Node,
+    car_accord_main: Node,
+    car_volt_main: Node,
+    car_prius_main: Node,
+    branch: Branch,
+    include_profile_peers: bool,
+) -> None:
+    profile = await Node.init(db=db, schema="ProfileTestCar", branch=branch)
+    await profile.new(db=db, profile_name="owned-by-john", profile_priority=100)
+    await profile.save(db=db)
+    car = await NodeManager.get_one(db=db, id=car_volt_main.id, branch=branch, raise_on_error=True)
+    await car.get_relationship("owner").update(db=db, data={"id": person_john_main.id, "_relation__source": profile.id})
+    await car.save(db=db)
+
+    query = await RelationshipGetPeerQuery.init(
+        db=db,
+        source_ids=[person_john_main.id],
+        schema=registry.schema.get(name="TestPerson").get_relationship("cars"),
+        filters={"cars__ids": [car_accord_main.id]},
+        rel=Relationship,
+        branch=branch,
+        at=Timestamp(),
+        include_profile_peers=include_profile_peers,
+    )
+    await query.execute(db=db)
+
+    expected = [car_accord_main.id, car_volt_main.id] if include_profile_peers else [car_accord_main.id]
+    assert query.get_peer_ids() == sorted(expected)
+
+
 async def test_query_RelationshipGetPeerQuery_with_sort(
     db: InfrahubDatabase,
     person_john_main: Node,

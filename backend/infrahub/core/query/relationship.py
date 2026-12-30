@@ -36,6 +36,7 @@ if TYPE_CHECKING:
         RelationshipCardinalityOneChangelog,
     )
     from infrahub.core.node import Node
+    from infrahub.core.query import QueryArrow
     from infrahub.core.relationship import Relationship
     from infrahub.core.schema import MainSchemaTypes, NodeSchema, RelationshipSchema
     from infrahub.database import InfrahubDatabase
@@ -664,6 +665,12 @@ class RelationshipDeleteQuery(RelationshipQuery):
 
 
 class RelationshipGetPeerQuery(Query):
+    """Return the current peers of one or more nodes for a relationship.
+
+    With `include_profile_peers`, a filter on the ids of the peers also keeps each peer whose relationship
+    has, or had, a profile as its source.
+    """
+
     name = "relationship_get_peer"
     type = QueryType.READ
 
@@ -680,6 +687,7 @@ class RelationshipGetPeerQuery(Query):
         at: Timestamp | str | None = None,
         include_metadata: MetadataOptions = MetadataOptions.NONE,
         requested_order: OrderModel | None = None,
+        include_profile_peers: bool = False,
         **kwargs: Any,
     ) -> None:
         if not source and not source_ids:
@@ -704,6 +712,7 @@ class RelationshipGetPeerQuery(Query):
         self.schema = schema or self.rel.schema
         self.include_metadata = include_metadata
         self.requested_order = requested_order
+        self.include_profile_peers = include_profile_peers
 
         if not branch and inspect.isclass(rel) and not hasattr(rel, "branch"):
             raise ValueError("Either an instance of Relationship or a valid branch must be provided.")
@@ -934,6 +943,34 @@ RETURN updated_at, updated_by
             self.params.update(subquery_params)
             self.add_subquery(subquery=subquery, node_alias="peer")
 
+    def _build_peer_ids_filters(self, clean_filters: dict[str, Any], arrow: QueryArrow) -> tuple[str, str]:
+        """Return the conditions of a filter on the ids of the peers: one on the relationship, one on its current peer.
+
+        The condition on the relationship leaves out the other peers before the branch and status of each relationship
+        are resolved. It starts at the relationship because a requested peer can have many more relationships than the
+        source.
+        """
+        if "id" not in clean_filters and "ids" not in clean_filters:
+            return "", ""
+
+        peer_ids = clean_filters.get("ids", [])
+        if peer_id := clean_filters.get("id"):
+            peer_ids = [*peer_ids, peer_id]
+        self.params["peer_ids"] = peer_ids
+
+        is_from_profile = ""
+        if self.include_profile_peers:
+            is_from_profile = f"OR EXISTS {{ (rl)-[:HAS_SOURCE]->(:{InfrahubKind.PROFILE}) }}"
+
+        relationship_filter = """AND (
+            EXISTS {
+                MATCH (rl)%(arrow_start)s[:IS_RELATED]%(arrow_end)s(requested_peer:Node)
+                WHERE requested_peer.uuid IN $peer_ids
+            }
+            %(is_from_profile)s
+        )""" % {"arrow_start": arrow.start, "arrow_end": arrow.end, "is_from_profile": is_from_profile}
+        return relationship_filter, f"(peer.uuid IN $peer_ids {is_from_profile})"
+
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(
             at=self.at, branch_agnostic=self.branch_agnostic
@@ -953,10 +990,13 @@ RETURN updated_at, updated_by
 
         path_str = f"{arrows.left.start}[r1:IS_RELATED]{arrows.left.end}(rl){arrows.right.start}[r2:IS_RELATED]{arrows.right.end}"
 
+        clean_filters = extract_field_filters(field_name=self.schema.name, filters=self.filters)
+        relationship_filter, peer_filter = self._build_peer_ids_filters(clean_filters=clean_filters, arrow=arrows.right)
+
         branch_level_str = "reduce(br_lvl = 0, r in relationships(path) | br_lvl + r.branch_level)"
         query = """
         MATCH (source_node:Node)%(arrow_left_start)s[:IS_RELATED]%(arrow_left_end)s(rl:Relationship { name: $rel_identifier })
-        WHERE source_node.uuid IN $source_ids
+        WHERE source_node.uuid IN $source_ids %(relationship_filter)s
         WITH DISTINCT source_node, rl
         CALL (rl, source_node) {
             MATCH path = (source_node)%(path)s(peer:Node)
@@ -978,17 +1018,13 @@ RETURN updated_at, updated_by
             "branch_level": branch_level_str,
             "arrow_left_start": arrows.left.start,
             "arrow_left_end": arrows.left.end,
+            "relationship_filter": relationship_filter,
         }
 
         self.add_to_query(query)
         where_clause = ["is_active = TRUE"]
-        clean_filters = extract_field_filters(field_name=self.schema.name, filters=self.filters)
-
-        if (clean_filters and "id" in clean_filters) or "ids" in clean_filters:
-            where_clause.append("peer.uuid IN $peer_ids")
-            self.params["peer_ids"] = clean_filters.get("ids", [])
-            if clean_filters.get("id", None):
-                self.params["peer_ids"].append(clean_filters.get("id"))
+        if peer_filter:
+            where_clause.append(peer_filter)
 
         self.add_to_query("WHERE " + " AND ".join(where_clause))
 

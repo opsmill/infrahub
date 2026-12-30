@@ -193,6 +193,11 @@ peers the manager already read rather than reading them again:
   prefetched walks them without reading them back. Applying an object template leans on this: each
   level of subtemplates arrives with the read of the level above it (see
   [Object Templates](templates.md)).
+- `NodeConstraintRunner.check()` reads the peers held by id once, for the constraints, the labels and
+  the write (`Node.read_peers_not_in_hand()`). It does not read a stored peer of a relationship of
+  cardinality many, because the comparison already states its kind. It reads an added one with its
+  display label only, unless the same read also covers a peer of cardinality one, whose attributes a
+  label can use.
 
 ### The peers a mutation already holds
 
@@ -225,6 +230,12 @@ These mutations change one relationship of an existing node, so they refuse a ch
 | the peers do not share the parent named by `common_parent` | `RelationshipAdd` |
 | the relationship is mandatory and would be left with no peer | `RelationshipRemove` |
 | a removed peer's own side of the relationship (same identifier, mirrored direction) is mandatory with cardinality one, so the peer would be left without its peer | `RelationshipRemove` |
+
+Before the change, `_collect_current_peers()` reads the current peers that the mutation names, and those whose
+source is a Profile, because a change clears that source (see
+[Profile-sourced relationships](#profile-sourced-relationships)). It reads every current peer when a peer is added
+to a relationship of cardinality one, when a peer is removed from a mandatory relationship, and when the mutation
+names a peer without its id, for example by a human-friendly id or from a resource pool.
 
 A peer that must keep its relationship, such as a component under a mandatory parent or a number pool range under its pool, therefore changes through a mutation on the peer itself: update its relationship to another node, or delete it.
 
