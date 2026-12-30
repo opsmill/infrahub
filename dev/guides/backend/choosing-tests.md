@@ -145,7 +145,7 @@ the time of the suite, so apply these rules when you add one:
       limit.
   - Call `service.component.refresh_heartbeat()` before a flow that looks for active workers.
 - **Measure what you add.** Run the new tests with `--durations=0`. When a test over a few nodes takes seconds,
-  [find the slow step](investigating-test-timeouts.md#time-each-fixture-and-count-its-queries) before you add more cases.
+  [find the slow step](investigating-test-timeouts.md#time-each-fixture) before you add more cases.
 
 ```python
 # ❌ Bad - also saves the core schema registered on the branch
