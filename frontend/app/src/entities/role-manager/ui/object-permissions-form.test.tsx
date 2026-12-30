@@ -45,9 +45,9 @@ const DECISION_DESCRIPTIONS = [
 ];
 
 const APPLIES_TO_DESCRIPTIONS = [
-  "Every node of the kind, whatever its owners. Existing permissions use this.",
-  "Nodes whose owners include the account or one of its account groups.",
-  "Nodes that no account or account group owns.",
+  "Every object of the kind, whatever its owners. Existing permissions use this.",
+  "Objects whose owners include the account or one of its account groups.",
+  "Objects that no account or account group owns.",
 ];
 
 const DCIM_NAMESPACE = { name: "Dcim", user_editable: true };
@@ -202,7 +202,7 @@ describe("ObjectPermissionForm", () => {
       );
   });
 
-  test("a new permission covers all nodes by default, with each choice explained", async () => {
+  test("a new permission covers all objects by default, with each choice explained", async () => {
     // GIVEN
     store.set(nodeSchemasAtom, [generateEnterpriseObjectPermissionSchema()]);
 
@@ -210,7 +210,7 @@ describe("ObjectPermissionForm", () => {
     const component = await render(<ObjectPermissionForm />);
 
     // THEN
-    await expect.element(component.getByRole("radio", { name: "All nodes" })).toBeChecked();
+    await expect.element(component.getByRole("radio", { name: "All objects" })).toBeChecked();
     for (const description of APPLIES_TO_DESCRIPTIONS) {
       await expect.element(component.getByText(description)).toBeVisible();
     }
@@ -224,7 +224,7 @@ describe("ObjectPermissionForm", () => {
     await component.getByRole("option", { name: "All namespaces" }).click();
     await component.getByRole("button", { name: /Kind$/ }).click();
     await component.getByRole("option", { name: "All kinds" }).click();
-    await component.getByText("Nodes their groups own").click();
+    await component.getByText("Objects their groups own").click();
 
     // WHEN
     await component.getByRole("button", { name: "Save" }).click();
@@ -254,9 +254,9 @@ describe("ObjectPermissionForm", () => {
       />
     );
     await expect
-      .element(component.getByRole("radio", { name: "Nodes without owners" }))
+      .element(component.getByRole("radio", { name: "Objects without owners" }))
       .toBeChecked();
-    await component.getByText("All nodes").click();
+    await component.getByText("All objects").click();
 
     // WHEN
     await component.getByRole("button", { name: "Save" }).click();

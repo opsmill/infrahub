@@ -19,4 +19,4 @@ export const capitalizeFirstLetter = (string: string) => {
 };
 
 export const pluralize = (count: number, word: string, suffix = "s") =>
-  `${count} ${word}${count > 1 ? suffix : ""}`;
+  `${count} ${word}${count === 1 ? "" : suffix}`;

@@ -3,17 +3,17 @@ export const APPLIES_TO_ATTRIBUTE = "applies_to";
 export const objectPermissionAppliesTo = [
   {
     value: "all_objects",
-    label: "All nodes",
-    description: "Every node of the kind, whatever its owners. Existing permissions use this.",
+    label: "All objects",
+    description: "Every object of the kind, whatever its owners. Existing permissions use this.",
   },
   {
     value: "owned_objects",
-    label: "Nodes their groups own",
-    description: "Nodes whose owners include the account or one of its account groups.",
+    label: "Objects their groups own",
+    description: "Objects whose owners include the account or one of its account groups.",
   },
   {
     value: "objects_without_owners",
-    label: "Nodes without owners",
-    description: "Nodes that no account or account group owns.",
+    label: "Objects without owners",
+    description: "Objects that no account or account group owns.",
   },
 ];
