@@ -1,0 +1,1 @@
+Fixed a schema load that renames the own attribute of a kind, when a generic that the kind inherits has an attribute with the previous name: the objects, the Profiles and the object templates of the kind now get the attribute of the generic, which they did not hold after the load.

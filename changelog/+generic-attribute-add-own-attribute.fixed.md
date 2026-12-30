@@ -1,0 +1,1 @@
+Fixed a schema load that adds an attribute to a generic: the load no longer adds the attribute to the Profiles and the object templates of an inheriting kind that defines its own attribute with that name, when Profiles and object templates do not support that own attribute, for example because it is read-only.
