@@ -13,7 +13,7 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | `OPEN` | Active, writable | All |
 | `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate` |
 | `NEED_UPGRADE_REBASE` | Schema version behind | `BranchDelete` |
-| `DELETING` | Deletion in progress (internal) | None |
+| `DELETING` | Deletion in progress or failed; hidden from branch reads, and its name stays taken because the deletion finds its data by branch name | `BranchDelete`, to run a failed deletion again. No status check refuses a write sent on the branch itself: it fails once the API server has removed the branch from its registry |
 | `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
 | `MERGE_FAILED` | A merge died (worker killed mid-merge); branch and default branch stay write-blocked until recovery | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
@@ -21,6 +21,20 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 `MERGED` is terminal — there is no transition back to `OPEN`. `MERGING` is transient: it becomes `MERGED` on success, reverts to `OPEN` if the merge rolls back, or is flipped to `MERGE_FAILED` if the merge worker dies. `MERGE_FAILED` is cleared only by recovery (it returns the branch to `OPEN`).
 
 A branch carries one status, not a history of them: `Branch` is a `StandardNode`, outside branch-aware versioning. A time-travel read (`at=...`) therefore cannot reconstruct which branches existed, or what status they held, at a past time. Select branches by their current state and document the answer as "as the branch list stands now" — a row set filtered partly by the requested time and partly by today's status answers as of neither.
+
+### Deletion of a branch
+
+`backend/infrahub/core/branch/delete_coordinator.py`, `backend/infrahub/core/branch/data_deleter.py`
+
+The edges of a branch carry its name and not its ID, so a deletion can only find its data by name. These rules keep it away from a new branch that takes the name:
+
+- The name stays taken until the deletion removes the `Branch` node, which is its last step.
+- `BRANCH_DELETE` carries the ID of the branch. The flow stops when the branch that has the name now has another ID.
+- Two deletions of one name run one after the other, under the `branch_delete` lock. The second one finds that the `Branch` node is gone, so it freezes no diffs and removes no data. When a worker dies during a deletion, a new attempt waits until `CLEAN_UP_DEADLOCKS` releases the lock, after `INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS` (15 minutes by default).
+- The tasks that follow a deletion run after the name is free. `cancel_proposed_changes_branch` cancels only the proposed changes created before the deletion, and `git_branch_delete` keeps the Git branch when a branch that syncs with Git has the name, because that can only be a new one.
+- Releases before the name stayed taken could store a `DELETING` branch and a live branch with one name, and their data cannot be told apart. `Branch.get_by_name` returns the live one, and migration 075 leaves both in place. Once the live one is deleted, the name stays taken until the other one is deleted too.
+
+Two tasks still work by name only: `branch-purge-tasks`, which removes the ended flow runs of the branch, and a pending delivery that was asked to delete a Git branch (`delete_source_git_branch`, see [git-push-queue.md](git-push-queue.md#the-kept-source-branch)).
 
 ### Failed merge detection
 
@@ -80,6 +94,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | File | Mutation | Check |
 |------|----------|-------|
 | `graphql/mutations/branch.py` | `BranchMerge` | Rejects `MERGED` source; rejects new merges/rebases while any merge is in progress |
+| `graphql/mutations/branch.py`, `core/branch/creator.py` | `BranchCreate` | Rejects a name that another branch holds, including a `DELETING` branch |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
 

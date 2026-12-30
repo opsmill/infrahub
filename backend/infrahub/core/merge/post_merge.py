@@ -11,6 +11,7 @@ from infrahub.core.merge.recompute_coalescing import (
     MergeChange,
     MergeRecomputeCoordinator,
 )
+from infrahub.core.timestamp import current_timestamp
 from infrahub.events.branch_action import BranchMergedEvent
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventMeta, InfrahubEvent
@@ -101,14 +102,18 @@ class PostMergeDispatcher:
         await self._submit_workflow(
             context=low_context,
             workflow_definition=BRANCH_CANCEL_PROPOSED_CHANGES,
-            parameters={"branch_name": branch.name},
+            parameters={"branch_name": branch.name, "created_before": current_timestamp()},
         )
 
         if config.SETTINGS.main.delete_branch_after_merge and not branch.is_default:
             await self._submit_workflow(
                 context=low_context,
                 workflow_definition=BRANCH_DELETE,
-                parameters={"branch": branch.name, "proposed_change_id": proposed_change_id},
+                parameters={
+                    "branch": branch.name,
+                    "branch_id": str(branch.get_uuid()),
+                    "proposed_change_id": proposed_change_id,
+                },
             )
 
         await self._submit_workflow(

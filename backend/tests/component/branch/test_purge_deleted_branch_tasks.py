@@ -77,7 +77,9 @@ async def test_purge_leaves_the_run_that_deleted_the_branch(
         state=State(type=StateType.COMPLETED),
     )
     with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
-        deletion = await delete_branch(branch=branch.name, context=context, return_state=True)
+        deletion = await delete_branch(
+            branch=branch.name, branch_id=str(branch.uuid), context=context, return_state=True
+        )
     deletion_run_id = deletion.state_details.flow_run_id
 
     await purge_deleted_branch_tasks(branch_name=branch.name)

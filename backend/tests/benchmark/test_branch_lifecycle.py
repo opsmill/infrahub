@@ -1,12 +1,15 @@
 """Benchmarks of the branch operations that a change goes through before it is merged."""
 
+import asyncio
 import itertools
 from collections.abc import Callable
 from typing import Any
 
 import pytest
+from pytest_codspeed import BenchmarkFixture
 
 from infrahub.core.branch import Branch
+from infrahub.core.branch.data_deleter import BranchDataDeleter, BranchDeleteResult
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.initialization import create_branch
 from infrahub.core.timestamp import Timestamp
@@ -14,6 +17,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import build_component_registry, get_component_registry
 from tests.benchmark.conftest import CHANGED_CARS, NBR_WARMUP, NEW_CARS, Fleet, create_changed_branch
 
+DELETE_ROUNDS = 5
 OWNERS_OF_NEW_CARS = 1
 """The new cars share one owner, whose `cars` relationship changes with them."""
 
@@ -36,6 +40,24 @@ def test_branch_create(aio_benchmark: Callable[..., Any], db: InfrahubDatabase, 
         await create_branch(db=db, branch_name=next(names))
 
     aio_benchmark(create)
+
+
+def test_branch_delete(benchmark: BenchmarkFixture, db: InfrahubDatabase, fleet: Fleet) -> None:
+    """Delete a branch that recolors 20 cars and adds 10 cars. Each round deletes a branch that its setup created."""
+    loop = asyncio.get_event_loop()
+    names = (f"deleted-branch-{index}" for index in itertools.count())
+    deleter = BranchDataDeleter(db=db, batch_size=1000)
+    results: list[BranchDeleteResult] = []
+
+    def prepare() -> tuple[tuple[Branch], dict[str, Any]]:
+        branch = loop.run_until_complete(create_changed_branch(db=db, fleet=fleet, branch_name=next(names)))
+        return (branch,), {}
+
+    def delete(branch: Branch) -> None:
+        results.append(loop.run_until_complete(deleter.delete(branch=branch)))
+
+    benchmark.pedantic(delete, setup=prepare, rounds=DELETE_ROUNDS)
+    assert all(result.branch_deleted and result.edges_removed > 0 for result in results)
 
 
 def test_branch_rebase(

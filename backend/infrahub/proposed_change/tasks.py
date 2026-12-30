@@ -374,22 +374,25 @@ async def merge_proposed_change(
     flow_run_name="Cancel all proposed change associated with branch {branch_name}",
     description="Cancel all Proposed change associated with a branch.",
 )
-async def cancel_proposed_changes_branch(branch_name: str) -> None:
+async def cancel_proposed_changes_branch(branch_name: str, created_before: str) -> None:
     await add_tags(branches=[branch_name])
 
     client = get_client()
 
+    # The name can belong to a new branch by now, whose proposed changes have to stay open.
     proposed_changed_opened = await client.filters(
         kind=CoreProposedChange,
         include=["id", "source_branch"],
         state__value=ProposedChangeState.OPEN.value,
         source_branch__value=branch_name,
+        node_metadata__created_at__before=created_before,
     )
     proposed_changed_closed = await client.filters(
         kind=CoreProposedChange,
         include=["id", "source_branch"],
         state__value=ProposedChangeState.CLOSED.value,
         source_branch__value=branch_name,
+        node_metadata__created_at__before=created_before,
     )
 
     for proposed_change in proposed_changed_opened + proposed_changed_closed:

@@ -63,6 +63,11 @@ class TestBranchDelete(TestInfrahubApp):
             mock_execute.assert_any_call(
                 workflow=BRANCH_DELETE,
                 context=ANY,
-                parameters={"branch": branch.name, "proposed_change_id": pc.id, "delete_from_git": False},
+                parameters={
+                    "branch": branch.name,
+                    "branch_id": branch.id,
+                    "proposed_change_id": pc.id,
+                    "delete_from_git": False,
+                },
                 priority=WorkflowPriority.HIGH,
             )

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.branch.models import Branch
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.branch import (
@@ -19,7 +20,6 @@ from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from infrahub.core.branch.models import Branch
     from infrahub.database import InfrahubDatabase
 
 # The agnostic cleanup and the agnostic retirement batch Nodes, and each one can drag an unbounded
@@ -43,6 +43,8 @@ class BranchDeleteResult:
 class BranchDataDeleterInterface(Protocol):
     """The database side of a branch delete."""
 
+    async def branch_exists(self, branch: Branch) -> bool: ...
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult: ...
 
 
@@ -65,11 +67,16 @@ class BranchDataDeleter:
         self.batch_size = batch_size
         self.log = log or get_logger()
 
+    async def branch_exists(self, branch: Branch) -> bool:
+        """Tell whether this branch is still stored, and not a new one that took its name."""
+        return await Branch.get(id=str(branch.uuid), db=self.db) is not None
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
         """Remove the branch's data and then the branch itself.
 
         Returns whether the Branch object was actually deleted in case multiple processes try to
-        delete concurrently so the caller can know which delete really succeeded.
+        delete concurrently so the caller can know which delete really succeeded. The data is found
+        by branch name, so the caller must not run two deletes of one name at the same time.
 
         Raises:
             ValidationError: When the branch is the default branch or an internal one.
@@ -79,6 +86,10 @@ class BranchDataDeleter:
             raise ValidationError(f"Unable to delete {branch.name} it is the default branch.")
         if branch.is_global:
             raise ValidationError(f"Unable to delete {branch.name} this is an internal branch.")
+
+        # Once this branch is gone, the data stored under its name belongs to a new branch.
+        if not await self.branch_exists(branch=branch):
+            return BranchDeleteResult(branch_deleted=False, edges_removed=0)
 
         if branch.status != BranchStatus.DELETING:
             branch.status = BranchStatus.DELETING

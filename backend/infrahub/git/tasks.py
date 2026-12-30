@@ -34,6 +34,8 @@ from prefect.states import Completed, Failed
 from infrahub import config, lock
 from infrahub.auth.session import AnonymousSession
 from infrahub.context import BranchContext, InfrahubContext
+from infrahub.core.branch import Branch
+from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     InfrahubKind,
@@ -1050,6 +1052,13 @@ async def git_branch_delete(
         try:
             database = await get_database()
             async with database.start_session() as db:
+                # The deleted branch is gone by now, so a branch found by its name is a new one.
+                if await Branch.get_list(db=db, branch_filters=BranchListFilters(name=branch, sync_with_git=True)):
+                    log.warning(
+                        f"Did not delete the Git branch '{branch}' from repository '{repository_name}', because another "
+                        "Infrahub branch now has the same name and uses it."
+                    )
+                    return
                 store = await build_intent_store(db=db, lock_registry=lock.registry)
                 kept = await store.request_branch_deletion(repository_id=repository_id, git_branch=branch)
         except Exception:

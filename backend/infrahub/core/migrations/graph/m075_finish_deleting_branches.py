@@ -16,7 +16,10 @@ console = get_migration_console()
 
 
 class DeletingBranchNamesQuery(Query):
-    """Find the branches whose delete never finished."""
+    """Find the branches whose delete never finished, except where a live branch has the same name.
+
+    Data is stored under the branch name, so finishing such a delete would remove the data of the live branch.
+    """
 
     name: str = "deleting_branch_names"
     insert_return: bool = False
@@ -26,6 +29,10 @@ class DeletingBranchNamesQuery(Query):
         query = """
 MATCH (b:Branch)
 WHERE b.status = $deleting_status
+AND NOT EXISTS {
+    MATCH (live:Branch {name: b.name})
+    WHERE live.status <> $deleting_status
+}
 RETURN b.name AS branch_name
         """
         self.params["deleting_status"] = BranchStatus.DELETING.value
