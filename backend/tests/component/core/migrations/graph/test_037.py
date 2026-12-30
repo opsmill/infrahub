@@ -14,6 +14,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from tests.helpers.planner_statistics import refresh_planner_statistics
 
 
 @dataclass
@@ -34,6 +35,8 @@ class TestMigration037:
     ) -> None:
         schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
         await registry.schema.load_schema_to_db(db=db, branch=default_branch, schema=schema_branch)
+        # A plan made from the statistics of the empty graph scans whole relationship indexes on every read.
+        await refresh_planner_statistics(db=db)
 
     @pytest.fixture
     async def branch_0(self, db: InfrahubDatabase, default_branch: Branch, load_start_schema: None) -> Branch:
@@ -104,7 +107,9 @@ class TestMigration037:
         text_area_attr_schema.kind = "Text"
         schema_branch.set(name=all_attribute_types_schema.kind, schema=node_schema)
         registry.schema.set_schema_branch(name=branch_0.name, schema=schema_branch)
-        await registry.schema.load_schema_to_db(db=db, branch=branch_0, schema=schema_branch)
+        await registry.schema.load_schema_to_db(
+            db=db, branch=branch_0, schema=schema_branch, limit=[all_attribute_types_schema.kind]
+        )
 
         # node on main after schema change
         branch_node_after = await Node.init(db=db, branch=branch_0, schema=all_attribute_types_schema.kind)
@@ -148,7 +153,9 @@ class TestMigration037:
         text_attr_schema.kind = "TextArea"
         schema_branch.set(name=all_attribute_types_schema.kind, schema=node_schema)
         registry.schema.set_schema_branch(name=default_branch.name, schema=schema_branch)
-        await registry.schema.load_schema_to_db(db=db, branch=default_branch, schema=schema_branch)
+        await registry.schema.load_schema_to_db(
+            db=db, branch=default_branch, schema=schema_branch, limit=[all_attribute_types_schema.kind]
+        )
 
         # node on main after schema change
         main_node_after = await Node.init(db=db, branch=default_branch, schema=all_attribute_types_schema.kind)
@@ -214,7 +221,9 @@ class TestMigration037:
         text_area_attr_schema.kind = "TextArea"
         schema_branch.set(name=all_attribute_types_schema.kind, schema=node_schema)
         registry.schema.set_schema_branch(name=branch_2.name, schema=schema_branch)
-        await registry.schema.load_schema_to_db(db=db, branch=branch_2, schema=schema_branch)
+        await registry.schema.load_schema_to_db(
+            db=db, branch=branch_2, schema=schema_branch, limit=[all_attribute_types_schema.kind]
+        )
 
         # node on main after schema change
         branch_node_after = await Node.init(db=db, branch=branch_2, schema=all_attribute_types_schema.kind)
@@ -288,7 +297,9 @@ class TestMigration037:
         name_attr_schema.kind = "Text"
         schema_branch.set(name=all_attribute_types_schema.kind, schema=node_schema)
         registry.schema.set_schema_branch(name=branch_1.name, schema=schema_branch)
-        await registry.schema.load_schema_to_db(db=db, branch=branch_1, schema=schema_branch)
+        await registry.schema.load_schema_to_db(
+            db=db, branch=branch_1, schema=schema_branch, limit=[all_attribute_types_schema.kind]
+        )
 
     async def update_main_schema(
         self, db: InfrahubDatabase, default_branch: Branch, all_attribute_types_schema: NodeSchema
@@ -301,7 +312,9 @@ class TestMigration037:
         name_attr_schema.kind = "TextArea"
         schema_branch.set(name=all_attribute_types_schema.kind, schema=node_schema)
         registry.schema.set_schema_branch(name=default_branch.name, schema=schema_branch)
-        await registry.schema.load_schema_to_db(db=db, branch=default_branch, schema=schema_branch)
+        await registry.schema.load_schema_to_db(
+            db=db, branch=default_branch, schema=schema_branch, limit=[all_attribute_types_schema.kind]
+        )
 
     async def verify_no_duplicate_has_value_edges(self, db: InfrahubDatabase) -> None:
         query = """
