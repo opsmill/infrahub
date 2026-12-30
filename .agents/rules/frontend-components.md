@@ -15,7 +15,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Do not copy props or query data into `useState` through a `useEffect`, or derive a value in an effect. Derive it during render, or use form `defaultValues`.
 - An effect that runs a step which must succeed (a fetch, a redirect) needs the `dataUpdatedAt` of the query it reads as a dependency, so each new response runs the step again; otherwise a step that failed once never runs again. `dataUpdatedAt` does not change when that query itself fails, so give the query a retry action or a `refetchInterval`.
 - Import React as `import React from "react"` and call `React.useState`, not named imports.
-- Do not read IDs, counts or state from a `keepPreviousData` query while `isPlaceholderData` is true: the data still belongs to the previous key.
+- Do not read IDs, counts or state from a `keepPreviousData` query while `isPlaceholderData` is true: the data still belongs to the previous key. The total count is the exception when `keepPreviousDataWithin` limits the kept data to other pages of the same list.
 
 ## Reuse before building
 

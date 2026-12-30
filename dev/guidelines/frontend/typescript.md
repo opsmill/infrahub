@@ -141,8 +141,8 @@ Resolve each remaining hit (or explicitly note it as out-of-scope in the PR desc
 Follow [Constants and literals](../constants.md) when creating or reusing values that encode a rule.
 
 - Module-level: `SCREAMING_SNAKE_CASE`
-- Enum-like value sets: `PascalCase` with `as const` (`BranchStatus`, `ConflictSelection`)
-- Lookup tables and other object or array constants: `SCREAMING_SNAKE_CASE` (`QSP`)
+- Enum-like value sets and lookup tables: `SCREAMING_SNAKE_CASE` with `as const`
+- Value sets generated from the GraphQL schema: keep the `PascalCase` name that the generator gives them
 
 ## The TypeScript gate is `betterer`, not `tsc`
 

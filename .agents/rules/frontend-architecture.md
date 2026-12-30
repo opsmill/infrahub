@@ -19,11 +19,11 @@ Applies to TypeScript in `frontend/app/src/`.
 - Keep imports between entities one-way. When a feature entity reads another entity's data, that entity does not import the feature entity back; pass plain values (names, ids) across instead of its types or hooks.
 - Do not add entity vocabulary (schema kinds, states, filter names) or entity-aware code under `shared/`.
 - Do not add an entity-root `types.ts`, `constants.ts`, `stores.ts` or `utils/`; use `domain/model`, `domain/rules`, `ui/` or `api/*.mappers.ts`.
-- Import `@urql/core` only in `shared/api/graphql/client.ts`.
+- Import `@urql/core` only in `shared/api/graphql/` and in tests.
 - Invalidate caches in `onSuccess`/`onSettled` inside the `.mutation.ts` hook, not at the call site, unless the file carries an `invalidation-at-callsite` comment.
 - A `useMutation` `onError` toast needs `context: { processErrorMessage: () => {} }` on the mutate call; the client already shows a toast, so users would see two.
 - Query keys take one parameters object (`[...all, "x", { id, depth }]`), not positional values. Read a previous query's params from that object by name, not by position (`queryKey[2]`).
-- Do not add retry, back-off or polling-policy helpers: queries run with `retry: false` on purpose, and `retryingFetch` already replays the requests the server sheds. Poll with a conditional `refetchInterval`.
+- Do not add retry, back-off or polling-policy helpers: the client default is `retry: false`, and `retryingFetch` already replays the requests the server sheds. Set `retry` on a single query only when its error says that the server is still preparing the answer, and give it a maximum number of retries (see `dev/knowledge/frontend/repository-commits.md`). Poll with a conditional `refetchInterval`.
 
 ## Branches and backend authority
 
