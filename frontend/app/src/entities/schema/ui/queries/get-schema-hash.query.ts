@@ -1,7 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
@@ -18,8 +17,6 @@ export function getSchemaHashQueryOptions({ branchName, atDate }: GetSchemaHashP
     queryFn: async () => {
       return getSchemaHash({ branchName, atDate });
     },
-    // A schema loaded outside the browser shows as soon as the user returns to the tab.
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 

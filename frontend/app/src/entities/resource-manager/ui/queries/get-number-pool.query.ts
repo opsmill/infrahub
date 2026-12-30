@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import type { QueryConfig } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -15,20 +15,27 @@ export function getNumberPoolQueryOptions(params: GetNumberPoolParams) {
   return queryOptions({
     queryKey: resourceManagerQueryKeys.numberPool(params),
     queryFn: () => getNumberPool(params),
-    // A form that starts from older values could save over a change made since they were fetched.
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
   });
 }
 
-export function useGetNumberPool(poolId: string) {
+export function useGetNumberPool(
+  poolId: string,
+  config?: Pick<QueryConfig<typeof getNumberPoolQueryOptions>, "refetchOnMount">
+) {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
 
-  return useQuery(
-    getNumberPoolQueryOptions({
+  return useQuery({
+    ...getNumberPoolQueryOptions({
       poolId,
       branchName: currentBranch.name,
       atDate: timeMachineDate,
-    })
-  );
+    }),
+    ...config,
+  });
+}
+
+/** The pool for a form, which is always requested again when it opens. Wait for `isFetchedAfterMount` before reading it. */
+export function useGetNumberPoolForEditing(poolId: string) {
+  return useGetNumberPool(poolId, { refetchOnMount: "always" });
 }

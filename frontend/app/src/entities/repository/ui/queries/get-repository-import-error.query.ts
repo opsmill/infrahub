@@ -2,7 +2,6 @@ import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 
 import { ERROR_CODES } from "@/shared/api/errors";
 import { hasOnlyThrownCatalogueCode } from "@/shared/api/graphql/error-handling";
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 
 import type { RepositoryImportError } from "@/entities/repository/domain/model/branch-repository";
 import { getImportTaskErrorMessage } from "@/entities/repository/domain/use-cases/get-import-task-error-message";
@@ -31,7 +30,6 @@ export function getLatestRepositoryImportTaskQueryOptions({
     queryKey: repositoryQueryKeys.latestImportTask(params),
     queryFn: () => getLatestRepositoryImportTask(params),
     // A run can still be ending as failed after the repository already shows the import error.
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => {
       if (hasOnlyThrownCatalogueCode(state.error, ERROR_CODES.PERMISSION_DENIED)) return false;
       if (state.status === "error") return REPOSITORY_ERROR_REFETCH_INTERVAL_MS;

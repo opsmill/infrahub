@@ -1,7 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { SchemaChangeApplicationStatus } from "@/shared/api/graphql/generated/types";
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 
 import type { MergeApplication } from "@/entities/schema-changes/domain/model/merge-application";
 import { getMergeApplication } from "@/entities/schema-changes/domain/use-cases/get-merge-application";
@@ -32,7 +31,6 @@ export function getMergeApplicationQueryOptions({ branchName }: { branchName: st
   return queryOptions({
     queryKey: schemaChangesQueryKeys.mergeApplication({ branchName }),
     queryFn: () => getMergeApplication({ sourceBranch: branchName, ...PAGE_LIMITS }),
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) => getPollInterval(state.data),
   });
 }

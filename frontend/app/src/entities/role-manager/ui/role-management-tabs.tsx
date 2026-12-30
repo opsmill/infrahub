@@ -1,5 +1,6 @@
 import { ScrollArea, Spinner } from "@infrahub/ui";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
@@ -83,7 +84,10 @@ interface RoleManagementTabProps {
 }
 
 function RoleManagementTab({ to, icon, label, kind }: RoleManagementTabProps) {
-  const { isPending, data: count } = useObjectsCount({ objectKind: kind });
+  const { isPending, data: count } = useObjectsCount(
+    { objectKind: kind },
+    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+  );
 
   return (
     <LinkTab to={to}>

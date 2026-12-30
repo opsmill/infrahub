@@ -2,10 +2,7 @@ import { MutationCache, type Query, QueryCache, QueryClient } from "@tanstack/re
 import createClient, { type Middleware } from "openapi-fetch";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
-import {
-  DEFAULT_QUERY_STALE_TIME_MS,
-  LIVE_QUERY_STALE_TIME_MS,
-} from "@/shared/api/query-stale-time";
+import { DEFAULT_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
 import { withShedWording } from "@/shared/api/rate-limit/shed-envelope";
 import type { paths } from "@/shared/api/rest/types.generated";
@@ -18,14 +15,14 @@ import {
   invalidateResponseFromBeforeChange,
   markQueriesStale,
   markQueriesStaleAfterSchemaChange,
-  usesDefaultStaleTime,
+  usesSharedStaleTime,
 } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 
 const markStaleAfterMutation = () => markQueriesStale(queryClient);
 
 /** A user who returns can have changed data elsewhere, such as in a terminal, so the pages on screen use the shorter limit. */
 const refetchOnReturn = (query: Query) =>
-  usesDefaultStaleTime(query) && query.isStaleByTime(LIVE_QUERY_STALE_TIME_MS) ? "always" : true;
+  usesSharedStaleTime(query) && query.isStaleByTime(DEFAULT_QUERY_STALE_TIME_MS) ? "always" : true;
 
 export const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({

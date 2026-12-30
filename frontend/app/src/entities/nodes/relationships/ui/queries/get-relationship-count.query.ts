@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, QueryConfig } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
@@ -15,6 +16,7 @@ export function getRelationshipCountQueryOptions(params: GetRelationshipCountPar
   return queryOptions({
     queryKey: relationshipsQueryKeys.count(params),
     queryFn: () => getRelationshipCount(params),
+    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
   });
 }
 

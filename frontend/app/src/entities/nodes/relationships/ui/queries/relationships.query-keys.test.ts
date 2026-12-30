@@ -1,3 +1,4 @@
+import { hashKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
@@ -38,6 +39,7 @@ describe("relationshipsQueryKeys", () => {
       objectId: "123",
       relationshipName: "relName",
       filters,
+      request: { kind: "InfraInterface", attributes: ["name"], relationships: [] },
     };
 
     // WHEN
@@ -51,7 +53,7 @@ describe("relationshipsQueryKeys", () => {
       "RandomKind",
       "123",
       "relName",
-      filters,
+      { filters, request: params.request },
     ]);
   });
 
@@ -77,7 +79,29 @@ describe("relationshipsQueryKeys", () => {
       "123",
       "relName",
       "count",
+      { queryFilter: undefined },
     ]);
+  });
+
+  it("differs between the count of an object and the count of the objects that point to it", () => {
+    // GIVEN
+    const params = {
+      branchName: "main",
+      atDate: null,
+      objectKind: "CoreRepositoryGroup",
+      objectId: "123",
+      relationshipName: "members",
+    };
+
+    // WHEN
+    const ofGroup = relationshipsQueryKeys.count(params);
+    const ofRepository = relationshipsQueryKeys.count({
+      ...params,
+      queryFilter: "repository__ids",
+    });
+
+    // THEN
+    expect(hashKey(ofGroup)).not.toBe(hashKey(ofRepository));
   });
 
   it("returns query key for properties", () => {

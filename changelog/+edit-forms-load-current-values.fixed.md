@@ -1,0 +1,1 @@
+Fixed the edit forms of an object, a number pool and a proposed change, and the metadata form of a field, which could remove what another user had added to a list, such as an owner, a source, a range or a reviewer, when the form opened with values that the browser had loaded earlier.

@@ -65,9 +65,12 @@ describe("objectQueryKeys", () => {
         "branchName",
         params.atDate,
         "RandomKind",
-        filters,
-        sort,
-        { attributes: ["name", "status"], relationships: ["tags"] },
+        "list",
+        {
+          filters,
+          sort,
+          request: { attributes: ["name", "status"], relationships: ["tags"] },
+        },
       ]);
     });
 

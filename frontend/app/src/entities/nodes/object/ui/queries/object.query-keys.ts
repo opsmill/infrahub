@@ -22,6 +22,8 @@ export interface ObjectCountKeysParams extends ObjectKeysBaseParams {
 export interface ObjectListRequest {
   /** Names a list that has its own GraphQL query. */
   name?: string;
+  /** The kind of the peers, for a list of the peers of a relationship. */
+  kind?: string;
   attributes?: string[];
   relationships?: string[];
   options?: unknown;
@@ -30,6 +32,10 @@ export interface ObjectListRequest {
 export interface ObjectListKeysParams extends ObjectCountKeysParams {
   sort?: Sort[] | null;
   request: ObjectListRequest;
+}
+
+export interface ObjectProfilesKeysParams extends ObjectKeysBaseParams {
+  profileSchemas: Pick<ModelSchema, "kind" | "hash">[];
 }
 
 export interface ObjectDetailKeysParams extends ObjectKeysBaseParams {
@@ -68,10 +74,14 @@ export const objectQueryKeys = {
   // The count query selects no fields.
   count: (params: ObjectCountKeysParams) =>
     [...objectQueryKeys.lists(params), "count", params.filters] as const,
-  list: (params: ObjectListKeysParams) =>
-    [...objectQueryKeys.lists(params), params.filters, params.sort, params.request] as const,
-  profiles: (params: ObjectKeysBaseParams) =>
-    [...objectQueryKeys.lists(params), "profiles"] as const,
+  list: ({ filters, sort, request, ...params }: ObjectListKeysParams) =>
+    [...objectQueryKeys.lists(params), "list", { filters, sort, request }] as const,
+  profiles: ({ profileSchemas, ...params }: ObjectProfilesKeysParams) =>
+    [
+      ...objectQueryKeys.lists(params),
+      "profiles",
+      { profileSchemas: profileSchemas.map(({ kind, hash }) => ({ kind, hash })) },
+    ] as const,
   detail: (params: ObjectDetailKeysParams) =>
     [
       ...objectQueryKeys.lists(params),

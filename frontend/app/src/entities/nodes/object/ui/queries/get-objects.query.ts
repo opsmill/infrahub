@@ -58,10 +58,14 @@ export function useObjects(
     data: totalCount,
     isSuccess: isCountSuccess,
     isError: isCountError,
-  } = useObjectsCount({
-    objectKind: params.schema.kind!,
-    filters: params.filters,
-  });
+  } = useObjectsCount(
+    {
+      objectKind: params.schema.kind!,
+      filters: params.filters,
+    },
+    // The list and its count must be equally recent.
+    typeof config?.staleTime === "number" ? { staleTime: config.staleTime } : undefined
+  );
 
   return useInfiniteQuery({
     ...getObjectsInfiniteQueryOptions(

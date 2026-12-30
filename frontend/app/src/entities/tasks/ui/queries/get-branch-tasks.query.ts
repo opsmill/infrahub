@@ -3,7 +3,6 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ERROR_CODES } from "@/shared/api/errors";
 import { hasOnlyThrownCatalogueCode } from "@/shared/api/graphql/error-handling";
 import { keepPreviousDataWithin } from "@/shared/api/keep-previous-data-within";
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { getOffset } from "@/shared/utils/table-pagination";
 
 import { TASK_STATE_FAILED } from "@/entities/tasks/domain/model/task";
@@ -31,7 +30,6 @@ export function getBranchTasksQueryOptions(params: GetBranchTasksParams) {
   return queryOptions({
     queryKey: tasksQueryKeys.branchList(params),
     queryFn: () => getBranchTasks(params, { silenceErrors: true }),
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
     // Only the first page gets new tasks as they start.
     refetchInterval: ({ state }) => (params.offset === 0 ? pollTasks(state) : false),
     placeholderData: keepPreviousDataWithin(

@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { queryClient } from "@/shared/api/rest/client";
 import { store } from "@/shared/stores";
 
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
-import { useGetNumberPool } from "@/entities/resource-manager/ui/queries/get-number-pool.query";
+import type { NumberPoolData } from "@/entities/resource-manager/domain/model/number-pool";
+import { getNumberPool } from "@/entities/resource-manager/domain/use-cases/get-number-pool";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
+import {
+  createPendingResponse,
+  openPage,
+  passTime,
+  useMovableClock,
+} from "../../../../../../tests/components/application-query-client";
 import { render } from "../../../../../../tests/components/render";
 import { generateNumberPoolData } from "../../../../../../tests/fake/number-pool";
 import {
@@ -19,9 +27,7 @@ vi.mock("@/entities/nodes/object/ui/queries/update-object.mutation", () => ({
   useUpdateObjectMutation: vi.fn(),
 }));
 
-vi.mock("@/entities/resource-manager/ui/queries/get-number-pool.query", () => ({
-  useGetNumberPool: vi.fn(),
-}));
+vi.mock("@/entities/resource-manager/domain/use-cases/get-number-pool");
 
 const subinterfaceSchema = generateNodeSchema({
   kind: "InfraSubinterface",
@@ -50,14 +56,15 @@ describe("NumberPoolEditForm", () => {
   });
 
   afterEach(() => {
+    queryClient.clear();
+    vi.useRealTimers();
     vi.resetAllMocks();
   });
 
   test("edits a saved pool, starting from its stored ranges and keeping an empty weight empty", async () => {
     // GIVEN
-    vi.mocked(useGetNumberPool).mockReturnValue({
-      isPending: false,
-      data: generateNumberPoolData({
+    vi.mocked(getNumberPool).mockResolvedValue(
+      generateNumberPoolData({
         id: "pool-id",
         name: { value: "subinterface-units" },
         node: { value: "InfraSubinterface" },
@@ -67,8 +74,8 @@ describe("NumberPoolEditForm", () => {
           { start: 100, end: 199, allocation_weight: 10 },
           { start: 300, end: 399, allocation_weight: null },
         ],
-      }),
-    } as never);
+      })
+    );
     const mutateAsync = vi.fn(
       async (
         _params: unknown,
@@ -111,16 +118,15 @@ describe("NumberPoolEditForm", () => {
 
   test("lets the user remove a limit from a range while editing the pool", async () => {
     // GIVEN
-    vi.mocked(useGetNumberPool).mockReturnValue({
-      isPending: false,
-      data: generateNumberPoolData({
+    vi.mocked(getNumberPool).mockResolvedValue(
+      generateNumberPoolData({
         id: "pool-id",
         name: { value: "subinterface-units" },
         node: { value: "InfraSubinterface" },
         node_attribute: { value: "unit_id" },
         ranges: [{ start: null, end: 199, allocation_weight: null }],
-      }),
-    } as never);
+      })
+    );
     const mutateAsync = vi.fn(
       async (
         _params: unknown,
@@ -150,11 +156,7 @@ describe("NumberPoolEditForm", () => {
 
   test("tells the user why the pool could not be loaded instead of showing an empty form", async () => {
     // GIVEN
-    vi.mocked(useGetNumberPool).mockReturnValue({
-      isPending: false,
-      data: undefined,
-      error: new Error("Number pool not found"),
-    } as never);
+    vi.mocked(getNumberPool).mockRejectedValue(new Error("Number pool not found"));
     vi.mocked(useUpdateObjectMutation).mockReturnValue({ mutateAsync: vi.fn() } as never);
 
     // WHEN
@@ -163,5 +165,40 @@ describe("NumberPoolEditForm", () => {
     // THEN
     await expect.element(component.getByText("Number pool not found")).toBeVisible();
     await expect.poll(() => component.getByRole("button", { name: "Save" }).query()).toBeNull();
+  });
+
+  test("displays no range before the current ones arrive when the form opens again", async () => {
+    // GIVEN
+    useMovableClock();
+    const poolWithRanges = (...ranges: NumberPoolData["ranges"]) =>
+      generateNumberPoolData({
+        id: "pool-id",
+        node: { value: "InfraSubinterface" },
+        node_attribute: { value: "unit_id" },
+        ranges,
+      });
+    const firstRange = { start: 100, end: 199, allocation_weight: null };
+    const rangeOfOtherUser = { start: 300, end: 399, allocation_weight: null };
+    vi.mocked(useUpdateObjectMutation).mockReturnValue({ mutateAsync: vi.fn() } as never);
+    vi.mocked(getNumberPool).mockResolvedValue(poolWithRanges(firstRange));
+    const firstForm = await openPage(<NumberPoolEditForm poolId="pool-id" />);
+    await expect
+      .element(firstForm.getByRole("spinbutton", { name: "Start of range 1" }))
+      .toBeVisible();
+    await firstForm.unmount();
+    passTime(1);
+    const { response, respondWith } = createPendingResponse<NumberPoolData>();
+    vi.mocked(getNumberPool).mockClear().mockReturnValue(response);
+
+    // WHEN
+    const form = await openPage(<NumberPoolEditForm poolId="pool-id" />);
+
+    // THEN
+    await expect.poll(() => getNumberPool).toHaveBeenCalledOnce();
+    expect(form.getByRole("spinbutton", { name: "Start of range 1" }).query()).toBeNull();
+    respondWith(poolWithRanges(firstRange, rangeOfOtherUser));
+    await expect
+      .element(form.getByRole("spinbutton", { name: "Start of range 2" }))
+      .toHaveValue(300);
   });
 });

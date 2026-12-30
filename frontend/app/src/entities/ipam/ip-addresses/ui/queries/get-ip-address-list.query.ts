@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import {
   infiniteQueryOptionsWithOptimizedPageSize,
@@ -48,8 +47,6 @@ export function getIpAddressListInfiniteQueryOptions(
           offset: pageParam.offset,
           limit: pageParam.limit,
         }),
-      // The available rows start a create form, so they must not offer what another user has just taken.
-      staleTime: LIVE_QUERY_STALE_TIME_MS,
     },
     config
   );

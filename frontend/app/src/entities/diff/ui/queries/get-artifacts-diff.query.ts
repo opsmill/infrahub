@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 
 import {
@@ -12,6 +13,7 @@ export function getArtifactsDiffQueryOptions({ branch }: GetArtifactsDiffParams)
   return queryOptions({
     queryKey: artifactsDiffKeys.list(branch),
     queryFn: () => getArtifactsDiff({ branch }),
+    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
   });
 }
 

@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import {
   infiniteQueryOptionsWithOptimizedPageSize,
@@ -9,6 +10,8 @@ import {
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { getObjectListFields } from "@/entities/nodes/object/domain/rules/get-object-list-fields";
+import { getNames } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import {
   type GetObjectRelationshipsParams,
   getObjectRelationships,
@@ -25,12 +28,19 @@ export function getObjectRelationshipsQueryOptions(
   params: GetObjectRelationshipsQueryOptionsParams,
   config?: OptimizedPageSizeConfig
 ) {
+  const { attributes, relationships } = getObjectListFields({ schema: params.relationshipSchema });
+
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
       queryKey: relationshipsQueryKeys.list({
         ...params,
         objectKind: params.parentKind,
         objectId: params.parentId,
+        request: {
+          kind: params.relationshipSchema.kind,
+          attributes: getNames(attributes),
+          relationships: getNames(relationships),
+        },
       }),
       queryFn: ({ pageParam }) =>
         getObjectRelationships({
@@ -38,6 +48,7 @@ export function getObjectRelationshipsQueryOptions(
           offset: pageParam.offset,
           limit: pageParam.limit,
         }),
+      staleTime: DISPLAY_QUERY_STALE_TIME_MS,
     },
     config
   );

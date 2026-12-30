@@ -1,3 +1,4 @@
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { DataTable } from "@/shared/components/table/data-table";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
@@ -19,17 +20,23 @@ export const ObjectTable = () => {
     columnSurface
   );
 
-  const { data: count } = useObjectsCount({
-    objectKind: selectedSchema.kind!,
-    filters,
-  });
+  const { data: count } = useObjectsCount(
+    {
+      objectKind: selectedSchema.kind!,
+      filters,
+    },
+    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+  );
 
-  const { data, fetchNextPage, error, hasNextPage, isPending, isFetchingNextPage } = useObjects({
-    schema: selectedSchema,
-    filters,
-    sort: customSort,
-    revealedFields,
-  });
+  const { data, fetchNextPage, error, hasNextPage, isPending, isFetchingNextPage } = useObjects(
+    {
+      schema: selectedSchema,
+      filters,
+      sort: customSort,
+      revealedFields,
+    },
+    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+  );
 
   if (error) {
     return <ErrorScreen message={error.message} />;

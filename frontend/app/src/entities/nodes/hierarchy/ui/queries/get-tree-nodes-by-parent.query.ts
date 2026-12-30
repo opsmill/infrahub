@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
@@ -31,6 +32,7 @@ export function getTreeNodesByParentInfiniteQueryOptions(
         offset: pageParam,
       });
     },
+    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastPageParam) => {
       if (lastPage.length < TREE_NODES_PAGE_SIZE) {

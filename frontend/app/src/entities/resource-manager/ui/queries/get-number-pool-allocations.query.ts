@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -32,6 +33,7 @@ export function getNumberPoolAllocationsInfiniteQueryOptions(
         offset: pageParam,
         limit: NUMBER_POOL_ALLOCATIONS_PAGE_SIZE,
       }),
+    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastPageParam) => {
       if (lastPage.length < NUMBER_POOL_ALLOCATIONS_PAGE_SIZE) {

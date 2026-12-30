@@ -147,7 +147,8 @@ queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
 
 **The key must contain everything the request depends on**, because every page that builds the same key gets the same data. The lint rule cannot check a value that passes through a key helper, so check these yourself:
 
-- The fields that the request selects. Two tables of the same kind can show different columns, which is why `objectQueryKeys.list` requires a `request`.
+- The fields that the request selects. Two tables of the same kind can show different columns, which is why the `list` helpers of the objects, the relationships and the proposed changes require a `request`. Build it with `getObjectListFields` and `getNames`.
+- What the request reads from the schema on its own. `getProfiles` looks up the profile schemas of a kind, so `objectQueryKeys.profiles` holds the `hash` of each one. Do not put a whole schema or a function in a key: a schema is large, and a function is lost when the key is hashed.
 - Values from a React context, such as the object that a create form was opened from.
 - The name of the GraphQL query, when two queries read the same kind.
 
@@ -159,28 +160,42 @@ queryKey: [..., "default-parent", params.parentRelationship, params.parentData?.
 queryKey: [..., params.parentRelationship?.peer],
 ```
 
+To test a key, build the options of two different requests and compare `hashKey(options.queryKey)`: different requests need different hashes, and equal requests share one.
+
 Keep the key outside the root when the page already refreshes the query itself, or when many copies of the query are on screen, such as the comment thread of each node in a diff: every node change would load all of them again.
 
 ## Stale Times
 
 `shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
 
-- `DEFAULT_QUERY_STALE_TIME_MS` (30 seconds) applies to every query that sets no `staleTime`.
-- `LIVE_QUERY_STALE_TIME_MS` (2 seconds) is for a query whose old data misleads the user even while nothing changes in this browser. Set it on:
-  - what decides whether an action is possible: the status of a branch, the state and the available actions of a proposed change, a running task
-  - what a form starts from: the values of an object, the next available IP address, a comment thread
-  - what polls only while something runs, because a page that starts from old data never sees that something runs
-  - the events, the tasks, the validators, the schema hash and the preferences
+- `DEFAULT_QUERY_STALE_TIME_MS` (2 seconds) applies to every query that sets no `staleTime`.
+- `DISPLAY_QUERY_STALE_TIME_MS` (30 seconds) is for data that pages only display. Within that time, a page that is opened again sends no request.
 
-The `queryClient` in `shared/api/rest/client.ts` also applies these rules:
+A query can use the 30 seconds when all of these are true:
 
-- After each mutation, it marks every query that uses the default as stale, and refetches none. A page that the user opens after the change therefore loads its data again. A response that was requested before the change and arrives after it is marked as stale too.
+- Its key contains everything the request depends on.
+- No form starts from its data, and no form offers its data as choices.
+- It decides no action. A response that contains `permissions` decides one, which is why the details of an object keep the default.
+- Its data does not change by itself, as a task, an event, a check or the sync status of a repository does.
+
+When every reader only displays the data, set the stale time in the query options. When a form also reads the query, as with `useObjects` and `useObjectsCount`, keep the default there and pass the stale time at each component that displays the data:
+
+```ts
+// ✅ Good: the table opts in, and a dropdown that uses the same hook stays recent
+useObjects({ schema, filters }, { staleTime: DISPLAY_QUERY_STALE_TIME_MS });
+```
+
+`shared/api/query-stale-time.test.ts` lists the queries that must stay recent, with the reason. Add a query to it when it starts to feed a form or to decide an action.
+
+The 30 seconds limit how late a page shows a change that this browser does not know about: one made by another user, through the API or by a background task. The `queryClient` in `shared/api/rest/client.ts` handles the changes it does know about:
+
+- After each mutation, it marks every query that uses a shared stale time as stale, and refetches none. A page that the user opens after the change therefore loads its data again. A response that was requested before the change and arrives after it is marked as stale too.
 - When the user returns to the tab, the queries on screen use the 2-second limit, because the user can have changed data elsewhere, such as in a terminal.
 - When a branch gets another schema, it marks the queries as stale, because the menu and the permissions depend on the schema.
 
 A query with a stale time of its own keeps it in all three cases. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
 
-**A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The editor of a proposed change and the metadata editor of a field do this.
+**A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The 2-second limit is not enough, because TanStack Query displays the cached data while it loads the new data. Pass `refetchOnMount: "always"` and render the form once `isFetchedAfterMount` is true, as the forms of an object, a number pool and a proposed change do.
 
 A background task writes its result after the mutation has answered: a diff, a computed attribute, a profile value or the nodes that a generator creates. A page that loads its data before the task ends can display the earlier result for up to 30 seconds. When that misleads the user, refresh the queries at the end of the task, as `useRefreshQueriesOnTaskEnd` does for a merge and a rebase.
 

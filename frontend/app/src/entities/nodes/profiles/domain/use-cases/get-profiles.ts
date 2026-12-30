@@ -2,12 +2,8 @@ import type { ContextParams } from "@/shared/api/types";
 
 import { getProfilesFromApi } from "@/entities/nodes/profiles/api/get-profiles-from-api";
 import type { ProfileData } from "@/entities/nodes/profiles/domain/model/profile";
-import type {
-  GenericSchema,
-  NodeSchema,
-  ProfileSchema,
-} from "@/entities/schema/domain/model/schema";
-import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
+import { getProfileSchemas } from "@/entities/nodes/profiles/domain/rules/get-profile-schemas";
+import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 
 export interface GetProfilesParams extends ContextParams {
   schema: NodeSchema;
@@ -15,18 +11,7 @@ export interface GetProfilesParams extends ContextParams {
 export type GetProfiles = (params: GetProfilesParams) => Promise<ProfileData[]>;
 
 export const getProfiles: GetProfiles = async ({ schema, branchName, atDate }) => {
-  const inheritedKinds = schema.inherit_from ?? [];
-
-  const profileSchemasToQuery = [schema.kind, ...inheritedKinds]
-    .map((kind) => {
-      const normalizedKind = kind?.replace("Template", ""); // Remove prefix to query template profiles correctly
-      return getSchema(normalizedKind).schema as GenericSchema | null;
-    })
-    .filter((genericSchema) => genericSchema?.generate_profile)
-    .map(
-      (genericSchema) => getSchema(`Profile${genericSchema!.kind}`).schema as ProfileSchema | null
-    )
-    .filter((profileSchema) => !!profileSchema);
+  const profileSchemasToQuery = getProfileSchemas(schema);
 
   if (profileSchemasToQuery.length === 0) {
     return [];

@@ -16,7 +16,6 @@ export interface GetObjectParams extends ContextParams {
   objectId: string;
   getAttributesVisible?: (attributes: AttributeSchema[]) => AttributeSchema[];
   getRelationshipsVisible?: (relationships: RelationshipSchema[]) => RelationshipSchema[];
-  relationshipFragment?: Record<string, string>;
 }
 
 export type GetObject = (params: GetObjectParams) => Promise<NodeObjectWithMetadata>;
@@ -28,7 +27,6 @@ export const getObject: GetObject = async ({
   objectId,
   getAttributesVisible = getAttributesVisibleInDetailedView,
   getRelationshipsVisible = getRelationshipsVisibleInDetailedView,
-  relationshipFragment,
 }) => {
   const attributesVisible = getAttributesVisible(objectSchema.attributes ?? []);
   const relationshipsVisible = getRelationshipsVisible(objectSchema.relationships ?? []);
@@ -40,7 +38,6 @@ export const getObject: GetObject = async ({
     objectId,
     attributes: attributesVisible,
     relationships: relationshipsVisible,
-    relationshipFragment,
     branchName,
     atDate,
   });

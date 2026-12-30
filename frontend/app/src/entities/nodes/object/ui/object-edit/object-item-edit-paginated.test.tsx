@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
+import { queryClient } from "@/shared/api/rest/client";
 import { store } from "@/shared/stores";
 
 import { FILE_OBJECT_KIND } from "@/entities/nodes/object/domain/model/object-kinds";
@@ -16,6 +17,12 @@ import { getRelationships } from "@/entities/nodes/relationships/domain/use-case
 import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
+import {
+  createPendingResponse,
+  openPage,
+  passTime,
+  useMovableClock,
+} from "../../../../../../tests/components/application-query-client";
 import { render } from "../../../../../../tests/components/render";
 import {
   generateNodeAttributeWithMetadata,
@@ -42,6 +49,12 @@ const CRM = generateRelationshipNode({
 const NETBOX = generateRelationshipNode({
   id: "account-netbox",
   display_label: "NetBox Synchronization",
+  __typename: "CoreAccount",
+});
+
+const DNS = generateRelationshipNode({
+  id: "account-dns",
+  display_label: "DNS Synchronization",
   __typename: "CoreAccount",
 });
 
@@ -221,5 +234,77 @@ describe("ObjectEdit", () => {
           },
         })
       );
+  });
+
+  describe("when another user changed the object since the form was last open", () => {
+    const deviceForm = (
+      <ObjectEdit objectKind="TestDevice" objectId="device-1" closeDrawer={vi.fn()} />
+    );
+    const changedDevice: ObjectForEditing = {
+      ...deviceOwnedByNetopsWithCrmSource,
+      objectDetails: {
+        ...deviceOwnedByNetopsWithCrmSource.objectDetails,
+        description: generateNodeAttributeWithMetadata({ value: "Edge router" }),
+      },
+      objectLineageMetadata: {
+        ...deviceOwnedByNetopsWithCrmSource.objectLineageMetadata!,
+        sources: { nodes: [CRM, DNS], deletedIds: [] },
+      },
+    };
+
+    beforeEach(async () => {
+      useMovableClock();
+      vi.mocked(getRelationships).mockResolvedValue([CRM, NETBOX, DNS]);
+      vi.mocked(getObjectForEditing).mockResolvedValue(deviceOwnedByNetopsWithCrmSource);
+      const firstForm = await openPage(deviceForm);
+      await expect.element(firstForm.getByRole("textbox", { name: "Description" })).toBeVisible();
+      await firstForm.unmount();
+      passTime(1);
+    });
+
+    afterEach(() => {
+      queryClient.clear();
+      vi.useRealTimers();
+    });
+
+    test("displays no field before the current values arrive", async () => {
+      // GIVEN
+      const { response, respondWith } = createPendingResponse<ObjectForEditing>();
+      vi.mocked(getObjectForEditing).mockClear().mockReturnValue(response);
+
+      // WHEN
+      const form = await openPage(deviceForm);
+
+      // THEN
+      await expect.poll(() => getObjectForEditing).toHaveBeenCalledOnce();
+      expect(form.getByRole("textbox", { name: "Description" }).query()).toBeNull();
+      respondWith(changedDevice);
+      await expect
+        .element(form.getByRole("textbox", { name: "Description" }))
+        .toHaveValue("Edge router");
+    });
+
+    test("saves the source that the other user added together with the new one", async () => {
+      // GIVEN
+      vi.mocked(getObjectForEditing).mockResolvedValue(changedDevice);
+      const form = await openPage(deviceForm);
+      await objectChipOf(form).click();
+      await form.getByRole("button", { name: "Sources", exact: true }).click();
+      await form.getByRole("option", { name: "NetBox Synchronization" }).click();
+      await userEvent.keyboard("{Escape}");
+
+      // WHEN
+      await form.getByRole("button", { name: "Save" }).click();
+
+      // THEN
+      await expect
+        .poll(() => vi.mocked(updateObject).mock.calls[0]?.[0].data)
+        .toEqual({
+          id: "device-1",
+          node_metadata: {
+            sources: [{ id: "account-crm" }, { id: "account-dns" }, { id: "account-netbox" }],
+          },
+        });
+    });
   });
 });

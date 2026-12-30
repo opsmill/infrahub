@@ -3,6 +3,7 @@ import { ClockIcon } from "lucide-react";
 import { ListBoxItem } from "react-aria-components";
 import { Link } from "react-router";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -181,10 +182,13 @@ const ProposedChangesChecks = ({ validations }: { validations: number }) => {
 
 const ProposedChangesTasks = ({ id }: { id: string }) => {
   const { schema } = useSchema(TASK_OBJECT);
-  const { data } = useObjectsCount({
-    objectKind: TASK_OBJECT,
-    filters: [{ name: "related_node__ids", value: [{ id }] }],
-  });
+  const { data } = useObjectsCount(
+    {
+      objectKind: TASK_OBJECT,
+      filters: [{ name: "related_node__ids", value: [{ id }] }],
+    },
+    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+  );
 
   return (
     <Tooltip message="Tasks" nonInteractiveTrigger>

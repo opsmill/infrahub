@@ -5,12 +5,17 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-import { DEFAULT_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import {
+  DEFAULT_QUERY_STALE_TIME_MS,
+  DISPLAY_QUERY_STALE_TIME_MS,
+} from "@/shared/api/query-stale-time";
 
 import {
   type LoadSchemaQueryKeyParams,
   schemaQueryKeys,
 } from "@/entities/schema/ui/queries/schema.query-keys";
+
+const SHARED_STALE_TIMES: unknown[] = [DEFAULT_QUERY_STALE_TIME_MS, DISPLAY_QUERY_STALE_TIME_MS];
 
 const requestsBeforeChange = new WeakMap<object, Promise<unknown>>();
 
@@ -40,18 +45,22 @@ export function invalidateQueriesExceptSchemaLoad(
   return queryClient.invalidateQueries({ predicate });
 }
 
-/** Whether a query sets no stale time of its own. TanStack Query fills in the default, also for a query off screen. */
-export function usesDefaultStaleTime(query: { options: object }) {
-  return "staleTime" in query.options && query.options.staleTime === DEFAULT_QUERY_STALE_TIME_MS;
+/**
+ * Whether a query uses one of the two shared stale times.
+ *
+ * Both count, because a query that a page and a form read keeps only the stale time of its last reader.
+ */
+export function usesSharedStaleTime(query: { options: object }) {
+  return "staleTime" in query.options && SHARED_STALE_TIMES.includes(query.options.staleTime);
 }
 
 /**
- * Marks the queries that use the default stale time as stale and refetches none, so each loads again on its next use.
+ * Marks the queries that use a shared stale time as stale and refetches none, so each loads again on its next use.
  *
  * A query with a stale time of its own is left out, because that time already says when its data is too old.
  */
 export function markQueriesStale(queryClient: QueryClient) {
-  const predicate = (query: Query) => usesDefaultStaleTime(query) && !isSchemaLoad(query);
+  const predicate = (query: Query) => usesSharedStaleTime(query) && !isSchemaLoad(query);
   rememberRequestsBeforeChange(queryClient, predicate);
   return queryClient.invalidateQueries({ predicate, refetchType: "none" });
 }

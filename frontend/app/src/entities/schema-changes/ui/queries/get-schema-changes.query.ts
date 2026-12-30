@@ -1,7 +1,5 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
-
 import type { SchemaChangeHistoryScope } from "@/entities/schema-changes/domain/model/schema-change";
 import { getSchemaChanges } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
@@ -24,7 +22,6 @@ export function getSchemaChangesQueryOptions({ branchName, scope }: HistoryQuery
         : schemaChangesQueryKeys.list({ branchName, limit }),
     queryFn: ({ pageParam }) => getSchemaChanges({ branchName, scope, limit, offset: pageParam }),
     initialPageParam: 0,
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval:
       scope === "MERGE"
         ? false

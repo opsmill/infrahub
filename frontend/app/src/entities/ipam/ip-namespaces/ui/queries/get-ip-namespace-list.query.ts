@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import {
   infiniteQueryOptionsWithOptimizedPageSize,
@@ -39,6 +40,7 @@ export function getIpNamespaceListInfiniteQueryOptions(
           offset: pageParam.offset,
           limit: pageParam.limit,
         }),
+      staleTime: DISPLAY_QUERY_STALE_TIME_MS,
     },
     config
   );
@@ -55,10 +57,13 @@ export function useGetIpNamespaceList(
     data: totalCount,
     isSuccess: isCountSuccess,
     isError: isCountError,
-  } = useObjectsCount({
-    objectKind: IP_NAMESPACE_GENERIC,
-    filters: params?.filters,
-  });
+  } = useObjectsCount(
+    {
+      objectKind: IP_NAMESPACE_GENERIC,
+      filters: params?.filters,
+    },
+    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+  );
 
   return useInfiniteQuery({
     ...getIpNamespaceListInfiniteQueryOptions(

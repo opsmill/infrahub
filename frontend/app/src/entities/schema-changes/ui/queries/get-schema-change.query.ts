@@ -1,7 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
-import { LIVE_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 
 import { getStagedApplies } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { getSchemaChange } from "@/entities/schema-changes/domain/use-cases/get-schema-change";
@@ -45,7 +44,6 @@ export function getSchemaChangeQueryOptions({
         validationsLimit: SCHEMA_CHANGE_VALIDATIONS_LIMIT,
         failingNodesLimit: SCHEMA_CHANGE_FAILING_NODES_LIMIT,
       }),
-    staleTime: LIVE_QUERY_STALE_TIME_MS,
     refetchInterval: ({ state }) =>
       state.data?.status === SchemaChangeStatus.RUNNING
         ? getSchemaChangePollInterval(state.data.created_at)
