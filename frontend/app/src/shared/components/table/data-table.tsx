@@ -242,7 +242,7 @@ function DataTableGrid<T>({
                   <>
                     <Row className="gap-1">
                       <span className="font-medium">{formatNumberDisplay(count)}</span>
-                      <span className="text-foreground-muted">count{count > 1 && "s"}</span>
+                      <span className="text-foreground-muted">count{count !== 1 && "s"}</span>
                     </Row>
                     <StickyCellShadow side="left" />
                   </>
