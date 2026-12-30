@@ -1,0 +1,119 @@
+# QA Checklist — Task History and Activity Log Retention
+
+**Generated**: 2026-12-29 16:06
+**Feature**: dev/specs/infp-507-task-history-retention
+**Source**: speckit.opsmill.qa
+
+## Scope
+
+Check how long Infrahub keeps task runs and activities, how operators clean up a backlog during or after an upgrade, and whether users can find older activities. Long-term storage growth and the million-run Tasks benchmark are separate engineering checks.
+
+## Prerequisites
+
+- [ ] Use disposable PostgreSQL instances only. Cleanup permanently deletes data. Keep an untouched copy for each retry.
+- [ ] Use the 1.13 release candidate's Compose file and set `VERSION` to its image tag. Have admin access and a second deployment with separate task manager background services.
+- [ ] Obtain a prepared year of activities with known accounts, branches, parent and child events, and more than one page of results. Save example links and filter results before upgrading.
+- [ ] Record IDs for runs finished 5, 10 and 20 days ago, their logs, artifacts and activities, and an unfinished run. For upgrade checks, obtain separate 1.12 copies with small and large backlogs (at least 100,000 expired runs for the latter).
+- [ ] For the maintenance tool check, use one `infrahub-taskmanager` build containing the 1.13 compatibility change. Verify the target is a disposable copy before each command.
+
+## Setup
+
+1. In a fresh shell in the disposable 1.13 Compose directory, remove any conflicting Prefect retention overrides. Set these values before starting the services.
+
+   ```bash
+   export INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=12d
+   export INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG=365d
+   export INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS=2d
+   ```
+
+2. Start the prepared 1.13 instance and sign in at <http://localhost:8000>. Leave the 1.12 copies stopped until scenario 5.
+
+   ```bash
+   docker compose up -d --wait
+   docker compose logs task-manager | grep 'Task manager retention:'
+   ```
+
+## Test Scenarios
+
+### 1. Apply the same retention across services
+
+**What this verifies**: Operators can set three periods once, including when background services run separately.
+
+**Steps**:
+
+- [ ] Compare the startup log with the three settings in the Tasks guide.
+- [ ] On the split deployment, set the same values through Compose or Helm (`global.env`, or `infrahub.global.env` for Enterprise). Redeploy and compare the task manager and background service startup logs.
+- [ ] On fresh empty instances of each edition, remove the overrides and check the defaults. Then set only the task history to `12d` and check the other periods again.
+
+**Expected result**: Both services report 12 days for tasks, 365 for activities and 2 for internal events. Defaults are 30, 7 and 2 days in Community, and 30, 30 and 2 in Enterprise. Overriding one period leaves the others unchanged.
+
+### 2. Find older activities and follow related changes
+
+**What this verifies**: Users can search a year of history and continue scrolling as new events arrive.
+
+**Steps**:
+
+- [ ] Open **Activity → Activities** (`/activities`). Record initial and repeat load times. Try **Account**, **Branch** and **Primary Node** separately, then combine level, account, branch and event type. Compare results with the saved examples.
+- [ ] Filter by **Has Children → True → Apply**. Open **View details → Sub activities** for an event older than 180 days and compare the children with the saved links.
+- [ ] Record the last visible event. Make a change in a second tab, then load the next page in the first tab. Check the events on both sides of the page boundary.
+
+**Expected result**: The same events appear without gaps or duplicates. Aim for up to 3 seconds initially and about 1 second on repeat for the default and single filters. Combined filters should take 3–6 seconds under typical load and never exceed 10 seconds. Sub-activities and lookups by branch name should take under 1 second.
+
+### 3. Check what the hourly cleanup keeps
+
+**What this verifies**: Task history and activity retention work independently.
+
+**Steps**:
+
+- [ ] Open **Tasks** (`/tasks`) and follow the saved run links after the next hourly cleanup. Check the run details, logs and artifacts.
+- [ ] Confirm the 20-day-old activity is still visible. After scenario 2, run `export INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG=7d` and `docker compose up -d --wait`. Check Activities after the next hourly cleanup.
+
+**Expected result**: The 20-day-old finished run, logs and artifacts disappear while the 5-day-old run and unfinished run remain. The 20-day-old activity disappears only after the shorter period takes effect. Recent activity remains available.
+
+### 4. Clear a backlog with the built-in command and the maintenance tool
+
+**What this verifies**: An operator can delete expired runs and reclaim space without losing recent history.
+
+**Steps**:
+
+- [ ] On a fresh running copy with the setup values and expired tasks, run `docker compose exec infrahub-server infrahub tasks flush flow-runs`. Check progress and the final totals against the saved runs. Repeat the command.
+- [ ] During a maintenance window with room for a copy of the largest table and its indexes, run `docker compose exec infrahub-server infrahub tasks flush flow-runs --rewrite`. Record space reclaimed, skipped tables and any failures.
+- [ ] On separate disposable 1.12 and 1.13 Compose copies, run `infrahub-taskmanager flush flow-runs 7 100 --rewrite` with the same tool. Check the warnings and the 5-, 10- and 20-day-old finished runs.
+- [ ] On 1.12, expect the tool to use 7 days and batches of 100, warn that it ignores `--rewrite` and keep only the 5-day-old example.
+- [ ] On 1.13 with 12-day task retention, expect a warning naming `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` and both ignored arguments. Check the rewrite summary. The 5- and 10-day-old examples must survive. Repeat on the split Kubernetes deployment with a fresh copy.
+- [ ] Run `infrahub-taskmanager flush flow-runs` without arguments on a fresh 1.13 copy. Expect the same cutoff without an ignored-arguments warning.
+
+**Expected result**: Only expired finished runs disappear. Repeating the command preserves surviving runs. PostgreSQL can reuse space after deletion. The rewrite can return space to the operating system for tables more than half empty and may briefly pause tasks.
+
+### 5. Upgrade with and without immediate cleanup
+
+**What this verifies**: Operators can choose how much to keep before upgrading and defer the extra downtime.
+
+**Steps**:
+
+- [ ] Follow the upgrade guide on each 1.12 copy with the 1.13 task manager and `12d` task retention set before upgrade. At the upgrade step run `docker compose run --rm infrahub-server infrahub upgrade`. Record the reported size and expired count in step 5 and the outcome in step 7.
+- [ ] On a fresh large copy with the same settings, use `docker compose run --rm infrahub-server infrahub upgrade --no-task-history-cleanup` instead. Check the reason shown, restart and verify that hourly cleanup still works.
+
+**Expected result**: With deletion enabled, the upgrade starts cleanup when the reported count reaches 100,000. It explains a skip for a smaller backlog or explicit deferral. Check the cleanup summary even when the upgrade succeeds. Recent runs remain available.
+
+## Edge Cases
+
+- [ ] On an empty instance, try task retention `0d`, then `366d`, then internal events `8d` with activities `7d`. Each startup must fail and name the invalid settings.
+- [ ] Open a saved deleted-branch filter. It shows historical events until the name is reused, then only the new branch's events.
+- [ ] In the GraphQL sandbox, run `query { InfrahubEvent(branches: ["*"]) { count } }`. Expect a validation error. An exact branch name should work.
+- [ ] Only on an isolated copy with no legitimate long-running work, run `docker compose exec infrahub-server infrahub tasks flush stale-runs`. A stuck run older than 2 days becomes crashed and follows normal retention.
+- [ ] For a manual Helm upgrade, wait for `kubectl rollout status deployment/infrahub-task-manager`. If the pre-upgrade hook used an older task manager, check the skip reason and follow the documented manual cleanup steps.
+
+## Teardown
+
+Stop each disposable Compose project from its own directory. Close the test shell and restore the original settings on the split deployment. Save timings, cleanup summaries and any discrepancies with the guides in the QA ticket.
+
+```bash
+docker compose down
+```
+
+## Sign-off
+
+- [ ] All scenarios above pass.
+- [ ] No unexpected output, warnings, or errors observed.
+- [ ] Tester: ______________________  Date: __________
