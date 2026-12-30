@@ -127,6 +127,10 @@ Render a query's error state only when the query has no data. A failed refetch k
 `error`, so blocks that each check one flag show the error next to the old rows, or next to the empty
 state. Keep the rows, and show a notice with a retry while `isRefetchError` is true.
 
+The exception is a verdict that the user acts on, such as whether a check passes. Check pending and
+error before `data`, so that the last verdict does not stay on screen after a failed check. See
+[A failed refetch keeps the previous data](../../knowledge/frontend/react.md#a-failed-refetch-keeps-the-previous-data).
+
 ```tsx
 // ❌ Bad: after a failed refetch, the error and the old rows render together
 {error && <Error />}
