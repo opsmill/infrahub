@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from abc import abstractmethod
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -11,11 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 
 from infrahub.core import registry
-from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.migrations.schema.phases import MigrationPhase  # noqa: TC001
-from infrahub.core.path import SchemaPath  # noqa: TC001
+from infrahub.core.path import SchemaPath
 from infrahub.core.query import Query  # noqa: TC001
 from infrahub.core.schema import MainSchemaTypes  # noqa: TC001
+from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.generic_schema import GenericSchema
+from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import is_retriable_db_error, retry_db_transaction
 from infrahub.exceptions import SchemaNotFoundError
@@ -78,6 +82,20 @@ def find_previous_attribute_schema(
             if attribute_id in {previous_attribute.id, previous_attribute.source_attribute_id}:
                 return previous_attribute
     return previous_schema.get_attribute_or_none(name=attribute.name)
+
+
+def find_new_kind(previous_schema: SchemaBranch, new_schema: SchemaBranch, previous_kind: str) -> str | None:
+    """Return the name after the load of a kind the schema before the load holds, found by ID so that a renamed kind is found.
+
+    Returns `None` when the schema after the load no longer holds the kind.
+    """
+    previous_kind_id = previous_schema.get(name=previous_kind, duplicate=False).id
+    if not previous_kind_id:
+        return previous_kind if new_schema.has(name=previous_kind) else None
+    try:
+        return new_schema.get_by_id(id=previous_kind_id, duplicate=False).kind
+    except SchemaNotFoundError:
+        return None
 
 
 class MigrationResult(BaseModel):
@@ -165,6 +183,37 @@ class DerivedSchemaPair(BaseModel):
     new: MainSchemaTypes
 
 
+def get_derived_schema_pairs(
+    previous_schema_branch: SchemaBranch,
+    new_schema_branch: SchemaBranch,
+    previous_node_schema: MainSchemaTypes,
+    new_node_schema: MainSchemaTypes | None,
+) -> list[DerivedSchemaPair]:
+    """Pair up the Profile/Template schemas generated from a node across a schema update."""
+    if new_node_schema is None:
+        return []
+
+    def pair_up(previous_kind: str, new_kind: str) -> DerivedSchemaPair | None:
+        if not previous_schema_branch.has(name=previous_kind) or not new_schema_branch.has(name=new_kind):
+            return None
+        return DerivedSchemaPair(
+            previous=previous_schema_branch.get(name=previous_kind, duplicate=False),
+            new=new_schema_branch.get(name=new_kind, duplicate=False),
+        )
+
+    pairs = [
+        pair_up(
+            previous_kind=get_profile_kind(node_kind=previous_node_schema.kind),
+            new_kind=get_profile_kind(node_kind=new_node_schema.kind),
+        ),
+        pair_up(
+            previous_kind=get_object_template_kind(node_kind=previous_node_schema.kind),
+            new_kind=get_object_template_kind(node_kind=new_node_schema.kind),
+        ),
+    ]
+    return [pair for pair in pairs if pair is not None]
+
+
 class SchemaMigration(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     phase: ClassVar[MigrationPhase]
@@ -180,6 +229,39 @@ class SchemaMigration(BaseModel):
         description="Profile/Template schemas generated from the node",
     )
     schema_path: SchemaPath
+
+    @classmethod
+    def from_schemas(cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch) -> Self:
+        """Build the migration of a schema path from the schemas before and after the load.
+
+        Raises:
+            ValueError: If the previous schema holds no version of the path kind.
+
+        """
+        new_node_schema: MainSchemaTypes | None = None
+        if new_schema.has(name=schema_path.schema_kind):
+            new_node_schema = new_schema.get(name=schema_path.schema_kind)
+
+        previous_node_schema = cls.get_previous_node_schema(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        if previous_node_schema is None:
+            raise ValueError(
+                f"Unable to find the previous version of the schema for {schema_path.schema_kind}, in order to run the migration."
+            )
+        previous_node_schema = previous_node_schema.duplicate()
+
+        return cls(  # ty: ignore[missing-argument]
+            new_node_schema=new_node_schema,
+            previous_node_schema=previous_node_schema,
+            derived_schemas=get_derived_schema_pairs(
+                previous_schema_branch=previous_schema,
+                new_schema_branch=new_schema,
+                previous_node_schema=previous_node_schema,
+                new_node_schema=new_node_schema,
+            ),
+            schema_path=schema_path,
+        )
 
     @classmethod
     def get_changed_kinds(
@@ -354,6 +436,148 @@ class AttributeSchemaMigration(SchemaMigration):
     def previous_version_of_new_attribute_schema(self) -> AttributeSchema | None:
         """Return the previous version of the attribute in the path, found by ID so that a rename in the same load is found."""
         return find_previous_attribute_schema(previous_schema=self.previous_schema, attribute=self.new_attribute_schema)
+
+
+class GenericAttributeMigration(AttributeSchemaMigration):
+    """A migration of an attribute that leaves out the kinds inheriting the path's generic that hold their own copy of it."""
+
+    kinds_overriding_attribute: frozenset[str] = Field(
+        default_factory=frozenset,
+        description=(
+            "Kinds inheriting the path's generic that define their own attribute with its previous name before or after"
+            " the load, named as after the load"
+        ),
+    )
+
+    @classmethod
+    def from_schemas(cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch) -> Self:
+        """Build the migration from the schemas before and after the load.
+
+        The overriding kinds are read from the schemas before and after the load, because in the same load an inheriting
+        kind can rename its own copy of the attribute, and a kind with its own copy can start to inherit the generic
+        and rename that copy.
+        """
+        migration = super().from_schemas(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        migration.kinds_overriding_attribute = cls._get_kinds_overriding_attribute(
+            schema_path=schema_path,
+            previous_schema_branch=previous_schema,
+            new_schema_branch=new_schema,
+            previous_node_schema=migration.previous_schema,
+            new_node_schema=migration.new_node_schema,
+        )
+        return migration
+
+    @classmethod
+    def _get_kinds_overriding_attribute(
+        cls,
+        schema_path: SchemaPath,
+        previous_schema_branch: SchemaBranch,
+        new_schema_branch: SchemaBranch,
+        previous_node_schema: MainSchemaTypes,
+        new_node_schema: MainSchemaTypes | None,
+    ) -> frozenset[str]:
+        if schema_path.path_type != SchemaPathType.ATTRIBUTE or not isinstance(previous_node_schema, GenericSchema):
+            return frozenset()
+        previous_attribute_name = cls._previous_attribute_name(
+            schema_path=schema_path, previous_node_schema=previous_node_schema, new_node_schema=new_node_schema
+        )
+        if previous_attribute_name is None:
+            return frozenset()
+        previous_kinds = previous_schema_branch.get_kinds_overriding_attribute(
+            generic_kind=previous_node_schema.kind, attribute_name=previous_attribute_name
+        )
+        new_kinds = (
+            find_new_kind(
+                previous_schema=previous_schema_branch, new_schema=new_schema_branch, previous_kind=previous_kind
+            )
+            for previous_kind in previous_kinds
+        )
+        kinds_overriding_attribute = {kind for kind in new_kinds if kind is not None}
+        if new_node_schema is not None:
+            kinds_overriding_attribute |= new_schema_branch.get_kinds_overriding_attribute(
+                generic_kind=new_node_schema.kind, attribute_name=previous_attribute_name
+            )
+        if isinstance(new_node_schema, GenericSchema):
+            kinds_overriding_attribute |= {
+                kind
+                for kind in new_node_schema.used_by
+                if cls._has_own_attribute_before_the_load(
+                    kind=kind,
+                    attribute_name=previous_attribute_name,
+                    previous_schema_branch=previous_schema_branch,
+                    new_schema_branch=new_schema_branch,
+                )
+            }
+        return frozenset(kinds_overriding_attribute)
+
+    @classmethod
+    def _has_own_attribute_before_the_load(
+        cls, kind: str, attribute_name: str, previous_schema_branch: SchemaBranch, new_schema_branch: SchemaBranch
+    ) -> bool:
+        """Return whether the kind defined its own attribute with the name before the load, whatever it inherited then."""
+        previous_kind_schema = cls.get_previous_node_schema(
+            schema_path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind),
+            previous_schema=previous_schema_branch,
+            new_schema=new_schema_branch,
+        )
+        if previous_kind_schema is None:
+            return False
+        previous_attribute = previous_kind_schema.get_attribute_or_none(name=attribute_name)
+        return previous_attribute is not None and not previous_attribute.inherited
+
+    @classmethod
+    @abstractmethod
+    def _previous_attribute_name(
+        cls,
+        schema_path: SchemaPath,
+        previous_node_schema: MainSchemaTypes,
+        new_node_schema: MainSchemaTypes | None,
+    ) -> str | None:
+        """Return the name before the load of the attribute in the path, or `None` when it is not known."""
+
+
+def find_inherited_attribute_before(
+    previous_schema: SchemaBranch,
+    new_schema: SchemaBranch,
+    previous_node_schema: MainSchemaTypes,
+    new_node_schema: MainSchemaTypes,
+    attribute: AttributeSchema,
+) -> AttributeSchema | None:
+    """Return the inherited attribute that the kind held before the load and that the given inherited attribute continues.
+
+    It is found through the attribute of the generic, which keeps its ID when it is renamed, because the inherited
+    attribute of a kind has no ID of its own.
+    """
+    if not isinstance(previous_node_schema, NodeSchema) or not isinstance(new_node_schema, NodeSchema):
+        return None
+    for generic_kind in new_node_schema.inherit_from:
+        if not new_schema.has(name=generic_kind):
+            continue
+        generic_attribute = new_schema.get(name=generic_kind, duplicate=False).get_attribute_or_none(
+            name=attribute.name
+        )
+        previous_generic_schema = SchemaMigration.get_previous_node_schema(
+            schema_path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=generic_kind),
+            previous_schema=previous_schema,
+            new_schema=new_schema,
+        )
+        if (
+            generic_attribute is None
+            or previous_generic_schema is None
+            or previous_generic_schema.kind not in previous_node_schema.inherit_from
+        ):
+            continue
+        previous_generic_attribute = find_previous_attribute_schema(
+            previous_schema=previous_generic_schema, attribute=generic_attribute
+        )
+        if previous_generic_attribute is None:
+            continue
+        previous_attribute = previous_node_schema.get_attribute_or_none(name=previous_generic_attribute.name)
+        if previous_attribute is not None and previous_attribute.inherited:
+            return previous_attribute
+    return None
 
 
 class RelationshipSchemaMigration(SchemaMigration):

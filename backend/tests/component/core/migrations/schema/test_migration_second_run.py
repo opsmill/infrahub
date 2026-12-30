@@ -33,7 +33,7 @@ from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
 from infrahub.core.migrations.schema.node_uniqueness_constraints_update import (
     NodeUniquenessConstraintsUpdateMigration,
 )
-from infrahub.core.migrations.schema.tasks import get_derived_schema_pairs
+from infrahub.core.migrations.shared import get_derived_schema_pairs
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, GenericSchema, SchemaRoot

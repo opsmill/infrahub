@@ -35,8 +35,7 @@ from infrahub.core.migrations.schema.node_relationship_remove import (
     RelationshipRemoveQueryParams,
 )
 from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
-from infrahub.core.migrations.schema.tasks import get_derived_schema_pairs
-from infrahub.core.migrations.shared import MigrationInput
+from infrahub.core.migrations.shared import MigrationInput, get_derived_schema_pairs
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot

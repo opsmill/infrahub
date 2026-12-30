@@ -10,8 +10,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
-from infrahub.core.migrations.schema.tasks import get_derived_schema_pairs
-from infrahub.core.migrations.shared import MigrationInput
+from infrahub.core.migrations.shared import MigrationInput, get_derived_schema_pairs
 from infrahub.core.node import Node
 from infrahub.core.node.create import create_node
 from infrahub.core.ownership.models import (
