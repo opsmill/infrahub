@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import ujson
 
 from infrahub import config
+from infrahub.constants.database import Neo4jRuntime
 from infrahub.constants.enums import OrderDirection
 from infrahub.core import registry
 from infrahub.core.constants import (
@@ -27,6 +28,8 @@ from infrahub.core.constants import (
 from infrahub.core.constants import (
     NODE_METADATA_PREFIX as _NODE_METADATA_PREFIX,
 )
+from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.graph.schema import GraphAttributeValueIndexedNode, GraphAttributeValueNode
 from infrahub.core.order import (
     METADATA_CREATED_AT,
     METADATA_CREATED_BY,
@@ -37,7 +40,8 @@ from infrahub.core.order import (
 from infrahub.core.ownership.constants import SOURCES_IDS_FILTER
 from infrahub.core.ownership.filter import OWNERSHIP_FILTERS, OwnerFilter, has_owner_filter, has_ownership_filter
 from infrahub.core.ownership.sources import SourceFilter
-from infrahub.core.query import Query, QueryResult, QueryType
+from infrahub.core.query import Query, QueryRel, QueryResult, QueryType
+from infrahub.core.query.index_start import PEER_PATH_DIRECTIONS
 from infrahub.core.query.node_get_list_filters import (
     NODE_METADATA_PREFIX,
     FieldAttributeRequirement,
@@ -64,9 +68,11 @@ from infrahub.core.schema.order_by import (
     parse_order_by_entry,
     parse_order_by_path,
 )
+from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import build_regex_attrs, extract_field_filters
 from infrahub.exceptions import QueryError
+from infrahub.types import is_large_attribute_type
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Generator, Iterable
@@ -87,6 +93,8 @@ if TYPE_CHECKING:
 # Grouped constants for validation/iteration
 METADATA_CREATED_FIELDS = (METADATA_CREATED_AT, METADATA_CREATED_BY)
 METADATA_UPDATED_FIELDS = (METADATA_UPDATED_AT, METADATA_UPDATED_BY)
+PEER_ORDER_PROPERTIES = frozenset({"value", "binary_address", "prefixlen"})
+"""Properties of a peer attribute that order a list by the value of that attribute."""
 
 
 @dataclass
@@ -1932,6 +1940,12 @@ class NodeGetByHFIDQuery(Query):
 
 
 class NodeGetListQuery(Query):
+    """List the nodes of a kind.
+
+    The text of the query depends on the runtime of the database object that initializes it, so execute it with the
+    same object.
+    """
+
     name = "node_get_list"
     type = QueryType.READ
 
@@ -2403,6 +2417,16 @@ WITH %(tracked_vars)s,
         Outer ORDER BY clauses are emitted by _emit_schema_order_by() so mixed
         metadata/attribute entries land in their schema-declared order.
         """
+        sort_keys_to_read = [
+            far for far in field_requirements if far.is_order and not far.is_filter and not far.is_metadata
+        ]
+        reads_later_keys = len(sort_keys_to_read) > 1
+        reads_update_time = any(
+            far.is_metadata and far.field_name in METADATA_UPDATED_FIELDS for far in field_requirements
+        )
+        # Neo4j 2026.05 loses rows of the update time when it reads later keys from sorted rows, and without the sort the
+        # grouping can be slower than a read for each node.
+        can_group_by_peers = not (reads_later_keys and reads_update_time)
         for far in field_requirements:
             # Skip metadata ordering - handled by _add_metadata_subqueries
             if far.is_metadata or not far.is_order:
@@ -2415,6 +2439,25 @@ WITH %(tracked_vars)s,
             # extracted the value - no dedicated order subquery needed.
             if far.is_filter:
                 continue
+
+            # Grouping reads the key for every node, which costs more than reading a later key for the rows of a page.
+            if can_group_by_peers and far.is_first_sort_key and isinstance(far.field, RelationshipSchema):
+                peer_attribute = self._get_peer_order_attribute(
+                    db=db, relationship=far.field, order_by=far.field_attr_name
+                )
+                if peer_attribute is not None:
+                    self._add_peer_order_value(
+                        db=db,
+                        relationship=far.field,
+                        peer_attribute=peer_attribute,
+                        order_value=far.node_value_query_variable,
+                        branch_filter=branch_filter,
+                    )
+                    if reads_later_keys:
+                        # Rows that are already sorted let Neo4j read the later keys only for the rows of the page.
+                        direction = (far.order_direction or OrderDirection.ASC).value
+                        self.add_to_query(f"ORDER BY {far.node_value_query_variable} {direction}")
+                    continue
 
             subquery, subquery_params, _ = await build_subquery_order(
                 db=db,
@@ -2431,6 +2474,96 @@ WITH %(tracked_vars)s,
 
             self.params.update(subquery_params)
             self.add_to_query(["CALL (n) {", subquery, "}", f"WITH {with_str}"])
+
+    def _get_peer_order_attribute(
+        self, db: InfrahubDatabase, relationship: RelationshipSchema, order_by: str
+    ) -> AttributeSchema | None:
+        """Return the peer attribute that sorts the nodes, or None when its value cannot be read once per group of nodes."""
+        if relationship.hierarchical:
+            return None
+
+        attribute_name, property_name = order_by.split("__", maxsplit=1)
+        if property_name not in PEER_ORDER_PROPERTIES:
+            return None
+
+        peer_schema = relationship.get_peer_schema(db=db, branch=self.branch)
+        peer_field = peer_schema.get_field(name=attribute_name, raise_on_error=False)
+        return peer_field if isinstance(peer_field, AttributeSchema) else None
+
+    def _add_peer_order_value(
+        self,
+        db: InfrahubDatabase,
+        relationship: RelationshipSchema,
+        peer_attribute: AttributeSchema,
+        order_value: str,
+        branch_filter: str,
+    ) -> None:
+        """Add the value of a peer attribute that sorts the nodes, read once for all the nodes that have the same peers.
+
+        The latest path from a node to a value decides, whatever peer it goes through: the highest sum of branch
+        levels, then the latest value edge, then the latest attribute edge, then an active path before a deleted one.
+        A node without a path, or with a deleted latest path, stays in the list without a value.
+        """
+        to_relationship, to_peer = PEER_PATH_DIRECTIONS[relationship.direction]
+        value_label = (
+            GraphAttributeValueNode if is_large_attribute_type(peer_attribute.kind) else GraphAttributeValueIndexedNode
+        ).get_default_label()
+        tracked_variables = self._get_tracked_variables()
+        runs_on_parallel_runtime = db.get_query_runtime(name=self.name, type=self.type) == Neo4jRuntime.PARALLEL
+        # Without this aggregation, the other runtimes count the complete group again for each row that a sort holds.
+        node_value = "group_value" if runs_on_parallel_runtime else "max(group_value)"
+
+        self.params[f"{order_value}_rel_name"] = relationship.get_identifier()
+        self.params[f"{order_value}_attr_name"] = peer_attribute.name
+
+        query = """
+// --------------------------
+// group the nodes that have the same paths to the same peers
+// --------------------------
+CALL (n) {
+    MATCH (n)%(to_relationship)s(:Relationship {name: $%(order_value)s_rel_name})%(to_peer)s(peer:Node)
+    WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
+    RETURN collect([
+        peer, r1.branch_level + r2.branch_level, r1.status = "active" AND r2.status = "active"
+    ]) AS peer_paths
+}
+WITH peer_paths, collect([%(tracked_variables)s]) AS grouped_rows
+// --------------------------
+// find the latest value of each group
+// --------------------------
+CALL (peer_paths) {
+    UNWIND peer_paths AS peer_path
+    WITH peer_path[0] AS peer, peer_path[1] AS peer_branch_level, peer_path[2] AS peer_is_active
+    MATCH (peer)-[r1:HAS_ATTRIBUTE]-(:Attribute {name: $%(order_value)s_attr_name})-[r2:HAS_VALUE]-(av:%(value_label)s)
+    WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
+    // max() compares lists element by element, so the first elements of a path decide and the value breaks a tie
+    WITH max([
+        peer_branch_level + r1.branch_level + r2.branch_level,
+        r2.from,
+        r1.from,
+        peer_is_active AND r1.status = "active" AND r2.status = "active",
+        av.value
+    ]) AS latest_path
+    RETURN CASE WHEN latest_path[3] THEN latest_path[4] END AS group_value
+}
+UNWIND grouped_rows AS grouped_row
+WITH %(ungrouped_variables)s, %(node_value)s AS %(order_value)s
+        """ % {
+            "branch_filter": branch_filter,
+            "order_value": order_value,
+            "node_value": node_value,
+            "to_relationship": QueryRel(
+                name="r1", labels=[DatabaseEdgeType.IS_RELATED.value], direction=to_relationship
+            ),
+            "to_peer": QueryRel(name="r2", labels=[DatabaseEdgeType.IS_RELATED.value], direction=to_peer),
+            "tracked_variables": ", ".join(tracked_variables),
+            "ungrouped_variables": ", ".join(
+                f"grouped_row[{index}] AS {variable}" for index, variable in enumerate(tracked_variables)
+            ),
+            "value_label": value_label,
+        }
+        self.add_to_query(query)
+        self._track_variable(order_value)
 
     def _emit_schema_order_by(self, field_requirements: list[FieldAttributeRequirement]) -> None:
         order_reqs = [far for far in field_requirements if far.is_order]

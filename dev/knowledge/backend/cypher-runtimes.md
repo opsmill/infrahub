@@ -13,7 +13,7 @@ Before you push a change to a query whose result depends on row order, run its t
 
 ## Which runtime a query runs on
 
-`InfrahubDatabase.execute_query_with_metadata` in `backend/infrahub/database/__init__.py` adds `CYPHER runtime = <runtime>` to the query when all of these hold:
+`InfrahubDatabase.get_query_runtime` in `backend/infrahub/database/__init__.py` selects the runtime, and `execute_query_with_metadata` adds `CYPHER runtime = <runtime>` to the query. Both do so only when all of these hold:
 
 - the query has the type `QueryType.READ`
 - a runtime other than `DEFAULT` is configured: the entry for the query name in `queries_names_to_config`, else `default_neo4j_runtime`
