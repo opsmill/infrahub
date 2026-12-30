@@ -1,12 +1,12 @@
 ---
-name: opsmill-dev-analyzing-bugs
+name: opsmill-product-analyzing-bugs
 description: >-
   Performs root-cause analysis of a bug — from a GitHub issue, an issue URL, or a free-text
   description — before any reproduction or fix is written. TRIGGER when: triaging or diagnosing
   a bug, investigating why something misbehaves, an issue number/URL handed over for analysis,
   needing the root cause before touching code. DO NOT TRIGGER when: a failing reproduction test
-  already exists and you are ready to fix → opsmill-dev-fixing-bugs; writing that reproduction test →
-  opsmill-dev-test-driving-bugs; capturing a new bug as a ticket → opsmill-dev-creating-issues.
+  already exists and you are ready to fix → opsmill-product-fixing-bugs; writing that reproduction test →
+  opsmill-product-test-driving-bugs; capturing a new bug as a ticket → opsmill-product-creating-issues.
 argument-hint: <issue number or URL, or a free-text bug description>
 compatibility: >-
   Works in any git repo; anchors discovery on the OpsMill `dev/` layout with codebase fallback.
@@ -29,7 +29,7 @@ $ARGUMENTS
 ## Your role
 
 You are a senior engineer performing root cause analysis. You do **NOT** write fixes or tests.
-Your output will be consumed by `/opsmill-dev-test-driving-bugs` and `/opsmill-dev-fixing-bugs`, so be structured and precise.
+Your output will be consumed by `/opsmill-product-test-driving-bugs` and `/opsmill-product-fixing-bugs`, so be structured and precise.
 
 ## Tool usage
 
@@ -63,7 +63,7 @@ The `<short-slug>` is a lowercase, hyphenated 2--5 word summary of the bug (e.g.
 
 This `<key>` is invented here (the slug is free-form), so it is the **canonical** one for the
 whole pipeline. You will persist it -- and the downstream branch name `ai-bug-pipeline-<key>` --
-into the handoff file below, so `/opsmill-dev-test-driving-bugs` and `/opsmill-dev-fixing-bugs` read them instead of re-deriving a
+into the handoff file below, so `/opsmill-product-test-driving-bugs` and `/opsmill-product-fixing-bugs` read them instead of re-deriving a
 slug that could drift (e.g. `internal-groups-dropdown` vs `groups-dropdown-internal`).
 
 If `$ARGUMENTS` is empty or an issue cannot be fetched, inform the developer and **STOP**.
@@ -188,20 +188,12 @@ Replace all `<placeholders>`:
 <edge cases, risks, or constraints the test-writer and fixer should know about>
 ````
 
-## Quality gates
-
-Per `../quality-gates/gates/gate-model.md`. `analyzing-bugs` is **Tier 0** (advisory output).
-
-| Gate | Trigger | Tier | Primitives | Pass criteria | On-fail |
-|---|---|---|---|---|---|
-| Grounded-analysis | before writing the analysis file | T0 | P1 + self-review | Every root-cause claim cites a concrete file:line. | revise before writing |
-
 ## Common mistakes
 
 | 🚩 Red flag | Do instead |
 | --- | --- |
-| Writing fix code (or a test) into the analysis | This step does analysis only — describe the fix *strategy*, not the patch; `/opsmill-dev-test-driving-bugs` and `/opsmill-dev-fixing-bugs` do the rest |
+| Writing fix code (or a test) into the analysis | This step does analysis only — describe the fix *strategy*, not the patch; `/opsmill-product-test-driving-bugs` and `/opsmill-product-fixing-bugs` do the rest |
 | Analysing an **UNCLEAR** bug or one with no findable root cause | STOP and tell the developer what's missing — a confident-sounding analysis of an unclear bug misleads both later steps |
-| Re-deriving or guessing a slug later in the pipeline | Invent the `<key>` once here and **persist** it (and `ai-bug-pipeline-<key>`) in the handoff header so `/opsmill-dev-test-driving-bugs` / `/opsmill-dev-fixing-bugs` read it instead of drifting |
+| Re-deriving or guessing a slug later in the pipeline | Invent the `<key>` once here and **persist** it (and `ai-bug-pipeline-<key>`) in the handoff header so `/opsmill-product-test-driving-bugs` / `/opsmill-product-fixing-bugs` read it instead of drifting |
 | Writing the analysis without a baseline commit | If the default-branch fetch fails, STOP — the `**Based on:**` SHA is what later steps reproduce against |
 | `git add`-ing the `.bug-analysis-*.md` file | It is a local working-tree artifact — never commit it |

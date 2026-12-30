@@ -58,12 +58,12 @@ If any matches are in NEW content (whether docs or skill/dev files), fix in plac
 Documentation-only changes do **not** get a changelog fragment. Infrahub's `changelog/` fragments track user-facing product changes — features, fixes, security, housekeeping — for release notes, not edits to the docs site. Adding one to a docs PR is noise a reviewer will ask you to remove.
 
 - A PR that only touches `docs/` needs no `changelog/+<slug>.<type>.md` fragment.
-- If the `commit` skill offers to add one, decline. If a fragment was already added, delete it before opening the PR.
+- If the `opsmill-product-commit` skill offers to add one, decline. If a fragment was already added, delete it before opening the PR.
 - The exception is a change that also alters product behavior or a user-facing string. There the fragment covers the code change, not the docs.
 
 > **Other repos:** follow the target repo's convention. Where it is unclear, docs-only changes still default to no fragment.
 
-## Commit, push, and open the PR — delegate to the `commit` and `pr` skills
+## Commit, push, and open the PR — delegate to the `opsmill-product-commit` and `opsmill-product-pr` skills
 
 Do **not** hand-roll `git add` / `git commit` / `git push` / `gh pr create` here. Branch discipline, commit hygiene, the ship gate, and CI monitoring are owned by the **opsmill-product** plugin — reuse them so the rules live in one place and this skill inherits the gate for free. This is a hard dependency (see the plugin's `AGENTS.md`); only fall through to raw git if opsmill-product is genuinely unavailable.
 
@@ -80,14 +80,14 @@ When the user asked to skip the gates ([skipping the process](../../SKILL.md#whe
 
 If any of the four is missing, go back to that step. Do not report the page as verified on the strength of Vale, markdownlint and the build.
 
-**REQUIRED SUB-SKILL — `commit`:** invoke `/commit push`. It refuses protected branches (`main`/`stable`/release), proposes a `docs/<slug>` feature-branch name for your approval, stages the doc files, drafts a conventional `docs:` commit message, runs pre-commit hooks (no `--no-verify`), and pushes upstream. Do not create the branch or commit yourself.
+**REQUIRED SUB-SKILL — `opsmill-product-commit`:** invoke `/opsmill-product-commit push`. It refuses protected branches (`main`/`stable`/release), proposes a `docs/<slug>` feature-branch name for your approval, stages the doc files, drafts a conventional `docs:` commit message, runs pre-commit hooks (no `--no-verify`), and pushes upstream. Do not create the branch or commit yourself.
 
-**REQUIRED SUB-SKILL — `pr`:** once the branch is pushed, hand off to `pr` to open the PR. Give it:
+**REQUIRED SUB-SKILL — `opsmill-product-pr`:** once the branch is pushed, hand off to `opsmill-product-pr` to open the PR. Give it:
 
 - the **base branch** resolved at [Step 0.5](step-0.5-detect-repo.md) (Infrahub-main: the docs-revamp base; other repos: their default);
-- the **PR body approved at [Step 10](step-10-pr-description.md)** as the description. It is already built on the repository's PR template with the docs content placed under its headings, which is what `pr`'s own rule ("the repo template wins") asks for. Hand it over as it is; do **not** let `pr`'s generic body template replace it or add sections to it;
+- the **PR body approved at [Step 10](step-10-pr-description.md)** as the description. It is already built on the repository's PR template with the docs content placed under its headings, which is what `opsmill-product-pr`'s own rule ("the repo template wins") asks for. Hand it over as it is; do **not** let `opsmill-product-pr`'s generic body template replace it or add sections to it;
 - the title from Step 10.
 
-`pr` opens the PR after the user approves the description, then spawns `monitoring-pull-requests` in the background to watch CI. `writing-infrahub-docs` inherits both by delegating.
+`opsmill-product-pr` opens the PR after the user approves the description, then spawns `opsmill-product-monitoring-pull-requests` in the background to watch CI. `writing-infrahub-docs` inherits both by delegating.
 
 > **Optional independent verdict:** for an author≠judge check before the PR opens, run `/opsmill-product-judging-changes` with the approved recommendations doc / JPD card / messaging brief from [Step 0](step-0-triage.md) (or the user's stated goal) as the criteria source — never your own draft summary. Only repos that enforce ship-gate receipts (`.claude/quality-gates/enabled`) require it.

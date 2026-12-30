@@ -42,9 +42,9 @@ that content under the repository template's headings, as the mapping below show
 ## Which template sets the sections
 
 The PR template is defined in one place: **the repository's own PR template sets the sections, and
-this file says what content goes into them.** The opsmill-product `pr` skill also lets the repository
+this file says what content goes into them.** The `opsmill-product-pr` skill also lets the repository
 template win. [Step 11](step-11-lint-commit-push.md) hands it this body as approved and tells it not
-to apply its own template. After `pr` opens the PR, check that the published body matches the
+to apply its own template. After `opsmill-product-pr` opens the PR, check that the published body matches the
 approved one.
 
 1. Read the template from the base branch when you draft, not from memory. In Infrahub main it is

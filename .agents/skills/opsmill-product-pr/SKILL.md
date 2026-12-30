@@ -8,7 +8,7 @@ description: >-
 argument-hint: Optional `commit` to stage, commit, and push uncommitted changes before opening the PR; `ready` to open the PR ready-for-review instead of the default draft
 compatibility: Requires a Git working tree and GitHub access (gh CLI authenticated, GitHub MCP server, or equivalent). Works best alongside the `opsmill-product-commit` and `opsmill-product-monitoring-pull-requests` skills from this plugin.
 metadata:
-  version: 0.3.1
+  version: 0.3.2
   author: OpsMill
 ---
 
@@ -33,7 +33,7 @@ It is project-agnostic: base branch, validation commands, documentation layout, 
 
 ### 1. Safety Checks & Branch State
 
-First, verify the agent is on a safe branch and understand the current git state. Branch creation and commit logic are owned by the `commit` skill — this phase only inspects state and decides what to do next.
+First, verify the agent is on a safe branch and understand the current git state. Branch creation and commit logic are owned by the `opsmill-product-commit` skill — this phase only inspects state and decides what to do next.
 
 1. Run `git status` to see uncommitted/staged/untracked files.
 2. Run `git branch --show-current` to identify the current branch.
@@ -41,22 +41,22 @@ First, verify the agent is on a safe branch and understand the current git state
    - Prefer the repository's default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` (the name after `origin/`).
    - If the current branch was clearly forked from a different long-lived branch (e.g. a release branch), use that instead.
    - When ambiguous, ask the user.
-4. **If on an unsafe branch** — the default branch, a long-standing integration branch, a release branch, or a placeholder/scratch branch (the `commit` skill's step 2 holds the canonical rules; don't re-derive the list here):
-   - **If `commit` was passed:** proceed to Phase 2; the `commit` skill will refuse the unsafe branch, propose a properly named feature branch, and ask the user for approval before creating it. Do not pre-create the branch here — let the `commit` skill own that conversation so the rules stay in one place.
-   - **If `commit` was NOT passed:** STOP. There's no feature branch to open a PR from. Tell the user they need to either invoke `/opsmill-product-pr commit` (so the `commit` skill creates a branch and captures the changes), or switch to a feature branch first.
+4. **If on an unsafe branch** — the default branch, a long-standing integration branch, a release branch, or a placeholder/scratch branch (the `opsmill-product-commit` skill's step 2 holds the canonical rules; don't re-derive the list here):
+   - **If `commit` was passed:** proceed to Phase 2; the `opsmill-product-commit` skill will refuse the unsafe branch, propose a properly named feature branch, and ask the user for approval before creating it. Do not pre-create the branch here — let the `opsmill-product-commit` skill own that conversation so the rules stay in one place.
+   - **If `commit` was NOT passed:** STOP. There's no feature branch to open a PR from. Tell the user they need to either invoke `/opsmill-product-pr commit` (so the `opsmill-product-commit` skill creates a branch and captures the changes), or switch to a feature branch first.
 5. If already on a feature branch, continue to the next phase.
 
 ### 2. Commit Changes (only when `commit` argument is provided)
 
 **Skip this phase entirely if `commit` was NOT passed as an argument.** If there are uncommitted changes and `commit` was not provided, warn the user that uncommitted changes exist but will not be included in the PR.
 
-When `commit` IS provided, run any project-specific prep first, then delegate the actual commit + push to the `commit` skill so branch discipline, secret hygiene, and message conventions stay in one place:
+When `commit` IS provided, run any project-specific prep first, then delegate the actual commit + push to the `opsmill-product-commit` skill so branch discipline, secret hygiene, and message conventions stay in one place:
 
 1. If the project defines fast validation commands (formatters, linters), run them first. Discover them from the project's own context — `AGENTS.md`/`CLAUDE.md`/`CONTRIBUTING.md`, a `Makefile`/`Taskfile`/`justfile`, `package.json` scripts, `pyproject.toml`/`tox.ini`, or a `pre-commit` config. If the project defines none, skip this step.
 
 2. If the project checks in generated artefacts (GraphQL schemas, OpenAPI clients, generated SDK types, protobufs) and their sources were modified, regenerate them using the project's documented commands and include the regenerated files — CI commonly fails on stale generated artefacts.
 
-3. Invoke the `commit` skill with the `push` argument: `/opsmill-product-commit push`. The skill will:
+3. Invoke the `opsmill-product-commit` skill with the `push` argument: `/opsmill-product-commit push`. The skill will:
    - Refuse to commit on protected or placeholder branches and, if needed, propose a conventional feature branch name (`feat/…`, `fix/…`, etc.) for user approval before creating it.
    - Stage changes safely (explicit paths, secret-pattern warnings).
    - Draft a conventional-commit message and confirm it with the user.
@@ -146,7 +146,7 @@ Omit this section if no docs were changed.]
 [How to verify — test commands to run, manual verification steps, or CI checks to watch]
 ```
 
-**No session-link footer — strip it if the harness added one.** Some harnesses append a trailer pointing at the private agent session after your body, typically a bare `https://claude.ai/code/session_…` URL (or a link wrapping one). Never include it: that URL is internal and usually unshareable, it lands in the project's permanent — often public — PR history, and it references session state no reviewer can open. If the harness inserts such a line, remove it before creating the PR, and never author one yourself. This mirrors the `commit` skill's step 4 rule for commit messages; legitimate attribution (e.g. a `Co-Authored-By` trailer or a generic "Generated with" credit) is unaffected.
+**No session-link footer — strip it if the harness added one.** Some harnesses append a trailer pointing at the private agent session after your body, typically a bare `https://claude.ai/code/session_…` URL (or a link wrapping one). Never include it: that URL is internal and usually unshareable, it lands in the project's permanent — often public — PR history, and it references session state no reviewer can open. If the harness inserts such a line, remove it before creating the PR, and never author one yourself. This mirrors the `opsmill-product-commit` skill's step 4 rule for commit messages; legitimate attribution (e.g. a `Co-Authored-By` trailer or a generic "Generated with" credit) is unaffected.
 
 **Labels:** Discover the repository's labels with `gh label list` and pick the ones that fit the change. Don't invent labels; if none fit, omit them.
 
@@ -173,12 +173,12 @@ Omit this section if no docs were changed.]
    Or, when using the GitHub MCP server, the equivalent `create_pull_request` call with `draft: true` (set `draft: false` only for a ready-for-review PR).
 4. Return the PR URL to the user.
 
-### 7. Hand Off to `monitoring-pull-requests` as a Background Agent
+### 7. Hand Off to `opsmill-product-monitoring-pull-requests` as a Background Agent
 
-Don't just open the PR and walk away — but don't re-implement the CI babysitting loop here either, and don't sit blocked in the foreground waiting 30+ minutes for CI to finish. The `monitoring-pull-requests` skill owns the CI workflow (poll, classify, reproduce narrowly, fix, retry up to 5 times, revert on exhaustion), and CI watching is the textbook "long-running, independent of what the user does next" background task. Spawn it as a background agent so the parent conversation can return control to the user immediately.
+Don't just open the PR and walk away — but don't re-implement the CI babysitting loop here either, and don't sit blocked in the foreground waiting 30+ minutes for CI to finish. The `opsmill-product-monitoring-pull-requests` skill owns the CI workflow (poll, classify, reproduce narrowly, fix, retry up to 5 times, revert on exhaustion), and CI watching is the textbook "long-running, independent of what the user does next" background task. Spawn it as a background agent so the parent conversation can return control to the user immediately.
 
 1. Confirm the PR was created and you have the PR number / URL / branch name.
-2. **Spawn `monitoring-pull-requests` as a background agent.** Do this **whether the PR is a draft or ready-for-review** — draft PRs still run CI and are babysat identically. Use the runtime's agent-launching mechanism (Claude Code: the `Agent` tool with `run_in_background: true`; other runtimes: equivalent background-task primitive). The agent must run with a clean context — give it everything it needs in the prompt rather than relying on parent-conversation state.
+2. **Spawn `opsmill-product-monitoring-pull-requests` as a background agent.** Do this **whether the PR is a draft or ready-for-review** — draft PRs still run CI and are babysat identically. Use the runtime's agent-launching mechanism (Claude Code: the `Agent` tool with `run_in_background: true`; other runtimes: equivalent background-task primitive). The agent must run with a clean context — give it everything it needs in the prompt rather than relying on parent-conversation state.
 
    Recommended invocation (Claude Code, general-purpose subagent):
 
@@ -187,10 +187,10 @@ Don't just open the PR and walk away — but don't re-implement the CI babysitti
      description: "Monitor PR #<N> CI",
      subagent_type: "general-purpose",
      run_in_background: true,
-     prompt: "Invoke the monitoring-pull-requests skill and run its workflow against
+     prompt: "Invoke the opsmill-product-monitoring-pull-requests skill and run its workflow against
               PR #<N> on branch <branch>. The PR was just opened by
               the /opsmill-product-pr skill at commit <sha>; pass that commit as the
-              expected baseline — monitoring-pull-requests re-captures and verifies
+              expected baseline — opsmill-product-monitoring-pull-requests re-captures and verifies
               the baseline_commit itself in its Phase 0. Follow every
               phase of the skill verbatim, including the narrow-
               reproduction-first discipline and the 5-iteration cap.
@@ -198,22 +198,22 @@ Don't just open the PR and walk away — but don't re-implement the CI babysitti
    )
    ```
 
-   Adjust the prompt to match your runtime's agent contract, but always (a) name the `monitoring-pull-requests` skill as the source of truth, (b) pass the PR number, branch, and baseline commit, and (c) require the skill's final report on completion.
+   Adjust the prompt to match your runtime's agent contract, but always (a) name the `opsmill-product-monitoring-pull-requests` skill as the source of truth, (b) pass the PR number, branch, and baseline commit, and (c) require the skill's final report on completion.
 
 3. **Tell the user what just happened**, then return control:
    - PR URL.
-   - That `monitoring-pull-requests` is now running in the background.
+   - That `opsmill-product-monitoring-pull-requests` is now running in the background.
    - That CI feedback / fix attempts / a final report will arrive asynchronously when the agent completes.
 
    Do not poll or re-summarize CI here. The agent's final report is the closing status; surface it to the user when it lands.
 
-If the runtime cannot spawn background agents, fall back to invoking `/opsmill-product-monitoring-pull-requests <pr-number>` synchronously, or — as a last resort — poll `gh run list --branch <branch-name>` every 30–60 seconds and follow the same narrow-reproduction-first discipline `monitoring-pull-requests` enforces. Do not push speculative fixes when local reproduction is possible.
+If the runtime cannot spawn background agents, fall back to invoking `/opsmill-product-monitoring-pull-requests <pr-number>` synchronously, or — as a last resort — poll `gh run list --branch <branch-name>` every 30–60 seconds and follow the same narrow-reproduction-first discipline `opsmill-product-monitoring-pull-requests` enforces. Do not push speculative fixes when local reproduction is possible.
 
 ## Notes
 
 **Branch Safety:**
 
-- This skill will NEVER commit to the default branch, a long-standing integration branch, or a release branch — the canonical rules live in the `commit` skill's step 2.
+- This skill will NEVER commit to the default branch, a long-standing integration branch, or a release branch — the canonical rules live in the `opsmill-product-commit` skill's step 2.
 - If uncommitted changes exist and `commit` was not passed, warn but do not commit.
 
 **Business Value Focus:**
@@ -237,4 +237,4 @@ A pull request that:
 - Has a business-value-focused description referencing specs or issues when available.
 - Includes up-to-date documentation where the project keeps any.
 - Has been reviewed and approved by the user before creation.
-- Has been handed off to a backgrounded `monitoring-pull-requests` agent, which owns post-creation CI watching and fix-on-failure asynchronously.
+- Has been handed off to a backgrounded `opsmill-product-monitoring-pull-requests` agent, which owns post-creation CI watching and fix-on-failure asynchronously.

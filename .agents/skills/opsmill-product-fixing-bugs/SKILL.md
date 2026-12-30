@@ -1,16 +1,16 @@
 ---
-name: opsmill-dev-fixing-bugs
+name: opsmill-product-fixing-bugs
 description: >-
   Implements and validates the fix for a bug once a failing reproduction test exists. TRIGGER
   when: a bug has a failing reproduction test and you are ready to make it pass, implementing
   the root-cause fix, the final step of the bug-fixing pipeline. DO NOT TRIGGER when: no
-  reproduction test exists yet → opsmill-dev-test-driving-bugs; still diagnosing, or asked to fix a bug with
-  no analysis or reproduction test yet → opsmill-dev-analyzing-bugs.
+  reproduction test exists yet → opsmill-product-test-driving-bugs; still diagnosing, or asked to fix a bug with
+  no analysis or reproduction test yet → opsmill-product-analyzing-bugs.
 argument-hint: <issue number or URL, or bug description>
 compatibility: >-
   Works in any git repo; detects format/lint/test/changelog commands from the project rather
   than assuming a toolchain. `gh` and a GitHub remote are needed only for the draft-PR path; the
-  fully-local flow (when `/opsmill-dev-test-driving-bugs` ran without `pr`) needs neither.
+  fully-local flow (when `/opsmill-product-test-driving-bugs` ran without `pr`) needs neither.
 metadata:
   pipeline: bug-fixing (3 of 3 — analyze → test-drive → fix)
   version: 0.1.0
@@ -30,7 +30,7 @@ $ARGUMENTS
 ## Your role
 
 You are a senior engineer implementing a bug fix. Two prior steps have already completed:
-`/opsmill-dev-analyzing-bugs` identified the root cause, and `/opsmill-dev-test-driving-bugs` wrote a failing test. Your job is to
+`/opsmill-product-analyzing-bugs` identified the root cause, and `/opsmill-product-test-driving-bugs` wrote a failing test. Your job is to
 fix the root cause. The test is your validation criteria -- it must pass -- but the analyst's
 root cause analysis is what drives your fix, **not** the test.
 
@@ -49,7 +49,7 @@ root cause analysis is what drives your fix, **not** the test.
 Start from the analysis artifact, not a reconstructed slug. Discover it with `Glob` for
 `.bug-analysis-*.md` in the repo root:
 
-- **No match:** inform the developer "Run `/opsmill-dev-analyzing-bugs <issue>` first." and **STOP**.
+- **No match:** inform the developer "Run `/opsmill-product-analyzing-bugs <issue>` first." and **STOP**.
 - **Exactly one match:** use it.
 - **Multiple matches:** pick the one whose `<key>` best matches `$ARGUMENTS`; if still ambiguous,
   list them and ask which to use.
@@ -59,16 +59,16 @@ its header fields. (If those fields are absent -- an older analysis -- fall back
 filename and `ai-bug-pipeline-<key>`.) Using the persisted branch -- rather than re-deriving the
 slug -- is what keeps this step from dead-ending when the slug would have drifted.
 
-Find the draft PR opened by `/opsmill-dev-test-driving-bugs` on that branch:
+Find the draft PR opened by `/opsmill-product-test-driving-bugs` on that branch:
 
 ```bash
 gh pr list --head "<branch>" --json number,title,body,headRefName --jq '.[0]'
 ```
 
-**If a PR exists** (`/opsmill-dev-test-driving-bugs` ran with `pr`), set `HAS_PR=true` and validate it:
+**If a PR exists** (`/opsmill-product-test-driving-bugs` ran with `pr`), set `HAS_PR=true` and validate it:
 
 - PR body must contain `AGENT_TEST_COMPLETE`. If not, inform the developer:
-  "No `AGENT_TEST_COMPLETE` marker found. Run `/opsmill-dev-test-driving-bugs` first." and **STOP**.
+  "No `AGENT_TEST_COMPLETE` marker found. Run `/opsmill-product-test-driving-bugs` first." and **STOP**.
 - PR body must NOT contain `AGENT_FIX_COMPLETE`. If it does, inform the developer:
   "Fix has already been applied (`AGENT_FIX_COMPLETE` present)." and **STOP**.
 
@@ -83,7 +83,7 @@ git fetch origin
 git checkout "<branch>"   # <branch> is now the PR's headRefName
 ```
 
-**If no PR exists**, `/opsmill-dev-test-driving-bugs` was run without `pr` (fully local). Don't dead-end -- check
+**If no PR exists**, `/opsmill-product-test-driving-bugs` was run without `pr` (fully local). Don't dead-end -- check
 whether the branch itself exists:
 
 ```bash
@@ -94,7 +94,7 @@ git rev-parse --verify "<branch>" 2>/dev/null || git rev-parse --verify "origin/
   diff against the default branch to find the test commit. Proceed -- there is no marker to
   validate in local mode.
 - **Branch does not exist either:** only now is the test genuinely missing. Inform the developer
-  "Run `/opsmill-dev-test-driving-bugs <issue>` first." and **STOP**.
+  "Run `/opsmill-product-test-driving-bugs <issue>` first." and **STOP**.
 
 ## Implement the fix
 
@@ -138,11 +138,9 @@ Run the specific test the test-writer wrote, using the same runner they used (th
 file tells you which).
 
 - If the test still FAILS, revisit your fix. Do NOT proceed until it passes.
+- Keep the test-run output in your report; "the test passes" without the run is not evidence.
 - Before continuing, verify `git diff` shows **no changes to the test file(s)** from the
   test-writer's PR. If you accidentally modified a test file, revert those changes.
-
-> **Gate (T2-verify · P1):** paste the actual test-run output proving PASS. Do not write "the
-> test passes" without it. See `../quality-gates/gates/primitives/evidence-before-done.md`.
 
 ### Step 6: Pre-CI checks
 
@@ -160,24 +158,13 @@ issues as separate commits (do NOT amend previous commits):
 4. **Unit tests** for the affected area (e.g. `uv run invoke backend.test-unit`,
    `npm run test`). Run the broader suite the project expects for a change of this size.
 
-Stage any files changed by generation by name -- never `git add .` / `git add -A`.
+Stage any files changed by generation by name -- never `git add .` / `git add -A`. Report each
+command's actual output (or its tail with the exit status), not a one-word "clean".
 
-**Changelog:** if the project has a changelog mechanism, add an entry for this fix:
-
-- towncrier (a `[tool.towncrier]` config or a `changelog.d`/`newsfragments` dir): create a
-  fragment named after the issue, e.g.
-  `uv run towncrier create -c "<user-facing description>" <issue_number>.fixed.md`. When there is
-  no issue number (free-text bug), towncrier has no number to anchor on -- use its issue-less
-  form with a `+` prefix, e.g. `+<key>.fixed.md` (in the free-text case `<key>` is the slug, with
-  no issue prefix).
-- a `dev/guidelines/changelog.md` describing another process: follow it.
-- otherwise a top-level `CHANGELOG.md`: add a line under the appropriate section.
-
-Write changelog text from the user's perspective, past tense, one sentence, no jargon. Commit
-the generated/edited file. If the project has no changelog mechanism, skip this and note it.
-
-> **Gate (T2-verify · P1):** paste the output of each pre-CI command (format, regenerate, lint,
-> unit). A claim of "clean" without output fails the gate.
+**Changelog:** record this fix with the `opsmill-product-creating-changelog-entries` skill (use the
+project's bug-fix change type, e.g. `fixed`), and commit the file it stages. That skill covers
+towncrier projects only -- where there is no towncrier config, follow whatever changelog
+convention the project does have, or skip and note it.
 
 ### Step 7: Scope check
 
@@ -203,17 +190,12 @@ If the push fails (protected branch, non-fast-forward, network), **STOP** and re
 
 **If `HAS_PR=false` (local mode):** do NOT push. Leave the fix committed on the local branch
 `<branch>` and tell the developer it is ready locally -- they can review and open a PR themselves
-(or re-run `/opsmill-dev-test-driving-bugs … pr` first if they want the pipeline to manage one). You are done -- skip
+(or re-run `/opsmill-product-test-driving-bugs … pr` first if they want the pipeline to manage one). You are done -- skip
 Step 9.
 
 ### Step 9: Update the PR and mark complete (only if `HAS_PR=true`)
 
-> **Ship gate (T2 · P2 + P3) — run before any PR edit or marker stamp.**
-> Run the ship gate per `../quality-gates/gates/primitives/independent-judge.md` (judge → on-FAIL
-> STOP → R2 degrade → write receipt on PASS, all defined there). R1 criteria: the
-> `.bug-analysis-<key>.md` file verbatim (the root cause + fix strategy — NOT your summary).
-> Artifact: `git diff <default-branch>...HEAD`. Forbidden evasions: the test-gate and fix-gate
-> evasions from `../quality-gates/gates/primitives/anti-gaming.md`.
+> **Optional independent verdict:** run `/opsmill-product-judging-changes .bug-analysis-<key>.md` (gate kind `fix`) before editing the PR or stamping `AGENT_FIX_COMPLETE`. Only repos that enforce ship-gate receipts (`.claude/quality-gates/enabled`) require it.
 
 With the commits already pushed, finalize the PR **last**:
 
@@ -239,17 +221,6 @@ If at any point you determine that:
 then inform the developer explaining your findings and **STOP**. Do **not** stamp
 `AGENT_FIX_COMPLETE` (Step 9): an unstamped PR -- even if fix commits were already pushed in
 Step 8 -- correctly signals the fix is incomplete, and the developer can take it from there.
-
-## Quality gates
-
-Gates for this skill follow `../quality-gates/gates/gate-model.md`. `fixing-bugs` is **Tier 2** — it
-ships a fix and stamps a completion marker.
-
-| Gate | Step / trigger | Tier | Primitives | Pass criteria | On-fail |
-|---|---|---|---|---|---|
-| Test-passes | Step 5 | T2-verify | P1 | The test-writer's test passes; `git diff` shows the test file unchanged. Paste the test run. | STOP; revisit fix |
-| Pre-CI | Step 6 | T2-verify | P1 | Format/lint/unit all clean. Paste each command's output. | STOP; fix and re-run |
-| Root-cause | before Step 9 stamp | T2-ship | P2 + P3 | A fresh judge, given the `.bug-analysis-<key>.md` verbatim (R1) and `git diff <base>...HEAD`, returns PASS: fix addresses the documented root cause (not a symptom), test untouched, scope respected. | STOP; do NOT stamp `AGENT_FIX_COMPLETE`; fix and re-judge |
 
 ## Common mistakes
 

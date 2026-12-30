@@ -9,7 +9,7 @@ description: >-
 argument-hint: Optional PR number or URL (defaults to the PR for the current branch)
 compatibility: Requires a Git working tree and GitHub access (gh CLI authenticated). Local reproduction uses whatever toolchain the project itself defines.
 metadata:
-  version: 0.1.0
+  version: 0.1.1
   author: OpsMill
 ---
 
@@ -27,7 +27,7 @@ This skill is project-agnostic: it discovers how to reproduce CI failures from t
 
 This skill is designed to run as a **background agent**, not in the user's foreground turn. CI commonly runs for tens of minutes, and a fix-and-retry loop multiplies that by up to 5 iterations. Blocking the parent conversation that long is wasteful — spawn this skill as an asynchronous agent and let it report back when it has something to say.
 
-- **Recommended invocation:** by another skill (notably `pr` Phase 7) using the runtime's background-agent primitive (Claude Code: `Agent` with `run_in_background: true`; equivalent in other runtimes).
+- **Recommended invocation:** by another skill (notably `opsmill-product-pr` Phase 7) using the runtime's background-agent primitive (Claude Code: `Agent` with `run_in_background: true`; equivalent in other runtimes).
 - **Acceptable invocation:** directly by the user as `/opsmill-product-monitoring-pull-requests` when they explicitly want to watch a PR. In that case the loop runs in the foreground and the user can interrupt.
 - The skill is **self-contained**: it captures `baseline_commit` itself in Phase 0 and resolves the PR/branch from arguments or current branch. No state needs to be inherited from the spawning conversation beyond what is passed in `$ARGUMENTS`.
 

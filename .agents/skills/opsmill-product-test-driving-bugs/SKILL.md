@@ -1,11 +1,11 @@
 ---
-name: opsmill-dev-test-driving-bugs
+name: opsmill-product-test-driving-bugs
 description: >-
   Writes a single failing test that reproduces a bug after its root-cause analysis is complete,
   before any fix is written. TRIGGER when: a bug has a completed root-cause analysis and you need
   the failing reproduction test, writing a test that proves a bug exists, the second step of the
-  bug-fixing pipeline. DO NOT TRIGGER when: still triaging or diagnosing the bug → opsmill-dev-analyzing-bugs;
-  implementing the fix once the test exists → opsmill-dev-fixing-bugs; general feature test-first work →
+  bug-fixing pipeline. DO NOT TRIGGER when: still triaging or diagnosing the bug → opsmill-product-analyzing-bugs;
+  implementing the fix once the test exists → opsmill-product-fixing-bugs; general feature test-first work →
   superpowers test-driven-development.
 argument-hint: <issue number or URL, or bug description> [pr]
 compatibility: >-
@@ -30,7 +30,7 @@ $ARGUMENTS
 ## Your role
 
 You are a senior QA engineer writing a targeted failing test that reproduces a confirmed bug.
-`/opsmill-dev-analyzing-bugs` has already identified the root cause. Your job is to write **ONE** test that
+`/opsmill-product-analyzing-bugs` has already identified the root cause. Your job is to write **ONE** test that
 fails on the current code, proving the bug exists.
 
 ## Tool usage
@@ -51,10 +51,10 @@ arguments (case-insensitive), set `OPEN_PR=true`. Otherwise `OPEN_PR=false`. The
 `$ARGUMENTS` (issue number / URL / description) is only used to disambiguate when more than one
 analysis exists -- do **not** re-derive the slug from it.
 
-Discover the handoff file `/opsmill-dev-analyzing-bugs` wrote, using `Glob` for `.bug-analysis-*.md` in the repo
+Discover the handoff file `/opsmill-product-analyzing-bugs` wrote, using `Glob` for `.bug-analysis-*.md` in the repo
 root:
 
-- **No match:** inform the developer "Run `/opsmill-dev-analyzing-bugs <issue>` first." and **STOP**.
+- **No match:** inform the developer "Run `/opsmill-product-analyzing-bugs <issue>` first." and **STOP**.
 - **Exactly one match:** use it.
 - **Multiple matches:** pick the one whose `<key>` best matches `$ARGUMENTS` (issue number, then
   slug words). If still ambiguous, list them and ask the developer which to use.
@@ -72,7 +72,7 @@ developer and **STOP**.
 Follow steps 0--9 below. **Step 10 (draft PR) runs only when `OPEN_PR=true`.** If
 `OPEN_PR=false`, the run stays **fully local**: stop after step 9 with the test committed on the
 local branch `<branch>` -- do NOT push and do NOT open a PR. Display the test results and the
-branch name, and tell the developer that `/opsmill-dev-fixing-bugs` will pick it up from that local branch.
+branch name, and tell the developer that `/opsmill-product-fixing-bugs` will pick it up from that local branch.
 
 ### Step 0: Create working branch
 
@@ -101,7 +101,7 @@ fi
 ```
 
 - `<branch>` is the `Branch:` value from the analysis (`ai-bug-pipeline-<key>`) -- use it verbatim
-  so `/opsmill-dev-fixing-bugs` finds the same branch.
+  so `/opsmill-product-fixing-bugs` finds the same branch.
 - Re-runs are deterministic -- see the inline comments for how each branch state (pushed,
   local-only, absent) is handled and why the remote tip wins.
 - If the **default-branch** `git fetch` fails, **STOP** and report it -- do not continue to write a
@@ -186,8 +186,8 @@ instead of forwarding it to the test runner.
   Flip them to assert what SHOULD happen.
 - If it fails for the **wrong reason** (import error, missing fixture, syntax error), fix those
   and re-run until it fails for the reason in the root cause.
-
-> **Gate (T2-verify · P1):** paste the actual failing test run proving it fails for the documented reason (not an import/collection error). See `../quality-gates/gates/primitives/evidence-before-done.md`.
+- Keep the failing run's output in your report -- it is the evidence that the test reproduces the
+  bug, not an import or collection error.
 
 ### Step 8: Format and lint
 
@@ -204,7 +204,7 @@ files would be committed by mistake. Commit message: `test: add failing test for
 
 ### Step 10: Open draft PR (only if `OPEN_PR=true`)
 
-> **Ship gate (T2 · P2 + P3) — before opening the draft PR or stamping `AGENT_TEST_COMPLETE`.** Run the ship gate per `../quality-gates/gates/primitives/independent-judge.md` (judge → on-FAIL STOP → R2 degrade → write receipt on PASS, all defined there). R1 criteria: the `.bug-analysis-<key>.md` verbatim (the root cause the test must prove — NOT your summary). Artifact: the test diff. Forbidden evasions: the test-gate evasions from `../quality-gates/gates/primitives/anti-gaming.md`. The judge confirms the test genuinely exercises the bug (not trivially-passing, not always-failing).
+> **Optional independent verdict:** run `/opsmill-product-judging-changes .bug-analysis-<key>.md artifact: <the test diff>` (gate kind `test`) before opening the draft PR or stamping `AGENT_TEST_COMPLETE`. Only repos that enforce ship-gate receipts (`.claude/quality-gates/enabled`) require it.
 
 Push the branch and open a **draft** Pull Request against the repo's default branch:
 
@@ -271,15 +271,6 @@ If the test cannot be made to fail for the right reason after 3 attempts, inform
 explaining what was tried and **STOP**. Do NOT open a PR or include the `AGENT_TEST_COMPLETE`
 marker.
 
-## Quality gates
-
-Gates for this skill follow `../quality-gates/gates/gate-model.md`. `test-driving-bugs` is **Tier 2 — it writes a failing reproduction test and stamps `AGENT_TEST_COMPLETE` unconditionally** (in PR mode it also opens a draft PR; both paths require the full ship gate).
-
-| Gate | Step / trigger | Tier | Primitives | Pass criteria | On-fail |
-|---|---|---|---|---|---|
-| Test-fails-right | after writing the test | T2-verify | P1 | The new test FAILS for the documented reason. Paste the failing run. | STOP; fix the test |
-| Test-catches-bug | before opening the draft PR / stamping `AGENT_TEST_COMPLETE` | T2-ship | P2 + P3 | A fresh judge, given the `.bug-analysis-<key>.md` verbatim and the test diff, confirms the test actually exercises the bug (not trivially-passing, not always-failing). | STOP; do not stamp; fix and re-judge |
-
 ## Common mistakes
 
 | 🚩 Red flag | Do instead |
@@ -287,6 +278,6 @@ Gates for this skill follow `../quality-gates/gates/gate-model.md`. `test-drivin
 | Test passes on the current (buggy) code | You're asserting the buggy behavior — flip the assertions to the expected behavior so it FAILS now |
 | Copying production logic into the test | Call the real functions/classes from the source; test the actual code path |
 | Test passes without touching the affected files | Exercise the affected code path from the analysis, not a lower-level abstraction it calls |
-| Editing production code "to help the test" | This step writes tests only — production code is `/opsmill-dev-fixing-bugs`'s job |
+| Editing production code "to help the test" | This step writes tests only — production code is `/opsmill-product-fixing-bugs`'s job |
 | `git add .` / `git add -A` | Stage the test file(s) by name |
 | Opening the PR / writing `AGENT_TEST_COMPLETE` after a failed attempt | The marker is the "test ready" signal — only emit it once the test fails for the right reason |

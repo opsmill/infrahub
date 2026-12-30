@@ -9,21 +9,24 @@ description: >-
   to write or restructure Infrahub feature, solution, or docs-section content.
   DO NOT TRIGGER when: the work is voice/tone-only review of existing prose (use
   opsmill-product-auditing-voice); writing or revising release notes (use
-  opsmill-product-writing-release-notes); generic Diátaxis docs unrelated to Infrahub; or generating
-  README files, docs-overview pages, or product messaging briefs (separate skills outside this plugin).
+  opsmill-product-writing-infrahub-release-notes for Infrahub, or
+  opsmill-product-writing-release-notes for other OpsMill repositories); writing a product
+  messaging brief (use opsmill-product-writing-messaging-briefs); generic Diátaxis docs
+  unrelated to Infrahub; or generating README files or docs-overview pages (separate skills
+  outside this plugin).
 compatibility: >-
   Delegates branch discipline, commit, and PR creation to the
   `opsmill-product-commit` and `opsmill-product-pr` skills (and transitively `opsmill-product-monitoring-pull-requests`). Docs
   build/lint (`uv run invoke docs.lint`, Vale) assume the Infrahub docs repo; other repos fall
   back to their own commands.
 metadata:
-  version: 0.6.1
+  version: 0.6.3
   author: OpsMill
 ---
 
 # Infrahub Docs
 
-Writes, restructures, or updates Infrahub docs feature pages. **Propose one pull request covering the whole scope of the work** and confirm it with the user — see [Step 1](rules/02-workflow/step-1-preflight.md). Branch discipline and PR creation are delegated to the opsmill-product `commit` / `pr` skills (see [Step 11](rules/02-workflow/step-11-lint-commit-push.md)), so this skill never opens a PR by hand.
+Writes, restructures, or updates Infrahub docs feature pages. **Propose one pull request covering the whole scope of the work** and confirm it with the user — see [Step 1](rules/02-workflow/step-1-preflight.md). Branch discipline and PR creation are delegated to the `opsmill-product-commit` / `opsmill-product-pr` skills (see [Step 11](rules/02-workflow/step-11-lint-commit-push.md)), so this skill never opens a PR by hand.
 
 The skill defaults to the **Infrahub main repo** (`opsmill/infrahub`). In any other repository it works out the equivalent paths by reading the repository rather than asking the user ([Step 0.5](rules/02-workflow/step-0.5-detect-repo.md)).
 
@@ -236,8 +239,8 @@ The steps run in three phases. **All research happens before the plan, and the p
 | [7 — Redirects](rules/02-workflow/step-7-redirects.md) | | Infrahub-main only; skip if no mechanism |
 | [8 — Cross-reference scan](rules/02-workflow/step-8-cross-reference.md) | | Find inbound references, fix or defer |
 | [9 — Pre-PR audit](rules/02-workflow/step-9-pre-pr-audit.md) | ★ | Read-through audit before opening the PR |
-| [10 — PR description](rules/02-workflow/step-10-pr-description.md) | ★ | Draft the docs PR body (reviewer-attention list) — handed to the `pr` skill at Step 11 |
-| [11 — Lint, then delegate PR](rules/02-workflow/step-11-lint-commit-push.md) | | Docs lint (Vale + markdownlint + word check), then hand the Step-10 body to opsmill-product `commit` / `pr` (branch discipline, CI monitoring) |
+| [10 — PR description](rules/02-workflow/step-10-pr-description.md) | ★ | Draft the docs PR body (reviewer-attention list) — handed to the `opsmill-product-pr` skill at Step 11 |
+| [11 — Lint, then delegate PR](rules/02-workflow/step-11-lint-commit-push.md) | | Docs lint (Vale + markdownlint + word check), then hand the Step-10 body to `opsmill-product-commit` / `opsmill-product-pr` (branch discipline, CI monitoring) |
 
 If you find yourself looking at a comparable product's docs while drafting or reviewing, Phase 1 was not finished. Stop, complete the research, and take what you find back to the outline. Restructuring a page that is already written takes several rounds of revision; changing an outline takes one message.
 
