@@ -304,7 +304,7 @@ src/entities/schema/utils/is-generic-schema.test.ts
 
 ### Do
 
-- Write descriptive test names that explain what is being tested
+- Name the test for the behavior, and assert every outcome the name states: a test named "sorts and removes duplicates" asserts the order and the removal
 - Use factories for test data if reusable
 - Keep tests independent - each test should run in isolation
 - Test behavior, not implementation details
@@ -316,6 +316,7 @@ src/entities/schema/utils/is-generic-schema.test.ts
 
 - Don't hardcode test data unless it's very specific to a given test
 - Don't use vague assertions like `.toBeTruthy()` or `.toBeFalsy()`
+- Don't use `toMatchObject` to show that something is absent or unchanged: it ignores extra properties. Use `toEqual`
 - Don't create tests that depend on execution order
 - Don't mix GIVEN/WHEN/THEN comments (e.g., "GIVEN / WHEN") - keep them separate
 - Don't repeat a marker within one test (two WHENs/THENs)
@@ -367,23 +368,13 @@ describe("isGenericSchema", () => {
 });
 ```
 
-## Testing Process
-
-Follow this process when writing unit tests:
-
-1. **Understand the code** - Read the function being tested to understand its purpose and behavior
-2. **Identify test cases** - Determine happy path and edge cases to test
-3. **Use factories** - Never hardcode test data; use factories from `tests/fake/`
-4. **Follow BDD** - Structure tests with GIVEN/WHEN/THEN comments
-5. **Verify tests pass** - Run `npm run test` to ensure tests pass
-
 ## Quality Checklist
 
 Before submitting your unit tests:
 
 - [ ] Tests use GIVEN/WHEN/THEN structure with separate comments
 - [ ] Tests use factories from `tests/fake/` instead of hardcoded data
-- [ ] Test names clearly describe what is being tested
+- [ ] Test names state the behavior, and the assertions cover every outcome the name states
 - [ ] Tests cover happy path and relevant edge cases
 - [ ] Error paths are tested when applicable
 - [ ] Tests are independent and can run in any order

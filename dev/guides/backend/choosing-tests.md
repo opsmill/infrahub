@@ -27,6 +27,21 @@ Ask whether the result depends on the real collaborator's behavior.
 | PostgreSQL locks, transaction rollback, or table rewrites | Component with PostgreSQL, or the existing Docker integration suite when the service boundary matters | The database's actual behavior |
 | A command reaching a deployed worker and reporting its result | Integration Docker | The command's result and the effect in the running service |
 
+When a route delegates to a class that decides between several outcomes, test each outcome on that
+class, and keep one component test per route for what only the route can break:
+
+```python
+# ❌ Component tests start the application to check decisions made in memory
+test_download_refuses_a_modified_file, test_download_serves_a_modified_file_with_the_check_off,
+test_download_serves_a_file_without_checksum, test_download_refuses_an_unknown_checksum_format
+
+# ✅ Unit: one parametrized test of the reader, with a case for each of the four outcomes
+# ✅ Component: one test per route, which checks that the refusal reaches the client as a 409
+```
+
+A constructor that requires a database does not make this a component test: pass an `InfrahubDatabase`
+whose driver never connects, as `backend/tests/unit/services/test_component.py` does.
+
 An in-process HTTP client or several cooperating Python objects do not require a component test by
 themselves. A test that reads or writes a real database belongs at component level or above, even if
 the database runs locally without a network connection.
@@ -43,6 +58,23 @@ responses in a unit test and check the decisions, e.g., retry after a temporary 
 retry limit, and return immediately after success. No database setup is needed. Test the server's
 database changes separately against real storage. Keep a representative integration test that verifies
 the client and server work together.
+
+## Check that a new test adds coverage
+
+A test that fails on a defect can still be redundant, because an existing test may fail on the same
+defect. Run the existing tests against the defect before you add one:
+
+1. List the ways the change can break, one line each. Leave out results the change cannot affect.
+2. For each one, introduce the defect in the changed code and run the existing tests that reach it.
+   Integration Docker tests run a prebuilt image, so they detect the defect only after you rebuild
+   that image with it.
+3. If an existing test fails and its output points to the cause, do not add a test. Otherwise extend
+   an existing test or write a new one, and confirm that it fails on the defect.
+4. Restore the code.
+
+For example, a change that caches query results can return an outdated value, or return the value of
+one branch on another branch. Each of these failures needs a test. A request that is refused for
+missing permissions does not, when the permission check runs before the cache is read.
 
 ## Review overlapping tests
 
@@ -118,6 +150,6 @@ Before deleting a test, identify the retained test and the assertion that replac
 one to unit, confirm its fixtures no longer start a service, migrate a database, or open a connection.
 Imports and constructing a lazy collaborator alone do not prove infrastructure behavior.
 
-Run the affected unit and component modules. For an assertion intended to prevent a regression,
-temporarily reintroduce the faulty behavior and confirm the test fails for the intended reason;
-restore it before committing. Record that evidence and the retained coverage in the PR description.
+Run the affected unit and component modules. Confirm that the retained assertion fails when you
+[introduce the defect](#check-that-a-new-test-adds-coverage) that the deleted test detected. Record
+that evidence and the retained coverage in the PR description.

@@ -59,7 +59,12 @@ class TestBranchSelectorLoggedInAsAdmin:
         await admin_page.goto("/")
         await admin_page.get_by_test_id("branch-selector-trigger").click()
         await admin_page.get_by_placeholder("Search...").fill("quick-branch-form")
-        await admin_page.get_by_role("option", name="Create branch quick-branch-form").click()
+
+        # Until the search results arrive, loading branches can move another row under the click.
+        options = admin_page.get_by_label("branch list").get_by_role("option")
+        await expect(options).to_have_text(["Create branch quick-branch-form"])
+        await options.click()
+
         await expect(admin_page.get_by_label("New branch name *")).to_have_value("quick-branch-form")
 
     async def test_unknown_branch_redirects_to_default(self, admin_page: Page) -> None:

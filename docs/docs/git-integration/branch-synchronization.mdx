@@ -45,7 +45,7 @@ Infrahub applies the rules only when it creates new Infrahub branches from Git b
 
 ## Configuring selective synchronization
 
-Set the `INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES` environment variable (or the equivalent `sync_branch_names` key in `infrahub.toml`) to a JSON array of regular expression patterns:
+Set the `INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES` environment variable (or the equivalent `import_sync_branch_names` key in `infrahub.toml`) to a JSON array of regular expression patterns:
 
 ```shell
 INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES=["^infra/.*$","^feature/infrahub-.*$"]
@@ -81,11 +81,13 @@ When you modify the synchronization rules after a repository has been imported, 
 If a Git branch exists but was not previously imported because it didn't match the old rules, and it now matches the updated rules, Infrahub will import that branch during the next synchronization cycle.
 
 ```toml
+[git]
+
 # Before
-sync_branch_names = ["^infra/.*$"]
+import_sync_branch_names = ["^infra/.*$"]
 
 # After — network/topology and similar branches are now imported
-sync_branch_names = [
+import_sync_branch_names = [
   "^infra/.*$",
   "^network/.*$"
 ]
@@ -96,14 +98,16 @@ sync_branch_names = [
 If a branch was already imported into Infrahub and has the "sync with Git" flag enabled, it will continue to synchronize even if it no longer matches the updated rules. This preserves existing work and prevents unexpected data loss.
 
 ```toml
+[git]
+
 # Before
-sync_branch_names = [
+import_sync_branch_names = [
   "^infra/.*$",
   "^feature/.*$"
 ]
 
 # After — existing feature/* branches in Infrahub continue syncing
-sync_branch_names = ["^infra/.*$"]
+import_sync_branch_names = ["^infra/.*$"]
 ```
 
 **Cleaning up branches manually:**
@@ -209,7 +213,7 @@ git checkout -b docs/update-readme
 git push origin docs/update-readme
 ```
 
-2. Wait a few seconds for the synchronization cycle to complete
+2. Wait for the next synchronization to complete. Infrahub starts one once a minute
 3. Check the Infrahub UI or API — this branch should **not** appear in Infrahub
 
 ### Test with branches that SHOULD be imported
@@ -221,7 +225,7 @@ git checkout -b infra/network-update
 git push origin infra/network-update
 ```
 
-2. Wait a few seconds for the synchronization cycle to complete
+2. Wait for the next synchronization to complete. Infrahub starts one once a minute
 3. Check the Infrahub UI or API — this branch **should** appear in Infrahub
 
 ### Verify using the Infrahub UI
@@ -286,7 +290,7 @@ Each text has these causes:
 
 When the page cannot read the status of some repositories but can read the others, the **Repositories** cell shows the repositories it read, followed by a notice such as **1 repository could not be loaded** or **3 repositories could not be loaded**. Hover the notice to read the name of each repository and the reason, or **No permission** when your account cannot view that repository's status. The notice shows on every branch, including branches that do not sync with Git, because the page cannot tell which branches a repository it could not read would list. The **Git state** column counts only the repositories the page read. While the page is still reading the status of other repositories, the **Repositories** cell also shows a loading indicator after the repositories it already read. The notice does not show on a branch whose **Repositories** cell shows **Could not load repositories** because a repository lists more than 500 branches: that cell shows only the text, and its hover text names the repository.
 
-The **Repositories** cell of a recently created branch can show **No repositories** or **Not synced with Git** until the page reads the repository status lists again. When you open the page or return to its window, the page reads the status lists again if it last read them more than a minute ago. It reads them at once when you select the reload button next to the **Branches** title. Creating or deleting a branch in the web interface also starts a new read. Merging or rebasing a branch from its details page runs as a background task. The status lists are read again when the task starts and again when it finishes, as long as the branch details page stays open and the task finishes before the page stops checking it, after 360 checks (about 30 minutes). A merge that deletes the branch opens the branches list at once. The branches list then reads the status lists again when the merge task finishes, under the same limit, as long as the branches list stays open. A branch that does not sync with Git and that no read-only repository lists keeps showing **Not synced with Git**.
+The **Repositories** cell of a recently created branch can show **No repositories** or **Not synced with Git** until the page reads the repository status lists again. When you open the page or return to its window, the page reads the status lists again if it last read them more than a minute ago. It reads them at once when you select the reload button next to the **Branches** title. Creating a branch in the web interface also starts a new read. Deleting a branch in the web interface runs as a background task. The page reads the status lists again when the task ends, or after 360 checks (about 30 minutes) if the task has not ended by then, as long as you stay signed in and do not close or reload the browser page. When you delete several branches at once, it reads them after the last task ends. Merging or rebasing a branch from its details page runs as a background task. The status lists are read again when the task starts and again when it finishes, as long as the branch details page stays open and the task finishes before the page stops checking it, after 360 checks (about 30 minutes). A merge that deletes the branch opens the branches list at once. The branches list then reads the status lists again when the merge task finishes, under the same limit, as long as the branches list stays open. A branch that does not sync with Git and that no read-only repository lists keeps showing **Not synced with Git**.
 
 The **Branch**, **Status**, **Proposed Changes** and date columns show as usual in every one of these states. While a repository is syncing, the page reads its Git state again until the sync finishes.
 
@@ -536,7 +540,7 @@ If you abandon the pending pushes, the remote branch stays. At the next synchron
 
 1. Verify the configuration is correct
 2. Restart Infrahub services
-3. Wait 10–15 seconds for the next synchronization cycle
+3. Wait for the next synchronization to complete. Infrahub starts one once a minute
 4. Test your regex pattern using an online regex tester
 
 ### Branches still appearing after adding rules
@@ -592,7 +596,7 @@ Selective branch synchronization only affects the **Git → Infrahub** direction
 
 ### Dynamic updates
 
-When you modify the `sync_branch_names` configuration:
+When you modify the `import_sync_branch_names` configuration:
 
 - New Git branches will be evaluated against the updated rules during the next synchronization
 - Git branches that now match the rules will be automatically imported

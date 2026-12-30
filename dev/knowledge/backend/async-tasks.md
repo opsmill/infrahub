@@ -97,14 +97,18 @@ async def validate_schema(db: InfrahubDatabase, branch: Branch) -> bool:
 
 ### Result storage
 
-The task worker runs Prefect with `PREFECT_RESULTS_PERSIST_BY_DEFAULT` enabled, so every flow's
-return value is pickled and written to Redis through the `redis-database/infrahub-storage` block, a
-prefect-redis `RedisDatabase` saved by `setup_blocks()` in `workflows/initialization.py`. Prefect
-never deletes a persisted result, so the block is saved with `key_ttl` set to
-`TASK_RESULT_TTL_SECONDS` and every key expires on its own. A result is read at most once: by
-`execute_workflow` in the caller that waited for the run, and never for a run started with
-`submit_workflow`. A flow whose return value is a large object tree should opt out with
-`persist_result=False` rather than push it through Redis.
+Set `persist_result=True` on every flow awaited through `execute_workflow`, and on no other flow:
+`execute_workflow` raises `ValueError` for a flow that does not set it, since its caller reads the
+result from another process. The task worker sets the `redis-database/infrahub-storage` block, a
+prefect-redis `RedisDatabase` saved by `setup_blocks()` in `workflows/initialization.py`, as the
+default result storage, and turns persistence off for every flow run it starts whose flow leaves
+`persist_result` unset. A flow that sets `persist_result=True` has its return value pickled and
+written to Redis, whether it was awaited or only submitted. A task or a flow called inside another
+flow takes the persistence of that flow when it leaves `persist_result` unset. Prefect never deletes
+a persisted result, so the block is saved with `key_ttl` set to `TASK_RESULT_TTL_SECONDS` and every
+key expires on its own. A result is read at most once: by `execute_workflow` in the caller that
+waited for the run, and never for a run started with `submit_workflow`. For a flow that returns a
+large object tree, follow [Prefect payloads](../../guidelines/backend/prefect-payloads.md).
 
 ### InfrahubBatch is concurrent, not ordered
 
@@ -120,11 +124,14 @@ Prefect processes every value that enters a task or leaves a flow, before the ta
 after the flow body returns. None of that work appears in Infrahub logs.
 
 - A flow's return value is walked recursively to find futures, one Python call per list, dict, set,
-  dataclass, or Pydantic model it contains. The task worker enables
-  `PREFECT_RESULTS_PERSIST_BY_DEFAULT`, so the value is then pickled and written to the Redis result
-  storage block unless the flow sets `persist_result=False`. On a large branch diff the walk alone
-  filled most of the gap between the flow's last log line and its completion, and every run stored a
-  copy of the whole diff that never expired.
+  dataclass, or Pydantic model it contains. When the flow persists its result, the value is then
+  pickled and written to the Redis result storage block, and the Prefect API stores a result
+  artifact with each of its completed states. The task worker has to turn persistence off for the
+  flows that leave it unset, because Prefect persists by default whenever a default result storage
+  block is configured, which the worker needs for the flows that persist (see [Result
+  storage](#result-storage)). On a large branch diff the walk alone filled most of the gap between
+  the flow's last log line and its completion, and when every flow persisted its result, every run
+  stored a copy of the whole diff that never expired.
 - Task arguments are walked twice before the task starts: once to collect upstream dependencies,
   once to resolve futures. The default cache policy also hashes every argument to compute a cache
   key, which is why every Infrahub task sets `cache_policy=NONE`. Wrapping a multi-megabyte GraphQL
@@ -201,11 +208,15 @@ Workflows receive metadata tags for organization and filtering:
 
 Tags come from two moments, and the difference matters: tags present at run creation (the deployment's static tags plus any `tags=` passed to `submit_workflow`) survive for the run's lifetime, while tags added mid-run via `add_tags` are rebuilt from the tags known at flow start, so a later in-flow tag update drops anything another in-flow update added before it. A tag that filtering depends on (the branch tag for branch-filtered task queries, for example) must therefore be passed at submission, not added from inside the flow.
 
+The branch tag has two readers. The task queries filtered by branch (`InfrahubTask(branch: ...)` and `InfrahubTaskBranchStatus`) return the runs that carry it, and the purge that follows a branch deletion deletes them (see below). The node tag is read by `InfrahubTask(related_node__ids: ...)`.
+
 ### Branch-tagged runs outlive their branch
 
-Deleting a branch does not remove the flow runs tagged with it; they persist in Prefect. Because the branch tag encodes the branch **name**, a new branch created with the same name would otherwise retrieve the deleted branch's runs in the branch-filtered task query. To prevent this, the `branch-deleted-purge-tasks-trigger` automation reacts to `BranchDeletedEvent` and runs the internal `branch-purge-tasks` flow, which deletes the settled (terminal-state) runs tagged with the branch. The purge is best-effort, and because it runs after the deletion, runs that were still in flight at delete time have usually settled and are cleaned up as well; runs still executing (the deletion flow itself, for one) keep the tag and are left in place.
+Deleting a branch does not remove the flow runs tagged with it; they persist in Prefect. Because the branch tag encodes the branch **name**, a new branch created with the same name would otherwise retrieve the deleted branch's runs in the branch-filtered task query. To prevent this, the `branch-deleted-purge-tasks-trigger` automation reacts to `BranchDeletedEvent` and runs the internal `branch-purge-tasks` flow, which deletes the settled (terminal-state) runs tagged with the branch. The purge is best-effort, and because it runs after the deletion, runs that were still in flight at delete time have usually settled and are cleaned up as well; runs still executing keep the tag and are left in place.
 
 Scoping the purge to terminal states, and running it as one reaction to the deletion event, has a limit: `BranchDeletedEvent` also triggers the schema-refresh setup flows (profile refresh, computed attributes, hfid, display labels), which tag themselves with the same branch and can complete after the purge has already run. Those runs linger and can surface on a same-named recreation. Removing the race means scoping the branch-filtered task query by the branch's stable UUID instead of its name, which touches tagging and UUID resolution at every submission site.
+
+The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails or never ends. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
 
 ## Execution Flow
 

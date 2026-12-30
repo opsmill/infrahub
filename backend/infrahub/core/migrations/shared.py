@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Iterator, Sequence
+from typing import TYPE_CHECKING, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
-from typing_extensions import Self
 
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
@@ -20,6 +20,8 @@ from infrahub.database import is_retriable_db_error, retry_db_transaction
 from .query import MigrationBaseQuery  # noqa: TC001
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema import AttributeSchema, RelationshipSchema
     from infrahub.database import InfrahubDatabase
@@ -159,6 +161,21 @@ class SchemaMigration(BaseModel):
     ) -> MigrationResult:
         return result
 
+    async def build_query(
+        self,
+        migration_query: type[MigrationBaseQuery],
+        migration_input: MigrationInput,
+        branch: Branch,
+    ) -> MigrationBaseQuery:
+        """Build one query of the migration; a migration whose query text depends on a read runs that read here."""
+        return await migration_query.init(
+            db=migration_input.db,
+            branch=branch,
+            at=migration_input.at,
+            migration=self,
+            user_id=migration_input.user_id,
+        )
+
     async def execute_queries(
         self,
         migration_input: MigrationInput,
@@ -168,12 +185,8 @@ class SchemaMigration(BaseModel):
     ) -> MigrationResult:
         for migration_query in queries:
             try:
-                query = await migration_query.init(
-                    db=migration_input.db,
-                    branch=branch,
-                    at=migration_input.at,
-                    migration=self,
-                    user_id=migration_input.user_id,
+                query = await self.build_query(
+                    migration_query=migration_query, migration_input=migration_input, branch=branch
                 )
                 await query.execute(db=migration_input.db)
                 result.nbr_migrations_executed += query.get_nbr_migrations_executed()

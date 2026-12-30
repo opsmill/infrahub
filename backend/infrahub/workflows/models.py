@@ -1,6 +1,7 @@
 import importlib
 import inspect
-from typing import Any, Awaitable, TypeVar
+from collections.abc import Awaitable
+from typing import Any, Self, TypeVar
 from uuid import UUID
 
 from prefect import Flow
@@ -9,7 +10,6 @@ from prefect.client.schemas.actions import DeploymentScheduleCreate
 from prefect.client.schemas.objects import ConcurrencyLimitStrategy, FlowRun
 from prefect.client.schemas.schedules import CronSchedule
 from pydantic import BaseModel, Field
-from typing_extensions import Self
 
 from infrahub import __version__
 
@@ -78,11 +78,11 @@ class WorkflowDefinition(BaseModel):
             "tags": self.get_tags(),
             "concurrency_limit": self.concurrency_limit,
             "work_queue_name": self.default_priority.queue_name,
+            # A task worker reuses only the deployments saved by its own version.
+            "version": __version__,
         }
         if self.concurrency_limit_strategy:
             payload["concurrency_options"] = {"collision_strategy": self.concurrency_limit_strategy}
-        if self.type == WorkflowType.CORE:
-            payload["version"] = __version__
         if self.cron:
             payload["schedules"] = [DeploymentScheduleCreate(schedule=CronSchedule(cron=self.cron))]
 
@@ -105,6 +105,23 @@ class WorkflowDefinition(BaseModel):
     def load_function(self) -> Flow[Any, Awaitable]:
         module = importlib.import_module(self.module)
         return getattr(module, self.function)
+
+    def load_awaited_function(self) -> Flow[Any, Awaitable]:
+        """Load the flow of a workflow whose caller waits for its result.
+
+        Results are persisted only by flows that opt in, and a caller in another process can read
+        back only a persisted result, including the exception of a failed run.
+
+        Raises:
+            ValueError: if the flow does not set `persist_result=True`.
+
+        """
+        flow = self.load_function()
+        if flow.persist_result is not True:
+            raise ValueError(
+                f"Workflow {self.name!r} is executed and awaited, but its flow has persist_result={flow.persist_result}"
+            )
+        return flow
 
     def get_parameters(self) -> dict[str, WorkflowParameter]:
         fn = self.load_function()

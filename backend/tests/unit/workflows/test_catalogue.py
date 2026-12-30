@@ -6,6 +6,7 @@ import pytest
 
 from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.workers.dependencies import get_installation_type
+from infrahub.workers.utils import with_opt_in_result_persistence
 from infrahub.workflows import catalogue
 from infrahub.workflows.catalogue import GIT_REPOSITORY_WARM_UP, get_workflows
 from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowPriority
@@ -38,7 +39,7 @@ def test_workflow_definition_default_priority(workflow: WorkflowDefinition) -> N
 )
 def test_every_minute_workflow_does_not_persist_result(workflow: WorkflowDefinition) -> None:
     """Validate that a workflow scheduled every minute does not store a result for each run."""
-    assert workflow.load_function().persist_result is False
+    assert with_opt_in_result_persistence(workflow.load_function()).persist_result is False
 
 
 def test_workflow_definition_flow_names() -> None:

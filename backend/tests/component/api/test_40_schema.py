@@ -1,6 +1,8 @@
 import typing
+from collections.abc import Callable, Generator
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from infrahub_sdk.schema.generated.read import (
     AttributeSchemaRead,
@@ -9,18 +11,21 @@ from infrahub_sdk.schema.generated.read import (
     RelationshipSchemaRead,
 )
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import RESERVED_ATTR_REL_HIERARCHICAL_NAMES, InfrahubKind
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.conftest import BusRPCMock, TestHelper
+from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
 async def test_schema_read_endpoint_default_branch(
@@ -780,3 +785,140 @@ async def test_schema_check_reserved_suffix_relationship(
         response.json()["errors"][0]["message"]
         == "Reserved suffix '_from_resource_pool' used on relationship 'bar_from_resource_pool' in 'TestTestNode'"
     )
+
+
+@pytest.fixture
+def client_acting_on_the_schema_lock(
+    client: TestClient,
+) -> Generator[Callable[[SchemaLockAction], TestClient], None, None]:
+    """Start the client, and return a function that makes its requests run an action when they wait for the schema lock.
+
+    The application replaces the lock registry when it starts, so the acting registry is installed afterwards.
+    """
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        service: InfrahubServices = app.state.service
+        portal = client.portal
+        assert portal is not None
+        original_registry = lock.registry
+
+        def install(action: SchemaLockAction) -> TestClient:
+            lock.registry = ActingLockRegistry(
+                service=service, local_only=original_registry.connection is None, action=action
+            )
+            return client
+
+        try:
+            yield install
+        finally:
+            lock.registry = original_registry
+            portal.call(MergeWriteBlocker(cache=service.cache).delete)
+
+
+async def _start_a_merge(service: InfrahubServices) -> None:
+    await MergeWriteBlocker(cache=service.cache).set(branch="feature", state=MergeProtectionState.MERGING)
+
+
+_WIDGET_SCHEMA = {
+    "version": "1.0",
+    "nodes": [
+        {"name": "Widget", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]}
+    ],
+}
+
+
+async def _describe_feature_while_waiting(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.description = "changed while the load waited"
+        await feature.save(db=db)
+
+
+async def _complete_the_merge_of_feature(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.status = BranchStatus.MERGED
+        await feature.save(db=db)
+
+
+async def test_schema_load_refused_when_a_merge_starts_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    helper: TestHelper,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load that passed the write check before a merge started refuses to write once it holds the schema lock."""
+    original_hash = registry.schema.get_schema_branch(name=default_branch.name).get_hash()
+    original_stored_hash = (await registry.schema.load_schema_from_db(db=db, branch=default_branch)).get_hash()
+
+    response = client_acting_on_the_schema_lock(_start_a_merge).post(
+        "/api/schema/load",
+        headers=admin_headers,
+        json={"schemas": [helper.schema_file("infra_simple_01.json")]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        "A merge is currently in progress; writes are temporarily blocked. Please retry shortly."
+    ]
+    assert registry.schema.get_schema_branch(name=default_branch.name).get_hash() == original_hash
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+    assert stored_schema.get_hash() == original_stored_hash
+    assert not stored_schema.has(name="TestDevice")
+
+
+async def test_schema_load_refused_when_its_branch_is_merged_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    helper: TestHelper,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load on a branch whose merge completed while it waited for the schema lock refuses to write to it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+    original_stored_hash = (await registry.schema.load_schema_from_db(db=db, branch=feature)).get_hash()
+
+    response = client_acting_on_the_schema_lock(_complete_the_merge_of_feature).post(
+        "/api/schema/load?branch=feature",
+        headers=admin_headers,
+        json={"schemas": [helper.schema_file("infra_simple_01.json")]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        "Branch 'feature' has been merged and is read-only. No modifications are allowed."
+    ]
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=feature)
+    assert stored_schema.get_hash() == original_stored_hash
+    assert not stored_schema.has(name="TestDevice")
+
+
+async def test_schema_load_keeps_a_branch_change_made_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load saves the branch as the database holds it once the load has the schema lock, not as the request read it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+
+    response = client_acting_on_the_schema_lock(_describe_feature_while_waiting).post(
+        "/api/schema/load?branch=feature",
+        headers=admin_headers,
+        json={"schemas": [_WIDGET_SCHEMA]},
+    )
+
+    assert response.status_code == 200
+    stored_feature = await Branch.get_by_name(db=db, name="feature")
+    assert stored_feature.description == "changed while the load waited"
+    assert stored_feature.active_schema_hash.main == response.json()["hash"]
+    assert (await registry.schema.load_schema_from_db(db=db, branch=stored_feature)).has(name="TestingWidget")

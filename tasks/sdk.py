@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from invoke import Context, task
 from invoke.runners import Result
 
@@ -7,7 +9,7 @@ from .shared import (
 )
 from .utils import ESCAPED_REPO_PATH, REPO_BASE
 
-MAIN_DIRECTORY = "python_sdk"
+MAIN_DIRECTORY = Path("python_sdk")
 NAMESPACE = "SDK"
 MAIN_DIRECTORY_PATH = REPO_BASE / MAIN_DIRECTORY
 

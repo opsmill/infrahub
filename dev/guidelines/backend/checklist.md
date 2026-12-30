@@ -11,7 +11,7 @@ Key questions to consider when planning and implementing new backend features. U
 Consider whether the feature will:
 
 - Add, remove, or modify node/relationship properties in ways that the schema migrations can't resolve
-- Change indexes or constraints
+- Drop or replace an index, or change a constraint (adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md))
 - Alter the graph structure or schema definitions
 - Modify how data is stored in Neo4j
 
@@ -39,14 +39,16 @@ Design the feature to ensure:
 
 Plan for query efficiency and data volume by considering:
 
-- **Database round-trips** - design to use batch queries when operating on multiple nodes
+- **Database round-trips** - design to use batch queries when operating on multiple nodes; when queries cannot be merged, follow the [order of preference](python.md#several-queries-of-the-same-shape-one-query-then-parallel-a-loop-last); keep dependent queries and queries in a caller’s transaction sequential
 - **N+1 query patterns** - operate set-based in both directions: load related data in bulk, and update/delete by condition in one query instead of mutating each fetched node individually
 - **Data volume per query** - avoid overquerying by fetching only necessary fields and relationships
 - **Reuse loaded data** - read attributes off a node already loaded for the request instead of querying again
 - **Memory footprint** - consider how much data will be held in memory during processing
 - **Pagination and streaming** - plan to process large result sets incrementally when appropriate
 - **Scalability testing** - consider how the feature behaves with 10, 100, 1000+ nodes
+- **Benchmarks** - when the feature adds or alters a query, or changes how much work a request does, plan for a CodSpeed benchmark that covers it, added in the same change when none does — see [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
 - **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance
+- **Indexes** - when a new or modified query selects vertices or edges by a property, check that an index on that property exists for every label or edge type it reads, and declare the missing index in the same change; adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md)
 
 ## Security & Access Control
 
@@ -120,13 +122,14 @@ The Python SDK is in `python_sdk/` (Git submodule).
 
 ### How will this feature be tested?
 
-Plan for comprehensive test coverage:
+List the ways the change can break, and plan a test for each one that no existing test detects:
 
-- **Unit tests** - plan to test individual functions/classes in isolation
-- **Component tests** - plan database access tests for queries/repositories
-- **Integration tests** - plan end-to-end flow tests with Neo4j
-- **Edge cases** - plan tests for error conditions, empty data, large datasets
-- **Branch scenarios** - plan tests for both default and feature branches
+- **Tier** - use the smallest tier that detects the failure; do not repeat the test at each tier
+- **Edge cases** - plan error conditions, empty data and large datasets that the changed code handles
+- **Branch scenarios** - plan the default branch and a user branch when the changed code reads or
+  writes data per branch
+
+See [Redundant coverage](./testing.md#redundant-coverage).
 
 ### How will naming align with existing code patterns?
 

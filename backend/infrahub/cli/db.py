@@ -10,7 +10,7 @@ from csv import DictReader, DictWriter
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import typer
@@ -91,6 +91,8 @@ def get_timestamp_string() -> str:
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from prefect.server.database.interface import PrefectDBInterface
 
     from infrahub.cli.context import CliContext
@@ -141,7 +143,7 @@ async def do_migrate(
     check: bool = False,
     migration_number: int | None = None,
     verbose: bool = False,
-) -> None:
+) -> bool:
     """Core migration logic that can be called independently of CLI.
 
     Args:
@@ -152,31 +154,33 @@ async def do_migrate(
         verbose: If True, leave the internal infrahub/prefect loggers unsuppressed.
             Per-migration progress is printed either way.
 
+    Returns:
+        False if a migration failed, True otherwise, including when no migration ran.
+
     """
     migrations = await detect_migration_to_run(
         current_graph_version=root_node.graph_version, migration_number=migration_number
     )
 
     if check or not migrations:
-        return
+        return True
 
     if verbose:
-        await migrate_database(
+        return await migrate_database(
             db=db,
             migrations=migrations,
             initialize=True,
             update_graph_version=(migration_number is None),
             verbose=verbose,
         )
-    else:
-        with suppress_internal_logs():
-            await migrate_database(
-                db=db,
-                migrations=migrations,
-                initialize=True,
-                update_graph_version=(migration_number is None),
-                verbose=verbose,
-            )
+    with suppress_internal_logs():
+        return await migrate_database(
+            db=db,
+            migrations=migrations,
+            initialize=True,
+            update_graph_version=(migration_number is None),
+            verbose=verbose,
+        )
 
 
 @app.command(name="migrate")
@@ -198,7 +202,12 @@ async def migrate_cmd(
         None, help="Apply a specific migration by number, regardless of current database version"
     ),
 ) -> None:
-    """Check the current format of the internal graph and apply the necessary migrations."""
+    """Check the current format of the internal graph and apply the necessary migrations.
+
+    Raises:
+        typer.Exit: If a migration fails.
+
+    """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
     logging.getLogger("neo4j").setLevel(logging.ERROR)
     logging.getLogger("prefect").setLevel(logging.ERROR)
@@ -219,9 +228,15 @@ async def migrate_cmd(
         await dbdriver.close()
         return
 
-    await do_migrate(db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose)
+    try:
+        migrated = await do_migrate(
+            db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose
+        )
+    finally:
+        await dbdriver.close()
 
-    await dbdriver.close()
+    if not migrated:
+        raise typer.Exit(1)
 
 
 def display_migration_plan(migrations: Sequence[BaseMigration]) -> None:
@@ -951,12 +966,16 @@ async def check_core_schema_diff(db: InfrahubDatabase) -> bool:
 
 async def get_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
     """Return branches that need rebase without modifying their status."""
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
     return [b for b in branches if b.graph_version != GRAPH_VERSION]
 
 
 async def mark_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
 
     branches_needing_rebase: list[Branch] = []
     for branch in branches:
@@ -1064,6 +1083,7 @@ async def update_core_schema(db: InfrahubDatabase, initialize: bool = True, debu
         branch=default_branch,
         schema_branch=candidate_schema,
         constraints=result.constraints,
+        is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
     error_messages = [violation.message for response in responses for violation in response.violations]

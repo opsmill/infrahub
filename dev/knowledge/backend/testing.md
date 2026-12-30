@@ -43,6 +43,8 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **When to use:** Testing individual components that require external services — database state, cache behavior, lock coordination, message bus interactions, or any business logic that depends on infrastructure. See the [Key Root Fixtures](#key-root-fixtures) and [Test Adapters](#test-adapters) sections below for available test infrastructure.
 
+**Changing the CI shards.** CI runs the component tests in the shards defined by `COMPONENT_TEST_SHARDS` in `tasks/backend.py`, and the shard named by `COMPONENT_TEST_CATCHALL_SHARD` runs every test that no other shard owns. Other repositories import both, but keep their own copy of the logic that turns a shard into pytest paths and their own CI job list. When you add, rename, split or move a shard, change the `backend-tests-component` matrix in `.github/workflows/ci.yml`, or change how a shard ignores paths that another shard owns (`owned_elsewhere` in `_component_shard_targets`), announce the change to the Infrahub Enterprise maintainers so they make the same change.
+
 **Testing invariant — duplicate-UUID nodes.** Any query or component test that filters or resolves Node vertices by UUID must include a case with a stale same-UUID duplicate left by a kind/inheritance migration alongside the current active one — see [Database Schema — Schema Migration](database-schema.md#schema-migration-namenamespaceinheritance). Skipping this case has caused real bugs; testing only the single-vertex case isn't sufficient coverage for UUID-based queries.
 
 ### Functional Tests (`backend/tests/functional/`)
@@ -88,32 +90,54 @@ class TestComputedAttributes(TestInfrahubDockerClient):
         ...
 ```
 
+**Share a stack when the class allows it.** Each class above starts its own stack, which often takes
+longer than its tests. A class that extends `TestInfrahubSharedStack`
+(`backend/tests/integration_docker/shared_stack.py`) runs on one stack with the other classes that
+extend it, if it meets the conditions in the docstring of that class. Keep a class on its own stack
+when it asserts on a count of tasks, events or nodes of the whole instance, or when it stops or
+reconfigures a service.
+
+- Classes run in any order, so give schema kinds, branches, repositories and groups names that no
+  other class on the shared stack uses
+- The stack is not replaced after a failure, so look at the first class that fails: it can be the
+  cause of later failures. The report shows the `infrahub-server` and `task-worker` logs of the
+  stack from its start
+- Do not add a `pytestmark` with a CI shard: `TestInfrahubSharedStack` sets the shard for every class
+  on the shared stack, because each shard starts its own
+
+**Spans and traces of the tests:** the `infrahub-testcontainers` plugin can start an OpenTelemetry Collector for the
+session (`--otel`, or `INFRAHUB_TESTING_OTEL=true`). It records a span per test, with its outcome, and every trace of
+the containers, whose spans belong to the test span through the `traceparent` header of the SDK requests. The terminal
+summary and the job summary count what each destination received. The CI job is off unless the repository variable
+`INTEGRATION_TESTS_OTEL` is `true`. `INTEGRATION_TESTS_OTEL_OTLP_ENDPOINT` adds an OTLP/gRPC backend and
+`INTEGRATION_TESTS_OTEL_CODSPEED` adds a copy to CodSpeed (the secret `CODSPEED_OTEL_TOKEN`). A test can time a step with
+`measure` of `infrahub_testcontainers.otel`. See `python_testcontainers/README.md`.
+
 ### Benchmark Tests (`backend/tests/benchmark/`)
 
-Performance testing using `pytest-benchmark`. CI integration with CodSpeed tracks performance over time.
+Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks performance over time.
 
 **Characteristics:**
 
-- Uses `pytest-benchmark` fixtures
+- Uses CodSpeed benchmark fixtures
 - Special `aio_benchmark` fixture for async functions
-- Results tracked in CodeSpeed CI
+- Results tracked in CodSpeed CI
+- A second, unmeasured CI run in the CodSpeed telemetry mode exports the spans and logs of each
+  benchmark to CodSpeed. The span of each measured call comes from `measure` of
+  `infrahub_testcontainers.otel`, the helper that the other test suites use for their spans
 
-```python
-@pytest.fixture
-async def aio_benchmark(benchmark: BenchmarkFixture, event_loop) -> Callable:
-    def _wrapper(func, *args, **kwargs):
-        if asyncio.iscoroutinefunction(func):
-            @benchmark
-            def _():
-                return event_loop.run_until_complete(func(*args, **kwargs))
-        else:
-            return benchmark(func, *args, **kwargs)
-    return _wrapper
+See `backend/tests/benchmark/README.md` for local execution and the telemetry run. Synchronous tests use the
+`aio_benchmark` fixture to run asynchronous functions on the event loop.
 
-# Usage
-async def test_query_performance(aio_benchmark, db):
-    await aio_benchmark(expensive_query, db=db)
-```
+CodSpeed's simulation mode returns the same random bytes in every run, and several benchmark jobs can
+share one Docker host. Do not name a Docker container or network with `uuid4()` in a benchmark: two
+jobs would use the same name. `tests/helpers/testcontainers_session.py` builds the testcontainers
+session ID from the hostname, the process ID and the time for this reason.
+
+A change that adds or alters a database query, or changes how much work a request does, comes with
+a benchmark that covers it, added in the same change when none does. A change that only renames,
+moves or reformats a query is excluded. [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
+says when one is needed, where it goes and how to write it.
 
 **The benchmark's input must actually exercise what it claims to measure.** When a performance
 change is conditional on a specific input shape (a particular field selection, a branch of an
@@ -317,6 +341,7 @@ Test data and fixture files:
 | `test_worker.py` | Worker test base class |
 | `test_client.py` | HTTP test client wrapper |
 | `utils.py` | Container utilities |
+| `testcontainers_session.py` | Sets a testcontainers session ID that differs between test runs |
 | `constants.py` | Port numbers, image names |
 | `prefect_services.py` | Rebinds Prefect's process-wide queue services when the test process changes Prefect server (`prefect_api_target`). See [One process, several Prefect servers](#one-process-several-prefect-servers). |
 | `file_repo.py` | Builds throwaway on-disk Git "remote" repos from `repos/` fixtures (`FileRepo`). The remotes accept pushes to their checked-out branch, so tests exercise push and write-back like a hosted remote would. |

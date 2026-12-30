@@ -61,52 +61,48 @@ Skip tests that test the framework rather than our integration:
 
 A useful rule of thumb: if the test would still pass after we delete our implementation and reinstall the library, the test belongs to the library, not us.
 
-**Skip tests that string-match a feature query's generated text.** A test asserting the built Cypher contains or equals a given string pins the implementation, not the behavior: it breaks on a harmless rewording and still passes on a query that is wrong in ways the string never captured. Assert the query's observable behavior (a component test against the database), and state the reasoning behind the query's shape in its own comments or docstring. Exact query-text assertions belong only where the string *is* the output contract — the query-building infrastructure itself (assembly, parameter interpolation).
+**Never unit-test the Cypher text a query renders.** A test asserting the built Cypher contains or equals a given string pins the implementation, not the behavior: it breaks on a harmless rewording and still passes on a query that is wrong in ways the string never captured. The rule covers every query, every helper that renders a Cypher clause or predicate for several queries, and the query-building code itself (assembly, parameter interpolation). Assert the query's observable behavior in a component test against the database, and state the reasoning behind the query's shape in its own comments or docstring.
 
 **The exception is a bound that encodes a domain invariant.** `Field(ge=1)` on a multiplier that must never shrink the value it scales is not arbitrary tuning — it is a rule about how the feature behaves, and deleting it changes behavior with nothing failing. Assert those, but write the test against the invariant rather than the mechanism: name it for the rule, not for the constraint (`test_<what must hold>`, not `test_field_rejects_zero`), cover the boundary value that must stay legal, and add a test that the **shipped defaults** satisfy the invariant. Cross-field `model_validator` logic is ours outright and always warrants a test.
 
 ### Redundant coverage
 
-Treat a test as redundant when removing it loses no distinct behavior, boundary, failure mode, or
-useful focused diagnosis that the retained tests assert. Shared setup, similar names, or execution
-of the same production lines do not establish redundancy.
+Write a test for each way the change can break, not for each feature the code supports. Treat a test
+as redundant when removing it loses no distinct behavior, boundary, failure mode, or useful focused
+diagnosis that the retained tests assert. Shared setup, similar names, or execution of the same
+production lines do not establish redundancy.
+
+A test written for a change usually adds no coverage when:
+
+- The change cannot affect the result, because other code decides it.
+- A test of a caller already asserts the result.
+- It repeats a case for another input or caller that reaches the same code and the same decision.
+- It still passes without the behavior in its name, for example because a default gives the same result.
 
 Before adding or removing a test, trace the callers to existing assertions. A search for the class
-name alone misses coverage through a resolver or manager. Name the retained test and the regression
-it catches; if the scenario is missing, extend the existing test at the tier that owns the behavior.
+name alone misses coverage through a resolver or manager. Then
+[check that the new test adds coverage](../../guides/backend/choosing-tests.md#check-that-a-new-test-adds-coverage).
+If the scenario is missing, extend the existing test at the tier that owns the behavior.
 
 - Keep unit policy cases and a component wiring case when they catch different failures. Do not
   repeat the whole policy matrix through every caller or through the full stack.
-- Parameterize unit tests when inputs exercise distinct cases with the same setup and assertions.
-  Measure component-test setup and suite time before expanding the cases; avoid parameterizing
-  functional and integration tests by default. See
-  [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost) for fixture
-  sharing and the tradeoffs of combining checks. Equivalent cases still add no useful coverage.
-- Remove a separate accessor test when a real query test already asserts that mapping. Add unit
-  cases only for independently meaningful transformation logic.
-- Keep client protocol assertions separate from CLI output/exit assertions: either can fail while
-  the other remains correct. Assert exact requests when a scripted transport cannot reject a wrong
-  method or URL by itself.
+- Before you parameterize a test above the unit tier, read
+  [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost).
+- Test a new field through the logic that reads it, not through a generic path (the core schema
+  update, a schema store and reload, an SDK upsert) that has no field-specific code, unless you have
+  a reason to believe the path does not support the field.
 
 Use the [redundancy review procedure](../../guides/backend/choosing-tests.md#review-overlapping-tests)
 to compare failure modes before deleting coverage. The rules for third-party behavior above and
 [independent expected values](#assert-exact-expectations) still apply.
 
+### Replaced library methods
+
+When Infrahub replaces a method of a library with its own function, add a unit test that compares the two signatures with `inspect.signature`. An upgrade that changes the parameters then fails in CI, not at runtime with a `TypeError`. `backend/tests/unit/workers/test_infrahub_async.py` compares the names, kinds and defaults of the parameters.
+
 ## Async tests
 
-The project sets `asyncio_mode = "auto"` in `pyproject.toml`, so any `async def test_*` function is automatically driven by `pytest-asyncio`. **Do not** wrap async code in `asyncio.run(...)` inside synchronous tests — declare the test function `async` and `await` directly:
-
-```python
-# Good
-async def test_returns_config() -> None:
-    cfg = await get_config()
-    assert cfg.ldap.enabled is False
-
-# Bad — wraps the event loop unnecessarily
-def test_returns_config() -> None:
-    cfg = asyncio.run(get_config())
-    assert cfg.ldap.enabled is False
-```
+Declare the test function `async` and `await` directly. Never call `asyncio.run(...)` in a synchronous test: `asyncio_mode = "auto"` in `pyproject.toml` already runs every `async def test_*` function.
 
 ## One database session per concurrent path
 
@@ -243,12 +239,8 @@ def test_my_function(test_case: MyFunctionTestCase) -> None:
    (`QUERY_TEST_CASES: list[QueryTestCase] = [...]`), placed before the test function that uses them.
 
 5. **Use keyword arguments** when constructing test cases —
-   `MyTestCase(name="scenario_one", input_value="test", expected=True)`, never positionally.
-
-### Complex Test Cases
-
-Case fields can hold nested objects (a `SchemaRoot`, a list of expected error messages) — the
-structure above scales unchanged; keep constructing them with keyword arguments.
+   `MyTestCase(name="scenario_one", input_value="test", expected=True)`, never positionally. This
+   also applies when a field contains a nested object such as a `SchemaRoot`.
 
 ### When to Use This Pattern
 
@@ -273,7 +265,7 @@ def test_simple_function(input_value: str, expected: bool) -> None:
 
 ## Caution against mocking
 
-Avoid using `unittest.mock` or `pytest-mock` to patch functions, methods, or modules. Mocking creates a false sense of security: tests pass while the actual integration may be broken. When the real implementation changes, mocked tests continue to pass, hiding regression bugs.
+Except as listed under [Acceptable exceptions](#acceptable-exceptions), do not patch functions, methods, or modules with `unittest.mock` or `pytest-mock`, and do not replace a production function or method with `monkeypatch.setattr`. Mocked tests can keep passing when the real implementation changes and breaks the integration.
 
 ### Prefer adapters and protocols
 
@@ -293,7 +285,7 @@ Two doubles are worth writing for any injected collaborator. A **recording** dou
 If you find yourself wanting to mock:
 
 1. **Refactor for testability** - Extract the dependency behind an interface
-2. **Move up the test pyramid** - A component test requiring extensive mocking to simulate an end-to-end flow is often better written as an integration or functional test
+2. **Move up the test pyramid** - To test what a database read returns (for example, that it returns every row past its page size), write a component test that creates the rows; if a scenario requires mocking an end-to-end flow, rewrite it as an integration or functional test
 3. **Question the test scope** - If testing requires mocking half the system, the unit under test may be too large
 
 ### Don't shape production code to serve its own test
@@ -416,12 +408,12 @@ Hold the shape instead of the duration:
 - Count the work. When a fix turns a scan into a lookup, assert the number of calls, queries or
   comparisons; a counting double fails identically on every machine.
 - Keep the measurement out of the suite. The numbers that justified the change belong in the commit
-  message or the pull request, where they are read once, not in an assertion CI re-runs forever.
-- A `PROFILE` db-hit count is the same trap without the clock: it encodes the Neo4j planner's choice
-  for the test database's statistics, not the code's behavior, so it flips when the planner replans.
-  Counting the work means counting what the code under test does — calls, queries, submissions — not
-  what the planner spends. Keep db-hit measurements in the pull request description, or in
-  `backend/tests/query_benchmark/` when they must be tracked over time.
+  message or the pull request, or in `backend/tests/query_benchmark/` when they must be tracked over
+  time, not in an assertion CI re-runs forever.
+- A `PROFILE` db-hit count is the same trap without the clock: it follows the planner statistics
+  earlier tests left behind, so a test can pass with its module and fail alone. Count what the code
+  does (calls, queries, submissions). When a fix removes a label from the query text, assert with
+  `EXPLAIN` that no plan operator names that label: the planner cannot choose what the query lacks.
 
 When the behavior under test genuinely is a schedule, inject the clock as above so the schedule
 becomes a value the test reads exactly, rather than a duration it races.

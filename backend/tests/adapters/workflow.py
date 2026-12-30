@@ -122,7 +122,7 @@ class HoldingWorkflowExecution(WorkflowLocalExecution):
         return WorkflowInfo(id=uuid.uuid4())
 
     async def run(self, held: HeldWorkflow) -> None:
-        await self.execute_workflow(
+        await super().submit_workflow(
             workflow=held.workflow, context=held.context, parameters=held.parameters, priority=held.priority
         )
 

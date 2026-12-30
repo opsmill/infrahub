@@ -40,6 +40,7 @@ from .repository_import_guard import RepositoryImportGuard
 from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
 from .schema_analyzer import MergeSchemaAnalyzer
+from .schema_realigner import DestinationSchemaRealigner
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
 from .selective_regen.definition_selector.generator_selector import GeneratorSelector
 from .selective_regen.gate import DefinitionGate
@@ -138,6 +139,7 @@ async def build_branch_merge_orchestrator(
         diff_merger=diff_merger,
         merge_write_blocker=merge_write_blocker,
         schema_manager=registry.schema,
+        schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
         logger=logger,
     )
     post_merge_dispatcher = PostMergeDispatcher(

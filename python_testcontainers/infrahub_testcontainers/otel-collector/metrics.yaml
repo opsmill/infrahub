@@ -1,0 +1,62 @@
+---
+# Scrapes the metrics of the stack and writes them to a Prometheus remote-write endpoint: the Infrahub
+# server and the task workers (`/metrics` on port 8000) and cAdvisor (the containers). The jobs, the interval
+# and the relabeling are the ones of `prometheus.yml`, which the `scraper` service of the stack reads.
+# The Collector reaches the services by name, because the compose override file connects them to its network.
+# Every series carries the attributes of the run (OTEL_RESOURCE_ATTRIBUTES) as labels.
+# Environment variables: INFRAHUB_TESTING_OTEL_METRICS_REMOTE_WRITE_ENDPOINT.
+#
+# Never add the CodSpeed exporter to this pipeline: CodSpeed does not receive metrics.
+
+receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: infrahub-server
+          scrape_interval: 15s
+          dns_sd_configs:
+            - names:
+                - infrahub-server
+              type: A
+              port: 8000
+        - job_name: infrahub-worker
+          scrape_interval: 15s
+          dns_sd_configs:
+            - names:
+                - task-worker
+              type: A
+              port: 8000
+        - job_name: cadvisor
+          scrape_interval: 15s
+          dns_sd_configs:
+            - names:
+                - cadvisor
+              type: A
+              port: 8080
+          metric_relabel_configs:
+            - source_labels: [container_label_namespace]
+              target_label: namespace
+            - source_labels: [container_label_pod]
+              target_label: pod
+
+exporters:
+  prometheusremotewrite:
+    endpoint: ${env:INFRAHUB_TESTING_OTEL_METRICS_REMOTE_WRITE_ENDPOINT}
+    resource_to_telemetry_conversion:
+      enabled: true
+    timeout: 30s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+
+processors:
+  batch/metrics: {}
+
+service:
+  pipelines:
+    metrics:
+      receivers: [prometheus]
+      processors: [resourcedetection/env, batch/metrics]
+      exporters: [prometheusremotewrite]

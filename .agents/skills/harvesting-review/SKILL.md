@@ -180,7 +180,7 @@ Worked shape — the trail on the commonest case, a terse "avoid `X`, use `Y`":
 For each investigated lesson, grep the internal-doc layer for the rule:
 
 ```bash
-git grep -in "<keyword>" -- .agents/rules/ dev/guidelines/ dev/knowledge/ dev/guides/ '*AGENTS.md'
+git grep -in "<keyword>" -- REVIEW.md .agents/rules/ dev/guidelines/ dev/knowledge/ dev/guides/ '*AGENTS.md'
 ```
 
 **A grep hit is not coverage until you read it.** Before you call a rule "already covered" — whether to
@@ -245,13 +245,17 @@ A reviewer flagged this, so the verdicts are not a pass/fail of the docs — the
 
 Routing rule of thumb: **most-specific existing home wins; edit before create; strengthen before
 duplicate; fix the load-trigger before relocating; `.agents/rules` only for a true `always/never` that
-must fire while coding.** Confirm the target file exists (`ls`/grep it, match sibling naming) before you
+must fire while coding.** A lesson about what a reviewer reports or how
+it rates a finding goes to `REVIEW.md`, the only source of review rules; the guideline it rests on
+stays in `dev/`. Confirm the target file exists (`ls`/grep it, match sibling naming) before you
 route a lesson there — never invent a plausible-looking path. Also check the topic still lives in `dev/`
 at all: changelog conventions, for one, moved out to the `creating-changelog-entries` skill. When an
 existing skill or command already owns the workflow a lesson touches (`creating-changelog-entries`,
 `pre-ci`, or `pruning-residues` from the org skills plugin — not vendored in this repo but available to
 agents running with it), route the edit into that skill and leave at most a pointer
-in `dev/` — the same rule stated in two homes drifts apart.
+in `dev/` — the same rule stated in two homes drifts apart. A skill installed from another
+repository (`speckit-*`, or one listed in `skills-lock.json`) is the exception: the next install
+overwrites it, so report the lesson for an upstream issue.
 
 ### 5. Sweep for rot (prune before you add)
 

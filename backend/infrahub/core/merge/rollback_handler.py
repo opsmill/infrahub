@@ -6,28 +6,34 @@ from typing import TYPE_CHECKING
 from infrahub import lock
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.registry import registry
+from infrahub.lock import GLOBAL_SCHEMA_LOCK
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.merger.merger import DiffMerger
-    from infrahub.core.models import SchemaBranchHash
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
 
+    from .schema_realigner import DestinationSchemaRealigner
     from .write_blocker import MergeWriteBlocker
 
 
 @dataclass(frozen=True)
 class PreMergeState:
-    """In-memory state captured right before a merge writes anything, to be restored on rollback."""
+    """State captured once the merge holds the graph lock, before it writes anything.
 
+    The rollback reverts every destination write at or after ``captured_at`` and restores the source branch's
+    ``branched_from``. It restores the captured ``schema_changed_at`` when it saves the destination hash recomputed
+    after the revert.
+    """
+
+    captured_at: Timestamp
     destination_schema: SchemaBranch
     destination_schema_changed_at: str | None
-    destination_schema_hash: SchemaBranchHash | None
     source_branched_from: str | None
 
 
@@ -35,8 +41,9 @@ class MergeRollbackHandler:
     """Best-effort in-process rollback of a failed merge.
 
     The graph revert is the same range rollback out-of-process recovery uses, keyed on the merge
-    start; on top of it this handler restores the in-memory state (schema registry, branch objects,
-    write protection) that out-of-process recovery gets for free by reloading from the database.
+    start. On top of it this handler realigns the destination's stored schema hash and schema
+    registry with the schema stored after the revert, restores the source branch, and lifts the
+    write protection.
 
     Returns True only when every sub-step succeeds and the branch is fully restored to OPEN. On any
     sub-step failure it returns False and leaves the partially-recovered state for out-of-process
@@ -51,6 +58,7 @@ class MergeRollbackHandler:
         diff_merger: DiffMerger,
         merge_write_blocker: MergeWriteBlocker,
         schema_manager: SchemaManager,
+        schema_realigner: DestinationSchemaRealigner,
         logger: InfrahubLogger | None = None,
     ) -> None:
         self.db = db
@@ -59,37 +67,41 @@ class MergeRollbackHandler:
         self.diff_merger = diff_merger
         self.merge_write_blocker = merge_write_blocker
         self.schema_manager = schema_manager
+        self.schema_realigner = schema_realigner
         self.log = logger or get_logger()
 
     async def rollback(
         self,
         *,
-        merge_started_at: Timestamp,
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
-        try:
-            await self.diff_merger.rollback(merge_started_at=merge_started_at)
-        except Exception:
-            self.log.exception("Graph rollback failed during merge rollback")
-            return False
+        """Revert a failed merge, then reopen the source branch and lift the write protection.
 
+        The graph revert and the schema realignment run under the global schema lock, so that no schema load writes
+        the destination while its graph is reverted and its stored hash recomputed.
+
+        Args:
+            pre_merge_state: State captured once the merge held the graph lock.
+            user_id: User recorded on the branches the rollback saves.
+
+        Returns:
+            True when the branch is back to OPEN. False when a step failed, leaving the branch for out-of-process
+            recovery to complete.
+
+        """
         try:
-            # A registry refresh also writes the schema registry and the cached branch, so it must not run alongside.
-            async with lock.registry.local_schema_lock():
-                # Reset the destination branch's schema. The hash and changed-at are restored literally
-                # rather than recomputed, which would stamp schema_changed_at with the rollback time.
-                self.schema_manager.set_schema_branch(
-                    name=self.destination_branch.name, schema=pre_merge_state.destination_schema
+            # Only the global lock: this process's schema lock is taken around the registry update alone, so local
+            # refreshes are not held up during the revert.
+            async with lock.registry.get(name=GLOBAL_SCHEMA_LOCK):
+                reverted = await self._revert_destination(
+                    pre_merge_state=pre_merge_state,
+                    user_id=user_id,
                 )
-                self.destination_branch.schema_hash = pre_merge_state.destination_schema_hash
-                self.destination_branch.schema_changed_at = pre_merge_state.destination_schema_changed_at
-                await self.destination_branch.save(db=self.db, user_id=user_id)
-                registry.refresh_cached_branch(self.destination_branch)
         except Exception:
-            # Hold the write protection (leave the branch MERGING + key set) rather than reopening on a
-            # partially-recovered state, so the failure is handled by recovery instead of allowing writes.
-            self.log.exception("Registry restore failed during merge rollback")
+            self.log.exception("Schema lock failed during merge rollback")
+            return False
+        if not reverted:
             return False
 
         try:
@@ -110,3 +122,50 @@ class MergeRollbackHandler:
         self.log.info(f"Merge rollback completed; branch '{self.source_branch.name}' returned to OPEN")
 
         return True
+
+    async def _revert_destination(
+        self,
+        *,
+        pre_merge_state: PreMergeState,
+        user_id: str,
+    ) -> bool:
+        """Revert the destination's graph and realign its schema metadata with the database.
+
+        The schema metadata is realigned only when the graph merge began writing, which precedes the merge's schema
+        update and makes the range revert cover schema writes. A merge refused before writing anything leaves the
+        stored hash, its timestamp and the schema registry as they are.
+
+        Returns:
+            True when both steps succeeded; False when one failed, after logging it.
+
+        """
+        try:
+            await self.diff_merger.rollback(merge_started_at=pre_merge_state.captured_at)
+        except Exception:
+            self.log.exception("Graph rollback failed during merge rollback")
+            return False
+
+        if not self.diff_merger.merge_started:
+            return True
+        try:
+            await self._realign_destination_schema(pre_merge_state=pre_merge_state, user_id=user_id)
+        except Exception:
+            # Hold the write protection (leave the branch MERGING + key set) rather than reopening on a
+            # partially-recovered state, so the failure is handled by recovery instead of allowing writes.
+            self.log.exception("Registry restore failed during merge rollback")
+            return False
+        return True
+
+    async def _realign_destination_schema(self, pre_merge_state: PreMergeState, user_id: str) -> None:
+        """Realign the destination's database schema metadata, then set the registry and the shared branch from it."""
+        realigned = await self.schema_realigner.realign(
+            branch_name=self.destination_branch.name,
+            captured_schema_changed_at=pre_merge_state.destination_schema_changed_at,
+            user_id=user_id,
+        )
+        async with lock.registry.local_schema_lock():
+            self.schema_manager.set_schema_branch(name=realigned.branch.name, schema=realigned.schema)
+            # The merge collaborators share this branch object.
+            self.destination_branch.schema_hash = realigned.branch.schema_hash
+            self.destination_branch.schema_changed_at = realigned.branch.schema_changed_at
+            registry.refresh_cached_branch(realigned.branch)

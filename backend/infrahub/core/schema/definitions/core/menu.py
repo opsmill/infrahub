@@ -70,6 +70,13 @@ generic_menu_item = GenericSchema(
             default_value="object",
             order_weight=8000,
         ),
+        Attr(
+            name="collapsed",
+            kind="Boolean",
+            description="Whether the menu item starts collapsed when it is a nested group in the object menu",
+            default_value=False,
+            order_weight=9000,
+        ),
     ],
 )
 

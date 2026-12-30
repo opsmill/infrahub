@@ -9,7 +9,7 @@ Step-by-step guide for adding a new graph migration that transforms existing Neo
 Create a migration when you need to:
 
 - Modify node/relationship properties or labels
-- Add or remove indexes / constraints
+- Drop or replace an index, or add or remove a constraint (adding an index needs no migration: the API server creates every declared index when it starts — see [Database Indexes](../../knowledge/backend/database-indexes.md))
 - Normalize stored values to a new format
 - Backfill data after a schema change
 - Clean up orphaned or malformed data
@@ -157,7 +157,17 @@ Every migration must be safe to run twice. After a successful run, a second run 
 - Check preconditions inside the query (e.g., `WHERE NOT n:AlreadyProcessed`)
 - Skip Python transformations when `new_value == raw_value`
 
-### Step 6: Write a Component Test
+### Step 6: Validate What the Migration Changes
+
+When `validate_migration` counts the rows that are left, select them with the same `MATCH` and `WHERE` as the write. A wider count finds rows that the migration never touches, so validation fails on every run and the upgrade stops. Share the pattern in one constant, as `m077_delete_orphaned_account_children.py` does with `ACTIVE_NODES_WITHOUT_ACCOUNT`.
+
+```cypher
+// ❌ The write skips a node without an IS_PART_OF edge, but the validation counts it
+MATCH (n:CoreExample)-[:IS_PART_OF]->(:Root) DETACH DELETE n   // write
+MATCH (n:CoreExample) RETURN count(n)                          // validation
+```
+
+### Step 7: Write a Component Test
 
 Create `backend/tests/component/core/migrations/graph/test_{NNN}_{name}.py`.
 
@@ -165,7 +175,7 @@ Prefer inserting test data with `Node.init()` / `Node.new()` / `Node.save()` so 
 
 Run the migration, verify the post-state, and include an idempotency check (run the migration twice and verify the result is unchanged).
 
-### Step 7: Verify the Build
+### Step 8: Verify the Build
 
 Run the graph version test:
 

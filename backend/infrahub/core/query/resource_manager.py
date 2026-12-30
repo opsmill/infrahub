@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generator, Unpack
+from typing import TYPE_CHECKING, Any, Unpack
 
 from infrahub.core import registry
 from infrahub.core.constants import (
@@ -12,11 +12,12 @@ from infrahub.core.constants import (
     RelationshipStatus,
 )
 from infrahub.core.query import Query, QueryInitKwargs, QueryResult, QueryType
+from infrahub.core.query.branch_windows import build_branch_windows_query, render_branch_windows_clause
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 from infrahub.exceptions import InitializationError
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Sequence
 
     from infrahub.core.protocols import CoreNumberPool
     from infrahub.core.timestamp import Timestamp
@@ -155,6 +156,7 @@ class IPAddressPoolGetReserved(Query):
         """ % {"ipaddress_pool": InfrahubKind.IPADDRESSPOOL}
         self.add_to_query(query)
         self.return_labels = ["address"]
+        self.order_by = ["rel.from"]
 
 
 class IPAddressPoolSetReserved(Query):
@@ -441,7 +443,10 @@ class NumberPoolGetReserved(Query):
         branch_variables = ""
         division_filter = ""
         if self.division is not None:
-            live_branches = LIVE_BRANCHES_QUERY
+            live_branches, windows_params = build_branch_windows_query(
+                at=self.at, enabled=True, time_param="at", include_deleting=True
+            )
+            self.params.update(windows_params)
             branch_variables = ", deleting_branches, branch_windows"
             division_filter, division_params = division_on_branch_query(
                 division=self.division, branch_name=self.branch.name
@@ -753,19 +758,6 @@ class NumberPoolChangeReserved(Query):
         self.return_labels = ["pool.uuid AS pool_id", "new_attr.uuid AS attribute_id", "new_rel"]
 
 
-LIVE_BRANCHES_QUERY = """
-    // --------------
-    // Read the branches once: the ones being deleted, and the fork window of every other user branch
-    // --------------
-    MATCH (branch:Branch)
-    WITH collect(branch) AS branches
-    WITH
-        [b IN branches WHERE b.status = "DELETING" | b.name] AS deleting_branches,
-        [b IN branches
-            WHERE b.status <> "DELETING" AND NOT b.is_default AND NOT b.is_global
-            | {name: b.name, origin_name: b.origin_branch, fork_at: b.branched_from}] AS branch_windows"""
-
-
 # Reads `edge` and `deleting_branches`: an edge some live branch can see, open now, or closed on the default branch.
 EDGE_IS_LIVE = """edge.status = "active"
             AND edge.from <= $at
@@ -775,7 +767,8 @@ EDGE_IS_LIVE = """edge.status = "active"
 
 # Reads `edge`, `hidden`, and `branch_windows`, keeps every other variable, and adds `edge_branches`: the branches where
 # this edge is visible, ``null`` meaning global branch, so every branch. An edge on the default branch is visible from
-# each user branch that forked while it was open and is not in `hidden`. Rows with an edge no branch sees are dropped.
+# each user branch that forked while it was open and is not in `hidden`; the default branch's window has a NULL
+# `origin_at`, so it never passes the window comparison. Rows with an edge no branch sees are dropped.
 # The edge's properties are read once into variables because a property read in the window comprehension is repeated
 # for each window.
 EDGE_BRANCHES = """WITH *, edge.branch AS edge_branch, edge.from AS edge_from, edge.to AS edge_to
@@ -783,8 +776,8 @@ EDGE_BRANCHES = """WITH *, edge.branch AS edge_branch, edge.from AS edge_from, e
                 WHEN edge_branch = $global_branch_name THEN null
                 WHEN edge_branch <> $default_branch_name THEN [edge_branch]
                 ELSE CASE WHEN edge_to IS NULL OR edge_to > $at THEN [$default_branch_name] ELSE [] END
-                    + [window IN branch_windows WHERE edge_from <= window.fork_at
-                        AND (edge_to IS NULL OR edge_to > window.fork_at)
+                    + [window IN branch_windows WHERE edge_from <= window.origin_at
+                        AND (edge_to IS NULL OR edge_to > window.origin_at)
                         AND NOT window.name IN hidden | window.name]
             END AS edge_branches
             WHERE edge_branches IS NULL OR size(edge_branches) > 0"""
@@ -864,7 +857,7 @@ HELD_BRANCH = """UNWIND CASE
             WHERE value_vertex.value = value
             AND value_edge.status = "active"
             AND value_edge.from <= $at AND (value_edge.to IS NULL OR value_edge.to > $at)
-            AND any(window IN branch_windows WHERE window.name = held_branch AND value_edge.from <= window.fork_at)
+            AND any(window IN branch_windows WHERE window.name = held_branch AND value_edge.from <= window.origin_at)
             AND NOT EXISTS {
                 MATCH (attr)-[hiding:HAS_VALUE]->()
                 WHERE hiding.branch = held_branch
@@ -916,7 +909,7 @@ DIVISION_VALUE_FILTER_QUERY = """
     // Keep the values held on a branch on which their Node is in the division, reported on that branch
     // --------------
     %(held_branch)s
-    WITH res, attr, value, held_branch AS branch, deleting_branches, branch_windows
+    WITH res, attr, value, held_branch AS branch
 """ % {"held_branch": HELD_BRANCH}
 
 
@@ -1191,16 +1184,28 @@ class NumberPoolGetDivisions(Query):
         divisions_query, divisions_params = live_divisions_query(elements=self.elements)
         self.params.update(divisions_params)
 
+        # The branches are read again after the values are grouped, and the divisions are read in a subquery, so that no
+        # grouping or sort holds the lists of branches once per row.
         query = """
         %(reserved_values)s
         WHERE any(r IN $ranges WHERE toInteger(value) >= r[0] AND toInteger(value) <= r[1])
-        WITH DISTINCT attr, value, branch, deleting_branches, branch_windows
-        WITH attr, deleting_branches, branch_windows, collect({value: value, branch: branch}) AS held_values
-        %(divisions)s
+        WITH DISTINCT attr, value, branch
+        WITH attr, collect({value: value, branch: branch}) AS held_values
+        WITH collect({attr: attr, held_values: held_values}) AS held_attributes
+        %(live_branches)s
+        UNWIND held_attributes AS held_attribute
+        CALL (held_attribute, deleting_branches, branch_windows) {
+            WITH held_attribute.attr AS attr, held_attribute.held_values AS held_values
+            %(divisions)s
+            RETURN division_values, value, held_branch
+        }
         WITH division_values, value, collect(DISTINCT held_branch) AS branches
         WITH division_values, value, $default_branch_name IN branches AS on_default_branch
         """ % {
             "reserved_values": reserved_values,
+            "live_branches": render_branch_windows_clause(
+                carry=["held_attributes"], time_param="at", include_deleting=True
+            ),
             "divisions": divisions_query,
         }
         self.add_to_query(query)
@@ -1224,8 +1229,9 @@ class NumberPoolGetDivisions(Query):
         ]
 
 
-# Reads `attr`, `deleting_branches`, `branch_windows`, `$at` and `$default_branch_name`; each branch of the UNION
-# returns `value` and `branch`.
+# Reads `attr`, `deleting_branches`, `branch_windows`, `$at` and `$default_branch_name`; each branch of the UNION ALL
+# returns `value` and `branch`. The enclosing query removes the repeated rows, because a UNION compares its rows on every
+# variable in scope, and Neo4j then counts the memory of the lists of branches once per row.
 LIVE_ATTRIBUTE_VALUES_QUERY = """
         // --------------
         // Every value edge open now, on any branch that is not being deleted
@@ -1235,7 +1241,7 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
           AND hv.from <= $at AND (hv.to IS NULL OR hv.to > $at)
           AND NOT hv.branch IN deleting_branches
         RETURN av.value AS value, hv.branch AS branch
-        UNION
+        UNION ALL
         // --------------
         // For any edges closed on the default branch, check if they are still reachable
         // on other branches.
@@ -1246,7 +1252,7 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
         AND hv.to <= $at
         AND any(
             window IN branch_windows WHERE window.origin_name = hv.branch
-            AND hv.from <= window.fork_at AND window.fork_at < hv.to
+            AND hv.from <= window.origin_at AND window.origin_at < hv.to
         )
         WITH hv, av, branch_windows, COLLECT {
             // --------------
@@ -1262,14 +1268,14 @@ LIVE_ATTRIBUTE_VALUES_QUERY = """
         // The value is held by each branch this HAS_VALUE edge is visible on that has not overridden it
         // --------------
         UNWIND [window IN branch_windows WHERE window.origin_name = hv.branch
-            AND hv.from <= window.fork_at AND window.fork_at < hv.to
+            AND hv.from <= window.origin_at AND window.origin_at < hv.to
             AND NOT window.name IN hiding_branches | window.name] AS branch
         RETURN av.value AS value, branch
 """
 
 
 # Reads `attr`, `branch_windows`, `$at` and `$default_branch_name`, and returns `value` and `branch`; joined to
-# LIVE_ATTRIBUTE_VALUES_QUERY by a UNION, it adds the branches inheriting an open default-branch value.
+# LIVE_ATTRIBUTE_VALUES_QUERY by a UNION ALL, it adds the branches inheriting an open default-branch value.
 INHERITED_OPEN_VALUES_QUERY = """
             // --------------
             // A branch that forked while the default branch's edge was open, and has written no edge of its own
@@ -1284,7 +1290,7 @@ INHERITED_OPEN_VALUES_QUERY = """
                 RETURN hiding.branch AS branch_name
             } AS hiding_branches
             UNWIND [window IN branch_windows WHERE window.origin_name = hv.branch
-                AND hv.from <= window.fork_at
+                AND hv.from <= window.origin_at
                 AND NOT window.name IN hiding_branches | window.name] AS branch
             RETURN av.value AS value, branch
 """
@@ -1310,14 +1316,16 @@ def reserved_values_query(
     `include_inherited_open_values` also reports a value on each branch inheriting a default-branch value that is
     still open, which otherwise counts on the default branch only.
 
-    Final values are res (IS_RESERVED edge), attr (the reserved Attribute), value (an active Attribute value),
-    branch (a branch holding the value), deleting_branches and branch_windows.
+    Final values are res (IS_RESERVED edge), attr (the reserved Attribute), value (an active Attribute value) and
+    branch (a branch holding the value). The lists of branches are left out, because Neo4j counts the memory of every
+    value the rows are made distinct on once per row.
     """
     params: dict[str, Any] = {
         "pool_id": pool_id,
         "attribute_name": attribute_name,
         "at": at,
         "default_branch_name": default_branch_name,
+        "global_branch_name": GLOBAL_BRANCH_NAME,
     }
     query = """
 %(live_branches)s
@@ -1329,15 +1337,15 @@ def reserved_values_query(
     WHERE res.status = "active" AND res.from <= $at AND (res.to IS NULL OR res.to > $at)
 %(division)s    CALL (attr, deleting_branches, branch_windows) {
 %(live_values)s%(inherited_values)s    }
-%(division_values)s    WITH DISTINCT res, attr, value, branch, deleting_branches, branch_windows
+%(division_values)s    WITH DISTINCT res, attr, value, branch
     """ % {
         "number_pool": InfrahubKind.NUMBERPOOL,
         "division": division_filter,
         "division_candidates": division_candidates,
         "division_values": DIVISION_VALUE_FILTER_QUERY if division_filter else "",
-        "live_branches": LIVE_BRANCHES_QUERY,
+        "live_branches": render_branch_windows_clause(time_param="at", include_deleting=True),
         "live_values": LIVE_ATTRIBUTE_VALUES_QUERY,
-        "inherited_values": f"            UNION\n{INHERITED_OPEN_VALUES_QUERY}"
+        "inherited_values": f"            UNION ALL\n{INHERITED_OPEN_VALUES_QUERY}"
         if include_inherited_open_values
         else "",
     }
@@ -1373,6 +1381,10 @@ class NumberPoolAttributeBranchValuesQuery(Query):
         self.params["at"] = self.at.to_string()
         self.params["default_branch_name"] = registry.default_branch
         self.params["null_value"] = NULL_VALUE
+        live_branches, windows_params = build_branch_windows_query(
+            at=self.at, enabled=True, time_param="at", include_deleting=True
+        )
+        self.params.update(windows_params)
 
         query = """
         %(live_branches)s
@@ -1380,12 +1392,12 @@ class NumberPoolAttributeBranchValuesQuery(Query):
         MATCH (attr:Attribute { uuid: attribute_id })
         CALL (attr, deleting_branches, branch_windows) {
 %(live_values)s
-            UNION
+            UNION ALL
 %(inherited_values)s        }
         WITH DISTINCT attr.uuid AS attribute_id, branch, value
         WHERE value <> $null_value
         """ % {
-            "live_branches": LIVE_BRANCHES_QUERY,
+            "live_branches": live_branches,
             "live_values": LIVE_ATTRIBUTE_VALUES_QUERY,
             "inherited_values": INHERITED_OPEN_VALUES_QUERY,
         }
@@ -1843,11 +1855,12 @@ class PrefixPoolGetReserved(Query):
         self.params["identifier"] = self.identifier
 
         query = """
-        MATCH (pool:%(prefix_pool)s { uuid: $pool_id })-[rel:IS_RESERVED]->(prefix:BuiltinIPPrefix)
+        MATCH (pool:Node:%(prefix_pool)s { uuid: $pool_id })-[rel:IS_RESERVED]->(prefix:BuiltinIPPrefix)
         WHERE rel.identifier = $identifier
         """ % {"prefix_pool": InfrahubKind.IPPREFIXPOOL}
         self.add_to_query(query)
         self.return_labels = ["prefix"]
+        self.order_by = ["rel.from"]
 
 
 class PrefixPoolSetReserved(Query):
@@ -1882,7 +1895,7 @@ class PrefixPoolSetReserved(Query):
         }
 
         query = """
-        MATCH (pool:%(prefix_pool)s { uuid: $pool_id })
+        MATCH (pool:Node:%(prefix_pool)s { uuid: $pool_id })
         MATCH (prefix:Node { uuid: $prefix_id })
         CREATE (pool)-[rel:IS_RESERVED $rel_prop]->(prefix)
         """ % {"prefix_pool": InfrahubKind.IPPREFIXPOOL}

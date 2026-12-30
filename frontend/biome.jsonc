@@ -57,6 +57,7 @@
         "useSortedAttributes": "off",
         "useSortedInterfaceMembers": "off",
         "useSortedKeys": "off",
+        "useSortedPackageJson": "off",
         "useSortedProperties": "off"
       }
     }
@@ -85,7 +86,8 @@
         "useDateNow": "off",
         "useOptionalChain": "off",
         "useSimplifiedLogicExpression": "off",
-        "noArguments": "off"
+        "noArguments": "off",
+        "noUselessReturn": "off"
       },
       "correctness": {
         "useImageSize": "off",
@@ -106,13 +108,25 @@
         "useUniqueElementIds": "off"
       },
       "nursery": {
-        "useExhaustiveSwitchCases": "off"
+        "useExhaustiveSwitchCases": "off",
+        "useSortedClasses": {
+          "fix": "safe",
+          "level": "error",
+          "options": {
+            // Replaces ultracite's list rather than extending it. The Tailwind helpers in use
+            // here: classNames (app), cn (packages/ui) and the libraries they wrap.
+            // noTailwindArbitraryValue in app/biome.jsonc keeps its own list.
+            "functions": ["classNames", "clsx", "cn", "cva", "twMerge", "tv"]
+          }
+        }
       },
       "performance": {
         "noAccumulatingSpread": "off",
         "noImgElement": "off",
         "useTopLevelRegex": "off",
-        "noNamespaceImport": "off"
+        "noNamespaceImport": "off",
+        "noAwaitInLoops": "off",
+        "noJsxPropsBind": "off"
       },
       "style": {
         "noDefaultExport": "off",
@@ -141,7 +155,10 @@
         "noSubstr": "off",
         "useSelfClosingElements": "off",
         "noMagicNumbers": "off",
-        "useTemplate": "off"
+        "useTemplate": "off",
+        "noIncrementDecrement": "off",
+        "useConsistentMethodSignatures": "off",
+        "useDestructuring": "off"
       },
       "suspicious": {
         "noArrayIndexKey": "off",
@@ -165,7 +182,10 @@
         "noUnnecessaryConditions": "off",
         "useIterableCallbackReturn": "off",
         "noSkippedTests": "off",
-        "useAwait": "off"
+        "useAwait": "off",
+        "noEqualsToNull": "off",
+        "noLeakedRender": "off",
+        "noReturnAssign": "off"
       }
     }
   },

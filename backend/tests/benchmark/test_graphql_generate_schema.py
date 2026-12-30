@@ -1,5 +1,5 @@
 from graphql import GraphQLSchema
-from pytest_benchmark.fixture import BenchmarkFixture
+from pytest_codspeed import BenchmarkFixture
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -17,6 +17,6 @@ def test_graphql_generate_schema(
 ) -> None:
     schema = registry.schema.get_schema_branch(name=default_branch.name)
     gqlm = GraphQLSchemaManager(schema=schema)
-    schema = benchmark(gqlm.generate)
+    graphql_schema = benchmark(gqlm.generate)
 
-    assert isinstance(schema, GraphQLSchema)
+    assert isinstance(graphql_schema, GraphQLSchema)

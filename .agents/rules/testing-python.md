@@ -15,7 +15,7 @@ Full reference: `dev/guidelines/backend/testing.md`
 
 ## No mocking
 
-Do NOT use `unittest.mock`, `pytest-mock`, `MagicMock`, `patch`, or `Mock`.
+Except as listed below, do not use `unittest.mock`, `pytest-mock`, `MagicMock`, `patch`, or `Mock`, and do not replace a production function or method with `monkeypatch.setattr`. When the behavior is what a database read returns (a page size, a limit, a filter), create the rows in a component test instead of faking the read.
 
 Use adapter/protocol patterns instead. The message bus demonstrates this:
 
@@ -35,7 +35,7 @@ Time-dependent logic takes its clock as a `Callable[[], float]` defaulting to `t
 
 ## Parametrized tests
 
-Use the dataclass pattern, not tuples. First field must be `name` — it becomes the pytest ID. Always use keyword arguments when constructing test cases.
+Beyond two or three scenarios, use the dataclass pattern and pass each case as `pytest.param(case, id=case.name)`, never as tuples, as raw values in positional `pytest.param(...)` arguments or with hand-written ID strings, even where the neighbouring tests do. First field must be `name` — it becomes the pytest ID. Always use keyword arguments when constructing test cases.
 
 ## Exception testing
 
@@ -71,11 +71,11 @@ Skip tests that only exercise library behavior: plain `Enum` value/round-trip ch
 
 ## Pick the cheapest test tier
 
-If the logic needs only in-memory inputs (a `SchemaBranch`, a dataclass, a pure function), write a unit test without DB fixtures — don't default to a component test because a neighbor uses one. Use the database or containers only when behavior genuinely depends on them. When the changed logic seems to need the full integration fixture, first check whether it can be extracted as a pure function over directly-constructible data and unit-tested there. The converse holds for a `Query` subclass: the rows it reads back are database behavior, so it is covered at the component layer against the real database — directly or through its caller — never by a unit test that hand-builds `QueryResult` rows.
+If the logic needs only in-memory inputs (a `SchemaBranch`, a dataclass, a pure function), write a unit test without DB fixtures — don't default to a component test because a neighbor uses one. Use the database or containers only when behavior genuinely depends on them. When the changed logic seems to need the full integration fixture, first check whether it can be extracted as a pure function over directly-constructible data and unit-tested there. The converse holds for a `Query` subclass: the rows it reads back are database behavior, so it is covered at the component layer against the real database — directly or through its caller — never by a unit test that hand-builds `QueryResult` rows. Nor by a unit test that asserts on Cypher text, whether a query, a shared clause helper or the query-building code renders it: that pins the wording, not the rows. See `dev/guidelines/backend/testing.md` §"What not to test".
 
 ## Check existing coverage before adding a test
 
-Trace the code's callers to the test that asserts their output; a grep for the class or method name is not a coverage check, because the component suite drives most core classes through the resolver or manager that calls them. If that test already asserts the behavior, do not add a second test for it; if it leaves a case unasserted, add the case there. See `dev/guidelines/backend/testing.md` §"What not to test".
+Write a test for each way the change can break, not for each feature the code supports. Trace the code's callers to the test that asserts their output; a grep for the class or method name is not a coverage check, because the component suite drives most core classes through the resolver or manager that calls them. Then introduce the defect in the changed code and run those tests: if one fails and its output points to the cause, do not add a second test for that defect; otherwise add the missing case there. Test a new field through the logic that reads it, not through a generic path (core schema update, schema store and reload, SDK upsert) that has no field-specific code, unless there is reason to believe the path does not support the field. See `dev/guidelines/backend/testing.md` §"Redundant coverage".
 
 ## Wiring tests parse source, never instrument it
 

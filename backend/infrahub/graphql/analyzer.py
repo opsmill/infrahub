@@ -801,6 +801,12 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         ]
 
     @cached_property
+    def _fragment_definition_by_name(self) -> dict[str, FragmentDefinitionNode]:
+        # Resolved from the raw definitions so operation classification works before the named-fragment
+        # tree (`_named_fragments`) is built, which only happens on the `query_report` path.
+        return {definition.name.value: definition for definition in self._fragment_definitions}
+
+    @cached_property
     def _operation_definitions(self) -> list[OperationDefinitionNode]:
         return [
             definition for definition in self.document.definitions if isinstance(definition, OperationDefinitionNode)
@@ -865,9 +871,7 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
     def _get_operations(self) -> list[GraphQLQueryNode]:
         operations: list[GraphQLQueryNode] = []
         for operation_definition in self._operation_definitions:
-            selections = self._get_selections(selection_set=operation_definition.selection_set)
-
-            for field_node in selections.field_nodes:
+            for field_node in self._iter_operation_fields(selection_set=operation_definition.selection_set):
                 schema_model: MainSchemaTypes
                 infrahub_node_models: list[MainSchemaTypes] = []
                 model_name = self._get_model_name(node=field_node, operation_definition=operation_definition)
@@ -954,8 +958,7 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         if len(sorted_fragments) != len(self._fragment_dependencies):
             raise ValueError("Circular fragment dependency detected.")
 
-        fragment_name_to_definition = {frag.name.value: frag for frag in self._fragment_definitions}
-        return [fragment_name_to_definition[name] for name in sorted_fragments]
+        return [self._fragment_definition_by_name[name] for name in sorted_fragments]
 
     def _populate_fragment_dependency(self, name: str, selection_set: SelectionSetNode | None) -> None:
         if selection_set:

@@ -51,7 +51,7 @@ entities/{name}/
 │   │                   #   (MAY import generated types, incl. wire DTOs)
 │   ├── rules/          # Pure, no-I/O functions (predicates, extraction, shaping)
 │   └── use-cases/      # Orchestration: composes model + rules, calls own api/
-└── ui/                 # React. Nested subfolders OK (queries/, hooks/, routing/, component groups)
+└── ui/                 # React. Nested subfolders OK (queries/, hooks/, stores/, routing/, component groups)
 ```
 
 Do **not** add an entity-root `types.ts`/`constants.ts`, an entity-root `utils/` folder, or an
@@ -83,4 +83,5 @@ See `entities-structure.md` for the full layer import rules, the data-flow, and 
 - `src/shared/api/rest/types.generated.ts` — REST types
 
 Generated types are the backend↔frontend contract and **may be used directly in `domain/`** (see
-`entities-structure.md`). Regenerate with `pnpm codegen`.
+`entities-structure.md`). [Code generation](../backend/code-generation.md) lists the command that
+regenerates each of them.

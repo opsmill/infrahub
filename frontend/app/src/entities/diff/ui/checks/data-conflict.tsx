@@ -75,7 +75,7 @@ export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => 
               </Badge>
             </div>
           }
-          leftClassName={classNames("font-normal group-hover:bg-content-strong transition-all")}
+          leftClassName={classNames("font-normal transition-all group-hover:bg-content-strong")}
           right={
             <div className="flex items-center gap-2">
               {branchChange?.previous}
@@ -85,7 +85,7 @@ export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => 
               </Badge>
             </div>
           }
-          rightClassName={classNames("font-normal group-hover:bg-content-muted transition-all")}
+          rightClassName={classNames("font-normal transition-all group-hover:bg-content-muted")}
         />
       </Link>
     </div>

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from graphene import Boolean, InputObjectType, Mutation, String
 from graphql import GraphQLResolveInfo
 from opentelemetry import trace
-from typing_extensions import Self
 
 from infrahub.core.constants import MetadataOptions
 from infrahub.core.manager import NodeManager
@@ -96,7 +95,8 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         node_ids: list[str] | None = None,
     ) -> None:
         if not node_ids:
-            related_nodes = await obj.related_nodes.get_relationships(db=db)  # type: ignore[attr-defined]
+            # A copy, so that the templates do not join the peers held by the manager.
+            related_nodes = list(await obj.related_nodes.get_relationships(db=db))  # type: ignore[attr-defined]
             if hasattr(obj, "related_templates"):
                 related_nodes.extend(await obj.related_templates.get_relationships(db=db))  # type: ignore[attr-defined]
             node_ids = [rel.peer_id for rel in related_nodes]

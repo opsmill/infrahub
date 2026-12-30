@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -11,16 +12,17 @@ from infrahub_sdk.protocols import (
     CoreStandardGroup,
     CoreTransformPython,
 )
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 from infrahub_sdk.testing.repository import GitRepo, GitRepoType
 
 from infrahub.core.constants import RepositoryOperationalStatus
 from tests.helpers.fixtures import get_fixtures_dir
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
-pytestmark = pytest.mark.shard_a
+OPERATIONAL_STATUS_POLL_INTERVAL_SECONDS = 1
+OPERATIONAL_STATUS_POLL_ATTEMPTS = 30
 
 
-class TestRepositorySync(TestInfrahubDockerClient):
+class TestRepositorySync(TestInfrahubSharedStack):
     """Repository import behaviors sharing one stack; each test asserts only on its own repository."""
 
     @pytest.mark.parametrize(
@@ -55,7 +57,13 @@ class TestRepositorySync(TestInfrahubDockerClient):
         in_sync = await repo.wait_for_sync_to_complete(client=client)
         assert in_sync
 
-        repo_node = await client.get(kind=repo_kind, name__value=repo_name)
+        # Import completion precedes the operational-status update in the creation workflow.
+        for attempt in range(OPERATIONAL_STATUS_POLL_ATTEMPTS):
+            repo_node = await client.get(kind=repo_kind, name__value=repo_name)
+            if repo_node.operational_status.value == RepositoryOperationalStatus.ONLINE.value:
+                break
+            if attempt < OPERATIONAL_STATUS_POLL_ATTEMPTS - 1:
+                await asyncio.sleep(OPERATIONAL_STATUS_POLL_INTERVAL_SECONDS)
         assert repo_node.operational_status.value == RepositoryOperationalStatus.ONLINE.value
 
     async def test_same_repo_references_resolve_on_import(

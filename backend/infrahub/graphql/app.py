@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from inspect import isawaitable
 from typing import (
     TYPE_CHECKING,
     Any,
-    AsyncGenerator,
-    Awaitable,
-    Callable,
-    Sequence,
     cast,
 )
 
@@ -58,7 +55,7 @@ from .metrics import (
     GRAPHQL_RESPONSE_SIZE_METRICS,
     GRAPHQL_TOP_LEVEL_QUERIES_METRICS,
 )
-from .middleware import raise_on_mutation_for_branch_status
+from .middleware import branch_status_middleware
 
 if TYPE_CHECKING:
     import graphene
@@ -276,7 +273,7 @@ class InfrahubGraphQLApp:
                     source=query,
                     context_value=graphql_params.context,
                     root_value=self.root_value,
-                    middleware=[raise_on_mutation_for_branch_status],
+                    middleware=branch_status_middleware(analyzed_query.document),
                     variable_values=variable_values,
                     operation_name=operation_name,
                     execution_context_class=self.execution_context_class,
@@ -315,7 +312,7 @@ class InfrahubGraphQLApp:
             "type": "mutation" if query.contains_mutation else "query",
             "branch": branch.name,
             "operation": query.operation_name if query.operation_name is not None else "",
-            "name": query.operations[0].name,
+            "name": query.operations[0].name if query.operations else "",
             "query_id": "",
         }
 

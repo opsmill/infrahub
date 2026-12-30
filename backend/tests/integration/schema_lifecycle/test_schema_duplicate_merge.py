@@ -42,7 +42,11 @@ class TestSchemaDuplicateMerge(TestInfrahubApp):
         # Create the branch
         schema_branch = registry.schema.get_schema_branch(name=default_branch.name)
         await registry.schema.update_schema_branch(
-            db=db, schema=schema_branch.duplicate(), branch=default_branch.name, update_db=True
+            db=db,
+            schema=schema_branch.duplicate(),
+            branch=default_branch.name,
+            limit=schema_branch.node_names + schema_branch.generic_names_without_templates,
+            update_db=True,
         )
 
         branch = await create_branch(db=db, branch_name="schema_duplicate_branch")

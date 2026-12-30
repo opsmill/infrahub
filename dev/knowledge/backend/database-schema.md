@@ -86,14 +86,17 @@ Stores attribute metadata. Label: `Attribute`.
 
 ### AttributeValue / AttributeValueIndexed
 
-Stores attribute values. Labels always include `AttributeValue`. Labels include `AttributeValueIndexed` if the value is indexed.
+Stores attribute values. Labels always include `AttributeValue`. Labels include `AttributeValueIndexed` if the value is indexed. An interrupted run of migration 084 can leave the temporary label `AttributeValueKeyPending` on values that have no `value_key`, and the next run of the migration removes it.
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `value` | any | The attribute value (`"NULL"` for null) |
 | `is_default` | boolean | Whether this is a default value |
+| `value_key` | string? | Only on values of large kinds, without `AttributeValueIndexed`: the MD5 hex digest of the serialized value |
 
 **Sharing via `MERGE`**: `AttributeValue` nodes are de-duplicated on `value` + `is_default`. Any two attributes with identical serialized values reference the same node. Migrations that modify values must create new nodes and transfer `HAS_VALUE` edges rather than updating in place, or they risk corrupting unrelated attributes.
+
+**Finding an existing value**: an indexed value is found through the RANGE index on `AttributeValueIndexed(value)`. Values of large kinds (TextArea, JSON, List) can exceed the size of an index entry, so they are found through the RANGE index on `AttributeValue(value_key)`, a hash computed in Python, with a single `MERGE` on `value_key`, `value` and `is_default`. A lookup on `value` alone, or one that excludes `AttributeValueIndexed` without the key, reads every `AttributeValue` vertex. Cypher cannot compute the hash, so a query that creates such a value from stored data gets the keys from Python first. Concurrent writes can leave two equal values, and a `MERGE` then returns both, so a query that links an attribute to the value it found keeps one row with `LIMIT 1`.
 
 ### Boolean
 
@@ -157,7 +160,7 @@ Same patterns apply to `Relationship` vertices:
 
 | Edge | Target | Default | Purpose |
 |------|--------|---------|---------|
-| `IS_PROTECTED` | `Boolean` | `false` | Prevents modification when `true` |
+| `IS_PROTECTED` | `Boolean` | `false` | Marks the value as protected; no permission or constraint check reads it |
 | `HAS_SOURCE` | `Node` | none | Tracks data provenance (where data came from) |
 | `HAS_OWNER` | `Node` | none | Tracks ownership (who is responsible for data) |
 
@@ -174,6 +177,16 @@ shapes, one per pool kind:
 
 Write every record on the global branch (`-global-`), whichever branch the allocation was made on: an
 allocation consumes the resource for the whole graph, so no other branch can be handed the same one.
+
+An IP pool decides which values are free from the prefixes and addresses in its namespace, not from its
+`IS_RESERVED` records. A value is taken while the namespace exists on at least one live branch and a node
+holds the value on at least one live branch (`core/query/ipam.py::_build_allocated_values_in_windows_query`).
+The pool's `resources` and `ip_namespace` relationships are branch-agnostic, so they return linked peers
+from every live branch, but an allocation on a branch uses only the linked namespace and resources that
+exist on that branch: the new prefix or address is created there, and its branch-aware `ip_namespace` and
+its parent prefix must exist there too. A namespace missing on that branch raises `ResourceNotFoundError`,
+and a pool with no resource on that branch raises `PoolExhaustedError`
+(`core/node/resource_manager/ip_pool_branch.py`).
 
 A number pool decides which numbers are free from its own `IS_RESERVED` records only. It does not look at
 values objects hold outside those records, so a number set on an object without the pool stays free to
@@ -401,7 +414,7 @@ A `branch_support="agnostic"` Attribute or Relationship writes all of its edges 
 
 **Rule: every code path that can stop an object being readable must re-evaluate whether its branch-agnostic fields are still retained**, and close their global edges when they are not. This includes direct object deletion, attribute and field remove schema migrations, branch merge, branch rebase, and branch delete. If the branch-agnostic field is not reachable on any branch, then it must be closed. If the field is accessible from any branch, then it must be kept open to make sure that the object is still valid on that branch.
 
-The predicate lives once, in `core/query/agnostic_retention.py` (`UNRETAINED_AGNOSTIC_FIELD_PREDICATE`) — reuse it, don't re-derive it. It reads the branches itself, so a query that evaluates candidates in batches (`CALL … IN TRANSACTIONS`) reads them once outside the batches into a `branch_windows` list and runs `UNRETAINED_AGNOSTIC_FIELD_EVALUATION` — the predicate without its branch read — inside each — otherwise every batch re-reads the branches, and collecting every candidate first to call the whole predicate once is what exhausted the transaction memory pool on a large branch delete. Current call sites: `Node.delete`, `AttributeRemoveQuery`, `node_relationship_remove`, `DiffMerger.merge_graph`, branch rebase (`core/branch/tasks.py`), branch delete (`core/branch/data_deleter.py`), plus migration `m078` for the pre-existing backlog. Adding a seventh deletion path means adding a seventh call site.
+The predicate lives once, in `core/query/agnostic_retention.py` (`UNRETAINED_AGNOSTIC_FIELD_PREDICATE`) — reuse it, don't re-derive it. It reads the branches itself, so a query that evaluates candidates in batches (`CALL … IN TRANSACTIONS`) reads them once outside the batches into a `branch_windows` list and runs `UNRETAINED_AGNOSTIC_FIELD_EVALUATION` — the predicate without its branch read — inside each — otherwise every batch re-reads the branches. The evaluation counts one field at a time, so its memory does not grow with the candidates times the branches. Batch a large set anyway, because a transaction holds every edge it closes until it commits. Current call sites: `Node.delete`, `AttributeRemoveQuery`, `AttributeRenameQuery`, `node_relationship_remove`, `DiffMerger.merge_graph`, branch rebase (`core/branch/tasks.py`), branch delete (`core/branch/data_deleter.py`), plus migration `m078` for the pre-existing backlog. A new deletion path needs its own call site.
 
 Take a call site's candidates from the graph unless it applies a diff: merge re-evaluates the removals its own diff carries; rebase queries the nodes whose default-branch `IS_PART_OF` edge turned `deleted` between the branch's previous fork point and the rebase, plus those owning an attribute with an open `IS_RESERVED` edge whose default-branch `HAS_ATTRIBUTE` edge a schema migration closed in the same window (`NodesToCheckForGlobalEdgesQuery`), since a rename closes that edge in place and deletes no node; branch delete queries the nodes live on the deleted branch, plus those it read from the default branch at its fork point whose existence edge has closed since. The base-branch diff is scoped to the fields the branch changed, so it omits the default-branch deletions of any node the branch did not touch.
 
@@ -428,7 +441,7 @@ When a NodeSchema's `name`, `namespace`, or `inherit_from` changes, labels must 
 
 **Result:** Multiple Node vertices with same UUID exist, but only one is active per branch/time.
 
-**Important:** All UUID-based queries must account for duplicate-UUID nodes by filtering for the active one.
+**Important:** A query that reads one branch filters for the active vertex. A query that reads several branches at once finds both vertices active, because a branch created before the migration still reads the old one, so when it aggregates per node it groups by `uuid`, not by the vertex variable.
 
 ## Finding Active Nodes on Default/Global Branch
 
@@ -479,7 +492,7 @@ CALL (peer, rl) {
 
 - **Two-edge validation**: Verify both the connecting edge (e.g., IS_RELATED) AND the IS_PART_OF edge to Root
 - **DISTINCT first**: When multiple vertices may match, get DISTINCT nodes first, then validate each
-- **Order then filter**: Always `ORDER BY ... LIMIT 1` first, then `WHERE status = "active"` to handle the case where the latest edge is a deletion
+- **Order then filter**: Always `ORDER BY ... LIMIT 1` first, then `WHERE status = "active"` to handle the case where the latest edge is a deletion. Do not sort on one indexed property alone before the `LIMIT`: see [Cypher Runtimes](cypher-runtimes.md#what-the-pipelined-runtime-can-fail-after-a-write-in-the-same-transaction)
 - **No `to` timestamp**: `to IS NULL` ensures the edge is currently valid (not expired)
 
 These filters apply to *any* query whose contract mentions "active" or "current" state — detection/audit queries and test helpers included; an unfiltered edge match silently counts tombstoned rows as live.

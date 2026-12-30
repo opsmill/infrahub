@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from invoke import Context, task
 from pydantic_settings import EnvSettingsSource
 
-from .utils import ESCAPED_REPO_PATH, check_if_command_available
+from .utils import ESCAPED_REPO_PATH
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -123,14 +123,8 @@ def serve(context: Context) -> None:
 
 @task
 def vale(context: Context) -> None:
-    """Run vale to validate the documentation."""
-    has_vale = check_if_command_available(context=context, command_name="vale")
-
-    if not has_vale:
-        print("Warning, Vale is not installed")
-        return
-
-    exec_cmd = "vale $(find ./docs -type f \\( -name '*.mdx' -o -name '*.md' \\) -not -path './docs/node_modules/*')"
+    """Run Vale on tracked documentation files."""
+    exec_cmd = "prek run vale --directory docs"
     print(" - [docs] Lint docs with vale")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
@@ -138,32 +132,18 @@ def vale(context: Context) -> None:
 
 @task
 def markdownlint(context: Context) -> None:
-    """Lint markdown files with markdownlint-cli2.
-
-    Uses .markdownlint-cli2.yaml for configuration, globs, and ignore patterns.
-
-    Raises:
-        SystemExit: When the markdownlint-cli2 command is not installed.
-
-    """
-    has_markdownlint = check_if_command_available(context=context, command_name="markdownlint-cli2")
-
-    if not has_markdownlint:
-        raise SystemExit("Error: markdownlint-cli2 is not installed. Run: cd docs && npm install")
-    exec_cmd = "markdownlint-cli2 'docs/docs/**/*.md' 'docs/docs/**/*.mdx'"
-    print(" - [docs] Lint docs with markdownlint-cli2")
+    """Lint documentation Markdown with rumdl."""
+    exec_cmd = "prek run rumdl-check --all-files"
+    print(" - [docs] Lint docs with rumdl")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
 
 @task
 def format_markdownlint(context: Context) -> None:
-    """Run markdownlint-cli2 to format all .md/mdx files.
-
-    Uses .markdownlint-cli2.yaml for configuration and ignore patterns.
-    """
-    print(" - [docs] Format code with markdownlint-cli2")
-    exec_cmd = "markdownlint-cli2 'docs/docs/**/*.md' 'docs/docs/**/*.mdx' --fix"
+    """Format documentation Markdown with rumdl."""
+    print(" - [docs] Format Markdown with rumdl")
+    exec_cmd = "uvx rumdl==0.2.77 check --fix docs/docs"
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
@@ -176,7 +156,7 @@ def format(context: Context) -> None:
 
 @task
 def lint(context: Context) -> None:
-    """Run all documentation linters (markdownlint, vale)."""
+    """Run rumdl and Vale on the documentation."""
     markdownlint(context)
     vale(context)
 
@@ -325,11 +305,19 @@ def _scalar_type_from_any_of(schema: dict) -> str | None:
     return None
 
 
+def _optional_ref_from_any_of(schema: dict) -> str | None:
+    """Return the reference of an optional field whose only non-null option is a ``$ref``, such as ``Enum | None``."""
+    options = [option for option in schema.get("anyOf", []) if option.get("type") != "null"]
+    if len(options) == 1:
+        return options[0].get("$ref")
+    return None
+
+
 def _extract_nested_parameters(
     prop_schema: dict,
     model_fields: dict,
     env_source: EnvSettingsSource,
-    defs: dict[str, object],
+    defs: dict[str, dict],
     parent_default: dict | None = None,
     env_prefix: str | None = None,
     object_model_fields: dict | None = None,
@@ -499,7 +487,7 @@ def _process_section_parameters(
         default = param_schema.get("default")
         if default is None and param_name in model_fields:
             default = _factory_default(model_fields[param_name])
-        ref = param_schema.get("$ref")
+        ref = param_schema.get("$ref") or _optional_ref_from_any_of(param_schema)
         definition = None
 
         if "properties" in param_schema or ref:

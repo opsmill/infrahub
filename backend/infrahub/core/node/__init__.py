@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol, Sequence, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
 
 from infrahub_sdk.template.exceptions import JinjaTemplateError
 from infrahub_sdk.utils import is_valid_uuid
@@ -60,7 +60,8 @@ from .base import BaseNode, BaseNodeMeta, BaseNodeOptions
 from .node_property_attribute import DisplayLabel, HumanFriendlyIdentifier
 
 if TYPE_CHECKING:
-    from typing_extensions import Self
+    from collections.abc import Sequence
+    from typing import Self
 
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreObjectTemplate
@@ -588,11 +589,12 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         # -------------------------------------------
         # Validate Input
         # -------------------------------------------
-        if "updated_at" in fields and "updated_at" not in self._schema.valid_input_names:
+        valid_input_names = set(self._schema.valid_input_names)
+        if "updated_at" in fields and "updated_at" not in valid_input_names:
             # FIXME: Allow users to use "updated_at" named attributes until we have proper metadata handling
             fields.pop("updated_at")
         for field_name in fields.keys():
-            if field_name not in self._schema.valid_input_names:
+            if field_name not in valid_input_names:
                 log.error(f"{field_name} is not a valid input for {self.get_kind()}")
 
         errors = []
@@ -1104,10 +1106,14 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         profiles_mandatory_field_getter: ProfilesMandatoryFieldGetter,
         process_pools: bool = True,
         user_id: str = SYSTEM_USER_ID,
+        generated_id: str | None = None,
     ) -> Self:
         """Initialize the node from field values keyed by name, where an `id` key, when set, is the node's uuid.
 
         Keeping the field values in a dict lets a schema name a field like any parameter of this method.
+        Without an `id` key the node takes `generated_id`, a uuid the caller generated for it, which is not
+        checked against the database; without either, the node generates its uuid. `generated_id` is a parameter
+        and never a key of `fields`, so that no payload can set a uuid that is not checked.
 
         Raises:
             ValidationError: When the `id` is not a valid UUID or is already in use.
@@ -1122,7 +1128,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if await query.count(db=db):
                 raise ValidationError({"id": f"{node_id} is already in use"})
 
-        self.id = node_id or str(UUIDT())
+        self.id = node_id or generated_id or str(UUIDT())
 
         await self._process_fields(
             db=db,
@@ -1182,6 +1188,37 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
                 query_filter.extend(list(extra_filters[name]))
 
             await relm.resolve(db=db, fields=query_filter, user_id=user_id)
+
+    async def read_peers_not_in_hand(self, db: InfrahubDatabase, relationship_names: Sequence[str]) -> None:
+        """Read the peers the named relationships hold only the id of, and hand each its node.
+
+        The constraint checks, the labels computed from a peer and the write of the relationships all need
+        the peer; reading them together is what spares one read of each peer per consumer. A peer is read
+        as of the time its relationship carries, which is the state the relationship would read on its own,
+        so relationships carrying different times are read apart. Branch-agnostic relationships are read
+        apart too, as their peers are read on the global branch.
+        """
+        relationships_by_read: dict[tuple[Timestamp, bool], list[Relationship]] = {}
+        for name in relationship_names:
+            if name not in self._relationships:
+                continue
+            relm: RelationshipManager = getattr(self, name)
+            branch_agnostic = relm.schema.branch is BranchSupportType.AGNOSTIC
+            for rel in relm.relationships_holding_only_a_peer_id():
+                relationships_by_read.setdefault((rel.at, branch_agnostic), []).append(rel)
+
+        for (at, branch_agnostic), relationships in relationships_by_read.items():
+            peers = await registry.manager.get_many(
+                db=db,
+                ids=list({rel.get_peer_id() for rel in relationships}),
+                branch=self._branch,
+                at=at,
+                branch_agnostic=branch_agnostic,
+                include_metadata=MetadataOptions.LINKED_NODES,
+            )
+            for rel in relationships:
+                if rel.peer_id in peers:
+                    rel.set_peer(value=peers[rel.peer_id])
 
     async def load(
         self,
@@ -1606,7 +1643,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
     def get_relationships(
         self, kind: RelationshipKind, exclude: Sequence[str] | None = None
     ) -> list[RelationshipSchema]:
-        """Return relationships of a given kind with the possiblity to exclude some of them by name."""
+        """Return relationships of a given kind with the possibility to exclude some of them by name."""
         if exclude is None:
             exclude = []
 

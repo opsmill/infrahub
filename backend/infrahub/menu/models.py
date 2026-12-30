@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from pydantic import BaseModel, Field, computed_field
-from typing_extensions import Self
 
 from infrahub.core.account import GlobalPermission
 from infrahub.core.node import Node
@@ -83,6 +82,11 @@ class Menu:
     sections: dict[str, list[MenuItemList]] = field(default_factory=dict)
 
 
+def _read_collapsed(node: CoreMenuItem) -> bool:
+    # A branch keeps its old schema until it is rebased, so its menu items can lack the attribute.
+    return node.collapsed.value if "collapsed" in node.get_schema().attribute_names else False
+
+
 class MenuItem(BaseModel):
     id: str | None = None
     namespace: str = Field(..., description="Namespace of the menu item")
@@ -96,6 +100,7 @@ class MenuItem(BaseModel):
     order_weight: int = 5000
     section: MenuSection = MenuSection.OBJECT
     permissions: list[str] = Field(default_factory=list)
+    collapsed: bool = Field(default=False, description="Whether the group starts collapsed in the object menu")
 
     @computed_field
     def identifier(self) -> str:
@@ -125,6 +130,7 @@ class MenuItem(BaseModel):
             kind=obj.kind.value or "",
             section=obj.section.value,
             permissions=obj.required_permissions.value or [],
+            collapsed=_read_collapsed(obj),
         )
 
     async def to_node(self, db: InfrahubDatabase, parent: CoreMenuItem | None = None) -> CoreMenuItem:
@@ -143,6 +149,7 @@ class MenuItem(BaseModel):
             order_weight=self.order_weight,
             parent=parent.id if parent else None,
             required_permissions=self.permissions,
+            collapsed=self.collapsed,
         )
         return obj
 
@@ -204,6 +211,7 @@ class MenuItemDict(MenuItem):
             section=definition.section,
             permissions=definition.permissions,
             order_weight=definition.order_weight,
+            collapsed=definition.collapsed,
         )
 
         for child in definition.children:
@@ -228,6 +236,7 @@ class MenuItemDefinition(BaseModel):
     section: MenuSection = MenuSection.OBJECT
     order_weight: int = 2000
     permissions: list[str] = Field(default_factory=list)
+    collapsed: bool = False
     children: list[MenuItemDefinition] = Field(default_factory=list)
 
     async def to_node(self, db: InfrahubDatabase, parent: CoreMenuItem | None = None) -> CoreMenuItem:
@@ -245,6 +254,7 @@ class MenuItemDefinition(BaseModel):
             order_weight=self.order_weight,
             parent=parent.id if parent else None,
             required_permissions=self.permissions,
+            collapsed=self.collapsed,
         )
         return obj
 
@@ -261,6 +271,7 @@ class MenuItemDefinition(BaseModel):
             kind=node.kind.value or "",
             section=node.section.value,
             order_weight=node.order_weight.value,
+            collapsed=_read_collapsed(node),
         )
 
     def get_path(self) -> str | None:

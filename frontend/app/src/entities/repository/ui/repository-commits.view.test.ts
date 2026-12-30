@@ -1,8 +1,5 @@
-import { CombinedError } from "@urql/core";
-import { GraphQLError } from "graphql";
 import { describe, expect, test } from "vitest";
 
-import { ERROR_CODES } from "@/shared/api/errors";
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
 import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
@@ -38,7 +35,6 @@ import {
   getRepositoryActionAccess,
   getStateBadges,
   getUnavailableStatus,
-  isErrorNotToastedByClient,
   isLoadingFirstPage,
   isShowingStaleCommits,
   mayKeepOwnCommit,
@@ -1304,30 +1300,6 @@ describe("mayKeepOwnCommit", () => {
     [null, false],
   ])("returns %j for %s", (condition, expected) => {
     expect(mayKeepOwnCommit(condition)).toBe(expected);
-  });
-});
-
-describe("isErrorNotToastedByClient", () => {
-  const thrownByTransport = (...graphQLErrors: GraphQLError[]) =>
-    new Error("Request failed", { cause: new CombinedError({ graphQLErrors }) });
-  const permissionDenial = () =>
-    new GraphQLError("Denied", { extensions: { code: ERROR_CODES.PERMISSION_DENIED } });
-
-  test.each([
-    { case: "a permission denial", error: thrownByTransport(permissionDenial()), expected: true },
-    { case: "a network error", error: new TypeError("Failed to fetch"), expected: true },
-    {
-      case: "another GraphQL error",
-      error: thrownByTransport(new GraphQLError("Database unavailable")),
-      expected: false,
-    },
-    {
-      case: "a permission denial that comes with another GraphQL error",
-      error: thrownByTransport(permissionDenial(), new GraphQLError("Database unavailable")),
-      expected: false,
-    },
-  ])("returns $expected for $case", ({ error, expected }) => {
-    expect(isErrorNotToastedByClient(error)).toBe(expected);
   });
 });
 

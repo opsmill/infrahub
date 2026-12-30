@@ -33,6 +33,22 @@ const url = constructPath(`/proposed-changes/${id}`);
 
 **Location:** `frontend/app/src/entities/nodes/object/ui/routing/object-urls.ts`
 
+## Build Links to the Server from `INFRAHUB_API_SERVER_URL`
+
+Write a link to an address the server answers (`/api/...`, `/docs/...`) as an absolute URL. The
+client-side router receives every path-only link that has no `target`, and it has no route for
+these addresses, so the click requests nothing from the server.
+
+```tsx
+// ✅ Good - an absolute URL is loaded as a full page
+<LinkButton href={`${INFRAHUB_API_SERVER_URL}${provider.authorize_path}`}>
+
+// ❌ Bad - the client-side router receives the path and finds no route
+<LinkButton href={provider.authorize_path}>
+```
+
+A link that opens in a new tab (`target="_blank"`) is loaded by the browser in both forms.
+
 ## Tab Navigation Uses Path Segments
 
 Tabs on detail pages are nested child routes, not query string parameters. Build tab URLs as path segments:
@@ -47,6 +63,24 @@ const url = constructPath(`/objects/${kind}/${id}`, [{ name: "tab", value: "memb
 ```
 
 `getObjectDetailsUrl(kind, id, overrideParams, tabSegment)` accepts an optional fourth argument that appends `/<tabSegment>` to the path.
+
+## Match a location with `matchPath`
+
+To test whether the current location is a route or a page under it, use `matchPath` (or `useMatch`
+in a component) from React Router. Do not compare path strings by hand: a `startsWith` check also
+matches a sibling path that shares the prefix.
+
+```ts
+// ❌ "/objects/Ntp" also matches "/objects/NtpServer"
+pathname.startsWith(itemPath);
+
+// ✅ Matches "/objects/Ntp" and "/objects/Ntp/123", not "/objects/NtpServer"
+matchPath({ path: itemPath, end: false }, pathname) !== null;
+```
+
+Pass a path with no query string or fragment, and exclude an empty path and `/` before the call:
+with `end: false` they match every page. `matchPath` ignores letter case unless the pattern sets
+`caseSensitive: true`.
 
 ## One URL helper per detail-page family
 

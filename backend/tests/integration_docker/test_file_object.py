@@ -8,16 +8,14 @@ import pytest
 import yaml
 from infrahub_sdk.schema.main import NodeSchemaAPI
 from infrahub_sdk.task.models import TaskFilter, TaskState
-from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 
 from tests.helpers.schema import COLOR
+from tests.integration_docker.shared_stack import TestInfrahubSharedStack
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
 CURRENT_DIRECTORY = Path(__file__).parent.resolve()
-
-pytestmark = pytest.mark.shard_b
 
 QUERY_DISPLAY_LABELS = """
 query {
@@ -44,7 +42,7 @@ async def wait_for_all_tasks_to_be_completed(client: InfrahubClient) -> None:
             await sleep(1)
 
 
-class TestFileObjectAndDisplayLabelBackfill(TestInfrahubDockerClient):
+class TestFileObjectAndDisplayLabelBackfill(TestInfrahubSharedStack):
     """File-object behaviors and display-label backfill sharing one stack.
 
     The two groups use disjoint kinds (TestingFileContract/TestingVendor vs TestingColor)
@@ -54,10 +52,6 @@ class TestFileObjectAndDisplayLabelBackfill(TestInfrahubDockerClient):
     only holds while the schema still lacks a display label, before a later test reloads
     it with one and the backfill rewrites existing nodes.
     """
-
-    @pytest.fixture(scope="class")
-    def infrahub_version(self) -> str:
-        return "local"
 
     @pytest.fixture(scope="class")
     def schema_file_contract(self) -> dict:

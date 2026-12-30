@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import operator
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Callable, Generator, Iterator, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, TypedDict, TypeVar
 
 import ujson
 from neo4j.graph import Node as Neo4jNode
@@ -23,8 +23,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
-    from neo4j import Record
-    from typing_extensions import Self
+    from typing import Self
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
@@ -203,48 +202,24 @@ class QueryResult:
         self.permission_score = PermissionLevel.DEFAULT
         self.has_deleted_rels: bool = False
 
-        self.calculate_branch_score()
-        self.calculate_time_score()
-        self.check_rels_status()
+        self._score_relationships()
 
-    def calculate_branch_score(self) -> None:
-        """The branch score is a simple way to order and classify multiple responses for the same branch.
+    def _score_relationships(self) -> None:
+        """Score the relationships of the row, which rank the rows that describe the same element, and flag a deleted one.
 
-        If the branch name is not the default branch it will get a higher score.
+        The branch score adds up the branch levels, so a row from a deeper branch ranks higher. The time score adds 2
+        for each relationship on a branch that has no end time and 1 for one that has, so a current row ranks higher.
         """
-        self.branch_score = 0
-
         for rel in self.get_rels():
             branch_level = rel.get("branch_level", None)
+            if branch_level:
+                self.branch_score += branch_level
 
-            if not branch_level:
-                continue
+            if rel.get("branch", None):
+                self.time_score += 1 if rel.get("to", None) else 2
 
-            self.branch_score += branch_level
-
-    def calculate_time_score(self) -> None:
-        """The time score look into the to and from time all relationships if the 'to' field is not defined."""
-        self.time_score = 0
-
-        for rel in self.get_rels():
-            branch_name = rel.get("branch", None)
-
-            if not branch_name:
-                continue
-
-            to_time = rel.get("to", None)
-
-            if to_time:
-                self.time_score += 1
-            else:
-                self.time_score += 2
-
-    def check_rels_status(self) -> None:
-        """Check if some relationships have the status deleted and update the flag `has_deleted_rels`."""
-        for rel in self.get_rels():
             if rel.get("status", None) == "deleted":
                 self.has_deleted_rels = True
-                return
 
     def _get(self, label: str) -> Neo4jNode | Neo4jRelationship | list[Neo4jNode]:
         if label not in self.labels:
@@ -551,8 +526,7 @@ class Query:
             tmp_query_lines.append("ORDER BY " + ",".join(self.order_by))
 
         # Bound as parameters rather than literals, a zero offset included, so every page of a
-        # paginated query shares one text, and with it one cached plan. A zero limit is no bound,
-        # the same reading `execute()` gives it when choosing how to run.
+        # paginated query shares one text, and with it one cached plan. A zero limit is no bound.
         if offset is not None and self.insert_limit:
             params[PAGINATION_OFFSET_PARAM] = offset
             tmp_query_lines.append(f"SKIP ${PAGINATION_OFFSET_PARAM}")
@@ -652,17 +626,14 @@ class Query:
         rendered = self.render()
 
         if self.type == QueryType.READ:
-            if self.limit or self.offset:
-                results = await db.execute_query(
-                    query=rendered.text,
-                    params=rendered.params,
-                    name=self.name,
-                    context=self.get_context(),
-                    type=self.type,
-                    timeout_seconds=timeout_seconds,
-                )
-            else:
-                results = await self.query_with_size_limit(db=db, timeout_seconds=timeout_seconds)
+            results = await db.execute_query(
+                query=rendered.text,
+                params=rendered.params,
+                name=self.name,
+                context=self.get_context(),
+                type=self.type,
+                timeout_seconds=timeout_seconds,
+            )
 
         elif self.type == QueryType.WRITE:
             results, metadata = await db.execute_query_with_metadata(
@@ -687,32 +658,7 @@ class Query:
 
         return self
 
-    async def query_with_size_limit(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> list[Record]:
-        query_limit = config.SETTINGS.database.query_size_limit
-        offset = 0
-        results: list[Record] = []
-        remaining = True
-        while remaining:
-            rendered = self.render(limit=query_limit, offset=offset)
-            offset_results, metadata = await db.execute_query_with_metadata(
-                query=rendered.text,
-                params=rendered.params,
-                name=self.name,
-                context=self.get_context(),
-                type=self.type,
-                timeout_seconds=timeout_seconds,
-            )
-            if "stats" in metadata:
-                self.stats.add(metadata.get("stats"))
-            results.extend(offset_results)
-            offset += query_limit
-
-            if len(offset_results) < query_limit:
-                remaining = False
-
-        return results
-
-    async def count(self, db: InfrahubDatabase) -> int:
+    async def count(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> int:
         """Count the number of results matching a READ query.
 
         OFFSET and LIMIT are automatically excluded when counting.
@@ -729,7 +675,11 @@ class Query:
             raise ValueError(f"unknown value for {self.type}")
 
         results = await db.execute_query(
-            query=self.get_count_query(), params=self.params, name=f"{self.name}_count", type=QueryType.READ
+            query=self.get_count_query(),
+            params=self.params,
+            name=f"{self.name}_count",
+            type=QueryType.READ,
+            timeout_seconds=timeout_seconds,
         )
 
         if not results and self.raise_error_if_empty:
