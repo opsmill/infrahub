@@ -120,10 +120,18 @@ const sidebars: SidebarsConfig = {
           items: [
             { type: 'doc', id: 'schema/build-your-schema', label: 'Build your schema with AI' },
             { type: 'doc', id: 'schema/create-and-load', label: 'Create and load schema' },
-            { type: 'doc', id: 'schema/stage-a-schema-change', label: 'Stage a schema change' },
-            { type: 'doc', id: 'schema/staged-schema-changes', label: 'Staged schema changes' },
+            { type: 'doc', id: 'schema/migration', label: 'Rename, clear or remove schema elements' },
+            {
+              type: 'category',
+              label: 'Schema changes and migrations',
+              link: { type: 'doc', id: 'schema/schema-changes' }, // hub
+              items: [
+                { type: 'doc', id: 'schema/stage-a-schema-change', label: 'Stage and apply a schema' },
+                { type: 'doc', id: 'schema/view-schema-migrations', label: 'View schema migrations' },
+                { type: 'doc', id: 'schema/recover-a-stopped-apply', label: 'Recover a stopped apply' },
+              ],
+            },
             { type: 'doc', id: 'schema/export', label: 'Export a schema' },
-            { type: 'doc', id: 'schema/migration', label: 'Schema migration' },
             { type: 'doc', id: 'schema/marketplace/index', label: 'Marketplace' },
           ],
         },
@@ -275,6 +283,7 @@ const sidebars: SidebarsConfig = {
           items: [
             'proposed-changes/lifecycle',
             'proposed-changes/review-and-stamp',
+            { type: 'doc', id: 'proposed-changes/review-schema-changes', label: 'Review schema changes' },
             'proposed-changes/resolve-conflict',
           ],
         },
@@ -600,6 +609,7 @@ const sidebars: SidebarsConfig = {
             'reference/schema/groups',
             'reference/schema/validator-migration',
             'reference/schema-validation',
+            { type: 'doc', id: 'reference/schema-changes', label: 'Schema change fields and statuses' },
           ],
         },
         {

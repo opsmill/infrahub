@@ -18,6 +18,15 @@ Multiple reviewers can be assigned to a given proposed change. During the review
 
 This collaborative environment promotes knowledge sharing and improves the overall quality of infrastructure changes through peer review.
 
+## Review schema changes before you approve
+
+When a proposed change modifies the schema, its **Data** tab does not show which migrations the merge would run on the default branch. Open the **Schema Migrations** tab as well, and check two things before you approve:
+
+- whether objects on the default branch would fail a validation, which stops the merge
+- whether the merge would delete data on the default branch, which a passing check does not prevent
+
+[Review the schema changes of a Proposed Change](./review-schema-changes.mdx) describes where to find both.
+
 ## Stamping a proposed change
 
 At the end of the review process, reviewers can "stamp" the proposed change to indicate their approval or rejection.
@@ -38,5 +47,6 @@ For an organizational walkthrough of setting up multi-stage approval, see the [C
 ## Related
 
 - [Proposed Changes](./overview.mdx) — overview and concepts
+- [Review the schema changes of a Proposed Change](./review-schema-changes.mdx) — what the merge would do to the objects on the default branch
 - [Lifecycle and state transitions](./lifecycle.mdx) — how a stamped change transitions to merged
 - [Resolve a proposed-change conflict](./resolve-conflict.mdx) — when conflicts must be resolved before approval

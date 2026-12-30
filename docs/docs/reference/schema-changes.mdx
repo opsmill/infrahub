@@ -1,0 +1,373 @@
+---
+title: Schema change fields and statuses
+---
+
+The GraphQL and REST APIs give the same information about schema changes as the web interface, sometimes under another name. Look up here the API name of a term, the meaning of a status or a field, and the actions that Infrahub refuses. To learn what these terms mean, read [Schema changes and migrations](../schema/schema-changes.mdx).
+
+Send each GraphQL request to the endpoint of the branch that it concerns, such as `/graphql/add-serial`. Every query needs a signed-in account, even when anonymous access is on.
+
+## Terms in the web interface and in the API
+
+| Web interface and documentation | API |
+| --- | --- |
+| Schema revision | A schema change with the status `APPLIED`, identified by its `version` |
+| Failed attempt | A schema change with the status `FAILED` |
+| Staged schema | A schema change with the status `STAGED` |
+| Impact of a staged schema | `impact` of a schema change, with the `impact_type` `STAGED` |
+| Pre-merge schema checks | `InfrahubSchemaChangeBeforeMergeResult`, with the `impact_type` `BEFORE_MERGE` |
+| Run | A step of a schema change, with its `application` |
+| Objects that fail | `failing_nodes` of a validation |
+| Final check of the merge | `final_validations` of a merge application |
+
+## Queries, mutations and endpoints
+
+| Name | Purpose | Permission |
+| --- | --- | --- |
+| `InfrahubSchemaChange(status, ids, limit, offset)` | Lists the schema changes of the branch, the most recent first | Signed-in account |
+| `InfrahubSchemaChangeBeforeMergeResult` | Returns the result of the pre-merge schema checks of the branch | Signed-in account |
+| `InfrahubSchemaChangeMergeApplication(source_branch)` | Returns the last merge of a branch, or `null` when no merge is stored | Signed-in account |
+| `SchemaChangeBeforeMergeResultCalculate` | Runs the pre-merge schema checks | Signed-in account |
+| `SchemaChangeStagedImpactCalculate` | Recalculates the impact of the staged schema | `manage_schema` |
+| `SchemaChangeStagedApply(schema_change_id)` | Applies the staged schema | `manage_schema` |
+| `SchemaChangeStagedDiscard(schema_change_id)` | Discards the staged schema | `manage_schema` |
+| `POST /api/schema/stage` | Stages schema files | `manage_schema` |
+| `GET /api/schema?staged=true` | Returns the schema that the staged schema would produce | Same as without `staged` |
+
+On the default branch, the actions that need `manage_schema` also need `edit_default_branch`.
+
+With both `status` and `ids`, `InfrahubSchemaChange` returns the schema changes that match both. An ID of another branch returns nothing.
+
+## Schema change
+
+| Field | Content |
+| --- | --- |
+| `id` | ID of the schema change |
+| `name` | Version in five digits and summary, such as `00005_infradevice_serial_update`. Without a version, the summary alone |
+| `version` | Position in the history of the branch. `null` unless the status is `APPLIED` |
+| `expected_version` | For a staged schema, the version that it would have if you applied it now |
+| `status` | See [Status of a schema change](#status-of-a-schema-change) |
+| `source` | `USER` for a load, a staged schema, or a change to a dropdown or an enum. `CORE_SCHEMA_UPDATE` for the update of the schema that Infrahub provides, during an upgrade. `UPGRADE` for the schema changes that the first rebase after an upgrade creates |
+| `created_at`, `applied_at` | Time when Infrahub stored the schema change, and time when Infrahub applied it |
+| `parent` | Revision that this one follows |
+| `operations` | Differences between the previous schema and the new one |
+| `steps` | Runs of the schema change |
+| `impact` | Impact of a staged schema. `null` for any other status |
+
+### Status of a schema change
+
+| Status | Meaning |
+| --- | --- |
+| `STAGED` | Stored on the branch and not applied |
+| `RUNNING` | Its migrations are running |
+| `APPLIED` | Part of the schema of the branch |
+| `FAILED` | Stopped on an error. Infrahub restored the previous schema and data |
+
+### Steps and applications
+
+A step is one run of one schema change. Its `application` gives the action that started the run:
+
+| Field of `application` | Values |
+| --- | --- |
+| `type` | `LOAD`, `APPLY` or `MERGE`. No application has the type `REBASE` |
+| `status` | `RUNNING`, `APPLIED`, `REFUSED`, `FAILED` or `ROLLED_BACK` |
+| `at` | Time of the run |
+| `error` | Reason of a refusal or a failure |
+| `source_branch`, `target_branch` | For a merge, the merged branch and the default branch |
+
+The `direction` of a step is `DIRECT` for a load or an apply. In a merge, it is `BRANCH_ON_DEFAULT` for a schema change of the branch that runs on the objects of the default branch, and `DEFAULT_ON_BRANCH` for a schema change of the default branch that runs on the objects of the branch.
+
+| Status of a step | Meaning |
+| --- | --- |
+| `WAITING`, `RUNNING` | Not started, or in progress |
+| `APPLIED` | Completed |
+| `FAILED` | Stopped on an error |
+| `ROLLED_BACK` | Completed, then undone because a later part of the same run failed |
+| `NOT_REACHED` | Not started, because Infrahub refused the run or stopped it earlier |
+| `SKIPPED` | Has no operation to apply |
+| `PASSES`, `WOULD_FAIL` | In an impact or in the pre-merge schema checks: every validation passed, or at least one did not |
+| `CONFLICT` | In the pre-merge schema checks: cannot be applied to the schema of the other branch |
+| `NOT_CHECKED` | In the pre-merge schema checks: follows a step with the status `CONFLICT` |
+
+### Migrations
+
+| Field | Content |
+| --- | --- |
+| `migration_name` | Type of the migration, such as `node.attribute.add` |
+| `path` | Kind, attribute or relationship that the migration updates |
+| `status` | `PLANNED` in an impact. After a run, `WAITING`, `RUNNING`, `APPLIED`, `FAILED`, `ROLLED_BACK`, or `CANCELLED` when the run stopped before the migration started |
+| `errors` | Errors of a failed migration |
+| `kind_counts` | In an impact, one entry for each kind with objects to change. `node_count` is the number of objects. `deleted_count` is the number of objects that the removal of a kind deletes; for any other migration, the number of attribute values or relationships. An empty list means that the migration would change no object |
+| `kind_counts_unknown_reason` | Reason why `kind_counts` is `null`. See [Migrations that Infrahub does not count](#migrations-that-infrahub-does-not-count) |
+| `causes` | Operations that caused the migration, by `position`. The `cause` is `STATED` when your file sets the value that the migration uses, and `DERIVED` when Infrahub calculates it from your file. An empty list means that Infrahub recorded no cause |
+
+In the pre-merge schema checks, the `kind_counts` of a step whose `direction` is `BRANCH_ON_DEFAULT` cover only the objects created on the default branch since the branch was created or last rebased. The [data changes of the branch](../proposed-changes/review-schema-changes.mdx#find-the-data-that-the-merge-would-delete) cover the older objects. Two kinds of migration count every object instead: the removal of a relationship, and a change to data whose [`branch` setting](../schema/branch-awareness.mdx) is `agnostic` or `local`.
+
+To list the migrations of one operation, query `migrations` on the operation.
+
+### Validations
+
+| Field | Content |
+| --- | --- |
+| `constraint_name` | Constraint that Infrahub validated, such as `attribute.optional.update` |
+| `path` | Kind, attribute or relationship that the constraint applies to |
+| `result` | `PASSED`, `FAILED`, or `ERROR` when the validation could not run |
+| `error` | Reason of an `ERROR` |
+| `causes` | Operations that caused the validation, as for a migration |
+| `failing_nodes` | Objects that do not meet the constraint |
+
+Infrahub stores at most 1,000 failing objects for each validation. In `failing_nodes`:
+
+- `total` is the number of objects that fail, including those that Infrahub does not store.
+- `count` is the number of objects that you can read on all pages.
+- `hidden_count` is the number of stored objects that are not listed: you cannot view their kind, they no longer exist, or their kind is no longer in the schema.
+
+### Number of entries on each page
+
+| List | Default | Maximum |
+| --- | --- | --- |
+| Schema changes | 10 | 50 |
+| `steps` | 10 | 50 |
+| `operations`, `migrations`, `validations`, `data_validations`, `final_validations` | 50 | 500 |
+| `failing_nodes` | 10 | 100 |
+
+Use `limit` to change the number of entries, and `offset` to read the next page. `count` covers all pages.
+
+## Fields of an impact
+
+| Field | Content |
+| --- | --- |
+| `status` | See [Status of a calculation](#status-of-a-calculation) |
+| `stage` | What a running calculation is doing |
+| `error` | Why the calculation failed |
+| `task_id` | Task that calculates the impact. `null` when Infrahub could not start it |
+| `calculated_at` | Time when the calculation started to read the branch |
+| `out_of_date` | `true` when the schema of the branch changed, or the branch was rebased, after the calculation |
+| `data_changed` | See [Changes that set `data_changed`](#changes-that-set-data_changed) |
+| `invalid_operations` | Operations that no longer fit the schema of the branch. See [Operations that no longer fit the schema](#operations-that-no-longer-fit-the-schema) |
+| `schema_error` | Error of the resulting schema, when each operation fits but the result is not valid |
+| `steps` | One step, with the validations and the migrations. Empty when `invalid_operations` or `schema_error` has a value |
+
+`out_of_date` and `data_changed` are `null` until the status is `DONE`.
+
+### Status of a calculation
+
+These statuses apply to the impact of a staged schema and to the pre-merge schema checks.
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `WAITING` | No worker has started the calculation | Query again. If it stays `WAITING`, request the calculation again |
+| `RUNNING` | A worker is calculating | Query again. A calculation can take more than 30 minutes. If the worker of a staged impact stopped, the impact stays `RUNNING`: request it again. For the pre-merge schema checks, the status becomes `FAILED` |
+| `DONE` | The calculation finished | Read the result. `DONE` does not mean that the validations passed |
+| `FAILED` | The calculation stopped on an error | Read `error` and the log of the task, then request it again |
+
+When the worker of a staged impact stopped, the new calculation can take up to 30 minutes to start.
+
+### Changes that set `data_changed`
+
+| Result | `data_changed` is `true` when an object was created, changed or deleted after `calculated_at` |
+| --- | --- |
+| Impact of a staged schema | On the branch, if a validation or a migration of the impact names its kind, or a generic that its kind inherits from. Changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx) count. Changes on the default branch, and changes to a peer of another kind, do not |
+| Pre-merge schema checks | On the branch or on the default branch, for any kind. Changes to [branch-agnostic or branch-local data](../schema/branch-awareness.mdx) do not count, because a merge does not copy them. A schema change counts, because Infrahub stores the schema as objects |
+
+Infrahub reads at most 200,000 of the changes stored after `calculated_at`, on all branches. One edit can store several changes. If more were stored, and none of those that Infrahub read is relevant, `data_changed` is `null`: Infrahub cannot tell whether the data changed. Calculate again in this case too.
+
+### Operations that no longer fit the schema
+
+Each entry of `invalid_operations` has the `position` of the operation, the `reason`, and the `current_value` on the branch:
+
+| `reason` | Situation | `current_value` |
+| --- | --- | --- |
+| `ELEMENT_REMOVED` | The kind, attribute, relationship or property that the operation changes is no longer on the branch, or was renamed | `null` |
+| `VALUE_CHANGED` | The property that the operation changes has another value than when you staged the file | Value on the branch |
+| `ELEMENT_EXISTS` | The kind, attribute or relationship that the operation adds, or the new name of a kind that it renames, is already on the branch | Definition on the branch |
+
+For example, you staged `Serial number` as the label of `serial`, and a colleague then loaded the label `S/N` on the branch:
+
+```json
+{ "position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N" }
+```
+
+### Migrations that Infrahub does not count
+
+Infrahub counts each migration on the data as it is before any migration runs. When an earlier change affects which objects a migration selects, the count would be wrong. Infrahub then returns `null` and one of these reasons:
+
+| Reason | An earlier change |
+| --- | --- |
+| `KIND_RENAMED` | Renames the kind of the migration, or a kind that inherits from its generic |
+| `KIND_REMOVED` | Removes a kind that the migration updates, or the peer of a relationship that the migration removes |
+| `ATTRIBUTE_RENAMED` | Renames an attribute that the migration uses, or any attribute of the kind when the migration updates the whole kind |
+| `ATTRIBUTE_ADDED_OR_REMOVED` | Adds or removes an attribute that the migration selects by name |
+| `INHERITANCE_CHANGED` | Changes which generics a kind of the migration inherits from |
+
+The other migrations keep their counts.
+
+## Result of the pre-merge schema checks
+
+The result has the fields of an impact, with these differences:
+
+| Field | Content |
+| --- | --- |
+| `out_of_date` | `true` when the schema of either branch changed, the branch was rebased, a schema was staged or discarded on it, or another side was chosen for a schema conflict |
+| `refusals` | Reasons to refuse the whole merge, such as a staged schema |
+| `steps` | One step for each schema change that the merge would apply, in order |
+| `data_validations` | Constraints that the data changes of the branch must meet, such as a unique name |
+| `merge_application` | Last attempt to merge the branch, with its `error` and its `final_validations` |
+
+The query returns `null` on the default branch, and on a branch that was never checked. To view a failing object, you need permission to view its kind on both branches.
+
+`left_out_operations` of a step lists the operations that the merge would skip:
+
+| Reason | Situation |
+| --- | --- |
+| `ALREADY_EXISTS_ON_BRANCH`, `ALREADY_EXISTS_ON_DEFAULT_BRANCH` | The other branch already has the element |
+| `ALREADY_REMOVED_ON_BRANCH`, `ALREADY_REMOVED_ON_DEFAULT_BRANCH` | The other branch already removed the element |
+| `REMOVED_ON_BRANCH`, `REMOVED_ON_DEFAULT_BRANCH` | The named branch removed the element that the operation changes |
+| `ADDED_AND_REMOVED_ON_BRANCH`, `ADDED_AND_REMOVED_ON_DEFAULT_BRANCH` | The named branch added the element and then removed it |
+| `CONFLICT_RESOLVED_FOR_BRANCH`, `CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH` | The named branch was chosen for the conflict on this value |
+| `INCLUDED_IN_ADDITION` | The same branch added the element and then renamed it. The merge adds the element with its last name |
+
+## Response to a staging request
+
+`POST /api/schema/stage` answers with HTTP 202 and these fields:
+
+| Field | Content |
+| --- | --- |
+| `schema_change_id` | ID of the staged schema. `null` when the files change nothing on the branch |
+| `task_id` | Task that calculates the impact. `null` when the files change nothing, or when Infrahub could not start the calculation. In the second case, the impact is `FAILED`: recalculate it |
+| `diff` | Kinds, attributes and relationships that the files add, change or remove |
+| `warnings` | Warnings about the files, the same as for a schema load |
+
+```json
+{
+  "schema_change_id": "18a9c2f4-6d0b-7e31-9a52-c51ae276e246",
+  "task_id": "0c6d1b9e-52a7-4f3e-8d77-2b1f0a4c9e15",
+  "diff": {
+    "added": {},
+    "changed": {
+      "InfraDevice": {
+        "added": {},
+        "changed": {
+          "attributes": {
+            "added": { "asset_tag": null },
+            "changed": { "serial": { "added": {}, "changed": { "optional": null }, "removed": {} } },
+            "removed": {}
+          }
+        },
+        "removed": {}
+      }
+    },
+    "removed": {}
+  },
+  "warnings": []
+}
+```
+
+If the request returns a server error, Infrahub may have stored the staged schema with an impact that stays `WAITING`. Query the staged schema, and recalculate its impact.
+
+If Infrahub answers with HTTP 422 and an error that asks you to report it, Infrahub could not convert the changes into operations. The error is in Infrahub, not in your files, and the previous staged schema stays on the branch.
+
+## Read a staged schema through the REST API
+
+Add `staged=true` to one of these endpoints:
+
+| Endpoint | Response with `staged=true` |
+| --- | --- |
+| `GET /api/schema` | Every kind |
+| `GET /api/schema/summary` | The hashes of the schema |
+| `GET /api/schema/{schema_kind}` | One kind |
+
+`GET /api/schema/export` and `GET /api/schema/json_schema/{schema_kind}` ignore `staged` and return the current schema.
+
+The response differs from the schema after the apply in these ways:
+
+- An added kind, attribute or relationship has `"id": null`.
+- The `main` hash, and the hash of each kind that is new or that gains an element, are different, because they include the IDs.
+- The order of attributes and relationships can be different. Find them by `name`, and sort them by `order_weight`.
+- For a kind that the staged schema removes, `GET /api/schema/{schema_kind}` returns HTTP 422. After the apply, the same request returns the definition from the default branch, if the default branch has the kind.
+
+A removed kind is not in the response, and neither are its Profile and its Object Template. The first request after the schema changed takes longer, because Infrahub builds the schema.
+
+| Status | Situation |
+| --- | --- |
+| 404 | The branch has no staged schema |
+| 422 | The kind that you request is not in the resulting schema |
+| 422 | An apply is running, or its worker stopped |
+| 422 | An operation no longer fits the schema of the branch. The response has one error for each operation, with `position`, `reason` in lowercase and `current_value` in `extensions` |
+| 422 | The resulting schema is not valid |
+
+In the last two cases, stage the file again or discard the staged schema.
+
+## When Infrahub refuses to stage, recalculate, apply or discard
+
+| Situation | Stage, recalculate, apply | Discard |
+| --- | --- | --- |
+| The branch is merged | Refused | Refused |
+| The branch needs a rebase | Refused | Accepted |
+| A merge is running, or a failed merge waits for its recovery, and the branch is the merged branch or the default branch | Refused | Accepted |
+| An apply is running on the branch, or its worker stopped | Refused | Refused |
+
+After a failed merge, an administrator [recovers the merge](../branches/merge.mdx#recovering-the-failed-merge). After a stopped apply, an administrator [recovers the apply](../schema/recover-a-stopped-apply.mdx).
+
+To recalculate, apply or discard, the branch must have a staged schema. To apply or discard, `schema_change_id` must be the ID of the schema that is staged now. If a colleague staged other files after your review, Infrahub refuses the request.
+
+Infrahub checks these conditions again when the apply starts. If one of them changed since your request, the task fails and its log gives the reason. Infrahub does not record such a refusal on the staged schema.
+
+### Actions that wait while an apply runs
+
+These actions wait on every branch until the apply ends:
+
+- A schema load, including the import from a Git repository, and a staging request
+- A change to a dropdown or an enum
+- The creation of a number pool with an allocation scope
+- A rebase
+- A merge into the default branch. While it waits, Infrahub refuses writes to the default branch and to the branch that it merges
+
+You cannot delete the branch of a running apply.
+
+## Actions refused while a branch has a staged schema
+
+The impact describes the schema that the branch had when Infrahub calculated it. Infrahub therefore refuses actions that would change this schema, unless you force them:
+
+| Action | How to force it |
+| --- | --- |
+| Merge the branch, directly or through a Proposed Change | You cannot force it. Apply or discard the staged schema first |
+| `infrahubctl schema load` | `--force` |
+| `POST /api/schema/load` | `force=true` as a query parameter |
+| `client.schema.load` in the Python SDK | `force=True` |
+| `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd` and `SchemaEnumRemove` | `force: true` |
+| Add or remove a dropdown choice or an enum value in the web interface | You cannot force it in the web interface. Use the API |
+
+The error names the branch, and says nothing about the content of the staged schema. A schema load, or a change to a dropdown or an enum, returns:
+
+```text
+A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to true.
+```
+
+A merge of the branch returns:
+
+```text
+A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the branch.
+```
+
+On a Proposed Change, **Merge** is unavailable, and its tooltip asks you to apply or discard the staged schema. If someone stages a schema after you request the merge, the merge fails when it starts, and the branch and the Proposed Change stay open.
+
+Infrahub accepts these actions without `force`: a load that changes nothing, the import of schema files from a Git repository, a rebase of the branch, and the merge of another branch into a default branch that has a staged schema.
+
+After a forced action, the schema stays staged. If the action changed the schema of the branch, the impact is out of date.
+
+## Events
+
+| Event | Sent when |
+| --- | --- |
+| `infrahub.schema_change.staged` | Infrahub stores a staged schema |
+| `infrahub.schema_change.applied` | An apply succeeds. The event `infrahub.schema.updated` is its child |
+| `infrahub.schema_change.discarded` | A user discards a staged schema |
+
+Each event has the ID of the schema change. Webhooks also receive the version and the hash of the applied schema, which the events query of the GraphQL API does not return. If Infrahub cannot send the event of an apply, the apply still succeeds, and the log of its task contains the error. [Schema events](./infrahub-events/schema.mdx) describes their content.
+
+## Related
+
+- [Stage and apply a schema](../schema/stage-a-schema-change.mdx) — Review the impact of a schema file, then apply it or discard it
+- [View schema migrations](../schema/view-schema-migrations.mdx) — Read the history of a branch in the web interface
+- [Review the schema changes of a Proposed Change](../proposed-changes/review-schema-changes.mdx) — Find the objects on which a merge would fail
+- [Validators and migrations](./schema/validator-migration.mdx) — Which change to a schema property needs a validation or a migration

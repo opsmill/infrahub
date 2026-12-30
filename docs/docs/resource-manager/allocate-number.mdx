@@ -187,7 +187,7 @@ Changing the ranges of the <pool> pool to <ranges> would leave numbers it tracks
 
 The ranges of a pool that a schema declares can only be changed in the schema, as described in [Number pools](../schema/number-pool.mdx#number-ranges).
 
-While the pool exists, Infrahub refuses a schema change that renames its kind or the attribute it allocates, as described in [Schema migration](../schema/migration.mdx#number-pool).
+While the pool exists, Infrahub refuses a schema change that renames its kind or the attribute it allocates, as described in [Rename, clear or remove schema elements](../schema/migration.mdx#number-pool).
 
 ## Pools for the same unique attribute {#pools-on-a-unique-attribute}
 
@@ -204,7 +204,7 @@ The message lists each overlapping pair of ranges by its bounds, for example `15
 - **Attributes that are not unique**: the ranges of their pools can overlap, and each of those pools can allocate a number that another one has already allocated.
 - **Branches**: a pool allocates numbers on every branch, so Infrahub treats the attribute as unique when it is unique in the schema of the branch you work on or in the schema of the default branch.
 - **Generics**: Infrahub compares only the pools created for the same kind. A pool created for a generic and a pool created for a kind that inherits from it are not compared.
-- **Schema changes**: Infrahub refuses a schema change that sets `unique: true` on the attribute while the ranges of two of its pools overlap, as described in [Schema migration](../schema/migration.mdx#number-pool).
+- **Schema changes**: Infrahub refuses a schema change that sets `unique: true` on the attribute while the ranges of two of its pools overlap, as described in [Rename, clear or remove schema elements](../schema/migration.mdx#number-pool).
 
 Infrahub checks ranges only when you save them, so pools whose ranges overlapped before Infrahub 1.12 still overlap. To separate them, see [Separate pools that overlap on a unique attribute](../release-notes/deprecation-guides/number-pool-ranges.mdx#separate-pools-that-overlap-on-a-unique-attribute).
 

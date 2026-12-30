@@ -1,0 +1,112 @@
+---
+title: View schema migrations
+---
+
+The history of a branch lists each schema change that was applied to it, with the migrations that ran and the errors they returned. Open it to check what a schema load did to your objects, to find out why a load failed, or to find when an attribute was added or removed.
+
+## Open the history of a branch
+
+You need to be signed in. Open the history in one of these places:
+
+- **Schema > Schema Migrations** shows the history of the branch that you selected.
+- The **Schema Migrations** tab of a branch shows the history of that branch. You can also select **View Schema Migrations** on its **Details** tab.
+- The **Schema Migrations** tab of a Proposed Change shows the revisions of its source branch. It does not list failed attempts.
+
+The most recent schema change is first, and it is already open. Each applied schema change is a revision with a five-digit version, such as `00005`. A load that failed shows **Failed attempt** instead of a version. Use **Newer** and **Older** to move from one revision to the next; they skip failed attempts.
+
+A schema that is staged but not applied is not in the history. To review it, open [**Schema > Staged Schema**](./stage-a-schema-change.mdx#review-the-impact).
+
+## Read a revision
+
+Select a revision to view its details, from top to bottom:
+
+- **The summary** gives the branch and the time of the change, its source, and the revision that it follows.
+- **The operations** are the differences between the previous schema and the new one. Those that failed come first, then those that deleted data, then those that changed data. Expand an operation to view its schema diff and the migrations that it caused.
+- **The runs** list each time Infrahub ran the change: a load, an apply or a merge. Each run lists its migrations, with the kind or attribute that each one updated, its status and its errors.
+
+This revision is on `main`, after the merge of the branch `add-serial`:
+
+![Revision 00002 on main: a summary that says it was applied, two operations on InfraDevice, and one run named Merge of add-serial into main with two applied migrations](../media/topics/schema-changes/revision-after-merge.png)
+
+For example, a revision that adds `asset_tag` to `InfraDevice` has one operation. Its migration is **Add attribute**, and its status is **Applied** once every existing device has the attribute.
+
+Some migrations have the tag **Derived**. Infrahub adds such a migration because your change has a consequence that your file does not state. For example, when you make an attribute unique, Infrahub also updates the uniqueness constraints of the kind.
+
+## Find out why a schema load failed
+
+A load can fail in two ways, and you find the reason in a different place for each.
+
+**Infrahub refused the load.** The file was not valid, or some objects did not meet a new constraint. Infrahub returns the reason as the response to the load, and the history shows nothing, because no migration started. [Find the change that caused a failed validation](./create-and-load.mdx#find-the-change-that-caused-a-failed-validation) explains how to read this message.
+
+**The load started and then stopped on an error.** The history shows **Failed attempt** at the time of the load. Infrahub restored the previous schema and data. To find the cause:
+
+1. Select the failed attempt, and read its error.
+2. Select **View the failed run**, and look for the migration with the status **Failed**. Its error names what went wrong.
+3. Correct the cause, and load the file again. The new revision appears above the failed attempt.
+
+For a schema that you staged, open **Schema > Staged Schema** instead. It lists the attempts to apply it that Infrahub refused or that failed.
+
+## View what a rebase or a merge ran
+
+### After a merge
+
+Open the history of the default branch. A merge adds a copy of each schema change that it applied from the merged branch, and the run of each copy is named after the merge, such as **Merge of add-serial into main**. Its migrations are those that ran on the objects of the default branch.
+
+A copy has a new version number. The versions on the default branch continue from its own last revision, so revision `00005` of your branch can become `00008` on `main`. Compare the titles of two revisions, not their numbers, to find the same change on both branches.
+
+If the default branch also changed its schema while you worked on the branch, the merge ran those changes on the objects of your branch. Open one of these revisions on the default branch: it lists the merge as another run.
+
+When a merge was refused or failed, open the **Schema Migrations** tab of its branch. The line about the last merge gives the reason, and **Details** shows how far the merge went. For a refused merge, the details do not name the objects that failed: [run the pre-merge schema checks](../proposed-changes/review-schema-changes.mdx#find-where-the-merge-would-stop) to find them. [When a merge fails after its first write](../branches/merge.mdx#when-the-merge-fails-after-its-first-write) describes what Infrahub restores.
+
+### After a rebase
+
+A rebase adds no revision and no run to the history, except the [first rebase after an upgrade](../branches/rebase.mdx#how-rebase-works) of a branch whose schema changes Infrahub did not store. To find out whether its migrations succeeded, open the task `Rebase branch <name>` in the **Tasks** tab of the branch.
+
+After a rebase, a revision of your branch can have the same number as a revision of the default branch. They are two different schema changes. If the default branch renamed a kind, an attribute or a relationship, the operations of your branch show the new name.
+
+## Query the history through the API
+
+Query `InfrahubSchemaChange` on the GraphQL endpoint of a branch, for example `/graphql/add-serial`, to archive the history or to check it in a script. This query returns the applied and failed schema changes, the most recent first:
+
+```graphql title="List the schema changes of a branch"
+query SchemaHistory {
+  InfrahubSchemaChange(status: [APPLIED, FAILED], limit: 10) {
+    count
+    edges {
+      node {
+        id
+        name
+        status
+        applied_at
+        steps {
+          edges {
+            node {
+              status
+              error
+              application { type at }
+              migrations {
+                count
+                edges { node { migration_name path status errors } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+`name` is the version and the title of the revision, such as `00005_infradevice_asset_tag_add`. Each step is one run, and `application.type` is `LOAD`, `APPLY` or `MERGE`. To read one schema change, replace the `status` filter with `ids: ["<id>"]`. The query returns 10 schema changes by default and 50 at most; use `offset` to read the next ones. [Schema change fields and statuses](../reference/schema-changes.mdx) describes the other fields.
+
+## Next
+
+- [Stage and apply a schema](./stage-a-schema-change.mdx) — Review the effect of a change on your objects before you apply it
+- [Recover a stopped apply](./recover-a-stopped-apply.mdx) — Unblock a branch when an apply neither ends nor fails
+- [Review the schema changes of a Proposed Change](../proposed-changes/review-schema-changes.mdx) — Find what a merge would do before you run it
+
+## Related
+
+- [Schema changes and migrations](./schema-changes.mdx) — What an operation, a validation, a migration and a revision are
+- [Merge a branch](../branches/merge.mdx#schema-changes-at-merge) — The order in which a merge applies schema changes
+- [Tasks](../deploy-manage/run-observe/tasks.mdx) — The task and the log of a load, an apply, a rebase or a merge

@@ -12,28 +12,28 @@ Infrahub implements a **"latest-value wins"** merge strategy that optimizes for 
 
 When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff and checks the current state of both branches. Data can change after the Proposed Change ran its checks.
 
-Infrahub checks for a staged schema change first. It then reports schema changes it cannot apply together with any changes to renamed fields or kinds that it found. Only a merge that passes these checks proceeds to data conflicts and then validation.
+Infrahub checks for a staged schema first. It then reports schema changes it cannot apply together with any changes to renamed fields or kinds that it found. Only a merge that passes these checks proceeds to data conflicts and then validation.
 
 A merge changes the default branch only when all of the following conditions hold. Infrahub checks them in this order.
 
-1. The branch holds no [staged schema change](../schema/stage-a-schema-change.mdx); see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch). Infrahub also checks this when it receives the merge request, before the merge starts.
+1. The branch has no [staged schema](../schema/stage-a-schema-change.mdx#what-keeps-or-deletes-a-staged-schema). Infrahub also checks this when it receives the merge request, before the merge starts.
 2. Each schema change made on the branch or on the default branch since the branch was created or last rebased can be applied to the schema of the other branch; see [Schema changes that a merge refuses](#schema-changes-that-a-merge-refuses).
 3. Neither branch changed a value of an attribute or a relationship that the other branch renamed; see [Values changed on a renamed attribute or relationship](#values-changed-on-a-renamed-attribute-or-relationship). Neither branch changed an object of a kind that the other branch renamed in a way that the merge cannot apply to the renamed kind; see [Objects changed of a renamed kind](#objects-changed-of-a-renamed-kind).
 4. No conflict blocks the merge. For a Proposed Change, a conflict blocks it when no branch is selected for it, or when it is a delete-versus-modify conflict, which no choice of side can clear. For a direct merge, every conflict blocks it.
 5. The objects that the merge would produce comply with each schema change made on the branch; see [Objects that do not comply with a schema change of the branch](#objects-that-do-not-comply-with-a-schema-change-of-the-branch).
 6. The data changes of the branch comply with the constraints of the schema, for example no duplicate value in a unique attribute.
 
-A refused merge leaves the branch open and the schema and data of both branches unchanged. A staged schema change stops the merge before Infrahub creates a [merge application](#view-what-a-merge-ran).
+A refused merge leaves the branch open and the schema and data of both branches unchanged. A staged schema stops the merge before Infrahub creates a [merge application](#view-what-a-merge-ran).
 
-Infrahub checks data constraints even if a step validation fails. When validation finishes and blocks the merge, Infrahub counts the planned migrations and saves a complete [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. If Infrahub cannot save the details, the refusal tells you to run the checks again. A merge that passes validation or stops before validation leaves the result from the checks unchanged.
+Infrahub checks data constraints even if a step validation fails. When validation finishes and blocks the merge, Infrahub counts the planned migrations and saves a complete [pre-merge result](../proposed-changes/review-schema-changes.mdx) on the source branch. If Infrahub cannot save the details, the refusal tells you to run the checks again. A merge that passes validation or stops before validation leaves the result from the checks unchanged.
 
-While an apply of a staged schema change runs, on any branch, the merge waits before it takes the global graph lock, and writes to the branch and to the default branch stay blocked while it waits. See [Apply the staged schema change](../schema/stage-a-schema-change.mdx#apply-the-staged-schema-change).
+While an apply of a staged schema runs, on any branch, the merge waits before it takes the global graph lock, and writes to the branch and to the default branch stay blocked while it waits. See [Actions that wait while an apply runs](../reference/schema-changes.mdx#actions-that-wait-while-an-apply-runs).
 
 A merge is not one database transaction. It either completes or is rolled back. If the merge is interrupted, for example because the worker running it stops, or cannot be rolled back, Infrahub marks the branch `MERGE_FAILED` until an administrator runs `infrahub recover merge`; see [When a merge fails](#when-a-merge-fails).
 
 ## Schema changes at merge
 
-Infrahub records each schema load, each change to the choices of a dropdown or enum attribute, and each apply of a staged schema change, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
+Infrahub records each schema load, each change to the choices of a dropdown or enum attribute, and each apply of a staged schema, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
 
 After it writes the data changes of the branch to the default branch, Infrahub:
 
@@ -106,7 +106,7 @@ Schema change 'infrainterface_speed_update' (version 3): The validation attribut
 Fix the objects that fail these validations, and merge again.
 ```
 
-The merge message omits the objects and their values. If the message says that Infrahub could not save the details, run the pre-merge checks again. To find the objects, read `failing_nodes` for the failed validation in the [pre-merge result](../proposed-changes/overview.mdx#pre-merge-schema-checks) on the source branch. Change or delete the objects that do not comply, or change the schema on the branch, then merge again.
+The merge message omits the objects and their values. If the message says that Infrahub could not save the details, run the pre-merge checks again. To find the objects, open the **Schema Migrations** tab of the branch or of its Proposed Change, and [find where the merge would stop](../proposed-changes/review-schema-changes.mdx#find-where-the-merge-would-stop). Change or delete the objects that do not comply, or change the schema on the branch, then merge again.
 
 The schema changes of the default branch are not validated before the merge writes. Infrahub checks them after the last schema change, with the schema changes of the branch.
 
@@ -124,7 +124,14 @@ When the rollback does not complete, Infrahub marks the branch `MERGE_FAILED`, a
 
 ### View what a merge ran
 
-A merge application on the default branch records the status of a merge attempt, its planned schema steps and the results of any final validations. Query the latest merge application of a branch with `InfrahubSchemaChangeMergeApplication`. The query needs an authenticated account, and it returns the merge application of a merged branch after the branch is deleted:
+After a successful merge, select the default branch and open **Schema > Schema Migrations**. The merge added a revision for each schema change that it applied from the branch, and each revision lists the migrations that ran. The revisions have new version numbers; [View what a rebase or a merge ran](../schema/view-schema-migrations.mdx#view-what-a-rebase-or-a-merge-ran) explains how to find yours.
+
+If the merge was refused or failed, open the **Schema Migrations** tab of the branch, and select **Details** next to the last merge:
+
+- After a refused merge, the details show the error with the number of objects that failed, but not their names. To find these objects, [run the pre-merge schema checks](../proposed-changes/review-schema-changes.mdx#find-where-the-merge-would-stop).
+- After a merge that Infrahub rolled back, the details show the error, the schema changes that ran before it, and the objects that failed the final check.
+
+To read the same information through the API, query the merge application of the branch with `InfrahubSchemaChangeMergeApplication`. A merge application records the status of a merge attempt, its planned schema steps and the results of any final validations. The query needs an authenticated account, and it returns the merge application of a merged branch after the branch is deleted:
 
 ```graphql title="View the merge of a branch"
 query MergeOfBranch {
@@ -330,7 +337,7 @@ By default, recovery acts only on a merge whose worker is confirmed dead. A merg
 - [Branches](./overview.mdx) — branch lifecycle and concepts
 - [Proposed Changes](../proposed-changes/overview.mdx) — the recommended path for merging
 - [Resolve conflicts](./resolve-conflicts.mdx) — handle conflicts before or during merge
-- [`infrahub recover`](../reference/infrahub-cli/infrahub-recover.mdx) — CLI reference for recovering a failed merge or a stopped apply of a staged schema change
+- [`infrahub recover`](../reference/infrahub-cli/infrahub-recover.mdx) — CLI reference for recovering a failed merge or a stopped apply of a staged schema
 - [Error catalogue](../reference/error-catalogue.mdx) — the full `MERGE_IN_PROGRESS` and `MERGE_RECOVERY_REQUIRED` contracts
 - [Rebase a branch](./rebase.mdx) — keep your branch up-to-date before merging
 - [Delete a branch](./delete.mdx) — what happens after merging
