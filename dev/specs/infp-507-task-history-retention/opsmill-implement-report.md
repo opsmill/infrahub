@@ -230,7 +230,7 @@ cubic findings on PR 1 and PR 2 (16 in total) were all fixed or recorded as know
    - Since 28 Oct (PR 5), `infrahub tasks background-services` exits with code 1 when a `CONFIG_FILE` given on the command line does not exist, so the chart must not pass one that names a file it does not mount. The chart should also pass `INFRAHUB_PRODUCTION` and `INFRAHUB_LOG_LEVEL` to the background services deployment, as to the other Infrahub containers. Whether opsmill/infrahub-helm#100 does both is not known.
 
    The Enterprise sizing presets run the background services in their own pod, so the hourly deletion does not run there until this chart PR ships.
-4. **`infrahub-taskmanager` (T063)**: [opsmill/infrahub-backup#179](https://github.com/opsmill/infrahub-backup/pull/179)keeps the legacy behavior on 1.12 and directs operators to the native command on 1.13 without deleting any runs.
+4. **`infrahub-taskmanager` (T063)**: [opsmill/infrahub-backup#179](https://github.com/opsmill/infrahub-backup/pull/179), a draft, makes the maintenance tool run `flush flow-runs` without a number of days on 1.13; without it, the tool fails on 1.13. It can ship before 1.13.
 5. **Private-tests evidence** (T021-T024, T037, T038, T046, then T057 on the release candidate): run it in a separate session in opsmill/infrahub-private-tests, and attach the results to the PRs and to INFP-507.
 6. **Update the Notion design doc for the decisions made here**:
    - the 365-day maximum;
@@ -354,3 +354,7 @@ This entry supersedes:
   until, and at least 180 days before until; a query by ids or parent__ids has no default start".
 
 The body above is kept as written.
+
+## Erratum for 30 December 2026
+
+The standalone tool in T063 keeps its legacy behavior on 1.12. On 1.13 it directs operators to the native command and exits without deleting runs. The native command accepts `--days-to-keep` for one cleanup and asks for confirmation if the period is shorter than the configured retention.

@@ -4,7 +4,7 @@ If you upgrade from a version that kept task history indefinitely, decide how mu
 
 To keep 90 days of history, for example, set `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=90d` on every Infrahub container, like the other [task manager settings](../../deploy-manage/run-observe/tasks.mdx#task-manager-settings). Check the [retention settings](../../deploy-manage/run-observe/tasks.mdx#set-the-retention) for overrides.
 
-If you run `infrahub tasks flush flow-runs` from a script, remove `--batch-size`. Omit `--days-to-keep` to use the configured retention. A [one-time override](../../deploy-manage/run-observe/tasks.mdx#delete-old-task-runs-and-get-disk-space-back) that shortens retention now requires confirmation.
+If you run `infrahub tasks flush flow-runs` from a script, remove `--batch-size`. Omit `--days-to-keep` to use the configured retention. For a [one-time override](../../deploy-manage/run-observe/tasks.mdx#delete-old-task-runs-and-get-disk-space-back), `--days-to-keep` now accepts 1 to 365 whole days. Infrahub counts from when each run finished. Earlier versions counted from when it started. Shortening retention requires confirmation.
 
 ## Defer cleanup
 

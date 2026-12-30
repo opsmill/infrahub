@@ -440,10 +440,14 @@ async def test_declining_shorter_retention_stops_before_starting_a_job() -> None
     ]
 
 
-async def test_confirmation_and_rewrite_stay_with_the_override_on_retry() -> None:
+@pytest.mark.usefixtures("prefect_client_without_retries")
+@pytest.mark.parametrize("interruption", [running_elsewhere(), unreachable()], ids=["busy", "lost_response"])
+async def test_confirmation_and_rewrite_stay_with_the_override_on_retry(
+    interruption: httpx.Response | httpx.TransportError,
+) -> None:
     prompt = "The task manager keeps 30 days. Keep only 7 days?"
     task_manager = ScriptedTaskManager(
-        responses=[httpx.Response(428, json={"detail": prompt}), running_elsewhere(), started(state="completed")]
+        responses=[httpx.Response(428, json={"detail": prompt}), interruption, started(state="completed")]
     )
     prompts: list[str] = []
 

@@ -153,11 +153,14 @@ async def run_task_history_cleanup(
         except _ConfirmationRequiredError as exc:
             if days_to_keep is None or body.confirm_shorter_retention or confirm is None:
                 raise
-            if not confirm(exc.message):
+            if not await asyncio.to_thread(confirm, exc.message):
                 raise TaskHistoryCleanupError(
                     message="Shorter retention was not confirmed. Cleanup cancelled."
                 ) from exc
             body.confirm_shorter_retention = True
+            # The task manager answered. A lost response to the confirmed start may leave a running cleanup.
+            answered = True
+            last_seen = clock()
             continue
         except (httpx.TransportError, PrefectHTTPStatusError) as exc:
             unreachable = isinstance(exc, httpx.TransportError) or exc.response.status_code in UNREACHABLE_STATUSES
