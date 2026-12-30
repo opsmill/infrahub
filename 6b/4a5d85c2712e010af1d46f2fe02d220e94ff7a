@@ -1,0 +1,45 @@
+backend/infrahub/core/migrations/schema/attribute_supports_generated_schema.py
+  s_9197b5bb24a0dd::t_88b9be70c14e7c 4-6,20,21-24,29-38,41-49,52-53,57-60,83,86,103,106,152
+backend/infrahub/core/migrations/schema/node_uniqueness_constraints_update.py
+  s_9197b5bb24a0dd::t_88b9be70c14e7c 4-6,23,30,37-62,64,69,81,83
+dev/knowledge/backend/ownership.md
+  s_9197b5bb24a0dd::t_a9d47fff3679ae 354
+  s_9197b5bb24a0dd::t_44340ba04b7856 364-366
+dev/knowledge/backend/schema-change-recording.md
+  s_9197b5bb24a0dd::t_a9d47fff3679ae 164-165,168-170
+  s_9197b5bb24a0dd::t_0593b58cad6e32 204-206
+  s_9197b5bb24a0dd::t_8bc61540f4df69 203,207-211
+  s_9197b5bb24a0dd::t_31f65025751c06 174-177
+changelog/+ifc-3656-generic-attribute-rename-overriding-kinds.fixed.md
+  s_9197b5bb24a0dd::t_31f65025751c06 1
+backend/infrahub/core/schema_change/replay/renamed_field_detector.py
+  s_9197b5bb24a0dd::t_efd379c8730601 10,20,78,121,147,168,179-181,183-190,192-194,199-201,203-207,215-226,236,238-239,243,248
+  s_9197b5bb24a0dd::t_36a0043b5a709a 182,197-198
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_9197b5bb24a0dd::t_36a0043b5a709a 539,542
+  s_9197b5bb24a0dd::t_5c8a6fdf583818 3,23,480-481,534-536,543-545,547,554,564-566,570,572,578-581,583-591
+dev/knowledge/backend/merge-schema-checks.md
+  s_9197b5bb24a0dd::t_f0fb8e2d6f11bc 115
+backend/infrahub/core/schema_change/candidate.py
+  s_9197b5bb24a0dd::t_7c3be5b793fde3 7,101,324-325
+changelog/+generic-attribute-rename-onto-own-attribute.fixed.md
+  s_9197b5bb24a0dd::t_9e68dce4ae6719 1
+dev/knowledge/backend/schema-change-candidates.md
+  s_9197b5bb24a0dd::t_9e68dce4ae6719 114-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b4a5d85c2712e010af1d46f2fe02d220e94ff7a",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
