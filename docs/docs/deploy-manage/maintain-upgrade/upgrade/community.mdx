@@ -19,15 +19,15 @@ Upgrades are supported only from the previous minor version (N-1), for example f
 :::
 
 :::danger Breaking change: the message bus moves from RabbitMQ to Redis
-From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_BROKER_DRIVER` defaults to `redis`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value, and the Docker Compose file and the Helm chart 5.0.0 no longer start RabbitMQ. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ, which now needs these three settings.
+From Infrahub 1.13, the message bus runs on Redis by default: `INFRAHUB_BROKER_DRIVER` defaults to `redis`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value, and the Docker Compose file and the Helm chart 5.0.0 no longer start RabbitMQ. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ, which now needs these three settings.
 :::
 
 :::danger Breaking change: the cache moves from Redis to Valkey
-From this release, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The Helm chart reads the values of the cache under `valkey` instead of `redis`, and names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, follow [Move the cache from Redis to Valkey](./cache-valkey.mdx), which also shows how to keep Redis.
+From Infrahub 1.13, the Docker Compose file and the Helm chart 5.0.0 run the cache on Valkey 9.2.2 instead of Redis. The Helm chart reads the values of the cache under `valkey` instead of `redis`, and names the Service of the cache `<release>-cache` instead of `<release>-cache-master`. Before you upgrade, follow [Move the cache from Redis to Valkey](./cache-valkey.mdx), which also shows how to keep Redis.
 :::
 
 :::info
-Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx).
+Even though a "smooth" migration is anticipated, we nonetheless strongly suggest creating a backup beforehand. For detailed information, see our [Backup guide](../database-backup/backup-and-restore.mdx). Also save your configuration: you need both to [return to the previous version](./return-to-previous-version.mdx).
 :::
 
 :::info
@@ -73,8 +73,14 @@ You can do this with: `docker image prune -a`
 
 If a Helm pre-upgrade hook runs `infrahub upgrade`, skip the manual upgrade command below. After the rollout, [check whether task history cleanup ran](../../../release-notes/deprecation-guides/task-history-retention.mdx#check-the-upgrade-result).
 
+Stop the Infrahub server and the task workers before `helm upgrade`, so that no process of the previous version uses the database while Infrahub migrates it. Keep the task manager running: a Helm pre-upgrade hook needs it, and `helm upgrade` replaces it. The commands below are for a release named `infrahub`.
+
 ```bash
-# Upgrade the Helm release
+# Stop the Infrahub server and the task workers, and wait until their pods are gone
+kubectl scale deployment infrahub-infrahub-server infrahub-infrahub-task-worker --replicas=0
+kubectl wait --for=delete pod --selector 'service in (infrahub-server,infrahub-task-worker)' --timeout=120s
+
+# Upgrade the Helm release, which also starts the server and the task workers again
 helm upgrade
 
 # Wait until the new task manager runs

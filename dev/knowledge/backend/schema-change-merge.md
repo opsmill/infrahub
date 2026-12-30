@@ -168,11 +168,10 @@ at the first check that refuses the merge.
    `MergeConstraintsViolatedError`. Only a validation refusal can replace the
    [pre-merge result](#the-before-merge-result).
 
-A step refusal names the schema change by summary and version: each line for a step starts with
-`Schema change '<summary>' (version <n>):`. Rename refusals belong to no step. For a failed step
-validation the
-message names the constraint, the element, the number of failing nodes, and any causes. For a checker
-error it says the validation could not run. A refusal for failed step validations ends with
+A step refusal identifies the schema revision by summary and version. Each line starts with
+`Schema revision '<summary>' (version <n>):`. Rename refusals belong to no step. A failed validation
+identifies the constraint, the element, the number of failing nodes and any causes. A checker error
+means the validation could not run. A refusal for failed step validations ends with
 `Fix the objects that fail these validations, and merge again.`
 Neither message includes node values or raw errors.
 
@@ -382,7 +381,7 @@ Acceptance and refusals before validation leave the result untouched. A data con
 reviewers to the saved result. If a recoverable database error interrupts lookup, counting, or
 storage, or a source record is missing, the recorder logs the error
 (`merge.schema_gate.result_not_stored`) and saves no partial result.
-The refusal then says `The details could not be saved. Run the pre-merge checks again.`
+The refusal then says `The details could not be saved. Run the pre-merge schema checks again.`
 
 If data validation raises after a step validation has failed, the gate records the step refusal
 with the same advice about missing details and saves no result. Any other validation exception

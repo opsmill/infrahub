@@ -94,8 +94,13 @@ function ResourceSelector({
                 <Autocomplete>
                   <ListBox virtualized items={data.resources} onAction={close}>
                     {(resource) => (
-                      <ListBoxItem href={getIpPoolResourceUrl(resourcePoolId, resource.id)}>
-                        {resource.display_label}
+                      <ListBoxItem
+                        textValue={resource.display_label}
+                        href={getIpPoolResourceUrl(resourcePoolId, resource.id)}
+                      >
+                        <span className="truncate" title={resource.display_label}>
+                          {resource.display_label}
+                        </span>
                       </ListBoxItem>
                     )}
                   </ListBox>

@@ -124,6 +124,17 @@ export const targetOf = (check: CheckItem, artifactName?: string) => {
     : name;
 };
 
+/** A user-defined check stores its log as one text, in which every entry starts with a line of dashes. */
+const LOG_ENTRY_START = /^-{23}\nMessage: /m;
+const LOG_ERROR_LEVEL = /^Level: ERROR$/m;
+
+/** The first line of a message or, for the log of a user-defined check, of its first error. */
+export const messagePreviewOf = (message: string) => {
+  const entries = message.split(LOG_ENTRY_START).filter(Boolean);
+  const entry = entries.find((text) => LOG_ERROR_LEVEL.test(text)) ?? entries[0] ?? message;
+  return entry.trimStart().split("\n")[0];
+};
+
 export const plural = (n: number, one: string, many: string) =>
   `${formatNumberDisplay(n)} ${n === 1 ? one : many}`;
 

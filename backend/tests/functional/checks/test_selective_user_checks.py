@@ -20,6 +20,8 @@ from infrahub_sdk.protocols import (
     CoreStandardCheck,
     CoreUserValidator,
 )
+from prefect.client.orchestration import get_client as get_prefect_client
+from prefect.client.schemas.filters import FlowFilter, FlowFilterName, FlowRunFilter, FlowRunFilterTags
 
 from infrahub.artifacts.checks import artifact_check_name
 from infrahub.auth.session import AccountSession
@@ -48,6 +50,8 @@ from infrahub.proposed_change.tasks import request_proposed_change_user_checks, 
 from infrahub.proposed_change.user_checks import NO_FINGERPRINT_DETAIL, NO_QUERY_DETAIL, NOT_SELECTED_DETAIL
 from infrahub.utils import get_fixtures_dir
 from infrahub.workers.dependencies import get_cache
+from infrahub.workflows.catalogue import REQUEST_USER_CHECK_DEFINITION_CHECK
+from infrahub.workflows.constants import WorkflowTag
 from tests.constants import TestKind
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.schema import CAR_SCHEMA, load_schema
@@ -57,6 +61,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from infrahub_sdk import InfrahubClient
+    from prefect.client.schemas.objects import FlowRun
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema import SchemaRoot
@@ -306,6 +311,16 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         )
 
     @staticmethod
+    async def read_validation_runs(proposed_change_id: str) -> list[FlowRun]:
+        """Return the runs of the check definition validation task for the proposed change."""
+        proposed_change_tag = WorkflowTag.RELATED_NODE.render(identifier=proposed_change_id)
+        async with get_prefect_client(sync_client=False) as prefect:
+            return await prefect.read_flow_runs(
+                flow_filter=FlowFilter(name=FlowFilterName(any_=[REQUEST_USER_CHECK_DEFINITION_CHECK.name])),
+                flow_run_filter=FlowRunFilter(tags=FlowRunFilterTags(all_=[proposed_change_tag])),
+            )
+
+    @staticmethod
     async def read_results(client: InfrahubClient, proposed_change_id: str, definition_id: str) -> dict[str, str]:
         """Return the conclusion of each result of the definition's validator, by name; empty without a validator."""
         validators = await client.filters(
@@ -465,8 +480,8 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             "Bob": MemberRunReason.NO_CHECK_INSTANCE.value,
             "John": MemberRunReason.NO_SUBSCRIPTION.value,
         }
-        assert f"1 member of {TARGETED_DEFINITION} have no check instance on this branch" in messages
-        assert f"1 member of {TARGETED_DEFINITION} have a check instance without a subscription" in messages
+        assert f"1 member of {TARGETED_DEFINITION} has no check instance on this branch" in messages
+        assert f"1 member of {TARGETED_DEFINITION} has a check instance without a subscription" in messages
         summaries = [message for message in messages if message.startswith("2 members ran: ")]
         assert len(summaries) == 1
         ran, not_run = summaries[0].removeprefix("2 members ran: ").split(". ")
@@ -686,6 +701,13 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         assert run_reasons(second_messages) == {"Bob": MemberRunReason.IMPACTED.value}
         assert f"The check definition {GLOBAL_DEFINITION} did not run: {NOT_SELECTED_DETAIL}" in second_messages
         assert f"The validator {validators[0].id} will be deleted: {NOT_SELECTED_DETAIL}" in second_messages
+
+        validation_runs = await self.read_validation_runs(proposed_change_id=proposed_change_id)
+        branch_tag = WorkflowTag.BRANCH.render(identifier=branch)
+        assert {(run.parameters["model"]["request_type"], branch_tag in run.tags) for run in validation_runs} == {
+            ("definition_check", True),
+            ("validator_deletion", True),
+        }
 
     async def test_member_added_to_the_target_group_keeps_its_failed_result(
         self,

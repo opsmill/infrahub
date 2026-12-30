@@ -357,7 +357,7 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch.name})
 
         assert [error["message"] for error in exc.value.errors] == [
-            "Schema change 'testinggadget_count_update' (version 1): The validation "
+            "Schema revision 'testinggadget_count_update' (version 1): The validation "
             f"attribute.parameters.max_value.update of the attribute 'count' of '{GADGET_KIND}' failed for 1 object. "
             f"Cause: the change of 'parameters.max_value' on the attribute 'count' of '{GADGET_KIND}'.\n"
             "Fix the objects that fail these validations, and merge again."
@@ -409,7 +409,7 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
         with pytest.raises(GraphQLError) as exc:
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch.name})
 
-        schema_change = "Schema change 'testingbadge_code_update_and_6_more' (version 1)"
+        schema_change = "Schema revision 'testingbadge_code_update_and_6_more' (version 1)"
         assert len(exc.value.errors) == 1
         assert sorted(exc.value.errors[0]["message"].split("\n")) == sorted(
             [

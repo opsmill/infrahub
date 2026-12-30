@@ -15,7 +15,7 @@ Every piece of state has exactly one owner, placed as close as possible to where
 | Server data | TanStack Query cache | `ui/queries/*.query.ts` |
 | Personal preference for this browser (theme, sidebar state) | `localStorage` | `useLocalStorage` or `atomWithStorage` |
 | Personal preference that follows the account to other devices (date format, time zone) | Server-side user preferences | `entities/preferences` |
-| Other cross-page state | Jotai atoms | `shared/stores/` or `entities/*/stores.ts` |
+| Other cross-page state | Jotai atoms | `shared/stores/` or `entities/{name}/ui/stores/` |
 | Local UI state (open/closed, hover) | Component | `useState` |
 
 ### Forbidden patterns
@@ -24,6 +24,9 @@ Every piece of state has exactly one owner, placed as close as possible to where
 - **`useEffect` to copy props into local state.** Derive during render or use `defaultValues` on the form.
 - **Parsing the same URL param in two places.** Wrap it once in a named hook and call that hook wherever the value is needed.
 - **Mirroring state that already has an owner into a second store.** URL state copied into a Jotai atom, or form values copied into a `useState`, gives you two values that can disagree and no way to tell which is current. Pick the owner from the table above and read from it; if you find yourself syncing the copy back, the owner is wrong, not missing.
+
+An effect may write a default selection to the URL once, so that a list that changes its order keeps the
+item the user views.
 
 ## Preserved and shared state lives in the URL
 
@@ -103,7 +106,7 @@ Rule: if a second caller is in the spec at all, the prop API must support it on 
 If the backend already filters, transforms, or defaults something, do not duplicate it on the client. Examples:
 
 - Default namespace exclusions for traversal (Core/Internal/Builtin/Lineage/Profile/Template) are server-side. The client must not maintain a parallel `HIDDEN_NAMESPACES` list.
-- Schema kinds and their hidden flags come from `useGetSchema`. Do not hardcode them.
+- Schema kinds and their flags come from the loaded schema: `useSchema` for one kind, the atoms in `entities/schema/stores/schema.atom.ts` for every kind. Do not hardcode them.
 - Sort order, pagination defaults, and access checks belong to the server.
 
 If the client needs to *display* a server-side default, surface it via the API (extend a query or response field) rather than mirroring the constant.

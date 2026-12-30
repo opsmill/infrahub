@@ -108,7 +108,7 @@ class TestSchemaReadsWithStaged:
             "errors": [
                 {
                     "message": (
-                        f"No schema change is staged on branch '{BRANCH_NAME}'. Stage schema files on the branch with "
+                        f"Branch '{BRANCH_NAME}' has no staged schema. Stage schema files on the branch with "
                         "POST /api/schema/stage, or read the schema without staged=true."
                     ),
                     "extensions": {"code": 404},
@@ -226,9 +226,8 @@ class TestSchemaReadsWithStaged:
             "data": None,
             "errors": [
                 {
-                    "message": f"The operation at position 1 of the schema change staged on branch '{BRANCH_NAME}' no "
-                    "longer fits the schema of the branch (value_changed). Stage the file again against the current "
-                    "schema of the branch, or discard the staged schema change.",
+                    "message": f"The operation at position 1 of the staged schema on branch '{BRANCH_NAME}' no "
+                    "longer fits the schema of the branch (value_changed). Stage the schema files again or discard the staged schema.",
                     "extensions": {"code": 422, "position": 1, "reason": "value_changed", "current_value": "Color"},
                 }
             ],
@@ -250,9 +249,9 @@ class TestSchemaReadsWithStaged:
             "data": None,
             "errors": [
                 {
-                    "message": f"The schema change staged on branch '{BRANCH_NAME}' would produce a schema that is not "
-                    "valid: Unable to find the schema 'TestingRack' in the registry. Stage the file again against the "
-                    "current schema of the branch, or discard the staged schema change.",
+                    "message": f"The staged schema on branch '{BRANCH_NAME}' is invalid: "
+                    "Unable to find the schema 'TestingRack' in the registry. "
+                    "Stage the schema files again or discard the staged schema.",
                     "extensions": {"code": 422},
                 }
             ],

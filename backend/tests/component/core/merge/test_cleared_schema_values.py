@@ -326,7 +326,7 @@ class TestMergeOfAClearedRegex:
         with pytest.raises(
             MergeSchemaChangesRefusedError,
             match=(
-                rf"^{re.escape(f"Schema change '{widget_kind.lower()}_code_update_and_1_more' (version ")}\d+"
+                rf"^{re.escape(f"Schema revision '{widget_kind.lower()}_code_update_and_1_more' (version ")}\d+"
                 + re.escape(
                     f"): The conflict on the property 'parameters' of the attribute 'code' of '{widget_kind}' is not "
                     "resolved. Select the branch to keep for this conflict in a proposed change, and merge the proposed "

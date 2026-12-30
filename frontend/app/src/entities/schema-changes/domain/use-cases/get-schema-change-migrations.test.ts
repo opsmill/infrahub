@@ -105,6 +105,6 @@ describe("reading the migrations of a schema change by its ID", () => {
     });
 
     // THEN
-    await expect(read).rejects.toThrow("The schema change has no step step-1 at offset 0");
+    await expect(read).rejects.toThrow("Could not find run step-1 in this schema change.");
   });
 });

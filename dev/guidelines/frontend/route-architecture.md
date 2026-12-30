@@ -213,7 +213,8 @@ function ParentLayout() {
   const { data, isPending, error } = useFeatureQuery();
 
   if (isPending) return <LoadingIndicator />;
-  if (error || !data) return <ErrorState />;
+  // A failed refetch keeps `data`, so the open tab stays on screen
+  if (error && data === undefined) return <ErrorScreen message={error.message} />;
 
   return (
     <Card>

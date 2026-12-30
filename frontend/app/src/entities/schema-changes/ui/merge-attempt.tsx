@@ -159,8 +159,8 @@ function MergeAttemptDetails({
         ))}
         {getMergeAttemptPlace(application) === "BEFORE_FIRST_WRITE" && (
           <span className="text-xs text-foreground-muted">
-            The merge stopped before it wrote anything, so it keeps the number of failing objects in
-            its error, not the objects.
+            The merge was refused before it changed {application.branch}. For failed validations,
+            the error shows how many objects failed without listing them.
           </span>
         )}
       </div>
@@ -168,7 +168,7 @@ function MergeAttemptDetails({
       {application.steps.count > 0 && (
         <section aria-labelledby="merge-attempt-steps" className="flex flex-col gap-1.5">
           <h3 id="merge-attempt-steps" className="font-medium">
-            {pluralize(application.steps.count, "schema change")} of the merge:{" "}
+            {pluralize(application.steps.count, "schema revision")} in the merge:{" "}
             <span className="font-normal text-foreground-muted">
               {countStepsByStatus(application)
                 .map(
@@ -213,7 +213,10 @@ function MergeAttemptDetails({
                     <AttemptStatusText status={step.status} className="shrink-0" />
                   </span>
                   {step.left_out_operations.length > 0 && (
-                    <LeftOutOperations leftOut={step.left_out_operations} />
+                    <LeftOutOperations
+                      mainBranchName={application.branch}
+                      leftOut={step.left_out_operations}
+                    />
                   )}
                 </li>
               );
@@ -237,7 +240,7 @@ function MergeAttemptDetails({
       {failedStep && (failedMigrations.length > 0 || failedStepErrors.length > 0) && (
         <section aria-labelledby="merge-attempt-failed" className="flex flex-col gap-1.5">
           <h3 id="merge-attempt-failed" className="font-medium">
-            The schema change that failed
+            The schema revision that failed
             {failedStep.schema_change?.version != null &&
               `: ${formatSchemaChangeVersion(failedStep.schema_change.version)}`}
           </h3>

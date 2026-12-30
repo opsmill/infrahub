@@ -99,6 +99,21 @@ class TestComputedAttributes(TestInfrahubDockerClient):
         ...
 ```
 
+**Share a stack when the class allows it.** Each class above starts its own stack, which often takes
+longer than its tests. A class that extends `TestInfrahubSharedStack`
+(`backend/tests/integration_docker/shared_stack.py`) runs on one stack with the other classes that
+extend it, if it meets the conditions in the docstring of that class. Keep a class on its own stack
+when it asserts on a count of tasks, events or nodes of the whole instance, or when it stops or
+reconfigures a service.
+
+- Classes run in any order, so give schema kinds, branches, repositories and groups names that no
+  other class on the shared stack uses
+- The stack is not replaced after a failure, so look at the first class that fails: it can be the
+  cause of later failures. The report shows the `infrahub-server` and `task-worker` logs of the
+  stack from its start
+- Do not add a `pytestmark` with a CI shard: `TestInfrahubSharedStack` sets the shard for every class
+  on the shared stack, because each shard starts its own
+
 **Spans and traces of the tests:** the `infrahub-testcontainers` plugin can start an OpenTelemetry Collector for the
 session (`--otel`, or `INFRAHUB_TESTING_OTEL=true`). It records a span per test, with its outcome, and every trace of
 the containers, whose spans belong to the test span through the `traceparent` header of the SDK requests. The terminal
@@ -122,6 +137,11 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 
 See `backend/tests/benchmark/README.md` for local execution and the telemetry run. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.
+
+CodSpeed's simulation mode returns the same random bytes in every run, and several benchmark jobs can
+share one Docker host. Do not name a Docker container or network with `uuid4()` in a benchmark: two
+jobs would use the same name. `tests/helpers/testcontainers_session.py` builds the testcontainers
+session ID from the hostname, the process ID and the time for this reason.
 
 A change that adds or alters a database query, or changes how much work a request does, comes with
 a benchmark that covers it, added in the same change when none does. A change that only renames,
@@ -334,6 +354,7 @@ Test data and fixture files:
 | `test_worker.py` | Worker test base class |
 | `test_client.py` | HTTP test client wrapper |
 | `utils.py` | Container utilities |
+| `testcontainers_session.py` | Sets a testcontainers session ID that differs between test runs |
 | `constants.py` | Port numbers, image names |
 | `prefect_services.py` | Rebinds Prefect's process-wide queue services when the test process changes Prefect server (`prefect_api_target`). See [One process, several Prefect servers](#one-process-several-prefect-servers). |
 | `file_repo.py` | Builds throwaway on-disk Git "remote" repos from `repos/` fixtures (`FileRepo`). The remotes accept pushes to their checked-out branch, so tests exercise push and write-back like a hosted remote would. |

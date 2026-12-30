@@ -42,21 +42,22 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 
 ### Guidelines (How to write code)
 
-- `dev/guidelines/frontend/component-patterns.md` - Reuse-first checklist, early returns, layout extraction
-- `dev/guidelines/frontend/page-architecture.md` - State ownership, URL sync, size budgets, backend-authoritative rule
-- `dev/guidelines/frontend/route-architecture.md` - Detail-page nested routes, tab bars, outlet context, route param hooks
-- `dev/guidelines/frontend/naming-conventions.md` - File naming patterns and query-key shape
-- `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns
-- `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
-- `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
-- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
+- `dev/guidelines/frontend/component-patterns.md` - Reuse-first checklist, early returns, layout extraction, keyboard focus, test IDs — load before adding or changing a component
+- `dev/guidelines/frontend/page-architecture.md` - State ownership, URL sync, size budgets, backend-authoritative rule — load before showing a value that the server computes or sets by default, such as a time window or a limit
+- `dev/guidelines/frontend/route-architecture.md` - Detail-page nested routes, tab bars, outlet context, route param hooks — load before adding a route or a tab, or reading a route parameter
+- `dev/guidelines/frontend/naming-conventions.md` - File naming patterns and query-key shape — load before adding a file, a hook, a query key or a mutation
+- `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns — load before declaring a component's props, adding a type assertion or narrowing a type
+- `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA — load before adding or changing classes
+- `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management — load before changing a form field or its value
+- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path — load before building a link or reading the location
+- `dev/guidelines/frontend/background-tasks.md` - Following a background task and reporting how it ends — load before adding or changing an action that starts one, such as deleting, merging or rebasing a branch
 
 ### Knowledge (How the system works)
 
 - `dev/knowledge/frontend/react.md` - React 19, React Compiler, query retry and error states, effect-driven retries — load before writing a `useEffect` that drives a fetch or redirect, or the options or error handling of a query hook
 - `dev/knowledge/frontend/architecture.md` - Project organization
-- `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, variables-not-inlined-values rule, backend authority
-- `dev/knowledge/frontend/shared-components.md` - **Reuse-first inventory** — look here before building anything generic
+- `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, variables-not-inlined-values rule, backend authority — load before adding a file under an entity's `api/`, `domain/` or `ui/queries/`, or importing from another entity
+- `dev/knowledge/frontend/shared-components.md` - **Reuse-first inventory** — look here before building anything generic, and load before building a card with a table
 - `dev/knowledge/frontend/forms.md` - Building a form: which component to start from, the side panel and its unsaved-changes guard, submit and error reporting, and `FormActions` — load before building or changing a form
 - `dev/knowledge/frontend/design-system.md` - `@infrahub/ui` package (Button, Card, Modal, Spinner)
 - `dev/knowledge/frontend/theming.md` - **Read before touching colours** — theme tokens, the dark class, how to change a colour in one theme only
@@ -70,7 +71,7 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 
 ### Guides (How to do X)
 
-- `dev/guides/frontend/writing-unit-tests.md` - Unit tests for TypeScript functions
-- `dev/guides/frontend/writing-component-tests.md` - React component tests
+- `dev/guides/frontend/writing-unit-tests.md` - Unit tests for TypeScript functions — load before writing or changing a `*.test.ts`
+- `dev/guides/frontend/writing-component-tests.md` - React component tests — load before writing or changing a `*.test.tsx`
 - `dev/guides/frontend/writing-e2e-tests.md` - E2E tests (pytest-playwright)
 - `dev/guides/frontend/adding-an-auth-method.md` - Step-by-step recipe for adding a new login method

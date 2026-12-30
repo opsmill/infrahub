@@ -59,23 +59,23 @@ function getMainHistoryMessage(
   canStartCheck: boolean
 ) {
   if (!canStartCheck && (!result || result.out_of_date))
-    return `No current check confirms which changes from ${mainBranchName} apply.`;
+    return `Infrahub cannot list the schema revisions of ${mainBranchName} that the merge would apply because there is no up-to-date result.`;
   if (!result)
-    return `Run pre-merge schema checks to see which changes from ${mainBranchName} apply.`;
+    return `Run pre-merge schema checks to see which schema revisions from ${mainBranchName} the merge would apply.`;
   if (result.status === SchemaChangeImpactStatus.WAITING)
     return "Waiting for a worker to start the pre-merge schema checks…";
   if (result.status === SchemaChangeImpactStatus.RUNNING)
-    return `Checking for changes from ${mainBranchName}…`;
+    return `Checking for schema revisions from ${mainBranchName}…`;
   if (result.status === SchemaChangeImpactStatus.FAILED)
-    return `The check failed before confirming which changes from ${mainBranchName} apply.`;
+    return `The pre-merge schema checks could not finish, so the schema revisions of ${mainBranchName} are not listed.`;
   if (result.out_of_date)
-    return `Check again to see which changes from ${mainBranchName} apply now.`;
+    return `Check again to see which schema revisions from ${mainBranchName} the merge would apply now.`;
   if (result.refusals.length > 0)
-    return `The merge was blocked. No changes from ${mainBranchName} were confirmed.`;
-  if (loadingSteps) return `Loading changes from ${mainBranchName}…`;
+    return `The merge is blocked, so the checks did not list the schema revisions of ${mainBranchName}.`;
+  if (loadingSteps) return `Loading schema revisions from ${mainBranchName}…`;
   if (result.steps.items.length < result.steps.count)
     return "Could not load all pre-merge schema check results.";
-  return `No changes from ${mainBranchName} to apply.`;
+  return `No schema revisions from ${mainBranchName} to apply.`;
 }
 
 function MissingMainRevision() {
@@ -87,14 +87,15 @@ function MissingMainRevision() {
     );
   }
 
-  let message = "The latest pre-merge check could not confirm this revision.";
+  let message =
+    "Infrahub could not check whether the merge would still apply this schema revision.";
   if (resultOnMain?.result && !query.nextStepsError) {
     message =
       resultOnMain.result.status === SchemaChangeImpactStatus.FAILED
         ? getMainHistoryMessage(resultOnMain, false, true)
-        : "The latest pre-merge check no longer includes this revision.";
+        : "The latest pre-merge schema checks no longer include this schema revision.";
   }
-  return <NoDataFound title="Revision unavailable" message={message} />;
+  return <NoDataFound title="Schema revision unavailable" message={message} />;
 }
 
 function SchemaChangesHistory({
@@ -153,7 +154,7 @@ function SchemaChangesHistory({
   }, [isSelectionToLoad, isFetchingNextPage, fetchNextPage]);
 
   if (isPending) {
-    return <LoadingIndicator message="Loading schema changes..." className="grow p-6" />;
+    return <LoadingIndicator message="Loading schema change history…" className="grow p-6" />;
   }
 
   if (error && isBranchNotFoundError(error)) {
@@ -168,7 +169,7 @@ function SchemaChangesHistory({
   if (error && !data) {
     return (
       <LoadFailedScreen
-        message={`Could not load the schema changes: ${error.message}`}
+        message={`Could not load the schema change history: ${error.message}`}
         action={{ label: "Try again", onPress: () => refetch() }}
       />
     );
@@ -190,7 +191,7 @@ function SchemaChangesHistory({
     <div className="flex shrink-0 flex-col lg:h-full lg:flex-row">
       {(error || changes.length > 0 || mainSteps.length > 0 || (isMergeScope && resultOnMain)) && (
         <aside
-          aria-label={`Schema changes of ${branchName}`}
+          aria-label={`Schema change history of ${branchName}`}
           className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
         >
           <InfiniteScroll
@@ -231,8 +232,8 @@ function SchemaChangesHistory({
               <RetryNotice
                 message={
                   query.isFetchNextPageError
-                    ? "Could not load older schema changes."
-                    : "Could not refresh schema changes."
+                    ? "Could not load older schema revisions."
+                    : "Could not refresh the schema change history."
                 }
                 isRetrying={query.isFetching}
                 onRetry={() => (query.isFetchNextPageError ? fetchNextPage() : refetch())}
@@ -240,7 +241,7 @@ function SchemaChangesHistory({
             )}
             {isFetchingNextPage && (
               <div className="flex justify-center pb-3">
-                <Spinner aria-label="Loading older schema changes" />
+                <Spinner aria-label="Loading older schema revisions" />
               </div>
             )}
           </InfiniteScroll>
@@ -265,12 +266,8 @@ function SchemaChangesHistory({
             title="No schema revisions on this branch"
             message={
               <span className="flex max-w-prose flex-col items-center gap-1 text-center text-pretty">
-                <span>Changes to the schema of {branchName} appear here.</span>
-                {isMergeScope && (
-                  <span>
-                    This list leaves out a staged schema, which applies to the branch only.
-                  </span>
-                )}
+                <span>Apply a schema change on {branchName} to add a schema revision here.</span>
+                {isMergeScope && <span>A staged schema appears here only after you apply it.</span>}
               </span>
             }
           />
@@ -344,7 +341,10 @@ export function SchemaChangesView({
     return (
       <>
         {description && <div className="shrink-0 border-b">{description}</div>}
-        <UnauthorizedScreen message="Log in to view the schema changes of a branch." defaultOpen />
+        <UnauthorizedScreen
+          message="Sign in to view this branch’s schema change history."
+          defaultOpen
+        />
       </>
     );
   }

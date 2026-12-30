@@ -739,7 +739,7 @@ async def test_failed_save_of_a_step_raises_with_the_timestamps_of_the_steps_tha
 
     with pytest.raises(
         MergeSchemaStepFailedError,
-        match=r"^the schema change 'schema_change_101' \(version 101\) failed in the save of the schema$",
+        match=r"^the schema revision 'schema_change_101' \(version 101\) failed in the save of the schema$",
     ) as exc_info:
         await harness.apply()
 
@@ -777,7 +777,7 @@ FAILED_MIGRATION_CASES: list[FailedMigrationCase] = [
         failed_part="the migration node.attribute.add",
         schema_path=ASSET_TAG_PATH,
         message=(
-            "the schema change 'schema_change_1' (version 1) failed in the migration node.attribute.add on "
+            "the schema revision 'schema_change_1' (version 1) failed in the migration node.attribute.add on "
             "schema/TestingDevice/asset_tag"
         ),
     ),
@@ -787,7 +787,7 @@ FAILED_MIGRATION_CASES: list[FailedMigrationCase] = [
         failed_part="the migration node.attribute.add",
         schema_path=ASSET_TAG_PATH,
         message=(
-            "the schema change 'schema_change_1' (version 1) failed in the migration node.attribute.add on "
+            "the schema revision 'schema_change_1' (version 1) failed in the migration node.attribute.add on "
             "schema/TestingDevice/asset_tag"
         ),
     ),
@@ -796,7 +796,7 @@ FAILED_MIGRATION_CASES: list[FailedMigrationCase] = [
         record=None,
         failed_part="its migrations",
         schema_path=None,
-        message="the schema change 'schema_change_1' (version 1) failed in its migrations",
+        message="the schema revision 'schema_change_1' (version 1) failed in its migrations",
     ),
 ]
 
@@ -841,7 +841,7 @@ async def test_step_failure_names_no_migration_and_logs_the_error_when_its_migra
         caplog.at_level(logging.ERROR, logger="infrahub"),
         pytest.raises(
             MergeSchemaStepFailedError,
-            match=r"^the schema change 'schema_change_1' \(version 1\) failed in its migrations$",
+            match=r"^the schema revision 'schema_change_1' \(version 1\) failed in its migrations$",
         ) as exc_info,
     ):
         await harness.apply()
@@ -867,7 +867,7 @@ async def test_step_whose_status_is_not_stored_fails_in_the_write_of_its_status(
 
     with pytest.raises(
         MergeSchemaStepFailedError,
-        match=r"^the schema change 'schema_change_101' \(version 101\) failed in the write of its status$",
+        match=r"^the schema revision 'schema_change_101' \(version 101\) failed in the write of its status$",
     ) as exc_info:
         await harness.apply()
 

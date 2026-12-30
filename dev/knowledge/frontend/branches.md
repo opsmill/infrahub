@@ -30,3 +30,20 @@ comparing the name.
 The current branch lives in the URL, and the default branch is represented by the *absence* of the
 branch parameter — so its pages keep clean, shareable URLs. Writing the branch means writing that
 parameter; there is no separate client-side store to keep in step.
+
+A request without branch context goes to the default branch, so do not look up the default branch only
+to send it with a request. Pass the branch context when a request must run on the user's current branch,
+which can differ from the default branch.
+
+## A branch being deleted
+
+A deletion runs as a background task. The server keeps listing the branch until that task sets its
+status to `DELETING`, so the frontend leaves it out itself: `deletingBranchIdsState` holds the ids of
+the branches the server accepted to delete, and `useGetBranches`, `useGetBranchesPaginated` and
+`listedBranchesState` exclude them on read. Read the branch lists through these, not from the query
+cache or `branchesState`, which both still hold the branches being deleted.
+`useGetBranchesCount` asks the server, in one request, how many branches the filters match and how
+many of those are being deleted, and subtracts the second number from the first.
+
+The ids matter because a new branch can take the name of a deleted one. The exclusion is on read
+because a cached page with one branch less than the page size passes for the last page.

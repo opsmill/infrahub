@@ -107,7 +107,8 @@ Call sites of the implementation that the table does not name:
 - The create and the update of a number pool write ranges through a reconciliation, which the generic create and update do not see. The ranges that the reconciliation deletes are in a call before the first delete. The ranges that it creates and updates are in a call after the writes. The bounds that the pool create copies from its ranges are not in the set of the pool.
 - The object conversion makes two calls in its transaction. The first call comes before the delete of the old node, and its set holds that delete. The second call comes after the new node is saved, and its set holds the create of the new node. At the second call, the new node has the owners of the old node.
 - `InfrahubUpdateComputedAttribute` makes one call after the save, in its transaction.
-- These mutations make no call: the update of a display label and of a human-friendly ID, the allocation from a resource pool, and the mutations of an account on its own profile and tokens.
+- `InfrahubUpdateDisplayLabel` and `InfrahubUpdateHFID` make one call after the save, in their transaction. The item has `display_label` or `human_friendly_id` as its field, which is not a field of the schema.
+- These mutations make no call: the allocation from a resource pool, and the mutations of an account on its own profile and tokens.
 
 ## Selection of the implementation
 

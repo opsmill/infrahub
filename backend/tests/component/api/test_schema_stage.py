@@ -375,7 +375,7 @@ async def test_stage_is_refused_and_stores_nothing(
 
 
 APPLY_STOPPED = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+    f"The apply of the staged schema on branch '{BRANCH_NAME}' stopped. "
     f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
 )
 

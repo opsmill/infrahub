@@ -78,7 +78,9 @@ async def test_merge_requires_discarding_or_applying_a_staged_schema_change(
     )
     assert staged.schema_change_id, staged.errors
 
-    await expect_merge_blocked(page=admin_page, reason="Apply or discard the staged schema change before merging.")
+    await expect_merge_blocked(
+        page=admin_page, reason="Apply or discard the staged schema on the source branch before merging."
+    )
 
     result = await infrahub_client.execute_graphql(
         query=DISCARD_STAGED_CHANGE, variables={"id": staged.schema_change_id}, branch_name=branch

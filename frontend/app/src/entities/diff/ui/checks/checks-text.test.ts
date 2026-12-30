@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 
 import { generateArtifactCheck } from "../../../../../tests/fake/check";
-import { bannerText, RUN_TEXTS, type RunTextScope, targetOf } from "./checks-text";
+import {
+  bannerText,
+  messagePreviewOf,
+  RUN_TEXTS,
+  type RunTextScope,
+  targetOf,
+} from "./checks-text";
 
 const IDLE = {
   hasValidators: true,
@@ -268,5 +274,76 @@ describe("targetOf", () => {
 
     // THEN
     expect(targets).toEqual(["startup_config: leaf-01", "startup_config: leaf-01"]);
+  });
+});
+
+const LOG_SEPARATOR = "-----------------------";
+
+describe("messagePreviewOf", () => {
+  test("shows the message of a user-defined check, not the separator that starts its log", () => {
+    // GIVEN
+    const message = `${LOG_SEPARATOR}\nMessage: leaf-01 has no platform\nLevel: ERROR\n`;
+
+    // WHEN
+    const preview = messagePreviewOf(message);
+
+    // THEN
+    expect(preview).toBe("leaf-01 has no platform");
+  });
+
+  test("shows the first error of a user-defined check that logged information before it", () => {
+    // GIVEN
+    const message = [
+      LOG_SEPARATOR,
+      "Message: Checking 2 interfaces",
+      "Level: INFO",
+      LOG_SEPARATOR,
+      "Message: Ethernet1 has no description",
+      "Level: ERROR",
+      "Object ID: interface-1",
+      LOG_SEPARATOR,
+      "Message: Ethernet2 has no description",
+      "Level: ERROR",
+      "",
+    ].join("\n");
+
+    // WHEN
+    const preview = messagePreviewOf(message);
+
+    // THEN
+    expect(preview).toBe("Ethernet1 has no description");
+  });
+
+  test("shows the first information line of a user-defined check that logged no error", () => {
+    // GIVEN
+    const message = `${LOG_SEPARATOR}\nMessage: Check succesfully completed\nLevel: INFO\n`;
+
+    // WHEN
+    const preview = messagePreviewOf(message);
+
+    // THEN
+    expect(preview).toBe("Check succesfully completed");
+  });
+
+  test("skips the blank line that starts a message written over several lines", () => {
+    // GIVEN
+    const message = `${LOG_SEPARATOR}\nMessage: \n  leaf-01 has no platform\n  Add one\nLevel: ERROR\n`;
+
+    // WHEN
+    const preview = messagePreviewOf(message);
+
+    // THEN
+    expect(preview).toBe("leaf-01 has no platform");
+  });
+
+  test("shows the first line of a message that is not the log of a user-defined check", () => {
+    // GIVEN
+    const message = "Failed to render artifact: 'mtu' is undefined\nTemplate: startup.j2";
+
+    // WHEN
+    const preview = messagePreviewOf(message);
+
+    // THEN
+    expect(preview).toBe("Failed to render artifact: 'mtu' is undefined");
   });
 });

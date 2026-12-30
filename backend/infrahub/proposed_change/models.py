@@ -84,6 +84,7 @@ class RequestUserCheckValidatorDeletion(BaseModel):
     check_definition_id: str = Field(..., description="The ID of the check definition")
     validator_id: str = Field(..., description="The ID of the validator to delete")
     proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
+    source_branch: str = Field(..., description="The source branch of the Proposed Change")
 
 
 type UserCheckDefinitionRequest = Annotated[

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 DUPLICATE_TAG_NAME = "orange"
 CONSTRAINT_REFUSAL = (
     "Cannot merge because data constraints failed. "
-    "See the pre-merge results on the source branch for details you have permission to view."
+    "Review the pre-merge schema checks on the source branch for details you have permission to view."
 )
 
 RUN_CHECKS_MUTATION = """

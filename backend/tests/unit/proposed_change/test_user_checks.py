@@ -266,6 +266,44 @@ def test_definition_state_triggers(case: TriggerCase) -> None:
     assert [trigger.code for trigger in triggers] == case.expected_codes
 
 
+@dataclass(frozen=True, kw_only=True)
+class TriggerDetailCase:
+    name: str
+    member_ids: list[str]
+    instances: CheckInstanceSet
+    expected_details: list[str]
+
+
+TRIGGER_DETAIL_CASES = [
+    TriggerDetailCase(
+        name="one_member",
+        member_ids=["m1", "m2"],
+        instances=_instances(_instance("m1", subscribed=False)),
+        expected_details=[
+            "1 member of name-definition-1 has no check instance on this branch",
+            "1 member of name-definition-1 has a check instance without a subscription",
+        ],
+    ),
+    TriggerDetailCase(
+        name="several_members",
+        member_ids=["m1", "m2", "m3", "m4"],
+        instances=_instances(_instance("m1", subscribed=False), _instance("m2", subscribed=False)),
+        expected_details=[
+            "2 members of name-definition-1 have no check instance on this branch",
+            "2 members of name-definition-1 have a check instance without a subscription",
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in TRIGGER_DETAIL_CASES])
+def test_definition_state_triggers_count_the_members(case: TriggerDetailCase) -> None:
+    triggers = definition_state_triggers(
+        definition=_definition(), state=CheckDefinitionState(member_ids=case.member_ids, instances=case.instances)
+    )
+    assert [trigger.detail for trigger in triggers] == case.expected_details
+
+
 def test_pipeline_selector_runs_selected_definitions_and_deletes_the_validators_of_the_others() -> None:
     selected = _definition(definition_id="selected", fingerprint=None)
     unselected = _definition(definition_id="unselected")

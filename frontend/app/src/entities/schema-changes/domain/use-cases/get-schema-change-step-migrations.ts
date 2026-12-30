@@ -27,7 +27,7 @@ export const getSchemaChangeStepMigrations: GetSchemaChangeStepMigrations = asyn
 
   const step = getSchemaChangeNode(data, params).steps.edges[0]?.node;
   if (step?.id !== stepId) {
-    throw new Error(`The schema change has no step ${stepId} at offset ${params.stepOffset}`);
+    throw new Error(`Could not find run ${stepId} in this schema change.`);
   }
   return mapToStepMigrationPage(step.migrations);
 };

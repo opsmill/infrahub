@@ -1,3 +1,4 @@
+import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { pluralize } from "@/shared/utils/string";
 
@@ -24,7 +25,10 @@ import {
 export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
   const attempts = getApplyAttempts(change.steps.items, change.impact);
   // The section of the failing objects shows only when the impact ran validations.
-  const hasValidations = getImpactValidationSteps(change.impact).length > 0;
+  const validationSteps = getImpactValidationSteps(change.impact);
+  const hasVisibleFailures = validationSteps.some((step) =>
+    step.validations.items.some((validation) => validation.failing_nodes.items.length > 0)
+  );
   if (attempts.length === 0) return null;
 
   return (
@@ -54,23 +58,31 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
                   </AttemptError>
                 )
               )}
-              {attempt.failing_objects === "CURRENT_IMPACT" && hasValidations && (
+              {attempt.failing_objects === "CURRENT_IMPACT" && validationSteps.length > 0 && (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
-                  <span>The impact that refused it is the current one and lists its objects.</span>
+                  {hasVisibleFailures && (
+                    <span>The current impact lists the objects that failed.</span>
+                  )}
                   <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
-                    View the failing objects
+                    {hasVisibleFailures ? "View the failing objects" : "View validation results"}
                   </JumpLink>
                 </span>
               )}
               {attempt.failing_objects === "NO_LONGER_STORED" && change.impact && (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
                   <span>
-                    Its failing objects are no longer stored: the impact was calculated again on{" "}
-                    <DateDisplay
-                      date={change.impact.calculated_at}
-                      fullTimestamp
-                      containerClassName="inline"
-                    />
+                    The failing objects for this run are no longer available
+                    {change.impact.status === SchemaChangeImpactStatus.DONE && (
+                      <>
+                        {" "}
+                        because the impact was recalculated on{" "}
+                        <DateDisplay
+                          date={change.impact.calculated_at}
+                          fullTimestamp
+                          containerClassName="inline"
+                        />
+                      </>
+                    )}
                     .
                   </span>
                   <JumpLink targetId={IMPACT_DATA_ROW_ID} className={JUMP_BUTTON}>

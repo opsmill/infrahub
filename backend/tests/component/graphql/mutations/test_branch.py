@@ -545,7 +545,7 @@ async def test_branch_delete_is_refused_while_an_apply_of_its_staged_schema_chan
 
     assert result.errors
     assert [error.message for error in result.errors] == [
-        "An apply of the schema change staged on branch 'stopped-apply' stopped before it ended, and no worker holds "
+        "The apply of the staged schema on branch 'stopped-apply' stopped, and no worker holds "
         "its lock. Run 'infrahub recover apply stopped-apply --force' to roll it back."
     ]
     assert (await Branch.get_by_name(db=db, name=seeded.branch_name)).status == BranchStatus.OPEN

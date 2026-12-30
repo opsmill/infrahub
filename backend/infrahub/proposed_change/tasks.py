@@ -524,7 +524,7 @@ async def run_generators(model: RequestProposedChangeRunGenerators, context: Inf
         )
 
 
-@flow(name="proposed-changed-repository-checks", flow_run_name="Process user defined checks")
+@flow(name="proposed-changed-repository-checks", flow_run_name="Start the checks of the repositories")
 async def repository_checks(model: RequestProposedChangeRepositoryChecks, context: InfrahubContext) -> None:
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
 
@@ -607,7 +607,7 @@ async def validate_user_check_definition(model: UserCheckDefinitionRequest, cont
         if isinstance(model, RequestUserCheckValidatorDeletion)
         else model.check_definition.definition_id
     )
-    await add_tags(nodes=[model.proposed_change, check_definition_id], db_change=True)
+    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change, check_definition_id], db_change=True)
     log = get_run_logger()
     client = get_client()
     client.request_context = context.to_request_context()
@@ -1499,7 +1499,7 @@ async def _request_pre_merge_checks(
         try:
             await requester.request(branch_name=source_branch, user_id=context.account.account_id)
         except ValidationError as exc:
-            get_run_logger().warning(f"Skipping pre-merge checks for branch {source_branch!r}. {exc.message}")
+            get_run_logger().warning(f"Skipping pre-merge schema checks for branch {source_branch!r}. {exc.message}")
 
 
 @flow(name="proposed-changed-pipeline", flow_run_name="Execute proposed changed pipeline")

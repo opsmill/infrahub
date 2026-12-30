@@ -127,7 +127,7 @@ Readability of the raw query outranks deduplication. Do not extract repeated Cyp
 
 The bar for a shared fragment constant is a substantial body with several consumers: a predicate of dozens of lines composed into three or four queries earns a named constant, while a few-line `MATCH` used twice is pasted into both call sites — especially when the copies are not quite identical anyway.
 
-A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py` and used by every query that answers across live branches (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
+A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py`, and a new query that answers across live branches uses it (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
 
 ### Return Labels
 
@@ -322,6 +322,21 @@ visible = render_window_filter(edge="r")  # use inside any(window IN branch_wind
 ```
 
 Read `_build_allocated_values_in_windows_query` in `backend/infrahub/core/query/ipam.py` for a complete query built this way.
+
+### Keep a collected list out of the keys of a `DISTINCT`, a `UNION` or a grouping
+
+Keep the list of branch windows, and any other list you collect, out of the keys of a `DISTINCT`, a `UNION` or a grouping that has many distinct rows or groups. Neo4j counts the memory of all the keys for each of them, so the memory grows with their number times the length of the list. Make the rows distinct in a subquery that does not import the list, or leave the list out of the `WITH DISTINCT` and read it again later. Inside a `COLLECT` subquery, leaving the list out is not enough: the subquery can read every outer variable, and Neo4j can add the list to the keys of a `DISTINCT` or a grouping, depending on the statistics of the graph. Make the rows distinct there in a `CALL` subquery that does not import the list, and group them with list expressions. A `UNION` in a subquery compares its rows on the imported variables too, so use `UNION ALL` there and make the rows distinct afterwards.
+
+```cypher
+// ❌ the list is a key of the DISTINCT
+MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+WITH DISTINCT n, attr, branch_windows
+// ✅ the list stays available after the subquery, and no row is compared on it
+CALL () {
+    MATCH (n)-[:HAS_ATTRIBUTE]->(attr)
+    RETURN DISTINCT n, attr
+}
+```
 
 ### Query performance
 

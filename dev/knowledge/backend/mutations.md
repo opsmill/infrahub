@@ -73,6 +73,10 @@ mutate_update()
 
 ## Upsert Flow
 
+An upsert that updates a node calls `_call_mutate_update()`, never `mutate_update()`. In a mutation
+class, put what every update needs, such as a value derived from the input, in an override of
+`_call_mutate_update()`, and check that the `mutate_update()` of the class calls it.
+
 ```
 mutate_upsert()
   -> identify node by (in priority order):
@@ -341,8 +345,10 @@ The helpers are in `graphql/mutations/main.py`:
   of a kind in the query gives `True`, because the permissions of the kinds that a mutation changes through its peers
   come from the whole query.
 - `create_node()` without `change_check` runs no check, so a create outside a GraphQL mutation is not checked.
-- These mutations call no check: the updates of a display label and of a human-friendly ID, the allocation from a
-  resource pool, and the mutations of an account on its own profile and tokens.
+- `InfrahubUpdateDisplayLabel` and `InfrahubUpdateHFID` make one call after the save. The item has `display_label` or
+  `human_friendly_id` as its field, which is not a field of the schema.
+- These mutations call no check: the allocation from a resource pool, and the mutations of an account on its own
+  profile and tokens.
 
 ## Locking Strategy
 

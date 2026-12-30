@@ -145,7 +145,7 @@ function mockThreeChanges({ isPaged = false }: { isPaged?: boolean } = {}) {
 }
 
 function getPager(component: Awaited<ReturnType<typeof render>>) {
-  const pager = component.getByRole("navigation", { name: "Newer and older schema changes" });
+  const pager = component.getByRole("navigation", { name: "Newer and older schema revisions" });
   return {
     pager,
     newer: pager.getByRole("button", { name: /^Newer/ }),
@@ -238,7 +238,7 @@ describe("SchemaMigrationsPage", () => {
 
     // THEN
     await expect
-      .element(component.getByText("Log in to view the schema changes of a branch."))
+      .element(component.getByText("Sign in to view this branch’s schema change history."))
       .toBeVisible();
     expect(listApiMock).not.toHaveBeenCalled();
   });
@@ -260,7 +260,9 @@ describe("SchemaMigrationsPage", () => {
       );
     await expect.element(component.getByText("No schema revisions on this branch")).toBeVisible();
     await expect
-      .element(component.getByText("Changes to the schema of test-branch appear here."))
+      .element(
+        component.getByText("Apply a schema change on test-branch to add a schema revision here.")
+      )
       .toBeVisible();
   });
 
@@ -277,7 +279,7 @@ describe("SchemaMigrationsPage", () => {
     await expect
       .element(
         component.getByText(
-          "Could not load the schema changes: Authentication is required to perform this operation"
+          "Could not load the schema change history: Authentication is required to perform this operation"
         )
       )
       .toBeVisible();
@@ -291,7 +293,9 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // THEN
-    const history = component.getByRole("complementary", { name: "Schema changes of test-branch" });
+    const history = component.getByRole("complementary", {
+      name: "Schema change history of test-branch",
+    });
     const rows = history.getByRole("button");
     await expect
       .element(rows.nth(0))
@@ -458,7 +462,7 @@ describe("SchemaMigrationsPage", () => {
       .toBeVisible();
   });
 
-  test("opens the newest schema change of a branch after a switch to it from a selected one", async () => {
+  test("opens the newest schema revision of a branch after a switch to it from a selected one", async () => {
     // GIVEN
     mockHistory();
     const OTHER = generateSummaryWire({
@@ -674,12 +678,12 @@ describe("SchemaMigrationsPage", () => {
     const summary = component.getByRole("region", {
       name: "Make shortname of LocationSite mandatory",
     });
-    await expect.element(summary.getByText("Revision 00002")).toBeVisible();
+    await expect.element(summary.getByText("Schema revision 00002")).toBeVisible();
     await expect.element(summary.getByText("00002_locationsite_shortname_update")).toBeVisible();
     await expect
-      .element(summary.getByRole("button", { name: "Copy the schema change name" }))
+      .element(summary.getByRole("button", { name: "Copy the schema revision name" }))
       .toBeVisible();
-    const result = summary.getByRole("list", { name: "Result of the schema change" });
+    const result = summary.getByRole("list", { name: "Result of the schema revision" });
     await expect.element(result).toMatchTextContent("Applied to main on Dec 1, 2026");
     await expect.element(result).toMatchTextContent("Ran on the data of main in 1 load");
     await expect.element(result).toMatchTextContent("1 operation · 0 migrations");
@@ -749,7 +753,7 @@ describe("SchemaMigrationsPage", () => {
       )
     );
     const component = await render(<SchemaMigrationsPage />);
-    const result = component.getByRole("list", { name: "Result of the schema change" });
+    const result = component.getByRole("list", { name: "Result of the schema revision" });
     await expect.element(result).toMatchTextContent("Merge of branch-1 into main failed");
     await expect.element(result).toMatchTextContent("2 nodes have no shortname");
 
@@ -1036,7 +1040,7 @@ describe("SchemaMigrationsPage", () => {
     await expect.element(newer).toHaveAttribute("aria-disabled", "true");
     await expect
       .element(newer)
-      .toHaveAccessibleName("Newer: This is the newest schema change of test-branch.");
+      .toHaveAccessibleName("Newer: This is the newest schema revision of test-branch.");
     await expect.element(older).not.toHaveAttribute("aria-disabled");
   });
 
@@ -1056,7 +1060,7 @@ describe("SchemaMigrationsPage", () => {
     await expect.element(older).toHaveAttribute("aria-disabled", "true");
     await expect
       .element(older)
-      .toHaveAccessibleName("Older: This is the oldest schema change of test-branch.");
+      .toHaveAccessibleName("Older: This is the oldest schema revision of test-branch.");
     await expect.element(newer).not.toHaveAttribute("aria-disabled");
   });
 
@@ -1147,13 +1151,13 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
     const { older, newer } = getPager(component);
     await older.click();
-    await expect.element(component.getByLabelText("Loading older schema changes")).toBeVisible();
+    await expect.element(component.getByLabelText("Loading older schema revisions")).toBeVisible();
 
     await newer.click();
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
     finishPage();
 
-    const history = component.getByRole("complementary", { name: /Schema changes of/ });
+    const history = component.getByRole("complementary", { name: /Schema change history of/ });
     await expect.element(history.getByText(OLDEST_TITLE)).toBeVisible();
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
   });
@@ -1174,21 +1178,23 @@ describe("SchemaMigrationsPage", () => {
     const component = await render(<SchemaMigrationsPage />);
 
     // THEN
-    await expect.element(component.getByText("Could not load older schema changes.")).toBeVisible();
+    await expect
+      .element(component.getByText("Could not load older schema revisions."))
+      .toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, HISTORY_RETRY_WAIT_MS));
     const nextPageReads = listApiMock.mock.calls.filter(
       ([{ offset }]) => offset === HISTORY_PAGE_SIZE
     );
     expect(nextPageReads).toHaveLength(1);
     await expect
-      .element(component.getByRole("complementary", { name: /Schema changes of/ }))
+      .element(component.getByRole("complementary", { name: /Schema change history of/ }))
       .toBeVisible();
     listApiMock.mockResolvedValueOnce(
       generateSchemaChangesApiResult([OLDEST], HISTORY_PAGE_SIZE + 1)
     );
     await component.getByRole("button", { name: "Retry" }).click();
     await expect
-      .element(component.getByText("Could not load older schema changes."))
+      .element(component.getByText("Could not load older schema revisions."))
       .not.toBeInTheDocument();
     expect(listApiMock.mock.calls.map(([params]) => params.offset)).toEqual([
       0,
@@ -1201,7 +1207,7 @@ describe("SchemaMigrationsPage", () => {
     mockHistory();
     listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, FAILED, PREVIOUS]));
     const component = await render(<SchemaMigrationsPage />);
-    const history = component.getByRole("complementary", { name: /Schema changes of/ });
+    const history = component.getByRole("complementary", { name: /Schema change history of/ });
     const rows = history.getByRole("listitem");
     await expect.element(rows.nth(0)).toMatchTextContent("00002");
     const link = rows.nth(1).getByRole("link", { name: /Failed attempt/ });
@@ -1224,7 +1230,7 @@ describe("SchemaMigrationsPage", () => {
     await expect
       .element(component.getByText("This schema change has not run yet."))
       .not.toBeInTheDocument();
-    await expect.element(component.getByText(/^Revision 0/)).not.toBeInTheDocument();
+    await expect.element(component.getByText(/^Schema revision 0/)).not.toBeInTheDocument();
     await expect.element(getPager(component).pager).not.toBeInTheDocument();
     expect(listApiMock).toHaveBeenCalledTimes(1);
   });

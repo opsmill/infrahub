@@ -142,10 +142,10 @@ PART_NUMBER_HAS_DUPLICATES = ValidationOutcome(
     causes=(),
 )
 RENAMED_ON_BOTH_BRANCHES_REFUSAL = (
-    "Schema change 'schema_change_1' (version 1): Both branches renamed the attribute 'manufacturer' of "
+    "Schema revision 'schema_change_1' (version 1): Both branches renamed the attribute 'manufacturer' of "
     "'TestingDevice': the branch to 'maker', the default branch to 'vendor'. Make the branch's changes again on a new "
     "branch without the rename.\n"
-    "Schema change 'schema_change_101' (version 101): Both branches renamed the attribute 'manufacturer' of "
+    "Schema revision 'schema_change_101' (version 101): Both branches renamed the attribute 'manufacturer' of "
     "'TestingDevice': the branch to 'maker', the default branch to 'vendor'. Make the branch's changes again on a new "
     "branch without the rename."
 )
@@ -160,12 +160,12 @@ RENAMED_KIND_NODE_REFUSAL = (
     "(18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Make the branch's changes again on a new branch without the rename."
 )
 FAILED_VALIDATION_REFUSAL = (
-    "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+    "Schema revision 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
     "'part_number' of 'TestingDevice' failed for 2 objects.\n"
     "Fix the objects that fail these validations, and merge again."
 )
-DETAILS_NOT_SAVED = "The details could not be saved. Run the pre-merge checks again."
-DETAILS_SAVED = "See the pre-merge results on the source branch for details you have permission to view."
+DETAILS_NOT_SAVED = "The details could not be saved. Run the pre-merge schema checks again."
+DETAILS_SAVED = "Review the pre-merge schema checks on the source branch for details you have permission to view."
 CONFLICT_REFUSAL = (
     "Unable to merge the branch 'feature', conflict resolution missing: "
     "data/18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d/height/value"
@@ -520,7 +520,7 @@ async def test_refusal_by_validations_ends_with_the_advice_that_the_gate_was_giv
         await harness.check()
 
     assert raised.value.message == (
-        "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+        "Schema revision 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
         f"'part_number' of 'TestingDevice' failed for 2 objects.\n{advice}"
     )
 
@@ -593,9 +593,9 @@ def test_refusal_text_lists_each_refused_step_then_each_refusal_of_the_merge_as_
     )
 
     assert text == (
-        "Schema change 'infradevice_asset_tag_add' (version 5): Both branches added the attribute 'asset_tag' of "
+        "Schema revision 'infradevice_asset_tag_add' (version 5): Both branches added the attribute 'asset_tag' of "
         "'InfraDevice'. Remove it on the branch, or rename it on the branch.\n"
-        "Schema change 'infradevice_rack_remove' (version 6): The default branch removed the attribute 'rack' of "
+        "Schema revision 'infradevice_rack_remove' (version 6): The default branch removed the attribute 'rack' of "
         "'InfraDevice', which the branch changed. Remove it on the branch as well.\n"
         "The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."
     )
@@ -621,7 +621,7 @@ def test_refusal_text_has_one_line_for_two_steps_with_the_same_description_and_r
         validations_advice=VALIDATIONS_ADVICE,
     )
 
-    assert text == f"Schema change 'infradevice_comment_update' (version 4): {refusal}"
+    assert text == f"Schema revision 'infradevice_comment_update' (version 4): {refusal}"
 
 
 def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the_user_to_fix_the_nodes() -> None:
@@ -646,9 +646,9 @@ def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the
     )
 
     assert text == (
-        "Schema change 'infradevice_serial_update' (version 4): The validation attribute.optional.update of the "
+        "Schema revision 'infradevice_serial_update' (version 4): The validation attribute.optional.update of the "
         "attribute 'serial' of 'InfraDevice' failed for 12 objects.\n"
-        "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
+        "Schema revision 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
         "the kind 'InfraDevice' could not run.\n"
         "Fix the objects that fail these validations, and merge again."
     )
@@ -688,7 +688,7 @@ def test_refusal_text_names_the_causes_of_a_validation_by_the_operations_of_its_
     )
 
     assert text == (
-        "Schema change 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
+        "Schema revision 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
         "of the attribute 'serial' of 'InfraDevice' failed for 1 object. Cause: the change of 'optional' on the "
         "attribute 'serial' of 'InfraDevice'.\n"
         "Fix the objects that fail these validations, and merge again."
@@ -709,7 +709,7 @@ async def test_check_refuses_a_validation_that_failed_without_a_failing_node_or_
     )
     harness = build_harness(plan, outcomes={BRANCH_SCHEMA_CHANGE_ID: [no_failing_node]})
     refusal_text = (
-        "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+        "Schema revision 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
         "'part_number' of 'TestingDevice' failed for 0 objects.\n"
         "Fix the objects that fail these validations, and merge again."
     )
@@ -783,7 +783,7 @@ async def test_refused_step_and_rename_are_reported_together_before_checking_dat
     with pytest.raises(MergeSchemaChangesRefusedError) as raised:
         await harness.check()
 
-    message = f"Schema change 'schema_change_102' (version 102): {refusal}\n{RENAMED_FIELD_REFUSAL}"
+    message = f"Schema revision 'schema_change_102' (version 102): {refusal}\n{RENAMED_FIELD_REFUSAL}"
     assert raised.value.message == message
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=message)
     assert harness.order == [*READ_ORDER, *REFUSAL_ORDER]
@@ -917,7 +917,7 @@ async def test_step_checker_error_refuses_the_merge_without_storing_the_raw_erro
         await harness.check()
 
     assert raised.value.message == (
-        "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+        "Schema revision 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
         "'part_number' of 'TestingDevice' could not run.\n"
         "Fix the objects that fail these validations, and merge again."
     )

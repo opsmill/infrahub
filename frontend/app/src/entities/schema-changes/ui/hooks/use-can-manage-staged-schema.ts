@@ -53,7 +53,7 @@ export function useCanManageStagedSchema(branchName: string): StagedSchemaPermis
   if (branchStatus === BranchStatus.MERGED) {
     return {
       canManage: false,
-      denial: `${branchName} is merged, so its staged schema can no longer be applied, recalculated or discarded.`,
+      denial: `${branchName} has already merged. You can no longer apply or discard its staged schema or recalculate the impact.`,
     };
   }
   if (branchStatus === BranchStatus.NEED_REBASE) {

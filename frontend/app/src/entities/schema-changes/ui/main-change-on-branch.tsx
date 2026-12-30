@@ -85,7 +85,7 @@ export function MainChangeOnBranch({
           <>
             {change?.version != null && (
               <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono text-xs font-semibold text-content tabular-nums">
-                <span className="sr-only">Revision </span>
+                <span className="sr-only">Schema revision </span>
                 {formatSchemaChangeVersion(change.version)}
               </span>
             )}
@@ -114,14 +114,14 @@ export function MainChangeOnBranch({
                 <span className="font-mono wrap-anywhere">{detail.data.name}</span>
                 <CopyToClipboardButton
                   data={detail.data.name}
-                  aria-label="Copy the schema change name"
+                  aria-label="Copy the schema revision name"
                   className="relative text-foreground-muted before:absolute before:-inset-1.5"
                 />
               </div>
             )}
             {detail.error && (
               <SchemaChangeLoadFailed
-                message={`Could not load the schema change from ${mainBranchName}: ${detail.error.message}`}
+                message={`Could not load the schema revision from ${mainBranchName}: ${detail.error.message}`}
                 onRetry={detail.refetch}
               />
             )}
@@ -142,12 +142,12 @@ export function MainChangeOnBranch({
           </>
         }
       >
-        <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">
+        <ul aria-label="Result of the schema revision" className="flex flex-col divide-y border-t">
           <SummaryRow icon="mdi:source-branch-sync" iconClassName="text-info">
             <span>
               <span className="font-semibold text-info">From {mainBranchName}</span> ·{" "}
               {historical ? (
-                "Check again to see if this revision still applies."
+                "Check again to see if this schema revision still applies."
               ) : (
                 <>
                   not in {here} yet{" "}
@@ -181,7 +181,7 @@ export function MainChangeOnBranch({
               {step.error && <span className="break-words">{step.error}</span>}
               {step.status === SchemaChangeStepStatus.NOT_CHECKED && (
                 <span className="text-foreground-muted">
-                  The merge stops at an earlier schema change.
+                  The merge would stop at an earlier schema revision.
                 </span>
               )}
             </span>
@@ -205,12 +205,23 @@ export function MainChangeOnBranch({
       <SchemaChangesBranchProvider branchName={mainBranchName}>
         <SchemaChangeOperations
           schemaChangeId={schemaChangeId}
-          fromMain={{ step, branchName, resultId, historical, targetLabel: `${here}'s objects` }}
+          fromMain={{
+            step,
+            branchName,
+            mainBranchName,
+            resultId,
+            historical,
+            targetLabel: `${here}'s objects`,
+          }}
         />
       </SchemaChangesBranchProvider>
 
       {step.left_out_operations.length > 0 && (
-        <LeftOutOperations focusable leftOut={step.left_out_operations} />
+        <LeftOutOperations
+          mainBranchName={mainBranchName}
+          focusable
+          leftOut={step.left_out_operations}
+        />
       )}
 
       {isChecked && (notRead > 0 || unassigned.length > 0) && (
