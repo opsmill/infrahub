@@ -1,8 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from aiodataloader import DataLoader
-
 from infrahub.core.branch.models import Branch
 from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
@@ -13,7 +11,7 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 
-from .shared import to_frozen_set
+from .shared import ErrorIsolatingDataLoader, to_frozen_set
 
 
 @dataclass
@@ -51,7 +49,7 @@ class QueryPeerParams:
         return hash(hash_str)
 
 
-class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
+class PeerRelationshipsDataLoader(ErrorIsolatingDataLoader[list[Relationship]]):
     def __init__(
         self,
         db: InfrahubDatabase,
@@ -65,7 +63,7 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
         self.db = db
         self.grouped_attribute_read_policy = grouped_attribute_read_policy
 
-    async def batch_load_fn(self, keys: list[Any]) -> list[list[Relationship]]:
+    async def read(self, keys: list[str]) -> list[list[Relationship]]:
         async with self.db.start_session(read_only=True) as db:
             peer_rels = await NodeManager.query_peers(
                 db=db,
