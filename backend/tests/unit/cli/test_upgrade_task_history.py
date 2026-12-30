@@ -427,7 +427,7 @@ async def test_a_cleanup_that_runs_elsewhere_is_left_to_finish_there(monkeypatch
 
     assert console.lines[:2] == [
         STARTED,
-        "Waiting to start the cleanup, because the task manager answered that a cleanup runs elsewhere",
+        "Waiting to start the cleanup, because another cleanup holds the lock",
     ]
     assert console.lines[2].startswith("ERROR Gave up after 2 minutes without a cleanup to follow")
     assert console.lines[3:] == [RERUN]

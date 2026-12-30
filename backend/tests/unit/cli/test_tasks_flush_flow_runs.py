@@ -154,7 +154,7 @@ async def test_a_cleanup_that_rewrote_nothing_on_a_database_without_sizes_says_s
 
     assert exit_code == 0
     assert console.lines == [
-        "Waiting to start the cleanup, because the task manager answered that a cleanup runs elsewhere",
+        "Waiting to start the cleanup, because another cleanup holds the lock",
         "Deleted 0 runs that ended before 2026-09-04 00:00 UTC",
         "Tables not rewritten",
     ]
@@ -182,7 +182,7 @@ async def test_each_wait_prints_one_line_when_it_starts_or_its_reason_changes() 
 
     assert exit_code == 0
     assert console.lines == [
-        "Waiting to start the cleanup, because the task manager answered that a cleanup runs elsewhere",
+        "Waiting to start the cleanup, because another cleanup holds the lock",
         "Waiting to start the cleanup, because the task manager that answered does not hold the cleanup, "
         "which another task manager may run or a restart ended",
         "Waiting to start the cleanup, because the task manager could not be reached",
@@ -410,22 +410,78 @@ async def test_an_answer_without_a_cleanup_prints_the_error_on_one_line_and_fail
     ]
 
 
-@dataclass
-class RemovedOptionCase:
-    name: str
-    option: str
-
-
-REMOVED_OPTION_CASES: list[RemovedOptionCase] = [
-    RemovedOptionCase(name="days_to_keep", option="--days-to-keep"),
-    RemovedOptionCase(name="batch_size", option="--batch-size"),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REMOVED_OPTION_CASES])
-def test_the_number_of_days_and_the_batch_size_are_no_longer_options(case: RemovedOptionCase) -> None:
-    """The command reads the retention from the task manager, so it refuses a number of days or a batch size."""
-    result = CliRunner().invoke(app, ["tasks", "flush", "flow-runs", case.option, "30"], env={"COLUMNS": "200"})
+def test_batch_size_is_no_longer_an_option() -> None:
+    result = CliRunner().invoke(app, ["tasks", "flush", "flow-runs", "--batch-size", "30"], env={"COLUMNS": "200"})
 
     errors = [line.strip("│ ") for line in ANSI_STYLE.sub("", result.output).splitlines() if "No such option" in line]
-    assert (result.exit_code, errors) == (2, [f"No such option '{case.option}'."])
+    assert (result.exit_code, errors) == (2, ["No such option '--batch-size'."])
+
+
+@pytest.mark.parametrize("days", ["0", "366", "1.5"])
+def test_days_to_keep_requires_whole_days_within_retention_limits(days: str) -> None:
+    result = CliRunner().invoke(app, ["tasks", "flush", "flow-runs", "--days-to-keep", days], env={"COLUMNS": "200"})
+
+    assert result.exit_code == 2
+    assert "--days-to-keep" in ANSI_STYLE.sub("", result.output)
+
+
+async def test_declining_shorter_retention_stops_before_starting_a_job() -> None:
+    task_manager = ScriptedTaskManager(responses=[httpx.Response(428, json={"detail": "Keep only 7 days?"})])
+    console = RecordedConsole()
+    async with task_manager.client() as client:
+        exit_code = await flush_old_flow_runs(
+            client=client, rewrite=False, console=console.console, days_to_keep=7, confirm=lambda _: False
+        )
+
+    assert exit_code == 1
+    assert "cancelled" in console.lines[-1]
+    assert task_manager.requests == [
+        RecordedRequest(method="POST", path=CLEANUP_PATH, body={"rewrite": "never", "days_to_keep": 7})
+    ]
+
+
+async def test_confirmation_and_rewrite_stay_with_the_override_on_retry() -> None:
+    prompt = "The task manager keeps 30 days. Keep only 7 days?"
+    task_manager = ScriptedTaskManager(
+        responses=[httpx.Response(428, json={"detail": prompt}), running_elsewhere(), started(state="completed")]
+    )
+    prompts: list[str] = []
+
+    def confirm(message: str) -> bool:
+        prompts.append(message)
+        return True
+
+    async with task_manager.client() as client:
+        exit_code = await flush_old_flow_runs(
+            client=client,
+            rewrite=True,
+            console=RecordedConsole().console,
+            days_to_keep=7,
+            confirm=confirm,
+            poll_interval=timedelta(0),
+        )
+
+    assert exit_code == 0
+    assert prompts == [prompt]
+    request = {"rewrite": "if_freed", "days_to_keep": 7}
+    confirmed = RecordedRequest(method="POST", path=CLEANUP_PATH, body=request | {"confirm_shorter_retention": True})
+    assert task_manager.requests == [
+        RecordedRequest(method="POST", path=CLEANUP_PATH, body=request),
+        confirmed,
+        confirmed,
+    ]
+
+
+@pytest.mark.parametrize("response", [httpx.Response(428, text="Unknown precondition"), httpx.Response(422)])
+async def test_an_unrecognized_override_never_falls_back_to_configured_retention(response: httpx.Response) -> None:
+    task_manager = ScriptedTaskManager(responses=[response])
+
+    async with task_manager.client() as client:
+        exit_code = await flush_old_flow_runs(
+            client=client, rewrite=False, console=RecordedConsole().console, days_to_keep=90
+        )
+
+    assert exit_code == 1
+    assert task_manager.requests == [
+        RecordedRequest(method="POST", path=CLEANUP_PATH, body={"rewrite": "never", "days_to_keep": 90})
+    ]

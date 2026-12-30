@@ -13,7 +13,7 @@ _RETENTION_IN_DAYS = re.compile(r"(\d+)d")
 _ISO_8601_DURATION = re.compile(
     r"P(?=\d|T\d)(?:\d+Y)?(?:\d+M)?(?:\d+W)?(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?"
 )
-_MINIMUM_RETENTION = timedelta(days=1)
+MINIMUM_RETENTION = timedelta(days=1)
 MAXIMUM_RETENTION = timedelta(days=365)
 _TIMEDELTA_ADAPTER: TypeAdapter[timedelta] = TypeAdapter(timedelta)
 
@@ -103,7 +103,7 @@ class TaskManagerRetentionSettings(BaseSettings):
                 f"Invalid task manager retention: {info.field_name} must be a number of days such as 30d "
                 "or an ISO 8601 duration such as P30D"
             )
-        if retention < _MINIMUM_RETENTION:
+        if retention < MINIMUM_RETENTION:
             raise ValueError(f"Invalid task manager retention: {info.field_name} must be at least 1 day")
         if retention > MAXIMUM_RETENTION:
             raise ValueError(

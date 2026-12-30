@@ -58,7 +58,7 @@ def route_missing() -> httpx.Response:
 
 
 def running_elsewhere() -> httpx.Response:
-    return httpx.Response(status_code=409, json={"detail": "a cleanup is running elsewhere"})
+    return httpx.Response(status_code=409, json={"detail": "another cleanup holds the lock"})
 
 
 def unknown_cleanup() -> httpx.Response:

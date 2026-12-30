@@ -30,6 +30,7 @@ from infrahub.task_manager.flow_run.cleanup import (
 )
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 from infrahub.task_manager.flow_run.retention import FlowRunRetention
+from infrahub.task_manager.settings import MAXIMUM_RETENTION, MINIMUM_RETENTION
 from infrahub.tasks.dummy import DUMMY_FLOW, DummyInput
 from infrahub.workers.dependencies import build_tls_registry
 from infrahub.workflows.initialization import setup_task_manager  # noqa: TID251 - the CLI runs the one-off setup itself
@@ -242,6 +243,8 @@ async def flush_old_flow_runs(
     console: Console,
     poll_interval: timedelta = POLL_INTERVAL,
     give_up_after: timedelta = GIVE_UP_AFTER,
+    days_to_keep: int | None = None,
+    confirm: Callable[[str], bool] = typer.confirm,
 ) -> int:
     """Delete the finished runs older than the task history retention, printing the progress, waits and outcome.
 
@@ -257,6 +260,8 @@ async def flush_old_flow_runs(
             on_wait=lambda wait: console.log(f"Waiting to start the cleanup, because {wait.reason}"),
             poll_interval=poll_interval,
             give_up_after=give_up_after,
+            days_to_keep=days_to_keep,
+            confirm=confirm,
         )
     except TaskHistoryCleanupFailedError as exc:
         console.log(f"{ERROR_BADGE} {exc.message}")
@@ -339,6 +344,13 @@ def _summary_lines(cleanup: FollowedCleanup) -> list[str]:
 async def flow_runs(
     ctx: typer.Context,  # noqa: ARG001
     config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
+    days_to_keep: int | None = typer.Option(
+        None,
+        "--days-to-keep",
+        min=MINIMUM_RETENTION.days,
+        max=MAXIMUM_RETENTION.days,
+        help="Override retention for this cleanup only. A shorter period requires confirmation.",
+    ),
     rewrite: bool = typer.Option(
         False,
         "--rewrite",
@@ -362,7 +374,9 @@ async def flow_runs(
     config.load_and_exit(config_file_name=config_file)
 
     async with get_client(sync_client=False) as client:
-        exit_code = await flush_old_flow_runs(client=client, rewrite=rewrite, console=get_migration_console())
+        exit_code = await flush_old_flow_runs(
+            client=client, rewrite=rewrite, console=get_migration_console(), days_to_keep=days_to_keep
+        )
     if exit_code:
         raise typer.Exit(exit_code)
 

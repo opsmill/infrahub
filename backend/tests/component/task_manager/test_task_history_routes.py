@@ -435,7 +435,7 @@ async def test_start_is_refused_while_another_task_manager_holds_the_cleanup_loc
     async with _client(app) as client:
         response = await client.post(CLEANUP_URL, json={"rewrite": "never"})
 
-    assert (response.status_code, response.json()) == (409, {"detail": "a cleanup is running elsewhere"})
+    assert (response.status_code, response.json()) == (409, {"detail": "another cleanup holds the lock"})
     assert await _flow_run_ids(db=db) == {old_run}
 
 
@@ -528,3 +528,77 @@ async def test_on_sqlite_the_task_manager_counts_the_old_runs_without_measuring_
         200,
         {"size": None, "old_runs": OLD_RUNS, "old_runs_limit_reached": False, "deletion_off_reason": None},
     )
+
+
+async def test_shorter_retention_requires_confirmation_and_applies_to_one_cleanup(
+    app: FastAPI, db: PrefectDBInterface
+) -> None:
+    recent = await seed_flow_run(db=db, state_type=StateType.COMPLETED, start_time=days_ago(6), end_time=days_ago(5))
+    expired = await seed_flow_run(db=db, state_type=StateType.COMPLETED, start_time=days_ago(11), end_time=days_ago(10))
+
+    async with _client(app) as client:
+        request = {"days_to_keep": 7, "rewrite": "if_freed"}
+        refused = await client.post(CLEANUP_URL, json=request)
+        assert refused.status_code == 428
+        assert "30 days" in refused.json()["detail"]
+        assert "7 days" in refused.json()["detail"]
+        assert await _flow_run_ids(db=db) == {recent.id, expired.id}
+
+        started = await client.post(CLEANUP_URL, json=request | {"confirm_shorter_retention": True})
+        finished = await _finished_job(client=client, job_id=started.json()["id"])
+        assert (finished["state"], finished["deleted_runs"], finished["rewrite"]) == ("completed", 1, "if_freed")
+        assert await _flow_run_ids(db=db) == {recent.id}
+
+        kept = await seed_flow_run(
+            db=db, state_type=StateType.COMPLETED, start_time=days_ago(11), end_time=days_ago(10)
+        )
+        normal = await client.post(CLEANUP_URL, json={})
+        finished = await _finished_job(client=client, job_id=normal.json()["id"])
+        assert (finished["state"], finished["deleted_runs"]) == ("completed", 0)
+        assert await _flow_run_ids(db=db) == {recent.id, kept.id}
+
+
+async def test_longer_retention_keeps_runs_for_this_cleanup_only(app: FastAPI, db: PrefectDBInterface) -> None:
+    run = await seed_flow_run(db=db, state_type=StateType.COMPLETED, start_time=days_ago(61), end_time=days_ago(60))
+
+    async with _client(app) as client:
+        longer = await client.post(CLEANUP_URL, json={"days_to_keep": 90})
+        assert longer.status_code == 202
+        finished = await _finished_job(client=client, job_id=longer.json()["id"])
+        assert finished["state"] == "completed"
+        assert await _flow_run_ids(db=db) == {run.id}
+
+        equal = await client.post(CLEANUP_URL, json={"days_to_keep": 30})
+        assert equal.status_code == 202
+        finished = await _finished_job(client=client, job_id=equal.json()["id"])
+        assert finished["deleted_runs"] == 1
+        assert await _flow_run_ids(db=db) == set()
+
+
+async def test_different_retention_cannot_join_or_raise_the_rewrite_of_a_running_cleanup(
+    app: FastAPI, db: PrefectDBInterface
+) -> None:
+    rewriter = RecordingRewriter(spaces=SPACES, locked=LOCKED, pause_at_call=1)
+    _rewrite_through(app=app, db=db, rewriter=rewriter)
+
+    async with _client(app) as client:
+        first = await client.post(CLEANUP_URL, json={})
+        await rewriter.wait_until_paused()
+        second = await client.post(CLEANUP_URL, json={"days_to_keep": 90, "rewrite": "if_freed"})
+        rewriter.resume()
+        finished = await _finished_job(client=client, job_id=first.json()["id"])
+
+    assert second.status_code == 409
+    assert (finished["state"], finished["rewrite"]) == ("completed", "never")
+
+
+async def test_override_cannot_bypass_vacuum_switch_or_retention_limits(app: FastAPI, db: PrefectDBInterface) -> None:
+    old = await _seed_old_run(db=db)
+    async with _client(app) as client:
+        for days in (0, 366, 1.5, True):
+            invalid = await client.post(CLEANUP_URL, json={"days_to_keep": days, "confirm_shorter_retention": True})
+            assert invalid.status_code == 422
+        with temporary_settings(updates={"server.services.db_vacuum.enabled": {"events"}}):
+            disabled = await client.post(CLEANUP_URL, json={"days_to_keep": 1, "confirm_shorter_retention": True})
+            assert disabled.status_code == 403
+    assert await _flow_run_ids(db=db) == {old}

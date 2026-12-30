@@ -648,14 +648,16 @@ class CleanupJobs:
     async def start(self, job: CleanupJob, lock: CleanupLock, cleanup: TaskHistoryCleanup) -> CleanupJob | None:
         """Start the job in the background, unless a job already runs in this process or the lock is held elsewhere.
 
-        A job already running takes the job's rewrite mode when that one is stronger.
+        Only requests with the same retention share a job and take the stronger rewrite mode.
 
         Returns:
-            The job running in this process, or None when another task manager holds the lock.
+            The matching job, or None while a different cleanup holds the lock.
 
         """
         async with self._starting:
             if self._running is not None:
+                if job.retention != self._running.retention:
+                    return None
                 if job.rewrite.strength > self._running.rewrite.strength:
                     self._running.rewrite = job.rewrite
                 return self._running
@@ -827,13 +829,13 @@ async def start_cleanup(
     lock: Annotated[CleanupLock, Depends(get_cleanup_lock)],
     cleanup: Annotated[TaskHistoryCleanup, Depends(build_task_history_cleanup)],
 ) -> CleanupJob:
-    """Start deleting the task history older than the task manager's retention, or return the cleanup already running.
+    """Start a task history cleanup or follow a running cleanup with the same retention.
 
     A cleanup already running takes the rewrite asked for when that one is stronger than its own.
 
     Raises:
-        HTTPException: 403 when Prefect's vacuum switch keeps old task runs, and 409 when another task manager runs a
-            cleanup.
+        HTTPException: 403 when task run deletion is off, 428 for an unconfirmed shorter retention, or 409 when
+            a different cleanup holds the lock.
 
     """
     vacuum = get_current_settings().server.services.db_vacuum
@@ -841,15 +843,28 @@ async def start_cleanup(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=f"Old task runs are not deleted, because {deletion_off}"
         )
+    retention = vacuum.retention_period
+    if body.days_to_keep is not None:
+        retention = timedelta(days=body.days_to_keep)
+        if retention < vacuum.retention_period and not body.confirm_shorter_retention:
+            raise HTTPException(
+                status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+                detail=(
+                    f"The task manager keeps {str(vacuum.retention_period).removesuffix(', 0:00:00')}. "
+                    f"Permanently delete finished runs older than {body.days_to_keep} "
+                    f"{'day' if body.days_to_keep == 1 else 'days'}, including their logs and artifacts?"
+                ),
+            )
     job = CleanupJob(
         id=uuid4().hex,
         state=CleanupJobState.RUNNING,
         rewrite=body.rewrite,
-        cutoff=datetime.now(UTC) - vacuum.retention_period,
+        retention=retention,
+        cutoff=datetime.now(UTC) - retention,
     )
     started = await jobs.start(job=job, lock=lock, cleanup=cleanup)
     if started is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="a cleanup is running elsewhere")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="another cleanup holds the lock")
     return started
 
 
