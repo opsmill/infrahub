@@ -91,10 +91,12 @@ describe("getRelationshipsInfiniteQueryOptions", () => {
       "main",
       null,
       "relationships",
-      "InfraDevice",
-      "spine1",
-      { ids: ["device-1"] },
-      { role: { value: true } },
+      {
+        peer: "InfraDevice",
+        search: "spine1",
+        filterQuery: { ids: ["device-1"] },
+        additionalFields: { role: { value: true } },
+      },
     ]);
   });
 });

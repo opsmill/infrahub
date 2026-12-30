@@ -21,7 +21,7 @@ export function getNextIpAddressAvailableQueryOptions({
     queryKey: [
       ...objectQueryKeys.allWithContext({ branchName, atDate }),
       "nextIpAddressAvailable",
-      parentPrefixId,
+      { parentPrefixId },
     ],
     queryFn: parentPrefixId
       ? () => getNextIpAddressAvailable({ branchName, atDate, parentPrefixId })

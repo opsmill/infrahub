@@ -29,6 +29,12 @@ describe("getNextIpAddressAvailableQueryOptions", () => {
     const { queryKey } = getNextIpAddressAvailableQueryOptions(params);
 
     // THEN
-    expect(queryKey).toEqual(["objects", "main", null, "nextIpAddressAvailable", "prefix-1"]);
+    expect(queryKey).toEqual([
+      "objects",
+      "main",
+      null,
+      "nextIpAddressAvailable",
+      { parentPrefixId: "prefix-1" },
+    ]);
   });
 });

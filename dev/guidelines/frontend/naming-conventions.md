@@ -107,7 +107,17 @@ traverse: (sourceId, destinationId, maxDepth) =>
   [...pathTraversalKeys.all, "traverse", sourceId, destinationId, maxDepth] as const,
 ```
 
-Partial invalidation works naturally with the object form: `queryClient.invalidateQueries({ queryKey: pathTraversalKeys.all })`.
+Order a key from general to specific, so that a mutation can refresh one part of the cache with a prefix from the key factory:
+
+1. The entity, and the branch and the date when the entity depends on them
+2. The operation, such as `"list"`, `"count"` or `"detail"`, so that two queries of one entity never share a key
+3. One object with every other value, by name
+
+Use `null` for a missing date, never `undefined`: a prefix with `null` does not match a key with `undefined`, so the mutation would skip that query.
+
+A stale time does not belong in a key: it says how long the data is reused, not which data it is.
+
+When you change an existing key, keep its prefix, because mutations and refresh buttons match on it. Search for the key factory and for the texts in the key before you change either.
 
 Read the params of a previous query from that object by name, not by its position in the key.
 
@@ -141,25 +151,25 @@ Start the key of a query that reads node data with `objectQueryKeys` (`entities/
 
 ```ts
 // ✅ Good: a node mutation refreshes the query
-queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAddressAvailable", parentPrefixId],
+queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAddressAvailable", { parentPrefixId }],
 
 // ❌ Bad: the query displays the old value until it turns stale
-queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
+queryKey: ["nextIpAddressAvailable", { branchName, atDate, parentPrefixId }],
 ```
 
 **The key must contain everything the request depends on**, because every page that builds the same key gets the same data. The lint rule cannot check a value that passes through a key helper, so check these yourself:
 
 - The fields that the request selects. Two tables of the same kind can show different columns, which is why the `list` helpers of the objects, the relationships and the proposed changes require a `request`. Build it with `getObjectListFields` and `getNames`.
-- What the request reads from the schema on its own. `getProfiles` looks up the profile schemas of a kind, so `objectQueryKeys.profiles` holds the `hash` of each one. Do not put a whole schema or a function in a key: a schema is large, and a function is lost when the key is hashed.
+- What the request reads from the schema on its own: put the `hash` of each schema it looks up in the key. Do not put a whole schema or a function in a key: a schema is large, and a function is lost when the key is hashed.
 - Values from a React context, such as the object that a create form was opened from.
 - The name of the GraphQL query, when two queries read the same kind.
 
 ```ts
 // ✅ Good: the form of another device has another key
-queryKey: [..., "default-parent", params.parentRelationship, params.parentData?.id],
+queryKey: [..., "default-parent", { parentRelationship: params.parentRelationship, parentId: params.parentData?.id }],
 
 // ❌ Bad: the form of device B starts with device A
-queryKey: [..., params.parentRelationship?.peer],
+queryKey: [..., "default-parent", { peer: params.parentRelationship?.peer }],
 ```
 
 To test a key, build the options of two different requests and compare `hashKey(options.queryKey)`: different requests need different hashes, and equal requests share one.
@@ -177,10 +187,10 @@ A query can use the 30 seconds when all of these are true:
 
 - Its key contains everything the request depends on.
 - No form starts from its data, and no form offers its data as choices.
-- It decides no action. A response that contains `permissions` decides one, which is why the details of an object keep the default.
+- It decides no action. A response that contains `permissions` decides one.
 - Its data does not change by itself, as a task, an event, a check or the sync status of a repository does.
 
-When every reader only displays the data, set the stale time in the query options. When a form also reads the query, as with `useObjects` and `useObjectsCount`, keep the default there and pass the stale time at each component that displays the data:
+When every reader only displays the data, set the stale time in the query options. When a form also reads the query, keep the default there and pass the stale time at each component that displays the data:
 
 ```ts
 // ✅ Good: the table opts in, and a dropdown that uses the same hook stays recent
@@ -197,7 +207,7 @@ The 30 seconds limit how late a page shows a change that this browser does not k
 
 A query with a stale time of its own keeps it in all three cases. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
 
-**A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The 2-second limit is not enough, because TanStack Query displays the cached data while it loads the new data. Pass `refetchOnMount: "always"` and render the form once `isFetchedAfterMount` is true, as the forms of an object, a number pool and a proposed change do.
+**A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The 2-second limit is not enough, because TanStack Query displays the cached data while it loads the new data. Pass `refetchOnMount: "always"` and render the form once `isFetchedAfterMount` is true.
 
 A background task writes its result after the mutation has answered: a diff, a computed attribute, a profile value or the nodes that a generator creates. A page that loads its data before the task ends can display the earlier result for up to 30 seconds. When that misleads the user, refresh the queries at the end of the task, as `useRefreshQueriesOnTaskEnd` does for a merge and a rebase.
 

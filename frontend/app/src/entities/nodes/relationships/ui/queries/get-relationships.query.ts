@@ -27,10 +27,7 @@ export function getRelationshipsInfiniteQueryOptions(
       queryKey: [
         ...objectQueryKeys.allWithContext({ branchName, atDate }),
         "relationships",
-        peer,
-        search,
-        filterQuery,
-        additionalFields,
+        { peer, search, filterQuery, additionalFields },
       ],
       queryFn: ({ pageParam }) => {
         return getRelationships({
