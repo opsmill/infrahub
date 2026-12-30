@@ -108,7 +108,12 @@ start_deps() {
     fi
     wait_for rabbitmq "rabbitmq-diagnostics -q check_port_connectivity"
 
-    neo4j status > /dev/null 2>&1 || neo4j start > "$LOGS/neo4j-start.log" 2>&1
+    if ! neo4j status > /dev/null 2>&1; then
+        # Lucene stops the database when a lock file from the image build is copied into the container's layer on
+        # the first write. Neo4j creates new lock files.
+        find /data/databases -name write.lock -delete
+        neo4j start > "$LOGS/neo4j-start.log" 2>&1
+    fi
     wait_for neo4j "curl -sf http://localhost:7474"
 
     if ! curl -sf http://localhost:4200/api/health > /dev/null 2>&1; then
