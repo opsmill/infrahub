@@ -84,9 +84,11 @@ The image has every service installed, and clients reach them on localhost.
   `X-INFRAHUB-KEY: 06438eb2-8019-4776-878c-0941b1f1d1ec`. Logs are in `/var/log/infrahub-scanner`.
 - To test permissions, create an account with a limited role through the GraphQL API as admin, then send requests
   as that account.
-- To run the backend tests, stop everything first if the API server is running (`.oss-scanner/start-services.sh
-  stop`), then start only what the tests need (`.oss-scanner/start-services.sh deps`), then run
-  `uv run pytest backend/tests/unit/<path>`. The tests empty the database, which removes the admin account; the
-  next `.oss-scanner/start-services.sh all` resets the database so the admin account and token work again.
+- Backend unit tests need no service: `uv run pytest backend/tests/unit/<path>`.
+- To run the backend tests that use the database, stop everything first if the API server is running
+  (`.oss-scanner/start-services.sh stop`), then start only what the tests need (`.oss-scanner/start-services.sh
+  deps`), then run `uv run pytest backend/tests/component/<path>`. The tests empty the database, which removes the
+  admin account; the next `.oss-scanner/start-services.sh all` resets the database so the admin account and token
+  work again.
 - Frontend unit tests: `cd frontend/app && pnpm vitest run <path>`. They run in a headless Chromium that the image
   build tries to install; if the build log shows a warning about it, these tests cannot run.

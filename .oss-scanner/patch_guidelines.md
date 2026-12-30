@@ -17,8 +17,9 @@
 ## Tests
 
 - Add a test that fails without the fix and passes with it.
-  - Backend: under `backend/tests/unit/`, following `dev/guidelines/backend/testing.md`. Tests that use the database
-    run against the services that `.oss-scanner/start-services.sh deps` starts.
+  - Backend: `dev/guidelines/backend/testing.md` describes which tier to use. Tests without a database go under
+    `backend/tests/unit/`. Tests that use the database go under `backend/tests/component/` and run against the
+    services that `.oss-scanner/start-services.sh deps` starts.
   - Frontend: under `frontend/app/tests/unit/`.
 
 ## Branch, commit message and changelog
