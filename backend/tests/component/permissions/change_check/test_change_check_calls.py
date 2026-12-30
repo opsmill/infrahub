@@ -7,7 +7,8 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
-from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
+from infrahub.core.account import GlobalPermission
+from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionAction, PermissionDecision
 from infrahub.core.manager import NodeManager
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
@@ -46,6 +47,7 @@ from tests.component.graphql.resource_manager.number_pools.helpers import (
 from tests.constants import TestKind
 from tests.helpers.graphql import graphql
 from tests.helpers.ownership import add_node, live_owners, set_owners
+from tests.helpers.permissions import define_permissions
 from tests.helpers.schema import CASCADE_SCHEMA, DEVICE_SCHEMA, load_schema
 
 if TYPE_CHECKING:
@@ -230,11 +232,37 @@ mutation($id: String!, $value: String!) {
 }
 """
 
+UPDATE_DISPLAY_LABEL = """
+mutation($id: String!, $value: String!) {
+    InfrahubUpdateDisplayLabel(data: {id: $id, kind: "TestingCascadeNode", value: $value}) { ok }
+}
+"""
+
+UPDATE_HFID = """
+mutation($id: String!, $value: String!) {
+    InfrahubUpdateHFID(data: {id: $id, kind: "TestingCascadeNode", value: [$value]}) { ok }
+}
+"""
+
 UPDATE_NUMBER_POOL = """
 mutation($data: CoreNumberPoolUpdateInput!) {
     CoreNumberPoolUpdate(data: $data) { ok }
 }
 """
+
+
+@dataclass
+class DerivedValueUpdateCase:
+    name: str
+    """The name of the item in the change set."""
+
+    source: str
+
+
+DERIVED_VALUE_UPDATE_CASES = [
+    DerivedValueUpdateCase(name="display_label", source=UPDATE_DISPLAY_LABEL),
+    DerivedValueUpdateCase(name="human_friendly_id", source=UPDATE_HFID),
+]
 
 
 @dataclass
@@ -825,6 +853,53 @@ class TestChangeCheckCalls:
             items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field="code"),)
         )
         assert recording_change_check.change_sets == [code_update, code_update]
+
+    @pytest.mark.parametrize("case", DERIVED_VALUE_UPDATE_CASES, ids=[case.name for case in DERIVED_VALUE_UPDATE_CASES])
+    async def test_update_of_a_display_label_or_a_human_friendly_id_is_checked_as_an_update_of_the_node(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        recording_change_check: RecordingChangeCheck,
+        case: DerivedValueUpdateCase,
+    ) -> None:
+        account = await NodeManager.get_one(
+            db=db, branch=dataset.branch, id=dataset.session.account_id, raise_on_error=True
+        )
+        await define_permissions(
+            account=account,
+            db=db,
+            global_permissions=[
+                GlobalPermission(
+                    action=GlobalPermissions.UPDATE_OBJECT_HFID_DISPLAY_LABEL.value,
+                    decision=PermissionDecision.ALLOW_ALL.value,
+                )
+            ],
+            role_name=f"{case.name}-editor",
+            group_name=f"{case.name}-editors",
+        )
+        node = await add_node(db=db, kind=CASCADE_NODE, name=f"{case.name}-update")
+        # These mutations send their event themselves.
+        service = await InfrahubServices.new(event=MemoryInfrahubEvent())
+
+        updated = await _run(db, dataset, case.source, {"id": node.id, "value": "updated"}, service=service)
+        recording_change_check.refused_fields.add(case.name)
+        refused = await _run(db, dataset, case.source, {"id": node.id, "value": "refused"}, service=service)
+
+        assert updated.errors is None
+        assert [error["message"] for error in _formatted_errors(refused)] == [
+            f"Only the owners can update the field {case.name} of {CASCADE_NODE}"
+        ]
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=node.id, raise_on_error=True)
+        values = {
+            "display_label": await stored.get_display_label(db=db),
+            "human_friendly_id": await stored.get_hfid_as_string(db=db),
+        }
+        assert values[case.name] == "updated"
+        update = ChangeSet(
+            items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field=case.name),)
+        )
+        assert recording_change_check.change_sets == [update, update]
+        assert all(call.in_transaction for call in recording_change_check.calls)
 
     async def test_values_that_the_mutation_derives_from_the_input_are_not_checked(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
