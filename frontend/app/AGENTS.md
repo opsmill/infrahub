@@ -42,14 +42,14 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 
 ### Guidelines (How to write code)
 
-- `dev/guidelines/frontend/component-patterns.md` - Reuse-first checklist, early returns, layout extraction
+- `dev/guidelines/frontend/component-patterns.md` - Reuse-first checklist, early returns, layout extraction, keyboard focus, test IDs — load before adding or changing a component
 - `dev/guidelines/frontend/page-architecture.md` - State ownership, URL sync, size budgets, backend-authoritative rule — load before showing a value that the server computes or sets by default, such as a time window or a limit
-- `dev/guidelines/frontend/route-architecture.md` - Detail-page nested routes, tab bars, outlet context, route param hooks
-- `dev/guidelines/frontend/naming-conventions.md` - File naming patterns and query-key shape
+- `dev/guidelines/frontend/route-architecture.md` - Detail-page nested routes, tab bars, outlet context, route param hooks — load before adding a route or a tab, or reading a route parameter
+- `dev/guidelines/frontend/naming-conventions.md` - File naming patterns and query-key shape — load before adding a file, a hook, a query key or a mutation
 - `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns — load before declaring a component's props, adding a type assertion or narrowing a type
-- `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
-- `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
-- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
+- `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA — load before adding or changing classes
+- `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management — load before changing a form field or its value
+- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path — load before building a link or reading the location
 - `dev/guidelines/frontend/background-tasks.md` - Following a background task and reporting how it ends — load before adding or changing an action that starts one, such as deleting, merging or rebasing a branch
 
 ### Knowledge (How the system works)

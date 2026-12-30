@@ -49,6 +49,9 @@ if (isUserData(response)) {
 }
 ```
 
+A test may use `as` for a double whose type it cannot build in full, such as a mocked query or mutation
+result. Build domain data with the `tests/fake/` generators instead.
+
 ### `optional?.x!` is always wrong
 
 `?.` says "this might be undefined" and `!` says "this is definitely defined" — they contradict on the same expression. The `!` silences the compiler but leaves the runtime trap. Fix by narrowing first:

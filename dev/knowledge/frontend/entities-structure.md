@@ -134,8 +134,8 @@ What this means in practice:
     clients + graphiql fetcher need the access token / `redirectToLogin`) and `nodes/filters` (the
     GraphQL query builder `addFiltersToRequest` needs the `Filter` type). These can't move without
     breaking `api` layering, so they are accepted edges — not a general licence.
-- **Pagination page size is a UI concern:** keep the page-size constant in `ui/queries` and pass it
-  to the domain use-case as `limit`; the domain never imports a page size or defaults to one.
+- **Page sizes, list limits and caps on visible items are UI concerns:** keep the constant in `ui/`, a
+  page size in `ui/queries`, and pass it to the domain use-case; the domain never imports or defaults it.
 - **Cross-entity `ui → api` stays forbidden** for everyone (only `authentication`'s token surface is exempt).
 
 ## Known exceptions (migration debt)

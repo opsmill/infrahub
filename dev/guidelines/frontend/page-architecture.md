@@ -25,6 +25,9 @@ Every piece of state has exactly one owner, placed as close as possible to where
 - **Parsing the same URL param in two places.** Wrap it once in a named hook and call that hook wherever the value is needed.
 - **Mirroring state that already has an owner into a second store.** URL state copied into a Jotai atom, or form values copied into a `useState`, gives you two values that can disagree and no way to tell which is current. Pick the owner from the table above and read from it; if you find yourself syncing the copy back, the owner is wrong, not missing.
 
+An effect may write a default selection to the URL once, so that a list that changes its order keeps the
+item the user views.
+
 ## Preserved and shared state lives in the URL
 
 Put state in the URL when it describes what is on screen and should travel with a link, so reload, Back and a shared link restore it. If sharing it would override the other person's own setting, it is a preference: your link must not switch a colleague to dark mode. Store preferences as the table above shows.

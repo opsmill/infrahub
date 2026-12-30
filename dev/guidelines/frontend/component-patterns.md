@@ -263,6 +263,27 @@ const { mutate } = useRunCheckDefinitionMutation({ mutationKey, onSuccess, onErr
 const isPending = useIsMutating({ mutationKey }) > 0;
 ```
 
+## Keyboard focus and screen readers
+
+- **Ignore the Enter that confirms an input method composition.** A keydown handler that acts on Enter
+  outside a library's own key handling returns early when `event.nativeEvent.isComposing` is true or
+  `event.keyCode` is 229.
+- **Keep one button when its action changes with its state.** Render a single button and change its
+  props, so that keyboard focus stays on it.
+- **Announce the end of a list that loads more rows.** Render it as one `aria-live="polite"` region
+  that stays mounted, so that screen readers announce the loading, the failure and the end of the list.
+  Give a `Spinner` inside it `aria-hidden`: the `Spinner` is its own status region and would announce
+  the loading a second time.
+
+## Table columns and test IDs
+
+- **Keep the width or grid track of a column in its column definition (`meta`).** A list indexed by
+  column position no longer matches the columns when one is added, hidden or moved.
+- **Give each new table cell a `data-testid` that ends with the row key,** so that E2E tests do not
+  locate the cell by its position in the row.
+- **Update the E2E tests in the same change** when you remove or rename a `data-testid` or a visible
+  label, or change a layout. Search `tests/e2e/` for the old value.
+
 ## Comments
 
 Comment the non-obvious *why* — rationale, gotchas, invariants. Never narrate the *what*: the code already shows it, and a comment restating it is noise that rots as the code changes.
