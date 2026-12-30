@@ -24,6 +24,7 @@ import {
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
   STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { INVALID_STAGED_SCHEMA_ADVICE } from "@/entities/schema-changes/ui/schema-change.view";
 import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 const APPLYING_REASON = "The staged schema is being applied.";
@@ -32,11 +33,10 @@ const APPLYING_REASON = "The staged schema is being applied.";
 const APPLY_BLOCKED_REASON: Partial<Record<StagedState, string>> = {
   APPLYING: APPLYING_REASON,
   APPLY_FAILED: "Fix the cause of the failure, then recalculate the impact.",
-  NOT_CALCULATED: "Recalculate the impact first.",
+  NOT_CALCULATED: "Calculate the impact first.",
   CALCULATING: "Available when the impact is calculated.",
   IMPACT_FAILED: "Recalculate the impact first.",
-  INVALID:
-    "Stage a corrected schema or recalculate the impact once the operations match the branch schema.",
+  INVALID: INVALID_STAGED_SCHEMA_ADVICE,
   OUT_OF_DATE: "Recalculate the impact first.",
   WOULD_FAIL: "Resolve the issues below, then recalculate the impact.",
 };
@@ -83,28 +83,29 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
     <div className="flex flex-col gap-2">
       <p className="text-foreground">Discarding permanently deletes the following items.</p>
       <ul className="list-disc pl-5">
-        <li>the staged schema, with its {pluralize(change.operation_count, "operation")};</li>
-        <li>
-          its impact
-          {change.impact?.status === SchemaChangeImpactStatus.DONE && (
-            <>
-              , calculated{" "}
-              <DateDisplay
-                date={change.impact.calculated_at}
-                fullTimestamp
-                containerClassName="inline-flex"
-              />
-            </>
-          )}
-          .
-        </li>
-        {change.steps.count > 0 && <li>the history of failed or refused attempts to apply it.</li>}
+        <li>The staged schema and its {pluralize(change.operation_count, "operation")}</li>
+        {change.impact && (
+          <li>
+            The impact
+            {change.impact.status === SchemaChangeImpactStatus.DONE && (
+              <>
+                , calculated{" "}
+                <DateDisplay
+                  date={change.impact.calculated_at}
+                  fullTimestamp
+                  containerClassName="inline-flex"
+                />
+              </>
+            )}
+          </li>
+        )}
+        {change.steps.count > 0 && (
+          <li>The history of failed or refused attempts to apply the staged schema</li>
+        )}
       </ul>
       <p>
-        The schema and data of <span className="font-mono wrap-anywhere">{change.branch}</span> do
-        not change. To stage it again, use{" "}
-        <code className="font-mono">infrahubctl schema load --stage</code> with the schema file and
-        the same branch.
+        The schema and data on <span className="font-mono wrap-anywhere">{change.branch}</span> stay
+        unchanged. Keep your schema files if you want to stage them again.
       </p>
     </div>
   );
@@ -130,6 +131,7 @@ interface StagedSchemaChangeActionsProps {
 
 /** Apply, Recalculate impact and Discard on one line; an unavailable one says why in its tooltip. */
 export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeActionsProps) {
+  const [failedTaskId, setFailedTaskId] = React.useState<string>();
   const [confirm, setConfirm] = React.useState<{
     action: "apply" | "discard";
     mark: string;
@@ -152,6 +154,7 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
       );
     },
     (taskId, failed) => {
+      setFailedTaskId(failed ? taskId : undefined);
       notify(
         ALERT_TYPES.ERROR,
         <>
@@ -174,16 +177,23 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
   const { waitForStart: waitForCalculation, isWaiting: isWaitingForCalculation } =
     useRefreshStagedUntilStarted(change, state);
   const recalculateReason = blocked ?? writeDenial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
+  const firstCalculation = state === "NOT_CALCULATED";
   const onRecalculate = () =>
     recalculate.mutate(
       { branchName: change.branch },
       {
         onSuccess: () => {
           waitForCalculation();
-          notify(ALERT_TYPES.SUCCESS, "Calculating the impact again");
+          notify(
+            ALERT_TYPES.SUCCESS,
+            firstCalculation ? "Calculating the impact" : "Recalculating the impact"
+          );
         },
         onError: (error) =>
-          notify(ALERT_TYPES.ERROR, `Could not recalculate the impact: ${error.message}`),
+          notify(
+            ALERT_TYPES.ERROR,
+            `Could not ${firstCalculation ? "calculate" : "recalculate"} the impact: ${error.message}`
+          ),
       }
     );
 
@@ -221,6 +231,13 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
 
   return (
     <div className="@container flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-5">
+      {failedTaskId && state === "APPLYING" && change.impact?.task_id === failedTaskId && (
+        <p role="alert" className="w-full text-sm text-warning">
+          This apply may have stopped. Ask an administrator to confirm it has stopped before running{" "}
+          <code className="wrap-anywhere">infrahub recover apply -- BRANCH</code>. Replace BRANCH
+          with <strong className="wrap-anywhere">{change.branch}</strong>.
+        </p>
+      )}
       <WithReason reason={applyReason}>
         <Button
           size="sm"
@@ -246,7 +263,11 @@ export function StagedSchemaChangeActions({ change, state }: StagedSchemaChangeA
           onPress={onRecalculate}
         >
           <Icon icon="mdi:reload" aria-hidden="true" />
-          <Words full="Recalculate impact" short="Recalculate" />
+          {firstCalculation ? (
+            <Words full="Calculate impact" short="Calculate" />
+          ) : (
+            <Words full="Recalculate impact" short="Recalculate" />
+          )}
         </Button>
       </WithReason>
       <WithReason reason={discardReason}>

@@ -42,7 +42,7 @@ export function CauseTag({ cause }: { cause: SchemaChangeMigrationCause }) {
 
 const COUNT_UNKNOWN_REASON: Record<SchemaChangeMigrationCountUnknownReason, string> = {
   [SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_ADDED_OR_REMOVED]:
-    "Not counted: an earlier schema change adds or removes an attribute that it selects.",
+    "Not counted: an earlier schema revision adds or removes an attribute that it selects.",
   [SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED]:
     "Not counted: an earlier migration renames an attribute that it selects.",
   [SchemaChangeMigrationCountUnknownReason.INHERITANCE_CHANGED]:

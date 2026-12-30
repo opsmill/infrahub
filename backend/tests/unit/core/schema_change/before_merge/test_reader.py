@@ -92,10 +92,7 @@ async def test_records_the_staged_change_and_reads_the_plan_and_both_scopes_at_t
     assert (
         reading.refusals
         == reading.merge_refusals
-        == (
-            "A schema change is staged on branch 'feature'. Apply it with SchemaChangeStagedApply or discard it with "
-            "SchemaChangeStagedDiscard before you merge the branch.",
-        )
+        == ("Branch 'feature' has a staged schema. Apply or discard the staged schema before you merge the branch.",)
     )
     assert reading.facts == BeforeMergeFacts(
         calculated_at=AT,

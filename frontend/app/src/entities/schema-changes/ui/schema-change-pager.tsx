@@ -54,7 +54,7 @@ function SideButton({
     target.kind === "change"
       ? getSchemaChangeLabel(target.change)
       : target.kind === "next-page"
-        ? "Load the next older schema changes"
+        ? "Load older schema revisions"
         : target.reason;
   const label = `${SIDE_WORD[side]}: ${description}`;
   const isUnavailable = target.kind === "none" || isBusy;
@@ -124,13 +124,13 @@ export function SchemaChangePager({
   const older = isListed ? changes[index + 1] : undefined;
 
   const notListedReason = isSelectionUnlisted
-    ? `This schema change is not in the history of ${branchName}.`
-    : "Loading the place of this schema change in the history";
+    ? `This schema revision is not in the history of ${branchName}.`
+    : "Finding this schema revision in the history";
   const newerTarget: SideTarget = newer
     ? { kind: "change", change: newer }
     : {
         kind: "none",
-        reason: isListed ? `This is the newest schema change of ${branchName}.` : notListedReason,
+        reason: isListed ? `This is the newest schema revision of ${branchName}.` : notListedReason,
       };
   const olderTarget: SideTarget = older
     ? { kind: "change", change: older }
@@ -138,7 +138,9 @@ export function SchemaChangePager({
       ? { kind: "next-page" }
       : {
           kind: "none",
-          reason: isListed ? `This is the oldest schema change of ${branchName}.` : notListedReason,
+          reason: isListed
+            ? `This is the oldest schema revision of ${branchName}.`
+            : notListedReason,
         };
 
   const moveTo = (schemaChangeId: string) => {
@@ -181,7 +183,7 @@ export function SchemaChangePager({
   return (
     <nav
       ref={navRef}
-      aria-label="Newer and older schema changes"
+      aria-label="Newer and older schema revisions"
       className="flex h-7 items-center rounded-md border"
     >
       <SideButton side="newer" target={newerTarget} isBusy={false} onMove={() => move("newer")} />

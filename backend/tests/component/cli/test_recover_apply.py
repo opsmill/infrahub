@@ -117,9 +117,9 @@ class TestRecoverApplyCommand:
         )
 
         assert _printed_lines(console) == [
-            f"An apply of the schema change staged on branch 'apply-of-a-stopped-worker' stopped; its writes at "
+            f"The apply of the staged schema on branch 'apply-of-a-stopped-worker' stopped. Its writes at "
             f"{step_at} will be rolled back.",
-            "Recovered the stopped apply on branch 'apply-of-a-stopped-worker'. The schema change stays staged.",
+            "Recovered the stopped apply on branch 'apply-of-a-stopped-worker'. The schema stays staged.",
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["status"] == "failed"
@@ -143,10 +143,10 @@ class TestRecoverApplyCommand:
 
         assert exit_info.value.exit_code == 1
         assert _printed_lines(console) == [
-            f"An apply of the schema change staged on branch 'recovered-apply' stopped; its writes at {step_at} will "
+            f"The apply of the staged schema on branch 'recovered-apply' stopped. Its writes at {step_at} will "
             "be rolled back.",
             REFUSAL_WITHOUT_A_LOCK.format(branch="apply-without-a-lock"),
-            "Recovered the stopped apply on branch 'recovered-apply'. The schema change stays staged.",
+            "Recovered the stopped apply on branch 'recovered-apply'. The schema stays staged.",
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[recovered.application_id].properties["status"] == "failed"
@@ -171,7 +171,7 @@ class TestRecoverApplyCommand:
 
         assert exit_info.value.exit_code == 1
         assert _printed_lines(console) == [
-            f"An apply of the schema change staged on branch 'declined-apply' stopped; its writes at {step_at} will "
+            f"The apply of the staged schema on branch 'declined-apply' stopped. Its writes at {step_at} will "
             "be rolled back.",
             REFUSAL_WITHOUT_A_LOCK.format(branch="apply-without-a-lock"),
             "Aborted; no changes were made.",
@@ -199,6 +199,6 @@ class TestRecoverApplyCommand:
         )
 
         assert _printed_lines(console)[-1] == (
-            "Recovered the stopped apply on branch 'declined-apply'. The schema change stays staged."
+            "Recovered the stopped apply on branch 'declined-apply'. The schema stays staged."
         )
         await verify_graph(db=db)

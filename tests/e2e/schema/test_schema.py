@@ -33,7 +33,7 @@ async def test_schema_menu_separates_staging_from_history(admin_page: Page, sche
     await schema_menu.click()
     await admin_page.get_by_role("menuitem", name="Schema Migrations").click()
     await expect(admin_page.get_by_role("heading", name="Schema Migrations", exact=True)).to_be_visible()
-    await expect(admin_page.get_by_role("complementary", name="Schema changes of main")).to_be_visible()
+    await expect(admin_page.get_by_role("complementary", name="Schema change history of main")).to_be_visible()
 
 
 async def test_apply_staged_schema_and_inspect_revision(admin_page: Page, infrahub_client: InfrahubClient) -> None:

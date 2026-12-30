@@ -29,23 +29,22 @@ if TYPE_CHECKING:
 
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
-APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. Wait until the apply task ends, then retry."
-APPLY_ENDED = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
-    "since. Retry the request."
+APPLY_RUNNING = (
+    f"Infrahub is applying the staged schema on branch '{BRANCH_NAME}'. Wait until the apply task ends, then retry."
 )
+APPLY_ENDED = f"The apply on branch '{BRANCH_NAME}' ended during this request. Retry the request."
 NEW_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
-NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
+NO_STAGED_CHANGE = f"Branch '{BRANCH_NAME}' has no staged schema."
 REPLACED = (
     f"The schema change '{NEW_SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
-    "Read the staged schema change of the branch again, and review it before you apply or discard it."
+    "Review the current staged schema before you apply or discard it."
 )
 APPLY_STOPPED = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+    f"The apply of the staged schema on branch '{BRANCH_NAME}' stopped. "
     f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
 )
 APPLY_LEFT_RUNNING = (
-    f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as running, "
+    f"An earlier apply of the staged schema on branch '{BRANCH_NAME}' is still recorded as running, "
     f"but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
 

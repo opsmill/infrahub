@@ -182,13 +182,13 @@ def _print_apply_report(console: Console, report: StagedApplyRecoveryReport) -> 
     match report.outcome:
         case StagedApplyRecoveryOutcome.RECOVERABLE:
             console.print(
-                f"An apply of the schema change staged on branch [bold]'{report.branch}'[/bold] stopped; "
-                f"its writes at {report.at.to_string()} will be rolled back."
+                f"The apply of the staged schema on branch [bold]'{report.branch}'[/bold] stopped. "
+                f"Its writes at {report.at.to_string()} will be rolled back."
             )
         case StagedApplyRecoveryOutcome.RECOVERED:
             console.print(
                 f"[bold green]Recovered the stopped apply on branch '{report.branch}'. "
-                "The schema change stays staged.[/bold green]"
+                "The schema stays staged.[/bold green]"
             )
         case StagedApplyRecoveryOutcome.REFUSED:
             console.print(f"[red]The stopped apply on branch '{report.branch}' was not recovered. {report.error}[/red]")

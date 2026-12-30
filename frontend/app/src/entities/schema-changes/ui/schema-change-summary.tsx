@@ -400,7 +400,7 @@ export function SchemaChangeSummary({
         <>
           {change.version !== null && (
             <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono text-xs font-semibold text-content tabular-nums">
-              <span className="sr-only">Revision </span>
+              <span className="sr-only">Schema revision </span>
               {formatSchemaChangeVersion(change.version)}
             </span>
           )}
@@ -429,7 +429,11 @@ export function SchemaChangeSummary({
             <span className="font-mono wrap-anywhere">{change.name}</span>
             <CopyToClipboardButton
               data={change.name}
-              aria-label="Copy the schema change name"
+              aria-label={
+                change.version !== null
+                  ? "Copy the schema revision name"
+                  : "Copy the schema change name"
+              }
               // The pseudo-element makes a 40 by 40 target around the 28-pixel button.
               className="relative text-foreground-muted before:absolute before:-inset-1.5"
             />
@@ -448,7 +452,7 @@ export function SchemaChangeSummary({
             {change.parent && <ParentRevision change={change} parent={change.parent} />}
             {change.expected_version !== null && (
               <span>
-                Becomes{" "}
+                Becomes schema revision{" "}
                 <span className="font-mono">
                   {formatSchemaChangeVersion(change.expected_version)}
                 </span>{" "}
@@ -459,7 +463,12 @@ export function SchemaChangeSummary({
         </>
       }
     >
-      <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">
+      <ul
+        aria-label={
+          change.version !== null ? "Result of the schema revision" : "Result of the schema change"
+        }
+        className="flex flex-col divide-y border-t"
+      >
         {stagedState ? (
           <StagedRows change={change} state={stagedState} failures={failures} />
         ) : (

@@ -58,7 +58,7 @@ export const REFUSED_BEFORE_FIRST_WRITE = generateMergeApplicationWire({
   status: "REFUSED",
   source_branch: "serial-required",
   error:
-    "Schema change 'testingdevice_serial_update' (version 2): The validation attribute.optional.update of the attribute 'serial' of 'TestingDevice' failed for 1 object. Cause: the change of 'optional' on the attribute 'serial' of 'TestingDevice'.\nFix the objects that fail these validations, and merge again.",
+    "Schema revision 'testingdevice_serial_update' (version 2): The validation attribute.optional.update of the attribute 'serial' of 'TestingDevice' failed for 1 object. Cause: the change of 'optional' on the attribute 'serial' of 'TestingDevice'.\nFix the objects that fail these validations, and merge again.",
 });
 
 /** A merge that the final check rolled back, with the objects that failed it. */
@@ -103,7 +103,7 @@ export const ROLLED_BACK_IN_FINAL_CHECK = generateMergeApplicationWire(
 
 const MIGRATION_ERROR = "The location of the devices could not be added";
 const ROLLED_BACK_IN_MIGRATION_ERROR =
-  "Failed to merge branch 'add-location': the schema change 'testingdevice_location_add' (version 2) failed in the migration node.attribute.add on schema/TestingDevice/location. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again.";
+  "Failed to merge branch 'add-location': the schema revision 'testingdevice_location_add' (version 2) failed in the migration node.attribute.add on schema/TestingDevice/location. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again.";
 
 /** A merge that a failed migration rolled back: the step repeats the merge's error, the migration holds its own. */
 export const ROLLED_BACK_IN_MIGRATION = generateMergeApplicationWire(

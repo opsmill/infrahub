@@ -636,7 +636,7 @@ class StagedSchemaChangeNotFoundError(Error):
 
     def __init__(self, *, branch_name: str, next_step: str | None = None) -> None:
         self.branch_name = branch_name
-        self.message = f"No schema change is staged on branch '{branch_name}'."
+        self.message = f"Branch '{branch_name}' has no staged schema."
         if next_step is not None:
             self.message = f"{self.message} {next_step}"
         super().__init__(self.message)
@@ -647,9 +647,7 @@ STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP = (
 )
 
 
-STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP = (
-    "Stage the file again against the current schema of the branch, or discard the staged schema change."
-)
+STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP = "Stage the schema files again or discard the staged schema."
 
 
 class StagedSchemaChangeInvalidError(Error):
@@ -680,12 +678,12 @@ class StagedSchemaChangeInvalidError(Error):
         self.schema_error = schema_error
         if schema_error is not None:
             self.message = (
-                f"The schema change staged on branch '{branch_name}' would produce a schema that is not valid: "
+                f"The staged schema on branch '{branch_name}' is invalid: "
                 f"{schema_error.rstrip('.')}. {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}"
             )
         else:
             problems = [
-                f"The operation at position {problem.position} of the schema change staged on branch '{branch_name}' "
+                f"The operation at position {problem.position} of the staged schema on branch '{branch_name}' "
                 f"no longer fits the schema of the branch ({problem.reason.value})."
                 for problem in self.invalid_operations
             ]
@@ -709,7 +707,7 @@ class StagedSchemaChangeReplacedError(Error):
         self.schema_change_id = schema_change_id
         self.message = (
             f"The schema change '{schema_change_id}' is not the one staged on branch '{branch_name}'. "
-            "Read the staged schema change of the branch again, and review it before you apply or discard it."
+            "Review the current staged schema before you apply or discard it."
         )
         super().__init__(self.message)
 
@@ -730,10 +728,7 @@ def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> 
         case UnsubmittedImpactState.FAILED:
             return "The impact is marked as failed. Try again later."
         case UnsubmittedImpactState.NO_LONGER_WAITING:
-            return (
-                "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
-                "branch to read its current impact."
-            )
+            return "Another request replaced or discarded this impact. Check the branch for the latest staged schema and its impact."
         case UnsubmittedImpactState.LEFT_WAITING:
             return (
                 "The impact still shows as waiting, although no calculation was submitted for it. Recalculate the "
@@ -751,8 +746,7 @@ class StagedSchemaChangeReplacedDuringRecalculationError(Error):
     def __init__(self, *, branch_name: str) -> None:
         self.branch_name = branch_name
         self.message = (
-            f"The schema change staged on branch '{branch_name}' was replaced while its impact was being recalculated, "
-            "so no impact was recalculated. Recalculate again to recalculate the impact of the schema change staged now."
+            f"The staged schema on branch '{branch_name}' changed during the calculation. Recalculate the impact."
         )
         super().__init__(self.message)
 
@@ -767,7 +761,7 @@ class StagedImpactNotSubmittedError(Error):
         self.impact_id = impact_id
         self.impact_state = impact_state
         self.message = (
-            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"Could not start the impact calculation for the staged schema on branch '{branch_name}'. "
             f"{_unsubmitted_impact_state_sentence(impact_state=impact_state)}"
         )
         super().__init__(self.message)
@@ -1034,7 +1028,7 @@ def describe_schema_change(summary: str, version: int | None) -> str:
 
 
 GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
-MERGE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Run the pre-merge checks again."
+MERGE_DETAILS_NOT_SAVED_ADVICE = "The details could not be saved. Run the pre-merge schema checks again."
 
 
 @suppress_traceback_in_logs
@@ -1082,7 +1076,7 @@ class MergeSchemaStepFailedError(Error):
             self.message = f"{failed_part} failed"
         else:
             schema_change = describe_schema_change(summary=schema_change_summary, version=version)
-            self.message = f"the schema change {schema_change} failed in {failed_part}"
+            self.message = f"the schema revision {schema_change} failed in {failed_part}"
             if schema_path is not None:
                 self.message += f" on {schema_path.get_path()}"
         super().__init__(self.message)
@@ -1117,7 +1111,7 @@ class MergeConstraintsViolatedError(ValidationError):
 
     def __init__(self, *, result_stored: bool) -> None:
         advice = (
-            "See the pre-merge results on the source branch for details you have permission to view."
+            "Review the pre-merge schema checks on the source branch for details you have permission to view."
             if result_stored
             else MERGE_DETAILS_NOT_SAVED_ADVICE
         )
