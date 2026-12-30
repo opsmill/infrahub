@@ -3,16 +3,18 @@ import { CountBadge } from "@/shared/components/display/count-badge";
 import type { LeftOutOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import { getOperationTitle } from "@/entities/schema-changes/domain/rules/schema-operation";
 import {
-  formatEnumValue,
+  getLeftOutReason,
   getOperationRowId,
 } from "@/entities/schema-changes/ui/schema-change.view";
 
 /** The operations of a schema change that a step did not apply, each with the reason. */
 export function LeftOutOperations({
   leftOut,
+  mainBranchName,
   focusable,
 }: {
   leftOut: LeftOutOperation[];
+  mainBranchName: string;
   focusable?: boolean;
 }) {
   return (
@@ -29,7 +31,10 @@ export function LeftOutOperations({
             tabIndex={focusable ? -1 : undefined}
           >
             {getOperationTitle(operation)}
-            <span className="text-foreground-muted"> · {formatEnumValue(reason)}</span>
+            <span className="text-foreground-muted">
+              {" "}
+              · {getLeftOutReason(reason, mainBranchName)}
+            </span>
           </li>
         ))}
       </ul>

@@ -49,11 +49,11 @@ describe("the words for where the merge would stop", () => {
     const words = [
       getMergeStopVersion(stop),
       getMergeStopPlace(stop, stop.total),
-      getNotCheckedAfterText(stop),
+      getNotCheckedAfterText(stop.notCheckedAfter),
     ];
 
     // THEN
-    expect(words).toEqual(["00029", "2 of 3", "1 schema revision after it isn't checked"]);
+    expect(words).toEqual(["00029", "2 of 3", "Infrahub did not check 1 later schema revision"]);
   });
 
   test("count several schema changes that are not checked", () => {
@@ -65,10 +65,10 @@ describe("the words for where the merge would stop", () => {
     ]);
 
     // WHEN
-    const text = getNotCheckedAfterText(stop);
+    const text = getNotCheckedAfterText(stop.notCheckedAfter);
 
     // THEN
-    expect(text).toBe("2 schema revisions after it aren't checked");
+    expect(text).toBe("Infrahub did not check 2 later schema revisions");
   });
 
   test("say nothing about the schema changes after it when the check checked them", () => {
@@ -76,7 +76,7 @@ describe("the words for where the merge would stop", () => {
     const stop = stopOf([step(0, "WOULD_FAIL", 1), step(1, "PASSES", 2)]);
 
     // WHEN
-    const text = getNotCheckedAfterText(stop);
+    const text = getNotCheckedAfterText(stop.notCheckedAfter);
 
     // THEN
     expect(text).toBeNull();
@@ -94,7 +94,7 @@ describe("the words for where the merge would stop", () => {
     ];
 
     // THEN
-    expect(words).toEqual(["schema change 1", "1 of 80", null]);
+    expect(words).toEqual(["at position 1", "1 of 80", null]);
   });
 });
 

@@ -60,10 +60,12 @@ def build_refusal_text(
         validations_advice: What the user does about a validation that did not pass.
 
     """
-    lines = [f"Schema change {_describe_step(step=step)}: {step.refusal}" for step in steps if step.refusal is not None]
+    lines = [
+        f"Schema revision {_describe_step(step=step)}: {step.refusal}" for step in steps if step.refusal is not None
+    ]
     lines.extend(refusals)
     validation_lines = [
-        f"Schema change {_describe_step(step=step)}: {outcome.describe(operations=step.schema_change.operations)}"
+        f"Schema revision {_describe_step(step=step)}: {outcome.describe(operations=step.schema_change.operations)}"
         for step in steps
         for outcome in validations.get(step.schema_change.schema_change_id, ())
         if outcome.result != SchemaChangeValidationResult.PASSED

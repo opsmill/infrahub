@@ -32,7 +32,7 @@ describe("getMergeAttemptSentence", () => {
     expect(sentences).toEqual([
       "The last merge into main was refused before the first write",
       "The last merge into main was rolled back in the final check: 1 validation failed",
-      "The last merge into main was rolled back in a migration of 00002",
+      "The last merge into main was rolled back in a migration of schema revision 00002",
       "The last merge into main failed",
     ]);
   });
@@ -41,19 +41,21 @@ describe("getMergeAttemptSentence", () => {
 describe("getMergeStepRowText", () => {
   test("says what happened to the schema change, with a reason when the status needs one", () => {
     // GIVEN
-    const statuses = ["ROLLED_BACK", "NOT_REACHED", "FAILED"] as const;
+    const statuses = ["ROLLED_BACK", "NOT_REACHED", "FAILED", "SKIPPED", "APPLIED"] as const;
 
     // WHEN
-    const [rolledBack, notReached, failed] = statuses.map((status) =>
+    const [rolledBack, notReached, failed, skipped, applied] = statuses.map((status) =>
       getMergeStepRowText(status, "main")
     );
 
     // THEN
     expect(rolledBack).toEqual({
       title: "Rolled back in the last merge into main",
-      reason: "The merge ran this schema change, then undid it: main is unchanged.",
+      reason: "The merge applied this schema revision, then rolled it back. main is unchanged.",
     });
     expect(notReached?.title).toBe("Not reached in the last merge into main");
+    expect(skipped?.title).toBe("Left out of the last merge into main");
+    expect(applied?.title).toBe("Applied in the last merge into main");
     expect(failed).toEqual({
       title: "Failed in the last merge into main",
       reason: null,

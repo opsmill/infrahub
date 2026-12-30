@@ -104,6 +104,16 @@ that case, not `error`, which a failed background refetch also sets.
 
 The query client sets `retry: false` app-wide (`shared/api/rest/client.ts`), so do not repeat it in the options of a query. A failed query stays failed until something re-triggers it, unless the query sets its own `retry`, as the repository commits query does (see [repository-commits.md](repository-commits.md)). A 429 load-shed is replayed in the transport below the cache (see `dev/knowledge/frontend/request-priority.md`).
 
-## An effect-driven retry needs a dependency that changes on failure
+Do not add a general retry, back-off or polling helper. Set `retry` on a single query only when its error
+says that the server is still preparing the answer, and give it a maximum number of retries. Poll with a
+conditional `refetchInterval`.
 
-An effect that launches a must-eventually-succeed step re-runs only when a dependency changes; if every dependency is stable after a failure (same name, same boolean, a stable `refetch`), the step never retries and the screen wedges until reload. Give such an effect a fetch-identity dependency — TanStack Query's `dataUpdatedAt` — so each fresh response re-arms it.
+## Placeholder data belongs to the previous key
+
+Do not read IDs, counts or state from a `keepPreviousData` query while `isPlaceholderData` is true: the
+data still belongs to the previous key. The total count is the exception when `keepPreviousDataWithin`
+limits the kept data to other pages of the same list.
+
+## An effect-driven retry needs a dependency that changes with each response
+
+An effect that launches a must-eventually-succeed step re-runs only when a dependency changes; if every dependency is stable after a failure (same name, same boolean, a stable `refetch`), the step never retries and the screen wedges until reload. Give such an effect a fetch-identity dependency — TanStack Query's `dataUpdatedAt` — so each fresh response re-arms it. `dataUpdatedAt` does not change when the query itself fails, so give that query a retry action or a `refetchInterval`.

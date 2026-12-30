@@ -18,7 +18,7 @@ import { DataIntegrityConflicts } from "@/entities/diff/ui/checks/data-integrity
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 import { GuardedButton, HIT_AREA, type ScopeAction, StateIcon, TEXT_LINK } from "./checks-actions";
-import { checkNameOf, targetOf } from "./checks-text";
+import { checkNameOf, messagePreviewOf, targetOf } from "./checks-text";
 import type { RunState } from "./use-run-tracker";
 
 type CheckState = "queued" | "running" | "failed" | "passed";
@@ -125,7 +125,7 @@ export function CheckCard({ check, isRunning, runState, action, artifactName }: 
       {message && (
         <div className="min-w-0 pl-6 text-xs">
           <p className="truncate font-mono text-foreground-muted" title={message}>
-            {message.split("\n")[0]}
+            {messagePreviewOf(message)}
           </p>
           <button
             type="button"

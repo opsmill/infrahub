@@ -36,6 +36,10 @@ React Router’s location unchanged while the selected branch changes. Links bui
 `useAppHref` subscribe to the branch context, so a cached sidebar menu updates its links
 on each switch. See [URL and path construction](../../guidelines/frontend/url-construction.md).
 
+A request without branch context goes to the default branch, so do not look up the default branch only
+to send it with a request. Pass the branch context when a request must run on the user's current branch,
+which can differ from the default branch.
+
 ## A branch being deleted
 
 A deletion runs as a background task. The server keeps listing the branch until that task sets its

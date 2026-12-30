@@ -394,7 +394,7 @@ describe("Schema Migrations tab", () => {
     );
     expect(tabs[schemaIndex + 1]).toBe("Schema Migrations2");
     await expect
-      .element(component.getByRole("navigation", { name: "Newer and older schema changes" }))
+      .element(component.getByRole("navigation", { name: "Newer and older schema revisions" }))
       .toHaveTextContent("1 / 2");
     const history = component.getByRole("complementary");
     expect(history.getByRole("button").all()).toHaveLength(2);
@@ -426,7 +426,7 @@ describe("Schema Migrations tab", () => {
       </Routes>
     );
     const check = component.getByRole("region", { name: "Merge into main" });
-    await expect.element(check).toMatchTextContent("Merging into main passes");
+    await expect.element(check).toMatchTextContent("The merge into main would pass");
     await expect.poll(() => getTabNames(component)).toContain("Schema Migrations2");
 
     listApiMock.mockResolvedValue(generateSchemaChangesApiResult([OLDEST]));
@@ -438,7 +438,7 @@ describe("Schema Migrations tab", () => {
     await component.getByRole("button", { name: "Reload" }).click();
 
     await expect.poll(() => getTabNames(component)).toContain("Schema Migrations1");
-    await expect.element(check).toMatchTextContent("Merging into main would fail");
+    await expect.element(check).toMatchTextContent("The merge into main would fail");
     await expect
       .element(component.getByRole("heading", { name: "Add the kind InfraDevice" }))
       .toBeVisible();
@@ -518,7 +518,7 @@ describe("Schema Migrations tab", () => {
 
     // THEN
     await expect
-      .element(component.getByText("Log in to view the schema changes of a branch."))
+      .element(component.getByText("Sign in to view this branch’s schema change history."))
       .toBeVisible();
     expect(await getTabNames(component)).toContain("Schema Migrations");
     expect(listApiMock).not.toHaveBeenCalled();

@@ -55,9 +55,7 @@ export function SchemaChangeDetails({
     return (
       <SchemaChangeSummaryFrame
         navigation={navigation}
-        header={
-          <LoadingIndicator message="Loading the schema change..." className="justify-start" />
-        }
+        header={<LoadingIndicator message="Loading the schema change…" className="justify-start" />}
       />
     );
   }
@@ -165,6 +163,7 @@ export function SchemaChangeContent({
             ? {
                 branchName: change.branch,
                 targetLabel: resultOnMain.mainBranchName,
+                mainBranchName: resultOnMain.mainBranchName,
                 historical: !!getCalculationWarning(resultOnMain.result),
                 resultId: resultOnMain.result.id,
                 step: onMainStep,

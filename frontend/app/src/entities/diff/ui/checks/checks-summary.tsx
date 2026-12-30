@@ -102,7 +102,7 @@ export function ChecksPies({ validators, schema }: ChecksPiesProps) {
       {schema && (
         <Col className="items-center gap-0 p-2">
           <ChecksPie
-            label={`Schema checks: ${schema.label}`}
+            label={`Pre-merge schema checks: ${schema.label}`}
             data={[
               {
                 name: schema.label,

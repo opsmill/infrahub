@@ -26,11 +26,12 @@ const STATES = {
   CHECKING: ["running", "Running"],
   CHECK_FAILED: ["failed", "Could not finish"],
   REFUSED: ["failed", "Blocked"],
-  WOULD_FAIL: ["failed", "Failed"],
+  WOULD_FAIL: ["failed", "Would fail"],
   PARTLY_READ: ["none", "Incomplete"],
-  PASSES: ["passed", "Passed"],
+  PASSES: ["passed", "Passes"],
   UNAVAILABLE: ["none", "Unavailable"],
   STALE: ["none", "Out of date"],
+  DATA_CHANGED: ["none", "Data changed"],
   PRIVATE: ["none", "Sign in"],
 } as const satisfies Record<string, readonly [StateTone, string]>;
 
@@ -81,7 +82,7 @@ export function useSchemaCheck({
         ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
         title: "Pre-merge schema checks unavailable",
-        reason: "The source branch cannot start a check in its current state.",
+        reason: "The source branch cannot run pre-merge schema checks in its current state.",
       };
     if (run?.stopped === "conflict")
       return {
@@ -94,8 +95,8 @@ export function useSchemaCheck({
       return {
         ...WARNING_LOOK,
         status: STATES.UNAVAILABLE,
-        title: "No new pre-merge schema check result confirmed",
-        reason: "Check the pipeline tasks or request a check in Schema Migrations.",
+        title: "The pre-merge schema checks did not return a new result",
+        reason: "Check the pipeline tasks or run the pre-merge schema checks in Schema Migrations.",
       };
     if (run && !run.wasRunning && !isImpactPending(result?.status))
       return {
@@ -129,12 +130,12 @@ export function useSchemaCheck({
     if (warning)
       return {
         ...WARNING_LOOK,
-        status: STATES.STALE,
-        title: "Pre-merge schema checks are out of date",
-        reason:
+        status: warning === "DATA_CHANGED" ? STATES.DATA_CHANGED : STATES.STALE,
+        title:
           warning === "DATA_CHANGED"
-            ? "Data changed since the calculation. Select Check again in Schema Migrations to refresh the results."
-            : "Select Check again in Schema Migrations to refresh the results.",
+            ? "Data changed since the last pre-merge schema checks"
+            : "Pre-merge schema checks are out of date",
+        reason: "Select Check again in Schema Migrations to refresh the results.",
       };
     const state = getMergeCheckState(result);
     const blockers = getMergeBlockers(result, sourceBranch);

@@ -26,7 +26,9 @@ class StagedApplyState(Enum):
 
 def describe_running_apply(*, branch_name: str) -> str:
     """Return the refusal of a request on the staged schema change of a branch while an apply of it runs."""
-    return f"An apply of the schema change staged on branch '{branch_name}' is running. Wait until the apply task ends, then retry."
+    return (
+        f"Infrahub is applying the staged schema on branch '{branch_name}'. Wait until the apply task ends, then retry."
+    )
 
 
 def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> str | None:
@@ -38,17 +40,17 @@ def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> s
             return describe_running_apply(branch_name=branch_name)
         case StagedApplyState.STOPPED:
             return (
-                f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended. "
+                f"The apply of the staged schema on branch '{branch_name}' stopped. "
                 f"Run 'infrahub recover apply {branch_name}' to roll it back."
             )
         case StagedApplyState.STOPPED_WITHOUT_LOCK:
             return (
-                f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended, "
+                f"The apply of the staged schema on branch '{branch_name}' stopped, "
                 f"and no worker holds its lock. Run 'infrahub recover apply {branch_name} --force' to roll it back."
             )
         case StagedApplyState.LEFT_RUNNING:
             return (
-                f"An earlier apply of the schema change staged on branch '{branch_name}' is still recorded as "
+                f"An earlier apply of the staged schema on branch '{branch_name}' is still recorded as "
                 f"running, but it no longer holds the lock of the apply. Run 'infrahub recover apply {branch_name} "
                 "--force' to roll it back."
             )

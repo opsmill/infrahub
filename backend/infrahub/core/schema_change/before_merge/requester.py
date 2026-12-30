@@ -94,7 +94,7 @@ class BeforeMergeResultRequester:
             task_id = await self.merge_task_finder.find_running(branch_name=branch_name)
             return RequestedCalculation(started=False, task_id=task_id)
         if branch.status not in BEFORE_MERGE_CALCULATION_BRANCH_STATUSES:
-            raise ValidationError(f"Cannot run pre-merge checks on a branch with status {branch.status.value}.")
+            raise ValidationError(f"Cannot run pre-merge schema checks on a branch with status {branch.status.value}.")
         return None
 
     async def _start(self, *, branch_name: str, user_id: str, expected_impact_id: str | None) -> RequestedCalculation:

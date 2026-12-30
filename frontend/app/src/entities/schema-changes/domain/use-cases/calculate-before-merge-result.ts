@@ -19,6 +19,6 @@ export const calculateBeforeMergeResult: CalculateBeforeMergeResult = async (par
   const { data } = await calculateBeforeMergeResultFromApi(params);
 
   const calculation = data?.SchemaChangeBeforeMergeResultCalculate;
-  if (!calculation) throw new Error("The check of the merge returned no answer.");
+  if (!calculation) throw new Error("The pre-merge schema checks returned no result.");
   return { started: calculation.started };
 };

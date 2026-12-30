@@ -485,6 +485,7 @@ const sidebars: SidebarsConfig = {
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/observability-stack', label: 'Observability stack' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/message-bus-redis', label: 'Move the message bus to Redis' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/cache-valkey', label: 'Move the cache to Valkey' },
+                { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/return-to-previous-version', label: 'Return to the previous version' },
               ],
             },
           ],

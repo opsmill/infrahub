@@ -271,6 +271,36 @@ describe("CI Pipeline tab", () => {
     expect(component.getByRole("button", { name: /^(Retry|Render) naming/ }).query()).toBeNull();
   });
 
+  test("shows why a user-defined check failed before its full message is opened", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        display_label: "Check: platform",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 1 },
+      }),
+    ]);
+    givenChecks([
+      generateUserCheck({
+        conclusion: { value: "failure" },
+        message: {
+          value: "-----------------------\nMessage: leaf-01 has no platform\nLevel: ERROR\n",
+        },
+      }),
+    ]);
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    await expect
+      .element(component.getByText("leaf-01 has no platform", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Show the full message" }))
+      .toBeVisible();
+  });
+
   test("runs all user-defined checks from the menu of one of them, as one request of that type", async () => {
     // GIVEN
     givenValidators([
@@ -1223,18 +1253,18 @@ describe("pre-merge schema checks", () => {
     setResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
     const component = await render(<Pipeline />);
     const system = component.getByRole("region", { name: "System checks" });
-    const schema = system.getByRole("button", { name: /Pre-merge schema checks.*Failed/ });
+    const schema = system.getByRole("button", { name: /Pre-merge schema checks.*Would fail/ });
     await expect.element(schema).toHaveAttribute("aria-current", "true");
     await expect
       .element(component.getByTestId("checks-summary"))
       .toMatchTextContent("1 check failed");
     await expect
-      .element(component.getByRole("img", { name: "Schema checks: Failed" }))
+      .element(component.getByRole("img", { name: "Pre-merge schema checks: Would fail" }))
       .toBeVisible();
     await system.getByRole("button", { name: /^Data Integrity/ }).click();
     await expect.element(schema).not.toHaveAttribute("aria-current");
     await schema.click();
-    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    await expect.element(component.getByText(/The merge into production would fail/)).toBeVisible();
   });
   test("shows anonymous viewers where to sign in without fetching the protected result", async () => {
     vi.mocked(useAuth).mockReturnValue({ isAuthenticated: false } as ReturnType<typeof useAuth>);
@@ -1246,12 +1276,12 @@ describe("pre-merge schema checks", () => {
       .toBeVisible();
     expect(resultApi).not.toHaveBeenCalled();
   });
-  test("keeps an out-of-date result in System checks without counting it as passed", async () => {
+  test("keeps a result for changed data in System checks without counting it as passed", async () => {
     givenValidators([generateOtherValidator("CoreDataValidator")]);
     setResult(generateBeforeMergeResultWire({ data_changed: true }));
     const component = await render(<Pipeline />);
     await expect
-      .element(component.getByRole("button", { name: /Pre-merge schema checks.*Out of date/ }))
+      .element(component.getByRole("button", { name: /Pre-merge schema checks.*Data changed/ }))
       .toBeVisible();
     await expect.element(component.getByText("1 check passed")).toBeVisible();
     expect(component.getByText(/· Out of date/).query()).toBeNull();
@@ -1277,15 +1307,15 @@ describe("pre-merge schema checks", () => {
     [null, "Not checked against production"],
     [
       generateBeforeMergeResultWire({ status: "WAITING", data_changed: null }, []),
-      "Waiting for a worker to check the merge into production…",
+      "Waiting for a worker to run the pre-merge schema checks for production…",
     ],
     [
       generateBeforeMergeResultWire({ data_changed: true }),
-      "Pre-merge schema checks are out of date",
+      "Data changed since the last pre-merge schema checks",
     ],
     [
       generateBeforeMergeResultWire({ data_changed: null }),
-      "Could not confirm whether data changed after this check.",
+      "Infrahub could not confirm whether data changed since the last pre-merge schema checks. Check again to refresh the results.",
     ],
     [
       generateBeforeMergeResultWire({ out_of_date: true }),
@@ -1297,7 +1327,7 @@ describe("pre-merge schema checks", () => {
     ],
     [
       generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]),
-      "Merging into production would fail",
+      "The merge into production would fail",
     ],
   ] as const)("shows the source branch result: %s", async (result, title) => {
     givenValidators([]);
@@ -1319,7 +1349,7 @@ describe("pre-merge schema checks", () => {
       generateBeforeMergeResultWire(
         {
           refusals: [
-            "A schema change is staged on branch 'feature'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the branch.",
+            "Branch 'feature' has a staged schema. Apply or discard the staged schema before you merge the branch.",
           ],
         },
         []
@@ -1338,7 +1368,7 @@ describe("pre-merge schema checks", () => {
     givenValidators([]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline failed />);
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: "Run all checks again" }))
       .toBeDisabled();
@@ -1361,7 +1391,7 @@ describe("pre-merge schema checks", () => {
         .element(
           component.getByText(
             waiting
-              ? "Waiting for a worker to check the merge into production…"
+              ? "Waiting for a worker to run the pre-merge schema checks for production…"
               : "Checking constraints"
           )
         )
@@ -1369,7 +1399,9 @@ describe("pre-merge schema checks", () => {
       await component.getByRole("button", { name: "Run all checks again" }).click();
       await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
       setResult(generateBeforeMergeResultWire());
-      await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+      await expect
+        .element(component.getByText("The merge into production would pass"))
+        .toBeVisible();
     }
   );
 
@@ -1390,10 +1422,10 @@ describe("pre-merge schema checks", () => {
     await vi.waitFor(() => expect(sentRequests()).toHaveLength(1));
     setResult(generateBeforeMergeResultWire());
     await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
     await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
-    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    await expect.element(component.getByText(/The merge into production would fail/)).toBeVisible();
   });
 
   test("tracks a replacement even when the baseline failed and the next read was running", async ({
@@ -1415,10 +1447,10 @@ describe("pre-merge schema checks", () => {
     await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
     setResult(generateBeforeMergeResultWire());
     await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
     await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
-    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    await expect.element(component.getByText(/The merge into production would fail/)).toBeVisible();
   });
 
   test("checks again after the start window if a slow pipeline can replace a reused result", async ({
@@ -1441,22 +1473,22 @@ describe("pre-merge schema checks", () => {
     setResult(generateBeforeMergeResultWire());
     await vi.advanceTimersByTimeAsync(BEFORE_MERGE_RESULT_POLL_INTERVAL_MS);
     await expect
-      .element(component.getByText("No new pre-merge schema check result confirmed"))
+      .element(component.getByText("The pre-merge schema checks did not return a new result"))
       .toBeVisible();
     setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
     await vi.advanceTimersByTimeAsync(CHECKS_POLL_INTERVAL_MS);
-    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    await expect.element(component.getByText(/The merge into production would fail/)).toBeVisible();
   });
 
   test("keeps waiting through the previous completed result and accepts a replacement between polls", async () => {
     givenValidators([]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline />);
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     await component.getByRole("button", { name: "Run all checks again" }).click();
     await expect.element(component.getByText("Waiting for pre-merge schema checks…")).toBeVisible();
     setResult(generateBeforeMergeResultWire({ id: "next" }, [generateWouldFailStepWire()]));
-    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    await expect.element(component.getByText(/The merge into production would fail/)).toBeVisible();
     expect(sentRequests()).toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "ALL" }]);
   });
   test("waits for a confirmed start after a failed baseline and tracks the run through a transient error", async ({
@@ -1474,7 +1506,7 @@ describe("pre-merge schema checks", () => {
         <Pipeline />
       </QueryClientProvider>
     );
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
 
     resultApi.mockRejectedValueOnce(new Error("Baseline unavailable"));
     setResult(generateBeforeMergeResultWire({ id: "previous" }, [generateWouldFailStepWire()]));
@@ -1521,7 +1553,7 @@ describe("pre-merge schema checks", () => {
         <Pipeline />
       </QueryClientProvider>
     );
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     client.setQueryData(key, {
       branchName: "feature",
       completed: {},
@@ -1530,7 +1562,7 @@ describe("pre-merge schema checks", () => {
       expiresAt: Date.now(),
     });
     await expect
-      .element(component.getByText("No new pre-merge schema check result confirmed"))
+      .element(component.getByText("The pre-merge schema checks did not return a new result"))
       .toBeVisible();
 
     setResult(generateBeforeMergeResultWire({ id: "manual" }, [generateWouldFailStepWire()]));
@@ -1538,7 +1570,7 @@ describe("pre-merge schema checks", () => {
       queryKey: schemaChangesQueryKeys.beforeMerge({ branchName: "feature" }),
     });
 
-    await expect.element(component.getByText(/Merging into production would fail/)).toBeVisible();
+    await expect.element(component.getByText(/The merge into production would fail/)).toBeVisible();
   });
 
   test.each(["before", "after"])(
@@ -1562,7 +1594,9 @@ describe("pre-merge schema checks", () => {
       if (order === "after") {
         setResult(generateBeforeMergeResultWire());
         await client.invalidateQueries({ queryKey });
-        await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+        await expect
+          .element(component.getByText("The merge into production would pass"))
+          .toBeVisible();
       }
 
       const conflict = {
@@ -1580,7 +1614,9 @@ describe("pre-merge schema checks", () => {
 
       setResult(generateBeforeMergeResultWire({ id: "manual" }));
       await client.invalidateQueries({ queryKey });
-      await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+      await expect
+        .element(component.getByText("The merge into production would pass"))
+        .toBeVisible();
     }
   );
 
@@ -1592,8 +1628,8 @@ describe("pre-merge schema checks", () => {
     givenValidators([repo]);
     setResult(generateBeforeMergeResultWire());
     const component = await render(<Pipeline />);
-    await component.getByRole("button", { name: /Pre-merge schema checks.*Passed/ }).click();
-    await expect.element(component.getByText("Merging into production passes")).toBeVisible();
+    await component.getByRole("button", { name: "Pre-merge schema checks Passes" }).click();
+    await expect.element(component.getByText("The merge into production would pass")).toBeVisible();
     await component.getByRole("button", { name: "Run all checks again" }).click();
     await expect.element(component.getByText("Waiting for pre-merge schema checks…")).toBeVisible();
     givenValidators([{ ...repo, completed_at: { value: "2026-12-19T10:00:00Z" } }]);

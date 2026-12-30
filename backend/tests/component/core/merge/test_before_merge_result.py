@@ -255,10 +255,7 @@ class TestBeforeMergeResult:
         branch = await create_branch(db=db, branch_name="staged")
         staged = await stage_seeded_change(db=db, branch_name=branch.name, user_id=MERGER)
         result = await checks.calculate(branch, refused=True)
-        refusal = (
-            "A schema change is staged on branch 'staged'. Apply it with SchemaChangeStagedApply or discard it with "
-            "SchemaChangeStagedDiscard before you merge the branch."
-        )
+        refusal = "Branch 'staged' has a staged schema. Apply or discard the staged schema before you merge the branch."
         assert result.impact.staged_schema_change_id == staged.schema_change_id
         assert result.impact.refusals == (refusal,)
         with pytest.raises(StagedSchemaChangeRefusedError, match=f"^{re.escape(refusal)}$"):

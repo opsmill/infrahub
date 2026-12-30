@@ -72,7 +72,7 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
             step_timestamps=[FIRST_STEP_AT, SECOND_STEP_AT],
         ),
         expected=(
-            "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in "
+            "Failed to merge branch 'branch-1': the schema revision 'infradevice_asset_tag_add' (version 3) failed in "
             "the migration node.attribute.add on schema/InfraDevice/asset_tag. The merge was rolled back and the "
             "default branch is unchanged. Fix the cause and merge again."
         ),
@@ -87,7 +87,7 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
             step_timestamps=[FIRST_STEP_AT],
         ),
         expected=(
-            "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in "
+            "Failed to merge branch 'branch-1': the schema revision 'infradevice_asset_tag_add' (version 3) failed in "
             "its migrations. The merge was rolled back and the default branch is unchanged. Fix the cause and merge "
             "again."
         ),
@@ -102,7 +102,7 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
             step_timestamps=[FIRST_STEP_AT],
         ),
         expected=(
-            "Failed to merge branch 'branch-1': the schema change 'infradevice_serial_update_and_2_more' "
+            "Failed to merge branch 'branch-1': the schema revision 'infradevice_serial_update_and_2_more' "
             "(version 12) failed in the save of the schema. The merge was rolled back and the default branch is "
             "unchanged. Fix the cause and merge again."
         ),
@@ -117,7 +117,7 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
             step_timestamps=[],
         ),
         expected=(
-            "Failed to merge branch 'branch-1': the schema change 'infradevice_serial_update' (version 1) failed in "
+            "Failed to merge branch 'branch-1': the schema revision 'infradevice_serial_update' (version 1) failed in "
             "the write of its status. The merge was rolled back and the default branch is unchanged. Fix the cause "
             "and merge again."
         ),
@@ -164,7 +164,7 @@ def test_a_failure_that_was_not_rolled_back_tells_an_administrator_to_recover_th
     error = build_merge_failed_error(branch_name=BRANCH_NAME, error=step_error, rolled_back=False)
 
     assert error.message == (
-        "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in the "
+        "Failed to merge branch 'branch-1': the schema revision 'infradevice_asset_tag_add' (version 3) failed in the "
         "save of the schema. The merge could not be rolled back. An administrator runs `infrahub recover merge`, or "
         "`infrahub recover merge --force` when it finds nothing to recover."
     )

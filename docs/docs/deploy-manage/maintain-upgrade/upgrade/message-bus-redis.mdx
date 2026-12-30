@@ -30,7 +30,7 @@ Follow the steps on this page before you upgrade.
 - Infrahub version: Infrahub 1.12 and earlier do not have the Redis driver. With `INFRAHUB_BROKER_DRIVER=redis`, they stop at startup with a validation error such as `Input should be 'rabbitmq'`. Move the message bus during the upgrade to Infrahub 1.13, as the steps below do, or after it.
 - Redis version: the Redis driver requires Redis 7.2 or later and does not work correctly on earlier versions. The Docker Compose files and the Helm charts 5.0.0 run Valkey 9.2.2, which reports `redis_version:7.2.4` and meets this requirement. If you run your own Redis, or set `CACHE_DOCKER_IMAGE`, check its version with `redis-cli INFO server | grep redis_version`.
 - Redis topology: the Redis driver works with a single Redis server and with Redis Sentinel. It does not work on a Redis Cluster.
-- Backup: as for every upgrade, create a backup first. See the [backup guide](../database-backup/backup-and-restore.mdx).
+- Backup: as for every upgrade, create a backup first. See the [backup guide](../database-backup/backup-and-restore.mdx). Also save your configuration, because the steps below change it: you need both to [return to the previous version](./return-to-previous-version.mdx).
 
 ## Settings that connect Infrahub to the Redis message bus
 
@@ -52,6 +52,8 @@ The least-privilege Redis user that the [production deployment guide](../../inst
 ## Move a Docker Compose deployment to the Redis message bus
 
 These steps replace the steps of the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) for the upgrade to Infrahub 1.13. They also move the `cache` service from Redis to Valkey: add the step that [Move the cache from Redis to Valkey](./cache-valkey.mdx#move-a-docker-compose-deployment-to-valkey) describes. Run the steps in the directory that holds your `docker-compose.yml` file and your `.env` file.
+
+With Infrahub Enterprise, first set the two license values and check them, as [Check the target configuration](./enterprise.mdx#check-the-target-configuration) describes: without them, Docker Compose stops with an error when you run the new file.
 
 1. Note the name of the Docker volume that holds the RabbitMQ data. `docker compose down` removes the RabbitMQ container but keeps this volume. The volume is the one that this command shows next to `/var/lib/rabbitmq`:
 
@@ -145,7 +147,7 @@ The `infrahub` and `infrahub-enterprise` charts 5.0.0 no longer install RabbitMQ
 
 In the commands below, replace `<release>` with the name of your Helm release and `<namespace>` with its namespace. With the `infrahub-enterprise` chart, the values below sit under the `infrahub:` key of your values file.
 
-1. Remove the `rabbitmq` section from your values file.
+1. Remove the `rabbitmq` section from your values file. With the `infrahub-enterprise` chart, also set the license values and check them, as [Check the target configurations](./enterprise.mdx#check-the-target-configurations) describes.
 
 2. Remove the `INFRAHUB_BROKER_*` variables that describe RabbitMQ (see step 3 of the [Docker Compose steps](#move-a-docker-compose-deployment-to-the-redis-message-bus)) from these places:
    - `infrahubServer.infrahubServer.env`, which the API server and the upgrade job read
@@ -155,7 +157,7 @@ In the commands below, replace `<release>` with the name of your Helm release an
 
 3. If you run your own Redis (`valkey.enabled: false`), set `INFRAHUB_BROKER_URL`, or `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`, in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`, or in a Secret that both read. Move the `INFRAHUB_CACHE_*` variables of this Redis to `global.env`, so that the task manager also reads them. The Redis must run Redis 7.2 or later. If the Redis requires a password or a user, see [Settings that connect Infrahub to the Redis message bus](#settings-that-connect-infrahub-to-the-redis-message-bus).
 
-4. Upgrade the release to chart 5.0.0 or later, then run the upgrade command and restart the deployments as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show. The Helm upgrade deletes the RabbitMQ StatefulSet and the other objects of the RabbitMQ subchart.
+4. Stop the Infrahub server and the task workers, upgrade the release to chart 5.0.0 or later, then run the upgrade command and restart the deployments as the [Community upgrade guide](./community.mdx) and the [Enterprise upgrade guide](./enterprise.mdx) show. The Helm upgrade deletes the RabbitMQ StatefulSet and the other objects of the RabbitMQ subchart.
 
 5. Check that the task workers read their work items from Redis:
 
@@ -190,7 +192,7 @@ infrahubTaskWorker:
       INFRAHUB_BROKER_ADDRESS: <release>-cache-master
 ```
 
-- With the `infrahub-enterprise` chart, put these values under the `infrahub:` key.
+- With the `infrahub-enterprise` chart, put these values under the `infrahub:` key, and add `INFRAHUB_LICENSE_AGREEMENT` with your license value to both `env` maps, because charts earlier than 5.0.0 have no `infrahub.licenseAgreement` value.
 - If you enable the demo data job, set the same two variables in `infrahubDemoData.env`.
 - The upgrade job reads the `env` map of the API server, so it needs no separate setting.
 
@@ -207,11 +209,14 @@ When Redis requires a password, write it in the URL as [Connecting to a Sentinel
 
 With the charts 5.0.0, also change these values:
 
+- Set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement), which these charts require.
 - Replace `infrahub.redis.enabled: false` with `infrahub.valkey.enabled: false`, because these charts refuse the `redis` key.
 - Remove `infrahub.rabbitmq`, because these charts have no RabbitMQ.
 - Move `INFRAHUB_CACHE_URL` to `infrahub.global.env`, so that the task manager also reads it, and remove the Prefect messaging and Docket URLs under `infrahub.prefect-server.backgroundServices.messaging`.
 - Remove `INFRAHUB_WORKFLOW_ADDRESS`, `INFRAHUB_WORKFLOW_PORT` and `PREFECT_API_URL` from the `env` settings of `infrahubServer` and `infrahubTaskWorker`. They name the Service `prefect-server`, which chart 5.0.0 replaces with `infrahub-task-manager`, and the chart now sets the address of the task manager.
 - Remove `infrahub.prefect-server.global.prefect.image.prefectTag`, so that the task manager follows the version of Infrahub.
+
+Then upgrade the release as the [Enterprise upgrade guide](./enterprise.mdx) shows, which stops the Infrahub server and the task workers first.
 
 After the move, you can uninstall the RabbitMQ release, `helm uninstall messagequeue --namespace infrahub` in the guide. Helm does not delete the volume claims of the RabbitMQ StatefulSet: list them with `kubectl get pvc --namespace infrahub` and delete the ones of the RabbitMQ release when you no longer need its data.
 

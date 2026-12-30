@@ -198,7 +198,10 @@ async def test_only_merge_depends_on_validators_and_staged_changes(
     )
     assert await actions() == {**initial, "merge": (False, "Wait for checks to finish before merging.")}
     await stage_seeded_change(db=db, branch_name=branch.name)
-    assert await actions() == {**initial, "merge": (False, "Apply or discard the staged schema change before merging.")}
+    assert await actions() == {
+        **initial,
+        "merge": (False, "Apply or discard the staged schema on the source branch before merging."),
+    }
 
 
 async def test_proposed_change_closed(

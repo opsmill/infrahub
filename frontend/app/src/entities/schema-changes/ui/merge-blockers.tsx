@@ -38,8 +38,8 @@ export function getMergeBlockers(
       icon: "mdi:lock-outline",
       text: historical ? (
         <>
-          A schema was staged on <strong>{branchName}</strong> when this check ran. Check again to
-          refresh the results.
+          A schema was staged on <strong>{branchName}</strong> when the pre-merge schema checks ran.
+          Check again to refresh the results.
         </>
       ) : (
         <>

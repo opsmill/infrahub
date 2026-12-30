@@ -2922,7 +2922,9 @@ async def session_admin(db: InfrahubDatabase, create_test_admin: Node) -> Accoun
 
 
 @pytest.fixture(scope="class")
-async def session_admin_scope_class(db: InfrahubDatabase, create_test_admin_scope_class: Node) -> AccountSession:
+async def session_admin_scope_class(
+    create_test_admin_scope_class: Node, default_permission_backend_scope_class: None
+) -> AccountSession:
     return AccountSession(authenticated=True, auth_type=AuthType.API, account_id=create_test_admin_scope_class.id)
 
 

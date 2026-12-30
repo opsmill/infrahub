@@ -97,7 +97,9 @@ describe("useGetBeforeMergeResult", () => {
 
     await expect
       .poll(() => result.current.nextStepsError?.error.message)
-      .toBe("A newer check of the merge replaced this result while it was read. Check again.");
+      .toBe(
+        "The pre-merge schema checks returned a new result while this one was loading. Check again."
+      );
     expect(result.current.error).toBeNull();
     expect(result.current.data?.steps.items).toHaveLength(BEFORE_MERGE_STEPS_PAGE_SIZE);
   });

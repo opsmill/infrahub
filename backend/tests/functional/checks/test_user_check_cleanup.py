@@ -478,7 +478,10 @@ class TestUserCheckCleanup(TestInfrahubApp):
             client=client, proposed_change_id=proposed_change_id, definition_id=dataset.targeted_id
         )
         deletion = RequestUserCheckValidatorDeletion(
-            check_definition_id=dataset.targeted_id, validator_id=validator.id, proposed_change=proposed_change_id
+            check_definition_id=dataset.targeted_id,
+            validator_id=validator.id,
+            proposed_change=proposed_change_id,
+            source_branch=branch,
         )
 
         with caplog.at_level(logging.INFO, logger=FLOW_RUN_LOGGER):
