@@ -266,17 +266,6 @@ Infrahub cannot restore a staged schema that you replaced. Keep the schema files
 
 :::
 
-## View the schema that the branch would have
-
-Before you apply a staged schema, you can check that your scripts and GraphQL queries still find each kind and attribute they use. Add `staged=true` to a request for the schema of the branch:
-
-```shell
-curl "http://localhost:8000/api/schema?branch=add-serial&staged=true" \
-  -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN"
-```
-
-The response has the same format as the current schema. An element that the staged schema adds has no ID yet. This request checks the schema but not the objects, so review the impact as well. [Read a staged schema through the REST API](../reference/schema-changes.mdx#read-a-staged-schema-through-the-rest-api) lists the endpoints that accept `staged`, the differences in the response, and the errors.
-
 ## When an impact is out of date
 
 Infrahub calculates the impact once. If the branch changes afterwards, the numbers can differ from what an apply would do. Infrahub reports two kinds of change:
