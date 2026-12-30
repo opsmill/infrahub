@@ -57,11 +57,10 @@ Build the Cypher of a new query in `backend/infrahub/core/query/`, with `QueryNo
 
 ## Start a filtered read from the filter only when a count shows it reads less
 
-A read that filters a kind on an exact attribute value, on peer ids or on an exact attribute value of a peer can start from every node of the kind, or from the indexed vertex of the filter (the value vertex, or the peer). Choose the start per query:
+A read that filters a kind on an exact attribute value or on peer ids can start from every node of the kind, or from the indexed vertex of the filter (the value vertex, or the peer). Choose the start per query:
 
 - **Count, do not infer from the schema.** Starting from an indexed vertex reads every edge on it, whatever is at the other end. A value vertex is shared by the attributes of every kind that hold the value, and a peer can relate to most nodes of a kind, so a unique attribute or a cardinality-one relationship says nothing about the cost.
 - **Use counts that expand nothing.** `COUNT { ()-[:HAS_VALUE]-(av) }` reads the degree stored on the vertex, and `MATCH (n:<Kind>) RETURN count(n)` reads the count store. Run both in one query. They include deleted nodes and every branch, so use them to compare the two starts, never as a result.
-- **Bound a count that has to expand.** For an attribute value of a peer, the edges of the value vertex say nothing about how many nodes relate to the peers, so the count also follows the value to the peers and reads the degree of each one. It does that only when the edges of the value vertex alone do not rule the start out.
 - **Change the start only with a margin.** Start from the vertex with the fewest edges, and only when the kind holds several nodes per edge: following an edge to its node costs more than reading one node of the kind.
 - **Let the new start return a superset.** Give its `MATCH` no branch, time or status condition. The filter subqueries that already decide the result run after it, unchanged, so those rules stay in one place.
 - **Leave the other path byte-identical.** One statement that holds both starts in a `UNION` changes the text of every query: the planner can plan the previous start differently inside it, and the part that is not used can still scan the kind. With the choice made before the query is built, a query that keeps the previous start keeps its text and its plan.

@@ -1,1 +1,0 @@
-Listing nodes with a filter on the exact value of an attribute of a related node, such as `device__name__value`, no longer reads every node of the kind when the related nodes with that value have few relationships compared with the number of nodes of the kind.
