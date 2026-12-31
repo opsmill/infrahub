@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from infrahub.core.account import GlobalPermission, ObjectPermission
 from infrahub.core.constants import SYSTEM_USER_ID, PermissionAppliesTo
@@ -27,6 +27,10 @@ def _applies_to(node: Node) -> str:
 
 
 class CoreGlobalPermission(Node):
+    ATTRIBUTES_OF_COMPUTED_FIELDS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "identifier": ("display_label", "action", "decision")
+    }
+
     async def save(
         self,
         db: InfrahubDatabase,
@@ -70,6 +74,10 @@ class CoreGlobalPermission(Node):
 
 
 class CoreObjectPermission(Node):
+    ATTRIBUTES_OF_COMPUTED_FIELDS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "identifier": ("display_label", "namespace", "name", "action", "decision", "applies_to")
+    }
+
     async def save(
         self,
         db: InfrahubDatabase,

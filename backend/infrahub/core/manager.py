@@ -13,6 +13,7 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipDirection,
 )
+from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.node.delete_validator import NodeDeleteValidator
@@ -1152,6 +1153,18 @@ class NodeManager:
         return node
 
     @staticmethod
+    def _get_attributes_of_computed_fields(nodes: Iterable[NodeToProcess], fields: dict[str, Any]) -> set[str]:
+        """Return the attributes that the requested computed fields of these nodes need."""
+        nodes_by_kind = {node.schema.kind: node for node in nodes if node.schema is not None}
+        return {
+            attribute_name
+            for node in nodes_by_kind.values()
+            for field_name, attribute_names in identify_node_class(node=node).ATTRIBUTES_OF_COMPUTED_FIELDS.items()
+            if field_name in fields
+            for attribute_name in attribute_names
+        }
+
+    @staticmethod
     async def _load_node(
         db: InfrahubDatabase,
         node: NodeToProcess,
@@ -1167,7 +1180,9 @@ class NodeManager:
         try:
             return await item.load(**data, db=db)
         except ValidationError:
-            data = {name: value for name, value in data.items() if name not in attributes_if_valid}
+            # A stored display label is loaded without a validation, so it cannot be the cause.
+            names_to_leave_out = set(attributes_if_valid) - {DISPLAY_LABEL_ATTRIBUTE_NAME}
+            data = {name: value for name, value in data.items() if name not in names_to_leave_out}
         item = await node_class.init(schema=schema, branch=branch, at=at, db=db)
         return await item.load(**data, db=db)
 
@@ -1242,7 +1257,10 @@ class NodeManager:
 
         fields_to_read = fields
         if fields:
-            attributes_if_valid = set(attributes_if_valid).difference(fields)
+            attributes_if_valid = {
+                *attributes_if_valid,
+                *cls._get_attributes_of_computed_fields(nodes=nodes_info_by_id.values(), fields=fields),
+            }.difference(fields)
             fields_to_read = {name: {"value": None} for name in attributes_if_valid} | fields
 
         async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:

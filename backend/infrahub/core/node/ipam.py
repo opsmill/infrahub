@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from infrahub.core.ipam.size import PREFIX_SPACE_ATTRIBUTES, get_prefix_space
 from infrahub.core.manager import NodeManager
@@ -12,6 +12,13 @@ if TYPE_CHECKING:
 
 
 class BuiltinIPPrefix(Node):
+    ATTRIBUTES_OF_COMPUTED_FIELDS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "netmask": ("prefix",),
+        "hostmask": ("prefix",),
+        "network_address": ("prefix",),
+        "broadcast_address": ("prefix",),
+    }
+
     async def to_graphql(
         self,
         db: InfrahubDatabase,
@@ -30,7 +37,7 @@ class BuiltinIPPrefix(Node):
         )
 
         if fields:
-            for read_only_attr in ["netmask", "hostmask", "network_address", "broadcast_address"]:
+            for read_only_attr in self.ATTRIBUTES_OF_COMPUTED_FIELDS:
                 if read_only_attr in fields:
                     response[read_only_attr] = {"value": getattr(self.prefix, read_only_attr)}
 
