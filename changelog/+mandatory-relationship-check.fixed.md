@@ -1,0 +1,1 @@
+Fixed Infrahub accepting a schema change that makes a relationship mandatory while some nodes have no peer for it: when no node of the kind has one, when a node lost its peer, or when a hierarchical node has children but no parent.

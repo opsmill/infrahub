@@ -1,0 +1,1 @@
+Changed the rebase and the merge of a branch that changes a mandatory relationship of a node: Infrahub refuses them while another node of the same kind has lost its peer for this relationship; give this node a peer on the branch, then rebase or merge again.
