@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.database import retry_db_transaction
 from infrahub.graphql.field_extractor import extract_graphql_fields
-from infrahub.graphql.loaders.node import GetManyParams, NodeDataLoader
+from infrahub.graphql.loaders.node import ComputedLabelDataLoader, GetManyParams, NodeDataLoader
 from infrahub.graphql.metadata import build_metadata_query_options
 
 if TYPE_CHECKING:
@@ -28,7 +28,7 @@ class ObjectByIdResolver:
     """
 
     def __init__(self) -> None:
-        self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
+        self._data_loader_instances: dict[tuple[type[NodeDataLoader], GetManyParams], NodeDataLoader] = {}
 
     def _get_or_create_loader(
         self,
@@ -36,40 +36,42 @@ class ObjectByIdResolver:
         branch: Branch,
         at: Timestamp | None,
         fields: dict[str, Any],
+        loader_class: type[NodeDataLoader] = NodeDataLoader,
+        attributes_if_valid: frozenset[str] = frozenset(),
     ) -> NodeDataLoader:
         query_params = GetManyParams(
             fields=fields,
             at=at,
             branch=branch,
             include_metadata=build_metadata_query_options(node_fields=fields),
+            attributes_if_valid=attributes_if_valid,
         )
-        if query_params not in self._data_loader_instances:
-            self._data_loader_instances[query_params] = NodeDataLoader(db=db, query_params=query_params)
-        return self._data_loader_instances[query_params]
+        key = (loader_class, query_params)
+        if key not in self._data_loader_instances:
+            self._data_loader_instances[key] = loader_class(db=db, query_params=query_params)
+        return self._data_loader_instances[key]
 
     async def _load(self, graphql_context: GraphqlContext, object_id: str, fields: dict[str, Any]) -> Node | None:
         loader = self._get_or_create_loader(
             db=graphql_context.db, branch=graphql_context.branch, at=graphql_context.at, fields=fields
         )
         obj = await loader.load(object_id)
-        if obj is None or not self._computes_requested_label(obj=obj, fields=fields):
+        if obj is None:
+            return None
+        labels = obj.get_labels_to_compute(fields=fields)
+        if not labels:
             return obj
 
         # A label without a stored value is computed from attributes that the query does not have to select.
-        fields_with_all_attributes = dict.fromkeys(obj.get_schema().attribute_names) | fields
         loader = self._get_or_create_loader(
             db=graphql_context.db,
             branch=graphql_context.branch,
             at=graphql_context.at,
-            fields=fields_with_all_attributes,
+            fields=fields,
+            loader_class=ComputedLabelDataLoader,
+            attributes_if_valid=frozenset(name for label in labels for name in label.node_attributes),
         )
         return await loader.load(object_id)
-
-    @staticmethod
-    def _computes_requested_label(obj: Node, fields: dict[str, Any]) -> bool:
-        return ("hfid" in fields and obj.hfid_needs_read()) or (
-            "display_label" in fields and obj.display_label_needs_read()
-        )
 
     async def resolve(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
         """Resolve a field whose parent dict holds `{"id": ...}` under the field's name, or None."""

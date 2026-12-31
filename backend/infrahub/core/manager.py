@@ -44,11 +44,11 @@ from infrahub.core.schema import (
     TemplateSchema,
 )
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFoundError
+from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFoundError, ValidationError
 from infrahub.utilities.chunks import chunked
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable
+    from collections.abc import Awaitable, Callable, Collection, Iterable
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
@@ -1152,6 +1152,26 @@ class NodeManager:
         return node
 
     @staticmethod
+    async def _load_node(
+        db: InfrahubDatabase,
+        node: NodeToProcess,
+        schema: NodeSchema | ProfileSchema | TemplateSchema,
+        at: Timestamp,
+        data: dict[str, Any],
+        attributes_if_valid: Collection[str],
+    ) -> Node:
+        """Load a node, without `attributes_if_valid` when the schema does not allow one of its values."""
+        node_class = identify_node_class(node=node)
+        branch = await registry.get_branch(db=db, branch=node.branch)
+        item = await node_class.init(schema=schema, branch=branch, at=at, db=db)
+        try:
+            return await item.load(**data, db=db)
+        except ValidationError:
+            data = {name: value for name, value in data.items() if name not in attributes_if_valid}
+        item = await node_class.init(schema=schema, branch=branch, at=at, db=db)
+        return await item.load(**data, db=db)
+
+    @staticmethod
     def _pool_tracked_attribute_names(
         schemas: Iterable[NodeSchema | ProfileSchema | TemplateSchema], fields: dict | None
     ) -> frozenset[str]:
@@ -1178,8 +1198,12 @@ class NodeManager:
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
         grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        attributes_if_valid: Collection[str] = (),
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
+
+        When `fields` is set, `attributes_if_valid` names more attributes to read. A node is loaded without them when its
+        schema does not allow one of their values.
 
         Raises:
             SchemaNotFoundError: When the schema associated with one of the nodes cannot be found.
@@ -1216,11 +1240,16 @@ class NodeManager:
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
 
+        fields_to_read = fields
+        if fields:
+            attributes_if_valid = set(attributes_if_valid).difference(fields)
+            fields_to_read = {name: {"value": None} for name in attributes_if_valid} | fields
+
         async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:
             return await NodeListGetAttributeQuery.init(
                 db=db,
                 ids=list(nodes_info_by_id.keys()),
-                fields=fields,
+                fields=fields_to_read,
                 branch=branch,
                 include_metadata=attribute_metadata_options,
                 tracking_pool_attribute_names=tracking_pool_attribute_names,
@@ -1230,7 +1259,7 @@ class NodeManager:
             )
 
         use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
-            fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
+            fields=fields_to_read, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
 
         query = await build_attribute_query(group_values=use_grouped_attributes)
@@ -1267,10 +1296,14 @@ class NodeManager:
             if node_id in node_attributes:
                 new_node_data.update(node_attributes[node_id])
 
-            node_class = identify_node_class(node=node)
-            node_branch = await registry.get_branch(db=db, branch=node.branch)
-            item = await node_class.init(schema=node.schema, branch=node_branch, at=at, db=db)
-            await item.load(**new_node_data, db=db)
+            item = await cls._load_node(
+                db=db,
+                node=node,
+                schema=node.schema,
+                at=at,
+                data=new_node_data,
+                attributes_if_valid=attributes_if_valid,
+            )
             item._set_created_at(node.created_at)
             item._set_created_by(node.created_by)
             item._set_updated_at(node.updated_at)

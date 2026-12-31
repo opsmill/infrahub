@@ -1322,6 +1322,18 @@ class RelationshipManager[RelationshipManagerPeerType]:
         if details.peer_ids_present_local_only:
             self._relationships.remove_peers(peer_ids=set(details.peer_ids_present_local_only))
 
+    def set_fetched_relationships(self, relationships: Iterable[Relationship]) -> None:
+        """Hold these relationships, which were read from the database, so that the first access does not read them.
+
+        Raises:
+            ValidationError: When there are more relationships than the schema allows.
+
+        """
+        self._relationships.clear()
+        for relationship in relationships:
+            self._relationships.append(relationship)
+        self.has_fetched_relationships = True
+
     async def get(self, db: InfrahubDatabase) -> Relationship | Sequence[Relationship] | None:
         rels = await self.get_relationships(db=db)
 

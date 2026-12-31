@@ -15,12 +15,15 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import NodeNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.conftest import do_car_person_schema_unregistered
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from graphql import ExecutionResult
 
     from infrahub.core.branch import Branch
@@ -337,6 +340,28 @@ RACK_WITH_NEIGHBORS_SCHEMA = SchemaRoot(
 )
 
 
+async def _move_to_site(db: InfrahubDatabase, node: Node, branch: Branch, site: Node) -> None:
+    node = await NodeManager.get_one(db=db, id=node.id, branch=branch, raise_on_error=True)
+    await node.get_relationship("site").update(db=db, data=site)
+    await node.save(db=db)
+
+
+async def _give_two_active_sites(
+    db: InfrahubDatabase, main: Branch, nodes: Sequence[Node], sites: Sequence[Node]
+) -> None:
+    """Move the nodes to one of the two sites on main and to the other one on a branch, then merge the branch."""
+    site_on_main, site_on_branch = sites
+    branch = await create_branch(branch_name="merged", db=db)
+    for node in nodes:
+        await _move_to_site(db=db, node=node, branch=branch, site=site_on_branch)
+        await _move_to_site(db=db, node=node, branch=main, site=site_on_main)
+    component_registry = get_component_registry()
+    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
+    await diff_coordinator.update_branch_diff(base_branch=main, diff_branch=branch)
+    diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=branch)
+    await diff_merger.merge_graph(at=Timestamp())
+
+
 @dataclass(frozen=True)
 class UnreadablePeerCase:
     name: str
@@ -401,25 +426,12 @@ class TestPageWithAPeerThatCannotBeRead:
             await racks[name].save(db=db)
 
         rebased_branch = await create_branch(branch_name="rebased", db=db)
-        await self._move_rack(db=db, rack=racks["rack1"], branch=rebased_branch, site=sites["lyon"])
+        await _move_to_site(db=db, node=racks["rack1"], branch=rebased_branch, site=sites["lyon"])
         await sites["lyon"].delete(db=db)
         await rebased_branch.rebase(db=db)
 
-        merged_branch = await create_branch(branch_name="merged", db=db)
-        await self._move_rack(db=db, rack=racks["twice"], branch=merged_branch, site=sites["paris"])
-        await self._move_rack(db=db, rack=racks["twice"], branch=main, site=sites["berlin"])
-        component_registry = get_component_registry()
-        diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=merged_branch)
-        await diff_coordinator.update_branch_diff(base_branch=main, diff_branch=merged_branch)
-        diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=merged_branch)
-        await diff_merger.merge_graph(at=Timestamp())
+        await _give_two_active_sites(db=db, main=main, nodes=[racks["twice"]], sites=[sites["berlin"], sites["paris"]])
         return rebased_branch
-
-    @staticmethod
-    async def _move_rack(db: InfrahubDatabase, rack: Node, branch: Branch, site: Node) -> None:
-        rack = await NodeManager.get_one(db=db, id=rack.id, branch=branch, raise_on_error=True)
-        await rack.get_relationship("site").update(db=db, data=site)
-        await rack.save(db=db)
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNREADABLE_PEER_CASES])
     async def test_the_other_nodes_of_the_page_are_returned(
@@ -477,7 +489,9 @@ IMPORTER_KIND = "TestImporter"
 IMPORTER_HUMAN_FRIENDLY_ID = ["name__value", "site__name__value"]
 
 
-def _get_importer_schema(human_friendly_id: list[str] | None, display_label: str | None = None) -> SchemaRoot:
+def _get_importer_schema(
+    human_friendly_id: list[str] | None, display_label: str | None = None, name_regex: str | None = None
+) -> SchemaRoot:
     return SchemaRoot(
         nodes=[
             NodeSchema(
@@ -489,7 +503,7 @@ def _get_importer_schema(human_friendly_id: list[str] | None, display_label: str
                 inherit_from=[InfrahubKind.LINEAGESOURCE],
                 human_friendly_id=human_friendly_id,
                 display_label=display_label,
-                attributes=[AttributeSchema(name="name", kind="Text")],
+                attributes=[AttributeSchema(name="name", kind="Text", parameters={"regex": name_regex})],
                 relationships=[RelationshipSchema(name="site", peer=SITE_KIND, cardinality="one", optional=False)],
             ),
             NodeSchema(
@@ -506,92 +520,260 @@ def _get_importer_schema(human_friendly_id: list[str] | None, display_label: str
     )
 
 
-async def _create_racks_with_sources(db: InfrahubDatabase) -> None:
-    site = await Node.init(db=db, schema=SITE_KIND)
-    await site.new(db=db, name="paris")
-    await site.save(db=db)
-    for importer_name in ("first", "second", "third"):
-        importer = await Node.init(db=db, schema=IMPORTER_KIND)
-        await importer.new(db=db, name=importer_name, site=site)
-        await importer.save(db=db)
-        for rack_number in (1, 2):
-            rack = await Node.init(db=db, schema=RACK_KIND)
-            await rack.new(
-                db=db,
-                name={"value": f"{importer_name}-{rack_number}", "source": importer.id},
-                site={"id": site.id, "_relation__source": importer.id},
-            )
-            await rack.save(db=db)
-
-
-async def test_the_sources_of_a_page_have_a_complete_human_friendly_id_before_it_is_stored(
-    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
-) -> None:
-    registry.schema.register_schema(schema=_get_importer_schema(human_friendly_id=None), branch=default_branch.name)
-    await _create_racks_with_sources(db=db)
-    registry.schema.register_schema(
-        schema=_get_importer_schema(human_friendly_id=IMPORTER_HUMAN_FRIENDLY_ID), branch=default_branch.name
-    )
-
-    data = await _execute(
+async def _create_rack_with_source(db: InfrahubDatabase, branch: Branch, name: str, site: Node, source: Node) -> None:
+    rack = await Node.init(db=db, schema=RACK_KIND, branch=branch)
+    await rack.new(
         db=db,
-        branch=default_branch,
-        query="""
-        query {
-            TestRack {
+        name={"value": name, "source": source.id},
+        site={"id": site.id, "_relation__source": source.id},
+    )
+    await rack.save(db=db)
+
+
+@dataclass
+class UnstoredLabelDataset:
+    before_upgrade: Timestamp
+    rebased_branch: Branch
+
+
+@dataclass(frozen=True)
+class UnstoredLabelCase:
+    label: str
+    before_upgrade: bool
+    expected: dict[str, list[str] | str]
+
+
+SOURCES_AT_A_SITE = ("first", "second", "third")
+UNSTORED_LABEL_CASES = [
+    UnstoredLabelCase(
+        label="hfid",
+        before_upgrade=False,
+        expected={name: [name, "nantes"] for name in SOURCES_AT_A_SITE} | {"orphan": ["orphan"]},
+    ),
+    UnstoredLabelCase(
+        label="display_label",
+        before_upgrade=True,
+        expected={name: f"{name} in paris" for name in (*SOURCES_AT_A_SITE, "twice")} | {"orphan": "orphan in None"},
+    ),
+]
+
+
+class TestSourcesWithoutAStoredLabel:
+    @pytest.fixture(scope="class")
+    async def dataset(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> UnstoredLabelDataset:
+        """Create two racks for each of six sources, whose HFID is defined after they are saved.
+
+        The source `orphan` has no site, because its site was deleted. After `before_upgrade`, an upgrade stores the
+        display labels, the site `paris` gets the name `nantes`, `twice` gets two active sites, and the schema no longer
+        allows the name `LOUD`. On the rebased branch, the source `lost` is at a site that main deleted.
+        """
+        main = default_branch_scope_class
+        display_label = "{{ name__value }} in {{ site__name__value }}"
+        registry.schema.register_schema(
+            schema=_get_importer_schema(human_friendly_id=None, display_label=display_label), branch=main.name
+        )
+        sites: dict[str, Node] = {}
+        for site_name in ("paris", "lyon", "berlin"):
+            sites[site_name] = await Node.init(db=db, schema=SITE_KIND, branch=main)
+            await sites[site_name].new(db=db, name=site_name)
+            await sites[site_name].save(db=db)
+        importers: dict[str, Node] = {}
+        for importer_name in (*SOURCES_AT_A_SITE, "twice", "orphan", "LOUD"):
+            importer = await Node.init(db=db, schema=IMPORTER_KIND, branch=main)
+            site = sites["berlin" if importer_name == "orphan" else "paris"]
+            await importer.new(db=db, name=importer_name, site=site)
+            await importer.save(db=db)
+            importers[importer_name] = importer
+            for rack_number in (1, 2):
+                await _create_rack_with_source(
+                    db=db, branch=main, name=f"{importer_name}-{rack_number}", site=sites["paris"], source=importer
+                )
+        await sites["berlin"].delete(db=db)
+        before_upgrade = Timestamp()
+        await db.execute_query(
+            query="""
+            MATCH (:TestImporter)-[r:HAS_ATTRIBUTE]->(:Attribute {name: "display_label"})
+            SET r.from = $upgraded_at
+            """,
+            params={"upgraded_at": Timestamp().to_string()},
+        )
+        paris = await NodeManager.get_one(db=db, id=sites["paris"].id, branch=main, raise_on_error=True)
+        paris.get_attribute("name").value = "nantes"
+        await paris.save(db=db)
+
+        rebased_branch = await create_branch(branch_name="rebased", db=db)
+        lost = await Node.init(db=db, schema=IMPORTER_KIND, branch=rebased_branch)
+        await lost.new(db=db, name="lost", site=sites["lyon"])
+        await lost.save(db=db)
+        await _create_rack_with_source(db=db, branch=rebased_branch, name="lost-1", site=sites["paris"], source=lost)
+        await sites["lyon"].delete(db=db)
+        await rebased_branch.rebase(db=db)
+
+        rome, oslo = [await Node.init(db=db, schema=SITE_KIND, branch=main) for _ in range(2)]
+        for site, site_name in ((rome, "rome"), (oslo, "oslo")):
+            await site.new(db=db, name=site_name)
+            await site.save(db=db)
+        await _give_two_active_sites(db=db, main=main, nodes=[importers["twice"]], sites=[rome, oslo])
+
+        for branch in (main, rebased_branch):
+            registry.schema.register_schema(
+                schema=_get_importer_schema(
+                    human_friendly_id=IMPORTER_HUMAN_FRIENDLY_ID, display_label=display_label, name_regex="^[a-z]+$"
+                ),
+                branch=branch.name,
+            )
+        return UnstoredLabelDataset(before_upgrade=before_upgrade, rebased_branch=rebased_branch)
+
+    @staticmethod
+    def _get_query(selection: str) -> str:
+        return """
+        query ($racks: [String]) {
+            TestRack(name__values: $racks) {
                 edges {
-                    node { name { value source { hfid } } site { node { id } properties { source { hfid } } } }
+                    node {
+                        name { value source { %(selection)s } }
+                        site { node { id } properties { source { %(selection)s } } }
+                    }
                 }
             }
         }
-        """,
-    )
+        """ % {"selection": selection}
 
-    racks = [edge["node"] for edge in data["TestRack"]["edges"]]
-    expected = {
-        f"{importer_name}-{rack_number}": {"hfid": [importer_name, "paris"]}
-        for importer_name in ("first", "second", "third")
-        for rack_number in (1, 2)
-    }
-    assert {rack["name"]["value"]: rack["name"]["source"] for rack in racks} == expected
-    assert {rack["name"]["value"]: rack["site"]["properties"]["source"] for rack in racks} == expected
-
-
-async def test_the_sources_of_a_page_have_a_display_label_at_a_time_before_an_upgrade_stored_it(
-    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
-) -> None:
-    registry.schema.register_schema(
-        schema=_get_importer_schema(
-            human_friendly_id=None, display_label="{{ name__value }} in {{ site__name__value }}"
-        ),
-        branch=default_branch.name,
-    )
-    await _create_racks_with_sources(db=db)
-    before_upgrade = Timestamp()
-    await db.execute_query(
-        query="""
-        MATCH (:TestImporter)-[r:HAS_ATTRIBUTE]->(:Attribute {name: "display_label"})
-        SET r.from = $upgraded_at
-        """,
-        params={"upgraded_at": Timestamp().to_string()},
-    )
-
-    data = await _execute(
-        db=db,
-        branch=default_branch,
-        at=before_upgrade,
-        query="""
-        query {
-            TestRack { edges { node { name { value } site { properties { source { display_label } } } } } }
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.label) for case in UNSTORED_LABEL_CASES])
+    async def test_the_sources_of_a_page_have_a_complete_label(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: UnstoredLabelDataset,
+        case: UnstoredLabelCase,
+    ) -> None:
+        expected = {
+            f"{source_name}-{rack_number}": {case.label: label}
+            for source_name, label in case.expected.items()
+            for rack_number in (1, 2)
         }
-        """,
-    )
 
-    assert {
-        edge["node"]["name"]["value"]: edge["node"]["site"]["properties"]["source"]
-        for edge in data["TestRack"]["edges"]
-    } == {
-        f"{importer_name}-{rack_number}": {"display_label": f"{importer_name} in paris"}
-        for importer_name in ("first", "second", "third")
-        for rack_number in (1, 2)
-    }
+        data = await _execute(
+            db=db,
+            branch=default_branch_scope_class,
+            at=dataset.before_upgrade if case.before_upgrade else None,
+            query=self._get_query(selection=case.label),
+            variables={"racks": list(expected)},
+        )
+
+        racks = [edge["node"] for edge in data["TestRack"]["edges"]]
+        assert {rack["name"]["value"]: rack["name"]["source"] for rack in racks} == expected
+        assert {rack["name"]["value"]: rack["site"]["properties"]["source"] for rack in racks} == expected
+
+    @pytest.mark.parametrize(
+        "selected_peer",
+        [
+            pytest.param("", id="label_only"),
+            pytest.param("... on TestImporter { site { node { name { value } } } }", id="label_and_its_peer"),
+        ],
+    )
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.label) for case in UNSTORED_LABEL_CASES])
+    async def test_the_number_of_queries_does_not_depend_on_the_number_of_sources(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: UnstoredLabelDataset,
+        case: UnstoredLabelCase,
+        selected_peer: str,
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        at = dataset.before_upgrade if case.before_upgrade else None
+        query = self._get_query(selection=f"{case.label} {selected_peer}")
+
+        await _execute(
+            db=counting_db, branch=default_branch_scope_class, at=at, query=query, variables={"racks": ["first-1"]}
+        )
+        queries_for_one_source = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        data = await _execute(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            at=at,
+            query=query,
+            variables={"racks": ["first-1", "second-1", "third-1"]},
+        )
+
+        assert dict(counting_db.query_counts) == queries_for_one_source
+        assert {
+            edge["node"]["name"]["value"]: edge["node"]["name"]["source"][case.label]
+            for edge in data["TestRack"]["edges"]
+        } == {f"{name}-1": case.expected[name] for name in SOURCES_AT_A_SITE}
+
+    async def test_a_label_that_needs_one_of_two_active_peers_fails_for_its_source_only(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: UnstoredLabelDataset
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        query = self._get_query(selection="hfid")
+
+        await _execute(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            query=query,
+            variables={"racks": ["first-1", "second-1"]},
+        )
+        queries_without_an_error = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        result = await _execute_with_errors(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            query=query,
+            variables={"racks": ["first-1", "twice-1"]},
+        )
+
+        assert dict(counting_db.query_counts) == queries_without_an_error
+        assert result.data
+        racks = [edge["node"] for edge in result.data["TestRack"]["edges"]]
+        expected = {"first-1": {"hfid": ["first", "nantes"]}, "twice-1": None}
+        assert {rack["name"]["value"]: rack["name"]["source"] for rack in racks} == expected
+        assert {rack["name"]["value"]: rack["site"]["properties"]["source"] for rack in racks} == expected
+        assert result.errors is not None
+        assert [error.message for error in result.errors] == ["Too many relationships, max 1 at site"] * 2
+
+    async def test_a_source_is_returned_when_its_label_uses_a_value_that_the_schema_does_not_allow(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: UnstoredLabelDataset
+    ) -> None:
+        data = await _execute(
+            db=db,
+            branch=default_branch_scope_class,
+            query="""
+            query { TestRack(name__value: "LOUD-1") { edges { node { name { source { __typename hfid } } } } } }
+            """,
+        )
+
+        assert data["TestRack"]["edges"] == [
+            {"node": {"name": {"source": {"__typename": IMPORTER_KIND, "hfid": ["nantes"]}}}}
+        ]
+
+    async def test_a_label_that_needs_a_deleted_peer_fails_for_its_source_only(
+        self, db: InfrahubDatabase, dataset: UnstoredLabelDataset
+    ) -> None:
+        result = await _execute_with_errors(
+            db=db,
+            branch=dataset.rebased_branch,
+            query="""
+            query {
+                TestRack(name__values: ["first-1", "lost-1"]) {
+                    edges { node { name { value } site { properties { source { hfid } } } } }
+                }
+            }
+            """,
+        )
+
+        assert result.data
+        assert {
+            edge["node"]["name"]["value"]: edge["node"]["site"]["properties"]["source"]
+            for edge in result.data["TestRack"]["edges"]
+        } == {"first-1": {"hfid": ["first", "nantes"]}, "lost-1": None}
+        assert result.errors is not None
+        assert len(result.errors) == 1
+        assert isinstance(result.errors[0].original_error, NodeNotFoundError)
