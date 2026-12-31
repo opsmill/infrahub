@@ -26,6 +26,7 @@ from infrahub.core.merge.post_merge import PostMergeDispatcher
 from infrahub.core.merge.repository_import_guard import RepositoryImportGuard
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
+from infrahub.core.merge.source_write_lock import MergeSourceWriteLock
 from infrahub.core.merge.start_gate import MergeStartGate
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
@@ -287,6 +288,7 @@ class _Harness:
             merge_start_gate=MergeStartGate(
                 merge_write_blocker=merge_write_blocker,
                 repository_import_guard=RepositoryImportGuard(status_reader=_NoRepositoryStatusReader()),
+                source_write_lock=MergeSourceWriteLock(lock_registry=lock.registry),
             ),
             ipam_diff_parser=_EmptyIpamDiffParser(),
             diff_repository=_StaticDiffRepository(diff=self.diff),
