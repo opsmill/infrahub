@@ -654,16 +654,16 @@ class TestTriggerProposedChange(TestInfrahubApp):
                 "check_ids must not be empty or contain blank IDs",
             ),
         ]
-        for check_type in (None, "ALL", "DATA", "GENERATOR", "REPOSITORY", "SCHEMA", "TEST", "USER"):
+        for check_type in (None, "ALL", "DATA", "GENERATOR", "REPOSITORY", "SCHEMA", "TEST"):
             invalid_scopes.extend(
                 [
                     (
                         {"validator_id": scope.validator_id, "check_type": check_type},
-                        "validator_id and check_ids require check_type ARTIFACT",
+                        "validator_id and check_ids require check_type ARTIFACT or USER",
                     ),
                     (
                         {"check_ids": scope.check_ids, "check_type": check_type},
-                        "validator_id and check_ids require check_type ARTIFACT",
+                        "validator_id and check_ids require check_type ARTIFACT or USER",
                     ),
                 ]
             )
@@ -821,7 +821,7 @@ class TestTriggerProposedChange(TestInfrahubApp):
         with patch(
             "infrahub.services.adapters.workflow.local.WorkflowLocalExecution.submit_workflow"
         ) as submit_workflow:
-            for check_type in (None, "ALL", "DATA", "GENERATOR", "REPOSITORY", "SCHEMA", "TEST", "USER"):
+            for check_type in (None, "ALL", "DATA", "GENERATOR", "REPOSITORY", "SCHEMA", "TEST"):
                 result = await graphql_mutation(
                     query=RUN_CHECK_FAILED_ONLY,
                     db=db,
@@ -834,7 +834,9 @@ class TestTriggerProposedChange(TestInfrahubApp):
                     account_session=account_session,
                 )
                 assert result.errors
-                assert [error.message for error in result.errors] == ["retry_failed_only requires check_type ARTIFACT"]
+                assert [error.message for error in result.errors] == [
+                    "retry_failed_only requires check_type ARTIFACT or USER"
+                ]
             submit_workflow.assert_not_called()
 
         reloaded = await NodeManager.get_one(db=db, id=proposed_change.id, kind=InfrahubKind.PROPOSEDCHANGE)

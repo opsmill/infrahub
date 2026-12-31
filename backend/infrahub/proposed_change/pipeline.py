@@ -16,14 +16,19 @@ class PipelineRoute(Enum):
     REQUESTED_CHECKS = auto()
 
 
+def is_artifact_retry(request: RequestProposedChangePipeline) -> bool:
+    """A retry of failed artifacts reads the stored checks only, so it needs neither the diff nor the Git state."""
+    return request.retry_failed_only and request.check_type is CheckType.ARTIFACT
+
+
 def should_check_git_conflicts(request: RequestProposedChangePipeline) -> bool:
     """Check synchronized source branches unless retrying failed artifacts."""
-    return request.source_branch_sync_with_git and not request.retry_failed_only
+    return request.source_branch_sync_with_git and not is_artifact_retry(request)
 
 
 def pipeline_route(*, request: RequestProposedChangePipeline, has_git_conflicts: bool) -> PipelineRoute:
     """Choose whether to stop at a retry or Git conflict, request only the pre-merge checks, or run the requested checks."""
-    if request.retry_failed_only:
+    if is_artifact_retry(request):
         return PipelineRoute.RETRY_ARTIFACTS
     if has_git_conflicts:
         return PipelineRoute.GIT_CONFLICTS

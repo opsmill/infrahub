@@ -41,6 +41,7 @@ from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
 from infrahub.proposed_change.approval_revoker import do_revoke_approvals_on_updated_pcs
+from infrahub.proposed_change.check_scope import SCOPED_KINDS, validate_check_scope
 from infrahub.proposed_change.constants import ProposedChangeApprovalDecision, ProposedChangeState
 from infrahub.proposed_change.models import RequestProposedChangePipeline
 from infrahub.workers.dependencies import get_event_service
@@ -246,16 +247,22 @@ class ProposedChangeRequestRunCheckInput(InputObjectType):
     retry_failed_only = Boolean(
         default_value=False,
         description=(
-            "Retry only the artifact targets whose latest check failed or did not finish. Requires check_type ARTIFACT. "
+            "Retry only the artifact targets or the user check members whose latest result failed or did not finish. "
+            "Requires check_type ARTIFACT or USER. "
             "The scheduled run of a definition is refused when its previous run did not complete."
         ),
     )
     validator_id = String(
-        description="Limit artifact checks to this proposed change's artifact validator. Requires check_type ARTIFACT.",
+        description=(
+            "Limit the run to this proposed change's artifact validator or user validator. "
+            "Requires check_type ARTIFACT or USER. A scoped run of user checks deletes no result and no validator."
+        ),
     )
     check_ids = List(
         NonNull(String),
-        description="Limit artifact checks to the targets of these existing checks. Requires validator_id.",
+        description=(
+            "Limit the run to the targets or members of these existing checks of the validator. Requires validator_id."
+        ),
     )
 
 
@@ -276,20 +283,13 @@ class ProposedChangeRequestRunCheck(Mutation):
 
         check_type = data.get("check_type") or CheckType.ALL
         retry_failed_only = bool(data.get("retry_failed_only"))
-        if retry_failed_only and check_type != CheckType.ARTIFACT:
-            raise ValidationError("retry_failed_only requires check_type ARTIFACT")
         validator_id: str | None = data.get("validator_id")
-        check_ids: list[str] | None = data.get("check_ids")
-        if (validator_id is not None or check_ids is not None) and check_type != CheckType.ARTIFACT:
-            raise ValidationError("validator_id and check_ids require check_type ARTIFACT")
-        if validator_id is not None and not validator_id.strip():
-            raise ValidationError("validator_id must not be blank")
-        if check_ids is not None:
-            if validator_id is None:
-                raise ValidationError("check_ids requires validator_id")
-            if not check_ids or any(not check_id.strip() for check_id in check_ids):
-                raise ValidationError("check_ids must not be empty or contain blank IDs")
-            check_ids = list(dict.fromkeys(check_ids))
+        check_ids = validate_check_scope(
+            check_type=check_type,
+            retry_failed_only=retry_failed_only,
+            validator_id=validator_id,
+            check_ids=data.get("check_ids"),
+        )
 
         identifier = data.get("id", "")
         proposed_change = await NodeManager.get_one_by_id_or_default_filter(
@@ -299,23 +299,26 @@ class ProposedChangeRequestRunCheck(Mutation):
         state.validate_state_check_run()
 
         if validator_id is not None:
+            kinds = SCOPED_KINDS[check_type]
             validators = await NodeManager.query(
                 db=graphql_context.db,
-                schema=InfrahubKind.ARTIFACTVALIDATOR,
+                schema=kinds.validator,
                 filters={"ids": [validator_id], "proposed_change__ids": [proposed_change.id]},
             )
             if not validators:
                 raise ValidationError(
-                    "validator_id must identify an artifact validator belonging to this proposed change"
+                    f"validator_id must identify {kinds.validator_label} belonging to this proposed change"
                 )
             if check_ids is not None:
                 checks = await NodeManager.query(
                     db=graphql_context.db,
-                    schema=InfrahubKind.ARTIFACTCHECK,
+                    schema=kinds.check,
                     filters={"ids": check_ids, "validator__ids": [validator_id]},
                 )
                 if {check.id for check in checks} != set(check_ids):
-                    raise ValidationError("check_ids must identify artifact checks belonging to the selected validator")
+                    raise ValidationError(
+                        f"check_ids must identify {kinds.checks_label} belonging to the selected validator"
+                    )
 
         destination_branch = proposed_change.destination_branch.value
         source_branch = await _get_source_branch(db=graphql_context.db, name=proposed_change.source_branch.value)

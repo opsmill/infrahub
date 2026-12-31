@@ -100,7 +100,6 @@ from infrahub.message_bus.types import (
     ProposedChangeRepository,
 )
 from infrahub.proposed_change.artifact_retry import (
-    UNRESOLVED_CHECK_CONCLUSIONS,
     ArtifactCheckState,
     ArtifactRunPlan,
     ArtifactRunPlanner,
@@ -112,7 +111,8 @@ from infrahub.proposed_change.branch_diff import (
     has_node_changes,
     set_diff_summary_cache,
 )
-from infrahub.proposed_change.constants import ProposedChangeState
+from infrahub.proposed_change.check_scope import user_check_scope, validate_check_scope, validate_scope_shape
+from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS, ProposedChangeState
 from infrahub.proposed_change.models import (
     RequestArtifactDefinitionCheck,
     RequestGeneratorDefinitionCheck,
@@ -558,6 +558,7 @@ async def repository_checks(model: RequestProposedChangeRepositoryChecks, contex
                     source_branch_sync_with_git=model.source_branch_sync_with_git,
                     destination_branch=model.destination_branch,
                     branch_diff=model.branch_diff,
+                    scope=model.user_check_scope,
                 )
             },
         )
@@ -952,22 +953,12 @@ async def _select_artifact_targets(
     flow_run_name="Validating generation of artifacts for {model.artifact_definition.definition_name}",
 )
 async def validate_artifacts_generation(model: RequestArtifactDefinitionCheck, context: InfrahubContext) -> None:
-    _validate_artifact_scope(validator_id=model.validator_id, check_ids=model.check_ids)
+    validate_scope_shape(validator_id=model.validator_id, check_ids=model.check_ids)
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change], db_change=True)
     async with lock.registry.get(
         name=f"{model.proposed_change}:{model.artifact_definition.definition_id}", namespace="artifact-validation"
     ):
         await _validate_artifacts_generation(model=model, context=context)
-
-
-def _validate_artifact_scope(*, validator_id: str | None, check_ids: list[str] | None) -> None:
-    if validator_id is not None and not validator_id.strip():
-        raise ValidationError("validator_id must not be blank")
-    if check_ids is not None:
-        if validator_id is None:
-            raise ValidationError("check_ids requires validator_id")
-        if not check_ids or any(not check_id.strip() for check_id in check_ids):
-            raise ValidationError("check_ids must not be empty or contain blank IDs")
 
 
 def _validator_passed(validator: CoreArtifactValidator) -> bool:
@@ -1172,11 +1163,6 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
         )
     obsolete_check_ids = set(plan.obsolete_check_ids)
     await _delete_checks(client=client, checks=[check for check in unresolved_checks if check.id in obsolete_check_ids])
-    # One validator holds the conclusion of every target of the definition, so a run limited to some targets must
-    # leave it failed while a failed check outside that scope remains, or the merge would no longer be blocked.
-    if plan.keeps_failure:
-        validator.conclusion.value = ValidatorConclusion.FAILURE.value
-
     prepared = await _prepare_artifact_checks(
         client=client,
         model=model,
@@ -1186,14 +1172,15 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
         plan=plan,
         validator_id=validator.id,
     )
-    if prepared.has_failed_target:
-        validator.conclusion.value = ValidatorConclusion.FAILURE.value
+    # One validator holds the conclusion of every target of the definition, so a run limited to some targets must
+    # leave it failed while a failed check outside that scope remains, or the merge would no longer be blocked.
     await run_checks_until_drained(
         checks=[_run_artifact_target(client=client, check_model=check_model) for check_model in prepared.check_models],
         validator=validator,
         context=context,
         event_service=await get_event_service(),
         proposed_change_id=model.proposed_change,
+        keeps_failure=plan.keeps_failure or prepared.has_failed_target,
     )
 
 
@@ -1504,11 +1491,12 @@ async def _request_pre_merge_checks(
 
 @flow(name="proposed-changed-pipeline", flow_run_name="Execute proposed changed pipeline")
 async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, context: InfrahubContext) -> None:
-    if model.retry_failed_only and model.check_type != CheckType.ARTIFACT:
-        raise ValidationError("retry_failed_only requires check_type ARTIFACT")
-    _validate_artifact_scope(validator_id=model.validator_id, check_ids=model.check_ids)
-    if model.validator_id is not None and model.check_type != CheckType.ARTIFACT:
-        raise ValidationError("validator_id and check_ids require check_type ARTIFACT")
+    validate_check_scope(
+        check_type=model.check_type,
+        retry_failed_only=model.retry_failed_only,
+        validator_id=model.validator_id,
+        check_ids=model.check_ids,
+    )
     database = await get_database()
     workflow = get_workflow()
     client = get_client()
@@ -1633,6 +1621,12 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             branch_diff=branch_diff,
             run_internal_checks=model.check_type is CheckType.REPOSITORY,
             run_user_checks=model.check_type is CheckType.USER,
+            user_check_scope=user_check_scope(
+                check_type=model.check_type,
+                retry_failed_only=model.retry_failed_only,
+                validator_id=model.validator_id,
+                check_ids=model.check_ids,
+            ),
         )
         await workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
@@ -1668,7 +1662,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
     flow_run_name="Trigger artifacts refresh",
 )
 async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, context: InfrahubContext) -> None:
-    _validate_artifact_scope(validator_id=model.validator_id, check_ids=model.check_ids)
+    validate_scope_shape(validator_id=model.validator_id, check_ids=model.check_ids)
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
     log = get_run_logger()
 

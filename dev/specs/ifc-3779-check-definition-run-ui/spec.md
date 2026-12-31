@@ -145,8 +145,9 @@ confirm that the System checks group stays available, and that every action's te
 3. **Given** a user-defined check's validator row, **When** the user opens its menu, **Then** the action is labelled
    "Run all user-defined checks", and its description says that it runs every user-defined check that the branch
    affects, not only this one.
-4. **Given** a user-defined check's validator or check card, **When** the user opens its menu, **Then** it offers no
-   "Retry failed" action and no action on a single check.
+4. **Given** a user-defined check's validator or check card, **When** the user opens its menu, **Then** it offers
+   "Run again" and "Retry failed" on the validator, and "Retry" or "Run again" on a single check, because the backend
+   accepts them since [IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781).
 
 ---
 
@@ -251,8 +252,8 @@ task list shows a readable name for each task.
   action's label. The description for user-defined
   checks MUST say that the run covers the checks the branch affects, and can remove the results of checks that it no
   longer selects.
-- **FR-020**: User-defined checks MUST NOT offer "Retry failed" or an action on a single check, because the backend
-  refuses both for that type ([IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781)).
+- **FR-020**: User-defined checks MUST offer "Run again" and "Retry failed" on their validator, and "Retry" or "Run
+  again" on a single check. The backend accepts them ([IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781)).
 - **FR-021**: The CI Pipeline tab MUST NOT start the run of FR-001, because that run updates check instances only
   and leaves the proposed change's checks unchanged (parent spec FR-022).
 
@@ -306,9 +307,9 @@ task list shows a readable name for each task.
 
 ## Out of Scope
 
-- Retrying only the failed user-defined checks, and running one user-defined check definition or one member from
-  the CI Pipeline tab. The backend refuses them; [IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781) covers
-  that backend work.
+- Retrying all failed user-defined checks of a proposed change from the summary or the group menu of the CI Pipeline
+  tab. The backend accepts it since [IFC-3781](https://opsmill.atlassian.net/browse/IFC-3781); only the validator
+  menu and the check cards use it.
 - Starting the run of FR-001 from the CI Pipeline tab (parent spec FR-022).
 - A view of check instance results.
 - Changes to the Run actions on a generator definition's page and on a generator instance's page, apart from sharing

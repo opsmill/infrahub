@@ -100,6 +100,11 @@ class TestStoredUserCheckQuery:
                 expected="check-1",
             ),
             StoredCheckResponseCase(
+                name="lowest-id-of-several-stored-checks",
+                response={"CoreStandardCheck": {"edges": [{"node": {"id": "check-2"}}, {"node": {"id": "check-1"}}]}},
+                expected="check-1",
+            ),
+            StoredCheckResponseCase(
                 name="no-stored-check", response={"CoreStandardCheck": {"edges": []}}, expected=None
             ),
         ],

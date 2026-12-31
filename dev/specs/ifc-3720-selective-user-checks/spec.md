@@ -43,8 +43,7 @@ GraphQL API on any branch, for every member or for selected members, and view th
 - **Full run**: a pipeline run of a proposed change, or a retry of all User checks. Only a full run
   deletes results and validators.
 - **Scoped re-run**: a run in a proposed change over part of the check definitions or members, for
-  example a re-run of failed checks only. It is future work, and this feature must leave it
-  possible.
+  example a re-run of failed checks only. It deletes nothing (FR-026 to FR-029).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -273,6 +272,29 @@ time that the reviewer did not ask for.
   change the Checks tab of the proposed change (D9).
 - **FR-023**: A retry of User checks MUST run only user checks, and a retry of Repository checks
   MUST run only repository checks (D12).
+- **FR-026**: `CoreProposedChangeRunCheck` MUST accept `check_type: USER` together with
+  `validator_id`, with `validator_id` and `check_ids`, and with `retry_failed_only`. Each of
+  them is a scoped re-run:
+  - `validator_id` runs the check definition of that user validator, for the members that the branch
+    selects, as a full run does;
+  - `validator_id` with `check_ids` runs the members of those results, whether or not their results
+    passed and whether or not the branch selects them (`MemberRunReason.REQUESTED`);
+  - `retry_failed_only` runs the members whose result is failure or unknown, in the validator named
+    by `validator_id`, or in every user validator of the proposed change that has such a result.
+  A result belongs to its member through its check instance (FR-010), never through its name.
+  A request that no member can run, or that names a result of a member that left the target group,
+  is refused and changes nothing.
+- **FR-027**: A scoped re-run MUST NOT delete a result, a check instance or a validator (FR-006). A
+  result that it does not run stays, even when its member left the target group or the branch no
+  longer selects it. Only a full run removes them.
+- **FR-028**: A scoped re-run MUST be refused while the validator has not completed, and when the
+  proposed change is not open. It MUST leave the validator failed while a failed or unknown result
+  remains that the run does not run, and while the validator failed with no such result and the run
+  covers only some members, so that a run of passing members never turns a failed validator into a
+  success. A member whose node no longer exists does not run, so its result remains.
+- **FR-029**: A scoped re-run MUST store an unknown result for each member it runs before it starts
+  the checks, so that a check that never starts stays findable by a later retry of failed results.
+  A full run does not do this: it saves each result once, with its final state.
 
 #### Task log
 
@@ -308,6 +330,11 @@ split in FR-023, which also changes what a retry of Repository checks runs.
 - **Selection**: user checks use the same selection as artifact definitions for the same branch,
   query and target group (FR-002), and the same limits as artifacts and generators for data read
   outside the query (D11).
+- **Scoped re-run**: artifact checks and user checks both accept `validator_id`, `check_ids` and
+  `retry_failed_only` in `CoreProposedChangeRunCheck`, and both refuse a run while the validator has
+  not completed and keep the validator failed while a failed result remains outside the run. Artifact
+  checks delete an unresolved check that matches no target in a failed-only retry; user checks delete
+  nothing in a scoped re-run (FR-027).
 - **Artifact, generator, data, schema and repository validators**: their selection and cleanup do
   not change. Selective regeneration for artifacts and generators is tracked in INFP-669.
 
@@ -446,7 +473,13 @@ split in FR-023, which also changes what a retry of Repository checks runs.
 - An instance-wide setting to turn off selective check runs (rejected, D11), and a per-check option
   to always run (deferred, D11).
 - The import of `targets` and `class_name`, already fixed in #11045.
-- Re-running only failed checks (scoped re-run). The design must leave it possible (FR-007).
+- Retrying all failed user checks of a proposed change from the summary or the group menu of the CI
+  Pipeline tab. The backend accepts `retry_failed_only` without `validator_id` (FR-026); only the
+  menu of a user validator and the card of a check use it.
+- Tagging a run of a check definition with the members it runs for, so that it appears in the Tasks
+  tab of each member. A target group has no upper size, and the events of the state changes of a flow run
+  carry a limited number of related resources and leave tags out first, so the number of tags cannot be
+  bounded.
 - UI or API runs that update proposed change validators, and retrying one member from the task log
   (INFP-161).
 - Re-running checks when the branch changes after the pipeline ran (INFP-523).

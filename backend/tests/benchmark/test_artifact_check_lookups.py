@@ -18,11 +18,11 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from infrahub.proposed_change.artifact_retry import (
-    UNRESOLVED_CHECK_CONCLUSIONS,
     ArtifactCheckState,
     ArtifactRunPlanner,
     ArtifactTarget,
 )
+from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS
 
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
 CHECK_COUNT = 1000

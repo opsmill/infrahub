@@ -6,12 +6,12 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub_sdk.protocols import CoreCheckDefinition, CoreStandardCheck, CoreUserValidator
+from infrahub_sdk.protocols import CoreCheckDefinition, CoreProposedChange, CoreStandardCheck, CoreUserValidator
 
 from infrahub.checks.instances import CheckInstanceDefinition, CheckInstanceSet
 from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
 from infrahub.checks.repository import load_repository_at_commit
-from infrahub.core.constants import InfrahubKind, ValidatorConclusion
+from infrahub.core.constants import InfrahubKind, Severity, ValidatorConclusion, ValidatorState
 from infrahub.core.regeneration.definitions import (
     GATHER_CHECK_DEFINITIONS,
     parse_check_definitions,
@@ -31,13 +31,18 @@ from infrahub.core.regeneration.models import (
     RegenerationReason,
     RegenerationTrigger,
 )
+from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.checks_runner import complete_validator_as_failed, run_checks_until_drained
+from infrahub.exceptions import ValidationError
 from infrahub.git.models import UserCheckData, UserCheckValidation
+from infrahub.proposed_change.constants import UNRESOLVED_CHECK_CONCLUSIONS, ProposedChangeState
 from infrahub.proposed_change.models import (
     RequestProposedChangeUserChecks,
     RequestUserCheckDefinitionCheck,
     RequestUserCheckValidatorDeletion,
+    UserCheckScope,
 )
+from infrahub.proposed_change.user_check_retry import UserCheckResultState, UserCheckRunPlan, UserCheckRunPlanner
 from infrahub.validators.tasks import start_validator
 from infrahub.workflows.catalogue import GIT_REPOSITORY_USER_CHECK_RUN, REQUEST_USER_CHECK_DEFINITION_CHECK
 
@@ -50,7 +55,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.diff import NodeDiff
     from infrahub_sdk.node import InfrahubNode
 
-    from infrahub.checks.instances import CheckInstanceStore
+    from infrahub.checks.instances import CheckInstanceSet, CheckInstanceStore
     from infrahub.checks.members import CheckMemberLoader, GroupMember
     from infrahub.context import InfrahubContext
     from infrahub.core.regeneration.member_selection import MemberSelector
@@ -66,6 +71,7 @@ NO_QUERY_DETAIL = "the check definition has no query"
 NO_FINGERPRINT_DETAIL = "the check definition has no fingerprint"
 NOT_SELECTED_DETAIL = "the branch changes nothing the check definition depends on"
 MEMBERS_FIELD = "members"
+PENDING_MESSAGE = "The check has not reported a result yet"
 
 
 class DefinitionSelector(Protocol):
@@ -89,6 +95,8 @@ class CheckDefinitionState:
 class SelectedCheckDefinition:
     definition: ProposedChangeCheckDefinitionModel
     reasons: list[RegenerationTrigger]
+    scope: UserCheckScope | None = None
+    """Set for a scoped run, which the user requested instead of the branch changes selecting it."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -434,6 +442,14 @@ class StoredResult:
 
 
 @dataclass(frozen=True, kw_only=True)
+class PendingResult:
+    """The result of a member whose check is about to run, stored as unknown until the check writes its outcome."""
+
+    name: str
+    check_instance_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class ResultDeletion:
     result_id: str
     name: str
@@ -534,6 +550,50 @@ class UserValidatorStore:
     async def load_results(self, *, validator_id: str) -> list[CoreStandardCheck]:
         return await self.client.filters(kind=CoreStandardCheck, validator__ids=[validator_id], populate_store=False)
 
+    async def mark_pending(
+        self,
+        *,
+        validator_id: str,
+        repository_id: str,
+        stored: Sequence[CoreStandardCheck],
+        pending: Sequence[PendingResult],
+    ) -> None:
+        """Store an unknown result for each member that is about to run, so that a run that never starts stays findable.
+
+        A result that the member already has is updated; the others are created. A scoped run deletes nothing, so a
+        member whose check never writes an outcome would otherwise keep an earlier success.
+        """
+        stored_by_instance: dict[str, CoreStandardCheck] = {}
+        for result in sorted(stored, key=lambda result: result.id):
+            if instance_id := result.check_instance_id.value:
+                stored_by_instance.setdefault(instance_id, result)
+        batch = await self.client.create_batch()
+        run_at = Timestamp().to_string()
+        for item in pending:
+            result = stored_by_instance.get(item.check_instance_id)
+            if result is None:
+                result = await self.client.create(
+                    kind=CoreStandardCheck,
+                    data={
+                        "name": item.name,
+                        "origin": repository_id,
+                        "kind": "CheckDefinition",
+                        "validator": validator_id,
+                        "created_at": run_at,
+                        "message": PENDING_MESSAGE,
+                        "conclusion": ValidatorConclusion.UNKNOWN.value,
+                        "severity": Severity.INFO.value,
+                        "check_instance_id": item.check_instance_id,
+                    },
+                )
+            else:
+                result.conclusion.value = ValidatorConclusion.UNKNOWN.value
+                result.severity.value = Severity.INFO.value
+                result.message.value = PENDING_MESSAGE
+            batch.add(task=result.save)
+        async for _ in batch.execute():
+            pass
+
     async def delete_results(self, *, deletions: Sequence[ResultDeletion]) -> None:
         """Delete the results the run does not keep, in one batch."""
         if not deletions:
@@ -545,6 +605,27 @@ class UserValidatorStore:
             pass
         for deletion in deletions:
             self.log.info(f"Deleted the result {deletion.name!r}: {deletion.reason}")
+
+
+def _result_state(result: CoreStandardCheck) -> UserCheckResultState:
+    return UserCheckResultState(
+        result_id=result.id,
+        check_instance_id=result.check_instance_id.value or None,
+        conclusion=result.conclusion.value,
+    )
+
+
+def _pending_results(
+    *,
+    definition: ProposedChangeCheckDefinitionModel,
+    running: Sequence[GroupMember],
+    instance_ids: Mapping[str | None, str],
+) -> list[PendingResult]:
+    if definition.group_id is None:
+        return [PendingResult(name=definition.definition_name, check_instance_id=instance_ids[None])]
+    return [
+        PendingResult(name=member.display_label, check_instance_id=instance_ids[member.member_id]) for member in running
+    ]
 
 
 def stored_result(result: CoreStandardCheck) -> StoredResult:
@@ -600,6 +681,9 @@ class UserCheckDefinitionValidation:
         previous = await self.validators.find(
             proposed_change_id=model.proposed_change, check_definition_id=definition.definition_id
         )
+        if model.scope is not None:
+            await self._validate_scoped(model=model, scope=model.scope, previous=previous)
+            return
         try:
             members, selection = await self._select_members(definition=definition)
         # The selection reads through the API and the database and analyzes the query, so no narrower type covers it.
@@ -642,20 +726,31 @@ class UserCheckDefinitionValidation:
             proposed_change_id=model.proposed_change,
         )
 
-    async def _select_members(
-        self, *, definition: ProposedChangeCheckDefinitionModel
-    ) -> tuple[list[GroupMember], MemberSelection]:
+    async def _load_state(
+        self, *, definition: ProposedChangeCheckDefinitionModel, with_added_members: bool = True
+    ) -> tuple[list[GroupMember], CheckInstanceSet, frozenset[str]]:
+        """Return the members of the target group, the check instances of the definition and the members the branch adds.
+
+        The members that the branch adds come from a read of the destination branch, which only the selection of
+        members by the branch changes needs.
+        """
         loaded = await self.instance_store.load(definition_ids=[definition.definition_id])
         instances = loaded[definition.definition_id]
         members: list[GroupMember] = []
         added_member_ids: frozenset[str] = frozenset()
         if definition.group_id is not None:
             members = await self.member_loader.load_target_group_members(group_id=definition.group_id)
-            added = await self.addition_reader.added_members(
-                members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
-            )
-            added_member_ids = added.get(definition.group_id, frozenset())
+            if with_added_members:
+                added = await self.addition_reader.added_members(
+                    members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
+                )
+                added_member_ids = added.get(definition.group_id, frozenset())
+        return members, instances, added_member_ids
 
+    async def _select_members(
+        self, *, definition: ProposedChangeCheckDefinitionModel
+    ) -> tuple[list[GroupMember], MemberSelection]:
+        members, instances, added_member_ids = await self._load_state(definition=definition)
         selection = await self.member_planner.plan(
             definition=definition,
             member_ids=[member.member_id for member in members],
@@ -663,6 +758,129 @@ class UserCheckDefinitionValidation:
             added_member_ids=added_member_ids,
         )
         return members, selection
+
+    async def _validate_scoped(
+        self, *, model: RequestUserCheckDefinitionCheck, scope: UserCheckScope, previous: CoreUserValidator | None
+    ) -> None:
+        """Run only the members that the scope covers, and delete no result, check instance or validator.
+
+        The run changes nothing before it is accepted: a refusal or a failure to plan leaves the validator as it was.
+
+        Raises:
+            ValidationError: when the proposed change is not open, the validator is missing, is not the requested one,
+                is still running, or when no member of the scope can run.
+
+        """
+        definition = model.check_definition
+        proposed_change = await self.client.get(kind=CoreProposedChange, id=model.proposed_change)
+        ProposedChangeState(proposed_change.state.value).validate_state_check_run()
+        validator = self._require_finished_validator(previous=previous, scope=scope, definition=definition)
+        stored = await self.validators.load_results(validator_id=validator.id)
+        selects_by_branch = scope.check_ids is None and not scope.retry_failed_only
+        members, instances, added_member_ids = await self._load_state(
+            definition=definition, with_added_members=selects_by_branch
+        )
+        planner = UserCheckRunPlanner(
+            definition_name=definition.definition_name,
+            targeted=definition.group_id is not None,
+            member_ids=[member.member_id for member in members]
+            if definition.group_id is not None
+            else [definition.definition_id],
+            instances=instances,
+            results=[_result_state(result) for result in stored],
+            validator_failed=validator.conclusion.value == ValidatorConclusion.FAILURE.value,
+        )
+        if scope.check_ids is not None:
+            plan = planner.plan_requested(
+                requested=self._requested_results(scope=scope, stored=stored), failed_only=scope.retry_failed_only
+            )
+        elif scope.retry_failed_only:
+            plan = planner.plan_failed()
+        else:
+            selection = await self.member_planner.plan(
+                definition=definition,
+                member_ids=[member.member_id for member in members],
+                instances=instances,
+                added_member_ids=added_member_ids,
+            )
+            plan = planner.plan_selected(selection=selection)
+        self.log.info(describe_member_decisions(plan.decisions))
+
+        await self._run_scoped_members(
+            model=model, validator=validator, planner=planner, plan=plan, members=members, stored=stored
+        )
+
+    @staticmethod
+    def _require_finished_validator(
+        *,
+        previous: CoreUserValidator | None,
+        scope: UserCheckScope,
+        definition: ProposedChangeCheckDefinitionModel,
+    ) -> CoreUserValidator:
+        if previous is None:
+            raise ValidationError(
+                f"No user checks of {definition.definition_name} ran in this proposed change. "
+                "Run the user checks again."
+            )
+        if scope.validator_id is not None and previous.id != scope.validator_id:
+            raise ValidationError("The user validator does not belong to this proposed change and definition.")
+        if previous.state.value != ValidatorState.COMPLETED.value:
+            raise ValidationError(
+                f"The previous user checks of {definition.definition_name} did not complete. Run the user checks again."
+            )
+        return previous
+
+    @staticmethod
+    def _requested_results(*, scope: UserCheckScope, stored: Sequence[CoreStandardCheck]) -> list[UserCheckResultState]:
+        requested_ids = set(scope.check_ids or [])
+        requested = [_result_state(result) for result in stored if result.id in requested_ids]
+        if {result.result_id for result in requested} != requested_ids:
+            raise ValidationError(
+                "The selected user checks no longer belong to this validator. Refresh the checks view."
+            )
+        return requested
+
+    async def _run_scoped_members(
+        self,
+        *,
+        model: RequestUserCheckDefinitionCheck,
+        validator: CoreUserValidator,
+        planner: UserCheckRunPlanner,
+        plan: UserCheckRunPlan,
+        members: Sequence[GroupMember],
+        stored: Sequence[CoreStandardCheck],
+    ) -> None:
+        definition = model.check_definition
+        started = await self.validators.start(
+            previous=validator, definition=definition, proposed_change_id=model.proposed_change
+        )
+        try:
+            checks = await self._prepare_checks(
+                model=model,
+                validator_id=started.id,
+                decisions=plan.decisions,
+                members=members,
+                scoped_results=stored,
+            )
+        # The steps read and write through the API and run the parameter extraction, so no narrower type covers them.
+        except Exception:
+            self.log.exception(f"The checks of {definition.definition_name} could not start")
+            await self._fail_validator(validator=started, proposed_change_id=model.proposed_change)
+            raise
+        # A planned member whose node no longer exists does not run, so the answer comes from the checks that do.
+        keeps_failure = planner.keeps_failure(
+            plan=plan, running_instance_ids={check.check_instance_id for check in checks}
+        )
+        if keeps_failure:
+            self.log.info("The validator stays failed: a failed result that this run does not run remains")
+        await run_checks_until_drained(
+            checks=self._executions(checks=checks),
+            validator=started,
+            context=self.context,
+            event_service=self.event_service,
+            proposed_change_id=model.proposed_change,
+            keeps_failure=keeps_failure,
+        )
 
     async def _fail_without_run(
         self, *, previous: CoreUserValidator | None, model: RequestUserCheckDefinitionCheck
@@ -685,8 +903,13 @@ class UserCheckDefinitionValidation:
         validator_id: str,
         decisions: Sequence[MemberDecision],
         members: Sequence[GroupMember],
+        scoped_results: Sequence[CoreStandardCheck] | None = None,
     ) -> list[UserCheckData]:
-        """Load the running members, write their instances, reconcile the results, and build the member checks."""
+        """Load the running members, write their instances, reconcile the results, and build the member checks.
+
+        A full run deletes the results it does not keep. A scoped run passes the stored results, deletes none of them
+        and stores an unknown result for each member that runs.
+        """
         definition = model.check_definition
         stored_definition = await self.client.get(
             kind=CoreCheckDefinition, id=definition.definition_id, branch=model.source_branch
@@ -712,13 +935,21 @@ class UserCheckDefinitionValidation:
             current_member_ids=None,
         )
         instance_ids = {member_id: instance.instance_id for member_id, instance in written.kept.items()}
-        await self._clean_up_results(
-            validator_id=validator_id,
-            definition=definition,
-            running=running,
-            instance_ids=instance_ids,
-            current_member_ids={member.member_id for member in members},
-        )
+        if scoped_results is None:
+            await self._clean_up_results(
+                validator_id=validator_id,
+                definition=definition,
+                running=running,
+                instance_ids=instance_ids,
+                current_member_ids={member.member_id for member in members},
+            )
+        else:
+            await self.validators.mark_pending(
+                validator_id=validator_id,
+                repository_id=definition.repository_id,
+                stored=scoped_results,
+                pending=_pending_results(definition=definition, running=running, instance_ids=instance_ids),
+            )
 
         return await self._build_checks(
             model=model,
@@ -879,6 +1110,7 @@ class UserCheckPipeline:
                     branch_diff=model.branch_diff,
                     check_definition=selected.definition,
                     selection_reasons=selected.reasons,
+                    scope=selected.scope,
                 )
             )
         for deletion in plan.deletions:
@@ -893,6 +1125,8 @@ class UserCheckPipeline:
             )
 
     async def _plan(self, *, model: RequestProposedChangeUserChecks) -> UserCheckPipelinePlan:
+        if model.scope is not None:
+            return await self._plan_scoped(model=model, scope=model.scope)
         definitions = await self._load_definitions(branch=model.source_branch)
         group_ids = {definition.group_id for definition in definitions if definition.group_id is not None}
         members_by_group = await self.member_loader.load_group_members(group_ids=group_ids)
@@ -918,6 +1152,74 @@ class UserCheckPipeline:
         return self.selector.select(
             definitions=definitions, states=states, validator_ids_by_definition=validator_ids_by_definition
         )
+
+    async def _plan_scoped(
+        self, *, model: RequestProposedChangeUserChecks, scope: UserCheckScope
+    ) -> UserCheckPipelinePlan:
+        """Select the check definitions of the validators that the scope names, or of those with an unresolved result.
+
+        What the branch changes does not select a definition here, and no validator is deleted.
+
+        Raises:
+            ValidationError: when the validator is not a user validator of the proposed change, or when no validator
+                has a failed result to run again.
+
+        """
+        validators = await self.client.filters(kind=CoreUserValidator, proposed_change__ids=[model.proposed_change])
+        if scope.validator_id is not None:
+            targets = [validator for validator in validators if validator.id == scope.validator_id]
+            if not targets:
+                raise ValidationError("The user validator does not belong to this proposed change.")
+        else:
+            with_failures = await self._validators_with_unresolved_results(validators=validators)
+            targets = [
+                validator for validator in with_failures if validator.state.value == ValidatorState.COMPLETED.value
+            ]
+            for validator in with_failures:
+                if validator not in targets:
+                    self.log.info(f"The validator {validator.id} does not run again: it has not completed")
+            if not targets:
+                raise ValidationError(
+                    "No failed user check was found in this proposed change. Run the user checks again."
+                    if not with_failures
+                    else "The user validators with a failed check have not completed. Run the failed checks again when they have."
+                )
+
+        definitions = {
+            definition.definition_id: definition
+            for definition in await self._load_definitions(branch=model.source_branch)
+        }
+        selected: list[SelectedCheckDefinition] = []
+        not_run: list[str] = []
+        for validator in targets:
+            definition = definitions.get(validator.check_definition.id or "")
+            if definition is None:
+                not_run.append(
+                    f"The validator {validator.id} did not run again: its check definition no longer exists on the branch"
+                )
+                continue
+            self.log.info(f"The check definition {definition.definition_name} runs again because a user asked for it")
+            selected.append(
+                SelectedCheckDefinition(
+                    definition=definition, reasons=[], scope=scope.model_copy(update={"validator_id": validator.id})
+                )
+            )
+        return UserCheckPipelinePlan(selected=selected, not_run=not_run)
+
+    async def _validators_with_unresolved_results(
+        self, *, validators: Sequence[CoreUserValidator]
+    ) -> list[CoreUserValidator]:
+        if not validators:
+            return []
+        unresolved = await self.client.filters(
+            kind=CoreStandardCheck,
+            validator__ids=[validator.id for validator in validators],
+            conclusion__values=list(UNRESOLVED_CHECK_CONCLUSIONS),
+            exclude=["message"],
+            populate_store=False,
+        )
+        validator_ids = {result.validator.id for result in unresolved}
+        return [validator for validator in validators if validator.id in validator_ids]
 
     async def _load_definitions(self, *, branch: str) -> list[ProposedChangeCheckDefinitionModel]:
         response = await self.client.execute_graphql(query=GATHER_CHECK_DEFINITIONS, branch_name=branch)

@@ -32,9 +32,13 @@ verify ordering across pagination. Assess retry eligibility separately from resu
   `run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py` runs only the user
   checks for `USER` and only the repository checks for `REPOSITORY`, so one of them alone leaves
   the other kind of check as it is.
-- Disable a failed-only artifact retry (`retry_failed_only`) while the definition runs: the
-  workflow refuses it after the mutation returned `ok` (`_ensure_failed_retry_is_possible` in the
-  same module).
+- Disable a failed-only retry (`retry_failed_only`) while the validator runs: the workflow refuses
+  it after the mutation returned `ok`. The artifact flow does it in `_ensure_failed_retry_is_possible`
+  in the same module, and the user check flow in `UserCheckDefinitionValidation._validate_scoped`
+  (`proposed_change/user_checks.py`), which also refuses every other scoped run of user checks.
+- Send `check_type: USER` with `validator_id` (and `check_ids`, which needs it) or with `retry_failed_only`
+  to run user checks again without deleting anything; only a run without them removes the results of members that the
+  run does not select.
 - Do not count a check whose conclusion is `unknown` as failed while its validator runs: the checks
   being rendered have that conclusion until their result arrives.
 - Stop waiting for other checks when a repository of a source branch synced with Git has merge

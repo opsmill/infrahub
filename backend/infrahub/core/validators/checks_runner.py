@@ -124,12 +124,18 @@ async def run_checks_until_drained(
     context: InfrahubContext,
     event_service: InfrahubEventService,
     proposed_change_id: str,
+    keeps_failure: bool = False,
 ) -> None:
     """Run the checks and update the validator, and when cancelled, wait for the checks to stop before raising.
+
+    ``keeps_failure`` means a failed result that these checks do not run remains, so the validator completes as failed
+    whatever these checks report.
 
     A caller that holds a lock over the validator keeps it during these bounded waits; a check run that a worker has
     already started is not cancelled and can still write after them.
     """
+    if keeps_failure:
+        validator.conclusion.value = ValidatorConclusion.FAILURE.value
     try:
         await _start_validator(validator=validator)
     except BaseException:

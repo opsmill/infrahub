@@ -35,6 +35,23 @@ CASES = [
         sync_with_git=True,
     ),
     PipelineCase(
+        name="user_retry_checks_git_and_requests_the_user_checks",
+        check_type=CheckType.USER,
+        expected_route=PipelineRoute.REQUESTED_CHECKS,
+        retry=True,
+        sync_with_git=True,
+        expect_git_check=True,
+    ),
+    PipelineCase(
+        name="user_retry_stops_at_git_conflicts",
+        check_type=CheckType.USER,
+        expected_route=PipelineRoute.GIT_CONFLICTS,
+        retry=True,
+        sync_with_git=True,
+        conflicts=True,
+        expect_git_check=True,
+    ),
+    PipelineCase(
         name="git_conflicts_stop_all_checks",
         check_type=CheckType.ALL,
         expected_route=PipelineRoute.GIT_CONFLICTS,

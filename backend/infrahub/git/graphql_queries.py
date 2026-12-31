@@ -66,4 +66,5 @@ class StoredUserCheckQuery(BaseModel):
 
     def parse_response(self, response: dict[str, Any]) -> str | None:
         edges = (response.get(InfrahubKind.STANDARDCHECK) or {}).get("edges") or []
-        return edges[0]["node"]["id"] if edges else None
+        # The query has no order, so the lowest ID keeps every writer on the same result when an instance has several.
+        return min(edge["node"]["id"] for edge in edges) if edges else None
