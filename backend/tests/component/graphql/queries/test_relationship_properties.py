@@ -366,26 +366,35 @@ async def _give_two_active_sites(
 class UnreadablePeerCase:
     name: str
     selection: str
+    unreadable_racks: frozenset[str]
     on_rebased_branch: bool = False
+
+
+RACKS_THAT_LEAD_TO_TWICE = frozenset({"rack1", "rack4", "rack5"})
+RACKS_THAT_LEAD_TO_A_RACK_WITH_TWO_ACTIVE_SITES = RACKS_THAT_LEAD_TO_TWICE | {"rack6"}
 
 
 UNREADABLE_PEER_CASES = [
     UnreadablePeerCase(
         name="peer_that_main_deleted_before_the_rebase",
         selection="site { node { id } properties { updated_at } }",
+        unreadable_racks=frozenset({"rack1"}),
         on_rebased_branch=True,
     ),
     UnreadablePeerCase(
         name="peer_of_cardinality_one_with_two_active_sites",
         selection="neighbor { node { site { node { id } } } properties { updated_at } }",
+        unreadable_racks=RACKS_THAT_LEAD_TO_A_RACK_WITH_TWO_ACTIVE_SITES,
     ),
     UnreadablePeerCase(
         name="peer_of_cardinality_one_with_two_active_sites_without_properties",
         selection="neighbor { node { site { node { id } } } }",
+        unreadable_racks=RACKS_THAT_LEAD_TO_A_RACK_WITH_TWO_ACTIVE_SITES,
     ),
     UnreadablePeerCase(
         name="peer_of_cardinality_many_with_two_active_sites",
         selection="spares { edges { node { site { node { id } } } } }",
+        unreadable_racks=RACKS_THAT_LEAD_TO_A_RACK_WITH_TWO_ACTIVE_SITES,
     ),
 ]
 
@@ -398,10 +407,11 @@ class TestPageWithAPeerThatCannotBeRead:
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
     ) -> Branch:
-        """Create four racks, of which `rack1` leads to a node that cannot be read, on main and on the returned branch.
+        """Create eight racks, of which some lead to a node that cannot be read, on main and on the returned branch.
 
-        On the branch, `rack1` is at a site that main deleted. On main, `twice` has two active sites after a merge, and
-        `rack1` has `twice` as its neighbor, as its spare, and as the source of its neighbor.
+        On the branch, `rack1` is at a site that main deleted. On main, `twice` and `again` have two active sites after a
+        merge. `rack1`, `rack4` and `rack5` have `twice` as their neighbor, as their spare, and as the source of their
+        neighbor and of their name. `rack6` has `again` in the same places.
         """
         main = default_branch_scope_class
         registry.schema.register_schema(schema=RACK_WITH_NEIGHBORS_SCHEMA, branch=main.name)
@@ -413,16 +423,24 @@ class TestPageWithAPeerThatCannotBeRead:
         racks: dict[str, Node] = {}
         for name, site, other_rack in (
             ("twice", None, None),
+            ("again", None, None),
             ("rack3", "paris", None),
             ("rack2", "paris", "rack3"),
             ("rack1", "paris", "twice"),
+            ("rack4", "paris", "twice"),
+            ("rack5", "paris", "twice"),
+            ("rack6", "paris", "again"),
         ):
             racks[name] = await Node.init(db=db, schema=RACK_KIND, branch=main)
-            peers: dict[str, Any] = {}
+            fields: dict[str, Any] = {"name": name}
             if other_rack:
                 other_id = racks[other_rack].id
-                peers = {"neighbor": {"id": other_id, "_relation__source": other_id}, "spares": [other_id]}
-            await racks[name].new(db=db, name=name, site=sites[site] if site else None, **peers)
+                fields = {
+                    "name": {"value": name, "source": other_id},
+                    "neighbor": {"id": other_id, "_relation__source": other_id},
+                    "spares": [other_id],
+                }
+            await racks[name].new(db=db, site=sites[site] if site else None, **fields)
             await racks[name].save(db=db)
 
         rebased_branch = await create_branch(branch_name="rebased", db=db)
@@ -430,7 +448,9 @@ class TestPageWithAPeerThatCannotBeRead:
         await sites["lyon"].delete(db=db)
         await rebased_branch.rebase(db=db)
 
-        await _give_two_active_sites(db=db, main=main, nodes=[racks["twice"]], sites=[sites["berlin"], sites["paris"]])
+        await _give_two_active_sites(
+            db=db, main=main, nodes=[racks["twice"], racks["again"]], sites=[sites["berlin"], sites["paris"]]
+        )
         return rebased_branch
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNREADABLE_PEER_CASES])
@@ -449,10 +469,43 @@ class TestPageWithAPeerThatCannotBeRead:
 
         assert result.data
         racks = [edge["node"] for edge in result.data["TestRack"]["edges"]]
-        assert racks.count(None) == 1
-        assert {rack["name"]["value"] for rack in racks if rack} == {"rack2", "rack3", "twice"}
+        all_racks = {"rack1", "rack2", "rack3", "rack4", "rack5", "rack6", "twice", "again"}
+        assert racks.count(None) == len(case.unreadable_racks)
+        assert {rack["name"]["value"] for rack in racks if rack} == all_racks - case.unreadable_racks
         assert result.errors is not None
-        assert len(result.errors) == 1
+        assert len(result.errors) == len(case.unreadable_racks)
+
+    @pytest.mark.parametrize(
+        "selection",
+        [pytest.param(case.selection, id=case.name) for case in UNREADABLE_PEER_CASES if not case.on_rebased_branch],
+    )
+    async def test_the_number_of_queries_does_not_depend_on_the_number_of_nodes_that_share_the_peer(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebased_branch: Branch, selection: str
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        query = f"""
+        query ($racks: [String]) {{
+            TestRack(name__values: $racks) {{ edges {{ node {{ name {{ value }} {selection} }} }} }}
+        }}
+        """
+
+        await _execute_with_errors(
+            db=counting_db, branch=default_branch_scope_class, query=query, variables={"racks": ["rack1", "rack2"]}
+        )
+        queries_of_small_page = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        result = await _execute_with_errors(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            query=query,
+            variables={"racks": ["rack2", *RACKS_THAT_LEAD_TO_TWICE]},
+        )
+
+        assert dict(counting_db.query_counts) == queries_of_small_page
+        assert result.data
+        racks = [edge["node"] for edge in result.data["TestRack"]["edges"]]
+        assert [rack["name"]["value"] for rack in racks if rack] == ["rack2"]
+        assert racks.count(None) == len(RACKS_THAT_LEAD_TO_TWICE)
 
     async def test_the_other_sources_of_the_page_are_returned(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebased_branch: Branch
@@ -483,6 +536,79 @@ class TestPageWithAPeerThatCannotBeRead:
         } == {"rack1": None, "rack2": {"site": {"node": {"name": {"value": "paris"}}}}}
         assert result.errors is not None
         assert len(result.errors) == 1
+
+
+DELETED_PEER_SELECTIONS = [
+    pytest.param("site { node { id } properties { updated_at } }", id="cardinality_one"),
+    pytest.param("spares { edges { node { id } } }", id="cardinality_many"),
+    pytest.param("spares { edges { node { id } properties { updated_at } } }", id="cardinality_many_with_properties"),
+]
+
+
+class TestPageThatSharesADeletedPeer:
+    @pytest.fixture(scope="class")
+    async def rebased_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> Branch:
+        """Create five racks on a branch, of which four lead to the same site and the same spare that main deleted."""
+        main = default_branch_scope_class
+        registry.schema.register_schema(schema=RACK_WITH_NEIGHBORS_SCHEMA, branch=main.name)
+        peers: dict[str, Node] = {}
+        for kind, name in ((SITE_KIND, "paris"), (SITE_KIND, "lyon"), (RACK_KIND, "kept"), (RACK_KIND, "scrapped")):
+            peers[name] = await Node.init(db=db, schema=kind, branch=main)
+            await peers[name].new(db=db, name=name)
+            await peers[name].save(db=db)
+
+        rebased_branch = await create_branch(branch_name="shares-a-deleted-peer", db=db)
+        for name, site, spares in (
+            ("whole", "paris", ["kept"]),
+            ("lost1", "lyon", ["scrapped"]),
+            ("lost2", "lyon", ["scrapped", "kept"]),
+            ("lost3", "lyon", ["scrapped"]),
+            ("lost4", "lyon", ["scrapped"]),
+        ):
+            rack = await Node.init(db=db, schema=RACK_KIND, branch=rebased_branch)
+            await rack.new(db=db, name=name, site=peers[site], spares=[peers[spare].id for spare in spares])
+            await rack.save(db=db)
+        for name in ("lyon", "scrapped"):
+            await peers[name].delete(db=db)
+        await rebased_branch.rebase(db=db)
+        return rebased_branch
+
+    @pytest.mark.parametrize("selection", DELETED_PEER_SELECTIONS)
+    async def test_the_number_of_queries_does_not_depend_on_the_number_of_nodes(
+        self, db: InfrahubDatabase, rebased_branch: Branch, selection: str
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        query = f"""
+        query ($racks: [String]) {{
+            TestRack(name__values: $racks) {{ edges {{ node {{ name {{ value }} {selection} }} }} }}
+        }}
+        """
+
+        await _execute_with_errors(
+            db=counting_db, branch=rebased_branch, query=query, variables={"racks": ["whole", "lost1"]}
+        )
+        queries_of_small_page = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        result = await _execute_with_errors(
+            db=counting_db,
+            branch=rebased_branch,
+            query=query,
+            variables={"racks": ["whole", "lost1", "lost2", "lost3", "lost4"]},
+        )
+
+        assert dict(counting_db.query_counts) == queries_of_small_page
+        assert counting_db.count_for("relationship_get_peer") == 1
+        assert result.data
+        racks = [edge["node"] for edge in result.data["TestRack"]["edges"]]
+        assert racks.count(None) == 4
+        assert [rack["name"]["value"] for rack in racks if rack] == ["whole"]
+        assert result.errors is not None
+        assert len(result.errors) == 4
 
 
 IMPORTER_KIND = "TestImporter"
